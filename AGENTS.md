@@ -127,6 +127,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`pnpm lint`**: Type-aware lint plus format check only; `turbo run check` runs this once at the root as `//#lint`
 - **`pnpm fix`**: Apply Oxfmt and safe Oxlint fixes
 - **`pnpm test`**: Build and run the Vitest suite once
+- **`pnpm --filter <package> exec vitest run --changed`**: Vitest inner loop while iterating. `--changed` runs tests affected by uncommitted changes, `--changed origin/main` covers the whole branch, and `--since-last-run` (Vitest 5.1+) runs tests whose recorded dependencies changed since they last ran, plus last run's failures; the record lives in `node_modules/.vite/vitest/`. The full gate still runs before committing and shipping, and CI and the gate always run everything; never add these flags to CI, hooks or the gate
 - **`pnpm build`**: Compile package outputs
 - **`pnpm typecheck`**: Strict effect-tsrs checks for workspaces and root scripts
 - **`pnpm typecheck:tsc`**: Patched `tsc` for workspaces and root scripts; runs at checker bumps, not in CI
