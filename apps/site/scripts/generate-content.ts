@@ -136,7 +136,7 @@ import {
   createRefComponent,
   extractBlockReferences,
   refIndexComponent,
-  resolveReferencedBlock,
+  validateBlockReferences,
 } from "./content-references.ts";
 import { lawSpecs } from "./content-specs.ts";
 import type { SourceSpec } from "./content-specs.ts";
@@ -1508,11 +1508,7 @@ const program = Effect.gen(function* generateContent() {
         ? cause
         : buildError("block reference", loreDirectory, cause),
     try: () => {
-      for (const page of [...skillTexts, ...loreTexts]) {
-        for (const ref of extractBlockReferences(page.rawText)) {
-          resolveReferencedBlock(ref, page.sourcePath, blockIndex);
-        }
-      }
+      validateBlockReferences([...skillTexts, ...loreTexts], blockIndex);
     },
   });
 

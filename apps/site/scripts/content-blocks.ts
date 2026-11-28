@@ -1,6 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Build-only block IDs use SHA-256.
 import { createHash } from "node:crypto";
 
+import { explicitAnchor } from "@rat-stack/lore/wiki-compiler";
 import { Effect } from "effect";
 import type { Nodes } from "mdast";
 import type { Plugin } from "unified";
@@ -47,8 +48,6 @@ export interface BlockPage {
   readonly title: string;
   readonly rawText: string;
 }
-
-const explicitAnchor = /\s*\{#(?<id>[a-zA-Z][\w-]*)\}\s*$/u;
 
 const explicitText = (node: BlockNode): BlockNode | undefined => {
   const children = node.children ?? [];

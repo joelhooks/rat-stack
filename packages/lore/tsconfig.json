@@ -2,10 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "plugins": [
       {
         "name": "@effect/language-service",
-        "allowedUnstableApis": ["@effect/vitest"]
+        "allowedUnstableApis": ["@effect/vitest", "effect/Arbitrary#schema"]
       }
     ]
   }

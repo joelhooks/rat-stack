@@ -1,8 +1,13 @@
-import { Schema } from "effect";
-import type { Nodes, RootContent } from "mdast";
+import {
+  decodeLegacyRef,
+  readLegacyRefs,
+  selectBlockNodes,
+  stripExplicitIds,
+} from "@rat-stack/lore/wiki-compiler";
+import type { RootContent } from "mdast";
 
 import type { ComponentDefinition } from "./component-registry.ts";
-import type { BlockIndex, ContentBlock } from "./content-blocks.ts";
+import type { BlockIndex } from "./content-blocks.ts";
 import { buildError, violation } from "./content-error.ts";
 import {
   contentRoot,
@@ -11,14 +16,12 @@ import {
   visitContentNodes,
 } from "./svx-ast.ts";
 
-const RefAttributes = Schema.Struct({ id: Schema.String, page: Schema.String });
-
 export const resolveReferencedBlock = (
   attributes: Readonly<Record<string, string>>,
   sourcePath: string,
   index: BlockIndex
 ) => {
-  const ref = Schema.decodeUnknownSync(RefAttributes)(attributes);
+  const ref = decodeLegacyRef(attributes);
   const page = index.get(ref.page);
   const block = page?.blocks.find((candidate) => candidate.id === ref.id);
 
@@ -43,82 +46,18 @@ export const resolveReferencedBlock = (
   };
 };
 
-export const extractBlockReferences = (source: string) => {
-  const references: (typeof RefAttributes.Type)[] = [];
+export const extractBlockReferences = (source: string) =>
+  readLegacyRefs(parseContentMarkdown(source));
 
-  visitContentNodes(parseContentMarkdown(source), (node) => {
-    if (node.type === "html") {
-      for (const token of htmlTokens(node.value)) {
-        if (token.kind === "open" && token.name === "Ref") {
-          references.push(
-            Schema.decodeUnknownSync(RefAttributes)(token.attributes)
-          );
-        }
-      }
-    }
-  });
-
-  return references;
-};
-
-const selectBlockNodes = (
-  node: Nodes,
-  block: ContentBlock
-): readonly RootContent[] | undefined => {
-  if (
-    node.type === "paragraph" &&
-    node.position?.start.offset === block.start &&
-    node.position.end.offset === block.end
-  ) {
-    return [structuredClone(node)];
-  }
-
-  if (node.type === "list") {
-    const index = node.children.findIndex(
-      (item) =>
-        item.position?.start.offset === block.start &&
-        item.position.end.offset === block.end
-    );
-
-    const item = node.children[index];
-
-    if (item !== undefined) {
-      return [
-        structuredClone({
-          ...node,
-          children: [item],
-          start: node.ordered === true ? (node.start ?? 1) + index : node.start,
-        }),
-      ];
+export const validateBlockReferences = (
+  pages: readonly { readonly rawText: string; readonly sourcePath: string }[],
+  index: BlockIndex
+): void => {
+  for (const page of pages) {
+    for (const { id, page: target } of extractBlockReferences(page.rawText)) {
+      resolveReferencedBlock({ id, page: target }, page.sourcePath, index);
     }
   }
-
-  if ("children" in node) {
-    for (const child of node.children) {
-      const found = selectBlockNodes(child, block);
-
-      if (found !== undefined) {
-        return found;
-      }
-    }
-  }
-
-  return undefined;
-};
-
-const stripExplicitIds = (nodes: readonly RootContent[]) => {
-  visitContentNodes(contentRoot(nodes), (node) => {
-    if (
-      (node.type === "paragraph" || node.type === "listItem") &&
-      node.children.at(-1)?.type === "text"
-    ) {
-      const last = node.children.at(-1);
-
-      if (last?.type === "text") {
-        last.value = last.value.replace(/\s*\{#[a-zA-Z][\w-]*\}\s*$/u, "");
-      }
-    }
-  });
 };
 
 const blockNodes = (
@@ -208,7 +147,7 @@ const escapeHtml = (text: string) =>
 export const refIndexComponent: ComponentDefinition = {
   agent: () => [],
   human(input) {
-    const ref = Schema.decodeUnknownSync(RefAttributes)(input.attributes);
+    const ref = decodeLegacyRef(input.attributes);
 
     return [
       {

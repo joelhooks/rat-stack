@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
 import {
   createComponentRegistry,
@@ -9,10 +9,11 @@ import {
   buildBlockIndex,
   paragraphAnchors,
 } from "../scripts/content-blocks.ts";
-import { buildError } from "../scripts/content-error.ts";
+import { buildError, ContentBuildError } from "../scripts/content-error.ts";
 import {
   createRefComponent,
   extractBlockReferences,
+  validateBlockReferences,
 } from "../scripts/content-references.ts";
 import { renderMarkdownHtml } from "../scripts/markdown-html.ts";
 import { parseContentMarkdown } from "../scripts/svx-ast.ts";
@@ -162,6 +163,51 @@ it.effect(
       expect(linkMarkdown).toContain("https://example.com/proof");
     })
 );
+
+it.effect(
+  "the static build accepts mutual and self quoting of independent blocks",
+  () =>
+    Effect.gen(function* independentBlockQuotes() {
+      const pages = [
+        {
+          routePath: "/a",
+          sourcePath: "a.svx",
+          title: "A",
+          rawText:
+            'Claim A. {#a}\n\n<Ref page="/b" id="b" />\n\n<Ref page="/a" id="a" />',
+        },
+        {
+          routePath: "/b",
+          sourcePath: "b.svx",
+          title: "B",
+          rawText: 'Claim B. {#b}\n\n<Ref page="/a" id="a" />',
+        },
+      ];
+
+      const index = yield* buildBlockIndex(pages);
+
+      expect(() => {
+        validateBlockReferences(pages, index);
+      }).not.toThrow();
+    })
+);
+
+it("legacy Ref attributes keep unquoted, extra, and non-self-closing forms", () => {
+  expect(
+    extractBlockReferences("<Ref page=source id=012ab extra=value></Ref>")
+  ).toEqual([{ page: "source", id: "012ab" }]);
+});
+
+it("the site sees parser errors raised by Lore as its own ContentBuildError", () => {
+  expect.assertions(2);
+
+  try {
+    parseContentMarkdown("---\ntitle: Unclosed\n", "example.svx");
+  } catch (error) {
+    expect(error).toBeInstanceOf(ContentBuildError);
+    expect(Schema.is(ContentBuildError)(error)).toBe(true);
+  }
+});
 
 it.effect("only actual source refs contribute backlink data", () =>
   Effect.sync(() => {

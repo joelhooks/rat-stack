@@ -6,6 +6,7 @@
     "declarationMap": true,
     "outDir": "dist",
     "rootDir": "src",
+    "rewriteRelativeImportExtensions": true,
     "sourceMap": true
   },
   "include": ["src/**/*.ts"]
