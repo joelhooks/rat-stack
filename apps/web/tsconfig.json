@@ -14,6 +14,26 @@
         ],
         "overrides": [
           {
+            "include": ["src/institute/player/controls/component.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/Command#Service",
+                "@effect/ui/html/Html#component"
+              ]
+            }
+          },
+          {
+            "include": [
+              "src/institute/player/controls/index.ts",
+              "src/institute/player/entry.ts"
+            ],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/html/BrowserHost#mountEffect"
+              ]
+            }
+          },
+          {
             "include": ["src/client/directory-effect-ui/component.ts"],
             "options": {
               "allowedExperimentalApis": [

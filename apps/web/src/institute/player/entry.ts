@@ -43,7 +43,6 @@ export const mountInstitutePlayer = (
   const session = Effect.runFork(
     Effect.scoped(
       Effect.gen(function* session() {
-        // @effect-diagnostics-next-line experimentalApiUsage:off -- The pinned Effect UI browser host owns the player view scope.
         const root = yield* BrowserHost.mountEffect(
           PlayerView,
           {
