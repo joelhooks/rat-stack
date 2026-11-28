@@ -25,7 +25,6 @@ export const Message = Schema.TaggedUnion({
   ActionSent: {},
 });
 
-// @effect-diagnostics-next-line experimentalApiUsage:off -- Bind the command to the transport of this player mount.
 export class RunAction extends Command.Service<RunAction>()(
   "institute/RunControl",
   {

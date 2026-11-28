@@ -115,7 +115,6 @@ export const mountControls = (
         })
       );
 
-      // @effect-diagnostics-next-line experimentalApiUsage:off -- Embedded mount shares the parent player lifetime via Scope.
       const root = yield* BrowserHost.mountEffect(Controls, model(), host, {
         head: false,
       }).pipe(Effect.provide(commands));
