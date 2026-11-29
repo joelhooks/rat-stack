@@ -222,9 +222,6 @@ importers:
       '@oxlint/plugins':
         specifier: 1.93.0
         version: 1.93.0
-      '@rat-stack/mdfx':
-        specifier: workspace:*
-        version: link:packages/mdfx
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -237,6 +234,9 @@ importers:
       lefthook:
         specifier: 2.2.2
         version: 2.2.2
+      mdfx:
+        specifier: github:joelhooks/mdfx#ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7
+        version: https://codeload.github.com/joelhooks/mdfx/tar.gz/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7
       oxfmt:
         specifier: 0.78.0
         version: 0.78.0
@@ -1079,9 +1079,6 @@ importers:
       '@rat-stack/core':
         specifier: workspace:*
         version: link:../core
-      '@rat-stack/mdfx':
-        specifier: workspace:*
-        version: link:../mdfx
       '@types/mdast':
         specifier: 4.0.4
         version: 4.0.4
@@ -1091,6 +1088,9 @@ importers:
       htmlparser2:
         specifier: 12.0.0
         version: 12.0.0
+      mdfx:
+        specifier: github:joelhooks/mdfx#ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7
+        version: https://codeload.github.com/joelhooks/mdfx/tar.gz/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7
       remark-gfm:
         specifier: 4.0.1
         version: 4.0.1
@@ -1119,40 +1119,6 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
-      vitest:
-        specifier: 5.1.0
-        version: 5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/mdfx:
-    dependencies:
-      '@types/mdast':
-        specifier: 4.0.4
-        version: 4.0.4
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
-      htmlparser2:
-        specifier: 12.0.0
-        version: 12.0.0
-      remark-gfm:
-        specifier: 4.0.1
-        version: 4.0.1
-      remark-parse:
-        specifier: 11.0.0
-        version: 11.0.0
-      remark-stringify:
-        specifier: 11.0.0
-        version: 11.0.0
-      unified:
-        specifier: 11.0.5
-        version: 11.0.5
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.1.4
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       vitest:
         specifier: 5.1.0
         version: 5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -4329,6 +4295,10 @@ packages:
 
   mdast-util-to-string@4.0.0:
     resolution: {integrity: sha512-0H44vDimn51F0YwvxSJSm0eCDOJTRlmN0R1yBh4HLj9wiV1Dn0QoXGbvFAWj2hSItVTlCmBF1hqKlIyUBVFLPg==}
+
+  mdfx@https://codeload.github.com/joelhooks/mdfx/tar.gz/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7:
+    resolution: {gitHosted: true, integrity: sha512-lPQK/qXWaFzO3p8SsHKc1b8WRZQKuTYa/RiWF6zy4Tl6UrFhoacp7ek4+SQmgVFsLlcaRhba1DX61ZSCSWfP5A==, tarball: https://codeload.github.com/joelhooks/mdfx/tar.gz/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7}
+    version: 0.3.4
 
   merge2@1.4.1:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
@@ -7744,6 +7714,19 @@ snapshots:
   mdast-util-to-string@4.0.0:
     dependencies:
       '@types/mdast': 4.0.4
+
+  mdfx@https://codeload.github.com/joelhooks/mdfx/tar.gz/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7:
+    dependencies:
+      '@types/mdast': 4.0.4
+      effect: 4.1.4
+      htmlparser2: 12.0.0
+      remark-gfm: 4.0.1
+      remark-parse: 11.0.0
+      remark-stringify: 11.0.0
+      unified: 11.0.5
+      yaml: 2.9.1
+    transitivePeerDependencies:
+      - supports-color
 
   merge2@1.4.1: {}
 

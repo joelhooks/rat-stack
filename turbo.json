@@ -240,15 +240,6 @@
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json"
       ]
     },
-    "@rat-stack/mdfx#test": {
-      "dependsOn": ["build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/scripts/migration-islands.ts"
-      ],
-      "outputs": []
-    },
     "@rat-stack/infra#test": {
       "dependsOn": ["^build", "@rat-stack/web#build", "@rat-stack/web#test"],
       "outputs": [],

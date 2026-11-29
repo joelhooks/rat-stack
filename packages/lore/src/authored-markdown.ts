@@ -1,6 +1,6 @@
-import { MdfxDiagnostics } from "@rat-stack/mdfx";
 import { Schema } from "effect";
 import type { Root } from "mdast";
+import { MdfxDiagnostics } from "mdfx";
 
 import { isBrainSource, parseBrainSourceSync } from "./brain-source.ts";
 import { buildError, violation } from "./content-error.ts";

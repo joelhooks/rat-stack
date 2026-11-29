@@ -1,8 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import { parseMarkdown } from "@foldkit/markdown/vite";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Predicate, Result, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import type { Paragraph, RootContent } from "mdast";
+import { ratStackMdfxRegistry } from "mdfx/rat-stack";
 
 import { createComponentRegistry } from "../scripts/component-registry.ts";
 import {
@@ -12,6 +13,35 @@ import {
 import { migrationIslands } from "../scripts/migration-islands.ts";
 import { PeerRows, peerComponentRegistry } from "../scripts/peers.ts";
 import { contentRoot, stringifyContentMarkdown } from "../scripts/svx-ast.ts";
+
+it("keeps the installed MDFX registry aligned with the site's migration manifest", () => {
+  const { Ref: mdfxRef, ...mdfxComponents } = ratStackMdfxRegistry;
+  const { Ref: legacyRef, ...legacyComponents } = migrationIslands;
+
+  expect(
+    Object.fromEntries(
+      Object.entries(mdfxComponents).map(([name, { props }]) => [
+        name,
+        Schema.toJsonSchemaDocument(props),
+      ])
+    )
+  ).toEqual(
+    Object.fromEntries(
+      Object.entries(legacyComponents).map(([name, props]) => [
+        name,
+        Schema.toJsonSchemaDocument(props),
+      ])
+    )
+  );
+
+  const legacy = { id: "Claim_1", page: "/lore/example" };
+  expect(Schema.decodeUnknownResult(legacyRef)(legacy)).toEqual(
+    Result.succeed(legacy)
+  );
+  expect(mdfxRef.decode(legacy)).toEqual(
+    Result.succeed({ props: legacy, text: "/lore/example#Claim_1" })
+  );
+});
 
 const block = Schema.Struct({
   kind: Schema.Literals([
