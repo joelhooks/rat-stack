@@ -462,7 +462,8 @@ const scanLinks = (
   root: Root,
   includeImages: boolean,
   withContext: boolean,
-  withLocations: boolean
+  withLocations: boolean,
+  sourcePath: string
 ): readonly ContentLink[] => {
   const definitions = new Map<string, string>();
   const links: ContentLink[] = [];
@@ -520,8 +521,16 @@ const scanLinks = (
             const position = indexed.positions.get(offset);
 
             if (position === undefined) {
-              throw new Error(
-                `Missing HTML backlink text offset ${offset} at line ${line}.`
+              const tokenLine = htmlLineAt(node.value, line)(offset);
+
+              throw buildError(
+                "index HTML backlink context",
+                sourcePath,
+                violation(
+                  `Missing HTML backlink text offset ${offset} at line ${tokenLine}.`,
+                  "An offset mismatch could attach the wrong sentence to a backlink.",
+                  "Check the token and decoded offsets in `htmlTextIndex`."
+                )
               );
             }
 
@@ -546,17 +555,23 @@ const scanLinks = (
 export const contentLinks = (
   root: Root,
   includeImages = true,
-  withContext = false
-): readonly ContentLink[] => scanLinks(root, includeImages, withContext, true);
+  withContext = false,
+  sourcePath = "<markdown>"
+): readonly ContentLink[] =>
+  scanLinks(root, includeImages, withContext, true, sourcePath);
 
 export const contentLinkHrefs = (
   source: string,
   includeImages = true
 ): readonly string[] => [
   ...new Set(
-    scanLinks(parseContentMarkdown(source), includeImages, false, false).map(
-      ({ href }) => href
-    )
+    scanLinks(
+      parseContentMarkdown(source),
+      includeImages,
+      false,
+      false,
+      "<markdown>"
+    ).map(({ href }) => href)
   ),
 ];
 

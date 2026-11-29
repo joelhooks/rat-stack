@@ -85,6 +85,15 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/wiki/src/Wiki/**/*.ts"],
+      rules: {
+        "unicorn/filename-case": [
+          "error",
+          { cases: { kebabCase: true, pascalCase: true } },
+        ],
+      },
+    },
+    {
       files: [
         "**/*.{test,spec,test-d,spec-d}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
