@@ -20,7 +20,7 @@ import { unlistedAuthors } from "@rat-stack/core/cafe-people";
 import { CafeData } from "@rat-stack/core/contracts";
 import { buildLoreGraph, LoreGraphSnapshotSchema } from "@rat-stack/lore/build";
 import type { LoreBuildPage } from "@rat-stack/lore/build";
-import { isBrainSource } from "@rat-stack/lore/wiki-compiler";
+import { isBrainSource, listBrainSources } from "@rat-stack/lore/wiki-compiler";
 import {
   cleanOgEmoji,
   ogAssets,
@@ -139,7 +139,7 @@ import {
   refIndexComponent,
   validateBlockReferences,
 } from "./content-references.ts";
-import { lawSpecs } from "./content-specs.ts";
+import { handLorePath, lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import type { SourceSpec } from "./content-specs.ts";
 import { dailyLogMarkdown, historyArgs } from "./daily-log.ts";
 import { referenceBodies, writeDocFences } from "./doc-fences.ts";
@@ -422,22 +422,20 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
       ? renderPromptHtml
       : undefined;
 
+    const context = { sourcePath, pagePath: routePath };
+
+    const options =
+      renderPrompt === undefined
+        ? context
+        : { ...context, renderCopyPrompt: renderPrompt };
+
     const root = isBrainSource(sourcePath)
-      ? renderBrainDocument(
-          source,
-          "human",
-          {
-            sourcePath,
-            pagePath: routePath,
-            renderCopyPrompt: renderPromptHtml,
-          },
-          registry
-        ).root
+      ? renderBrainDocument(source, "human", options, registry).root
       : undefined;
 
     const htmlSource =
       root === undefined
-        ? deriveHtmlMarkdown(source, renderPrompt, registry)
+        ? deriveHtmlMarkdown(source, sourcePath, renderPrompt, registry)
         : source;
 
     const bodyHtml = yield* Effect.try({
@@ -943,7 +941,11 @@ const program = Effect.gen(function* generateContent() {
   const regularFont = yield* readOgFont(ogAssets.regular);
   const boldFont = yield* readOgFont(ogAssets.bold);
 
-  const peerSourcePath = ".brain/resources/peers.svx";
+  const peerSourcePath = yield* resolveSourcePath(
+    root,
+    ".brain/resources/peers.svx"
+  );
+
   const peerDataPath = ".brain/data/peers.json";
 
   const peerInputs = yield* Effect.all({
@@ -1143,17 +1145,21 @@ const program = Effect.gen(function* generateContent() {
 
   const lawTexts: readonly PublicSpec[] = yield* Effect.forEach(
     lawSpecs,
-    (spec) =>
-      readText(spec.sourcePath).pipe(
-        Effect.map((source) =>
-          spec.sourcePath === peerSourcePath ? peersMarkdown : source
-        ),
-        Effect.map((rawText) => ({
-          ...spec,
-          rawText,
-          text: deriveAgentMarkdown(rawText, graphRegistry, spec.sourcePath),
-        }))
-      ),
+    Effect.fnUntraced(function* readLawSpec(spec) {
+      const sourcePath = yield* resolveSourcePath(root, spec.sourcePath);
+
+      const rawText =
+        sourcePath === peerSourcePath
+          ? peersMarkdown
+          : yield* readText(sourcePath);
+
+      return {
+        ...spec,
+        sourcePath,
+        rawText,
+        text: deriveAgentMarkdown(rawText, sourcePath, graphRegistry),
+      };
+    }),
     { concurrency: "unbounded" }
   );
 
@@ -1326,11 +1332,15 @@ const program = Effect.gen(function* generateContent() {
             ? publishedSecurityAudit
             : yield* readText(sourcePath);
 
-        const text = deriveAgentMarkdown(rawText, blockIndexRegistry);
+        const text = deriveAgentMarkdown(
+          rawText,
+          sourcePath,
+          blockIndexRegistry
+        );
 
         const name = yield* Effect.try({
           catch: (cause) => buildError("frontmatter", sourcePath, cause),
-          try: () => frontmatterValue(text, "name"),
+          try: () => frontmatterValue(text, sourcePath, "name"),
         });
 
         if (name !== directoryName) {
@@ -1347,7 +1357,7 @@ const program = Effect.gen(function* generateContent() {
 
         const description = yield* Effect.try({
           catch: (cause) => buildError("frontmatter", sourcePath, cause),
-          try: () => frontmatterValue(text, "description"),
+          try: () => frontmatterValue(text, sourcePath, "description"),
         });
 
         const routePath = `/skills/${name}` as const;
@@ -1376,8 +1386,9 @@ const program = Effect.gen(function* generateContent() {
     path.join(root, promptDirectory)
   );
 
+  const promptFiles = yield* listBrainSources(promptEntries, promptDirectory);
+
   const promptDocuments = yield* Effect.forEach(
-    promptEntries.filter(isBrainSource).toSorted(),
     Effect.fn(function* readPromptSource(filename: string) {
       const sourcePath = `${promptDirectory}/${filename}`;
       const rawText = yield* readText(sourcePath);
@@ -1388,7 +1399,7 @@ const program = Effect.gen(function* generateContent() {
         sourcePath,
       };
     })
-  );
+  )(promptFiles);
 
   const promptTexts = yield* validatePromptSources(promptDocuments);
 
@@ -1404,8 +1415,10 @@ const program = Effect.gen(function* generateContent() {
           )
         );
 
+      const files = yield* listBrainSources(entries, directory);
+
       return yield* Effect.forEach(
-        entries.filter(isBrainSource).toSorted(),
+        files,
         (filename) =>
           Effect.gen(function* readLorePage() {
             const sourcePath = `${directory}/${filename}`;
@@ -1424,8 +1437,8 @@ const program = Effect.gen(function* generateContent() {
               rawText,
               text: deriveAgentMarkdown(
                 rawText,
-                blockIndexRegistry,
-                sourcePath
+                sourcePath,
+                blockIndexRegistry
               ),
             };
           }),
@@ -1449,7 +1462,7 @@ const program = Effect.gen(function* generateContent() {
   yield* Effect.logInfo(`Wiki prose warnings: ${proseWarnings.length}`);
 
   const logText = dailyLogMarkdown(yield* snapshot.query(historyArgs), [
-    ...lawSpecs,
+    ...lawTexts,
     ...skillTexts.map((skill) => ({ ...skill, title: skill.name })),
     ...loreTexts,
   ]);
@@ -1459,7 +1472,12 @@ const program = Effect.gen(function* generateContent() {
   const blockIndex = yield* buildBlockIndex([
     ...skillTexts.map((skill) => ({
       ...skill,
-      rawText: deriveHtmlMarkdown(skill.rawText, undefined, blockIndexRegistry),
+      rawText: deriveHtmlMarkdown(
+        skill.rawText,
+        skill.sourcePath,
+        undefined,
+        blockIndexRegistry
+      ),
       title: skill.name,
     })),
     ...loreTexts.map((lore) => ({
@@ -1517,8 +1535,20 @@ const program = Effect.gen(function* generateContent() {
   titles.set("/llms-full.txt", "Full agent guide");
   titles.set(trapRoutePath, "No verify");
 
+  const registerSourceRoute = (sourcePath: string, routePath: string) => {
+    servedRoutes.set(sourcePath, routePath);
+
+    if (sourcePath.startsWith(".brain/") && sourcePath.endsWith(".mdfx")) {
+      const legacy = `${sourcePath.slice(0, -5)}.svx`;
+
+      if (!servedRoutes.has(legacy)) {
+        servedRoutes.set(legacy, routePath);
+      }
+    }
+  };
+
   for (const spec of publicSpecs) {
-    servedRoutes.set(spec.sourcePath, spec.routePath);
+    registerSourceRoute(spec.sourcePath, spec.routePath);
     servedRoutes.set(spec.title, spec.routePath);
     titles.set(spec.routePath, spec.title);
     pageKinds.set(spec.routePath, "Source file");
@@ -1532,7 +1562,7 @@ const program = Effect.gen(function* generateContent() {
 
   for (const lore of loreTexts) {
     servedRoutes.set(lore.slug, lore.routePath);
-    servedRoutes.set(lore.sourcePath, lore.routePath);
+    registerSourceRoute(lore.sourcePath, lore.routePath);
     titles.set(lore.routePath, lore.title);
     pageKinds.set(lore.routePath, sectionOf(lore.group).kind);
   }
@@ -1792,7 +1822,11 @@ const program = Effect.gen(function* generateContent() {
           skill: {
             ...skill,
             text: appendLoreMarkdown(
-              deriveAgentMarkdown(skill.rawText, blockReferenceRegistry),
+              deriveAgentMarkdown(
+                skill.rawText,
+                skill.sourcePath,
+                blockReferenceRegistry
+              ),
               linkedLoreRoutes
             ),
           },
@@ -1829,7 +1863,7 @@ const program = Effect.gen(function* generateContent() {
           lore: {
             ...lore,
             text: appendLoreMarkdown(
-              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, blockReferenceRegistry, lore.sourcePath), lore.title, bodyHtml)}${bibliography.markdown}`,
+              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, lore.sourcePath, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`,
               linkedLoreRoutes
             ),
           },
@@ -1941,7 +1975,10 @@ _${linkedTagline}_
 
 `;
 
-  const homeMarkdownAgentSource = deriveAgentMarkdown(homeMarkdownSource);
+  const homeMarkdownAgentSource = deriveAgentMarkdown(
+    homeMarkdownSource,
+    "ratstack-home.md"
+  );
 
   const skillIndexSourceMarkdown = `# Learn the stack
 
@@ -3140,7 +3177,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         );
 
         const bodyMarkdown = deriveAgentMarkdown(
-          `${spec.text}${pageFooterMarkdown(spec.routePath)}`
+          `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
+          "published-page.md"
         );
 
         const text = renderAgentPage(bodyMarkdown, spec.routePath, spec.title);
@@ -3183,7 +3221,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           withNewsCallout(
             `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
             skill.routePath
-          )
+          ),
+          "published-skill.md"
         );
 
         const text = contentWithOrigin(
@@ -3229,7 +3268,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           withNewsCallout(
             `${lore.text}${pageFooterMarkdown(lore.routePath)}`,
             lore.routePath
-          )
+          ),
+          "published-lore.md"
         );
 
         const text = renderAgentPage(bodyMarkdown, lore.routePath, lore.title);
@@ -3939,7 +3979,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             ])
           ),
           lastChange: lastChanges.get(
-            ".brain/resources/lore/services-capture-dependencies.svx"
+            yield* resolveSourcePath(root, handLorePath)
           ),
         },
       })

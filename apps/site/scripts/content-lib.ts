@@ -15,13 +15,14 @@ import {
   renderSvxMarkdown,
 } from "./component-registry.ts";
 import type { ComponentInput } from "./component-registry.ts";
-import { buildError, ContentBuildError, violation } from "./content-error.ts";
+import { buildError, violation } from "./content-error.ts";
 import {
   contentHeadings,
   contentLinkHrefs,
   contentRoot,
   countHtmlElements,
   frontmatterData,
+  frontmatterSchemaError,
   htmlTokens,
   parseContentMarkdown,
   scanLeadingFrontmatterFence,
@@ -241,6 +242,7 @@ export interface LorePageMetadata {
 
 export const loreFrontmatterSchema = Schema.Struct({
   card: Schema.optional(Schema.String),
+  created_at: Schema.optional(Schema.String),
   date: Schema.optional(Schema.String),
   description: Schema.String,
   diagram: Schema.optional(Schema.String),
@@ -254,6 +256,8 @@ export const loreFrontmatterSchema = Schema.Struct({
   speaker: Schema.optional(Schema.String),
   terms: Schema.optional(Schema.Array(Schema.String)),
   title: Schema.String,
+  updated: Schema.optional(Schema.String),
+  updated_at: Schema.optional(Schema.String),
   url: Schema.optional(Schema.String),
 });
 
@@ -262,8 +266,21 @@ export const frontmatterTerms = (rawText: string, sourcePath: string) =>
     frontmatterData(rawText, sourcePath).terms ?? []
   );
 
-export const frontmatterValue = (rawText: string, field: string) =>
-  Schema.decodeUnknownSync(Schema.String)(frontmatterData(rawText)[field]);
+export const frontmatterValue = (
+  rawText: string,
+  sourcePath: string,
+  field: string
+) => {
+  try {
+    return Schema.decodeUnknownSync(Schema.String)(
+      frontmatterData(rawText, sourcePath)[field]
+    );
+  } catch (error) {
+    throw Schema.isSchemaError(error)
+      ? frontmatterSchemaError(rawText, sourcePath, error, field)
+      : error;
+  }
+};
 
 type LoreFrontmatter = typeof loreFrontmatterSchema.Type;
 
@@ -275,33 +292,16 @@ const decodeLoreFrontmatter = (
   sourcePath: string,
   rawText: string
 ): LoreFrontmatter => {
+  const data = frontmatterData(rawText, sourcePath);
+
   try {
-    const data = frontmatterData(rawText, sourcePath);
-
-    const sources = Schema.decodeUnknownSync(
-      Schema.Array(Schema.Union([Schema.String, bibliographySourceSchema])),
-      { onExcessProperty: "error" }
-    )(data.sources);
-
-    return Schema.decodeUnknownSync(loreFrontmatterSchema)({
-      ...data,
-      sources,
-    });
+    return Schema.decodeUnknownSync(loreFrontmatterSchema, {
+      onExcessProperty: "error",
+    })(data);
   } catch (error) {
-    if (Schema.is(ContentBuildError)(error)) {
-      throw error;
-    }
-
-    throw buildError(
-      "frontmatter",
-      sourcePath,
-      violation(
-        "The frontmatter does not match the lore page schema.",
-        "Search, cards, and the bibliography read these fields, so the page cannot render.",
-        "repair the YAML against `loreFrontmatterSchema` in `apps/site/scripts/content-lib.ts`; a linked source needs `url`, `title`, `publisher`, `note`, and `accessed`, and a recorded source needs `kind: recording`, `title`, `recordedAt` (YYYY-MM-DD), and `note`, with no `url`.",
-        error
-      )
-    );
+    throw Schema.isSchemaError(error)
+      ? frontmatterSchemaError(rawText, sourcePath, error)
+      : error;
   }
 };
 
@@ -1857,8 +1857,8 @@ export const assertDocumentTitle = (html: string, sourcePath: string) => {
 
 export const deriveAgentMarkdown = (
   source: string,
-  registry = createComponentRegistry(),
-  sourcePath = "<inline>"
+  sourcePath: string,
+  registry = createComponentRegistry()
 ): string => {
   const render = isBrainSource(sourcePath)
     ? renderBrainMarkdown
@@ -1869,9 +1869,9 @@ export const deriveAgentMarkdown = (
 
 export const deriveHtmlMarkdown = (
   source: string,
+  sourcePath: string,
   renderPrompt: (spec: CopyPromptSpec) => string = () => "",
-  registry = createComponentRegistry(),
-  sourcePath = "<inline>"
+  registry = createComponentRegistry()
 ): string => {
   const render = isBrainSource(sourcePath)
     ? renderBrainMarkdown

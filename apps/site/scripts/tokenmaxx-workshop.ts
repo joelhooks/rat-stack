@@ -11,7 +11,7 @@ import {
   workshopPrep,
   workshopSchedule,
 } from "@rat-stack/core/workshop-directory";
-import { isBrainSource } from "@rat-stack/lore/wiki-compiler";
+import { listBrainSources } from "@rat-stack/lore/wiki-compiler";
 import { Effect, FileSystem, Path, Schema, SchemaIssue } from "effect";
 
 import { buildError, violation } from "./content-error.ts";
@@ -81,17 +81,17 @@ export const loadWorkshop = Effect.fn("loadWorkshop")(function* loadWorkshop(
     ? yield* fs.readDirectory(directory)
     : [];
 
-  const exercises = yield* Effect.forEach(
-    files.filter(isBrainSource).toSorted(),
-    (file) =>
-      fs
-        .readFileString(path.join(directory, file))
-        .pipe(
-          Effect.flatMap((text) =>
-            decodeExerciseSource(text, `${exerciseDirectory}/${file}`)
-          )
+  const exerciseFiles = yield* listBrainSources(files, exerciseDirectory);
+
+  const exercises = yield* Effect.forEach((file: string) =>
+    fs
+      .readFileString(path.join(directory, file))
+      .pipe(
+        Effect.flatMap((text) =>
+          decodeExerciseSource(text, `${exerciseDirectory}/${file}`)
         )
-  );
+      )
+  )(exerciseFiles);
 
   return publishWorkshop(workshop, exercises);
 });

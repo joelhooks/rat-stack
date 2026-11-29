@@ -133,7 +133,8 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
   function* collectAnchors(
     root: Root,
     file: string,
-    report: (issue: WikiDiagnostic) => void
+    report: (issue: WikiDiagnostic) => void,
+    authoredSource: boolean
   ) {
     const anchors = new Set<string>();
     const blocks = new Map<string, WikiBlock>();
@@ -160,6 +161,44 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
       if (id !== undefined) {
         explicit.add(id);
         explicitBlocks.set(node, id);
+      }
+    };
+
+    const markLegacyExplicit = (
+      node: Extract<Nodes, { type: "paragraph" }>,
+      owner: Nodes,
+      line: number
+    ) => {
+      const marker = node.children.at(-1);
+      const text = marker?.type === "text" ? marker.value : "";
+      const id = explicitAnchor.exec(text)?.groups?.id;
+
+      if (id !== undefined) {
+        if (explicit.has(id)) {
+          report({
+            file,
+            line,
+            severity: "error",
+            what: `Duplicate wiki anchor ${id}.`,
+            why: "A link or Ref must name exactly one location on its page.",
+            fix: `rename the second \`${id}\` anchor in ${file}.`,
+          });
+          explicitBlocks.set(owner, id);
+
+          return;
+        }
+
+        explicit.add(id);
+        explicitBlocks.set(owner, id);
+      } else if (/\{#[^\n]*$/u.test(text)) {
+        report({
+          file,
+          line: marker?.position?.end.line ?? line,
+          severity: "error",
+          what: "Malformed explicit wiki anchor.",
+          why: "An explicit anchor must end a paragraph or list item and start with a letter.",
+          fix: "use the form `{#anchor-id}` at the end of the block.",
+        });
       }
     };
 
@@ -220,7 +259,14 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
           anchors.add(id);
         }
       } else if (node.type === "paragraph") {
-        markExplicit(node);
+        if (authoredSource) {
+          markExplicit(node);
+        } else {
+          const owner =
+            parent?.type === "listItem" && index === 0 ? parent : node;
+
+          markLegacyExplicit(node, owner, line);
+        }
 
         if (!(parent?.type === "listItem" && tight)) {
           blockCandidates.push({ tag: "p", source: node, node, line });

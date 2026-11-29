@@ -1,6 +1,6 @@
 import type { Nodes } from "mdast";
 
-import { parseAuthoredMarkdown } from "./svx-ast.ts";
+import { parseAuthoredMarkdown } from "./authored-markdown.ts";
 
 export interface GlossaryTerm {
   readonly term: string;

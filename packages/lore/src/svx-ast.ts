@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema, SchemaIssue } from "effect";
 import { Parser } from "htmlparser2";
 import type {
   Node,
@@ -15,7 +15,6 @@ import type { Options as StringifyOptions } from "remark-stringify";
 import { unified } from "unified";
 import { parse as parseYaml } from "yaml";
 
-import { isBrainSource, parseBrainSourceSync } from "./brain-source.ts";
 import { buildError, violation } from "./content-error.ts";
 import { sentenceContext } from "./wiki-backlinks.ts";
 
@@ -194,14 +193,6 @@ export const parseContentMarkdown = (
   return root;
 };
 
-export const parseAuthoredMarkdown = (
-  source: string,
-  sourcePath: string
-): Root =>
-  isBrainSource(sourcePath)
-    ? parseBrainSourceSync(source, sourcePath).root
-    : parseContentMarkdown(source, sourcePath);
-
 export const stringifyContentMarkdown = (root: Root) =>
   createProcessor().stringify(root);
 
@@ -215,6 +206,53 @@ export const stringifySourceMarkdown = (root: Root) => {
   return createSourceMarkdownProcessor().stringify(root);
 };
 
+export const frontmatterSchemaError = (
+  source: string,
+  sourcePath: string,
+  error: Schema.SchemaError,
+  field?: string
+) => {
+  const {
+    issues: [issue],
+  } = SchemaIssue.makeFormatterStandardSchemaV1()(error.issue);
+
+  const schemaPath = [
+    ...(field === undefined ? [] : [field]),
+    ...(issue?.path ?? []).map((part) =>
+      String(Predicate.isObject(part) ? part.key : part)
+    ),
+  ];
+
+  const [key] = schemaPath;
+
+  const lines = source
+    .slice(0, scanLeadingFrontmatterFence(source, sourcePath).offset)
+    .split("\n");
+
+  const index =
+    key === undefined
+      ? -1
+      : lines.findIndex(
+          (line) =>
+            line.startsWith(`${key}:`) ||
+            line.startsWith(`${JSON.stringify(key)}:`) ||
+            line.startsWith(`'${key}':`)
+        );
+
+  const location = `${sourcePath}:${index < 0 ? 1 : index + 1}`;
+
+  return buildError(
+    "frontmatter",
+    location,
+    violation(
+      `Invalid frontmatter at \`${schemaPath.join(".") || "<root>"}\`.`,
+      "The page metadata does not match its schema.",
+      `correct or remove the named key in \`${sourcePath}\`.`,
+      error
+    )
+  );
+};
+
 export const frontmatterData = (
   source: string,
   sourcePath = "<inline>"
@@ -226,16 +264,13 @@ export const frontmatterData = (
   }
 
   try {
-    if (isBrainSource(sourcePath)) {
-      return parseBrainSourceSync(source.slice(0, leading.offset), sourcePath)
-        .frontmatter;
-    }
-
     return Schema.decodeUnknownSync(frontmatterSchema)(
       parseYaml(leading.yaml.value)
     );
   } catch (error) {
-    throw buildError("frontmatter YAML", sourcePath, error);
+    throw Schema.isSchemaError(error)
+      ? frontmatterSchemaError(source, sourcePath, error)
+      : buildError("frontmatter YAML", `${sourcePath}:1`, error);
   }
 };
 
@@ -584,27 +619,6 @@ export const contentLinkHrefs = (
     ).map(({ href }) => href)
   ),
 ];
-
-export const contentHeadings = (
-  source: string,
-  depth: number,
-  sourcePath = "<inline>"
-) => {
-  const headings: string[] = [];
-  visitContentNodes(parseAuthoredMarkdown(source, sourcePath), (node) => {
-    if (node.type === "heading" && node.depth === depth) {
-      let text = "";
-      visitContentNodes(node, (child) => {
-        if (child.type === "text" || child.type === "inlineCode") {
-          text += child.value;
-        }
-      });
-      headings.push(text);
-    }
-  });
-
-  return headings;
-};
 
 export const contentRoot = (children: readonly RootContent[]): Root => ({
   children: [...children],

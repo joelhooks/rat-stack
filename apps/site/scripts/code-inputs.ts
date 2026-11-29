@@ -1,11 +1,11 @@
 import type { FenceJob } from "@rat-stack/code-snippets";
-import { isBrainSource } from "@rat-stack/lore/wiki-compiler";
+import { isBrainSource, listBrainSources } from "@rat-stack/lore/wiki-compiler";
 import { Effect, FileSystem, Path } from "effect";
 
 import { collectCodeFences } from "./code-pipeline.ts";
 import type { ContentBuildError } from "./content-error.ts";
 import { buildError } from "./content-error.ts";
-import { lawSpecs } from "./content-specs.ts";
+import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
 
 const fenceSourcesIn = Effect.fn("fenceSourcesIn")(function* fenceSourcesIn(
   root: string,
@@ -25,6 +25,8 @@ const fenceSourcesIn = Effect.fn("fenceSourcesIn")(function* fenceSourcesIn(
         buildError("code preflight directory", directory, cause)
       )
     );
+
+  yield* listBrainSources(entries, directory);
 
   const paths: string[] = [];
 
@@ -62,7 +64,9 @@ export const collectBuildFences = Effect.fn("collectBuildFences")(
 
     const paths = [
       ...new Set([
-        ...lawSpecs.map((spec) => spec.sourcePath),
+        ...(yield* Effect.forEach(({ sourcePath }: (typeof lawSpecs)[number]) =>
+          resolveSourcePath(root, sourcePath)
+        )(lawSpecs)),
         ...(yield* Effect.forEach(
           [
             ".brain/resources/lore",

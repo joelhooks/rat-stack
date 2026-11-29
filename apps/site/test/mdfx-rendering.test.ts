@@ -5,6 +5,7 @@ import {
   renderBrainMarkdown,
 } from "../scripts/component-registry.ts";
 import { paragraphAnchors } from "../scripts/content-blocks.ts";
+import { parseLorePage } from "../scripts/content-lib.ts";
 import { renderMarkdownHtml } from "../scripts/markdown-html.ts";
 import { stableHeadingIds } from "../scripts/stable-heading-ids.ts";
 
@@ -58,6 +59,49 @@ it("renders both Brain suffixes through the same strict tree and existing island
   expect(current.markdown).toContain("Visible to agents.");
   expect(current.markdown).not.toContain("Visible to people.");
   expect(current.markdown).not.toContain("{#");
+});
+
+it("reserves authored IDs before generating block hashes and keeps code markers literal", () => {
+  const hash = "p-185f8db32271";
+  const sourcePath = "claims.mdfx";
+  const raw = `Hello\n\nLater {#${hash}}\n\nShow \`{#literal}\`.`;
+
+  const { root } = renderBrainDocument(raw, "human", { sourcePath });
+
+  const html = renderMarkdownHtml(raw, {
+    root,
+    sourcePath,
+    rehypePlugins: [paragraphAnchors(raw, [], root), stableHeadingIds],
+  });
+
+  expect(html).toContain(`<p id="${hash}-2">Hello`);
+  expect(html).toContain(`<p id="${hash}">Later`);
+  expect(html).toContain("<code>{#literal}</code>");
+});
+
+it("keeps BOM-prefixed metadata in the agent projection", () => {
+  expect(
+    renderBrainMarkdown(`\uFEFF${source}`, "agent", {
+      sourcePath: "claims.mdfx",
+    })
+  ).toMatch(/^---\ntitle: Claims\n---/u);
+});
+
+it("locates unknown lore frontmatter keys", () => {
+  const raw =
+    "---\ntitle: Claims\ndescription: A description of the claims.\ngroup: idea\nterms: []\nsources: []\nunknown: true\n---\n\nA claim.";
+
+  expect(() => parseLorePage(".brain/resources/lore/claims.mdfx", raw)).toThrow(
+    /claims\.mdfx:7: Invalid frontmatter at `unknown`/u
+  );
+});
+
+it("reports the sources field and filename when island bibliography decoding fails", () => {
+  const raw = "---\nsources: invalid\n---\n\n<Sources />";
+
+  expect(() =>
+    renderBrainDocument(raw, "human", { sourcePath: "claims.mdfx" })
+  ).toThrow(/claims\.mdfx:2: Invalid frontmatter at `sources`/u);
 });
 
 it.each([

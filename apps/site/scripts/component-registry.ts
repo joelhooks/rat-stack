@@ -12,6 +12,7 @@ import { buildError, violation } from "./content-error.ts";
 import {
   contentRoot,
   frontmatterData,
+  frontmatterSchemaError,
   htmlTokens,
   parseContentMarkdown,
   scanLeadingFrontmatterFence,
@@ -653,14 +654,26 @@ const componentRanges = (
   return ranges;
 };
 
-export const sourcesContext = (
-  source: string
+const decodeSources = (
+  source: string,
+  sourcePath: string,
+  bibliography: Schema.Json | undefined
 ): readonly BibliographySource[] => {
-  const { sources } = frontmatterData(source);
+  try {
+    return Schema.decodeUnknownSync(Schema.Array(bibliographySourceSchema), {
+      onExcessProperty: "error",
+    })(bibliography ?? []);
+  } catch (error) {
+    throw Schema.isSchemaError(error)
+      ? frontmatterSchemaError(source, sourcePath, error, "sources")
+      : error;
+  }
+};
 
-  return Schema.decodeUnknownSync(Schema.Array(bibliographySourceSchema), {
-    onExcessProperty: "error",
-  })(sources ?? []);
+export const sourcesContext = (source: string, sourcePath = "<inline>") => {
+  const { sources } = frontmatterData(source, sourcePath);
+
+  return decodeSources(source, sourcePath, sources);
 };
 
 export const transformComponentMarkdown = (
@@ -684,7 +697,10 @@ export const transformComponentMarkdown = (
 
   const renderContext =
     usesSources && context.sources.length === 0
-      ? componentContext({ ...context, sources: sourcesContext(source) })
+      ? componentContext({
+          ...context,
+          sources: sourcesContext(source, context.sourcePath),
+        })
       : context;
 
   const ranges = componentRanges(root, source, context.sourcePath);
@@ -849,10 +865,7 @@ export const renderBrainDocument = (
     usesSources && bibliography !== undefined && context.sources.length === 0
       ? componentContext({
           ...context,
-          sources: Schema.decodeUnknownSync(
-            Schema.Array(bibliographySourceSchema),
-            { onExcessProperty: "error" }
-          )(bibliography),
+          sources: decodeSources(source, context.sourcePath, bibliography),
         })
       : context;
 

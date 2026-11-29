@@ -728,7 +728,7 @@ it.effect.prop(
       expect(result).toMatchObject({
         ok: false,
         diagnostics: [
-          { what: `Duplicate wiki anchor ${id}.` },
+          { code: "DuplicateAnchor", file: duplicate.sourcePath, line: 3 },
           {
             what: `Internal link /claim#${id}-2 names a missing anchor on /claim.`,
           },
@@ -782,8 +782,44 @@ it.effect.prop(
       });
       const [issue] = rejected.diagnostics;
       expect(Schema.is(ContentBuildError)(issue?.cause)).toBe(true);
-      expect(issue?.what).toBe(issue?.cause?.message);
+      expect(issue).toMatchObject({ code: "BadFrontmatter" });
     })
+);
+
+it.effect("reports authored diagnostics by code, source file and line", () =>
+  Effect.gen(function* authoredDiagnostics() {
+    const examples = [
+      ["<Unregistered />", "UnknownTag"],
+      ['<Ref target="relative" />', "BadProps"],
+      ["Run {expression}.", "SvelteExpression"],
+      ["Invalid {#1bad}", "BadAnchor"],
+      ["Wrong {#x} position", "BadAnchor"],
+    ];
+
+    for (const [body, code] of examples) {
+      const source = page("/malformed", `# Title\n\n${body}`);
+      const result = yield* compile([source]);
+
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics[0]).toMatchObject({
+        code,
+        file: source.sourcePath,
+        line: 3,
+      });
+      expect(result.diagnostics[0]?.fix).not.toContain("Fix:");
+    }
+  })
+);
+
+it.effect("preserves code markers and resolves Ref page and id", () =>
+  Effect.gen(function* anchorSeams() {
+    const compiled = yield* compile([
+      page("/a", "A quoted claim. {#claim}\n\nShow `{#literal}`."),
+      page("/b", '<Ref page="/a" id="claim" />'),
+    ]);
+
+    expect(compiled.ok).toBe(true);
+  })
 );
 
 it.effect(

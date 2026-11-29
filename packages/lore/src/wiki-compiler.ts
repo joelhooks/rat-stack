@@ -1,15 +1,19 @@
-import { Effect, Result } from "effect";
+import { Effect, Result, Schema } from "effect";
 import type { Root, RootContent } from "mdast";
 
-import { inspectBrainSource, mdfxSourceError } from "./brain-source.ts";
-import { buildError } from "./content-error.ts";
+import {
+  inspectBrainSource,
+  isBrainSource,
+  mdfxSourceError,
+} from "./brain-source.ts";
+import { buildError, ContentBuildError } from "./content-error.ts";
 import {
   glossaryPatterns,
   scanGlossaryFirstUse,
 } from "./glossary-first-use.ts";
 import { buildLoreGraph } from "./graph.ts";
 import type { LoreBuildPage } from "./graph.ts";
-import { contentLinks } from "./svx-ast.ts";
+import { contentLinks, parseContentMarkdown } from "./svx-ast.ts";
 import { collectAnchors } from "./wiki-anchors.ts";
 import {
   budgetIssue,
@@ -50,14 +54,15 @@ export {
   glossaryFirstUseWarningText,
 } from "./glossary-first-use.ts";
 
+export { contentHeadings, frontmatterData } from "./authored-markdown.ts";
+
 export {
   contentCodeSpans,
-  contentHeadings,
   contentLinkHrefs,
   contentLinks,
   contentRoot,
   countHtmlElements,
-  frontmatterData,
+  frontmatterSchemaError,
   htmlPlainText,
   htmlTokens,
   normalizeHtmlAttributeNewlines,
@@ -129,6 +134,7 @@ export interface WikiRedirect {
 export {
   brainSourceStem,
   isBrainSource,
+  listBrainSources,
   mdfxPlainText,
   parseBrainSourceSync,
 } from "./brain-source.ts";
@@ -148,6 +154,83 @@ export interface WikiTransclusion {
 const canonicalRoute =
   /^\/(?:[a-z0-9][a-z0-9._~-]*(?:\/[a-z0-9][a-z0-9._~-]*)*)?$/u;
 
+const readWikiRoot = Effect.fn("readWikiRoot")(function* readWikiRoot(
+  page: WikiSourcePage,
+  diagnostics: Diagnostics
+): Effect.fn.Return<Root | undefined> {
+  if (!isBrainSource(page.sourcePath)) {
+    const parsed = yield* Effect.result(
+      Effect.try({
+        try: () => parseContentMarkdown(page.text, page.sourcePath),
+        catch: (cause) =>
+          Schema.is(ContentBuildError)(cause)
+            ? cause
+            : buildError("wiki source", page.sourcePath, cause),
+      })
+    );
+
+    if (Result.isSuccess(parsed)) {
+      return parsed.success;
+    }
+
+    diagnostics.add({
+      file: page.sourcePath,
+      line: 1,
+      severity: "error",
+      cause: parsed.failure,
+      what: parsed.failure.message,
+      why: "The compiler needs valid Markdown and a complete frontmatter fence.",
+      fix: "close the frontmatter with a line containing `---`.",
+    });
+
+    return undefined;
+  }
+
+  const inspection = inspectBrainSource(page.text, page.sourcePath);
+  const lines = page.text.split(/\r\n|[\n\r]/u);
+
+  for (const issue of inspection.diagnostics) {
+    if (issue.code === "DuplicateAnchor") {
+      const marker = lines[issue.line - 1]?.slice(issue.column - 1);
+
+      const anchor = /^\{#(?<id>[a-zA-Z][\w-]*)\}/u.exec(marker ?? "")?.groups
+        ?.id;
+
+      diagnostics.add({
+        code: issue.code,
+        file: issue.sourcePath,
+        line: issue.line,
+        severity: "error",
+        what:
+          anchor === undefined
+            ? "Duplicate wiki anchor."
+            : `Duplicate wiki anchor ${anchor}.`,
+        why: "A link or Ref must name exactly one location on its page.",
+        fix: "rename the anchor on this line to an unused ID.",
+      });
+    } else {
+      diagnostics.add({
+        code: issue.code,
+        file: issue.sourcePath,
+        line: issue.line,
+        severity: "error",
+        cause: buildError(
+          "wiki source",
+          page.sourcePath,
+          mdfxSourceError([issue])
+        ),
+        what: `Invalid MDFX source [${issue.code}].`,
+        why: "The compiler needs valid MDFX source.",
+        fix:
+          issue.message.split(" Fix: ").at(-1) ??
+          "repair the source at this line.",
+      });
+    }
+  }
+
+  return (inspection.valid ? inspection.document : inspection.partial)?.root;
+});
+
 const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
   input: readonly WikiSourcePage[],
   diagnostics: Diagnostics,
@@ -156,51 +239,13 @@ const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
   const entries = [];
 
   for (const page of input) {
-    const inspection = inspectBrainSource(page.text, page.sourcePath);
+    const root = yield* readWikiRoot(page, diagnostics);
 
-    const document = inspection.valid
-      ? inspection.document
-      : inspection.partial;
-
-    for (const issue of inspection.diagnostics) {
-      const anchor =
-        issue.code === "DuplicateAnchor"
-          ? /^Duplicate anchor `(?<id>[^`]+)`/u.exec(issue.message)?.groups?.id
-          : undefined;
-
-      if (anchor === undefined) {
-        const cause = buildError(
-          "wiki source",
-          page.sourcePath,
-          mdfxSourceError([issue])
-        );
-
-        diagnostics.add({
-          file: issue.sourcePath,
-          line: issue.line,
-          severity: "error",
-          cause,
-          what: cause.message,
-          why: "The compiler needs valid MDFX source.",
-          fix: issue.message,
-        });
-      } else {
-        diagnostics.add({
-          file: issue.sourcePath,
-          line: issue.line,
-          severity: "error",
-          what: `Duplicate wiki anchor ${anchor}.`,
-          why: "A link or Ref must name exactly one location on its page.",
-          fix: `rename the second \`${anchor}\` anchor in ${issue.sourcePath}.`,
-        });
-      }
-    }
-
-    if (document === undefined) {
+    if (root === undefined) {
       continue;
     }
 
-    const { root } = document;
+    const authored = isBrainSource(page.sourcePath);
     const tooDeep = depthBudgetIssue(root, page.sourcePath, depth);
 
     if (tooDeep !== null) {
@@ -211,14 +256,15 @@ const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
     const { references } = readWikiRefs(
       root,
       page.sourcePath,
-      true,
+      authored,
       diagnostics.add
     );
 
     const anchors = yield* collectAnchors(
       root,
       page.sourcePath,
-      diagnostics.add
+      diagnostics.add,
+      authored
     );
 
     const definitions = root.children.filter(

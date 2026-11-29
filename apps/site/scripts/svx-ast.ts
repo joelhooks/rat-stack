@@ -5,6 +5,7 @@ export {
   contentRoot,
   countHtmlElements,
   frontmatterData,
+  frontmatterSchemaError,
   htmlPlainText,
   htmlTokens,
   normalizeHtmlAttributeNewlines,

@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path } from "effect";
 
 import { copyPrompts } from "./component-data.ts";
-import { lawSpecs } from "./content-specs.ts";
+import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
@@ -25,12 +25,9 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
       });
     }
 
-    const raw = yield* fs.readFileString(
-      paths.join(
-        new URL("../../../", import.meta.url).pathname,
-        spec.sourcePath
-      )
-    );
+    const root = new URL("../../../", import.meta.url).pathname;
+    const sourcePath = yield* resolveSourcePath(root, spec.sourcePath);
+    const raw = yield* fs.readFileString(paths.join(root, sourcePath));
 
     const learn = yield* Effect.try({
       catch: (cause) =>
@@ -38,11 +35,11 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
           cause,
           message:
             "Cannot compile the learn page source; keep it to headings, paragraphs, lists, and known CopyPrompt ids",
-          sourcePath: spec.sourcePath,
+          sourcePath,
         }),
       try: () =>
         compileReaderDocument(
-          scanLeadingFrontmatterFence(raw, spec.sourcePath).body,
+          scanLeadingFrontmatterFence(raw, sourcePath).body,
           inputs.loreTermTargets,
           { heading: spec.title, route: learnRoutePath }
         ),
@@ -64,7 +61,7 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
         generation: inputs.generation,
         metadata: page.metadata,
         path: page.path,
-        sourcePath: spec.sourcePath,
+        sourcePath,
         status: page.status,
       },
       references: {

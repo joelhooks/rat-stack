@@ -759,9 +759,10 @@ it.layer(contentServices)("generated content", (test) => {
 
           const ordinary = unconfiguredSource(text);
 
-          expect(semanticTree(deriveAgentMarkdown(ordinary)), source).toBe(
-            semanticTree(ordinary)
-          );
+          expect(
+            semanticTree(deriveAgentMarkdown(ordinary, "fixture.md")),
+            source
+          ).toBe(semanticTree(ordinary));
 
           for (const node of collectCodeFences(text, source)) {
             const request = yield* parseCodeRequest(node, source);
@@ -799,8 +800,8 @@ it.layer(contentServices)("generated content", (test) => {
   test.effect("derives the agent and HTML audience representations", () =>
     Effect.sync(() => {
       const fixture = `# Audience\n\n<AgentOnly>\nAgent instruction.\n</AgentOnly>\n\n<HumanOnly>\nHuman caption.\n</HumanOnly>\n\n<Diagram alt="A small map">\n\n\`\`\`text\n┌─┐\n└─┘\n\`\`\`\n</Diagram>\n`;
-      const agent = deriveAgentMarkdown(fixture);
-      const html = deriveHtmlMarkdown(fixture);
+      const agent = deriveAgentMarkdown(fixture, "fixture.md");
+      const html = deriveHtmlMarkdown(fixture, "fixture.md");
 
       expect(agent).toContain("Agent instruction.");
       expect(agent).not.toContain("Human caption.");

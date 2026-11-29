@@ -165,7 +165,7 @@ it.effect.prop(
       const html = yield* Effect.try({
         catch: (cause) => buildError("debt ledger html", "debt.md", cause),
         try: () =>
-          renderMarkdownHtml(deriveHtmlMarkdown(markdown), {
+          renderMarkdownHtml(deriveHtmlMarkdown(markdown, "debt.md"), {
             sourcePath: "debt.md",
           }),
       });
@@ -211,7 +211,7 @@ it.effect(
     Effect.sync(() => {
       const markdown = ledgerFor("[\t\\[a](b)", "|");
 
-      const html = renderMarkdownHtml(deriveHtmlMarkdown(markdown), {
+      const html = renderMarkdownHtml(deriveHtmlMarkdown(markdown, "debt.md"), {
         sourcePath: "debt.md",
       });
 
