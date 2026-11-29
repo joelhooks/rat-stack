@@ -222,6 +222,9 @@ importers:
       '@oxlint/plugins':
         specifier: 1.93.0
         version: 1.93.0
+      '@rat-stack/mdfx':
+        specifier: workspace:*
+        version: link:packages/mdfx
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2

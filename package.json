@@ -59,6 +59,7 @@
     "@effect/tsgo": "0.69.0",
     "@foldkit/oxlint-plugin": "0.15.4",
     "@oxlint/plugins": "1.93.0",
+    "@rat-stack/mdfx": "workspace:*",
     "@types/node": "24.19.2",
     "@yielded/effect-tsrs": "0.2.3",
     "effect": "4.1.4",

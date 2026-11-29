@@ -18,7 +18,7 @@ export const historyArgs = [
   "log",
   "--no-merges",
   "--full-history",
-  "--no-renames",
+  "--find-renames=100%",
   "--name-status",
   "--format=%x1e%H%x09%cs%x09%ct%x09%P%x09%s",
   "--",
@@ -64,12 +64,75 @@ const historyLinks = (
   };
 };
 
+const isBrainSuffixRename = (from: string, to: string) =>
+  from.startsWith(".brain/") &&
+  from.endsWith(".svx") &&
+  to === `${from.slice(0, -4)}.mdfx`;
+
+const publicHistoryChanges = (change: string) => {
+  const [status, from, to] = change.split("\t");
+
+  if (status !== "R100" || from === undefined || to === undefined) {
+    return [change];
+  }
+
+  return isBrainSuffixRename(from, to) ? [] : [`D\t${from}`, `A\t${to}`];
+};
+
+export const brainChangeArgs = (sourcePath: string) => [
+  "log",
+  "--follow",
+  "-n",
+  "1",
+  "--find-renames=100%",
+  "--name-status",
+  "--date=short",
+  "--format=%x1e%ad%x09%H",
+  "--",
+  sourcePath,
+];
+
+export const brainRenameParent = (history: string) => {
+  const [, record = ""] = history.split("\u001E");
+  const [header = "", ...changes] = record.trim().split("\n");
+  const [, hash] = header.split("\t");
+
+  for (const change of changes) {
+    const [status, from, to] = change.split("\t");
+
+    if (
+      status === "R100" &&
+      from !== undefined &&
+      to !== undefined &&
+      isBrainSuffixRename(from, to) &&
+      hash !== undefined
+    ) {
+      return { sourcePath: from, revision: `${hash}^` };
+    }
+  }
+
+  return null;
+};
+
 export const dailyLogMarkdown = (
   history: string,
   pages: readonly LogPage[],
   unavailable?: string
 ) => {
   const bySource = new Map(pages.map((page) => [page.sourcePath, page]));
+
+  for (const page of pages) {
+    if (
+      page.sourcePath.startsWith(".brain/") &&
+      page.sourcePath.endsWith(".mdfx")
+    ) {
+      const legacy = `${page.sourcePath.slice(0, -5)}.svx`;
+
+      if (!bySource.has(legacy)) {
+        bySource.set(legacy, page);
+      }
+    }
+  }
 
   const entries = history
     .split("\u001E")
@@ -90,7 +153,7 @@ export const dailyLogMarkdown = (
         return [];
       }
 
-      return changes.flatMap((change) => {
+      return changes.flatMap(publicHistoryChanges).flatMap((change) => {
         const [status, sourcePath] = change.split("\t");
 
         if (

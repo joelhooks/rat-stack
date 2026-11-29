@@ -130,6 +130,18 @@ export type ContentCatalogData = typeof ContentCatalog.Type;
 export const contentPagePath = (id: string) =>
   `/_content/pages/${Schema.encodeSync(Schema.Uint8ArrayFromBase64Url)(new TextEncoder().encode(id))}.json`;
 
+const lawResourceKey = (source: typeof LawSource.Type) => {
+  if (source.sourcePath.includes(" ")) {
+    return source.routePath.slice(1);
+  }
+
+  const relative = source.sourcePath.replace(/^\.brain\//u, "");
+
+  return source.sourcePath.startsWith(".brain/") && relative.endsWith(".mdfx")
+    ? `${relative.slice(0, -5)}.svx`
+    : relative;
+};
+
 export const normalizeSources = (input: {
   readonly lawSources: readonly (typeof LawSource.Type)[];
   readonly loreSources: readonly (typeof LoreSource.Type)[];
@@ -144,7 +156,7 @@ export const normalizeSources = (input: {
   })),
   ...input.lawSources.map((source) => ({
     ...source,
-    id: `ratstack://repo/${source.sourcePath.includes(" ") ? source.routePath.slice(1) : source.sourcePath.replace(/^\.brain\//u, "")}`,
+    id: `ratstack://repo/${lawResourceKey(source)}`,
     kind: "law" as const,
     name: source.routePath.slice(1),
   })),

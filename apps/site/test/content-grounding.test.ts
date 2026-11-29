@@ -19,7 +19,7 @@ const loadGrounding = Effect.fnUntraced(function* loadGrounding() {
 
   const page = yield* fs.readFileString(
     new URL(
-      "../../../.brain/resources/lore/infrastructure-as-effects.svx",
+      "../../../.brain/resources/lore/infrastructure-as-effects.mdfx",
       import.meta.url
     ).pathname
   );
@@ -88,13 +88,13 @@ it.layer(NodeServices.layer)((test) => {
 
         const cafe = yield* fs.readFileString(
           new URL(
-            "../../../.brain/resources/lore/cafe-stack.svx",
+            "../../../.brain/resources/lore/cafe-stack.mdfx",
             import.meta.url
           ).pathname
         );
 
         expect(
-          frontmatterData(cafe, ".brain/resources/lore/cafe-stack.svx")
+          frontmatterData(cafe, ".brain/resources/lore/cafe-stack.mdfx")
             .prerequisites
         ).toContain("lore.infrastructure-as-effects");
 

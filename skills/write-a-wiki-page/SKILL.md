@@ -16,20 +16,31 @@ diagram: |-
 
 Write one useful page from checked sources. Keep claim titles and quoted voice. Do not invent facts to complete a page.
 
+## Author MDFX pages
+
+Put new Brain pages in `.mdfx` files. Existing `.svx` pages still load, but they follow the same strict MDFX grammar. `.md` guides keep the Markdown rules. Don't keep both Brain suffixes for one stem: they own the same route.
+
+- Escape literal prose braces as `\{` and `\}`. Code spans and fenced code blocks keep braces as written. Don't put Svelte expressions in Brain pages.
+- Put `{#my-id}` at the end of a heading or paragraph, including a paragraph in a quote or callout body. On a list item's first paragraph the ID belongs to the list item; on later paragraphs it belongs to the paragraph. Start the ID with a letter, then use letters, digits, underscores, or hyphens. Don't put markers mid-paragraph or in callout labels. IDs must be unique per page.
+- Put `<Ref page="/lore/example" id="stable-claim" />` on its own line. Use `target="#stable-claim"` for a same-page reference, or `target="/lore/example#stable-claim"` for a cross-page reference. Don't mix `target` with `page` and `id`.
+- Unknown components, invalid props, stray expressions, and duplicate IDs fail the build. Fix the reported file and line rather than suppressing the diagnostic.
+
+Preview a migration with `node scripts/mdfx-convert.ts --dry-run .brain`. Then run `node scripts/mdfx-convert.ts .brain`. The converter only accepts a real `.brain` directory and skips `.git`, `node_modules`, and symlinks. It never replaces an existing `.mdfx` file. Read the per-file report if the command exits nonzero; it keeps processing other files after an individual conversion fails.
+
 ## 1. Choose the kind
 
 - **Lore**:
-  - Source: `.brain/resources/lore/<slug>.svx`
+  - Source: `.brain/resources/lore/<slug>.mdfx`
   - Rule: Use a claim title and `group: idea`, `concept`, `source`, or `person`.
 - **System**:
-  - Source: `.brain/areas/<slug>.svx`
+  - Source: `.brain/areas/<slug>.mdfx`
   - Rule: Use `group: system`. Include What it does, The standard, and How to check.
 - **Skill**:
   - Source: `skills/<name>/SKILL.md`
   - Rule: Match directory and frontmatter `name`. Give the skill a distinct triggering description.
 - **Resource**:
   - Source: `.brain/resources/`
-  - Rule: Keep reference material here. Check publication wiring. Use clean `/resources/<slug>` links, not `.svx` URLs.
+  - Rule: Keep reference material here. Check publication wiring. Use clean `/resources/<slug>` links, not `.mdfx` or `.svx` source URLs.
 - **Glossary**:
   - Source: `glossaryDefinitions` in `apps/site/scripts/content-lib.ts`
   - Rule: Declare a term, its own definition, and a teaching page. The generator builds `/glossary`.
@@ -149,7 +160,7 @@ Generation reads local Git objects offline. A shallow clone must contain each pi
 Diagnostics print source path, line, tag, repository, file, SHA, ranges, and repair text. Example:
 
 ```text
-page.svx:7 [CodeUnknownKey] rat-stack:<inline>@<inline> lines=all; Unknown key bogus; use repo, path, at, lines, title or nocheck.
+page.mdfx:7 [CodeUnknownKey] rat-stack:<inline>@<inline> lines=all; Unknown key bogus; use repo, path, at, lines, title or nocheck.
 ```
 
 Fix the fence at the first path and line. The remaining context describes the requested source.

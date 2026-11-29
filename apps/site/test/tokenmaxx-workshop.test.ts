@@ -299,7 +299,7 @@ it.layer(NodeServices.layer)((nodeIt) => {
 
           const target = path.join(
             root,
-            ".brain/resources/tokenmaxx/exercises/02.1.svx"
+            ".brain/resources/tokenmaxx/exercises/02.1.mdfx"
           );
 
           const draft = yield* fs.readFileString(target);

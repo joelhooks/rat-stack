@@ -10,7 +10,7 @@ import { buildError } from "./content-error.ts";
 const path = process.getBuiltinModule("node:path");
 
 export const handLorePath =
-  ".brain/resources/lore/services-capture-dependencies.svx";
+  ".brain/resources/lore/services-capture-dependencies.mdfx";
 
 export const resolveSourcePath = Effect.fn("resolveSourcePath")(
   function* resolveSourcePath(root: string, sourcePath: string) {
@@ -83,47 +83,47 @@ export const lawSpecs: readonly SourceSpec[] = [
     description:
       "Dated Effect 4 source studies from September 2026; current versions live in pins.md.",
     routePath: "/resources/effect-4-reference-projects",
-    sourcePath: ".brain/resources/effect-4-reference-projects.svx",
+    sourcePath: ".brain/resources/effect-4-reference-projects.mdfx",
     title: "Effect 4 study: September 2026",
   },
   {
     description:
       "Historical Effect rc.115 proposal and implementation receipts from 2026-09-18; use the one-capability-every-surface lore page for the current pattern.",
     routePath: "/resources/schema-projections-and-code-mode",
-    sourcePath: ".brain/resources/schema-projections-and-code-mode.svx",
+    sourcePath: ".brain/resources/schema-projections-and-code-mode.mdfx",
     title: "Schema projections: 2026-09-18 history",
   },
   {
     description:
       "Turn on learn mode: your own agent explains rat-stack ideas during real work and keeps progress local.",
     routePath: "/learn",
-    sourcePath: ".brain/resources/learn-mode.svx",
+    sourcePath: ".brain/resources/learn-mode.mdfx",
     title: "Learn rat-stack from your own agent",
   },
   {
     description:
       "Check search counts and video consent with generated browser actions, then choose the right test layer for server races.",
     routePath: "/resources/bombadil-ui-property-tests",
-    sourcePath: ".brain/resources/bombadil-ui-property-tests.svx",
+    sourcePath: ".brain/resources/bombadil-ui-property-tests.mdfx",
     title: "Property tests for the UI with Bombadil",
   },
   {
     description: "How the current lint rules draw their syntax boundaries.",
     routePath: "/resources/lint-rule-limits",
-    sourcePath: ".brain/resources/lint-rule-limits.svx",
+    sourcePath: ".brain/resources/lint-rule-limits.mdfx",
     title: "Oxlint rule limits",
   },
   {
     description: "Public repositories that share rat-stack's prerelease lines.",
     routePath: "/resources/peers",
-    sourcePath: ".brain/resources/peers.svx",
+    sourcePath: ".brain/resources/peers.mdfx",
     title: "Effect + Alchemy peers",
   },
   {
     description:
       "Source-grounded patterns from repos on nearby Effect and Alchemy pins.",
     routePath: "/resources/same-version-repos",
-    sourcePath: ".brain/resources/same-version-repos.svx",
+    sourcePath: ".brain/resources/same-version-repos.mdfx",
     title: "Effect + Alchemy peer patterns",
   },
 ];
