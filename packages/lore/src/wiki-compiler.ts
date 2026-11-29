@@ -1,22 +1,34 @@
-import type { Nodes, Root, RootContent } from "mdast";
+import { Effect, Result, Schema } from "effect";
+import type { Root, RootContent } from "mdast";
 
-import { glossaryFirstUseWarnings } from "./glossary-first-use.ts";
+import { buildError, ContentBuildError } from "./content-error.ts";
+import {
+  glossaryPatterns,
+  scanGlossaryFirstUse,
+} from "./glossary-first-use.ts";
 import { buildLoreGraph } from "./graph.ts";
 import type { LoreBuildPage } from "./graph.ts";
+import { contentLinks, parseContentMarkdown } from "./svx-ast.ts";
+import { collectAnchors } from "./wiki-anchors.ts";
 import {
-  contentHeadings,
-  contentLinks,
-  htmlTokens,
-  parseContentMarkdown,
-  visitContentNodes,
-} from "./svx-ast.ts";
+  budgetIssue,
+  compilerLimits,
+  depthBudgetIssue,
+  expansionBudgetIssue,
+  sourceBudgetIssue,
+} from "./wiki-budgets.ts";
+import type {
+  QuotedSource,
+  WikiCompilerLimits,
+  WikiCompilerOverrides,
+} from "./wiki-budgets.ts";
+import { collectWikiDiagnostics } from "./wiki-diagnostics.ts";
 import { checkWikiLink, resolveWikiLink } from "./wiki-links.ts";
-import type { WikiDiagnostic, WikiTarget } from "./wiki-links.ts";
+import type { WikiLocation, WikiTarget } from "./wiki-links.ts";
+import type { RefDependency } from "./wiki-references.ts";
 import {
-  explicitAnchor,
   readWikiRefs,
   referenceCycles,
-  selectBlockNodes,
   stripExplicitIds,
 } from "./wiki-references.ts";
 
@@ -68,9 +80,27 @@ export {
 
 export type { BacklinkPage, BacklinkReference } from "./wiki-backlinks.ts";
 
-export { checkWikiLink, resolveWikiLink } from "./wiki-links.ts";
+export {
+  availableAnchor,
+  headingSlug,
+  normalizeBlockText,
+  sourceBlockText,
+} from "./wiki-anchors.ts";
+
+export {
+  checkWikiLink,
+  resolveWikiLink,
+  WikiDiagnosticSchema,
+} from "./wiki-links.ts";
 
 export type { WikiDiagnostic, WikiLocation, WikiTarget } from "./wiki-links.ts";
+
+export {
+  InvalidWikiCompilerLimit,
+  wikiCompilerLimits,
+} from "./wiki-budgets.ts";
+
+export type { WikiCompilerOverrides } from "./wiki-budgets.ts";
 
 export type { RefDependency, RefTarget, WikiRef } from "./wiki-references.ts";
 
@@ -89,109 +119,13 @@ export interface WikiSourcePage extends LoreBuildPage {
   readonly sourcePath: string;
 }
 
-interface BlockSpan {
-  readonly start: number;
-  readonly end: number;
+export interface WikiRedirect {
+  readonly destination: string;
+  readonly sourcePath: string;
+  readonly line: number;
 }
 
-const headingId = (heading: string) =>
-  heading
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "-")
-    .replaceAll(/^-|-$/gu, "");
-
-const collectAnchors = (
-  root: Root,
-  file: string,
-  diagnostics: WikiDiagnostic[]
-) => {
-  const anchors = new Set<string>();
-  const blocks = new Map<string, BlockSpan>();
-
-  const add = (id: string, line: number) => {
-    if (anchors.has(id)) {
-      diagnostics.push({
-        file,
-        line,
-        what: `Duplicate wiki anchor ${id}.`,
-        why: "A link or Ref must name exactly one location on its page.",
-        fix: `rename the second \`${id}\` anchor in ${file}.`,
-      });
-    }
-
-    anchors.add(id);
-  };
-
-  const paragraphAnchor = (
-    node: Extract<Nodes, { type: "paragraph" }>,
-    parent: Nodes | undefined,
-    line: number
-  ) => {
-    const marker = node.children.at(-1);
-    const text = marker?.type === "text" ? marker.value : "";
-    const id = explicitAnchor.exec(text)?.groups?.id;
-
-    const span =
-      parent?.type === "listItem" && parent.children[0] === node
-        ? parent.position
-        : node.position;
-
-    const start = span?.start.offset;
-    const end = span?.end.offset;
-
-    if (id !== undefined && start !== undefined && end !== undefined) {
-      add(id, line);
-      blocks.set(id, { start, end });
-    } else if (/\{#[^\n]*$/u.test(text)) {
-      diagnostics.push({
-        file,
-        line: marker?.position?.end.line ?? line,
-        what: "Malformed explicit wiki anchor.",
-        why: "An explicit anchor must end a paragraph or list item and start with a letter.",
-        fix: "use the form `{#anchor-id}` at the end of the block.",
-      });
-    }
-  };
-
-  const visit = (node: Nodes, parent?: Nodes): void => {
-    const line = node.position?.start.line ?? 1;
-
-    if (node.type === "heading") {
-      const parts: string[] = [];
-      visitContentNodes(node, (child) => {
-        if (child.type === "text" || child.type === "inlineCode") {
-          parts.push(child.value);
-        }
-      });
-      const id = headingId(parts.join(""));
-
-      if (id !== "") {
-        add(id, line);
-      }
-    } else if (node.type === "html") {
-      for (const { attributes, start } of htmlTokens(node.value)) {
-        if (attributes.id !== undefined) {
-          add(
-            attributes.id,
-            line + node.value.slice(0, start).split("\n").length - 1
-          );
-        }
-      }
-    } else if (node.type === "paragraph") {
-      paragraphAnchor(node, parent, line);
-    }
-
-    if ("children" in node) {
-      for (const child of node.children) {
-        visit(child, node);
-      }
-    }
-  };
-
-  visit(root);
-
-  return { anchors, blocks };
-};
+type Diagnostics = ReturnType<typeof collectWikiDiagnostics>;
 
 export interface WikiTransclusion {
   readonly from: string;
@@ -206,56 +140,87 @@ export interface WikiTransclusion {
 const canonicalRoute =
   /^\/(?:[a-z0-9][a-z0-9._~-]*(?:\/[a-z0-9][a-z0-9._~-]*)*)?$/u;
 
-const readWikiPages = (
+const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
   input: readonly WikiSourcePage[],
-  diagnostics: WikiDiagnostic[]
-) =>
-  new Map(
-    input.flatMap((page) => {
-      try {
-        const root = parseContentMarkdown(page.text, page.sourcePath);
+  diagnostics: Diagnostics,
+  depth: number
+) {
+  const entries = [];
 
-        const { references, diagnostics: refProblems } = readWikiRefs(
-          root,
-          page.sourcePath,
-          true
-        );
+  for (const page of input) {
+    const parsed = yield* Effect.result(
+      Effect.try({
+        try: () => parseContentMarkdown(page.text, page.sourcePath),
+        catch: (error) =>
+          Schema.is(ContentBuildError)(error)
+            ? error
+            : buildError("wiki source", page.sourcePath, error),
+      })
+    );
 
-        diagnostics.push(...refProblems);
+    if (Result.isFailure(parsed)) {
+      diagnostics.add({
+        file: page.sourcePath,
+        line: 1,
+        severity: "error",
+        cause: parsed.failure,
+        what: parsed.failure.message,
+        why: "The compiler needs valid Markdown and a complete frontmatter fence.",
+        fix: `repair the source in ${page.sourcePath}.`,
+      });
+      continue;
+    }
 
-        return [
-          [
-            page.routePath,
-            {
-              page,
-              root,
-              references,
-              ...collectAnchors(root, page.sourcePath, diagnostics),
-            },
-          ],
-        ] as const;
-      } catch (error) {
-        diagnostics.push({
-          file: page.sourcePath,
-          line: 1,
-          what: error instanceof Error ? error.message : "Invalid wiki source.",
-          why: "The compiler needs valid Markdown and a complete frontmatter fence.",
-          fix: `repair the source in ${page.sourcePath}.`,
-        });
+    const root = parsed.success;
+    const tooDeep = depthBudgetIssue(root, page.sourcePath, depth);
 
-        return [];
-      }
-    })
-  );
+    if (tooDeep !== null) {
+      diagnostics.add(tooDeep);
+      continue;
+    }
 
-type WikiPages = ReturnType<typeof readWikiPages>;
+    const { references } = readWikiRefs(
+      root,
+      page.sourcePath,
+      true,
+      diagnostics.add
+    );
+
+    const anchors = yield* collectAnchors(
+      root,
+      page.sourcePath,
+      diagnostics.add
+    );
+
+    const definitions = root.children.filter(
+      ({ type }) => type === "definition"
+    );
+
+    const definitionUnits = definitions.reduce(
+      (size, node) =>
+        size +
+        (node.position?.end.offset ?? 0) -
+        (node.position?.start.offset ?? 0),
+      0
+    );
+
+    entries.push([
+      page.routePath,
+      { page, root, references, definitions, definitionUnits, ...anchors },
+    ] as const);
+  }
+
+  return new Map(entries);
+});
+
+type WikiPages = Effect.Success<ReturnType<typeof readWikiPages>>;
 
 const validateRoutes = (
   sources: readonly WikiSourcePage[],
   pages: WikiPages,
-  redirects: ReadonlyMap<string, string>,
+  redirects: ReadonlyMap<string, WikiRedirect>,
   origin: string,
-  diagnostics: WikiDiagnostic[]
+  diagnostics: Diagnostics
 ) => {
   const routes = new Set<string>();
 
@@ -265,9 +230,10 @@ const validateRoutes = (
       routes.has(routePath) ||
       redirects.has(routePath)
     ) {
-      diagnostics.push({
+      diagnostics.add({
         file: sourcePath,
         line: 1,
+        severity: "error",
         what: `Invalid or duplicate wiki route ${routePath}.`,
         why: "Each published page needs its own canonical path, distinct from redirects.",
         fix: "choose a unique absolute route such as `/wiki/new-page`.",
@@ -277,7 +243,7 @@ const validateRoutes = (
     routes.add(routePath);
   }
 
-  for (const [from, destination] of redirects) {
+  for (const [from, { destination, sourcePath, line }] of redirects) {
     const target = resolveWikiLink(destination, from, origin);
     const page = target === undefined ? undefined : pages.get(target.route);
 
@@ -288,9 +254,10 @@ const validateRoutes = (
         target.fragment !== "" &&
         !page.anchors.has(target.fragment))
     ) {
-      diagnostics.push({
-        file: from,
-        line: 1,
+      diagnostics.add({
+        file: sourcePath,
+        line,
+        severity: "error",
         what: `Invalid redirect ${from} → ${destination}.`,
         why: "A redirect must reach a published page and anchor without a redirect chain.",
         fix: "change the redirect destination to an existing, canonical wiki path.",
@@ -301,10 +268,10 @@ const validateRoutes = (
 
 const followRedirect = (
   direct: WikiTarget,
-  redirects: ReadonlyMap<string, string>,
+  redirects: ReadonlyMap<string, WikiRedirect>,
   origin: string
 ): WikiTarget => {
-  const destination = redirects.get(direct.route);
+  const destination = redirects.get(direct.route)?.destination;
 
   const resolved =
     destination === undefined
@@ -323,194 +290,392 @@ const followRedirect = (
 
 type PageEntry = NonNullable<ReturnType<WikiPages["get"]>>;
 
-const selectTransclusion = (
-  targetPage: PageEntry,
-  id: string
-):
-  | { nodes: readonly RootContent[]; children: PageEntry["references"] }
-  | undefined => {
-  if (id === "") {
-    return {
-      nodes: structuredClone(
-        targetPage.root.children.filter(({ type }) => type !== "yaml")
-      ),
-      children: targetPage.references,
-    };
+const firstRefAt = (references: PageEntry["references"], offset: number) => {
+  let low = 0;
+  let high = references.length;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+
+    if ((references[middle]?.start ?? Infinity) < offset) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
 
-  const span = targetPage.blocks.get(id);
+  return low;
+};
 
-  const nodes =
-    span === undefined ? undefined : selectBlockNodes(targetPage.root, span);
+interface WikiSelection {
+  readonly nodes: readonly RootContent[];
+  readonly firstChild: number;
+  readonly lastChild: number;
+  readonly units: number;
+}
 
-  if (nodes === undefined || span === undefined) {
-    return undefined;
-  }
+const wikiSelections = () => {
+  const selections = new WeakMap<PageEntry, Map<string, WikiSelection>>();
 
-  const definitions = targetPage.root.children.filter(
-    ({ type }) => type === "definition"
-  );
+  return (entry: PageEntry, id: string): WikiSelection | undefined => {
+    const byId = selections.get(entry) ?? new Map<string, WikiSelection>();
+    const saved = byId.get(id);
 
-  return {
-    nodes: [...nodes, ...structuredClone(definitions)],
-    children: targetPage.references.filter(
-      ({ start, end }) => start >= span.start && end <= span.end
-    ),
+    if (saved !== undefined) {
+      return saved;
+    }
+
+    const block = entry.blocks.get(id);
+
+    if (id !== "" && block === undefined) {
+      return undefined;
+    }
+
+    const selection =
+      block === undefined
+        ? {
+            nodes: entry.root.children.filter(({ type }) => type !== "yaml"),
+            firstChild: 0,
+            lastChild: entry.references.length,
+            units: entry.page.text.length,
+          }
+        : {
+            nodes: [block.node, ...entry.definitions],
+            firstChild: firstRefAt(entry.references, block.start),
+            lastChild: firstRefAt(entry.references, block.end),
+            units: block.end - block.start + entry.definitionUnits,
+          };
+
+    byId.set(id, selection);
+    selections.set(entry, byId);
+
+    return selection;
   };
 };
 
-export const compileWiki = (input: {
-  readonly pages: readonly WikiSourcePage[];
+const scanPageLinks = ({
+  route,
+  page,
+  root,
+  origin,
+  knownRoutes,
+  pages,
+  redirects,
+  diagnostics,
+  edge,
+}: {
+  readonly route: string;
+  readonly page: WikiSourcePage;
+  readonly root: Root;
   readonly origin: string;
-  readonly redirects?: ReadonlyMap<string, string>;
+  readonly knownRoutes: ReadonlySet<string> | undefined;
+  readonly pages: WikiPages;
+  readonly redirects: ReadonlyMap<string, WikiRedirect>;
+  readonly diagnostics: Diagnostics;
+  readonly edge: (from: string, to: string, context: string) => void;
 }) => {
-  const diagnostics: WikiDiagnostic[] = [];
-  const pages = readWikiPages(input.pages, diagnostics);
-  const redirects = input.redirects ?? new Map<string, string>();
+  for (const { href, line, context } of contentLinks(root, true, true)) {
+    const direct = resolveWikiLink(href, route, origin);
 
-  validateRoutes(input.pages, pages, redirects, input.origin, diagnostics);
-
-  const glossary = pages.get("/glossary");
-
-  const terms =
-    glossary === undefined
-      ? []
-      : contentHeadings(glossary.page.text, 2).map((term) => ({
-          term,
-          routePath: `/glossary#${headingId(term)}`,
-        }));
-
-  const contexts = new Map<string, Map<string, string>>();
-  const transclusions: WikiTransclusion[] = [];
-
-  const dependencies = new Map<
-    string,
-    { file: string; line: number; to: string }[]
-  >();
-
-  const edge = (from: string, to: string, context: string) => {
-    if (from === to) {
-      return;
+    if (direct === undefined) {
+      continue;
     }
 
-    const incoming = contexts.get(to) ?? new Map<string, string>();
+    const target = followRedirect(direct, redirects, origin);
+    const targetPage = pages.get(target.route);
 
-    if ((incoming.get(from) ?? "") === "") {
-      incoming.set(from, context);
-    }
+    const hasRoute =
+      targetPage !== undefined || knownRoutes?.has(target.route) === true;
 
-    contexts.set(to, incoming);
-  };
+    const issue = checkWikiLink(
+      href,
+      target,
+      { file: page.sourcePath, line },
+      hasRoute,
+      targetPage?.anchors
+    );
 
-  for (const [route, { page, root, references }] of pages) {
-    for (const { href, line, context } of contentLinks(root, false, true)) {
-      const direct = resolveWikiLink(href, route, input.origin);
-
-      if (direct === undefined) {
-        continue;
-      }
-
-      const target = followRedirect(direct, redirects, input.origin);
-      const targetPage = pages.get(target.route);
-
-      const issue = checkWikiLink(
-        href,
-        target,
-        { file: page.sourcePath, line },
-        targetPage !== undefined,
-        targetPage?.anchors
-      );
-
-      if (issue === undefined) {
+    if (issue === undefined) {
+      if (targetPage !== undefined) {
         edge(route, target.route, context);
-      } else {
-        diagnostics.push(
-          targetPage === undefined
-            ? { ...issue, what: `Internal link ${href} ${issue.what}` }
-            : issue
-        );
       }
-    }
-
-    if (route !== "/glossary") {
-      for (const warning of glossaryFirstUseWarnings(
-        page.sourcePath,
-        page.text,
-        terms
-      )) {
-        diagnostics.push({
-          file: warning.file,
-          line: warning.line,
-          what: `Glossary first use of ${warning.term} needs a definition or link.`,
-          why: "A reader meeting the term for the first time needs to know what it means.",
-          fix: `link the first use as \`[${warning.term}](${warning.target})\` or define it in the same sentence.`,
-        });
-      }
-    }
-
-    for (const ref of references) {
-      const { route: to, fragment: id } = followRedirect(
-        { route: ref.target.page || route, fragment: ref.target.id },
-        redirects,
-        input.origin
+    } else {
+      diagnostics.add(
+        hasRoute
+          ? issue
+          : { ...issue, what: `Internal link ${href} ${issue.what}` }
       );
-
-      const targetPage = pages.get(to);
-
-      const selection =
-        targetPage === undefined
-          ? undefined
-          : selectTransclusion(targetPage, id);
-
-      if (selection === undefined) {
-        diagnostics.push({
-          file: ref.file,
-          line: ref.line,
-          what: `Missing Ref target ${to}${id === "" ? "" : `#${id}`}.`,
-          why: "A Ref quotes a page or explicitly named block that must exist.",
-          fix: "restore the target or point the `<Ref>` to a published page or explicit block.",
-        });
-        continue;
-      }
-
-      const { nodes, children } = selection;
-
-      stripExplicitIds(nodes);
-      transclusions.push({
-        from: route,
-        to,
-        target: id,
-        start: ref.start,
-        end: ref.end,
-        nodes,
-        childStarts: children.map(({ start }) => start),
-      });
-      dependencies.set(
-        `${route}:${ref.start}`,
-        children.map(({ start }) => ({
-          file: ref.file,
-          line: ref.line,
-          to: `${to}:${start}`,
-        }))
-      );
-      edge(route, to, "");
     }
   }
-
-  diagnostics.push(...referenceCycles(dependencies));
-
-  if (diagnostics.length > 0) {
-    return { ok: false, diagnostics } as const;
-  }
-
-  const links = [...contexts].flatMap(([to, incoming]) =>
-    [...incoming.keys()].map((from) => ({ from, to }))
-  );
-
-  return {
-    ok: true,
-    snapshot: buildLoreGraph({ pages: input.pages, links }),
-    backlinks: contexts,
-    transclusions,
-  } as const;
 };
+
+const scanPageGlossary = (
+  page: WikiSourcePage,
+  root: Root,
+  patterns: ReturnType<typeof glossaryPatterns>,
+  diagnostics: Diagnostics
+) => {
+  scanGlossaryFirstUse(page.sourcePath, root, patterns, (warning) => {
+    diagnostics.add({
+      severity: "warning",
+      file: warning.file,
+      line: warning.line,
+      what: `Glossary first use of ${warning.term} needs a definition or link.`,
+      why: "A reader meeting the term for the first time needs to know what it means.",
+      fix: `link the first use as \`[${warning.term}](${warning.target})\` or define it in the same sentence.`,
+    });
+  });
+};
+
+const checkQuoteGraph = (
+  dependencies: ReadonlyMap<string, readonly RefDependency[]>,
+  quotes: ReadonlyMap<string, QuotedSource>,
+  limit: number,
+  diagnostics: Diagnostics
+) => {
+  const order: string[] = [];
+  referenceCycles(dependencies, diagnostics.add, (key) => {
+    order.push(key);
+  });
+
+  if (!diagnostics.hasErrors) {
+    const issue = expansionBudgetIssue(order, dependencies, quotes, limit);
+
+    if (issue !== null) {
+      diagnostics.add(issue);
+    }
+  }
+};
+
+const directQuoteIssue = (
+  ref: WikiLocation,
+  edges: number,
+  units: number,
+  limits: WikiCompilerLimits
+) => {
+  if (edges > limits.dependencyEdges) {
+    return budgetIssue(
+      ref.file,
+      ref.line,
+      "Ref dependency edge count",
+      edges,
+      limits.dependencyEdges
+    );
+  }
+
+  return units > limits.quotedUnits
+    ? budgetIssue(
+        ref.file,
+        ref.line,
+        "direct quote units",
+        units,
+        limits.quotedUnits
+      )
+    : null;
+};
+
+export const compileWiki = Effect.fn("compileWiki")(
+  function* compileWiki(input: {
+    readonly pages: readonly WikiSourcePage[];
+    readonly origin: string;
+    readonly redirects?: ReadonlyMap<string, WikiRedirect>;
+    readonly glossaryPath?: string;
+    readonly knownRoutes?: ReadonlySet<string>;
+    readonly limits?: WikiCompilerOverrides;
+  }) {
+    const configured = compilerLimits(input.limits);
+
+    if (Result.isFailure(configured)) {
+      const cause = configured.failure;
+
+      return {
+        ok: false,
+        diagnostics: [
+          {
+            file: "<wiki compiler limits>",
+            line: 1,
+            severity: "error",
+            what: `Invalid wiki compiler limit ${cause.limit}: ${cause.value}.`,
+            why: "An invalid override must not silently relax a resource budget.",
+            fix: "use a nonnegative safe integer or omit the override.",
+            cause,
+          },
+        ],
+      } as const;
+    }
+
+    const limits = configured.success;
+    const diagnostics = collectWikiDiagnostics(limits.diagnostics);
+
+    const overBudget = sourceBudgetIssue(input.pages, limits);
+
+    if (overBudget !== null) {
+      return { ok: false, diagnostics: [overBudget] } as const;
+    }
+
+    const pages = yield* readWikiPages(input.pages, diagnostics, limits.depth);
+    const redirects = input.redirects ?? new Map<string, WikiRedirect>();
+
+    validateRoutes(input.pages, pages, redirects, input.origin, diagnostics);
+
+    const glossaryPath = input.glossaryPath ?? "/glossary";
+    const glossary = pages.get(glossaryPath);
+    const terms = glossary?.terms ?? [];
+
+    if (glossary !== undefined && terms.length > limits.glossaryTerms) {
+      diagnostics.add(
+        budgetIssue(
+          glossary.page.sourcePath,
+          1,
+          "glossary term count",
+          terms.length,
+          limits.glossaryTerms
+        )
+      );
+
+      return { ok: false, diagnostics: diagnostics.result() } as const;
+    }
+
+    const patterns = glossaryPatterns(
+      terms
+        .filter(({ term }) => term !== "")
+        .map(({ term, id }) => ({ term, routePath: `${glossaryPath}#${id}` }))
+    );
+
+    const select = wikiSelections();
+    let dependencyEdges = 0;
+    let quotedUnits = 0;
+
+    const contexts = new Map<string, Map<string, string>>();
+    const transclusions: WikiTransclusion[] = [];
+    const quotes = new Map<string, QuotedSource>();
+
+    const dependencies = new Map<
+      string,
+      { file: string; line: number; to: string }[]
+    >();
+
+    const edge = (from: string, to: string, context: string) => {
+      if (from === to) {
+        return;
+      }
+
+      const incoming = contexts.get(to) ?? new Map<string, string>();
+
+      if ((incoming.get(from) ?? "") === "") {
+        incoming.set(from, context);
+      }
+
+      contexts.set(to, incoming);
+    };
+
+    for (const [route, { page, root, references }] of pages) {
+      scanPageLinks({
+        route,
+        page,
+        root,
+        origin: input.origin,
+        knownRoutes: input.knownRoutes,
+        pages,
+        redirects,
+        diagnostics,
+        edge,
+      });
+
+      if (route !== glossaryPath) {
+        scanPageGlossary(page, root, patterns, diagnostics);
+      }
+
+      for (const ref of references) {
+        const { route: to, fragment: id } = followRedirect(
+          { route: ref.target.page || route, fragment: ref.target.id },
+          redirects,
+          input.origin
+        );
+
+        const targetPage = pages.get(to);
+
+        const selection =
+          targetPage === undefined ? undefined : select(targetPage, id);
+
+        if (targetPage === undefined || selection === undefined) {
+          diagnostics.add({
+            file: ref.file,
+            line: ref.line,
+            severity: "error",
+            what: `Missing Ref target ${to}${id === "" ? "" : `#${id}`}.`,
+            why: "A Ref quotes a page or explicitly named block that must exist.",
+            fix: "restore the target or point the `<Ref>` to a published page or explicit block.",
+          });
+          continue;
+        }
+
+        const { nodes, firstChild, lastChild, units } = selection;
+        dependencyEdges += lastChild - firstChild;
+        quotedUnits += units;
+
+        const excess = directQuoteIssue(
+          ref,
+          dependencyEdges,
+          quotedUnits,
+          limits
+        );
+
+        if (excess !== null) {
+          diagnostics.add(excess);
+
+          return { ok: false, diagnostics: diagnostics.result() } as const;
+        }
+
+        const key = `${route}:${ref.start}`;
+        quotes.set(key, { file: ref.file, line: ref.line, units });
+
+        const children = targetPage.references.slice(firstChild, lastChild);
+        transclusions.push({
+          from: route,
+          to,
+          target: id,
+          start: ref.start,
+          end: ref.end,
+          nodes,
+          childStarts: children.map(({ start }) => start),
+        });
+        dependencies.set(
+          key,
+          children.map(({ start }) => ({
+            file: ref.file,
+            line: ref.line,
+            to: `${to}:${start}`,
+          }))
+        );
+        edge(route, to, "");
+      }
+    }
+
+    checkQuoteGraph(dependencies, quotes, limits.quotedUnits, diagnostics);
+
+    if (diagnostics.hasErrors) {
+      return { ok: false, diagnostics: diagnostics.result() } as const;
+    }
+
+    const links = [...contexts].flatMap(([to, incoming]) =>
+      [...incoming.keys()].map((from) => ({ from, to }))
+    );
+
+    return {
+      ok: true,
+      diagnostics: diagnostics.result(),
+      snapshot: buildLoreGraph({ pages: input.pages, links }),
+      backlinks: contexts,
+      headingIds: new Map(
+        [...pages].map(([route, page]) => [route, page.headingIds])
+      ),
+      transclusions: transclusions.map((transclusion) => {
+        const nodes = structuredClone(transclusion.nodes);
+        stripExplicitIds(nodes);
+
+        return { ...transclusion, nodes };
+      }),
+    } as const;
+  }
+);

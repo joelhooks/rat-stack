@@ -141,11 +141,25 @@ export const visitContentNodes = (
   node: Nodes,
   visit: (node: Nodes) => void
 ): void => {
-  visit(node);
+  const pending: Nodes[] = [node];
 
-  if ("children" in node) {
-    for (const child of node.children) {
-      visitContentNodes(child, visit);
+  while (pending.length > 0) {
+    const next = pending.pop();
+
+    if (next === undefined) {
+      break;
+    }
+
+    visit(next);
+
+    if ("children" in next) {
+      for (let index = next.children.length - 1; index >= 0; index -= 1) {
+        const child = next.children[index];
+
+        if (child !== undefined) {
+          pending.push(child);
+        }
+      }
     }
   }
 };
@@ -221,25 +235,37 @@ export interface HtmlToken {
   readonly start: number;
 }
 
-export const htmlPlainText = (html: string): string => {
+const readHtmlText = (
+  html: string,
+  record?: (rawOffset: number, textOffset: number) => void
+): string => {
   const text: string[] = [];
+  let length = 0;
+  let pendingBoundaryCloses = 0;
   const boundaries = new Set(["br", "div", "li", "ol", "p", "pre", "ul"]);
+
+  const append = (value: string) => {
+    text.push(value);
+    length += value.length;
+  };
 
   const parser = new Parser(
     {
       onclosetag(name) {
         if (boundaries.has(name)) {
-          text.push("\n");
+          pendingBoundaryCloses -= 1;
+          append("\n");
         }
       },
       onopentag(name) {
+        record?.(parser.startIndex, length + pendingBoundaryCloses);
+
         if (boundaries.has(name)) {
-          text.push("\n");
+          pendingBoundaryCloses += 1;
+          append("\n");
         }
       },
-      ontext(value) {
-        text.push(value);
-      },
+      ontext: append,
     },
     { decodeEntities: true, xmlMode: true }
   );
@@ -247,6 +273,32 @@ export const htmlPlainText = (html: string): string => {
   parser.end(html);
 
   return text.join("");
+};
+
+export const htmlPlainText = (html: string): string => readHtmlText(html);
+
+export const htmlLineAt = (source: string, firstLine: number) => {
+  let line = firstLine;
+  let newline = source.indexOf("\n");
+
+  return (offset: number) => {
+    while (newline >= 0 && newline < offset) {
+      line += 1;
+      newline = source.indexOf("\n", newline + 1);
+    }
+
+    return line;
+  };
+};
+
+const htmlTextIndex = (html: string) => {
+  const positions = new Map<number, number>();
+
+  const text = readHtmlText(html, (raw, decoded) => {
+    positions.set(raw, decoded);
+  });
+
+  return { text, positions };
 };
 
 export const htmlTokens = (html: string): readonly HtmlToken[] => {
@@ -377,9 +429,12 @@ const htmlContentLinks = (
   value: string,
   line: number,
   fields: readonly string[],
-  contextAt: (prefix: string) => string
-): readonly ContentLink[] =>
-  htmlTokens(value).flatMap((token) =>
+  withLocations: boolean,
+  contextAt: (offset: number) => string
+): readonly ContentLink[] => {
+  const lineAt = withLocations ? htmlLineAt(value, line) : undefined;
+
+  return htmlTokens(value).flatMap((token) =>
     fields.flatMap((field) => {
       const href = token.attributes[field];
 
@@ -392,22 +447,22 @@ const htmlContentLinks = (
         return [];
       }
 
-      const prefix = value.slice(0, token.start);
-
       return [
         {
           href,
-          line: line + prefix.split("\n").length - 1,
-          context: contextAt(prefix),
+          line: lineAt?.(token.start) ?? line,
+          context: contextAt(token.start),
         },
       ];
     })
   );
+};
 
-export const contentLinks = (
+const scanLinks = (
   root: Root,
-  includeImages = true,
-  withContext = false
+  includeImages: boolean,
+  withContext: boolean,
+  withLocations: boolean
 ): readonly ContentLink[] => {
   const definitions = new Map<string, string>();
   const links: ContentLink[] = [];
@@ -447,15 +502,31 @@ export const contentLinks = (
         add(href);
       }
     } else if (node.type === "html") {
+      let indexed: ReturnType<typeof htmlTextIndex> | undefined;
+      let insideBlock: string | undefined;
+
       links.push(
         ...htmlContentLinks(
           node.value,
           line,
           includeImages ? ["href", "src"] : ["href"],
-          (prefix) =>
-            withContext && block === undefined
-              ? sentenceContext(textOf(node), htmlPlainText(prefix).length)
-              : context()
+          withLocations,
+          (offset) => {
+            if (!withContext || block !== undefined) {
+              return (insideBlock ??= context());
+            }
+
+            indexed ??= htmlTextIndex(node.value);
+            const position = indexed.positions.get(offset);
+
+            if (position === undefined) {
+              throw new Error(
+                `Missing HTML backlink text offset ${offset} at line ${line}.`
+              );
+            }
+
+            return sentenceContext(indexed.text, position);
+          }
         )
       );
     }
@@ -472,12 +543,18 @@ export const contentLinks = (
   return links;
 };
 
+export const contentLinks = (
+  root: Root,
+  includeImages = true,
+  withContext = false
+): readonly ContentLink[] => scanLinks(root, includeImages, withContext, true);
+
 export const contentLinkHrefs = (
   source: string,
   includeImages = true
 ): readonly string[] => [
   ...new Set(
-    contentLinks(parseContentMarkdown(source), includeImages).map(
+    scanLinks(parseContentMarkdown(source), includeImages, false, false).map(
       ({ href }) => href
     )
   ),

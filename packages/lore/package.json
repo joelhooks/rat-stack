@@ -46,6 +46,8 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.1.4",
     "@effect/vitest": "4.1.4",
     "typescript": "7.0.2",
     "vitest": "5.1.0"

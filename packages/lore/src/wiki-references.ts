@@ -1,7 +1,12 @@
 import { Schema } from "effect";
 import type { Nodes, Root, RootContent } from "mdast";
 
-import { contentRoot, htmlTokens, visitContentNodes } from "./svx-ast.ts";
+import {
+  contentRoot,
+  htmlLineAt,
+  htmlTokens,
+  visitContentNodes,
+} from "./svx-ast.ts";
 import type { WikiDiagnostic, WikiLocation } from "./wiki-links.ts";
 
 export const explicitAnchor = /\s*\{#(?<id>[a-zA-Z][\w-]*)\}\s*$/u;
@@ -71,9 +76,20 @@ const blockContainers = new Set<Nodes["type"]>([
   "listItem",
 ]);
 
-export const readWikiRefs = (root: Root, file: string, standalone = false) => {
+export const readWikiRefs = (
+  root: Root,
+  file: string,
+  standalone = false,
+  emit?: (issue: WikiDiagnostic) => void
+) => {
   const references: WikiRef[] = [];
   const diagnostics: WikiDiagnostic[] = [];
+
+  const report =
+    emit ??
+    ((issue: WikiDiagnostic) => {
+      diagnostics.push(issue);
+    });
 
   const visit = (node: Nodes, parent?: Nodes): void => {
     if ("children" in node) {
@@ -86,15 +102,14 @@ export const readWikiRefs = (root: Root, file: string, standalone = false) => {
       return;
     }
 
+    const lineAt = htmlLineAt(node.value, node.position?.start.line ?? 1);
+
     for (const token of htmlTokens(node.value)) {
       if (token.kind !== "open" || token.name !== "Ref") {
         continue;
       }
 
-      const line =
-        (node.position?.start.line ?? 1) +
-        node.value.slice(0, token.start).split("\n").length -
-        1;
+      const line = lineAt(token.start);
 
       const start = (node.position?.start.offset ?? 0) + token.start;
       const end = start + token.end - token.start;
@@ -107,9 +122,10 @@ export const readWikiRefs = (root: Root, file: string, standalone = false) => {
           (key) => !token.quotedAttributes.includes(key)
         )
       ) {
-        diagnostics.push({
+        report({
           file,
           line,
+          severity: "error",
           what: "Invalid Ref attributes or closing tag.",
           why: "A Ref must name one page or block to quote.",
           fix: 'write `<Ref target="/page#anchor" />` with a quoted target and a self-closing tag.',
@@ -120,9 +136,10 @@ export const readWikiRefs = (root: Root, file: string, standalone = false) => {
           !blockContainers.has(parent.type) ||
           node.value.trim() !== node.value.slice(token.start, token.end))
       ) {
-        diagnostics.push({
+        report({
           file,
           line,
+          severity: "error",
           what: "Ref must be a standalone block.",
           why: "A whole block cannot expand inside another element or sentence.",
           fix: "put the `<Ref>` on its own line with blank lines on both sides.",
@@ -143,11 +160,19 @@ export interface RefDependency extends WikiLocation {
 }
 
 export const referenceCycles = (
-  graph: ReadonlyMap<string, readonly RefDependency[]>
+  graph: ReadonlyMap<string, readonly RefDependency[]>,
+  emit?: (issue: WikiDiagnostic) => void,
+  complete?: (key: string) => void
 ): readonly WikiDiagnostic[] => {
   const active = new Set<string>();
   const done = new Set<string>();
   const diagnostics: WikiDiagnostic[] = [];
+
+  const report =
+    emit ??
+    ((issue: WikiDiagnostic) => {
+      diagnostics.push(issue);
+    });
 
   for (const start of graph.keys()) {
     if (done.has(start)) {
@@ -169,6 +194,7 @@ export const referenceCycles = (
       if (next.done === true) {
         active.delete(entry.route);
         done.add(entry.route);
+        complete?.(entry.route);
         stack.pop();
         continue;
       }
@@ -178,9 +204,10 @@ export const referenceCycles = (
       if (active.has(to)) {
         const path = stack.map(({ route }) => route);
         const cycle = [...path.slice(path.indexOf(to)), to].join(" → ");
-        diagnostics.push({
+        report({
           file,
           line,
+          severity: "error",
           what: `Ref cycle: ${cycle}.`,
           why: "The quoted content would expand into itself.",
           fix: `remove the \`<Ref>\` to \`${to}\` or reference a block that does not lead back to this one.`,
