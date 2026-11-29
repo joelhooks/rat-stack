@@ -496,6 +496,9 @@ importers:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec(effect@4.1.4)
+      '@effect/ui-kit':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec(effect@4.1.4))(effect@4.1.4)
       '@foldkit/ui':
         specifier: 0.170.0
         version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
@@ -1865,6 +1868,13 @@ packages:
   '@effect/tsgo@0.69.0':
     resolution: {integrity: sha512-ypgO19woAyrfAG0LzU2QwQnprMpV2G30nEo9ffd4Bc0ow0vXupcx0mcSLG1EfvmRGl0jhiQ3yAbsCuJhqwnRhg==}
     hasBin: true
+
+  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec':
+    resolution: {integrity: sha512-W/lTDvkwq3x3vxy6nHIAlMbOL2al8sj6q6Z3dltb1xiOuUm+xmAFzDVCad+vcMQorMgpcXzaGfV4RKh1UZXIPg==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec}
+    version: 0.0.0
+    peerDependencies:
+      '@effect/ui': ^0.0.0
+      effect: ^4.1.4
 
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec':
     resolution: {integrity: sha512-wiZ/TVbVGpkRoW/Js2x4OhnQiLvCYOw8DOmObSHYM8mhcbxyqFW0RmMrCKtd+iPqMoPTVp4ugIOWDYVQELOpHA==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec}
@@ -5982,6 +5992,11 @@ snapshots:
       '@effect/tsgo-linux-x64': 0.69.0
       '@effect/tsgo-win32-arm64': 0.69.0
       '@effect/tsgo-win32-x64': 0.69.0
+
+  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec(effect@4.1.4))(effect@4.1.4)':
+    dependencies:
+      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec(effect@4.1.4)
+      effect: 4.1.4
 
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec(effect@4.1.4)':
     dependencies:

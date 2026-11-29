@@ -25,6 +25,7 @@ import {
   letterNames,
   projectCount,
 } from "../cafe/copy.js";
+import { Toggle } from "./toggle.js";
 
 type DirectoryHtml = Html.H<typeof DirectoryMessage.Type>;
 
@@ -94,20 +95,14 @@ const letterToggle = (
   selected: readonly CafeLetterValue[],
   letter: CafeLetterValue
 ) => {
-  const pressed = selected.includes(letter);
-
   const button =
     letter === cafeLetters[0] ? h.button.ref(firstLetterToggle) : h.button;
 
-  return button
-    .key(letter)
-    .attrs({ "aria-pressed": String(pressed), type: "button" })
-    .class(
-      stylex.props(cafeStyles.badge, pressed && cafeStyles.pressed).className ??
-        ""
-    )
-    .on("click", DirectoryMessage.ToggledStackLetter({ letter }))
-    .children(letterNames[letter]);
+  return Toggle(h, {
+    element: button.key(letter),
+    props: { pressed: selected.includes(letter) },
+    onToggle: () => DirectoryMessage.ToggledStackLetter({ letter }),
+  }).children(letterNames[letter]);
 };
 
 export const view = (

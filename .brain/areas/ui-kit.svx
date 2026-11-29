@@ -1,0 +1,49 @@
+---
+title: "Effect UI Kit"
+description: "Headless browser controls from Effect UI Kit, with effectcn patterns styled in StyleX."
+plain: "Effect UI Kit owns interaction. Copy the effectcn pattern and style it with rat-stack tokens."
+group: system
+terms: ["Effect UI Kit", "headless control"]
+prerequisites: ["/systems/web"]
+sources:
+  - url: https://www.effectcn.com/components/toggle.md
+    title: "Toggle"
+    publisher: "effectcn"
+    note: "The copyable wrapper for the headless Toggle."
+    accessed: "2026-11-29"
+  - url: https://github.com/Effect-TS/ui/blob/e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85/packages/ui-kit/src/Toggle.ts
+    title: "Toggle at the pinned Effect UI snapshot"
+    publisher: "Effect"
+    note: "The native button and its pressed state."
+    accessed: "2026-11-29"
+---
+
+This standard comes from Joel's pitch for effectcn and `@effect/ui-kit`: “pitch that over to ratstack desk as a standard” (relayed).
+Rat-stack already uses StyleX and follows a hot-pink accent rule.
+It keeps StyleX because two styling systems in one app would split responsibility for the same styles.
+To switch to Tailwind, revert the adoption PR.
+
+## What it does
+
+`@effect/ui-kit` supplies headless controls: the kit handles interaction, and the app supplies the styles.
+The [directory](/directory) uses its Toggle for stack filters.
+Each Toggle renders a native button and exposes its pressed state to assistive technology.
+The directory still owns the selected letters and the filter logic.
+
+## The standard
+
+- Use `@effect/ui-kit` primitives for interactive browser UI instead of writing focus, keyboard or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour.
+- Copy the effectcn pattern from `/components/<slug>.md`, such as [Toggle](https://www.effectcn.com/components/toggle.md).
+- Style it with StyleX and rat-stack tokens. Keep hot pink as the only accent. Do not add Tailwind or `tailwind-merge`.
+- [Pin](/skills/gardener) `@effect/ui-kit` and `@effect/ui` to the same snapshot. Bump them together.
+
+## How to check
+
+Run the build and test suite:
+
+```sh
+pnpm turbo run check test build --summarize
+```
+
+The directory tests in `apps/web/test/directory-effect-ui.test.ts` check that pressing a filter narrows the list and clearing restores it.
+They also check pressed state and that a toggle survives hydration and updates in place.
