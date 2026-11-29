@@ -1,6 +1,72 @@
 [
   {
     "kind": "launch",
+    "url": "https://github.com/Effect-TS/ui/tree/main/packages/ui-devtools#the-mcp-server",
+    "title": "Effect UI DevTools run an MCP server for agents",
+    "summary": "@effect/ui-devtools serves a local MCP server: agents read the message log, diff Model state, time-travel the page and, when enabled, dispatch messages. Loopback only.",
+    "date": "2026-11-28",
+    "repo": "Effect-TS/ui",
+    "author": {
+      "github": "Effect-TS",
+      "x": "EffectTS_"
+    },
+    "source": "https://x.com/maxwellbrown/status/2126724021798731832",
+    "engagement": {
+      "stars": 407
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 2,
+      "topic": "effect-ui-devtools-mcp",
+      "why": "Agents can inspect and drive an Effect UI app"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/devinjameson/stream-switcher",
+    "title": "An OBS scene switcher built with Effect UI",
+    "summary": "Devin Jameson's macOS OBS switcher: one Effect UI component in a Swift WKWebView shell, an OBS client on Effect's Socket, tests against a fake OBS.",
+    "date": "2026-11-28",
+    "repo": "devinjameson/stream-switcher",
+    "author": {
+      "github": "devinjameson",
+      "x": "devinjameson"
+    },
+    "source": "https://x.com/devinjameson/status/2126777446896976256",
+    "engagement": {
+      "stars": 12
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-ui-stream-switcher",
+      "why": "A real desktop app on Effect UI, with its tests"
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+    "title": "John A. De Goes: Harnessing AI Models with Effect TS",
+    "summary": "John A. De Goes, CEO of Ziverge and Golem Cloud, gives a 42-minute talk on harnessing AI models with Effect at Effect Miami #3.",
+    "date": "2026-11-28",
+    "repo": null,
+    "author": {
+      "github": "jdegoes",
+      "x": "jdegoes"
+    },
+    "source": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+    "engagement": {
+      "views": 2106
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 1,
+      "topic": "effect-ai-talk",
+      "why": "Effect for working with AI models"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://github.com/kitlangton/effect-institute",
     "title": "Effect Institute's source is public",
     "summary": "Kit Langton open-sourced Effect Institute, the voice-narrated, semi-interactive Effect lessons behind effect.institute. Built with Effect v4, MIT licensed.",
@@ -12,7 +78,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 68
+      "stars": 107
     },
     "interest": {
       "substance": "tool",
@@ -78,7 +144,7 @@
     },
     "source": "https://ui.effect.website",
     "engagement": {
-      "stars": 370
+      "stars": 407
     },
     "interest": {
       "substance": "tool",
@@ -185,7 +251,7 @@
     },
     "source": "https://x.com/tim_smart/status/2125536797413556397",
     "engagement": {
-      "stars": 66
+      "stars": 67
     },
     "interest": {
       "substance": "tool",
@@ -207,7 +273,7 @@
     },
     "source": "https://github.com/dmmulroy/shaledb",
     "engagement": {
-      "stars": 30
+      "stars": 38
     },
     "interest": {
       "substance": "tool",
@@ -292,7 +358,7 @@
     },
     "source": "https://github.com/dmmulroy/rex-sdk",
     "engagement": {
-      "stars": 79
+      "stars": 82
     },
     "interest": {
       "substance": "tool",
@@ -336,7 +402,7 @@
     },
     "source": "https://x.com/NFS__21/status/2124510714358276399",
     "engagement": {
-      "stars": 5
+      "stars": 6
     },
     "interest": {
       "substance": "tool",
@@ -424,7 +490,7 @@
     },
     "source": "https://github.com/southpolesteve/workers-dns-tcp",
     "engagement": {
-      "stars": 54
+      "stars": 53
     },
     "interest": {
       "substance": "demo",
@@ -1341,7 +1407,7 @@
     },
     "source": "https://executor.sh",
     "engagement": {
-      "stars": 4649
+      "stars": 4661
     },
     "interest": {
       "substance": "tool",
@@ -1609,47 +1675,6 @@
       "editorial": 1,
       "topic": "relay-kit",
       "why": "An encrypted relay on Durable Objects"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/rivet-dev/durable-object-migrator",
-    "title": "durable-object-migrator moves Durable Object data off Cloudflare",
-    "summary": "Migrates Durable Object SQLite data to Postgres, files or Rivet Actors without downtime. Ships a library, an agent prompt and Alchemy support.",
-    "date": "2026-10-29",
-    "repo": "rivet-dev/durable-object-migrator",
-    "author": {
-      "github": "rivet-dev",
-      "x": "NathanFlurry"
-    },
-    "source": "https://x.com/NathanFlurry/status/2115789130911429006",
-    "engagement": {
-      "stars": 47
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "workers-anywhere",
-      "why": "Durable Object data moves without downtime"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://github.com/alchemy-run/alchemy/pull/2700",
-    "title": "Alchemy adds a Foldkit adapter for Domain Apis",
-    "summary": "Merged: @alchemy.run/domain/Foldkit turns a Domain Api into Foldkit Commands and Subscriptions, so apps stop hand-writing the client bridge.",
-    "date": "2026-10-29",
-    "repo": "alchemy-run/alchemy",
-    "author": {
-      "github": "artile",
-      "x": null
-    },
-    "source": "https://github.com/alchemy-run/alchemy/pull/2700",
-    "interest": {
-      "substance": "release",
-      "editorial": 2,
-      "topic": "domain-foldkit",
-      "why": "Domain Apis become Foldkit Commands"
     }
   },
   {
