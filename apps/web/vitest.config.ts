@@ -1,9 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-import { stylexRenderingPlugin } from "./stylex.js";
-
 export default defineConfig({
-  plugins: [stylexRenderingPlugin()],
   test: {
     projects: [
       {
@@ -17,6 +14,7 @@ export default defineConfig({
             "test/institute-effect-ui.test.ts",
             "test/news-effect-ui.test.ts",
             "test/overlay.test.ts",
+            "test/prerender-styles.test.ts",
             "test/reader-csp.test.ts",
             "test/reader-effect-ui.test.ts",
           ],
@@ -34,6 +32,7 @@ export default defineConfig({
             "test/institute-effect-ui.test.ts",
             "test/news-effect-ui.test.ts",
             "test/overlay.test.ts",
+            "test/prerender-styles.test.ts",
             "test/reader-csp.test.ts",
             "test/reader-effect-ui.test.ts",
           ],

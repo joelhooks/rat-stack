@@ -155,6 +155,7 @@ const parameterizedReadBoundaries = new Map(
     "apps/web/test/news-effect-ui.test.ts": hashed(
       "apps/web/dist/client/assets/**"
     ),
+    "apps/web/test/prerender-styles.test.ts": hashed("apps/web/dist/client/**"),
     "apps/web/test/production-bundle.test.ts": hashed(
       "apps/web/dist/**",
       "apps/site/dist/content/**"

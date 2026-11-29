@@ -4,12 +4,11 @@ import {
   ratListCalls,
   ratListContracts,
 } from "@rat-stack/devtools/contracts";
-import * as stylex from "@stylexjs/stylex";
 import { Match, Option, Schema } from "effect";
 import type { Update } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 
-import { styles } from "../../../features/chrome.stylex.js";
+import { focusRing } from "../../../features/chrome.styles.js";
 import { Inspect } from "../../client/devtools.js";
 import { Message } from "../../client/message.js";
 import type { InspectorMessage } from "../../client/message.js";
@@ -152,9 +151,7 @@ const panelValue = (
                           h.button(
                             [
                               ...button,
-                              h.Class(
-                                stylex.props(styles.focus).className ?? ""
-                              ),
+                              h.Class(focusRing),
                               h.AriaLabel(`Select call ${row.index}`),
                             ],
                             [String(row.index)]
@@ -188,7 +185,7 @@ const panelValue = (
                 [
                   ...button,
                   h.Key(contract.name),
-                  h.Class(stylex.props(styles.focus).className ?? ""),
+                  h.Class(focusRing),
                   h.Title(contract.description),
                 ],
                 [contract.name]
@@ -246,10 +243,7 @@ export const view = (
       {
         onClick: message,
         toView: ({ button }) =>
-          h.button(
-            [...button, h.Class(stylex.props(styles.focus).className ?? "")],
-            [name]
-          ),
+          h.button([...button, h.Class(focusRing)], [name]),
       },
       h
     );
@@ -343,9 +337,7 @@ export const view = (
                 ...button,
                 h.AriaLabel("Rat devtools (⌘K)"),
                 h.AriaExpanded(model.open),
-                h.Class(
-                  `rat-trigger ${stylex.props(styles.focus).className ?? ""}`
-                ),
+                h.Class(`rat-trigger ${focusRing}`),
               ],
               ["🐀"]
             ),

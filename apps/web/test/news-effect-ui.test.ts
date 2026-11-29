@@ -191,31 +191,33 @@ const generatedNews = (nonce: number): readonly CafeNewsItemValue[] => {
   ]);
 };
 
-it.live("news text and styles match the captured Foldkit fixtures", () =>
-  Effect.gen(function* newsParity() {
-    const ranked = generatedNews(42);
+it.live(
+  "news text and accessible attributes match the captured Foldkit fixtures",
+  () =>
+    Effect.gen(function* newsParity() {
+      const ranked = generatedNews(42);
 
-    const latest = ranked.toSorted((left, right) =>
-      right.date.localeCompare(left.date)
-    );
-
-    const cases = [
-      { expected: legacyNews.rank, page: newsFixture(ranked, "rank") },
-      { expected: legacyNews.latest, page: newsFixture(latest, "newest") },
-    ];
-
-    for (const { expected, page } of cases) {
-      const cafe = yield* page.cafe.pipe(
-        Option.filter(CafePage.guards.News),
-        Effect.fromOption
+      const latest = ranked.toSorted((left, right) =>
+        right.date.localeCompare(left.date)
       );
 
-      const rendered = yield* renderNewsPage(page, cafe, newsAssets);
-      const html = renderDocument(withReaderHead(rendered, page), newsAssets);
+      const cases = [
+        { expected: legacyNews.rank, page: newsFixture(ranked, "rank") },
+        { expected: legacyNews.latest, page: newsFixture(latest, "newest") },
+      ];
 
-      expect(cafeParity(parseMarkup(html), "main ol > li")).toEqual(expected);
-    }
-  })
+      for (const { expected, page } of cases) {
+        const cafe = yield* page.cafe.pipe(
+          Option.filter(CafePage.guards.News),
+          Effect.fromOption
+        );
+
+        const rendered = yield* renderNewsPage(page, cafe, newsAssets);
+        const html = renderDocument(withReaderHead(rendered, page), newsAssets);
+
+        expect(cafeParity(parseMarkup(html), "main ol > li")).toEqual(expected);
+      }
+    })
 );
 
 it.live.prop(

@@ -1,11 +1,16 @@
 ---
 title: "Effect UI Kit"
-description: "Headless browser controls from Effect UI Kit, with effectcn patterns styled in StyleX."
-plain: "Effect UI Kit owns interaction. Copy the effectcn pattern and style it with rat-stack tokens."
+description: "Headless browser controls from Effect UI Kit, with effectcn components on Tailwind and rat-stack tokens."
+plain: "Effect UI Kit owns interaction. Copy effectcn components as written and keep rat-stack tokens."
 group: system
 terms: ["Effect UI Kit", "headless control"]
 prerequisites: ["/systems/web"]
 sources:
+  - url: https://www.effectcn.com/docs/installation.md
+    title: "Installation"
+    publisher: "effectcn"
+    note: "The Tailwind setup and class merge helper."
+    accessed: "2026-11-29"
   - url: https://www.effectcn.com/components/toggle.md
     title: "Toggle"
     publisher: "effectcn"
@@ -18,10 +23,9 @@ sources:
     accessed: "2026-11-29"
 ---
 
-Joel asked to pitch effectcn and `@effect/ui-kit` as a standard: “pitch that over to ratstack desk as a standard”.
-The Solidcraft desk relayed those words; we did not verify them against a transcript.
-effectcn styles with Tailwind; rat-stack keeps StyleX, its tokens, and the hot-pink accent rule so one styling system owns the app.
-To switch to Tailwind, revert the adoption PR.
+Joel chose effectcn components as written on Tailwind v4, using rat-stack’s existing CSS tokens.
+We retired StyleX so effectcn components can be copied without rewriting their styles.
+The old build emitted StyleX class names without their CSS. The Tailwind build ships the authored styles with the page.
 
 ## What it does
 
@@ -33,8 +37,9 @@ The directory still owns the selected letters and the filter logic.
 ## The standard
 
 - Use `@effect/ui-kit` primitives for interactive browser UI instead of writing focus, keyboard or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour.
-- Copy the effectcn pattern from `/components/<slug>.md`, such as [Toggle](https://www.effectcn.com/components/toggle.md).
-- Style it with StyleX and rat-stack tokens. Keep hot pink as the only accent. Do not add Tailwind or `tailwind-merge`.
+- Copy effectcn components as written from `/components/<slug>.md`, such as [Toggle](https://www.effectcn.com/components/toggle.md). Set variants or classes at the call site.
+- Use Tailwind v4. `@theme inline` maps utilities to the existing CSS tokens. Keep the existing CSS and omit Tailwind Preflight.
+- Keep hot pink as the only accent. Use named colour tokens instead of arbitrary colour values in class strings.
 - Use the same commit snapshot for `@effect/ui-kit` and `@effect/ui`. Bump them together.
 
 ## How to check
@@ -47,3 +52,6 @@ pnpm turbo run check test build --summarize
 
 The directory tests in `apps/web/test/directory-effect-ui.test.ts` check that pressing a filter narrows the list and clearing restores it.
 They also check pressed state and that a toggle survives hydration and updates in place.
+The accent tests in `apps/site/test/accent.test.ts` and `apps/web/test/accent.test.ts` check where pink can appear.
+The web test also rejects arbitrary colour values in classes.
+`apps/web/test/prerender-styles.test.ts` checks that the HTML ships with CSS selectors for its styled classes.

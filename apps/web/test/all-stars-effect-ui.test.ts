@@ -52,7 +52,7 @@ const allStarsFlags = Effect.gen(function* allStarsFlags() {
 });
 
 it.live(
-  "All Stars keeps the captured Foldkit text, links, avatars and classes",
+  "All Stars keeps the captured Foldkit text, links, avatars and landmarks",
   () =>
     Effect.gen(function* allStarsParity() {
       const { flags } = yield* allStarsFlags;

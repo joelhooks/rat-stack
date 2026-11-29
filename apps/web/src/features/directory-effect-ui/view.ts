@@ -12,13 +12,12 @@ import type {
   CafeLetterValue,
   CafeProjectValue,
 } from "@rat-stack/core/contracts";
-import * as stylex from "@stylexjs/stylex";
 
 import {
   DirectoryMessage,
   firstLetterToggle,
 } from "../../client/directory-effect-ui/model.js";
-import { cafeStyles } from "../cafe/cafe.stylex.js";
+import { cafeStyles } from "../cafe/cafe.styles.js";
 import {
   cafeSubmissionPrompt,
   directoryCopy,
@@ -57,7 +56,7 @@ const badgeView = (
 
   return h.abbr
     .key(letter)
-    .class(stylex.props(cafeStyles.badge).className ?? "")
+    .class(cafeStyles.badge)
     .attrs({ title: label, "aria-label": label })
     .children(cafeLetterInitial[letter]);
 };
@@ -65,13 +64,13 @@ const badgeView = (
 const projectView = (h: DirectoryHtml, project: CafeProjectValue) =>
   h.li
     .key(project.url)
-    .class(stylex.props(cafeStyles.item).className ?? "")
+    .class(cafeStyles.item)
     .children(
       h.article(
         h.p(
           externalLink(h, project.url, project.title),
           h.span
-            .class(stylex.props(cafeStyles.badges).className ?? "")
+            .class(cafeStyles.badges)
             .children(
               ...verifiedLetters(project).map((letter) =>
                 badgeView(h, project, letter)
@@ -80,7 +79,7 @@ const projectView = (h: DirectoryHtml, project: CafeProjectValue) =>
         ),
         h.p(project.summary),
         h.p
-          .class(stylex.props(cafeStyles.meta).className ?? "")
+          .class(cafeStyles.meta)
           .children(
             "by ",
             authorView(h, project.author, cafeDomain(project.url)),
@@ -99,6 +98,8 @@ const letterToggle = (
     letter === cafeLetters[0] ? h.button.ref(firstLetterToggle) : h.button;
 
   return Toggle(h, {
+    class:
+      "inline-block h-auto min-w-[1.5em] rounded-[4px] border-solid border-rule-strong bg-button px-[0.25em] py-0 text-[length:revert] text-button-ink leading-[1.2] font-bold hover:bg-button hover:text-button-ink hover:data-[pressed]:bg-brand-soft hover:data-[pressed]:text-brand-soft-foreground",
     element: button.key(letter),
     props: { pressed: selected.includes(letter) },
     onToggle: () => DirectoryMessage.ToggledStackLetter({ letter }),
@@ -115,7 +116,7 @@ export const view = (
   return h.div(
     h.p(directoryCopy.intro),
     h.fieldset
-      .class(stylex.props(cafeStyles.filter).className ?? "")
+      .class(cafeStyles.filter)
       .children(
         h.legend(directoryCopy.filterLegend),
         ...cafeLetters.map((letter) => letterToggle(h, selected, letter)),
@@ -132,7 +133,7 @@ export const view = (
       .attrs({ "aria-live": "polite", role: "status" })
       .children(projectCount(shown.length)),
     h.ul
-      .class(stylex.props(cafeStyles.list).className ?? "")
+      .class(cafeStyles.list)
       .children(...shown.map((project) => projectView(h, project))),
     h.p(cafeSubmissionPrompt)
   );

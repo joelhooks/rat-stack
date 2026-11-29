@@ -4,19 +4,26 @@ export const parseCafeHtml = (html: string) =>
 export const cafeText = (element: Element) =>
   (element.textContent ?? "").replaceAll(/\s+/gu, " ").trim();
 
-export const cafeAttributes = (
+const sharedClasses = new Set(["agent-pointer visually-hidden", "breadcrumb"]);
+
+const cafeAttributes = (
   root: ParentNode,
   selector: string,
   attributes: readonly string[]
 ) =>
-  [...root.querySelectorAll(selector)].map((element) => [
-    element.localName,
-    ...attributes.flatMap((name) => {
+  [...root.querySelectorAll(selector)].flatMap((element) => {
+    const values = attributes.flatMap((name) => {
       const value = element.getAttribute(name);
 
-      return value === null ? [] : [`${name}=${value}`];
-    }),
-  ]);
+      return value === null || (name === "class" && !sharedClasses.has(value))
+        ? []
+        : [`${name}=${value}`];
+    });
+
+    return values.length > 0 || element.matches("details")
+      ? [[element.localName, ...values]]
+      : [];
+  });
 
 export const cafeParity = (document: Document, listSelector: string) => ({
   text: [...document.querySelectorAll("header, main, footer")].map(cafeText),

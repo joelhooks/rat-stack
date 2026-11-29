@@ -1,5 +1,4 @@
 import { Button } from "@foldkit/ui";
-import * as stylex from "@stylexjs/stylex";
 import { Array, Option } from "effect";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
 
@@ -20,7 +19,7 @@ import { renderReaderBlock } from "./reader-document.js";
 import type { SnippetReference } from "./reader-document.js";
 import { renderReaderNode } from "./reader-node.js";
 import { readerReferences } from "./reader-references.js";
-import { readerStyles } from "./reader.stylex.js";
+import { readerStyles } from "./reader.styles.js";
 import {
   agentGuideRouter,
   allStarsRouter,
@@ -209,11 +208,7 @@ const readerSnippet = (
 
 const siteHeader = (h: HtmlBuilder<ReaderMessage>) =>
   h.header(
-    [
-      h.Class(
-        stylex.props(readerStyles.bounded, readerStyles.header).className ?? ""
-      ),
-    ],
+    [h.Class(`${readerStyles.bounded} ${readerStyles.header}`)],
     [
       h.nav(
         [h.AriaLabel("Primary navigation"), h.Class("site-nav")],
@@ -382,7 +377,7 @@ export const readerViewWithCafe =
   (cafeSlot?: CafeSlot) =>
   (model: ReaderModel, h: HtmlBuilder<ReaderMessage>): Document => ({
     body: h.div(
-      [h.Class(stylex.props(readerStyles.shell).className ?? "")],
+      [h.Class(readerStyles.shell)],
       [
         siteHeader(h),
         h.main(
