@@ -3,8 +3,9 @@ import type { Plugin } from "unified";
 
 import { MdfxDiagnostics } from "./diagnostics.ts";
 import type { MdfxDiagnostic } from "./diagnostics.ts";
-import type { MdfxDocument } from "./nodes.ts";
-import { inspectMdfx as inspectSource } from "./parse.ts";
+import { partialMdfxDocument } from "./nodes.ts";
+import type { MdfxDocument, PartialMdfxDocument } from "./nodes.ts";
+import { inspectSource } from "./parse.ts";
 import type { MdfxOptions } from "./parse.ts";
 import { project } from "./projections.ts";
 import type { MdfxRegistry } from "./registry.ts";
@@ -22,6 +23,7 @@ export type {
   MdfxComponent,
   MdfxDocument,
   MdfxTone,
+  PartialMdfxDocument,
 } from "./nodes.ts";
 
 export type { MdfxFrontmatter } from "./source.ts";
@@ -44,10 +46,17 @@ export type {
   MdfxSvelteComponent,
 } from "./registry.ts";
 
-export interface MdfxInspection {
-  readonly document: MdfxDocument | undefined;
-  readonly diagnostics: readonly MdfxDiagnostic[];
-}
+export type MdfxInspection =
+  | {
+      readonly valid: true;
+      readonly document: MdfxDocument;
+      readonly diagnostics: readonly [];
+    }
+  | {
+      readonly valid: false;
+      readonly partial?: PartialMdfxDocument;
+      readonly diagnostics: readonly MdfxDiagnostic[];
+    };
 
 export const inspectMdfx = (
   source: string,
@@ -55,7 +64,19 @@ export const inspectMdfx = (
 ): MdfxInspection => {
   const { diagnostics, document } = inspectSource(source, options);
 
-  return { diagnostics, document };
+  if (diagnostics.length === 0) {
+    return { valid: true, document, diagnostics: [] };
+  }
+
+  if (diagnostics.every(({ code }) => code === "DuplicateAnchor")) {
+    return {
+      valid: false,
+      diagnostics,
+      partial: { ...document, [partialMdfxDocument]: true },
+    };
+  }
+
+  return { valid: false, diagnostics };
 };
 
 export interface RemarkMdfxOptions {

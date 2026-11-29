@@ -26,9 +26,19 @@ export interface MdfxComponent<Props = unknown> {
   position?: Root["position"];
 }
 
-export interface MdfxDocument {
+export const partialMdfxDocument = Symbol("PartialMdfxDocument");
+
+interface DocumentTree {
   readonly frontmatter: MdfxFrontmatter;
   readonly root: Root;
+}
+
+export interface MdfxDocument extends DocumentTree {
+  readonly [partialMdfxDocument]?: never;
+}
+
+export interface PartialMdfxDocument extends DocumentTree {
+  readonly [partialMdfxDocument]: true;
 }
 
 declare module "mdast" {
@@ -50,6 +60,12 @@ const tones = new Map<string, MdfxTone>([
   ["WARNING", "warning"],
   ["CAUTION", "caution"],
 ]);
+
+export const startsWithAlertLabel = (value: string) => {
+  const label = /^\[!(?<tone>[A-Z]+)\][\t ]*$/u.exec(value)?.groups?.tone;
+
+  return label !== undefined && tones.has(label);
+};
 
 const markerAt = (value: string, source: string, offset: number) =>
   source.startsWith("[!", offset)

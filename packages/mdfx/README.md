@@ -14,7 +14,7 @@
 
 End a heading or paragraph with `{#id}`, for example `A standalone claim. {#Claim_1}`. Whitespace before the marker is optional; the marker can sit on a paragraph continuation line. IDs match `[a-zA-Z][\w-]*` and can appear once per document. A marker on a list item's first paragraph anchors the whole item; a marker on a later paragraph anchors that paragraph. Heading markers intentionally set the explicit ID instead of including the marker in the legacy generated slug.
 
-Invalid or misplaced markers produce `BadAnchor`; a repeated ID produces `DuplicateAnchor`. The SVX converter reports these as unconvertible. Code spans and code blocks keep markers literal. A lone keyword ID such as `{#if}` is an anchor in a valid position; `{#if condition}` is a Svelte expression and is rejected.
+Invalid or misplaced markers produce `BadAnchor`; a repeated ID produces `DuplicateAnchor`. Unlike Wiki 2B, MDFX rejects `A {#a} {#b}` rather than leaving the first marker in prose. Put alert anchors on body paragraphs, not the tone label. The SVX converter reports these as unconvertible. Code spans and code blocks keep markers literal. A lone keyword ID such as `{#if}` is an anchor in a valid position; `{#if condition}` is a Svelte expression and is rejected.
 
 The compiler removes the marker from the text and attaches `data.mdfxAnchor.id` and `data.hProperties.id` to the owning block. HTML renderers can use the latter as an element ID. Plain Markdown omits the anchor; the SVX converter leaves it in source.
 
@@ -70,9 +70,9 @@ Unknown block tags and unknown tags with attributes are `UnknownTag` errors. A r
 
 ## Inspection for aggregating hosts
 
-Use `inspectMdfx(source, options)` to collect diagnostics alongside the parsed document when a tree is available. A duplicate anchor keeps the first block's ID and drops the ID from later blocks. A host can still resolve links and report missing targets while it reports the duplicate.
+Use `inspectMdfx(source, options)` to aggregate build diagnostics. A valid result has `valid: true`, a `document`, and an empty `diagnostics` array. An invalid result has `valid: false` and diagnostics. It exposes a branded `partial` tree only if every diagnostic is `DuplicateAnchor`. That tree keeps the first block's ID, so a host can still resolve links and report missing targets. Other failures expose no tree.
 
-A non-empty `diagnostics` array must still fail the build. For publishing, use `parseMdfx`; it never returns a partial tree.
+An invalid result must still fail the build. For publishing, use `parseMdfx`; it never returns a partial tree.
 
 ## Svelte host binding
 

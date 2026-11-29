@@ -13,6 +13,7 @@ import {
   remarkMdfx,
   svxToMdfx,
 } from "../src/index.ts";
+import type { MdfxDocument, PartialMdfxDocument } from "../src/index.ts";
 import { ratStackMdfxRegistry as registry } from "../src/rat-stack.ts";
 
 const sourcePath = "wiki-2b.svx";
@@ -36,7 +37,10 @@ it.effect.prop(
         (_, index) => `Block ${index}. {#${id}}`
       ).join("\n\n");
 
-      const { diagnostics, document } = inspectMdfx(source, options);
+      const inspection = inspectMdfx(source, options);
+      const { diagnostics } = inspection;
+      expect(inspection.valid).toBe(false);
+      const partial = inspection.valid ? undefined : inspection.partial;
       expect(diagnostics.map(({ code, line }) => ({ code, line }))).toEqual(
         Array.from({ length: copies - 1 }, (_, index) => ({
           code: "DuplicateAnchor",
@@ -44,12 +48,12 @@ it.effect.prop(
         }))
       );
       expect(
-        document?.root.children.map((node) =>
+        partial?.root.children.map((node) =>
           node.type === "paragraph" ? node.data?.mdfxAnchor?.id : undefined
         )
       ).toEqual([id, ...Array.from({ length: copies - 1 })]);
 
-      expect(document?.root.children).toMatchObject(
+      expect(partial?.root.children).toMatchObject(
         Array.from({ length: copies }, (_, index) => ({
           type: "paragraph",
           children: [{ value: `Block ${index}.` }],
@@ -61,24 +65,10 @@ it.effect.prop(
     })
 );
 
-it.effect.prop(
-  "strict parsing and inspection agree on arbitrary Markdown",
-  {
-    source: Arbitrary.schema(Schema.String),
-  },
-  ({ source }) =>
-    Effect.gen(function* compareInspection() {
-      const inspection = inspectMdfx(source, options);
-      const strict = yield* Effect.result(parseMdfx(source, options));
-
-      if (Result.isFailure(strict)) {
-        expect(inspection.diagnostics).toEqual(strict.failure.diagnostics);
-      } else {
-        expect(inspection.diagnostics).toEqual([]);
-        expect(inspection.document).toEqual(strict.success);
-      }
-    })
-);
+it("keeps partial documents out of publishing APIs", () => {
+  expectTypeOf<PartialMdfxDocument>().not.toExtend<MdfxDocument>();
+  expectTypeOf<MdfxDocument>().toExtend<Parameters<typeof mdfxPlainText>[0]>();
+});
 
 const svelte = unified()
   .use(remarkParse)
@@ -102,6 +92,93 @@ const quoteAtDepth = (body: string, depth: number) =>
         .map((line) => `${"> ".repeat(depth)}${line}`)
         .join("\n");
 
+const fragmentKinds = Schema.Literals([
+  "prose",
+  "anchor",
+  "badAnchor",
+  "ref",
+  "badProps",
+  "expression",
+]);
+
+const trailingSpace = Arbitrary.schema(
+  Schema.Array(
+    Schema.Literals([
+      " ",
+      "\t",
+      "\u00A0",
+      "\f",
+      "\v",
+      "\u2000",
+      "\u2009",
+      "\u200A",
+    ])
+  ).check(Schema.isMaxLength(5))
+);
+
+it.effect.prop(
+  "strict parsing and inspection agree on generated documents",
+  {
+    chunks: Arbitrary.schema(
+      Schema.Array(fragmentKinds).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(12)
+      )
+    ),
+    id: generatedId,
+    bom: Arbitrary.schema(Schema.Boolean),
+    frontmatter: Arbitrary.schema(
+      Schema.Literals([
+        "",
+        "---\ntitle: Example\n---\n\n",
+        "---\nunfinished: {\n---\n\n",
+      ])
+    ),
+    depth: Arbitrary.schema(Schema.Literals([0, 1, 2, 3])),
+  },
+  ({ chunks, id, bom, frontmatter, depth }) =>
+    Effect.gen(function* inspectFragments() {
+      const fragments = {
+        prose: "An [ordinary page](/example).",
+        anchor: `Claim. {#${id}}`,
+        badAnchor: "Claim. {#1wrong}",
+        ref: '<Ref target="#Root_1" />',
+        badProps: '<Ref target="relative" />',
+        expression: "{#if ready}not Markdown{/if}",
+      };
+
+      const body = quoteAtDepth(
+        chunks.map((kind) => fragments[kind]).join("\n\n"),
+        depth
+      );
+
+      const source = `${bom ? "\uFEFF" : ""}${frontmatter}${body}`;
+      const inspection = inspectMdfx(source, options);
+      const strict = yield* Effect.result(parseMdfx(source, options));
+
+      if (Result.isFailure(strict)) {
+        expect(inspection).toMatchObject({
+          valid: false,
+          diagnostics: strict.failure.diagnostics,
+        });
+
+        if (!inspection.valid) {
+          expect(inspection.partial !== undefined).toBe(
+            inspection.diagnostics.every(
+              ({ code }) => code === "DuplicateAnchor"
+            )
+          );
+        }
+      } else {
+        expect(inspection).toEqual({
+          valid: true,
+          document: strict.success,
+          diagnostics: [],
+        });
+      }
+    })
+);
+
 const layout = (label: string, body: string, marker: string) => ({
   heading: `## ${label}${marker}`,
   paragraph: `${label}\n${body}${marker}`,
@@ -118,13 +195,24 @@ it.effect.prop(
     word: generatedWords,
     tail: generatedWords,
     whitespace: beforeMarker,
+    trailing: trailingSpace,
     nestedDepth: Arbitrary.schema(
       Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 }))
     ),
     lineBreak: Arbitrary.schema(Schema.Literals(["\n", "\r\n"])),
     bom: Arbitrary.schema(Schema.Boolean),
   },
-  ({ block, id, word, tail, whitespace, nestedDepth, lineBreak, bom }) =>
+  ({
+    block,
+    id,
+    word,
+    tail,
+    whitespace,
+    trailing,
+    nestedDepth,
+    lineBreak,
+    bom,
+  }) =>
     Effect.gen(function* checksAnchoredBlocks() {
       const label = `A **${word}** and \`${tail}\`.`;
       const prose = `Another line with [${word}](/lore/example).`;
@@ -141,7 +229,9 @@ it.effect.prop(
         "<AgentPointer />",
         "",
         quoteAtDepth(
-          layout(label, prose, `${whitespace}{#${id}}`)[block],
+          layout(label, prose, `${whitespace}{#${id}}${trailing.join("")}`)[
+            block
+          ],
           nestedDepth
         ),
       ]
@@ -258,6 +348,70 @@ it("does not emit Svelte markup or convert source with malformed or misplaced an
     });
   }
 });
+
+it("rejects duplicate anchors before modifying a Svelte AST", () => {
+  const source = "A {#same}\n\nB {#same}";
+  const tree = svelte.parse(source);
+  const original = structuredClone(tree);
+
+  expect(() => svelte.runSync(tree, source)).toThrow(/DuplicateAnchor/u);
+  expect(tree).toEqual(original);
+});
+
+it.effect("keeps BOM offsets with and without frontmatter", () =>
+  Effect.gen(function* bomCoordinates() {
+    const source = "\uFEFF{#A_1}";
+    const document = yield* parseMdfx(source, options);
+    expect(document.root.children).toMatchObject([
+      {
+        type: "paragraph",
+        data: { mdfxAnchor: { id: "A_1" } },
+        position: { start: { line: 1, column: 2 } },
+        children: [{ type: "text", value: "" }],
+      },
+    ]);
+
+    for (const [invalid, line, column] of [
+      ["\uFEFFA {#9bad}", 1, 4],
+      ["\uFEFF---\r\ntitle: Body\r\n---\r\n\r\nA {#9bad}", 5, 3],
+    ] as const) {
+      const error = yield* Effect.flip(parseMdfx(invalid, options));
+      expect(error.diagnostics).toMatchObject([
+        { code: "BadAnchor", line, column },
+      ]);
+    }
+  })
+);
+
+it.effect(
+  "rejects an anchor on an alert label but preserves anchors in its body",
+  () =>
+    Effect.gen(function* alertAnchorOwners() {
+      const invalid = yield* Effect.flip(
+        parseMdfx("> [!NOTE] {#label}", options)
+      );
+
+      expect(invalid.diagnostics).toMatchObject([
+        { code: "BadAnchor", line: 1, column: 11 },
+      ]);
+      expect(invalid.diagnostics[0]?.message).toContain(
+        "Fix: move the anchor to a paragraph in the alert body"
+      );
+      const body = yield* parseMdfx("> [!NOTE]\n> Body. {#Body_1}", options);
+      expect(body.root.children).toMatchObject([
+        {
+          type: "mdfxCallout",
+          children: [
+            {
+              type: "paragraph",
+              data: { hProperties: { id: "Body_1" } },
+              children: [{ value: "Body." }],
+            },
+          ],
+        },
+      ]);
+    })
+);
 
 it.effect(
   "assigns the first list paragraph to the item and later paragraphs to themselves",

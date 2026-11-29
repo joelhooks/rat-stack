@@ -417,7 +417,7 @@ interface MdfxInspection {
   readonly placeholders: readonly MdfxTag[];
 }
 
-export const inspectMdfx = (
+export const inspectSource = (
   source: string,
   options: MdfxOptions
 ): MdfxInspection => {
@@ -533,7 +533,7 @@ export const parseMdfx = (
   options: MdfxOptions
 ): Effect.Effect<MdfxDocument, MdfxDiagnostics> =>
   Effect.suspend(() => {
-    const { diagnostics, document } = inspectMdfx(source, options);
+    const { diagnostics, document } = inspectSource(source, options);
 
     return diagnostics.length === 0
       ? Effect.succeed(document)

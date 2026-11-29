@@ -1,8 +1,8 @@
-import { Schema } from "effect";
 import type { Heading, ListItem, Nodes, Paragraph, Root, Text } from "mdast";
 
 import { diagnostic } from "./diagnostics.ts";
 import type { MdfxDiagnostic } from "./diagnostics.ts";
+import { startsWithAlertLabel } from "./nodes.ts";
 import type { sourcePosition } from "./source.ts";
 
 export interface MdfxAnchor {
@@ -29,17 +29,15 @@ export interface AnchorMarker {
 }
 
 interface Placement {
-  readonly block: Heading | Paragraph;
+  readonly onAlertLabel: boolean;
   readonly owner: Heading | Paragraph | ListItem;
   readonly retained: string;
   readonly text: Text;
 }
 
-const terminalMarker = /\{#[^{}\r\n]*\}[\t ]*$/u;
+const terminalMarker = /\{#[^{}\r\n]*\}\s*$/u;
 
 const anchorId = /^[a-zA-Z][\w-]*$/u;
-
-const isProperties = Schema.is(Schema.Record(Schema.String, Schema.Unknown));
 
 const placements = (root: Root, source: string) => {
   const entries = new Map<number, Placement>();
@@ -75,8 +73,16 @@ const placements = (root: Root, source: string) => {
         ? parent
         : block;
 
+    const labelStart = block.children[0]?.position?.start.offset;
+
+    const onAlertLabel =
+      parent?.type === "blockquote" &&
+      parent.children[0] === block &&
+      labelStart !== undefined &&
+      startsWithAlertLabel(source.slice(labelStart, start));
+
     entries.set(start, {
-      block,
+      onAlertLabel,
       owner,
       retained: text.value.slice(0, match.index).trimEnd(),
       text,
@@ -100,12 +106,8 @@ const placements = (root: Root, source: string) => {
   return entries;
 };
 
-const stripMarker = ({ block, retained, text }: Placement): void => {
-  if (retained === "") {
-    block.children.pop();
-  } else {
-    text.value = retained;
-  }
+const stripMarker = ({ retained, text }: Placement): void => {
+  text.value = retained;
 };
 
 export const applyAnchors = (
@@ -149,6 +151,18 @@ export const applyAnchors = (
           "put ` {#claim}` at the end of the block or wrap the marker in backticks"
         )
       );
+    } else if (placement.onAlertLabel) {
+      stripMarker(placement);
+      diagnostics.push(
+        diagnostic(
+          "BadAnchor",
+          sourcePath,
+          location,
+          `Anchor \`${id}\` is on the alert label`,
+          "The label sets the alert tone and does not render as a body block",
+          "move the anchor to a paragraph in the alert body"
+        )
+      );
     } else if (known.has(id)) {
       stripMarker(placement);
       diagnostics.push(
@@ -165,19 +179,7 @@ export const applyAnchors = (
       known.add(id);
       const { owner } = placement;
 
-      const priorProperties =
-        owner.data !== undefined && "hProperties" in owner.data
-          ? owner.data.hProperties
-          : undefined;
-
-      const data = {
-        ...owner.data,
-        mdfxAnchor: { id },
-        hProperties: {
-          ...(isProperties(priorProperties) && priorProperties),
-          id,
-        },
-      };
+      const data = { ...owner.data, mdfxAnchor: { id }, hProperties: { id } };
 
       owner.data = data;
       stripMarker(placement);
