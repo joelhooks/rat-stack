@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, Result, Schema } from "effect";
-import type { Root } from "mdast";
+import type { Root, RootContent } from "mdast";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
@@ -10,6 +10,7 @@ import {
   mdfxPlainText,
   MdfxDiagnostics,
   parseMdfx,
+  rehypeMdfxEscape,
   remarkMdfx,
   svxToMdfx,
 } from "../src/index.ts";
@@ -89,9 +90,9 @@ it.prop(
     expect(jsonStrings(emitted).filter((value) => /[{}]/u.test(value))).toEqual(
       []
     );
-    const print = stringify.stringify(emitted);
-    expect(print).toContain("R&amp;D and a &lt; b");
-    expect(print).not.toContain("&amp;amp;");
+    expect(
+      jsonStrings(emitted).some((value) => value.includes("R&D and a < b"))
+    ).toBe(true);
     expect(stringify.stringify(emitted)).toContain("&#123;literal&#125;");
   }
 );
@@ -150,7 +151,8 @@ it.effect.prop(
           expect(
             converted.unconvertible.some(
               ({ code, message }) =>
-                code === "Placeholder" && message.includes(`Token${i}`)
+                code === "Placeholder" &&
+                new RegExp(`\\bToken${i}\\b`, "u").test(message)
             )
           ).toBe(true);
         }
@@ -185,10 +187,124 @@ const fragment = Schema.Literals([
   "<!-- safe -->",
   "\n> [!TIP]\n> body\n",
   "<a title='safe'>",
+  "\n\n```js {1,3}\nconsole.log(1);\n```\n\n",
+  "\n\nFootnote[^note&#123;x&#125;].\n\n[^note&#123;x&#125;]: Note \\{word\\}\n\n",
+  "\n\n![Plain alt][img&#123;x&#125;]\n\n[img&#123;x&#125;]: /image.png\n\n",
+  "\n\n[Link][ref&#123;x&#125;]\n\n[ref&#123;x&#125;]: /path\n\n",
+  "\n\n<https://example.org/{token}>\n\n",
+  "\n\nhttps://example.org/{token}\n\n",
+  "\n\n| A | B |\n| - | - |\n| \\{word\\} | `{code}` |\n\n",
 ]);
 
 const fragments = Arbitrary.schema(
   Schema.Array(fragment).check(Schema.isMinLength(1), Schema.isMaxLength(24))
+);
+
+it.prop(
+  "interleaved syntax emits no braces in any string or fails with a compiler diagnostic",
+  [fragments],
+  ([parts]) => {
+    const input = parts.join("");
+
+    let emitted: Root;
+
+    try {
+      emitted = host.runSync(host.parse(input), input);
+    } catch (error) {
+      expect(error).toBeInstanceOf(MdfxDiagnostics);
+
+      return;
+    }
+
+    expect(jsonStrings(emitted).filter((value) => /[{}]/u.test(value))).toEqual(
+      []
+    );
+  },
+  { arbitrary: { runs: 500 } }
+);
+
+const escaping = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  "{": "&#123;",
+  "}": "&#125;",
+  a: "a",
+  " ": " ",
+  '"': '"',
+  "'": "'",
+};
+
+it.prop(
+  "terminal HAST escaping encodes exactly unsafe text characters and preserves existing raw nodes",
+  [
+    Arbitrary.schema(
+      Schema.Array(
+        Schema.Literals(["&", "<", ">", "{", "}", "a", " ", '"', "'"])
+      )
+    ),
+  ],
+  ([chars]) => {
+    const text = { type: "text", value: chars.join("") };
+    const raw = { type: "raw", value: '<Panel label="&#123;value&#125;" />' };
+    const properties = { id: "heading", title: chars.join("") };
+
+    const tree = {
+      type: "root",
+      children: [
+        { type: "element", tagName: "h1", properties, children: [text, raw] },
+      ],
+    };
+
+    const encoded = chars.map((char) => escaping[char]).join("");
+    const escape = rehypeMdfxEscape();
+    escape(tree);
+    escape(tree);
+    expect(tree.children).toEqual([
+      {
+        type: "element",
+        tagName: "h1",
+        properties,
+        children: [
+          { type: encoded === text.value ? "text" : "raw", value: encoded },
+          raw,
+        ],
+      },
+    ]);
+    expect(tree.children[0]?.children[1]).toBe(raw);
+  }
+);
+
+const visibleText = (node: Root | RootContent): string => {
+  if (node.type === "inlineCode" || node.type === "text") {
+    return node.value;
+  }
+
+  return "children" in node ? node.children.map(visibleText).join("") : "";
+};
+
+it.prop(
+  "brace-free heading prose and code remain visible to text consumers",
+  {
+    word: Arbitrary.schema(
+      Schema.Literals([
+        "foo",
+        "with-hyphen",
+        "nested/command",
+        "attr=value",
+        "left & right",
+        "a < b > c",
+      ])
+    ),
+    number: Arbitrary.schema(Schema.Int),
+  },
+  ({ word, number }) => {
+    const prose = `Using ${number} & < first > `;
+    const input = `# ${prose}\`${word}\``;
+    expect(visibleText(host.runSync(host.parse(input), input))).toBe(
+      prose + word
+    );
+  }
 );
 
 it.effect.prop(
@@ -243,6 +359,70 @@ it.effect(
         ["BadAlert", 9, 3],
       ]);
     })
+);
+
+it.effect.prop(
+  "finds and escapes near-miss alerts after a component at the original coordinates",
+  [
+    Arbitrary.schema(Schema.Literals(["\n", "\r\n"])),
+    Arbitrary.schema(
+      Schema.Literals(["[!note]", "[!INFO]-", "[!NOTE] **Same line**"])
+    ),
+  ],
+  ([lineBreak, marker]) =>
+    Effect.gen(function* mapsAlertAndConverts() {
+      const source = [
+        "<Panel />",
+        `> ${marker}`,
+        "> Body",
+        "",
+        "Use <Token> now.",
+      ].join(lineBreak);
+
+      const failure = yield* Effect.flip(parseMdfx(source, options));
+      expect(
+        failure.diagnostics.map(({ code, line, column }) => [
+          code,
+          line,
+          column,
+        ])
+      ).toEqual([
+        ["BadAlert", 2, 3],
+        ["Placeholder", 5, 5],
+      ]);
+      const converted = svxToMdfx(source, options);
+      expect(converted.unconvertible).toEqual([]);
+      expect(converted.output).toBe(
+        ["<Panel />", `> \\${marker}`, "> Body", "", "Use `<Token>` now."].join(
+          lineBreak
+        )
+      );
+      const reparsed = yield* parseMdfx(converted.output, options);
+      expect(reparsed.root.children.map(({ type }) => type)).toEqual([
+        "mdfxComponent",
+        "blockquote",
+        "paragraph",
+      ]);
+      expect(svxToMdfx(converted.output, options).changes).toEqual([]);
+    })
+);
+
+it.effect("names the indentation fix for a tab-indented tag in prose", () =>
+  Effect.gen(function* checksTabIndentation() {
+    const failure = yield* Effect.flip(
+      parseMdfx("Prose\n\t<Panel />", options)
+    );
+
+    expect(failure.diagnostics).toMatchObject([
+      {
+        code: "InlineComponent",
+        line: 2,
+        column: 2,
+        message:
+          "Inline component `Panel`. MDFX components are block-level. Fix: put it on its own line with at most three leading spaces and no tabs.",
+      },
+    ]);
+  })
 );
 
 it.effect(

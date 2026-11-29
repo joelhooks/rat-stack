@@ -127,7 +127,7 @@ const validateTag = (
       "InlineComponent",
       `Inline component \`${name}\``,
       "MDFX components are block-level",
-      "put it on its own line"
+      "put it on its own line with at most three leading spaces and no tabs"
     );
   }
 

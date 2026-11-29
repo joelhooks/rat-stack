@@ -1,4 +1,4 @@
-# MDFX v0
+# MDFX v0.2 compiler surface
 
 `@rat-stack/mdfx` compiles Markdown and a registry of Schema-checked components. It does no file I/O. A host owns the registry, component implementation, and output. The parser does not select a grammar by extension: `.mdfx` and `.svx` input use the same checks.
 
@@ -48,18 +48,31 @@ Schemas decode synchronously without services and reject excess props. `children
 
 ## Diagnostics and conversion
 
-`MdfxDiagnostics.diagnostics` contains errors in source order. Each has `code`, `sourcePath`, `line` and `column` (both one-based), and `message` (`What. Why. Fix: step.`). A prop error also has `schemaPath`, an array of path segments.
+`MdfxDiagnostics.diagnostics` contains errors in source order. Each has `code`, `sourcePath`, `line` and `column` (both one-based; a leading BOM counts as column 1), and `message` (`What. Why. Fix: step.`). A prop error also has `schemaPath`, an array of path segments.
 
 Unknown block tags and unknown tags with attributes are `UnknownTag` errors. A registered tag in prose is `InlineComponent`. An unregistered bare PascalCase `<Word>` in prose is `Placeholder`; wrap it in backticks. The parser also reports malformed or unmatched tags, forbidden tags, Svelte expressions, unexpected children, and invalid YAML or props. It collects errors across the document and does not return a partial tree on failure.
 
-`svxToMdfx(source, { registry, sourcePath? })` returns `{ output, changes, unconvertible }`. It wraps unregistered placeholders only in Markdown text contexts. It leaves registered tags, code and raw HTML unchanged. A placeholder inside raw HTML remains unconvertible: a backtick is not a code-span delimiter there. `changes` lists `{ line, before, after }` for each text edit. `unconvertible` lists the other diagnostics, using original line numbers. The output still contains the offending source; a caller must not treat it as ready to publish. It validates proposed edits again. If they introduce a new failure or still leave an editable placeholder, it returns the original source and diagnostics. A conversion with no diagnostics parses as MDFX; running the converter again applies no further edits. This package does not rename or rewrite files.
+`svxToMdfx(source, { registry, sourcePath? })` returns `{ output, changes, unconvertible }`. It wraps unregistered placeholders only in Markdown text contexts and escapes the opening bracket of a malformed alert (`\[!`) so the legacy callout remains an ordinary quote. It leaves registered tags, code and raw HTML unchanged. A placeholder inside raw HTML remains unconvertible: a backtick is not a code-span delimiter there. `changes` lists `{ line, before, after }` for each text edit. `unconvertible` lists the other diagnostics, using original line and column numbers. The output still contains the offending source; a caller must not treat it as ready to publish. It validates proposed edits again. If they introduce a new failure or still leave an editable placeholder, it returns the original source and diagnostics. A conversion with no diagnostics parses as MDFX; running the converter again applies no further edits. This package does not rename or rewrite files.
 
 ## Svelte host binding
 
 The host discovers its `.brain/components/<Name>.svelte` files and loads each optional sibling `<Name>.schema.ts`. The host passes `[{ name: "Name", props: loadedSchema }]` to `mdfxRegistryFromSvelte`. Without `props`, the entry accepts `Record<string, string>`. The builder does no discovery or imports of its own. The host still binds each name to a Svelte component in its own compiler or layout.
 
-Add `[remarkMdfx, { registry, emit: "svelte" }]` as the first user remark transform in mdsvex. This plugin reparses the original VFile with its own CommonMark and GFM parser and replaces `tree.children`. It does not keep earlier remark child edits or custom syntax. Install those user transforms after MDFX. It leaves existing VFile data (including mdsvex's frontmatter, layout selection and metadata processing) intact and adds `file.data.mdfxFrontmatter`. It emits raw `<Name a="x">` and `</Name>` nodes around ordinary Markdown children (or `<Name a="x" />`), with escaped literal attributes. It emits original string props for Svelte, not decoded JS values or expressions. Prose uses raw entity nodes for literal angle brackets, ampersands and braces, so the host neither interprets them as markup nor escapes the entities again. The Svelte component can decode them again when it needs non-string props. Alerts emit as labelled blockquotes. Brace-bearing fenced code emits as literal HTML code without syntax highlighting. An unknown name or invalid prop stays an error and prevents emission. A wiki host such as brain.joelclaw.com still needs its own raw HTML and link policy; MDFX is not that policy.
+A Svelte host must install both plugins in this order:
+
+```ts
+mdsvex({
+  remarkPlugins: [[remarkMdfx, { registry, emit: "svelte" }]],
+  rehypePlugins: [rehypeMdfxEscape],
+});
+```
+
+Run `remarkMdfx` before other user remark transforms and `rehypeMdfxEscape` after any slug and table-of-contents plugins. The remark plugin reparses the original VFile with its own CommonMark and GFM parser and replaces `tree.children`. Earlier child edits, including mdsvex 0.12.7's default smartypants transform, are discarded. Existing VFile data survives, including mdsvex frontmatter and layout selection. The plugin adds `file.data.mdfxFrontmatter`.
+
+The remark plugin emits raw component tags with escaped literal string attributes. It leaves ordinary prose and brace-free inline code visible to heading and TOC readers. Brace-bearing prose and code use literal entities; brace-bearing fenced code is emitted as literal HTML code without syntax highlighting. Alerts emit as labelled blockquotes. Invalid input prevents emission.
+
+mdsvex 0.12.7 uses `allowDangerousCharacters: true` in its HTML serializer. Without the terminal pass a literal `<` in prose can reach Svelte as markup. `rehypeMdfxEscape` encodes ampersands, angle brackets, and braces in HAST text as raw entities for that final serializer. It does not change raw nodes, element names, or properties. MDFX is not an HTML sanitizer; the host still owns its raw HTML and link policy.
 
 For a unified host that consumes MDFX nodes itself, omit `emit` and register `remarkMdfx({ registry, sourcePath? })` via `processor.use(remarkMdfx, options)` after its Markdown parser and before any user transform. It replaces the root's children with validated MDFX nodes, puts frontmatter in `file.data.mdfxFrontmatter`, and throws `MdfxDiagnostics` on failure. A renderer must handle the two custom node types before serializing HTML or Markdown.
 
-Run `pnpm --filter @rat-stack/mdfx test` for the parser, codemod, registry, and Svelte markup round trip. The package does not depend on mdsvex. Run `node packages/mdfx/scripts/measure-corpus.ts` from the workspace to print the read-only SVX corpus counts and the full exception list.
+Run `pnpm --filter @rat-stack/mdfx test` for the parser, codemod, registry, and Svelte markup round trip. The package does not depend on mdsvex. Run `node packages/mdfx/scripts/measure-corpus.ts .brain` from the workspace (or supply another Brain root) to print the read-only SVX corpus counts and the full exception list.

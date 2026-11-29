@@ -6,7 +6,7 @@ terms:
   - "mdfx"
 sources:
   - url: https://github.com/joelhooks/rat-stack/tree/main/packages/mdfx
-    title: "MDFX v0 spec and tests"
+    title: "MDFX v0.2 compiler surface and tests"
     publisher: "GitHub joelhooks/rat-stack"
     note: "The grammar, parser, registry, markup emission, and migration contract."
     accessed: "2026-11-28"
@@ -18,17 +18,20 @@ MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered comp
 
 ## The standard
 
-- Put each component tag on its own line. Use quoted strings for props and Markdown for children.
+- Put each component tag on its own line, with at most three leading spaces and no tabs. Use quoted strings for props and Markdown for children.
 - Use a GitHub-style alert for a callout. The compiler puts the tone and body in a typed node.
 - Put examples of tags and expressions in code spans or fences. The compiler does not run document scripts or expressions.
-- Read all diagnostics before publishing. Each names the file, line, and repair. Prop errors also name the schema path.
-- Converting a legacy file must preserve its content. The codemod changes prose placeholders and reports anything that still needs a hand edit.
+- Read all diagnostics before publishing. Each names the file, line, column, and repair. Prop errors also name the schema path.
+- Converting a legacy file must preserve its content. The codemod wraps prose placeholders, escapes malformed alerts as ordinary quotes, and reports what still needs a hand edit. It leaves raw HTML alone.
+- A Svelte host must pair `remarkMdfx` with `rehypeMdfxEscape`. Run the latter after slug and table-of-contents plugins so they can still read ordinary prose and inline code.
 
 ## How to check
 
 Run `pnpm --filter @rat-stack/mdfx test`.
 
 - `packages/mdfx/test/mdfx.test.ts` checks that plain Markdown keeps generated prose and that a second codemod pass makes no changes. It checks source lines, prop paths, and a Svelte markup round trip.
+- `packages/mdfx/test/properties.test.ts` checks generated syntax in both output modes, source coordinates after component lines, and the terminal HAST text escape pass.
+- `node packages/mdfx/scripts/measure-corpus.ts .brain` counts clean files, codemod candidates, and remaining diagnostics without changing the corpus.
 - `packages/mdfx/test/rat-stack.test.ts` checks that the registry matches the site's migration manifest.
 
 This package runs at build time. The existing site generator still owns publication.

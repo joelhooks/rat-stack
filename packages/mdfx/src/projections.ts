@@ -5,7 +5,17 @@ import { unified } from "unified";
 
 import type { MdfxComponent, MdfxDocument } from "./nodes.ts";
 
-const stringify = unified().use(remarkGfm).use(remarkStringify).freeze();
+const stringify = unified()
+  .use(remarkGfm)
+  .use(function escapeMarkdownBraces() {
+    const extensions = this.data("toMarkdownExtensions") ?? [];
+    this.data("toMarkdownExtensions", [
+      ...extensions,
+      { unsafe: [{ character: "{" }, { character: "}" }] },
+    ]);
+  })
+  .use(remarkStringify)
+  .freeze();
 
 const entities = new Map([
   ["&", "&amp;"],
@@ -33,6 +43,43 @@ const escapeBraces = (value: string) =>
 
 const html = (value: string): Html => ({ type: "html", value });
 
+interface SvelteHastNode {
+  readonly type: string;
+  readonly value?: string;
+  children?: SvelteHastNode[];
+}
+
+const escapeHastText = (node: SvelteHastNode): SvelteHastNode => {
+  if (
+    node.type === "text" &&
+    node.value !== undefined &&
+    /[&<>{}]/u.test(node.value)
+  ) {
+    return {
+      ...node,
+      type: "raw",
+      value: node.value.replaceAll(
+        /[&<>{}]/gu,
+        (character) => entities.get(character) ?? character
+      ),
+    };
+  }
+
+  if (node.type === "raw" || node.children === undefined) {
+    return node;
+  }
+
+  node.children = node.children.map(escapeHastText);
+
+  return node;
+};
+
+export const rehypeMdfxEscape =
+  () =>
+  (tree: SvelteHastNode): void => {
+    escapeHastText(tree);
+  };
+
 const escapeOptionalBraces = <T extends null | undefined>(
   value: string | T
 ): string | T =>
@@ -59,16 +106,10 @@ const svelteCode = (
   };
 };
 
-const literalText = (
-  node: RootContent,
-  mode: "plain" | "svelte"
-): RootContent[] | undefined => {
-  const parts = mode === "svelte" ? /[^&<>{}]+|[&<>{}]/gu : /[^{}]+|[{}]/gu;
-  const reserved = mode === "svelte" ? /[&<>{}]/u : /[{}]/u;
-
-  if (node.type === "text" && reserved.test(node.value)) {
-    return Array.from(node.value.matchAll(parts), ([part]) => {
-      const entity = reserved.test(part) ? entities.get(part) : undefined;
+const braceLiterals = (node: RootContent): RootContent[] | undefined => {
+  if (node.type === "text" && /[{}]/u.test(node.value)) {
+    return Array.from(node.value.matchAll(/[^{}]+|[{}]/gu), ([part]) => {
+      const entity = /[{}]/u.test(part) ? entities.get(part) : undefined;
 
       return entity === undefined ? { ...node, value: part } : html(entity);
     });
@@ -82,7 +123,7 @@ const literalText = (
 };
 
 const svelteLeaf = (node: RootContent): RootContent[] | undefined => {
-  if (node.type === "inlineCode") {
+  if (node.type === "inlineCode" && /[{}]/u.test(node.value)) {
     return [html(`<code>${escapeAttribute(node.value)}</code>`)];
   }
 
@@ -174,7 +215,7 @@ export const project = (
       ];
     }
 
-    const literal = literalText(node, mode);
+    const literal = braceLiterals(node);
 
     if (literal) {
       return literal;

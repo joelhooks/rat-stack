@@ -26,7 +26,7 @@ export { parseMdfx } from "./parse.ts";
 
 export type { MdfxOptions } from "./parse.ts";
 
-export { mdfxPlainText } from "./projections.ts";
+export { mdfxPlainText, rehypeMdfxEscape } from "./projections.ts";
 
 export type { MdfxPlainTextOptions } from "./projections.ts";
 
@@ -133,13 +133,27 @@ export const svxToMdfx = (
 
   const { diagnostics, placeholders } = inspectMdfx(source, parseOptions);
 
-  if (placeholders.length === 0) {
+  const point = sourcePosition(source);
+  const offset = sourceOffset(source);
+
+  const escapedAlerts = diagnostics.flatMap((entry) => {
+    if (entry.code !== "BadAlert") {
+      return [];
+    }
+
+    const start = offset(entry);
+
+    return [{ start, end: start + 1, text: "\\[" }];
+  });
+
+  const edits = [
+    ...protectPlaceholders(source, placeholders),
+    ...escapedAlerts,
+  ].toSorted((left, right) => left.start - right.start);
+
+  if (edits.length === 0) {
     return { changes: [], output: source, unconvertible: diagnostics };
   }
-
-  const point = sourcePosition(source);
-
-  const edits = protectPlaceholders(source, placeholders);
 
   const { source: output, originalOffset } = rewrite(source, edits);
   const checked = inspectMdfx(output, parseOptions);

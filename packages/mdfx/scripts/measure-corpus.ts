@@ -1,6 +1,3 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- This read-only CLI streams local files without making the build-only compiler depend on a platform package.
-import { readdirSync, readFileSync } from "node:fs";
-
 import { Effect, Result } from "effect";
 
 import { parseMdfx, svxToMdfx } from "../src/index.ts";
@@ -13,35 +10,57 @@ interface Finding {
   readonly diagnostics: MdfxConversion["unconvertible"];
 }
 
-const brain = new URL("../../../.brain/", import.meta.url);
+const partition = (findings: readonly Finding[]) => {
+  const needsCodemod: Finding[] = [];
+  const unconvertible: Finding[] = [];
 
-const files = readdirSync(brain, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile() && entry.name.endsWith(".svx"))
-  .map(({ parentPath, name }) => `${parentPath}/${name}`)
-  .toSorted((a, b) => a.localeCompare(b));
+  for (const finding of findings) {
+    const bucket =
+      finding.diagnostics.length > 0 ? unconvertible : needsCodemod;
 
-const needsCodemod: Finding[] = [];
-
-const unconvertible: Finding[] = [];
-
-let clean = 0;
-
-for (const path of files) {
-  const sourcePath = `.brain/${path.slice(decodeURIComponent(brain.pathname).length)}`;
-  const source = readFileSync(path, "utf-8");
-  const options = { registry, sourcePath };
-  const parsed = Effect.runSync(Effect.result(parseMdfx(source, options)));
-
-  if (Result.isSuccess(parsed)) {
-    clean += 1;
-    continue;
+    bucket.push(finding);
   }
 
-  const { changes, unconvertible: diagnostics } = svxToMdfx(source, options);
-  const bucket = diagnostics.length > 0 ? unconvertible : needsCodemod;
-  bucket.push({ changes, diagnostics, sourcePath });
-}
+  return { needsCodemod, unconvertible };
+};
 
-process.stdout.write(
-  `${JSON.stringify({ clean, needsCodemod, total: files.length, unconvertible }, null, 2)}\n`
-);
+const measure = (root: string) => {
+  const fs = process.getBuiltinModule("node:fs");
+  const paths = process.getBuiltinModule("node:path");
+  const files = fs.globSync("**/*.svx", { cwd: root }).toSorted();
+
+  const findings = files.flatMap((sourcePath): Finding[] => {
+    const source = fs.readFileSync(paths.join(root, sourcePath), "utf-8");
+    const options = { registry, sourcePath };
+    const parsed = Effect.runSync(Effect.result(parseMdfx(source, options)));
+
+    if (Result.isSuccess(parsed)) {
+      return [];
+    }
+
+    const { changes, unconvertible: diagnostics } = svxToMdfx(source, options);
+
+    return [{ changes, diagnostics, sourcePath }];
+  });
+
+  return {
+    clean: files.length - findings.length,
+    ...partition(findings),
+    total: files.length,
+  };
+};
+
+const main = (root: string | undefined) => {
+  if (root === undefined) {
+    process.stderr.write(
+      "A Brain root is required. The census only reads files under that directory. Fix: run `node packages/mdfx/scripts/measure-corpus.ts .brain`.\n"
+    );
+    process.exitCode = 1;
+
+    return;
+  }
+
+  process.stdout.write(`${JSON.stringify(measure(root), null, 2)}\n`);
+};
+
+main(process.argv[2]);
