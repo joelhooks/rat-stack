@@ -430,7 +430,7 @@ const htmlContentLinks = (
   line: number,
   fields: readonly string[],
   withLocations: boolean,
-  contextAt: (offset: number) => string
+  contextAt: (rawOffset: number, tokenLine: number) => string
 ): readonly ContentLink[] => {
   const lineAt = withLocations ? htmlLineAt(value, line) : undefined;
 
@@ -447,12 +447,10 @@ const htmlContentLinks = (
         return [];
       }
 
+      const tokenLine = lineAt?.(token.start) ?? line;
+
       return [
-        {
-          href,
-          line: lineAt?.(token.start) ?? line,
-          context: contextAt(token.start),
-        },
+        { href, line: tokenLine, context: contextAt(token.start, tokenLine) },
       ];
     })
   );
@@ -462,7 +460,8 @@ const scanLinks = (
   root: Root,
   includeImages: boolean,
   withContext: boolean,
-  withLocations: boolean
+  withLocations: boolean,
+  sourcePath: string
 ): readonly ContentLink[] => {
   const definitions = new Map<string, string>();
   const links: ContentLink[] = [];
@@ -511,17 +510,23 @@ const scanLinks = (
           line,
           includeImages ? ["href", "src"] : ["href"],
           withLocations,
-          (offset) => {
+          (rawOffset, tokenLine) => {
             if (!withContext || block !== undefined) {
               return (insideBlock ??= context());
             }
 
             indexed ??= htmlTextIndex(node.value);
-            const position = indexed.positions.get(offset);
+            const position = indexed.positions.get(rawOffset);
 
             if (position === undefined) {
-              throw new Error(
-                `Missing HTML backlink text offset ${offset} at line ${line}.`
+              throw buildError(
+                "index HTML backlink context",
+                sourcePath,
+                violation(
+                  `Missing HTML backlink text offset ${rawOffset} at line ${tokenLine}.`,
+                  "An offset mismatch could attach the wrong sentence to a backlink.",
+                  "Check the token and decoded offsets in `htmlTextIndex`."
+                )
               );
             }
 
@@ -546,17 +551,23 @@ const scanLinks = (
 export const contentLinks = (
   root: Root,
   includeImages = true,
-  withContext = false
-): readonly ContentLink[] => scanLinks(root, includeImages, withContext, true);
+  withContext = false,
+  sourcePath = "<markdown>"
+): readonly ContentLink[] =>
+  scanLinks(root, includeImages, withContext, true, sourcePath);
 
 export const contentLinkHrefs = (
   source: string,
   includeImages = true
 ): readonly string[] => [
   ...new Set(
-    scanLinks(parseContentMarkdown(source), includeImages, false, false).map(
-      ({ href }) => href
-    )
+    scanLinks(
+      parseContentMarkdown(source),
+      includeImages,
+      false,
+      false,
+      "<markdown>"
+    ).map(({ href }) => href)
   ),
 ];
 
