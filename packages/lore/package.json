@@ -36,10 +36,10 @@
   },
   "dependencies": {
     "@rat-stack/core": "workspace:*",
-    "@rat-stack/mdfx": "workspace:*",
     "@types/mdast": "4.0.4",
     "effect": "4.1.4",
     "htmlparser2": "12.0.0",
+    "mdfx": "github:joelhooks/mdfx#ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "remark-stringify": "11.0.0",

@@ -1,6 +1,6 @@
-import { inspectMdfx, MdfxDiagnostics, parseMdfx } from "@rat-stack/mdfx";
-import { ratStackMdfxRegistry } from "@rat-stack/mdfx/rat-stack";
 import { Cause, Effect, Exit, Option } from "effect";
+import { inspectMdfx, MdfxDiagnostics, parseMdfx } from "mdfx";
+import { ratStackMdfxRegistry } from "mdfx/rat-stack";
 
 import { buildError, violation } from "./content-error.ts";
 
@@ -67,4 +67,4 @@ export const mdfxSourceError = (
   diagnostics: ConstructorParameters<typeof MdfxDiagnostics>[0]["diagnostics"]
 ) => new MdfxDiagnostics({ diagnostics });
 
-export { mdfxPlainText } from "@rat-stack/mdfx";
+export { mdfxPlainText } from "mdfx";

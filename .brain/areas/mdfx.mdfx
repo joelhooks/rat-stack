@@ -5,9 +5,9 @@ group: system
 terms:
   - "mdfx"
 sources:
-  - url: https://github.com/joelhooks/rat-stack/tree/main/packages/mdfx
-    title: "MDFX v0.3 compiler surface and tests"
-    publisher: "GitHub joelhooks/rat-stack"
+  - url: https://github.com/joelhooks/mdfx/tree/7de6d12072e29b6a1fa7aa9b6f67aef689344890
+    title: "MDFX v0.3.4 compiler source and tests"
+    publisher: "GitHub joelhooks/mdfx"
     note: "The grammar, parser, registry, markup emission, and migration contract."
     accessed: "2026-11-28"
 ---
@@ -30,11 +30,10 @@ MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered comp
 
 Existing MCP resource keys keep their `.svx` suffix. The keys identify published resources; the `.mdfx` path identifies the file to edit.
 
-Run `pnpm --filter @rat-stack/mdfx test`.
+Rat-stack pins the [built MDFX release](https://github.com/joelhooks/mdfx/tree/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7). Each version bump pins a new release commit.
 
-- `packages/mdfx/test/mdfx.test.ts` checks that plain Markdown keeps generated prose and that a second codemod pass makes no changes. It checks source lines, prop paths, and a Svelte markup round trip.
-- `packages/mdfx/test/properties.test.ts` checks generated syntax in both output modes, source coordinates after component lines, and the terminal HAST text escape pass.
-- `node packages/mdfx/scripts/measure-corpus.ts .brain` counts clean files, codemod candidates, and remaining diagnostics without changing the corpus.
-- `packages/mdfx/test/rat-stack.test.ts` checks that the registry matches the site's migration manifest.
+- Run `pnpm --filter @rat-stack/site build` to compile the site corpus with that pin.
+- Run `pnpm --filter @rat-stack/site exec vitest run test/content-migration.test.ts` to check the site migration, including registry alignment.
+- Run `pnpm test` in the MDFX source repository to check the parser, codemod, source coordinates, and Svelte markup.
 
 This package runs at build time. The existing site generator still owns publication.

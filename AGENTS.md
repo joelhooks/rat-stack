@@ -13,6 +13,7 @@ Workspace `package.json` files declare the pinned stack. [README.md](./README.md
 - Effect `4.1.4` and `@effect/platform-node` `4.1.4`. Foldkit `0.170.0` peers on `effect ~4.1.0`, so no peer allowances or patches remain. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
 - XState `6.0.0-beta.3` for finite lifecycles, retries, cancellation, and resumability
 - `@xstate/effect` `1.0.0-beta.2` bridges the two: machines run as scoped Effects via `createEffectActor`, side effects are declared `createEffectLogic` actors. `vendor/README.md` keeps the rules for the next unpublished pin
+- [`mdfx` `0.3.4`](https://github.com/joelhooks/mdfx/tree/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7) is the build-only compiler for Lore, the site, and the `.svx` converter. Bump both manifest pins to the new built release commit for each version. No Worker imports it.
 - Foldkit `0.170.0` with `@foldkit/ui` and `@foldkit/devtools` `0.170.0`, `@foldkit/markdown` `0.15.0`, and `@foldkit/vite-plugin` `0.29.0` for the web UI, server-rendered and prerendered by default
 - Effect UI (`@effect/ui`) and its headless primitives (`@effect/ui-kit`) come from the same exact snapshot in [`vendor/README.md`](./vendor/README.md).
 - Tailwind CSS and `@tailwindcss/vite` `4.3.5`, with `tailwind-merge` `3.7.1`, style `apps/web` on the existing CSS tokens. Keep the rat-stack stylesheet and skip Tailwind Preflight.
@@ -76,9 +77,6 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/lore`**:
   - Path: `packages/lore`
   - Role: Public content graph and traversal service
-- **`@rat-stack/mdfx`**:
-  - Path: `packages/mdfx`
-  - Role: Build-only MDFX v0 compiler: Markdown, typed callouts and registered components, source diagnostics, Svelte host binding, and a pure `.svx` codemod. Lore and the site build use it; no Worker imports it.
 - **`@rat-stack/devtools`**:
   - Path: `packages/devtools`
   - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls

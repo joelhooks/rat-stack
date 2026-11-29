@@ -1,5 +1,5 @@
-import { svxToMdfx } from "@rat-stack/mdfx";
-import { ratStackMdfxRegistry as registry } from "@rat-stack/mdfx/rat-stack";
+import { svxToMdfx } from "mdfx";
+import { ratStackMdfxRegistry as registry } from "mdfx/rat-stack";
 
 const fs = process.getBuiltinModule("node:fs");
 
