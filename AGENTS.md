@@ -74,6 +74,9 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/lore`**:
   - Path: `packages/lore`
   - Role: Public content graph and traversal service
+- **`@rat-stack/mdfx`**:
+  - Path: `packages/mdfx`
+  - Role: Build-only MDFX v0 compiler: Markdown, typed callouts and registered components, source diagnostics, Svelte host binding, and a pure `.svx` codemod. No app or Worker imports it.
 - **`@rat-stack/devtools`**:
   - Path: `packages/devtools`
   - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls

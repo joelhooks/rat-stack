@@ -1,0 +1,34 @@
+---
+title: "MDFX"
+description: "MDFX checks Markdown, alerts, and registered components before a host renders them."
+group: system
+terms:
+  - "mdfx"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/tree/main/packages/mdfx
+    title: "MDFX v0 spec and tests"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The grammar, parser, registry, markup emission, and migration contract."
+    accessed: "2026-11-28"
+---
+
+## What it does
+
+MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered component tags. It checks component props against a [schema](/lore/schemas-define-the-boundary) before a host renders them. It can also emit ordinary Markdown for readers and agents.
+
+## The standard
+
+- Put each component tag on its own line. Use quoted strings for props and Markdown for children.
+- Use a GitHub-style alert for a callout. The compiler puts the tone and body in a typed node.
+- Put examples of tags and expressions in code spans or fences. The compiler does not run document scripts or expressions.
+- Read all diagnostics before publishing. Each names the file, line, and repair. Prop errors also name the schema path.
+- Converting a legacy file must preserve its content. The codemod changes prose placeholders and reports anything that still needs a hand edit.
+
+## How to check
+
+Run `pnpm --filter @rat-stack/mdfx test`.
+
+- `packages/mdfx/test/mdfx.test.ts` checks that plain Markdown keeps generated prose and that a second codemod pass makes no changes. It checks source lines, prop paths, and a Svelte markup round trip.
+- `packages/mdfx/test/rat-stack.test.ts` checks that the registry matches the site's migration manifest.
+
+This package runs at build time. The existing site generator still owns publication.

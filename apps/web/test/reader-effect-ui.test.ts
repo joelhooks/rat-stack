@@ -186,7 +186,7 @@ it.live.prop(
           page.path === "/systems" || page.path.startsWith("/systems/")
       );
 
-      expect(systems).toHaveLength(22);
+      expect(systems).toHaveLength(23);
       expect(
         systems.flatMap((flags) =>
           readerSupportsEffectUi(flags) ? [] : [flags.page.path]
