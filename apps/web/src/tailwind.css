@@ -1,0 +1,36 @@
+@layer theme, utilities, rat-base;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+
+@layer theme {
+  :root {
+    --ink: CanvasText;
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-foreground: var(--ink);
+  --color-input: var(--rule-strong);
+  --color-muted: var(--surface);
+  --color-muted-foreground: var(--text-muted);
+  --color-brand-soft: var(--pressed);
+  --color-brand-soft-foreground: var(--on-pressed);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-code-ink: var(--code-ink);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-muted: var(--code-muted);
+  --color-code-highlight: var(--code-highlight);
+  --color-chart-marker: var(--chart-marker);
+  --color-button: ButtonFace;
+  --color-button-ink: ButtonText;
+  --spacing-tight: var(--space-tight);
+  --spacing-small: var(--space-small);
+  --spacing-section: var(--space-section);
+  --font-reader: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

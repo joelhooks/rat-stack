@@ -374,7 +374,12 @@ const scanPageLinks = ({
   readonly diagnostics: Diagnostics;
   readonly edge: (from: string, to: string, context: string) => void;
 }) => {
-  for (const { href, line, context } of contentLinks(root, true, true)) {
+  for (const { href, line, context } of contentLinks(
+    root,
+    true,
+    true,
+    page.sourcePath
+  )) {
     const direct = resolveWikiLink(href, route, origin);
 
     if (direct === undefined) {
@@ -497,7 +502,7 @@ export const compileWiki = Effect.fn("compileWiki")(
             severity: "error",
             what: `Invalid wiki compiler limit ${cause.limit}: ${cause.value}.`,
             why: "An invalid override must not silently relax a resource budget.",
-            fix: "use a nonnegative safe integer or omit the override.",
+            fix: `Set \`limits.${cause.limit}\` to a nonnegative safe integer in the compiler input, or omit it.`,
             cause,
           },
         ],

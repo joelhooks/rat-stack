@@ -1,6 +1,5 @@
 import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import * as stylex from "@stylexjs/stylex";
 import { Option } from "effect";
 
 import type {
@@ -10,7 +9,7 @@ import type {
 } from "../../client/reader-effect-ui/model.js";
 import { ReaderNode } from "../../client/reader-node.js";
 import type { ReaderNodeValue } from "../../client/reader-node.js";
-import { readerStyles } from "../reader.stylex.js";
+import { readerStyles } from "../reader.styles.js";
 import {
   agentPointer,
   breadcrumbView,
@@ -50,7 +49,7 @@ export const view = (
   props: ReaderPageProps,
   model: ReaderState
 ) =>
-  h.div.class(stylex.props(readerStyles.shell).className ?? "").children(
+  h.div.class(readerStyles.shell).children(
     siteHeader(h),
     h.main.attr("data-path", props.page.path).children(
       agentPointer(h, props.origin),

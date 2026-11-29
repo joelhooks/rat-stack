@@ -186,7 +186,20 @@ it.live.prop(
           page.path === "/systems" || page.path.startsWith("/systems/")
       );
 
-      expect(systems).toHaveLength(23);
+      const areas = yield* fs.readDirectory(
+        paths.resolve(import.meta.dirname, "../../../.brain/areas")
+      );
+
+      const expectedSystems = [
+        "/systems",
+        ...areas
+          .filter((file) => file.endsWith(".svx"))
+          .map((file) => `/systems/${paths.basename(file, ".svx")}`),
+      ];
+
+      expect(systems.map(({ page }) => page.path).toSorted()).toEqual(
+        expectedSystems.toSorted()
+      );
       expect(
         systems.flatMap((flags) =>
           readerSupportsEffectUi(flags) ? [] : [flags.page.path]

@@ -166,29 +166,31 @@ it.effect.prop(
   { arbitrary: { runs: 40 } }
 );
 
-it.live("directory text and styles match the captured Foldkit fixtures", () =>
-  Effect.gen(function* directoryParity() {
-    const { flags } = yield* directoryFlags;
+it.live(
+  "directory text and accessible attributes match the captured Foldkit fixtures",
+  () =>
+    Effect.gen(function* directoryParity() {
+      const { flags } = yield* directoryFlags;
 
-    const cases = [
-      { expected: legacyDirectory.all, selected: [] },
-      {
-        expected: legacyDirectory.alchemy,
-        selected: [CafeLetter.make("alchemy")],
-      },
-    ];
+      const cases = [
+        { expected: legacyDirectory.all, selected: [] },
+        {
+          expected: legacyDirectory.alchemy,
+          selected: [CafeLetter.make("alchemy")],
+        },
+      ];
 
-    for (const { expected, selected } of cases) {
-      const props = { ...directoryHome, selected };
-      const rendered = yield* renderDirectoryPage(flags, props, assets);
+      for (const { expected, selected } of cases) {
+        const props = { ...directoryHome, selected };
+        const rendered = yield* renderDirectoryPage(flags, props, assets);
 
-      const html = renderDocument(withReaderHead(rendered, flags), assets);
+        const html = renderDocument(withReaderHead(rendered, flags), assets);
 
-      expect(cafeParity(parseMarkup(html), "main li:has(>article)")).toEqual(
-        expected
-      );
-    }
-  }).pipe(Effect.provide(NodeServices.layer))
+        expect(
+          yield* cafeParity(parseMarkup(html), "main li:has(>article)")
+        ).toEqual(expected);
+      }
+    }).pipe(Effect.provide(NodeServices.layer))
 );
 
 it.live(
@@ -376,9 +378,14 @@ it.layer(TestHost.layer())("directory hydration", (test) => {
           )
         );
 
+        expect(Object.hasOwn(toggle.dataset, "pressed")).toBe(true);
+        expect(
+          hydrated.container.querySelectorAll("button[data-pressed]")
+        ).toHaveLength(1);
         toggle.click();
         yield* TestHost.settle;
         expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        expect(Object.hasOwn(toggle.dataset, "pressed")).toBe(false);
         expect(projectLinks(hydrated.container)).toEqual(
           projects.map((project) => project.url)
         );

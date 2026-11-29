@@ -132,11 +132,10 @@
       ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
       ["a", "href=/"],
       ["a", "href=/all-stars.xml"],
-      ["ul", "class=xrvj5dj x1vjsyax xe8uvvx x1ghz6dp x1717udv"],
-      ["li", "class=x1cy8zhl x78zum5 x1vjsyax x17xev97"],
+      ["ul"],
+      ["li"],
       [
         "img",
-        "class=x12oqio5 x1lliihq x2lah0s x1sh0tsm xekueh",
         "src=/avatars/bjacobso.jpg",
         "alt=",
         "width=64",
@@ -149,16 +148,15 @@
         "href=https://github.com/bjacobso/forma",
         "rel=noopener noreferrer"
       ],
-      ["p", "class=xraqfvc x1s8wshw"],
+      ["p"],
       [
         "a",
         "href=https://github.com/bjacobso/forma/blob/main/package.json",
         "rel=noopener noreferrer"
       ],
-      ["li", "class=x1cy8zhl x78zum5 x1vjsyax x17xev97"],
+      ["li"],
       [
         "img",
-        "class=x12oqio5 x1lliihq x2lah0s x1sh0tsm xekueh",
         "src=/avatars/rankincodes.jpg",
         "alt=",
         "width=64",
@@ -166,17 +164,16 @@
         "loading=lazy"
       ],
       ["a", "href=/all-stars/rankincodes"],
-      ["p", "class=xraqfvc x1s8wshw"],
+      ["p"],
       [
         "a",
         "href=https://github.com/TeamWarp/effect-mq/graphs/contributors",
         "rel=noopener noreferrer"
       ],
-      ["ul", "class=xrvj5dj x1vjsyax xe8uvvx x1ghz6dp x1717udv"],
-      ["li", "class=x1cy8zhl x78zum5 x1vjsyax x17xev97"],
+      ["ul"],
+      ["li"],
       [
         "img",
-        "class=x12oqio5 x1lliihq x2lah0s x1sh0tsm xekueh",
         "src=/avatars/alchemy-run.png",
         "alt=",
         "width=64",
@@ -189,7 +186,7 @@
         "href=https://github.com/alchemy-run/alchemy",
         "rel=noopener noreferrer"
       ],
-      ["p", "class=xraqfvc x1s8wshw"],
+      ["p"],
       [
         "a",
         "href=https://github.com/alchemy-run/alchemy",

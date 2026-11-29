@@ -528,6 +528,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/*",
+        "$TURBO_ROOT$/apps/site/src/rat.css",
         "$TURBO_ROOT$/.brain/**",
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json"
       ]

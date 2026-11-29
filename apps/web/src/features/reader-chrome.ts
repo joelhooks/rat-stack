@@ -1,7 +1,6 @@
-import * as stylex from "@stylexjs/stylex";
 import type { HtmlBuilder } from "foldkit/html";
 
-import { readerStyles } from "./reader.stylex.js";
+import { readerStyles } from "./reader.styles.js";
 import {
   agentGuideRouter,
   apiDocsRouter,
@@ -27,7 +26,7 @@ export const readerFooter = <Message>(
   includePrompts = true
 ) =>
   h.footer(
-    [h.Class(stylex.props(readerStyles.bounded).className ?? "")],
+    [h.Class(readerStyles.bounded)],
     [
       h.hr([]),
       h.div(

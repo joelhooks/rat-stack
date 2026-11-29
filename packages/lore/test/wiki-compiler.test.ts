@@ -86,11 +86,31 @@ it.prop(
     );
 
     expect(expected).toHaveLength(2);
-    expect(contentLinks(parseContentMarkdown(html), false, true)).toEqual(
-      expected
-    );
+    const sourcePath = "content/backlinks.svx";
+
+    expect(
+      contentLinks(
+        parseContentMarkdown(html, sourcePath),
+        false,
+        true,
+        sourcePath
+      )
+    ).toEqual(expected);
   }
 );
+
+it("HTML backlink lines follow the raw source after entity decoding", () => {
+  const sourcePath = "content/lines.svx";
+
+  const source =
+    '---\ntitle: Lines\n---\n\n<div>First &amp; last.\n<a href="/a">Next &amp; final.</a>\n</div>';
+
+  const root = parseContentMarkdown(source, sourcePath);
+
+  expect(contentLinks(root, false, true, sourcePath)).toEqual([
+    { href: "/a", context: "Next & final.", line: 6 },
+  ]);
+});
 
 it.effect.prop(
   "invalid overrides cannot silently relax a limit",
@@ -499,6 +519,16 @@ it.effect.prop(
 
       const rejected = yield* compileWiki({ origin, pages, limits });
 
+      const one = yield* compileWiki({
+        origin,
+        pages,
+        limits: { diagnostics: 1 },
+      });
+
+      expect(one.ok).toBe(false);
+      expect(one.diagnostics).toEqual(
+        rejected.diagnostics.filter(({ severity }) => severity === "error")
+      );
       expect(accepted.ok).toBe(true);
       expect(accepted.diagnostics).toHaveLength(count);
       expect(
@@ -655,6 +685,29 @@ it.effect.prop(
         ],
       });
     })
+);
+
+it.effect("explicit block anchors cannot collide with HTML IDs", () =>
+  Effect.gen(function* htmlAnchorCollision() {
+    const result = yield* compile([
+      page(
+        "/claim",
+        '<div id="claim">An HTML anchor.</div>\n\nA block anchor. {#claim}'
+      ),
+    ]);
+
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toEqual([
+      {
+        file: "content/claim.svx",
+        line: 3,
+        severity: "error",
+        what: "Duplicate wiki anchor claim.",
+        why: "The explicit anchor collides with an existing element ID.",
+        fix: "rename the explicit anchor in content/claim.svx.",
+      },
+    ]);
+  })
 );
 
 it.effect.prop(
