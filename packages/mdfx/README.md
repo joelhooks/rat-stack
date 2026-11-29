@@ -1,4 +1,4 @@
-# MDFX v0.2 compiler surface
+# MDFX v0.3 compiler surface
 
 `@rat-stack/mdfx` compiles Markdown and a registry of Schema-checked components. It does no file I/O. A host owns the registry, component implementation, and output. The parser does not select a grammar by extension: `.mdfx` and `.svx` input use the same checks.
 
@@ -6,9 +6,15 @@
 
 - CommonMark plus GFM. A leading `---` line, optionally after a BOM, starts YAML frontmatter; close it with another `---` line. Frontmatter is a mapping of string keys to JSON-compatible values, without aliases. An empty mapping is the default.
 - An alert starts a blockquote with `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, or `> [!CAUTION]`. Put the uppercase label on its own quote line. Unknown tones, lowercase spellings and trailing content produce `BadAlert`. The rest of the quote is Markdown.
-- A component uses a registered PascalCase name: `<Name a="x" />`, or `<Name a="x">` and `</Name>` around Markdown. Each tag takes one line, indented by zero to three spaces. Components sit at the document level or directly inside another component, not inside Markdown lists, table cells, or blockquotes.
+- A component uses a registered PascalCase name: `<Name a="x" />`, or `<Name a="x">` and `</Name>` around Markdown. Each tag takes one line, indented by zero to three spaces. Components sit at the document level or directly inside another component, unless the registry opts in to [nested placement](#nested-placement).
 - Attributes have unique names and single- or double-quoted string values. HTML character references decode before the props Schema runs. Duplicate keys, unquoted values, `{expression}` values, and spreads are errors. Braces within quotes are literal data.
 - Ordinary HTML follows CommonMark. `<script>`, `<style>`, Svelte directives, and brace expressions outside literal Markdown contexts are errors. Put example syntax in code spans or code blocks. An unmatched ordinary brace is literal prose; an unclosed Svelte directive such as `{#if` is an error. Both the Markdown projection and the Svelte projection emit literal prose braces as entities. Link URLs, image URLs, titles and image alt text cannot contain braces, even when escaped in Markdown or written as entities. Use percent-encoding for URL braces. MDFX is a format validator, not an HTML sanitizer; render trusted content or apply a separate HTML policy.
+
+## Block anchors
+
+End a heading, paragraph, or list item's last line with a space and `{#id}`, for example `A standalone claim. {#claim}`. IDs start with a lowercase ASCII letter and contain only lowercase ASCII letters, digits, and hyphens. Each ID can appear once per document. Invalid or misplaced markers produce `BadAnchor`; a repeated ID produces `DuplicateAnchor`. Inside inline or fenced code, the marker stays literal.
+
+The compiler removes the marker from the text and attaches `data.mdfxAnchor.id` and `data.hProperties.id` to the owning block. HTML renderers can use the latter as an element ID. Plain Markdown omits the anchor; the SVX converter leaves it in source.
 
 ## Registry and nodes
 
@@ -44,7 +50,11 @@ Schemas decode synchronously without services and reject excess props. `children
 - `MdfxCallout`: `{ type: "mdfxCallout", tone, children }`, where `tone` is one of the five lowercase alert names.
 - `MdfxComponent`: `{ type: "mdfxComponent", name, props, children, data }`. `props` holds the decoded value. In a heterogeneous tree, narrow it with the matching schema before dispatching. `data` holds the input `attributes`, whether the tag was `selfClosing`, and the optional `text` projection.
 
-`mdfxPlainText(document)` emits canonical Markdown, without frontmatter. An alert becomes a labelled blockquote; a component contributes its text projection or its Markdown children. By default it includes every component. Pass `{ include: (component) => component.name !== "HumanOnly" }` to omit a component and its subtree before projection. The host owns that audience policy. The rat-stack registry is available as `ratStackMdfxRegistry` from `@rat-stack/mdfx/rat-stack`. Its component names and props match the site's migration manifest. It uses only alert syntax for callouts.
+`mdfxPlainText(document)` emits canonical Markdown, without frontmatter. An alert becomes a labelled blockquote; a component contributes its text projection or its Markdown children. By default it includes every component. Pass `{ include: (component) => component.name !== "HumanOnly" }` to omit a component and its subtree before projection. The host owns that audience policy. The rat-stack registry is available as `ratStackMdfxRegistry` from `@rat-stack/mdfx/rat-stack`. It keeps the site's migration component names and props, including both Wiki `Ref` forms. Use `<Ref target="/path#id" />` for a block, `<Ref target="/path" />` for a page, or `<Ref target="#id" />` for a local block. The legacy `<Ref page="/path" id="id" />` form still requires both attributes; do not mix the two forms. Plain Markdown preserves the target as text. It uses only alert syntax for callouts.
+
+### Nested placement
+
+A registry entry may declare `placement: "nested"` only with `children: "none"`. An opted-in component may appear on its own line as a self-closing tag directly inside a Markdown list item or blockquote. It takes the same quoted, schema-checked props as a top-level tag. Rat-stack opts in only `Ref`. Other components cannot appear inside Markdown containers.
 
 ## Diagnostics and conversion
 

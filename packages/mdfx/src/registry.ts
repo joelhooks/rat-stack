@@ -6,16 +6,19 @@ export type MdfxChildren = "none" | "markdown";
 
 type PropsSchema = Schema.ConstraintDecoder<unknown>;
 
-export interface MdfxDefinition<S extends PropsSchema = PropsSchema> {
+type Placement =
+  | { readonly children: MdfxChildren; readonly placement?: never }
+  | { readonly children: "none"; readonly placement: "nested" };
+
+export type MdfxDefinition<S extends PropsSchema = PropsSchema> = Placement & {
   readonly props: S;
-  readonly children: MdfxChildren;
   readonly decode: (
     attributes: Readonly<Record<string, string>>
   ) => Result.Result<
     { readonly props: S["Type"]; readonly text?: string },
     SchemaIssue.Issue
   >;
-}
+};
 
 export type MdfxRegistry = Readonly<Record<string, MdfxDefinition>>;
 
@@ -26,17 +29,18 @@ export type MdfxBindings<R extends MdfxRegistry, Output> = {
   ) => Output;
 };
 
-interface DefinitionInput<S extends PropsSchema> {
+type DefinitionInput<S extends PropsSchema> = Placement & {
   readonly props: S;
-  readonly children: MdfxChildren;
   // oxlint-disable-next-line typescript/method-signature-style -- Each text callback only receives the output of its own schema; bivariance carries heterogeneous definitions through registry construction.
   text?(props: S["Type"]): string;
-}
+};
 
 const definition = <S extends PropsSchema>(
   input: DefinitionInput<S>
 ): MdfxDefinition<S> => ({
-  children: input.children,
+  ...(input.placement === "nested"
+    ? { children: "none", placement: "nested" }
+    : { children: input.children }),
   decode: (attributes) =>
     Result.map(
       SchemaParser.decodeResult(input.props, {

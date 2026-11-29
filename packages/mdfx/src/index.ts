@@ -9,6 +9,8 @@ import type { MdfxRegistry } from "./registry.ts";
 import { rewrite, sourceOffset, sourcePosition } from "./source.ts";
 import type { Edit } from "./source.ts";
 
+export type { MdfxAnchor } from "./anchors.ts";
+
 export { MdfxDiagnostics } from "./diagnostics.ts";
 
 export type { MdfxDiagnostic } from "./diagnostics.ts";

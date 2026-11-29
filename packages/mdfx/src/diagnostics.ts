@@ -3,9 +3,11 @@ import { Schema } from "effect";
 const Diagnostic = Schema.Struct({
   code: Schema.Literals([
     "BadAlert",
+    "BadAnchor",
     "BadFrontmatter",
     "BadTag",
     "BadProps",
+    "DuplicateAnchor",
     "ForbiddenTag",
     "InlineComponent",
     "Placeholder",

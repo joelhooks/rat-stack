@@ -6,7 +6,7 @@ terms:
   - "mdfx"
 sources:
   - url: https://github.com/joelhooks/rat-stack/tree/main/packages/mdfx
-    title: "MDFX v0.2 compiler surface and tests"
+    title: "MDFX v0.3 compiler surface and tests"
     publisher: "GitHub joelhooks/rat-stack"
     note: "The grammar, parser, registry, markup emission, and migration contract."
     accessed: "2026-11-28"
@@ -20,6 +20,7 @@ MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered comp
 
 - Put each component tag on its own line, with at most three leading spaces and no tabs. Use quoted strings for props and Markdown for children.
 - Use a GitHub-style alert for a callout. The compiler puts the tone and body in a typed node.
+- Give a heading, paragraph, or list item a stable ID with a trailing `{#claim}` marker. The compiler keeps the ID on the block and removes the marker from rendered prose. A `Ref` accepts a Wiki target or the legacy page and ID pair. It can stand alone inside a list item or blockquote.
 - Put examples of tags and expressions in code spans or fences. The compiler does not run document scripts or expressions.
 - Read all diagnostics before publishing. Each names the file, line, column, and repair. Prop errors also name the schema path.
 - Converting a legacy file must preserve its content. The codemod wraps prose placeholders, escapes malformed alerts as ordinary quotes, and reports what still needs a hand edit. It leaves raw HTML alone.

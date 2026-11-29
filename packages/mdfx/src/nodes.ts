@@ -34,6 +34,7 @@ export interface MdfxDocument {
 declare module "mdast" {
   interface BlockContentMap {
     mdfxCallout: MdfxCallout;
+    mdfxComponent: MdfxComponent;
   }
 
   interface RootContentMap {

@@ -38,5 +38,7 @@ it("keeps the standalone registry aligned with the migration manifest's names an
   expect(manifest.map(([name]) => name ?? "").toSorted(byName)).toEqual(
     Object.keys(ratStackMdfxRegistry).toSorted(byName)
   );
-  expect(Object.fromEntries(standalone)).toEqual(Object.fromEntries(manifest));
+  expect(Object.fromEntries(standalone)).toEqual(
+    Object.fromEntries(manifest.filter(([name]) => name !== "Ref"))
+  );
 });

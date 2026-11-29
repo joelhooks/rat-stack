@@ -1,6 +1,7 @@
 import { Effect, Result, Schema, SchemaIssue } from "effect";
 import type { Root, RootContent } from "mdast";
 
+import { applyAnchors } from "./anchors.ts";
 import { diagnostic, MdfxDiagnostics } from "./diagnostics.ts";
 import type { MdfxDiagnostic } from "./diagnostics.ts";
 import { convertAlerts } from "./nodes.ts";
@@ -62,7 +63,8 @@ const validateTag = (
   tag: MdfxTag,
   options: MdfxOptions,
   point: (offset: number) => Point,
-  diagnostics: MdfxDiagnostic[]
+  diagnostics: MdfxDiagnostic[],
+  nested: boolean
 ): MdfxComponent | undefined => {
   const { name } = tag;
   const location = point(tag.start);
@@ -122,7 +124,7 @@ const validateTag = (
     return undefined;
   }
 
-  if (!tag.ownLine) {
+  if (!tag.ownLine && !nested) {
     report(
       "InlineComponent",
       `Inline component \`${name}\``,
@@ -270,6 +272,86 @@ const matchingMarker = (
     ? tags.get(node.position?.start.offset ?? -1)
     : undefined;
 
+const remapTree = (
+  body: string,
+  tags: readonly MdfxTag[],
+  point: (offset: number) => Point
+): Root => {
+  const marked = rewrite(body, tags.map(markerEdit));
+  const tree = parseMarkdown(marked.source);
+  visit(tree, (node) => {
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+
+    if (start !== undefined && end !== undefined) {
+      const leadingIndent =
+        node.type === "html" && node.value.trim() === marker
+          ? node.value.indexOf(marker)
+          : 0;
+
+      node.position = {
+        end: point(marked.originalOffset(end)),
+        start: point(marked.originalOffset(start + leadingIndent)),
+      };
+    }
+  });
+
+  return tree;
+};
+
+type NestedSlot = (component: MdfxComponent) => void;
+
+const nestedSlots = (
+  tree: Root,
+  tags: readonly MdfxTag[],
+  registry: MdfxRegistry
+) => {
+  const candidates = new Map(
+    tags.flatMap<readonly [number, MdfxTag]>((tag) =>
+      tag.spelling.endsWith("/>") &&
+      registered(registry, tag.name)?.placement === "nested"
+        ? [[tag.start, tag]]
+        : []
+    )
+  );
+
+  const slots = new Map<number, NestedSlot>();
+
+  if (candidates.size === 0) {
+    return slots;
+  }
+
+  visit(tree, (node) => {
+    if (node.type !== "listItem" && node.type !== "blockquote") {
+      return;
+    }
+
+    for (const [index, child] of node.children.entries()) {
+      if (child.type !== "html" || child.position?.start.offset === undefined) {
+        continue;
+      }
+
+      const value = child.value.trim();
+
+      const start =
+        child.position.start.offset +
+        (value === marker
+          ? 0
+          : child.value.length - child.value.trimStart().length);
+
+      const tag = candidates.get(start);
+
+      if (tag && (value === marker || value === tag.spelling)) {
+        slots.set(start, (component) => {
+          node.children[index] = component;
+        });
+      }
+    }
+  });
+
+  return slots;
+};
+
 const stitch = (tree: Root, options: StitchOptions): Root => {
   const tags = new Map(options.tags.map((tag) => [tag.start, tag]));
   const children: RootContent[] = [];
@@ -345,18 +427,33 @@ export const inspectMdfx = (
     diagnostics: yamlDiagnostics,
   } = readFrontmatter(source, options.sourcePath);
 
-  const { expressions, tags, isProse } = inspectSyntax(body);
+  const { anchorMarkers, expressions, tags, isProse } = inspectSyntax(body);
   const isExpression = offsetIn(expressions);
   const point = sourcePosition(source);
   const diagnostics = [...yamlDiagnostics];
   const components = new Map<number, MdfxComponent>();
   const placeholders: MdfxTag[] = [];
+  const blockTags = tags.filter((tag) => tag.ownLine && !tag.forbidden);
+  const tree = remapTree(body, blockTags, point);
+  const nested = nestedSlots(tree, tags, options.registry);
 
   for (const tag of tags) {
-    const component = validateTag(tag, options, point, diagnostics);
+    const slot = nested.get(tag.start);
+
+    const component = validateTag(
+      tag,
+      options,
+      point,
+      diagnostics,
+      slot !== undefined
+    );
 
     if (component) {
-      components.set(tag.start, component);
+      if (slot) {
+        slot(component);
+      } else {
+        components.set(tag.start, component);
+      }
     }
 
     if (
@@ -384,36 +481,19 @@ export const inspectMdfx = (
     );
   }
 
-  const blockTags = tags.filter((tag) => tag.ownLine && !tag.forbidden);
-  const marked = rewrite(body, blockTags.map(markerEdit));
-  const tree = parseMarkdown(marked.source);
-  visit(tree, (node) => {
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-
-    if (start !== undefined && end !== undefined) {
-      const leadingIndent =
-        node.type === "html" && node.value.trim() === marker
-          ? node.value.indexOf(marker)
-          : 0;
-
-      node.position = {
-        end: point(marked.originalOffset(end)),
-        start: point(marked.originalOffset(start + leadingIndent)),
-      };
-    }
-  });
-
   const root = stitch(tree, {
     components,
     diagnostics,
     point,
     registry: options.registry,
     sourcePath: options.sourcePath,
-    tags: blockTags,
+    tags: blockTags.filter((tag) => !nested.has(tag.start)),
   });
 
-  diagnostics.push(...convertAlerts(root.children, source, options.sourcePath));
+  diagnostics.push(
+    ...applyAnchors(root, source, anchorMarkers, point, options.sourcePath),
+    ...convertAlerts(root.children, source, options.sourcePath)
+  );
   visit(root, (node) => {
     if (!node.position) {
       return;

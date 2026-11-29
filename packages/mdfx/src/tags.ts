@@ -1,6 +1,7 @@
 import { Parser } from "htmlparser2";
 import type { Root } from "mdast";
 
+import type { AnchorMarker } from "./anchors.ts";
 import { parseMarkdown, rewrite, visit } from "./source.ts";
 import type { Edit } from "./source.ts";
 
@@ -204,6 +205,51 @@ const closingCodeTags = (candidates: readonly Tag[]) => {
   return closingAt;
 };
 
+const findBraces = (source: string, skip: (offset: number) => boolean) => {
+  const expressions: Range[] = [];
+  const anchorMarkers: AnchorMarker[] = [];
+  const braces: number[] = [];
+  const markerAt = /\{#(?<id>[^{}\r\n]*)\}/uy;
+  let anchorEnd = 0;
+
+  for (const match of source.matchAll(/[{}]/gu)) {
+    const { index } = match;
+
+    if (index < anchorEnd || escaped(source, index) || skip(index)) {
+      continue;
+    }
+
+    if (match[0] === "{") {
+      markerAt.lastIndex = index;
+      const id = markerAt.exec(source)?.groups?.id;
+
+      if (
+        id !== undefined &&
+        !/^(?:if|each|await|key|snippet)[\t ]/u.test(id)
+      ) {
+        anchorEnd = markerAt.lastIndex;
+        anchorMarkers.push({ start: index, id });
+      } else {
+        braces.push(index);
+      }
+    } else {
+      const start = braces.pop();
+
+      if (start !== undefined && braces.length === 0) {
+        expressions.push({ start, end: index + 1 });
+      }
+    }
+  }
+
+  for (const start of braces) {
+    if (/[#:/@]/u.test(source.charAt(start + 1))) {
+      expressions.push({ start, end: start + 2 });
+    }
+  }
+
+  return { anchorMarkers, expressions };
+};
+
 export const inspectSyntax = (source: string) => {
   const candidates = tagCandidates(source);
 
@@ -255,44 +301,19 @@ export const inspectSyntax = (source: string) => {
     }
   }
 
-  const expressions: Range[] = [];
-  const braces: number[] = [];
   const isCodeBody = offsetIn(codeBodies);
 
   const isTagBody = offsetIn(
     tags.map(({ start, end }) => ({ start: start + 1, end }))
   );
 
-  for (const match of source.matchAll(/[{}]/gu)) {
-    const { index } = match;
-
-    if (
-      escaped(source, index) ||
-      isLiteral(index) ||
-      isCodeBody(index) ||
-      isTagBody(index)
-    ) {
-      continue;
-    }
-
-    if (match[0] === "{") {
-      braces.push(index);
-    } else {
-      const start = braces.pop();
-
-      if (start !== undefined && braces.length === 0) {
-        expressions.push({ start, end: index + 1 });
-      }
-    }
-  }
-
-  for (const start of braces) {
-    if (/[#:/@]/u.test(source.charAt(start + 1))) {
-      expressions.push({ start, end: start + 2 });
-    }
-  }
+  const { anchorMarkers, expressions } = findBraces(
+    source,
+    (offset) => isLiteral(offset) || isCodeBody(offset) || isTagBody(offset)
+  );
 
   return {
+    anchorMarkers,
     expressions,
     tags,
     isProse: (offset: number) => !isHtml(offset) && isProse(offset),
