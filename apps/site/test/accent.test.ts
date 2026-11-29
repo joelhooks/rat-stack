@@ -11,6 +11,8 @@ const accentSelectors = new Set([
   ".copy-primary",
   ".copy .icon-done",
   ".copy:has(.icon-done:not([hidden]))",
+  ".copy-primary .icon-done",
+  ".copy.copy-primary:has(.icon-done:not([hidden]))",
 ]);
 
 const servedStylesheet = (html: string) =>
@@ -19,7 +21,7 @@ const servedStylesheet = (html: string) =>
 const rulesUsingAccent = (css: string) =>
   [...css.matchAll(/(?<selector>[^{}]+)\{(?<body>[^{}]*)\}/gu)].flatMap(
     (match) =>
-      /--(?:color-)?accent\b/u.test(match.groups?.body ?? "")
+      /--(?:color-)?(?:on-)?accent/u.test(match.groups?.body ?? "")
         ? [(match.groups?.selector ?? "").trim()]
         : []
   );

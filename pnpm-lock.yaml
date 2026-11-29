@@ -1798,14 +1798,14 @@ packages:
     hasBin: true
 
   '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec':
-    resolution: {tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec}
+    resolution: {integrity: sha512-W/lTDvkwq3x3vxy6nHIAlMbOL2al8sj6q6Z3dltb1xiOuUm+xmAFzDVCad+vcMQorMgpcXzaGfV4RKh1UZXIPg==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec}
     version: 0.0.0
     peerDependencies:
       '@effect/ui': ^0.0.0
       effect: ^4.1.4
 
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec':
-    resolution: {tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec}
+    resolution: {integrity: sha512-wiZ/TVbVGpkRoW/Js2x4OhnQiLvCYOw8DOmObSHYM8mhcbxyqFW0RmMrCKtd+iPqMoPTVp4ugIOWDYVQELOpHA==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec}
     version: 0.0.0
     peerDependencies:
       effect: ^4.1.4

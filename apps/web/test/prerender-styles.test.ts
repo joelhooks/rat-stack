@@ -2,36 +2,16 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 
+import { styledClasses } from "./css-selectors.js";
+
 const nonStylingMarkers = new Map([
   ["catppuccin-latte", "pre.shiki"],
   ["catppuccin-mocha", "pre.shiki"],
   ["copy-label", "button.copy span"],
-  ["language-javascript", "pre > code"],
-  ["language-typescript", "pre > code"],
   ["line", "pre code span"],
   ["shiki-themes", "pre.shiki"],
   ["unlinked-mentions", "section.bibliography"],
 ]);
-
-const selectorHead = /(?<=^|[{};])(?<head>[^;{}]+)(?=\{)/gu;
-
-const selectorClass =
-  /(?<!\\)\.(?<token>(?:[\w-]|\\(?:[\da-f]{1,6}\s?|.))+)/giu;
-
-const cssEscape = /\\(?:(?<hex>[\da-f]{1,6})\s?|(?<character>.)?)/giu;
-
-const styledClasses = (css: string) =>
-  [...css.matchAll(selectorHead)].flatMap(([, head = ""]) =>
-    [...head.matchAll(selectorClass)].map(([, token = ""]) =>
-      token.replaceAll(
-        cssEscape,
-        (_, hex: string | undefined, character: string | undefined) =>
-          hex === undefined
-            ? (character ?? "")
-            : String.fromCodePoint(Number.parseInt(hex, 16))
-      )
-    )
-  );
 
 const classTokensWithoutStyles = (document: Document, classes: Set<string>) =>
   [...document.querySelectorAll("[class]")].flatMap((element) =>
@@ -40,7 +20,11 @@ const classTokensWithoutStyles = (document: Document, classes: Set<string>) =>
 
       return (
         !classes.has(token) &&
-        !(marker !== undefined && element.matches(marker))
+        !(marker !== undefined && element.matches(marker)) &&
+        !(
+          token.startsWith("language-") &&
+          element.matches("pre > code[class^=language-]")
+        )
       );
     })
   );

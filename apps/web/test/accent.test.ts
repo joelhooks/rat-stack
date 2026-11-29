@@ -2,12 +2,17 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
+import { siteStylesheet } from "./cafe-parity.js";
+import { leafCssRules } from "./css-selectors.js";
+
 const allowedFocus = "focus-visible:outline-accent";
 
 const pink = /#(?:ff1493|c8006e|ff69b4)\b/giu;
 
-const accentUtility =
-  /[\w!:[\]&.-]*\b(?:accent|bg|border(?:-[xyseblrt])?|caret|decoration|divide|fill|from|inset-ring|inset-shadow|outline|placeholder|ring(?:-offset)?|shadow|stroke|text|to|via)-(?:on-accent|accent(?:-text)?)(?:\/[\w.]+)?!?/gu;
+const accentSuffix = /-(?:on-accent|accent(?:-text)?)(?:\/[\w.[\]%]+)?!?$/u;
+
+const accentInArbitraryClass =
+  /\[[^\]\s]*var\(--(?:color-)?(?:on-)?accent[^\]\s]*\]/gu;
 
 const arbitraryUtility =
   /\b(?<utility>accent|bg|border(?:-[xyseblrt])?|caret|decoration|divide|fill|from|inset-ring|inset-shadow|outline|placeholder|ring(?:-offset)?|shadow|stroke|text|to|via)-(?<value>\[[^\]\s]+\]|\(--[^)\s]+\))/gu;
@@ -43,10 +48,14 @@ const accentCssViolations = (file: string, source: string) =>
       })
     : [];
 
-const accentViolations = (source: string) =>
-  [...source.matchAll(pink), ...source.matchAll(accentUtility)].flatMap(
-    ([match]) => (match === allowedFocus ? [] : [match])
-  );
+const accentViolations = (source: string) => [
+  ...[...source.matchAll(pink), ...source.matchAll(accentInArbitraryClass)].map(
+    ([value]) => value
+  ),
+  ...source
+    .split(/[\s"'\u0060<>]+/u)
+    .filter((token) => token !== allowedFocus && accentSuffix.test(token)),
+];
 
 const arbitraryColours = (source: string) => [
   ...[...source.matchAll(arbitraryUtility)].flatMap(([match, utility, value]) =>
@@ -79,7 +88,9 @@ it.layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))(
 
         const violations = sources.flatMap(({ file, source }) =>
           [
-            ...accentViolations(source),
+            ...(file.endsWith(".ts")
+              ? accentViolations(source)
+              : [...source.matchAll(pink)].map(([value]) => value)),
             ...accentCssViolations(file, source),
           ].map(
             (value) =>
@@ -108,10 +119,115 @@ it.layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))(
   }
 );
 
+const accentSelectors = new Set([
+  ":focus-visible",
+  ".table-wrapper:focus-visible",
+  ".copy:focus-visible",
+  ".copy-primary",
+  ".copy .icon-done",
+  ".copy:has(.icon-done:not([hidden]))",
+  ".copy-primary .icon-done",
+  ".copy.copy-primary:has(.icon-done:not([hidden]))",
+  ".institute-controls :is(button,select,input,[tabindex]):focus-visible",
+  String.raw`.focus-visible\:outline-accent:focus-visible`,
+]);
+
+const definesAccentToken = /^--(?:accent(?:-text)?|on-accent):/u;
+
+const emitsAccent =
+  /var\(--(?:color-)?(?:on-)?accent|#(?:ff1493|c8006e|ff69b4)\b/iu;
+
+const emittedAccentViolations = (css: string) =>
+  leafCssRules(css).flatMap(({ selector, declarations }) => {
+    const illegal = declarations.some(
+      (declaration) =>
+        emitsAccent.test(declaration) &&
+        !(selector === ":root" && definesAccentToken.test(declaration)) &&
+        !accentSelectors.has(selector)
+    );
+
+    return illegal ? [selector] : [];
+  });
+
+it.layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))(
+  "built browser styles",
+  (test) => {
+    test.effect("emits accent only for copy controls and focus", () =>
+      Effect.gen(function* checkBuiltAccent() {
+        const fs = yield* FileSystem.FileSystem;
+        const paths = yield* Path.Path;
+        const root = paths.resolve(import.meta.dirname, "../dist/client");
+        const files = yield* fs.readDirectory(root, { recursive: true });
+        const styles = files.filter((file) => file.endsWith(".css"));
+
+        expect(styles.length).toBeGreaterThan(0);
+
+        const violations = yield* Effect.all(
+          styles.map((file) =>
+            fs
+              .readFileString(paths.join(root, file))
+              .pipe(
+                Effect.map((css) =>
+                  emittedAccentViolations(css).map(
+                    (selector) => `${file}: ${selector}`
+                  )
+                )
+              )
+          )
+        );
+
+        expect(
+          violations.flat(),
+          "Emitted CSS paints hot pink outside the allowed selectors. Pink marks focus and copy controls. Fix: replace the offending utility with a neutral token in `apps/web/src`."
+        ).toEqual([]);
+      })
+    );
+  }
+);
+
+it.live("maps Tailwind utilities only to tokens that site CSS declares", () =>
+  Effect.gen(function* checkTailwindTokens() {
+    const fs = yield* FileSystem.FileSystem;
+    const paths = yield* Path.Path;
+    const siteCss = yield* siteStylesheet;
+
+    const tailwindCss = yield* fs.readFileString(
+      paths.resolve(import.meta.dirname, "../src/tailwind.css")
+    );
+
+    const tokens = new Set(
+      [...siteCss.matchAll(/(?<token>--[\w-]+)\s*:/gu)].map(
+        ([, token]) => token
+      )
+    );
+
+    const references = [...tailwindCss.matchAll(/var\((?<token>--[\w-]+)/gu)];
+
+    expect(references.length).toBeGreaterThan(0);
+
+    const missing = references.flatMap(([, token]) =>
+      tokens.has(token) ? [] : [token]
+    );
+
+    expect(
+      missing,
+      "Tailwind utilities reference undeclared tokens. CSS drops declarations with missing variables. Fix: map the utility to a token in `apps/site/src/rat.css`."
+    ).toEqual([]);
+  }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)))
+);
+
 it("rejects accent colours outside focus, including dark mode", () => {
   expect(
-    accentViolations("focus-visible:outline-accent text-accent-text #ff69b4")
-  ).toEqual(["#ff69b4", "text-accent-text"]);
+    accentViolations(
+      "focus-visible:outline-accent text-accent-text dark:drop-shadow-accent dark:text-shadow-on-accent [--x:var(--accent)] #ff69b4"
+    )
+  ).toEqual([
+    "#ff69b4",
+    "[--x:var(--accent)]",
+    "text-accent-text",
+    "dark:drop-shadow-accent",
+    "dark:text-shadow-on-accent",
+  ]);
 });
 
 it("rejects colour overrides but permits arbitrary font sizes", () => {

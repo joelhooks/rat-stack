@@ -98,8 +98,7 @@ const letterToggle = (
     letter === cafeLetters[0] ? h.button.ref(firstLetterToggle) : h.button;
 
   return Toggle(h, {
-    class:
-      "inline-block h-auto min-w-[1.5em] rounded-[4px] border-solid border-rule-strong bg-button px-[0.25em] py-0 text-[length:revert] text-button-ink leading-[1.2] font-bold hover:bg-button hover:text-button-ink hover:data-[pressed]:bg-brand-soft hover:data-[pressed]:text-brand-soft-foreground",
+    class: `${cafeStyles.badge} h-auto bg-button text-[length:revert] text-button-ink hover:bg-button hover:text-button-ink hover:data-[pressed]:bg-brand-soft hover:data-[pressed]:text-brand-soft-foreground`,
     element: button.key(letter),
     props: { pressed: selected.includes(letter) },
     onToggle: () => DirectoryMessage.ToggledStackLetter({ letter }),

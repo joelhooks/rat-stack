@@ -132,6 +132,8 @@
       ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
       ["a", "href=/"],
       ["a", "href=/all-stars.xml"],
+      ["ul"],
+      ["li"],
       [
         "img",
         "src=/avatars/bjacobso.jpg",
@@ -146,11 +148,13 @@
         "href=https://github.com/bjacobso/forma",
         "rel=noopener noreferrer"
       ],
+      ["p"],
       [
         "a",
         "href=https://github.com/bjacobso/forma/blob/main/package.json",
         "rel=noopener noreferrer"
       ],
+      ["li"],
       [
         "img",
         "src=/avatars/rankincodes.jpg",
@@ -160,11 +164,14 @@
         "loading=lazy"
       ],
       ["a", "href=/all-stars/rankincodes"],
+      ["p"],
       [
         "a",
         "href=https://github.com/TeamWarp/effect-mq/graphs/contributors",
         "rel=noopener noreferrer"
       ],
+      ["ul"],
+      ["li"],
       [
         "img",
         "src=/avatars/alchemy-run.png",
@@ -179,6 +186,7 @@
         "href=https://github.com/alchemy-run/alchemy",
         "rel=noopener noreferrer"
       ],
+      ["p"],
       [
         "a",
         "href=https://github.com/alchemy-run/alchemy",

@@ -215,9 +215,11 @@ it.live(
         const rendered = yield* renderNewsPage(page, cafe, newsAssets);
         const html = renderDocument(withReaderHead(rendered, page), newsAssets);
 
-        expect(cafeParity(parseMarkup(html), "main ol > li")).toEqual(expected);
+        expect(yield* cafeParity(parseMarkup(html), "main ol > li")).toEqual(
+          expected
+        );
       }
-    })
+    }).pipe(Effect.provide(NodeServices.layer))
 );
 
 it.live.prop(

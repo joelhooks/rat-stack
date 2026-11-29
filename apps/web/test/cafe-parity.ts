@@ -1,52 +1,83 @@
+import { Effect, FileSystem, Path } from "effect";
+
+import { styledClasses } from "./css-selectors.js";
+
 export const parseCafeHtml = (html: string) =>
   new DOMParser().parseFromString(html, "text/html");
 
 export const cafeText = (element: Element) =>
   (element.textContent ?? "").replaceAll(/\s+/gu, " ").trim();
 
-const sharedClasses = new Set(["agent-pointer visually-hidden", "breadcrumb"]);
+export const siteStylesheet = Effect.gen(function* siteStylesheet() {
+  const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
+
+  return yield* fs.readFileString(
+    paths.resolve(import.meta.dirname, "../../site/src/rat.css")
+  );
+});
+
+const plainCssClasses = Effect.gen(function* plainCssClasses() {
+  const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
+  const siteCss = yield* siteStylesheet;
+
+  const readerCss = yield* fs.readFileString(
+    paths.resolve(import.meta.dirname, "../src/client/reader.css")
+  );
+
+  return new Set(styledClasses(`${siteCss}\n${readerCss}`));
+});
 
 const cafeAttributes = (
   root: ParentNode,
   selector: string,
-  attributes: readonly string[]
+  attributes: readonly string[],
+  plainClasses: ReadonlySet<string>
 ) =>
-  [...root.querySelectorAll(selector)].flatMap((element) => {
-    const values = attributes.flatMap((name) => {
-      const value = element.getAttribute(name);
+  [...root.querySelectorAll(selector)].map((element) => {
+    const classes = [...element.classList].filter((token) =>
+      plainClasses.has(token)
+    );
 
-      return value === null || (name === "class" && !sharedClasses.has(value))
-        ? []
-        : [`${name}=${value}`];
-    });
+    return [
+      element.localName,
+      ...(classes.length === 0 ? [] : [`class=${classes.join(" ")}`]),
+      ...attributes.flatMap((name) => {
+        const value = element.getAttribute(name);
 
-    return values.length > 0 || element.matches("details")
-      ? [[element.localName, ...values]]
-      : [];
+        return value === null ? [] : [`${name}=${value}`];
+      }),
+    ];
   });
 
-export const cafeParity = (document: Document, listSelector: string) => ({
-  text: [...document.querySelectorAll("header, main, footer")].map(cafeText),
-  rows: [...document.querySelectorAll(listSelector)].map(cafeText),
-  attributes: cafeAttributes(
-    document,
-    "main :is([class], a, abbr, button, img, time, details, [role=status])",
-    [
-      "class",
-      "href",
-      "rel",
-      "title",
-      "type",
-      "aria-label",
-      "aria-pressed",
-      "aria-live",
-      "src",
-      "alt",
-      "width",
-      "height",
-      "loading",
-      "datetime",
-      "open",
-    ]
-  ),
-});
+export const cafeParity = (document: Document, listSelector: string) =>
+  plainCssClasses.pipe(
+    Effect.map((plainClasses) => ({
+      text: [...document.querySelectorAll("header, main, footer")].map(
+        cafeText
+      ),
+      rows: [...document.querySelectorAll(listSelector)].map(cafeText),
+      attributes: cafeAttributes(
+        document,
+        "main :is([class], a, abbr, button, img, time, details, [role=status])",
+        [
+          "href",
+          "rel",
+          "title",
+          "type",
+          "aria-label",
+          "aria-pressed",
+          "aria-live",
+          "src",
+          "alt",
+          "width",
+          "height",
+          "loading",
+          "datetime",
+          "open",
+        ],
+        plainClasses
+      ),
+    }))
+  );

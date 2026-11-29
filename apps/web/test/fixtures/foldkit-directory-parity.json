@@ -15,16 +15,20 @@
       ["a", "href=https://ratstack.sh/llms.txt"],
       ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
       ["a", "href=/"],
+      ["fieldset"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=false"],
       ["p", "aria-live=polite"],
+      ["ul"],
+      ["li"],
       [
         "a",
         "href=https://github.com/ada/full-stack",
         "rel=noopener noreferrer"
       ],
+      ["span"],
       [
         "abbr",
         "title=Cloudflare: cloudflare evidence in package.json",
@@ -45,19 +49,25 @@
         "title=Effect: effect evidence in package.json",
         "aria-label=Effect: effect evidence in package.json"
       ],
+      ["p"],
       ["a", "href=https://github.com/ada", "rel=noopener noreferrer"],
+      ["li"],
       [
         "a",
         "href=https://github.com/ada/effect-only",
         "rel=noopener noreferrer"
       ],
+      ["span"],
       [
         "abbr",
         "title=Effect: effect evidence in package.json",
         "aria-label=Effect: effect evidence in package.json"
       ],
+      ["p"],
       ["a", "href=https://github.com/ada", "rel=noopener noreferrer"],
+      ["li"],
       ["a", "href=https://github.com/ada/edge-app", "rel=noopener noreferrer"],
+      ["span"],
       [
         "abbr",
         "title=Cloudflare: cloudflare evidence in package.json",
@@ -73,6 +83,7 @@
         "title=Effect: effect evidence in package.json",
         "aria-label=Effect: effect evidence in package.json"
       ],
+      ["p"],
       ["a", "href=https://github.com/ada", "rel=noopener noreferrer"]
     ]
   },
@@ -91,17 +102,21 @@
       ["a", "href=https://ratstack.sh/llms.txt"],
       ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
       ["a", "href=/"],
+      ["fieldset"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=true"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button"],
       ["p", "aria-live=polite"],
+      ["ul"],
+      ["li"],
       [
         "a",
         "href=https://github.com/ada/full-stack",
         "rel=noopener noreferrer"
       ],
+      ["span"],
       [
         "abbr",
         "title=Cloudflare: cloudflare evidence in package.json",
@@ -122,8 +137,11 @@
         "title=Effect: effect evidence in package.json",
         "aria-label=Effect: effect evidence in package.json"
       ],
+      ["p"],
       ["a", "href=https://github.com/ada", "rel=noopener noreferrer"],
+      ["li"],
       ["a", "href=https://github.com/ada/edge-app", "rel=noopener noreferrer"],
+      ["span"],
       [
         "abbr",
         "title=Cloudflare: cloudflare evidence in package.json",
@@ -139,6 +157,7 @@
         "title=Effect: effect evidence in package.json",
         "aria-label=Effect: effect evidence in package.json"
       ],
+      ["p"],
       ["a", "href=https://github.com/ada", "rel=noopener noreferrer"]
     ]
   }

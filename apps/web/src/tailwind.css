@@ -8,7 +8,7 @@
   --color-accent: var(--accent);
   --color-accent-text: var(--accent-text);
   --color-on-accent: var(--on-accent);
-  --color-foreground: var(--ink, CanvasText);
+  --color-foreground: var(--ink);
   --color-input: var(--rule-strong);
   --color-muted: var(--surface);
   --color-muted-foreground: var(--text-muted);

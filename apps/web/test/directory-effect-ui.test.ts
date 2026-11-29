@@ -186,9 +186,9 @@ it.live(
 
         const html = renderDocument(withReaderHead(rendered, flags), assets);
 
-        expect(cafeParity(parseMarkup(html), "main li:has(>article)")).toEqual(
-          expected
-        );
+        expect(
+          yield* cafeParity(parseMarkup(html), "main li:has(>article)")
+        ).toEqual(expected);
       }
     }).pipe(Effect.provide(NodeServices.layer))
 );
@@ -378,9 +378,14 @@ it.layer(TestHost.layer())("directory hydration", (test) => {
           )
         );
 
+        expect(Object.hasOwn(toggle.dataset, "pressed")).toBe(true);
+        expect(
+          hydrated.container.querySelectorAll("button[data-pressed]")
+        ).toHaveLength(1);
         toggle.click();
         yield* TestHost.settle;
         expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        expect(Object.hasOwn(toggle.dataset, "pressed")).toBe(false);
         expect(projectLinks(hydrated.container)).toEqual(
           projects.map((project) => project.url)
         );

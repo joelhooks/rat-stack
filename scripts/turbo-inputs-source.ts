@@ -146,7 +146,10 @@ const parameterizedReadBoundaries = new Map(
     "apps/web/src/institute/content/artifact.ts": temporary(
       "<optional external Institute dist verified against the hashed source pin>/**"
     ),
-    "apps/web/test/accent.test.ts": hashed("apps/web/src/**"),
+    "apps/web/test/accent.test.ts": hashed(
+      "apps/web/src/**",
+      "apps/web/dist/client/**"
+    ),
     "apps/web/test/built-images.test.ts": hashed("apps/web/dist/**"),
     "apps/web/test/institute-content.test.ts": [
       ...temporary(),

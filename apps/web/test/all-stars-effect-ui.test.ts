@@ -64,7 +64,7 @@ it.live(
       const rendered = yield* renderAllStarsPage(flags, props, assets);
       const html = renderDocument(withReaderHead(rendered, flags), assets);
 
-      expect(cafeParity(parseCafeHtml(html), cardSelector)).toEqual(
+      expect(yield* cafeParity(parseCafeHtml(html), cardSelector)).toEqual(
         fixture.legacy
       );
     }).pipe(Effect.provide(NodeServices.layer))
