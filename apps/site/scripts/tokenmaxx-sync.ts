@@ -43,7 +43,7 @@ export const syncExercises = Effect.fn("syncExercises")(function* syncExercises(
 
       const target = path.join(
         root,
-        yield* resolveSourcePath(root, `${exerciseDirectory}/${id}.svx`)
+        yield* resolveSourcePath(root, `${exerciseDirectory}/${id}.mdfx`)
       );
 
       const existing = (yield* fs.exists(target))

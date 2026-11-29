@@ -141,7 +141,12 @@ import {
 } from "./content-references.ts";
 import { handLorePath, lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import type { SourceSpec } from "./content-specs.ts";
-import { dailyLogMarkdown, historyArgs } from "./daily-log.ts";
+import {
+  brainChangeArgs,
+  brainRenameParent,
+  dailyLogMarkdown,
+  historyArgs,
+} from "./daily-log.ts";
 import { referenceBodies, writeDocFences } from "./doc-fences.ts";
 import { renderCopyPrompt, renderDocumentShell } from "./document-html.ts";
 import { emitAssets } from "./emit-assets.ts";
@@ -1535,8 +1540,20 @@ const program = Effect.gen(function* generateContent() {
   titles.set("/llms-full.txt", "Full agent guide");
   titles.set(trapRoutePath, "No verify");
 
+  const registerSourceRoute = (sourcePath: string, routePath: string) => {
+    servedRoutes.set(sourcePath, routePath);
+
+    if (sourcePath.startsWith(".brain/") && sourcePath.endsWith(".mdfx")) {
+      const legacy = `${sourcePath.slice(0, -5)}.svx`;
+
+      if (!servedRoutes.has(legacy)) {
+        servedRoutes.set(legacy, routePath);
+      }
+    }
+  };
+
   for (const spec of publicSpecs) {
-    servedRoutes.set(spec.sourcePath, spec.routePath);
+    registerSourceRoute(spec.sourcePath, spec.routePath);
     servedRoutes.set(spec.title, spec.routePath);
     titles.set(spec.routePath, spec.title);
     pageKinds.set(spec.routePath, "Source file");
@@ -1550,7 +1567,7 @@ const program = Effect.gen(function* generateContent() {
 
   for (const lore of loreTexts) {
     servedRoutes.set(lore.slug, lore.routePath);
-    servedRoutes.set(lore.sourcePath, lore.routePath);
+    registerSourceRoute(lore.sourcePath, lore.routePath);
     titles.set(lore.routePath, lore.title);
     pageKinds.set(lore.routePath, sectionOf(lore.group).kind);
   }
@@ -1705,27 +1722,46 @@ const program = Effect.gen(function* generateContent() {
     recordLoreRoutes(lore.routePath, lorePageLinks[index] ?? []);
   }
 
-  const lastChange = (sourcePath: string) =>
-    snapshot.track(sourcePath).pipe(
-      Effect.andThen(
-        snapshot.query([
-          "log",
-          "-n",
-          "1",
-          "--date=short",
-          "--format=%ad%x09%H",
-          "--",
-          sourcePath,
-        ])
-      ),
-      Effect.map((line) => {
-        const [date, hash] = line.trim().split("\t");
+  const readRevision = (sourcePath: string, revision = "HEAD") =>
+    snapshot
+      .query([
+        "log",
+        "-n",
+        "1",
+        "--date=short",
+        "--format=%ad%x09%H",
+        revision,
+        "--",
+        sourcePath,
+      ])
+      .pipe(
+        Effect.map((line) => {
+          const [date, hash] = line.trim().split("\t");
 
-        return date === undefined || hash === undefined
-          ? undefined
-          : { date, hash, short: hash.slice(0, 7) };
-      })
+          return date === undefined || hash === undefined
+            ? undefined
+            : { date, hash, short: hash.slice(0, 7) };
+        })
+      );
+
+  const lastChange = Effect.fnUntraced(function* lastChange(
+    sourcePath: string
+  ) {
+    yield* snapshot.track(sourcePath);
+    const current = yield* readRevision(sourcePath);
+
+    if (!sourcePath.endsWith(".mdfx") || current === undefined) {
+      return current;
+    }
+
+    const parent = brainRenameParent(
+      yield* snapshot.query(brainChangeArgs(sourcePath))
     );
+
+    return parent?.revision === `${current.hash}^`
+      ? yield* readRevision(parent.sourcePath, parent.revision)
+      : current;
+  });
 
   const lastChanges = new Map<
     string,

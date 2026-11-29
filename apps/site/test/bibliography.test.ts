@@ -17,7 +17,7 @@ it.layer(NodeServices.layer)((test) => {
       Effect.gen(function* rejectIncompleteSources() {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const sourcePath = ".brain/areas/analytics.svx";
+        const sourcePath = ".brain/areas/analytics.mdfx";
 
         const text = yield* fs.readFileString(
           path.resolve(import.meta.dirname, "../../..", sourcePath)

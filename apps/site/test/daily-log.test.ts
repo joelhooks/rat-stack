@@ -3,7 +3,11 @@ import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { dailyLogMarkdown, readDailyLog } from "../scripts/daily-log.ts";
+import {
+  dailyLogMarkdown,
+  brainRenameParent,
+  readDailyLog,
+} from "../scripts/daily-log.ts";
 import { markdownDiscoveryLinks } from "../src/content-links.ts";
 import { readContent } from "./content-fixture.js";
 import { lawSources } from "./generated-content.js";
@@ -119,6 +123,21 @@ it("skips merge records defensively and escapes subjects as plain text", () => {
   expect(markdown).toContain(`${parent}/README.md`);
 });
 
+it("keeps Brain history on the public route after an extension-only rename", () => {
+  const hash = "a".repeat(40);
+  const parent = "b".repeat(40);
+  const legacy = ".brain/resources/idea.svx";
+  const sourcePath = ".brain/resources/idea.mdfx";
+
+  const markdown = dailyLogMarkdown(
+    `\u001E${hash}\t2026-09-21\t1\t${parent}\tMove to MDFX\nR100\t${legacy}\t${sourcePath}\n\u001E${parent}\t2026-09-20\t0\t\tPublish an idea\nA\t${legacy}`,
+    [{ routePath: "/resources/idea", sourcePath, title: "An idea" }]
+  );
+
+  expect(markdown).toContain("[An idea](/resources/idea) — new page");
+  expect(markdown).not.toContain("Move to MDFX");
+});
+
 it("links removed content to its last revision", () => {
   const hash = "a".repeat(40);
   const parent = "b".repeat(40);
@@ -157,4 +176,17 @@ it("keeps one generated log on both public routes and advertises its markdown va
     lawSources.find((page) => page.routePath === "/log")?.documentHtml
   ).toContain('href="/log"');
   expect(markdownDiscoveryLinks("/log")[0]?.href).toBe("/log.md");
+});
+
+it("selects the exact Brain suffix rename's parent for legacy history", () => {
+  const rename = "b".repeat(40);
+  const svx = ".brain/areas/example.svx";
+  const mdfx = ".brain/areas/example.mdfx";
+  const record = `\u001E2026-12-03\t${rename}\n\n`;
+
+  expect(brainRenameParent(`${record}R100\t${svx}\t${mdfx}\n`)).toEqual({
+    sourcePath: svx,
+    revision: `${rename}^`,
+  });
+  expect(brainRenameParent(`${record}R099\t${svx}\t${mdfx}\n`)).toBeNull();
 });
