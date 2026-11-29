@@ -29,7 +29,7 @@ const editConflict = () =>
         severity: "error",
         what: "More than one edit owns a route in this batch, or a rename would overwrite a page.",
         why: "A batch must describe one unambiguous state for every affected route.",
-        fix: "edit each route once, and rename to an unused route.",
+        fix: "Edit each route once, and rename to an unused route.",
       },
     ],
   });

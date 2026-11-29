@@ -25,7 +25,7 @@ export const WikiIndexLive = WikiIndex.toLayer(
     return Effect.fn("WikiIndex.record")(function* record(batch) {
       for (const { key, event, envelope } of batch) {
         yield* event.delta.revision === envelope.seq
-          ? index.record(key.id, event.delta)
+          ? index.record(key.id, event)
           : Effect.die(
               new Error("Wiki events must match their stream revision.")
             );

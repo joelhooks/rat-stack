@@ -86,11 +86,31 @@ it.prop(
     );
 
     expect(expected).toHaveLength(2);
-    expect(contentLinks(parseContentMarkdown(html), false, true)).toEqual(
-      expected
-    );
+    const sourcePath = "content/backlinks.svx";
+
+    expect(
+      contentLinks(
+        parseContentMarkdown(html, sourcePath),
+        false,
+        true,
+        sourcePath
+      )
+    ).toEqual(expected);
   }
 );
+
+it("HTML backlink lines follow the raw source after entity decoding", () => {
+  const sourcePath = "content/lines.svx";
+
+  const source =
+    '---\ntitle: Lines\n---\n\n<div>First &amp; last.\n<a href="/a">Next &amp; final.</a>\n</div>';
+
+  const root = parseContentMarkdown(source, sourcePath);
+
+  expect(contentLinks(root, false, true, sourcePath)).toEqual([
+    { href: "/a", context: "Next & final.", line: 6 },
+  ]);
+});
 
 it.effect.prop(
   "invalid overrides cannot silently relax a limit",

@@ -10,6 +10,11 @@ sources:
     publisher: "Alchemy"
     note: "Describes how Domain commits aggregate state and events together. This cartridge is not deployed to Cloudflare."
     accessed: "2026-11-28"
+  - url: https://developers.cloudflare.com/durable-objects/platform/limits/
+    title: "Durable Objects limits"
+    publisher: "Cloudflare"
+    note: "A SQLite-backed key and its value cannot exceed 8 MB combined."
+    accessed: "2026-11-28"
 ---
 
 ## What it does
@@ -24,14 +29,11 @@ The [operator and public Apis](/systems/capabilities) expose different operation
 
 - Check the whole candidate before publishing. Page routes, anchors, redirect destinations and quoted blocks must resolve together. Reject cycles between quoted blocks. Warn when glossary terms lack first-use links.
 - Reject source outside the configured public boundary, including known secret, private path, transcript and internal host patterns. The patterns are a fence, not proof that arbitrary authored text is safe to publish.
-- Treat revision events as authoritative. `WikiHistory` derives its log from those events. `WikiIndex` builds a replaceable read index and ignores events it already applied. It refuses a gap instead of advancing past it.
-- Store bodies inline in the in-memory model so `CommitBatch` can decide from one snapshot. The pin does not let atomic decisions fetch bodies from an external store. Measure retained state before choosing a durable body layout.
-- Keep the static build. This cartridge adds no Worker, durable storage, or deployment. The in-memory index disappears on restart and can be rebuilt from retained events.
+- Treat revision events as authoritative. `WikiHistory` derives its log from those events. `WikiIndex` applies the read data accepted at commit time without running today's fence again. It ignores old revisions and refuses gaps. Rollback still validates against today's rules. Each event carries the full read snapshot, so event size grows with the site even when only one page changes.
+- Store bodies inline so `CommitBatch` can decide from one snapshot without relying on another store. State holds both the head and earlier changes. The source cap counts UTF-16 units, not serialized bytes. At the cap, the large fixture projects to about 8.2 MB of state JSON before further edits, above Cloudflare's 8 MB key-plus-value limit.
+- Keep the static build. This cartridge adds no Worker, durable storage, or deployment. Both the events and the index disappear on restart.
+- Heading IDs still use inline HTML text as the static renderer sees it. When mdfx parses inline components as nodes, choose a shared heading text rule that accounts for links to existing fragments.
 
 ## How to check
 
-Run `pnpm --filter @rat-stack/wiki check` and `pnpm --filter @rat-stack/wiki test`. The Domain stories check validation, rollback, and access. The generated command histories compare the live head and read index with an independent model.
-
-## What to revisit with mdfx
-
-Heading IDs still use inline HTML text as the static renderer sees it. This preserves current fragments; it is not a rule for inline components. When mdfx parses those components as nodes, choose a shared heading text rule and account for links to existing fragments before changing slugs.
+Run `pnpm --filter @rat-stack/wiki check` and `pnpm --filter @rat-stack/wiki test`. `wiki.story.test.ts` checks commands and projection gaps. `wiki-fences.test.ts` checks metadata, public boundaries and access. `wiki.model.test.ts` compares the live head with an independent model and reconstructs the index from the same events. For the capacity run, build Lore and run `pnpm --filter @rat-stack/wiki test:capacity`.

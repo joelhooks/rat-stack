@@ -20,6 +20,24 @@ const Field = Schema.NonEmptyString.check(Schema.isPattern(/^[^\r\n]+$/u));
 
 const Fields = Schema.Array(Field).check(Schema.isMaxLength(32));
 
+const Source = Schema.Union([
+  Field,
+  Schema.Struct({
+    kind: Schema.optionalKey(Schema.Literal("linked")),
+    url: Field,
+    title: Field,
+    publisher: Field,
+    note: Field,
+    accessed: Field.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("recording"),
+    title: Field,
+    note: Field,
+    recordedAt: Field.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
+  }),
+]);
+
 const Frontmatter = Schema.Struct({
   title: Field,
   research: Schema.optionalKey(Schema.Boolean),
@@ -33,7 +51,9 @@ const Frontmatter = Schema.Struct({
   group: Schema.optionalKey(LoreGroupSchema),
   terms: Schema.optionalKey(Fields),
   prerequisites: Schema.optionalKey(Fields),
-  sources: Schema.optionalKey(Fields),
+  sources: Schema.optionalKey(
+    Schema.Array(Source).check(Schema.isMaxLength(32))
+  ),
 });
 
 const diagnoseFrontmatter = (
@@ -84,7 +104,7 @@ const readPage = (
               diagnoseFrontmatter(
                 source.sourcePath,
                 1,
-                "check `title`, `research`, `found`, `preview`, `description`, `group`, `terms`, `prerequisites`, and `sources`; remove unknown fields."
+                "Check `title`, `research`, `found`, `preview`, `description`, `group`, `terms`, `prerequisites`, and `sources`; remove unknown fields."
               ),
             ],
           })
@@ -112,7 +132,13 @@ const readPage = (
                 group: metadata.group,
                 slug: route.slice(1),
                 terms: metadata.terms ?? [],
-                sources: metadata.sources ?? [],
+                sources: (metadata.sources ?? []).flatMap((entry) => {
+                  if (Schema.is(Field)(entry)) {
+                    return [entry];
+                  }
+
+                  return "url" in entry ? [entry.url] : [];
+                }),
               },
             };
 
@@ -147,12 +173,12 @@ export const checkCandidate = Effect.fn("checkWikiCandidate")(
       return yield* new WikiValidationRejected({
         diagnostics: [
           {
-            file: "wiki candidate",
+            file: oversized?.[1].sourcePath ?? "wiki candidate",
             line: 1,
             severity: "error",
             what: "The candidate exceeds the wiki source budget.",
             why: "The compiler must check the whole candidate without exhausting memory.",
-            fix: "split oversized pages or remove unnecessary candidate content before retrying.",
+            fix: "Split oversized pages or remove unnecessary candidate content before retrying.",
           },
         ],
       });

@@ -40,6 +40,18 @@ const sitePolicy = Effect.fn("wikiSitePolicy")(function* sitePolicy(
   return policy;
 });
 
+const readSnapshot = (
+  checked: Effect.Success<ReturnType<typeof checkCandidate>>
+) => ({
+  titles: checked.readers.map(
+    ({ page }) => [page.routePath, page.title] as const
+  ),
+  graph: checked.snapshot,
+  backlinks: [...checked.backlinks].map(
+    ([route, contexts]) => [route, [...contexts]] as const
+  ),
+});
+
 const validateEdit = Effect.fn("validateWikiEdit")(function* validateEdit(
   state: typeof WikiState.Type,
   command: CommitBatch | ValidateBatch,
@@ -54,7 +66,7 @@ const validateEdit = Effect.fn("validateWikiEdit")(function* validateEdit(
   const candidate = yield* applyChanges(state.head, command.changes);
   const checked = yield* checkCandidate(candidate, policy);
 
-  return { candidate, warnings: checked.diagnostics };
+  return { candidate, checked };
 });
 
 export class Wiki extends Domain.Aggregate(
@@ -74,7 +86,7 @@ export class Wiki extends Domain.Aggregate(
       ),
       CommitBatch: Effect.fn("CommitBatch")(
         function* commitBatch(state, command, context) {
-          const { candidate, warnings } = yield* validateEdit(
+          const { candidate, checked } = yield* validateEdit(
             state,
             command,
             context.id
@@ -82,7 +94,13 @@ export class Wiki extends Domain.Aggregate(
 
           const delta = revisionDelta(state.head, candidate, null);
 
-          return [new WikiRevisionPublished({ delta, warnings })];
+          return [
+            new WikiRevisionPublished({
+              delta,
+              read: readSnapshot(checked),
+              warnings: checked.diagnostics,
+            }),
+          ];
         }
       ),
       RollbackToRevision: Effect.fn("RollbackToRevision")(
@@ -104,14 +122,17 @@ export class Wiki extends Domain.Aggregate(
 
           const candidate = { ...restored, revision: state.head.revision + 1 };
 
-          const { diagnostics: warnings } = yield* checkCandidate(
-            candidate,
-            policy
-          );
+          const checked = yield* checkCandidate(candidate, policy);
 
           const delta = revisionDelta(state.head, candidate, command.revision);
 
-          return [new WikiRevisionPublished({ delta, warnings })];
+          return [
+            new WikiRevisionPublished({
+              delta,
+              read: readSnapshot(checked),
+              warnings: checked.diagnostics,
+            }),
+          ];
         }
       ),
     },

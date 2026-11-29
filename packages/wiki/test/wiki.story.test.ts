@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import { expect, it } from "@effect/vitest";
 import { ContentBuildError } from "@rat-stack/lore/wiki-compiler";
-import { Effect, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 
 import {
   CommitBatch,
@@ -10,6 +10,8 @@ import {
   ValidateBatch,
   WikiRevisionPublished,
 } from "../src/Wiki/batch.ts";
+import { WikiIndexStore } from "../src/Wiki/Index/WikiIndexStore.ts";
+import { wikiIndexMemory } from "../src/Wiki/Index/WikiMemory.ts";
 import { Operator } from "../src/Wiki/Operator.context.ts";
 import { WikiOperatorApi } from "../src/Wiki/OperatorApi.api.ts";
 import { WikiPublicApi } from "../src/Wiki/PublicApi.api.ts";
@@ -18,6 +20,7 @@ import {
   RevisionConflict,
   WikiValidationRejected,
 } from "../src/Wiki/Rejections.rejection.ts";
+import { Wiki } from "../src/Wiki/Wiki.aggregate.ts";
 import { WikiModel } from "../src/Wiki/Wiki.model.ts";
 import { WikiHistory } from "../src/Wiki/WikiHistory.view.ts";
 import { DeletePage, PutRedirect, RenamePage } from "../src/Wiki/WikiValues.ts";
@@ -25,6 +28,7 @@ import {
   actor,
   authorized,
   handlers,
+  policy,
   site,
   upsert,
   wiki,
@@ -44,6 +48,13 @@ const caller = upsert(
 
 const write = { expectedHeadRevision: 0, changes: [source, caller] };
 
+const referencePage = (name: string) => ({
+  group: "wiki",
+  id: `/wiki/${name}`,
+  title: name,
+  url: `https://example.test/wiki/${name}`,
+});
+
 const first = new WikiRevisionPublished({
   delta: {
     revision: 1,
@@ -53,6 +64,23 @@ const first = new WikiRevisionPublished({
       route,
       value: { sourcePath, text },
     })),
+  },
+  read: {
+    titles: [
+      [source.route, "source"],
+      [caller.route, "caller"],
+    ],
+    graph: {
+      nodes: [],
+      edges: [
+        {
+          kind: "link",
+          from: referencePage("caller"),
+          to: referencePage("source"),
+        },
+      ],
+    },
+    backlinks: [[source.route, [[caller.route, "Read the claim."]]]],
   },
   warnings: [],
 });
@@ -81,6 +109,7 @@ it.effect("validation writes no revision; commits and rollback append", () =>
           redirects: [],
           pages: [source, caller].map(({ route }) => ({ route, value: null })),
         },
+        read: { titles: [], graph: { nodes: [], edges: [] }, backlinks: [] },
         warnings: [],
       })
     ),
@@ -92,10 +121,83 @@ it.effect("validation writes no revision; commits and rollback append", () =>
       wiki,
       new WikiRevisionPublished({
         delta: { ...first.delta, revision: 3, restoredRevision: 1 },
+        read: first.read,
         warnings: [],
       })
     ),
     Story.view(WikiHistory, wiki, { headRevision: 3 })
+  )
+);
+
+it.effect("a projection gap leaves the last applied revision intact", () =>
+  Effect.gen(function* rejectGap() {
+    const index = yield* WikiIndexStore;
+
+    yield* index.record(site, first);
+
+    const before = yield* index.get(site);
+
+    const gap = new WikiRevisionPublished({
+      read: first.read,
+      warnings: first.warnings,
+      delta: { ...first.delta, revision: 3 },
+    });
+
+    const result = yield* Effect.exit(index.record(site, gap));
+
+    expect(Exit.isFailure(result) && Cause.pretty(result.cause)).toContain(
+      "The wiki index needs the preceding revision."
+    );
+    expect(yield* index.get(site)).toEqual(before);
+  }).pipe(Effect.provide(wikiIndexMemory()))
+);
+
+it.effect("a real anchor warning is recorded on the accepted revision", () => {
+  const { layer } = world();
+
+  return Effect.gen(function* publishWithWarning() {
+    const commands = yield* Wiki;
+    const page = upsert("warning", "## Repeated\n\n## Repeated");
+
+    const committed = yield* commands.send(
+      site,
+      new CommitBatch({ expectedHeadRevision: 0, changes: [page] })
+    );
+
+    expect(committed.events[0]?.warnings).toEqual([
+      expect.objectContaining({
+        file: page.sourcePath,
+        line: 7,
+        severity: "warning",
+      }),
+    ]);
+  }).pipe(Effect.provideService(Operator, actor), Effect.provide(layer));
+});
+
+it.effect("rollback still uses the current site policy", () =>
+  story(
+    Story.provide(Operator, {
+      authenticated: true,
+      sites: { [site]: { ...policy, publicRoutes: ["/elsewhere"] } },
+    }),
+    Story.given(wiki, first),
+    Story.when(
+      wiki,
+      new RollbackToRevision({ expectedHeadRevision: 1, revision: 1 })
+    ),
+    Story.rejected(
+      new WikiValidationRejected({
+        diagnostics: [source, caller].map((page) => ({
+          file: page.sourcePath,
+          line: 1,
+          severity: "error",
+          what: "The route is outside the public wiki allowlist.",
+          why: "Wiki writes publish to a public read surface.",
+          fix: "Choose an approved public route.",
+        })),
+      })
+    ),
+    expectEvents(wiki)
   )
 );
 
@@ -145,7 +247,7 @@ it.effect("rejects a public leak before it enters revision history", () =>
             severity: "error",
             what: "The candidate contains material barred from the public wiki.",
             why: "Wiki writes publish to a public read surface.",
-            fix: "remove the credential, private path, transcript reference, or host details before retrying.",
+            fix: "Remove the credential, private path, transcript reference, or host details before retrying.",
           },
         ],
       })

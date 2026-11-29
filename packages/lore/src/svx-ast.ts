@@ -430,7 +430,7 @@ const htmlContentLinks = (
   line: number,
   fields: readonly string[],
   withLocations: boolean,
-  contextAt: (offset: number) => string
+  contextAt: (rawOffset: number, tokenLine: number) => string
 ): readonly ContentLink[] => {
   const lineAt = withLocations ? htmlLineAt(value, line) : undefined;
 
@@ -447,12 +447,10 @@ const htmlContentLinks = (
         return [];
       }
 
+      const tokenLine = lineAt?.(token.start) ?? line;
+
       return [
-        {
-          href,
-          line: lineAt?.(token.start) ?? line,
-          context: contextAt(token.start),
-        },
+        { href, line: tokenLine, context: contextAt(token.start, tokenLine) },
       ];
     })
   );
@@ -512,22 +510,20 @@ const scanLinks = (
           line,
           includeImages ? ["href", "src"] : ["href"],
           withLocations,
-          (offset) => {
+          (rawOffset, tokenLine) => {
             if (!withContext || block !== undefined) {
               return (insideBlock ??= context());
             }
 
             indexed ??= htmlTextIndex(node.value);
-            const position = indexed.positions.get(offset);
+            const position = indexed.positions.get(rawOffset);
 
             if (position === undefined) {
-              const tokenLine = htmlLineAt(node.value, line)(offset);
-
               throw buildError(
                 "index HTML backlink context",
                 sourcePath,
                 violation(
-                  `Missing HTML backlink text offset ${offset} at line ${tokenLine}.`,
+                  `Missing HTML backlink text offset ${rawOffset} at line ${tokenLine}.`,
                   "An offset mismatch could attach the wrong sentence to a backlink.",
                   "Check the token and decoded offsets in `htmlTextIndex`."
                 )

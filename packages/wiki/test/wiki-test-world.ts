@@ -11,18 +11,18 @@ export const site = WikiId.make("test-site");
 
 export const wiki = Wiki.ref(site);
 
-export const sites = {
-  [site]: {
-    origin: "https://example.test",
-    publicRoutes: ["/wiki"],
-    publicSourcePrefixes: [".brain/resources/wiki"],
-    knownRoutes: ["/assets/fixture.svg", "/about"],
-  },
+export const policy = {
+  origin: "https://example.test",
+  publicRoutes: ["/wiki"],
+  publicSourcePrefixes: [".brain/resources/wiki"],
+  knownRoutes: ["/assets/fixture.svg", "/about"],
 };
+
+export const sites = { [site]: policy };
 
 export const actor = { authenticated: true, sites } as const;
 
-export const memory = wikiIndexMemory(sites);
+export const memory = wikiIndexMemory();
 
 export const handlers = WikiHandlers.pipe(Layer.provide(memory));
 
@@ -32,10 +32,10 @@ export const authorized = {
   headers: { authorization: "Bearer wiki-test-token" },
 };
 
-export const world = () => {
+export const world = (token = Option.some(testToken)) => {
   const { control, layer } = make({ manual: true });
   const model = WikiModel.layer(WikiHandlers).pipe(Layer.provideMerge(memory));
-  const auth = operatorTokenLayer(Option.some(testToken), sites);
+  const auth = operatorTokenLayer(token, sites);
 
   return {
     control,

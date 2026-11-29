@@ -2,7 +2,8 @@ import type { LoreGraphSnapshot } from "@rat-stack/lore";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { RevisionDelta, WikiHead } from "../WikiValues.ts";
+import type { WikiRevisionPublished } from "../WikiRevisionPublished.event.ts";
+import type { WikiHead } from "../WikiValues.ts";
 
 export interface WikiIndexSnapshot {
   readonly head: typeof WikiHead.Type;
@@ -19,7 +20,7 @@ export class WikiIndexStore extends Context.Service<
     ) => Effect.Effect<WikiIndexSnapshot | undefined>;
     readonly record: (
       site: string,
-      delta: typeof RevisionDelta.Type
+      event: WikiRevisionPublished
     ) => Effect.Effect<void>;
   }
 >()("Wiki/IndexStore") {}

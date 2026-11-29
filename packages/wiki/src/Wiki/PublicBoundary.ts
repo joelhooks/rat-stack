@@ -4,7 +4,7 @@ import type { WikiSitePolicy } from "./Operator.context.ts";
 import type { WikiHead } from "./WikiValues.ts";
 
 const privateMaterial = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk_(?:live|test)_)\S{12,}/iu,
+  /-----BEGIN\u0020[A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk_(?:live|test)_)\S{12,}/iu,
   /\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\b[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY)\s*[:=]\s*["']?[\w.+/-]{12,}/iu,
   /(?:^|[/\\\s`])\.env(?:\.[\w-]+)?\b|\.brain[/]projects[/]|\.pi[/]agent[/]sessions[/]|(?:^|[/\s])(?:private-transcripts|transcripts|session-exports)[/]/iu,
   /\b(?:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])|10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b|\b[a-z0-9-]+\.(?:ts\.net|internal|local)\b/iu,
@@ -62,7 +62,7 @@ export const publicBoundary = (
           "wiki candidate",
           line,
           "The source path is outside the public wiki allowlist.",
-          "move the source into an approved public wiki directory."
+          "Move the source into an approved public wiki directory."
         )
       );
       continue;
@@ -74,7 +74,7 @@ export const publicBoundary = (
           entry.sourcePath,
           line,
           "The route is outside the public wiki allowlist.",
-          "choose an approved public route."
+          "Choose an approved public route."
         )
       );
       continue;
@@ -89,7 +89,7 @@ export const publicBoundary = (
           entry.sourcePath,
           line + badLine,
           "The candidate contains material barred from the public wiki.",
-          "remove the credential, private path, transcript reference, or host details before retrying."
+          "Remove the credential, private path, transcript reference, or host details before retrying."
         )
       );
     }

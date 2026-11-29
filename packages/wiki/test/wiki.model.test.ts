@@ -10,6 +10,7 @@ import {
 } from "../src/Wiki/batch.ts";
 import type { WikiRevisionPublished } from "../src/Wiki/batch.ts";
 import { WikiIndexStore } from "../src/Wiki/Index/WikiIndexStore.ts";
+import { wikiIndexMemory } from "../src/Wiki/Index/WikiMemory.ts";
 import { Operator } from "../src/Wiki/Operator.context.ts";
 import { Wiki } from "../src/Wiki/Wiki.aggregate.ts";
 import { WikiModel } from "../src/Wiki/Wiki.model.ts";
@@ -29,6 +30,8 @@ const actions = Arbitrary.schema(
   Schema.Array(
     Schema.Struct({
       action: Schema.Literals([
+        "pair",
+        "invalid-pair",
         "source",
         "link",
         "unlink",
@@ -58,11 +61,41 @@ const authored = ({ sourcePath, text }: typeof WikiSource.Type) => ({
 type ModelPages = Readonly<Record<string, typeof WikiSource.Type>>;
 
 const batchPlan = (
-  action: "source" | "link" | "unlink" | "delete" | "validate" | "stale",
+  action:
+    | "pair"
+    | "invalid-pair"
+    | "source"
+    | "link"
+    | "unlink"
+    | "delete"
+    | "validate"
+    | "stale",
   salt: number,
   before: ModelPages
 ) =>
   Match.value(action).pipe(
+    Match.when("pair", () => {
+      const claim = upsert("source", `Claim version ${salt}. {#claim}`);
+      const caller = upsert("caller", link);
+
+      return {
+        changes: [caller, claim],
+        after: {
+          ...before,
+          [sourceRoute]: authored(claim),
+          [callerRoute]: authored(caller),
+        },
+        rejection: null,
+      };
+    }),
+    Match.when("invalid-pair", () => ({
+      changes: [
+        upsert("source", `Claim version ${salt}. {#claim}`),
+        upsert("caller", "Unserved [route](/wiki/missing)."),
+      ],
+      after: before,
+      rejection: "WikiValidationRejected",
+    })),
     Match.when("source", () => {
       const page = upsert("source", `Claim version ${salt}. {#claim}`);
 
@@ -126,8 +159,8 @@ it.effect.prop(
       let before: ModelPages = {};
 
       const witness = [
-        { action: "source", salt: 0 },
-        { action: "link", salt: 0 },
+        { action: "pair", salt: 0 },
+        { action: "invalid-pair", salt: 1 },
         { action: "delete", salt: 0 },
         { action: "restore", salt: 0 },
         { action: "restore", salt: 1 },
@@ -212,11 +245,25 @@ it.effect.prop(
         ).toBe(callerLinks);
 
         for (const event of events) {
-          yield* index.record(site, event.delta);
+          yield* index.record(site, event);
         }
 
         expect(yield* index.get(site)).toEqual(projected);
       }
+
+      const live = yield* index.get(site);
+
+      yield* Effect.gen(function* replayFreshIndex() {
+        const fresh = yield* WikiIndexStore;
+
+        expect(yield* fresh.get(site)).toBeUndefined();
+
+        for (const event of events) {
+          yield* fresh.record(site, event);
+        }
+
+        expect(yield* fresh.get(site)).toEqual(live);
+      }).pipe(Effect.provide(wikiIndexMemory()));
 
       if (events.length > 0) {
         const persisted = Option.getOrThrow(yield* histories.get(wiki));

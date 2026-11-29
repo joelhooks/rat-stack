@@ -13,7 +13,8 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:capacity": "node test/wiki-capacity.ts"
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",

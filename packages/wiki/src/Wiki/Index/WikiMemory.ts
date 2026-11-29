@@ -1,16 +1,12 @@
 import { Effect, Layer, Ref } from "effect";
 
-import type { WikiSitePolicy } from "../Operator.context.ts";
-import { checkCandidate } from "../WikiCompiler.ts";
 import { applyRevision } from "../WikiEdits.ts";
+import type { WikiRevisionPublished } from "../WikiRevisionPublished.event.ts";
 import { emptyHead } from "../WikiValues.ts";
-import type { RevisionDelta } from "../WikiValues.ts";
 import { WikiIndexStore } from "./WikiIndexStore.ts";
 import type { WikiIndexSnapshot } from "./WikiIndexStore.ts";
 
-export const wikiIndexMemory = (
-  sites: Readonly<Record<string, typeof WikiSitePolicy.Type>>
-) =>
+export const wikiIndexMemory = () =>
   Layer.effect(
     WikiIndexStore,
     Effect.gen(function* makeIndex() {
@@ -20,44 +16,38 @@ export const wikiIndexMemory = (
 
       const record = Effect.fn("WikiIndexStore.record")(function* record(
         site: string,
-        delta: typeof RevisionDelta.Type
+        { delta, read }: WikiRevisionPublished
       ) {
-        const current = (yield* Ref.get(index)).get(site)?.head ?? emptyHead();
+        const gap = yield* Ref.modify(index, (rows) => {
+          const current = rows.get(site)?.head ?? emptyHead();
 
-        if (delta.revision <= current.revision) {
-          return;
-        }
-
-        const siteConfig = Object.hasOwn(sites, site) ? sites[site] : undefined;
-
-        const policy = yield* siteConfig !== undefined &&
-        delta.revision === current.revision + 1
-          ? Effect.succeed(siteConfig)
-          : Effect.die(
-              new Error(
-                "The wiki index needs its site policy and the preceding revision. Replay the missing event before continuing."
-              )
-            );
-
-        const head = applyRevision(current, delta);
-        const compiled = yield* checkCandidate(head, policy).pipe(Effect.orDie);
-
-        const row = {
-          head,
-          titles: new Map(
-            compiled.readers.map(({ page }) => [page.routePath, page.title])
-          ),
-          graph: compiled.snapshot,
-          backlinks: compiled.backlinks,
-        };
-
-        yield* Ref.update(index, (rows) => {
-          if ((rows.get(site)?.head.revision ?? 0) >= delta.revision) {
-            return rows;
+          if (delta.revision <= current.revision) {
+            return [false, rows];
           }
 
-          return new Map(rows).set(site, row);
+          if (delta.revision !== current.revision + 1) {
+            return [true, rows];
+          }
+
+          const row = {
+            head: applyRevision(current, delta),
+            titles: new Map(read.titles),
+            graph: read.graph,
+            backlinks: new Map(
+              read.backlinks.map(([route, links]) => [route, new Map(links)])
+            ),
+          };
+
+          return [false, new Map(rows).set(site, row)];
         });
+
+        return yield* gap
+          ? Effect.die(
+              new Error(
+                "The wiki index needs the preceding revision. Replay the missing event before continuing."
+              )
+            )
+          : Effect.void;
       });
 
       return {
