@@ -11,6 +11,7 @@ import {
   workshopPrep,
   workshopSchedule,
 } from "@rat-stack/core/workshop-directory";
+import { isBrainSource } from "@rat-stack/lore/wiki-compiler";
 import { Effect, FileSystem, Path, Schema, SchemaIssue } from "effect";
 
 import { buildError, violation } from "./content-error.ts";
@@ -81,7 +82,7 @@ export const loadWorkshop = Effect.fn("loadWorkshop")(function* loadWorkshop(
     : [];
 
   const exercises = yield* Effect.forEach(
-    files.filter((file) => file.endsWith(".svx")).toSorted(),
+    files.filter(isBrainSource).toSorted(),
     (file) =>
       fs
         .readFileString(path.join(directory, file))

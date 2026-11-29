@@ -1,4 +1,5 @@
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
+import { brainSourceStem, isBrainSource } from "@rat-stack/lore/wiki-compiler";
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import type { PlatformError } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -37,7 +38,7 @@ const sourceFiles = Effect.fn("migration.sourceFiles")(function* sourceFiles(
 
     if (stat.type === "Directory") {
       files.push(...(yield* sourceFiles(root, file)));
-    } else if (file.endsWith(".svx")) {
+    } else if (isBrainSource(file)) {
       files.push(file);
     }
   }
@@ -77,10 +78,9 @@ const migrate = Command.make(
 
     const knownRoutes = new Set(
       files.flatMap((file) => {
-        const route = file
+        const route = brainSourceStem(file)
           .replace(/^\.brain\/areas\//u, "/systems/")
-          .replace(/^\.brain\/resources\/lore\//u, "/lore/")
-          .replace(/\.svx$/u, "");
+          .replace(/^\.brain\/resources\/lore\//u, "/lore/");
 
         return /^\/(?:lore|systems)\/[^/]+$/u.test(route) ? [route] : [];
       })
@@ -161,7 +161,7 @@ const migrate = Command.make(
     if (!dryRun) {
       yield* publishMigrationCandidates([
         ...results.flatMap((result) => {
-          const filename = `${output}/${result.sourcePath.slice(".brain/".length).replace(/\.svx$/u, ".md")}`;
+          const filename = `${output}/${brainSourceStem(result.sourcePath.slice(".brain/".length))}.md`;
 
           return [
             { content: result.candidate, filename },

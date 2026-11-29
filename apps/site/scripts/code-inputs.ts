@@ -1,4 +1,5 @@
 import type { FenceJob } from "@rat-stack/code-snippets";
+import { isBrainSource } from "@rat-stack/lore/wiki-compiler";
 import { Effect, FileSystem, Path } from "effect";
 
 import { collectCodeFences } from "./code-pipeline.ts";
@@ -40,7 +41,7 @@ const fenceSourcesIn = Effect.fn("fenceSourcesIn")(function* fenceSourcesIn(
 
     if (stat.type === "Directory") {
       paths.push(...(yield* fenceSourcesIn(root, sourcePath)));
-    } else if (sourcePath.endsWith(".svx") || sourcePath.endsWith(".md")) {
+    } else if (isBrainSource(sourcePath) || sourcePath.endsWith(".md")) {
       paths.push(sourcePath);
     }
   }

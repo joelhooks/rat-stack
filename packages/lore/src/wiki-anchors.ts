@@ -1,6 +1,14 @@
 import { Effect } from "effect";
 import { Hex } from "effect/encoding";
-import type { List, ListItem, Nodes, Root, RootContent } from "mdast";
+import type {
+  Heading,
+  List,
+  ListItem,
+  Nodes,
+  Paragraph,
+  Root,
+  RootContent,
+} from "mdast";
 
 import {
   htmlLineAt,
@@ -139,43 +147,19 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
       line: number;
     }[] = [];
 
-    const headings: { depth: number; term: string; line: number }[] = [];
+    const headings: {
+      depth: number;
+      term: string;
+      line: number;
+      authored: string | undefined;
+    }[] = [];
 
-    const markExplicit = (
-      node: Extract<Nodes, { type: "paragraph" }>,
-      owner: Nodes,
-      line: number
-    ) => {
-      const marker = node.children.at(-1);
-      const text = marker?.type === "text" ? marker.value : "";
-      const id = explicitAnchor.exec(text)?.groups?.id;
+    const markExplicit = (node: Heading | Paragraph | ListItem) => {
+      const id = node.data?.mdfxAnchor?.id;
 
       if (id !== undefined) {
-        if (explicit.has(id)) {
-          report({
-            file,
-            line,
-            severity: "error",
-            what: `Duplicate wiki anchor ${id}.`,
-            why: "A link or Ref must name exactly one location on its page.",
-            fix: `rename the second \`${id}\` anchor in ${file}.`,
-          });
-          explicitBlocks.set(owner, id);
-
-          return;
-        }
-
         explicit.add(id);
-        explicitBlocks.set(owner, id);
-      } else if (/\{#[^\n]*$/u.test(text)) {
-        report({
-          file,
-          line: marker?.position?.end.line ?? line,
-          severity: "error",
-          what: "Malformed explicit wiki anchor.",
-          why: "An explicit anchor must end a paragraph or list item and start with a letter.",
-          fix: "use the form `{#anchor-id}` at the end of the block.",
-        });
+        explicitBlocks.set(node, id);
       }
     };
 
@@ -205,7 +189,13 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
       line: number
     ) => {
       if (node.type === "heading") {
-        headings.push({ depth: node.depth, term: headingText(node), line });
+        markExplicit(node);
+        headings.push({
+          depth: node.depth,
+          term: headingText(node),
+          line,
+          authored: node.data?.mdfxAnchor?.id,
+        });
       } else if (node.type === "html") {
         const lineAt = htmlLineAt(node.value, line);
 
@@ -230,15 +220,13 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
           anchors.add(id);
         }
       } else if (node.type === "paragraph") {
-        const owner =
-          parent?.type === "listItem" && index === 0 ? parent : node;
-
-        markExplicit(node, owner, line);
+        markExplicit(node);
 
         if (!(parent?.type === "listItem" && tight)) {
           blockCandidates.push({ tag: "p", source: node, node, line });
         }
       } else if (node.type === "listItem" && parent?.type === "list") {
+        markExplicit(node);
         blockCandidates.push({
           tag: "li",
           source: node,
@@ -321,9 +309,21 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
 
     const headingIds: string[] = [];
 
-    const terms = headings.flatMap(({ depth, term, line }) => {
-      const base = headingSlug(term);
-      const id = allocate(base);
+    const terms = headings.flatMap(({ depth, term, line, authored }) => {
+      if (authored !== undefined && anchors.has(authored)) {
+        report({
+          file,
+          line,
+          severity: "error",
+          what: `Duplicate wiki anchor ${authored}.`,
+          why: "The explicit anchor collides with an existing element ID.",
+          fix: `rename the explicit anchor in ${file}.`,
+        });
+      }
+
+      const base = authored ?? headingSlug(term);
+      const id = authored === undefined ? allocate(base, explicit) : base;
+      anchors.add(id);
       headingIds.push(id);
 
       if (id !== base) {

@@ -1,4 +1,8 @@
-import { checkWikiLink, resolveWikiLink } from "@rat-stack/lore/wiki-compiler";
+import {
+  checkWikiLink,
+  isBrainSource,
+  resolveWikiLink,
+} from "@rat-stack/lore/wiki-compiler";
 import { Schema } from "effect";
 
 import { bibliographySourceSchema } from "./component-data.ts";
@@ -6,6 +10,7 @@ import type { BibliographySource, CopyPromptSpec } from "./component-data.ts";
 import {
   componentContext,
   createComponentRegistry,
+  renderBrainMarkdown,
   renderComponent,
   renderSvxMarkdown,
 } from "./component-registry.ts";
@@ -352,7 +357,7 @@ const validateSystemPlacement = (
     return;
   }
 
-  const headings = new Set(contentHeadings(rawText, 2));
+  const headings = new Set(contentHeadings(rawText, 2, sourcePath));
 
   const missing = SYSTEM_SECTIONS.filter((section) => !headings.has(section));
 
@@ -461,14 +466,17 @@ export const parseLorePage = (
   rawText: string
 ): LorePageMetadata => {
   const filename = sourcePath.split("/").at(-1) ?? "";
-  const slug = filename.endsWith(".svx") ? filename.slice(0, -4) : "";
+
+  const slug = isBrainSource(filename)
+    ? filename.slice(0, filename.lastIndexOf("."))
+    : "";
 
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)) {
     throw buildError(
       "frontmatter",
       sourcePath,
       violation(
-        "lore filename must be a lowercase kebab-case .svx slug.",
+        "lore filename must be a lowercase kebab-case .mdfx or .svx slug.",
         "The filename becomes the page's URL.",
         "rename the file, for example `My Page.svx` to `my-page.svx`."
       )
@@ -1849,20 +1857,33 @@ export const assertDocumentTitle = (html: string, sourcePath: string) => {
 
 export const deriveAgentMarkdown = (
   source: string,
-  registry = createComponentRegistry()
-): string => renderSvxMarkdown(source, "agent", {}, registry);
+  registry = createComponentRegistry(),
+  sourcePath = "<inline>"
+): string => {
+  const render = isBrainSource(sourcePath)
+    ? renderBrainMarkdown
+    : renderSvxMarkdown;
+
+  return render(source, "agent", { sourcePath }, registry);
+};
 
 export const deriveHtmlMarkdown = (
   source: string,
   renderPrompt: (spec: CopyPromptSpec) => string = () => "",
-  registry = createComponentRegistry()
-): string =>
-  renderSvxMarkdown(
+  registry = createComponentRegistry(),
+  sourcePath = "<inline>"
+): string => {
+  const render = isBrainSource(sourcePath)
+    ? renderBrainMarkdown
+    : renderSvxMarkdown;
+
+  return render(
     source,
     "human",
-    { renderCopyPrompt: renderPrompt },
+    { sourcePath, renderCopyPrompt: renderPrompt },
     registry
   );
+};
 
 export const hasAudienceSyntax = (source: string) => {
   let found = false;

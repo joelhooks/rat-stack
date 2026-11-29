@@ -1,14 +1,15 @@
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
 import type { Root, RootContent } from "mdast";
 
-import { buildError, ContentBuildError } from "./content-error.ts";
+import { inspectBrainSource, mdfxSourceError } from "./brain-source.ts";
+import { buildError } from "./content-error.ts";
 import {
   glossaryPatterns,
   scanGlossaryFirstUse,
 } from "./glossary-first-use.ts";
 import { buildLoreGraph } from "./graph.ts";
 import type { LoreBuildPage } from "./graph.ts";
-import { contentLinks, parseContentMarkdown } from "./svx-ast.ts";
+import { contentLinks } from "./svx-ast.ts";
 import { collectAnchors } from "./wiki-anchors.ts";
 import {
   budgetIssue,
@@ -125,6 +126,13 @@ export interface WikiRedirect {
   readonly line: number;
 }
 
+export {
+  brainSourceStem,
+  isBrainSource,
+  mdfxPlainText,
+  parseBrainSourceSync,
+} from "./brain-source.ts";
+
 type Diagnostics = ReturnType<typeof collectWikiDiagnostics>;
 
 export interface WikiTransclusion {
@@ -148,30 +156,51 @@ const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
   const entries = [];
 
   for (const page of input) {
-    const parsed = yield* Effect.result(
-      Effect.try({
-        try: () => parseContentMarkdown(page.text, page.sourcePath),
-        catch: (error) =>
-          Schema.is(ContentBuildError)(error)
-            ? error
-            : buildError("wiki source", page.sourcePath, error),
-      })
-    );
+    const inspection = inspectBrainSource(page.text, page.sourcePath);
 
-    if (Result.isFailure(parsed)) {
-      diagnostics.add({
-        file: page.sourcePath,
-        line: 1,
-        severity: "error",
-        cause: parsed.failure,
-        what: parsed.failure.message,
-        why: "The compiler needs valid Markdown and a complete frontmatter fence.",
-        fix: `repair the source in ${page.sourcePath}.`,
-      });
+    const document = inspection.valid
+      ? inspection.document
+      : inspection.partial;
+
+    for (const issue of inspection.diagnostics) {
+      const anchor =
+        issue.code === "DuplicateAnchor"
+          ? /^Duplicate anchor `(?<id>[^`]+)`/u.exec(issue.message)?.groups?.id
+          : undefined;
+
+      if (anchor === undefined) {
+        const cause = buildError(
+          "wiki source",
+          page.sourcePath,
+          mdfxSourceError([issue])
+        );
+
+        diagnostics.add({
+          file: issue.sourcePath,
+          line: issue.line,
+          severity: "error",
+          cause,
+          what: cause.message,
+          why: "The compiler needs valid MDFX source.",
+          fix: issue.message,
+        });
+      } else {
+        diagnostics.add({
+          file: issue.sourcePath,
+          line: issue.line,
+          severity: "error",
+          what: `Duplicate wiki anchor ${anchor}.`,
+          why: "A link or Ref must name exactly one location on its page.",
+          fix: `rename the second \`${anchor}\` anchor in ${issue.sourcePath}.`,
+        });
+      }
+    }
+
+    if (document === undefined) {
       continue;
     }
 
-    const root = parsed.success;
+    const { root } = document;
     const tooDeep = depthBudgetIssue(root, page.sourcePath, depth);
 
     if (tooDeep !== null) {

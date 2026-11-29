@@ -15,6 +15,7 @@ import type { Options as StringifyOptions } from "remark-stringify";
 import { unified } from "unified";
 import { parse as parseYaml } from "yaml";
 
+import { isBrainSource, parseBrainSourceSync } from "./brain-source.ts";
 import { buildError, violation } from "./content-error.ts";
 import { sentenceContext } from "./wiki-backlinks.ts";
 
@@ -103,7 +104,7 @@ export const scanLeadingFrontmatterFence = (
 ) => {
   const lines = source.split("\n");
 
-  if (lines[0]?.trimEnd() !== "---") {
+  if (lines[0]?.replace(/^\uFEFF/u, "").trimEnd() !== "---") {
     return { body: source, offset: 0, prefixLines: 0, yaml: undefined };
   }
 
@@ -193,6 +194,14 @@ export const parseContentMarkdown = (
   return root;
 };
 
+export const parseAuthoredMarkdown = (
+  source: string,
+  sourcePath: string
+): Root =>
+  isBrainSource(sourcePath)
+    ? parseBrainSourceSync(source, sourcePath).root
+    : parseContentMarkdown(source, sourcePath);
+
 export const stringifyContentMarkdown = (root: Root) =>
   createProcessor().stringify(root);
 
@@ -217,6 +226,11 @@ export const frontmatterData = (
   }
 
   try {
+    if (isBrainSource(sourcePath)) {
+      return parseBrainSourceSync(source.slice(0, leading.offset), sourcePath)
+        .frontmatter;
+    }
+
     return Schema.decodeUnknownSync(frontmatterSchema)(
       parseYaml(leading.yaml.value)
     );
@@ -571,9 +585,13 @@ export const contentLinkHrefs = (
   ),
 ];
 
-export const contentHeadings = (source: string, depth: number) => {
+export const contentHeadings = (
+  source: string,
+  depth: number,
+  sourcePath = "<inline>"
+) => {
   const headings: string[] = [];
-  visitContentNodes(parseContentMarkdown(source), (node) => {
+  visitContentNodes(parseAuthoredMarkdown(source, sourcePath), (node) => {
     if (node.type === "heading" && node.depth === depth) {
       let text = "";
       visitContentNodes(node, (child) => {

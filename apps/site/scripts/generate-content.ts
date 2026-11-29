@@ -20,6 +20,7 @@ import { unlistedAuthors } from "@rat-stack/core/cafe-people";
 import { CafeData } from "@rat-stack/core/contracts";
 import { buildLoreGraph, LoreGraphSnapshotSchema } from "@rat-stack/lore/build";
 import type { LoreBuildPage } from "@rat-stack/lore/build";
+import { isBrainSource } from "@rat-stack/lore/wiki-compiler";
 import {
   cleanOgEmoji,
   ogAssets,
@@ -89,6 +90,7 @@ import {
   createComponentRegistry,
   renderSvxMarkdown,
   renderAgentPage,
+  renderBrainDocument,
   renderComponent,
 } from "./component-registry.ts";
 import {
@@ -310,12 +312,15 @@ const linkCodeSpans = (
   };
 };
 
+const isContentFile = (file: string) =>
+  file.endsWith(".md") || isBrainSource(file);
+
 const compileName = (spec: SourceSpec) => {
-  if (/\.(?:md|svx)$/u.test(spec.sourcePath)) {
+  if (isContentFile(spec.sourcePath)) {
     return spec.sourcePath;
   }
 
-  return /\.(?:md|svx)$/u.test(spec.title) ? spec.title : `${spec.title}.md`;
+  return isContentFile(spec.title) ? spec.title : `${spec.title}.md`;
 };
 
 const tagline =
@@ -417,7 +422,23 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
       ? renderPromptHtml
       : undefined;
 
-    const htmlSource = deriveHtmlMarkdown(source, renderPrompt, registry);
+    const root = isBrainSource(sourcePath)
+      ? renderBrainDocument(
+          source,
+          "human",
+          {
+            sourcePath,
+            pagePath: routePath,
+            renderCopyPrompt: renderPromptHtml,
+          },
+          registry
+        ).root
+      : undefined;
+
+    const htmlSource =
+      root === undefined
+        ? deriveHtmlMarkdown(source, renderPrompt, registry)
+        : source;
 
     const bodyHtml = yield* Effect.try({
       catch: (cause) =>
@@ -427,11 +448,12 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
       try: () =>
         renderMarkdownHtml(htmlSource, {
           highlight: highlighter.render,
+          root,
           rehypePlugins: [
             ...(["/lore/", "/systems/", "/skills/"].some((prefix) =>
               routePath.startsWith(prefix)
             )
-              ? [paragraphAnchors(htmlSource)]
+              ? [paragraphAnchors(htmlSource, [], root)]
               : []),
             stableHeadingIds,
             responsiveTables,
@@ -1129,7 +1151,7 @@ const program = Effect.gen(function* generateContent() {
         Effect.map((rawText) => ({
           ...spec,
           rawText,
-          text: deriveAgentMarkdown(rawText, graphRegistry),
+          text: deriveAgentMarkdown(rawText, graphRegistry, spec.sourcePath),
         }))
       ),
     { concurrency: "unbounded" }
@@ -1355,12 +1377,16 @@ const program = Effect.gen(function* generateContent() {
   );
 
   const promptDocuments = yield* Effect.forEach(
-    promptEntries.filter((entry) => entry.endsWith(".svx")).toSorted(),
+    promptEntries.filter(isBrainSource).toSorted(),
     Effect.fn(function* readPromptSource(filename: string) {
       const sourcePath = `${promptDirectory}/${filename}`;
       const rawText = yield* readText(sourcePath);
 
-      return { rawText, slug: filename.slice(0, -4), sourcePath };
+      return {
+        rawText,
+        slug: filename.slice(0, filename.lastIndexOf(".")),
+        sourcePath,
+      };
     })
   );
 
@@ -1379,7 +1405,7 @@ const program = Effect.gen(function* generateContent() {
         );
 
       return yield* Effect.forEach(
-        entries.filter((entry) => entry.endsWith(".svx")).toSorted(),
+        entries.filter(isBrainSource).toSorted(),
         (filename) =>
           Effect.gen(function* readLorePage() {
             const sourcePath = `${directory}/${filename}`;
@@ -1396,7 +1422,11 @@ const program = Effect.gen(function* generateContent() {
             return {
               ...metadata,
               rawText,
-              text: deriveAgentMarkdown(rawText, blockIndexRegistry),
+              text: deriveAgentMarkdown(
+                rawText,
+                blockIndexRegistry,
+                sourcePath
+              ),
             };
           }),
         { concurrency: "unbounded" }
@@ -1434,7 +1464,15 @@ const program = Effect.gen(function* generateContent() {
     })),
     ...loreTexts.map((lore) => ({
       ...lore,
-      rawText: deriveHtmlMarkdown(lore.rawText, undefined, blockIndexRegistry),
+      root: renderBrainDocument(
+        lore.rawText,
+        "human",
+        {
+          sourcePath: lore.sourcePath,
+          pagePath: lore.routePath,
+        },
+        blockIndexRegistry
+      ).root,
     })),
   ]);
 
@@ -1791,7 +1829,7 @@ const program = Effect.gen(function* generateContent() {
           lore: {
             ...lore,
             text: appendLoreMarkdown(
-              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`,
+              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, blockReferenceRegistry, lore.sourcePath), lore.title, bodyHtml)}${bibliography.markdown}`,
               linkedLoreRoutes
             ),
           },

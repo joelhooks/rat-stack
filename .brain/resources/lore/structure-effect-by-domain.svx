@@ -88,7 +88,7 @@ Keep platform adapters behind service interfaces. An adapter implements an inter
 [Justin Bennett asked about folders and service organization](https://x.com/just_be_dev/status/2107194260860613059).
 [Sam Goodwin's answer](https://x.com/samgoodwin89/status/2107204053151428850):
 
-> src/{domain} instead of src/{mechanism}. E.g. src/coding/edit.ts instead of src/tools/edit.ts. "tools" is the mechanism, "coding" is the domain.
+> src/\{domain\} instead of src/\{mechanism\}. E.g. src/coding/edit.ts instead of src/tools/edit.ts. "tools" is the mechanism, "coding" is the domain.
 
 ## The shape in one tree
 

@@ -126,7 +126,9 @@ it.effect(
         }
 
         if (page.page.path.startsWith("/systems/")) {
-          expect(page.page.sourcePath).toMatch(/^\.brain\/areas\/[^/]+\.svx$/u);
+          expect(page.page.sourcePath).toMatch(
+            /^\.brain\/areas\/[^/]+\.(?:mdfx|svx)$/u
+          );
           expect(Option.getOrUndefined(page.breadcrumb)?.href).toBe("/systems");
 
           const headings = mainSemantics(rendered.html).headings.map(
