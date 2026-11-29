@@ -19,6 +19,7 @@ import {
   inspectSyntax,
   marker,
   markerEdit,
+  offsetIn,
   pascalCase,
   readAttributes,
 } from "./tags.ts";
@@ -33,6 +34,28 @@ type Point = NonNullable<Root["position"]>["start"];
 
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
+type RenderedFields = Partial<
+  Readonly<Record<"alt" | "title" | "url", string | null | undefined>>
+>;
+
+const renderedFields = (
+  node: Root | RootContent
+): RenderedFields | undefined => {
+  if (node.type === "image" || node.type === "imageReference") {
+    return {
+      alt: node.alt,
+      title: node.type === "image" ? node.title : undefined,
+      url: node.type === "image" ? node.url : undefined,
+    };
+  }
+
+  if (node.type === "link" || node.type === "definition") {
+    return { title: node.title, url: node.url };
+  }
+
+  return undefined;
+};
+
 const isPathKey = Schema.is(Schema.Struct({ key: Schema.PropertyKey }));
 
 const validateTag = (
@@ -42,7 +65,7 @@ const validateTag = (
   diagnostics: MdfxDiagnostic[]
 ): MdfxComponent | undefined => {
   const { name } = tag;
-  const { line } = point(tag.start);
+  const location = point(tag.start);
 
   const report = (
     code: MdfxDiagnostic["code"],
@@ -51,7 +74,7 @@ const validateTag = (
     fix: string
   ) => {
     diagnostics.push(
-      diagnostic(code, options.sourcePath, line, what, why, fix)
+      diagnostic(code, options.sourcePath, location, what, why, fix)
     );
   };
 
@@ -137,7 +160,7 @@ const validateTag = (
         ...diagnostic(
           "BadProps",
           options.sourcePath,
-          line,
+          location,
           `Invalid props for \`${name}\` at \`${schemaPath.join(".") || "<root>"}\``,
           `Schema rejected the props (${issue.message})`,
           "change the quoted attributes to match the registered Schema"
@@ -181,7 +204,7 @@ const unmatchedOpening = (options: StitchOptions, tag: MdfxTag): void => {
     diagnostic(
       "UnmatchedTag",
       options.sourcePath,
-      options.point(tag.start).line,
+      options.point(tag.start),
       `Unclosed component \`${tag.name}\``,
       "An opening tag needs a matching closing tag",
       `add \`</${tag.name}>\` on its own line or self-close the opening tag`
@@ -201,7 +224,7 @@ const closeFrame = (
       diagnostic(
         "UnmatchedTag",
         options.sourcePath,
-        options.point(tag.start).line,
+        options.point(tag.start),
         `Unexpected closing tag \`${tag.name}\``,
         "There is no matching open component",
         `add an opening \`<${tag.name}>\` tag or remove the closing tag`
@@ -230,7 +253,7 @@ const closeFrame = (
       diagnostic(
         "UnexpectedChildren",
         options.sourcePath,
-        options.point(closed.tag.start).line,
+        options.point(closed.tag.start),
         `Component \`${tag.name}\` has children`,
         "The registry declares this component childless",
         "move the Markdown outside the component"
@@ -294,7 +317,7 @@ const stitch = (tree: Root, options: StitchOptions): Root => {
         diagnostic(
           "InlineComponent",
           options.sourcePath,
-          options.point(tag.start).line,
+          options.point(tag.start),
           `Component \`${tag.name}\` is inside a Markdown container`,
           "Components must be block-level in the document or immediately inside another component",
           "move it to its own unindented line outside the Markdown container"
@@ -322,7 +345,8 @@ export const inspectMdfx = (
     diagnostics: yamlDiagnostics,
   } = readFrontmatter(source, options.sourcePath);
 
-  const { expressions, tags } = inspectSyntax(body);
+  const { expressions, tags, isProse } = inspectSyntax(body);
+  const isExpression = offsetIn(expressions);
   const point = sourcePosition(source);
   const diagnostics = [...yamlDiagnostics];
   const components = new Map<number, MdfxComponent>();
@@ -339,10 +363,9 @@ export const inspectMdfx = (
       !tag.ownLine &&
       !tag.forbidden &&
       barePlaceholder(tag) &&
+      isProse(tag.start) &&
       !registered(options.registry, tag.name) &&
-      !expressions.some(
-        ({ start, end }) => start <= tag.start && tag.end <= end
-      )
+      !isExpression(tag.start)
     ) {
       placeholders.push(tag);
     }
@@ -353,7 +376,7 @@ export const inspectMdfx = (
       diagnostic(
         "SvelteExpression",
         options.sourcePath,
-        point(expression.start).line,
+        point(expression.start),
         "Svelte expression or block",
         "MDFX Markdown does not evaluate brace expressions",
         "wrap the literal in backticks or move the behavior into a registered component"
@@ -390,10 +413,36 @@ export const inspectMdfx = (
     tags: blockTags,
   });
 
-  convertAlerts(root.children, source);
+  diagnostics.push(...convertAlerts(root.children, source, options.sourcePath));
+  visit(root, (node) => {
+    if (!node.position) {
+      return;
+    }
+
+    const fields = renderedFields(node);
+
+    for (const [field, value] of Object.entries(fields ?? {})) {
+      if (/[{}]/u.test(value ?? "")) {
+        diagnostics.push(
+          diagnostic(
+            "SvelteExpression",
+            options.sourcePath,
+            node.position.start,
+            `Braces in Markdown \`${field}\``,
+            "Link and image attributes must not contain Svelte expression delimiters",
+            field === "url"
+              ? "percent-encode braces in the URL"
+              : "remove braces from the attribute text"
+          )
+        );
+      }
+    }
+  });
 
   return {
-    diagnostics: diagnostics.toSorted((left, right) => left.line - right.line),
+    diagnostics: diagnostics.toSorted(
+      (left, right) => left.line - right.line || left.column - right.column
+    ),
     document: { frontmatter, root },
     placeholders,
   };

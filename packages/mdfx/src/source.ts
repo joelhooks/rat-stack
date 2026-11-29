@@ -3,7 +3,7 @@ import type { Root, RootContent } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { parseDocument } from "yaml";
+import { parseDocument, visit as visitYaml } from "yaml";
 
 import { diagnostic } from "./diagnostics.ts";
 import type { MdfxDiagnostic } from "./diagnostics.ts";
@@ -16,8 +16,6 @@ type Point = Position["start"];
 
 const markdown = unified().use(remarkParse).use(remarkGfm).freeze();
 
-export const parseMarkdown = (source: string): Root => markdown.parse(source);
-
 export const visit = (node: Node, each: (node: Node) => void): void => {
   each(node);
 
@@ -28,6 +26,27 @@ export const visit = (node: Node, each: (node: Node) => void): void => {
   }
 };
 
+export const parseMarkdown = (source: string): Root => {
+  if (!source.startsWith("\uFEFF")) {
+    return markdown.parse(source);
+  }
+
+  const root = markdown.parse(source.slice(1));
+  visit(root, (node) => {
+    if (node.position) {
+      for (const point of [node.position.start, node.position.end]) {
+        point.offset = (point.offset ?? 0) + 1;
+
+        if (point.line === 1) {
+          point.column += 1;
+        }
+      }
+    }
+  });
+
+  return root;
+};
+
 const lineStarts = (source: string) => [
   0,
   ...Array.from(
@@ -35,6 +54,13 @@ const lineStarts = (source: string) => [
     (match) => match.index + match[0].length
   ),
 ];
+
+export const sourceOffset = (source: string) => {
+  const starts = lineStarts(source);
+
+  return ({ line, column }: Pick<Point, "line" | "column">): number =>
+    (starts[line - 1] ?? 0) + column - 1;
+};
 
 export const sourcePosition = (source: string) => {
   const starts = lineStarts(source);
@@ -81,12 +107,13 @@ export const readFrontmatter = (
   source: string,
   sourcePath: string
 ): Frontmatter => {
-  const opener = /^---[\t ]*(?:\r\n|\n|\r)/u.exec(source);
+  const opener = /^\uFEFF?---[\t ]*(?:\r\n|\n|\r)/u.exec(source);
 
   if (!opener) {
     return { body: source, diagnostics: [], frontmatter: {} };
   }
 
+  const point = sourcePosition(source);
   const contentStart = opener[0].length;
 
   const closer = /(?:^|\r\n|[\n\r])---[\t ]*(?=\r\n|[\n\r]|$)/u.exec(
@@ -100,7 +127,7 @@ export const readFrontmatter = (
         diagnostic(
           "BadFrontmatter",
           sourcePath,
-          1,
+          point(source.startsWith("\uFEFF") ? 1 : 0),
           "Unclosed YAML frontmatter",
           "The opening delimiter needs a closing delimiter",
           "add a line containing `---` or use `***` for a thematic break"
@@ -114,10 +141,11 @@ export const readFrontmatter = (
   const bodyStart = contentStart + closer.index + closer[0].length;
   const body = maskFrontmatter(source, bodyStart);
 
-  const document = parseDocument(source.slice(contentStart, contentEnd));
+  const yaml = source.slice(contentStart, contentEnd);
+  const document = parseDocument(yaml);
 
   if (document.errors.length > 0) {
-    const point = sourcePosition(source);
+    const lastCharacter = Math.max(0, yaml.trimEnd().length - 1);
 
     return {
       body,
@@ -125,7 +153,7 @@ export const readFrontmatter = (
         diagnostic(
           "BadFrontmatter",
           sourcePath,
-          point(contentStart + error.pos[0]).line,
+          point(contentStart + Math.min(error.pos[0], lastCharacter)),
           `Invalid YAML (${error.code})`,
           "Frontmatter must parse as a YAML mapping",
           "repair the YAML at this line"
@@ -133,6 +161,26 @@ export const readFrontmatter = (
       ),
       frontmatter: {},
     };
+  }
+
+  const aliases: MdfxDiagnostic[] = [];
+  visitYaml(document, {
+    Alias(_key, node) {
+      aliases.push(
+        diagnostic(
+          "BadFrontmatter",
+          sourcePath,
+          point(contentStart + (node.range?.[0] ?? 0)),
+          "Unsupported YAML alias",
+          "Frontmatter has no alias expansion",
+          "replace the alias with its YAML value"
+        )
+      );
+    },
+  });
+
+  if (aliases.length > 0) {
+    return { body, diagnostics: aliases, frontmatter: {} };
   }
 
   try {
@@ -150,10 +198,10 @@ export const readFrontmatter = (
         diagnostic(
           "BadFrontmatter",
           sourcePath,
-          2,
+          point(contentStart + (document.contents?.range?.[0] ?? 0)),
           "Could not read YAML frontmatter",
-          "Frontmatter must be a mapping without aliases",
-          "replace aliases with their YAML values"
+          "Frontmatter must convert to JSON-compatible values",
+          "use literal YAML maps, sequences and scalars"
         ),
       ],
       frontmatter: {},
@@ -166,7 +214,7 @@ export const readFrontmatter = (
       diagnostic(
         "BadFrontmatter",
         sourcePath,
-        2,
+        point(contentStart + (document.contents?.range?.[0] ?? 0)),
         "Invalid YAML frontmatter",
         "Frontmatter must be a mapping",
         "use `key: value` entries"

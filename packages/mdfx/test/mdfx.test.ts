@@ -143,7 +143,7 @@ it.effect(
         "> \\[!NOTE]",
         "> Escaped",
         "",
-        "> [!NOTE] **Same line**",
+        "> Ordinary quote",
       ].join("\r\n");
 
       const document = yield* parseMdfx(source, options);
@@ -212,7 +212,7 @@ it.effect(
           .filter(({ code }) => code !== "BadProps")
           .map(({ line, code }) => [line, code])
       ).toEqual([
-        [3, "BadFrontmatter"],
+        [2, "BadFrontmatter"],
         [4, "UnknownTag"],
         [5, "InlineComponent"],
         [6, "Placeholder"],
@@ -244,7 +244,7 @@ it.effect(
         expect(entry.message).toMatch(/^.+\. .+\. Fix: .+\.$/u);
       }
 
-      expect(failure.message).toContain("guide.svx:5 [InlineComponent]");
+      expect(failure.message).toContain("guide.svx:5:5 [InlineComponent]");
       expect(failure.message).toContain("Fix: put it on its own line");
       expect(failure.message).toContain(
         "Fix: wrap the placeholder in backticks"
@@ -284,6 +284,7 @@ it("leaves literals, titles, destinations, script bodies and registered tags alo
     ["ForbiddenTag", 17],
     ["ForbiddenTag", 17],
     ["SvelteExpression", 18],
+    ["Placeholder", 18],
   ]);
 });
 
@@ -333,7 +334,7 @@ it.effect(
       ]);
       expect(() =>
         host.processSync({ path: "a.mdfx", value: "<Typed />\n<Unknown />" })
-      ).toThrow(/a\.mdfx:1 \[BadProps\][\s\S]*a\.mdfx:2 \[UnknownTag\]/u);
+      ).toThrow(/a\.mdfx:1:1 \[BadProps\][\s\S]*a\.mdfx:2:1 \[UnknownTag\]/u);
     })
 );
 

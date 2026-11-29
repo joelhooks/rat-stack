@@ -1,5 +1,7 @@
 import type { Blockquote, PhrasingContent, Root, RootContent } from "mdast";
 
+import { diagnostic } from "./diagnostics.ts";
+import type { MdfxDiagnostic } from "./diagnostics.ts";
 import type { MdfxFrontmatter } from "./source.ts";
 
 export type MdfxTone = "note" | "tip" | "important" | "warning" | "caution";
@@ -61,7 +63,27 @@ const onSameLine = (
   next.type !== "break" &&
   next.position?.start.line === first.position?.end.line;
 
-const alert = (node: Blockquote, source: string): Blockquote | MdfxCallout => {
+type AlertLocation = NonNullable<Blockquote["position"]>["start"];
+
+type BadAlert = (position: AlertLocation) => void;
+
+const reportNearMiss = (
+  marker: PhrasingContent,
+  source: string,
+  onBadAlert: BadAlert
+): void => {
+  const start = marker.position?.start;
+
+  if (start && source.startsWith("[!", start.offset)) {
+    onBadAlert(start);
+  }
+};
+
+const alert = (
+  node: Blockquote,
+  source: string,
+  onBadAlert: BadAlert
+): Blockquote | MdfxCallout => {
   const [paragraph, ...rest] = node.children;
 
   if (paragraph?.type !== "paragraph") {
@@ -81,14 +103,15 @@ const alert = (node: Blockquote, source: string): Blockquote | MdfxCallout => {
   );
 
   const tone = tones.get(match?.groups?.tone ?? "");
-
-  if (!match || !tone) {
-    return node;
-  }
-
   const [next] = tail;
 
-  if (match.groups?.newline === "" && onSameLine(marker, next)) {
+  if (
+    !match ||
+    !tone ||
+    (match.groups?.newline === "" && onSameLine(marker, next))
+  ) {
+    reportNearMiss(marker, source, onBadAlert);
+
     return node;
   }
 
@@ -106,17 +129,40 @@ const alert = (node: Blockquote, source: string): Blockquote | MdfxCallout => {
   };
 };
 
-export const convertAlerts = (
+const rewriteAlerts = (
   children: RootContent[],
-  source: string
+  source: string,
+  onBadAlert: Parameters<typeof alert>[2]
 ): void => {
   for (const [index, child] of children.entries()) {
     if ("children" in child) {
-      convertAlerts(child.children, source);
+      rewriteAlerts(child.children, source, onBadAlert);
     }
 
     if (child.type === "blockquote") {
-      children[index] = alert(child, source);
+      children[index] = alert(child, source, onBadAlert);
     }
   }
+};
+
+export const convertAlerts = (
+  children: RootContent[],
+  source: string,
+  sourcePath: string
+) => {
+  const diagnostics: MdfxDiagnostic[] = [];
+  rewriteAlerts(children, source, (position) => {
+    diagnostics.push(
+      diagnostic(
+        "BadAlert",
+        sourcePath,
+        position,
+        "Invalid alert marker",
+        "The marker needs a known uppercase tone on its own quote line",
+        "use `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]`, or escape the opening bracket"
+      )
+    );
+  });
+
+  return diagnostics;
 };

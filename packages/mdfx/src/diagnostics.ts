@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 const Diagnostic = Schema.Struct({
   code: Schema.Literals([
+    "BadAlert",
     "BadFrontmatter",
     "BadTag",
     "BadProps",
@@ -14,6 +15,7 @@ const Diagnostic = Schema.Struct({
     "UnknownTag",
   ]),
   line: Schema.Int,
+  column: Schema.Int,
   message: Schema.String,
   schemaPath: Schema.optionalKey(Schema.Array(Schema.String)),
   sourcePath: Schema.String,
@@ -28,8 +30,8 @@ export class MdfxDiagnostics extends Schema.TaggedError<
   override get message(): string {
     return this.diagnostics
       .map(
-        ({ sourcePath, line, code, message }) =>
-          `${sourcePath}:${line} [${code}] ${message}`
+        ({ sourcePath, line, column, code, message }) =>
+          `${sourcePath}:${line}:${column} [${code}] ${message}`
       )
       .join("\n");
   }
@@ -38,12 +40,13 @@ export class MdfxDiagnostics extends Schema.TaggedError<
 export const diagnostic = (
   code: MdfxDiagnostic["code"],
   sourcePath: string,
-  line: number,
+  { line, column }: { readonly line: number; readonly column: number },
   what: string,
   why: string,
   fix: string
 ): MdfxDiagnostic => ({
   code,
+  column,
   line,
   message: `${what}. ${why}. Fix: ${fix}.`,
   sourcePath,

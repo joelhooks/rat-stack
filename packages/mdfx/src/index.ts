@@ -6,7 +6,7 @@ import type { MdfxDiagnostic } from "./diagnostics.ts";
 import { inspectMdfx } from "./parse.ts";
 import { project } from "./projections.ts";
 import type { MdfxRegistry } from "./registry.ts";
-import { rewrite, sourcePosition } from "./source.ts";
+import { rewrite, sourceOffset, sourcePosition } from "./source.ts";
 import type { Edit } from "./source.ts";
 
 export { MdfxDiagnostics } from "./diagnostics.ts";
@@ -27,6 +27,8 @@ export { parseMdfx } from "./parse.ts";
 export type { MdfxOptions } from "./parse.ts";
 
 export { mdfxPlainText } from "./projections.ts";
+
+export type { MdfxPlainTextOptions } from "./projections.ts";
 
 export { defineMdfxRegistry, mdfxRegistryFromSvelte } from "./registry.ts";
 
@@ -117,18 +119,47 @@ const protectPlaceholders = (
   });
 };
 
+const diagnosticKey = ({ line, column, code, message }: MdfxDiagnostic) =>
+  JSON.stringify([line, column, code, message]);
+
 export const svxToMdfx = (
   source: string,
   options: { readonly registry: MdfxRegistry; readonly sourcePath?: string }
 ): MdfxConversion => {
-  const { diagnostics, placeholders } = inspectMdfx(source, {
+  const parseOptions = {
     registry: options.registry,
     sourcePath: options.sourcePath ?? "<svx>",
-  });
+  };
+
+  const { diagnostics, placeholders } = inspectMdfx(source, parseOptions);
+
+  if (placeholders.length === 0) {
+    return { changes: [], output: source, unconvertible: diagnostics };
+  }
 
   const point = sourcePosition(source);
 
   const edits = protectPlaceholders(source, placeholders);
+
+  const { source: output, originalOffset } = rewrite(source, edits);
+  const checked = inspectMdfx(output, parseOptions);
+  const outputOffset = sourceOffset(output);
+
+  const unconvertible = checked.diagnostics.map((entry) => {
+    const { line, column } = point(originalOffset(outputOffset(entry)));
+
+    return { ...entry, line, column };
+  });
+
+  const existing = new Set(diagnostics.map(diagnosticKey));
+
+  const introducedFailure = unconvertible.some(
+    (entry) => !existing.has(diagnosticKey(entry))
+  );
+
+  if (introducedFailure || checked.placeholders.length > 0) {
+    return { changes: [], output: source, unconvertible: diagnostics };
+  }
 
   return {
     changes: edits.map(({ end, start, text }) => ({
@@ -136,7 +167,7 @@ export const svxToMdfx = (
       before: source.slice(start, end),
       line: point(start).line,
     })),
-    output: rewrite(source, edits).source,
-    unconvertible: diagnostics.filter(({ code }) => code !== "Placeholder"),
+    output,
+    unconvertible,
   };
 };

@@ -25,13 +25,87 @@ const escapeAttribute = (value: string) =>
     (character) => entities.get(character) ?? character
   );
 
-const escapeSvelteText = (value: string) =>
+const escapeBraces = (value: string) =>
   value.replaceAll(
-    /[&<>{}]/gu,
+    /[{}]/gu,
     (character) => entities.get(character) ?? character
   );
 
 const html = (value: string): Html => ({ type: "html", value });
+
+const escapeOptionalBraces = <T extends null | undefined>(
+  value: string | T
+): string | T =>
+  value === null || value === undefined ? value : escapeBraces(value);
+
+const svelteCode = (
+  node: Extract<RootContent, { type: "code" }>
+): RootContent => {
+  if (/[{}]/u.test(node.value)) {
+    const language =
+      (node.lang ?? "") === ""
+        ? ""
+        : ` class="language-${escapeAttribute(node.lang ?? "")}"`;
+
+    return html(
+      `<pre><code${language}>${escapeAttribute(node.value)}&#10;</code></pre>`
+    );
+  }
+
+  return {
+    ...node,
+    lang: escapeOptionalBraces(node.lang),
+    meta: escapeOptionalBraces(node.meta),
+  };
+};
+
+const literalText = (
+  node: RootContent,
+  mode: "plain" | "svelte"
+): RootContent[] | undefined => {
+  const parts = mode === "svelte" ? /[^&<>{}]+|[&<>{}]/gu : /[^{}]+|[{}]/gu;
+  const reserved = mode === "svelte" ? /[&<>{}]/u : /[{}]/u;
+
+  if (node.type === "text" && reserved.test(node.value)) {
+    return Array.from(node.value.matchAll(parts), ([part]) => {
+      const entity = reserved.test(part) ? entities.get(part) : undefined;
+
+      return entity === undefined ? { ...node, value: part } : html(entity);
+    });
+  }
+
+  if (node.type === "html") {
+    return [{ ...node, value: escapeBraces(node.value) }];
+  }
+
+  return undefined;
+};
+
+const svelteLeaf = (node: RootContent): RootContent[] | undefined => {
+  if (node.type === "inlineCode") {
+    return [html(`<code>${escapeAttribute(node.value)}</code>`)];
+  }
+
+  if (node.type === "code") {
+    return [svelteCode(node)];
+  }
+
+  if (
+    node.type === "definition" ||
+    node.type === "imageReference" ||
+    node.type === "footnoteReference"
+  ) {
+    return [
+      {
+        ...node,
+        identifier: escapeBraces(node.identifier),
+        label: escapeOptionalBraces(node.label),
+      },
+    ];
+  }
+
+  return undefined;
+};
 
 const svelteOpening = (node: MdfxComponent): Html => {
   const attrs = Object.entries(node.data.attributes).map(
@@ -43,15 +117,24 @@ const svelteOpening = (node: MdfxComponent): Html => {
   );
 };
 
+export interface MdfxPlainTextOptions {
+  readonly include?: (component: MdfxComponent) => boolean;
+}
+
 export const project = (
   children: readonly RootContent[],
-  mode: "plain" | "svelte"
+  mode: "plain" | "svelte",
+  include?: MdfxPlainTextOptions["include"]
 ): RootContent[] =>
   children.flatMap((node): RootContent[] => {
     if (node.type === "mdfxComponent") {
+      if (include?.(node) === false) {
+        return [];
+      }
+
       if (mode === "plain") {
         return node.data.text === undefined
-          ? project(node.children, mode)
+          ? project(node.children, mode, include)
           : [
               {
                 children: [{ type: "text", value: node.data.text }],
@@ -85,40 +168,56 @@ export const project = (
       };
 
       return [
-        Object.assign(quote, { children: project(quote.children, mode) }),
+        Object.assign(quote, {
+          children: project(quote.children, mode, include),
+        }),
       ];
     }
 
-    if (
-      mode === "svelte" &&
-      (node.type === "text" || node.type === "inlineCode")
-    ) {
-      return [{ ...node, value: escapeSvelteText(node.value) }];
+    const literal = literalText(node, mode);
+
+    if (literal) {
+      return literal;
     }
 
-    if (mode === "svelte" && node.type === "html") {
-      return [
-        {
+    if (mode === "svelte") {
+      const leaf = svelteLeaf(node);
+
+      if (leaf) {
+        return leaf;
+      }
+
+      if (node.type === "linkReference" || node.type === "footnoteDefinition") {
+        const reference = {
           ...node,
-          value: node.value.replaceAll(
-            /[{}]/gu,
-            (character) => entities.get(character) ?? character
-          ),
-        },
-      ];
+          identifier: escapeBraces(node.identifier),
+          label: escapeOptionalBraces(node.label),
+        };
+
+        return [
+          Object.assign(reference, { children: project(node.children, mode) }),
+        ];
+      }
     }
 
     if ("children" in node) {
       const copy = { ...node };
 
-      return [Object.assign(copy, { children: project(node.children, mode) })];
+      return [
+        Object.assign(copy, {
+          children: project(node.children, mode, include),
+        }),
+      ];
     }
 
     return [node];
   });
 
-export const mdfxPlainText = (document: MdfxDocument): string =>
+export const mdfxPlainText = (
+  document: MdfxDocument,
+  options: MdfxPlainTextOptions = {}
+): string =>
   stringify.stringify({
     ...document.root,
-    children: project(document.root.children, "plain"),
+    children: project(document.root.children, "plain", options.include),
   });
