@@ -11,6 +11,8 @@ const accentSelectors = new Set([
   ".copy-primary",
   ".copy .icon-done",
   ".copy:has(.icon-done:not([hidden]))",
+  ".copy-primary .icon-done",
+  ".copy.copy-primary:has(.icon-done:not([hidden]))",
 ]);
 
 const servedStylesheet = (html: string) =>
@@ -19,7 +21,7 @@ const servedStylesheet = (html: string) =>
 const rulesUsingAccent = (css: string) =>
   [...css.matchAll(/(?<selector>[^{}]+)\{(?<body>[^{}]*)\}/gu)].flatMap(
     (match) =>
-      /--accent/u.test(match.groups?.body ?? "")
+      /--(?:color-)?(?:on-)?accent/u.test(match.groups?.body ?? "")
         ? [(match.groups?.selector ?? "").trim()]
         : []
   );
@@ -40,5 +42,15 @@ it.effect("flags pink on a selector outside the allowed set", () =>
     expect(
       rulesUsingAccent("a {\n  color: var(--accent-text);\n}\n")
     ).toStrictEqual(["a"]);
+  })
+);
+
+it.effect("flags Tailwind accent utilities in the site stylesheet", () =>
+  Effect.sync(() => {
+    expect(
+      rulesUsingAccent(
+        "@layer utilities { .text-accent-text { color: var(--color-accent-text); } }"
+      )
+    ).toStrictEqual([".text-accent-text"]);
   })
 );

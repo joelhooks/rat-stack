@@ -53,7 +53,7 @@ A feature never performs transport. It reads the Model and sends Messages; `upda
 - SSR and SSG use `ssr.clientEntry`, with CSS imports in that browser entry. Export `renderDocument` from `entry.server.ts`; use `Server.renderDocument` with trusted metadata and favicon `head` markup. Keep one title, canonical link, and Open Graph URL. There is no source `index.html` or browser shell transform.
 - Bind each update result to its operation name and read its fields through dot access. Use `Update.combine` for dependent steps and `Update.withOutMessage` for an existing result.
 - The root no-comments rule wins over upstream section comments and `NOTE` comments.
-- StyleX and the root hot-pink rule remain the styling contract. Do not add Tailwind or foldcn.
+- Tailwind v4 maps utilities to rat-stack CSS tokens. Keep the root hot-pink rule and use named colour tokens. See [Effect UI Kit](/systems/ui-kit) for effectcn components.
 
 ## Prove behavior with Story and Scene
 

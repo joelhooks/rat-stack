@@ -1,5 +1,4 @@
 import { Button } from "@foldkit/ui";
-import * as stylex from "@stylexjs/stylex";
 import { Option } from "effect";
 import { Submodel } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
@@ -25,10 +24,7 @@ import {
   tubeCopy,
   tubeRoutePath,
 } from "./copy.js";
-import { tubeStyles } from "./tube.stylex.js";
-
-const className = (style: stylex.StyleXStyles) =>
-  stylex.props(style).className ?? "";
+import { tubeStyles } from "./tube.styles.js";
 
 export const videoAnchor = (id: string) => `video-${id}`;
 
@@ -48,7 +44,7 @@ const mediaView = (
         h.Title(video.title),
         h.Allow("autoplay; encrypted-media; fullscreen; picture-in-picture"),
         h.Referrerpolicy("strict-origin-when-cross-origin"),
-        h.Class(className(tubeStyles.frame)),
+        h.Class(tubeStyles.frame),
       ])
     : Button.view(
         {
@@ -58,7 +54,7 @@ const mediaView = (
               [
                 ...button,
                 h.AriaLabel(`${tubeCopy.playLabel}: ${video.title}`),
-                h.Class(className(tubeStyles.play)),
+                h.Class(tubeStyles.play),
               ],
               [
                 h.img([
@@ -69,10 +65,10 @@ const mediaView = (
                   h.Loading("lazy"),
                   h.Decoding("async"),
                   h.Referrerpolicy("no-referrer"),
-                  h.Class(className(tubeStyles.thumbnail)),
+                  h.Class(tubeStyles.thumbnail),
                 ]),
                 h.span(
-                  [h.Class(className(tubeStyles.playLabel))],
+                  [h.Class(tubeStyles.playLabel)],
                   [`▶ ${tubeCopy.playLabel}`]
                 ),
               ]
@@ -87,20 +83,13 @@ const cardView = (
   h: HtmlBuilder<TubeMessage>
 ): Html =>
   h.li(
-    [
-      h.Key(video.id),
-      h.Id(videoAnchor(video.id)),
-      h.Class(className(tubeStyles.card)),
-    ],
+    [h.Key(video.id), h.Id(videoAnchor(video.id)), h.Class(tubeStyles.card)],
     [
       mediaView(model, video, h),
       h.h3(
-        [h.Class(className(tubeStyles.title))],
+        [h.Class(tubeStyles.title)],
         [
-          h.span(
-            [h.Class(className(tubeStyles.badge))],
-            [tierLabel(video.tier)]
-          ),
+          h.span([h.Class(tubeStyles.badge)], [tierLabel(video.tier)]),
           h.a(
             [
               h.Href(
@@ -112,7 +101,7 @@ const cardView = (
         ]
       ),
       h.p(
-        [h.Class(className(tubeStyles.meta))],
+        [h.Class(tubeStyles.meta)],
         [
           h.a(
             [h.Href(video.channelUrl), h.Rel("noopener noreferrer")],
@@ -121,7 +110,7 @@ const cardView = (
           ` · ${formatDuration(video.durationSeconds)} · ${video.published.slice(0, 4)} · ${checkedLabel(video)}`,
         ]
       ),
-      h.p([h.Class(className(tubeStyles.take))], [video.take]),
+      h.p([h.Class(tubeStyles.take)], [video.take]),
       h.a(
         [h.Href(video.url), h.Rel("noopener noreferrer")],
         ["Watch on YouTube"]
@@ -144,7 +133,7 @@ const themeView = (
           [
             h.h2([h.Id(themeAnchor(theme))], [themeCopy[theme].name]),
             h.ul(
-              [h.Class(className(tubeStyles.cards))],
+              [h.Class(tubeStyles.cards)],
               videos.map((video) => cardView(model, video, h))
             ),
           ]

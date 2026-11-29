@@ -52,7 +52,7 @@ const allStarsFlags = Effect.gen(function* allStarsFlags() {
 });
 
 it.live(
-  "All Stars keeps the captured Foldkit text, links, avatars and classes",
+  "All Stars keeps the captured Foldkit text, links, avatars and landmarks",
   () =>
     Effect.gen(function* allStarsParity() {
       const { flags } = yield* allStarsFlags;
@@ -64,7 +64,7 @@ it.live(
       const rendered = yield* renderAllStarsPage(flags, props, assets);
       const html = renderDocument(withReaderHead(rendered, flags), assets);
 
-      expect(cafeParity(parseCafeHtml(html), cardSelector)).toEqual(
+      expect(yield* cafeParity(parseCafeHtml(html), cardSelector)).toEqual(
         fixture.legacy
       );
     }).pipe(Effect.provide(NodeServices.layer))

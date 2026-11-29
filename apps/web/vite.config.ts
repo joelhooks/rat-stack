@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 
 import { foldkit } from "@foldkit/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { Predicate, Schema } from "effect";
 import { defineConfig } from "vite";
 
@@ -11,7 +12,6 @@ import { readerPagesPlugin } from "./reader-pages.js";
 import { instituteFetchPlugin } from "./src/institute/routes/fetch-plugin.js";
 import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
 import type { BackendFetch } from "./src/server/rpc.js";
-import { stylexPlugin } from "./stylex.js";
 
 export default defineConfig({
   build: {
@@ -21,7 +21,7 @@ export default defineConfig({
     exclude: ["@foldkit/devtools", "@foldkit/ui", "foldkit/devtools-host"],
   },
   plugins: [
-    stylexPlugin(),
+    tailwindcss(),
     readerPagesPlugin(),
     foldkit({
       ssr: {

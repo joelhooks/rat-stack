@@ -7,6 +7,7 @@
     "#backend": {
       "development": "./src/dev/backend.ts"
     },
+    "#lib/cn": "./src/lib/cn.ts",
     "#devtools-overlay": {
       "development": "./src/dev/client/entry.ts",
       "default": "./src/client/no-devtools.ts"
@@ -26,6 +27,7 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@effect/platform-browser": "4.1.4",
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec",
     "@foldkit/ui": "0.170.0",
     "@rat-stack/auth": "workspace:*",
     "@rat-stack/capability": "workspace:*",
@@ -33,11 +35,11 @@
     "@rat-stack/devtools": "workspace:*",
     "@rat-stack/motion": "workspace:*",
     "@rat-stack/site": "workspace:*",
-    "@stylexjs/stylex": "0.19.2",
     "@xstate/effect": "1.0.0-beta.2",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.1.4",
     "foldkit": "0.170.0",
+    "tailwind-merge": "3.7.1",
     "xstate": "6.0.0-beta.3"
   },
   "devDependencies": {
@@ -46,9 +48,10 @@
     "@foldkit/devtools": "0.170.0",
     "@foldkit/markdown": "0.15.0",
     "@foldkit/vite-plugin": "0.29.0",
-    "@stylexjs/unplugin": "0.19.2",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.2",
     "jsdom": "31.0.0",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.0"
