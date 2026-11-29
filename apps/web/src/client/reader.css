@@ -1,11 +1,5 @@
 @import "../tailwind.css";
 
-@layer rat-base {
-  :root {
-    --ink: CanvasText;
-  }
-}
-
 #root {
   display: contents;
 }

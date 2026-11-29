@@ -3,6 +3,12 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./";
 
+@layer theme {
+  :root {
+    --ink: CanvasText;
+  }
+}
+
 @theme inline {
   --color-*: initial;
   --color-accent: var(--accent);

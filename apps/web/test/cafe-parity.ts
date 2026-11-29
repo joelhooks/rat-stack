@@ -68,6 +68,7 @@ export const cafeParity = (document: Document, listSelector: string) =>
           "type",
           "aria-label",
           "aria-pressed",
+          "data-pressed",
           "aria-live",
           "src",
           "alt",

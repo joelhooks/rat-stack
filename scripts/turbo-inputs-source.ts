@@ -56,6 +56,8 @@ const contentRoots = hashed(
   "vendor/README.md"
 );
 
+const siteStylesheetInput = "apps/site/src/rat.css";
+
 const parameterizedReadBoundaries = new Map(
   Object.entries<readonly ReadBoundary[]>({
     "apps/catalog/test/SqliteCatalog.ts": hashed("apps/catalog/migrations/**"),
@@ -148,15 +150,19 @@ const parameterizedReadBoundaries = new Map(
     ),
     "apps/web/test/accent.test.ts": hashed(
       "apps/web/src/**",
-      "apps/web/dist/client/**"
+      "apps/web/dist/client/**",
+      siteStylesheetInput
     ),
+    "apps/web/test/all-stars-effect-ui.test.ts": hashed(siteStylesheetInput),
     "apps/web/test/built-images.test.ts": hashed("apps/web/dist/**"),
+    "apps/web/test/directory-effect-ui.test.ts": hashed(siteStylesheetInput),
     "apps/web/test/institute-content.test.ts": [
       ...temporary(),
       ...temporary("<external Institute dist verified before corpus reads>/**"),
     ],
     "apps/web/test/news-effect-ui.test.ts": hashed(
-      "apps/web/dist/client/assets/**"
+      "apps/web/dist/client/assets/**",
+      siteStylesheetInput
     ),
     "apps/web/test/prerender-styles.test.ts": hashed("apps/web/dist/client/**"),
     "apps/web/test/production-bundle.test.ts": hashed(

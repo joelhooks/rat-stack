@@ -38,8 +38,9 @@ The directory still owns the selected letters and the filter logic.
 
 - Use `@effect/ui-kit` primitives for interactive browser UI instead of writing focus, keyboard or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour.
 - Copy effectcn components as written from `/components/<slug>.md`, such as [Toggle](https://www.effectcn.com/components/toggle.md). Set variants or classes at the call site.
+  You may trim unused effectcn variants when copying a component.
 - Use Tailwind v4. `@theme inline` maps utilities to the existing CSS tokens. Keep the existing CSS and omit Tailwind Preflight.
-- Map the effectcn tokens behind utilities such as `bg-primary`, `ring`, and `card` to existing tokens in `apps/web/src/tailwind.css`. Do not add a palette.
+- Map the effectcn tokens behind utilities such as `bg-primary`, `ring`, and `bg-card` to existing tokens in `apps/web/src/tailwind.css`. Do not add a palette.
 - `tailwind-merge` costs about 8.8 KB gzip on pages that import `cn`. Only the directory imports it today.
 - Keep hot pink as the only accent. Use named colour tokens instead of arbitrary colour values in class strings.
 - Use the same commit snapshot for `@effect/ui-kit` and `@effect/ui`. Bump them together.

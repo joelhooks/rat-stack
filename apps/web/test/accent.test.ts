@@ -3,7 +3,9 @@ import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
 import { siteStylesheet } from "./cafe-parity.js";
-import { leafCssRules } from "./css-selectors.js";
+import { leafCssRules, rootCustomProperties } from "./css-selectors.js";
+
+const classSource = /\.[cm]?[jt]sx?$/u;
 
 const allowedFocus = "focus-visible:outline-accent";
 
@@ -71,7 +73,7 @@ const browserSources = Effect.gen(function* browserSources() {
   const files = yield* fs.readDirectory(root, { recursive: true });
 
   return yield* Effect.forEach(
-    files.filter((file) => /\.(?:ts|css)$/u.test(file)),
+    files.filter((file) => classSource.test(file) || file.endsWith(".css")),
     (file) =>
       fs
         .readFileString(path.join(root, file))
@@ -88,7 +90,7 @@ it.layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))(
 
         const violations = sources.flatMap(({ file, source }) =>
           [
-            ...(file.endsWith(".ts")
+            ...(classSource.test(file)
               ? accentViolations(source)
               : [...source.matchAll(pink)].map(([value]) => value)),
             ...accentCssViolations(file, source),
@@ -185,7 +187,7 @@ it.layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))(
   }
 );
 
-it.live("maps Tailwind utilities only to tokens that site CSS declares", () =>
+it.live("maps Tailwind utilities to unconditional root tokens", () =>
   Effect.gen(function* checkTailwindTokens() {
     const fs = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
@@ -195,23 +197,24 @@ it.live("maps Tailwind utilities only to tokens that site CSS declares", () =>
       paths.resolve(import.meta.dirname, "../src/tailwind.css")
     );
 
-    const tokens = new Set(
-      [...siteCss.matchAll(/(?<token>--[\w-]+)\s*:/gu)].map(
-        ([, token]) => token
-      )
-    );
+    const tokens = new Set([
+      ...rootCustomProperties(siteCss),
+      ...rootCustomProperties(tailwindCss),
+    ]);
 
-    const references = [...tailwindCss.matchAll(/var\((?<token>--[\w-]+)/gu)];
+    const references = [
+      ...tailwindCss.matchAll(/var\(\s*(?<token>--[\w-]+)/gu),
+    ];
 
     expect(references.length).toBeGreaterThan(0);
 
-    const missing = references.flatMap(([, token]) =>
+    const missing = references.flatMap(([, token = ""]) =>
       tokens.has(token) ? [] : [token]
     );
 
     expect(
       missing,
-      "Tailwind utilities reference undeclared tokens. CSS drops declarations with missing variables. Fix: map the utility to a token in `apps/site/src/rat.css`."
+      "Tailwind utilities lack unconditional :root tokens. CSS drops declarations with missing variables. Fix: declare the token in `apps/web/src/tailwind.css` or `apps/site/src/rat.css`, or point the mapping at an existing one."
     ).toEqual([]);
   }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)))
 );

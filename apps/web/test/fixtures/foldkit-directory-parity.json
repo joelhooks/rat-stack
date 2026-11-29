@@ -104,7 +104,7 @@
       ["a", "href=/"],
       ["fieldset"],
       ["button", "type=button", "aria-pressed=false"],
-      ["button", "type=button", "aria-pressed=true"],
+      ["button", "type=button", "aria-pressed=true", "data-pressed="],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button"],
