@@ -1,18 +1,18 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Build-only block IDs use SHA-256.
 import { createHash } from "node:crypto";
 
-import { explicitAnchor } from "@rat-stack/lore/wiki-compiler";
+import {
+  availableAnchor,
+  explicitAnchor,
+  normalizeBlockText,
+  sourceBlockText,
+} from "@rat-stack/lore/wiki-compiler";
 import { Effect } from "effect";
-import type { Nodes } from "mdast";
 import type { Plugin } from "unified";
 
 import { buildError, violation } from "./content-lib.ts";
 import { markdownHast } from "./markdown-html.ts";
-import {
-  htmlPlainText,
-  parseContentMarkdown,
-  visitContentNodes,
-} from "./svx-ast.ts";
+import { parseContentMarkdown, visitContentNodes } from "./svx-ast.ts";
 
 interface BlockNode {
   readonly type: string;
@@ -84,43 +84,6 @@ const explicitId = (node: BlockNode) =>
 const nodeText = (node: BlockNode): string =>
   node.value ?? (node.children ?? []).map(nodeText).join("");
 
-const sourceNodeText = (node: Nodes): string => {
-  if (node.type === "html") {
-    return htmlPlainText(node.value);
-  }
-
-  if (node.type === "paragraph") {
-    return node.children
-      .map((child, index) =>
-        child.type === "text" && index === node.children.length - 1
-          ? child.value.replace(explicitAnchor, "")
-          : sourceNodeText(child)
-      )
-      .join("");
-  }
-
-  if (node.type === "image" || node.type === "imageReference") {
-    return node.alt ?? "";
-  }
-
-  if ("value" in node) {
-    return node.value;
-  }
-
-  if ("children" in node) {
-    const separator =
-      node.type === "list" ||
-      node.type === "listItem" ||
-      node.type === "blockquote"
-        ? "\n"
-        : "";
-
-    return node.children.map(sourceNodeText).join(separator);
-  }
-
-  return node.type === "break" ? "\n" : "";
-};
-
 const sourceBlockTexts = (source: string) => {
   const texts = new Map<string, string>();
 
@@ -133,23 +96,11 @@ const sourceBlockTexts = (source: string) => {
       start !== undefined &&
       end !== undefined
     ) {
-      texts.set(`${start}:${end}`, sourceNodeText(node));
+      texts.set(`${start}:${end}`, sourceBlockText(node));
     }
   });
 
   return texts;
-};
-
-const uniqueBlockId = (base: string, occupied: ReadonlySet<string>) => {
-  let id = base;
-  let suffix = 2;
-
-  while (occupied.has(id)) {
-    id = `${base}-${suffix}`;
-    suffix += 1;
-  }
-
-  return id;
 };
 
 export const paragraphAnchors =
@@ -212,19 +163,19 @@ export const paragraphAnchors =
         const start = node.position?.start.offset;
         const end = node.position?.end.offset;
 
-        const text = (texts.get(`${start}:${end}`) ?? nodeText(node))
-          .normalize("NFC")
-          .replaceAll(/\s+/gu, " ")
-          .trim();
+        const text = normalizeBlockText(
+          texts.get(`${start}:${end}`) ?? nodeText(node)
+        );
 
         const base =
           ownId ??
           `${node.tagName}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
 
-        const occupied =
-          ownId === undefined ? new Set([...used, ...explicit]) : used;
-
-        const id = uniqueBlockId(base, occupied);
+        const id = availableAnchor(
+          base,
+          used,
+          ownId === undefined ? explicit : undefined
+        );
 
         used.add(id);
         node.properties = { ...node.properties, id };

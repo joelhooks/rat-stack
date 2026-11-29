@@ -1,11 +1,19 @@
 import { expect, it } from "@effect/vitest";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { sentenceContext } from "../src/wiki-backlinks.ts";
 import {
   compileWiki,
+  ContentBuildError,
+  contentLinks,
   contentRoot,
+  htmlPlainText,
+  htmlTokens,
+  InvalidWikiCompilerLimit,
+  parseContentMarkdown,
   stringifyContentMarkdown,
+  wikiCompilerLimits,
 } from "../src/wiki-compiler.ts";
 import type { WikiSourcePage } from "../src/wiki-compiler.ts";
 
@@ -41,35 +49,101 @@ const page = (routePath: string, text: string): WikiSourcePage => ({
 const compile = (pages: readonly WikiSourcePage[]) =>
   compileWiki({ origin, pages });
 
+const indexedRoute = (id: number, index: number) => `/p-${id}-${index}`;
+
 it.prop(
-  "every internal link resolves or reports its source file and line",
-  { number, suffix, headerLines: number, frontmatter: boolean },
-  ({ number: count, suffix: id, headerLines, frontmatter }) => {
-    const route = (index: number) => `/p-${id}-${index}`;
-
-    const header = frontmatter
-      ? `---\n${"# metadata\n".repeat(headerLines)}title: Sample\n---\n\n`
-      : "";
-
-    const pages = Array.from({ length: count }, (_, index) =>
-      page(
-        route(index),
-        `${header}First paragraph.\n\nSee [next](${route((index + 1) % count)}).`
-      )
+  "HTML backlink offsets match the legacy prefix parse",
+  { number, boolean },
+  ({ number: depth, boolean: short }) => {
+    const tags = Array.from(
+      { length: depth },
+      (_, index) => ["div", "ul", "li", "p", "pre", "ol"][index % 6]
     );
 
-    expect(compile(pages).ok).toBe(true);
-    expect(compile(pages.slice(0, -1))).toMatchObject({
-      ok: false,
-      diagnostics: [
-        {
-          file: `content${route(count - 2)}.svx`,
-          line: 3 + (frontmatter ? headerLines + 4 : 0),
-          what: `Internal link ${route(count - 1)} resolves to unserved route ${route(count - 1)}.`,
-        },
-      ],
-    });
+    const open = tags.map((name) => `<${name}>`).join("");
+
+    const close = tags
+      .toReversed()
+      .map((name) => `</${name}>`)
+      .join("");
+
+    const html = `${open}First &amp; last. <a href="/a">${short ? "N" : ""}</a>${short ? "ext" : "Next"} sentence. <a href="/b"></a>Last one.${close}`;
+    const plain = htmlPlainText(html);
+
+    const expected = htmlTokens(html).flatMap(({ start, attributes }) =>
+      attributes.href === undefined
+        ? []
+        : [
+            {
+              href: attributes.href,
+              line: 1,
+              context: sentenceContext(
+                plain,
+                htmlPlainText(html.slice(0, start)).length
+              ),
+            },
+          ]
+    );
+
+    expect(expected).toHaveLength(2);
+    expect(contentLinks(parseContentMarkdown(html), false, true)).toEqual(
+      expected
+    );
   }
+);
+
+it.effect.prop(
+  "invalid overrides cannot silently relax a limit",
+  { number },
+  ({ number: amount }) =>
+    Effect.gen(function* refuseInvalidOverride() {
+      for (const pages of [-amount, amount + 0.5, Number.NaN]) {
+        const result = yield* compileWiki({
+          origin,
+          pages: [],
+          limits: { pages },
+        });
+
+        const [issue] = result.diagnostics;
+
+        expect(result.ok).toBe(false);
+        expect(Schema.is(InvalidWikiCompilerLimit)(issue?.cause)).toBe(true);
+        expect(issue?.cause).toMatchObject({
+          limit: "pages",
+          value: String(pages),
+        });
+      }
+    })
+);
+
+it.effect.prop(
+  "every internal link resolves or reports its source file and line",
+  { number, suffix, headerLines: number, frontmatter: boolean },
+  ({ number: count, suffix: id, headerLines, frontmatter }) =>
+    Effect.gen(function* linkLocations() {
+      const header = frontmatter
+        ? `---\n${"# metadata\n".repeat(headerLines)}title: Sample\n---\n\n`
+        : "";
+
+      const pages = Array.from({ length: count }, (_, index) =>
+        page(
+          indexedRoute(id, index),
+          `${header}First paragraph.\n\nSee [next](${indexedRoute(id, (index + 1) % count)}).`
+        )
+      );
+
+      expect((yield* compile(pages)).ok).toBe(true);
+      expect(yield* compile(pages.slice(0, -1))).toMatchObject({
+        ok: false,
+        diagnostics: [
+          {
+            file: `content${indexedRoute(id, count - 2)}.svx`,
+            line: 3 + (frontmatter ? headerLines + 4 : 0),
+            what: `Internal link ${indexedRoute(id, count - 1)} resolves to unserved route ${indexedRoute(id, count - 1)}.`,
+          },
+        ],
+      });
+    })
 );
 
 const cyclicByClosure = (edges: readonly (readonly number[])[]) => {
@@ -104,28 +178,29 @@ const graphPages = (
   );
 };
 
-it.prop(
+it.effect.prop(
   "Ref cycle diagnostics agree with transitive closure on random digraphs",
   { digraph },
-  ({ digraph: matrix }) => {
-    const edges = matrix.map((row) =>
-      row
-        .slice(0, matrix.length)
-        .flatMap((edge, index) => (edge ? [index] : []))
-    );
+  ({ digraph: matrix }) =>
+    Effect.gen(function* refCycleOracle() {
+      const edges = matrix.map((row) =>
+        row
+          .slice(0, matrix.length)
+          .flatMap((edge, index) => (edge ? [index] : []))
+      );
 
-    const result = compile(graphPages(edges));
+      const result = yield* compile(graphPages(edges));
 
-    const cyclic = cyclicByClosure(edges);
+      const cyclic = cyclicByClosure(edges);
 
-    expect(!result.ok).toBe(cyclic);
+      expect(!result.ok).toBe(cyclic);
 
-    if (!result.ok) {
-      expect(
-        result.diagnostics.every(({ what }) => what.startsWith("Ref cycle"))
-      ).toBe(true);
-    }
-  }
+      if (!result.ok) {
+        expect(
+          result.diagnostics.every(({ what }) => what.startsWith("Ref cycle"))
+        ).toBe(true);
+      }
+    })
 );
 
 const ranks = Arbitrary.schema(
@@ -134,205 +209,549 @@ const ranks = Arbitrary.schema(
   ).check(Schema.isMinLength(8), Schema.isMaxLength(8))
 );
 
-it.prop(
+it.effect.prop(
   "Ref DAGs with diamonds compile regardless of route order",
-  { digraph, ranks },
-  ({ digraph: matrix, ranks: priorities }) => {
-    const size = Math.max(5, matrix.length);
-    const diamond: readonly (readonly number[])[] = [[1, 2], [3], [3], [4], []];
+  { digraph, ranks, order: ranks },
+  ({ digraph: matrix, ranks: priorities, order }) =>
+    Effect.gen(function* refDags() {
+      const size = Math.max(5, matrix.length);
 
-    const labels = Array.from({ length: size }, (_, index) => index).toSorted(
-      (a, b) => (priorities[a] ?? 0) - (priorities[b] ?? 0)
-    );
+      const diamond: readonly (readonly number[])[] = [
+        [1, 2],
+        [3],
+        [3],
+        [4],
+        [],
+      ];
 
-    const edges = Array.from({ length: size }, (_, index) => {
-      const generated = (matrix[index] ?? [])
-        .slice(0, size)
-        .flatMap((edge, target) => (edge && index < target ? [target] : []));
+      const labels = Array.from({ length: size }, (_, index) => index).toSorted(
+        (a, b) => (priorities[a] ?? 0) - (priorities[b] ?? 0)
+      );
 
-      return [...new Set([...(diamond[index] ?? []), ...generated])];
-    });
+      const edges = Array.from({ length: size }, (_, index) => {
+        const generated = (matrix[index] ?? [])
+          .slice(0, size)
+          .flatMap((edge, target) => (edge && index < target ? [target] : []));
 
-    expect(compile(graphPages(edges, labels))).toMatchObject({ ok: true });
-  }
+        return [...new Set([...(diamond[index] ?? []), ...generated])];
+      });
+
+      const pages = graphPages(edges, labels)
+        .map((source, index) => ({ source, priority: order[index] ?? 0 }))
+        .toSorted((a, b) => a.priority - b.priority)
+        .map(({ source }) => source);
+
+      expect(yield* compile(pages)).toMatchObject({ ok: true });
+    })
 );
 
-it.prop(
-  "mutual quotes only cycle when the quoted blocks contain the Refs",
-  { suffix },
-  ({ suffix: id }) => {
-    const a = `/a-${id}`;
-    const b = `/b-${id}`;
-    const aRef = `<Ref target="${a}#claim" />`;
-    const bRef = `<Ref target="${b}#claim" />`;
+const quoteRingPages = (
+  count: number,
+  id: number,
+  header: boolean,
+  quoteFirst: boolean,
+  nested: boolean
+) =>
+  Array.from({ length: count }, (_, index) => {
+    const route = `/p-${index}`;
+    const destination = `/p-${(index + 1) % count}#claim-${id}`;
+    const ref = `<Ref target="${destination}" />`;
+    const claim = `- Claim ${index}. {#claim-${id}}`;
+    const prefix = header ? `## Section ${index}\n\n` : "";
 
-    const independent = compile([
-      page(a, `- Claim A. {#claim}\n\n${bRef}`),
-      page(b, `- Claim B. {#claim}\n\n${aRef}`),
-    ]);
+    const separate = quoteFirst ? `${ref}\n\n${claim}` : `${claim}\n\n${ref}`;
 
-    expect(independent).toMatchObject({
-      ok: true,
-      transclusions: [
-        { from: a, to: b, target: "claim", childStarts: [] },
-        { from: b, to: a, target: "claim", childStarts: [] },
-      ],
-    });
+    const body = nested ? `${claim}\n\n  ${ref}` : separate;
 
-    const cyclic = compile([
-      page(a, `- Claim A. {#claim}\n\n  ${bRef}`),
-      page(b, `- Claim B. {#claim}\n\n  ${aRef}`),
-    ]);
+    return page(route, `${prefix}${body}`);
+  });
 
-    expect(cyclic.ok).toBe(false);
+it.effect.prop(
+  "rings of block quotes only cycle when each quoted list item contains the next Ref",
+  { number, suffix, header: boolean, quoteFirst: boolean },
+  ({ number: count, suffix: id, header, quoteFirst }) =>
+    Effect.gen(function* blockQuoteRings() {
+      const independent = yield* compile(
+        quoteRingPages(count, id, header, quoteFirst, false)
+      );
 
-    if (!cyclic.ok) {
-      expect(cyclic.diagnostics).toHaveLength(1);
-      expect(cyclic.diagnostics[0]?.what).toMatch(/^Ref cycle/u);
-    }
-  }
+      expect(independent.ok).toBe(true);
+
+      if (independent.ok) {
+        expect(independent.transclusions).toHaveLength(count);
+        expect(
+          independent.transclusions.every(
+            ({ childStarts }) => childStarts.length === 0
+          )
+        ).toBe(true);
+      }
+
+      const cyclic = yield* compile(
+        quoteRingPages(count, id, header, quoteFirst, true)
+      );
+
+      expect(cyclic.ok).toBe(false);
+
+      if (!cyclic.ok) {
+        expect(cyclic.diagnostics).toHaveLength(1);
+        expect(cyclic.diagnostics[0]?.what).toMatch(/^Ref cycle/u);
+      }
+    })
 );
 
-it.prop(
+it.effect.prop(
   "redirects keep caller fragments unless the redirect names a replacement",
   { suffix, replacement: boolean },
-  ({ suffix: id, replacement }) => {
-    const caller = `anchor-${id}`;
-    const target = replacement ? `new-${id}` : caller;
-    const destination = replacement ? `/new#${target}` : "/new";
+  ({ suffix: id, replacement }) =>
+    Effect.gen(function* redirectFragments() {
+      const caller = `anchor-${id}`;
+      const target = replacement ? `new-${id}` : caller;
+      const destination = replacement ? `/new#${target}` : "/new";
 
-    const pages = [
-      page("/new", `The claim. {#${target}}`),
-      page("/link", `Read [the claim](/old#${caller}).`),
-      page("/ref", `<Ref target="/old#${caller}" />`),
-    ];
+      const pages = [
+        page("/new", `The claim. {#${target}}`),
+        page("/link", `Read [the claim](/old#${caller}).`),
+        page("/ref", `<Ref target="/old#${caller}" />`),
+      ];
 
-    const redirects = new Map([["/old", destination]]);
-    const result = compileWiki({ origin, pages, redirects });
+      const sourcePath = "redirects.svx";
+      const redirect = { destination, sourcePath, line: id };
+      const redirects = new Map([["/old", redirect]]);
+      const result = yield* compileWiki({ origin, pages, redirects });
 
-    expect(result.ok).toBe(true);
+      expect(result.ok).toBe(true);
 
-    if (result.ok) {
+      if (result.ok) {
+        expect(
+          result.transclusions.map(({ to, target: anchor }) => [to, anchor])
+        ).toEqual([["/new", target]]);
+        expect(result.backlinks.get("/new")?.has("/link")).toBe(true);
+        expect(result.backlinks.has("/old")).toBe(false);
+      }
+
+      const missing = new Map([
+        ["/old", { ...redirect, destination: "/missing" }],
+      ]);
+
       expect(
-        result.transclusions.map(({ to, target: anchor }) => [to, anchor])
-      ).toEqual([["/new", target]]);
-      expect(result.backlinks.get("/new")?.has("/link")).toBe(true);
-      expect(result.backlinks.has("/old")).toBe(false);
-    }
-
-    expect(
-      compileWiki({ origin, pages, redirects: new Map([["/old", "/missing"]]) })
-        .ok
-    ).toBe(false);
-  }
+        yield* compileWiki({ origin, pages, redirects: missing })
+      ).toMatchObject({
+        ok: false,
+        diagnostics: [
+          { file: sourcePath, line: id },
+          { file: "content/link.svx" },
+          { file: "content/ref.svx" },
+        ],
+      });
+    })
 );
 
-it.prop(
+it.effect.prop(
   "a batch cannot remove an anchor until every affected caller is updated",
   { number, suffix },
-  ({ number: count, suffix: id }) => {
-    const anchor = `anchor-${id}`;
+  ({ number: count, suffix: id }) =>
+    Effect.gen(function* anchorRemoval() {
+      const anchor = `anchor-${id}`;
 
-    const callers = Array.from({ length: count }, (_, index) =>
-      page(
-        `/caller-${index}`,
-        index % 2 === 0
-          ? `Read [the claim](/source#${anchor}).`
-          : `<Ref target="/source#${anchor}" />`
-      )
-    );
-
-    expect(
-      compile([page("/source", `The claim. {#${anchor}}`), ...callers]).ok
-    ).toBe(true);
-
-    const removed = compile([page("/source", "The claim."), ...callers]);
-    expect(removed).toMatchObject({ ok: false });
-
-    if (!removed.ok) {
-      expect(removed.diagnostics.map(({ file }) => file)).toEqual(
-        callers.map(({ sourcePath }) => sourcePath)
+      const callers = Array.from({ length: count }, (_, index) =>
+        page(
+          `/caller-${index}`,
+          index % 2 === 0
+            ? `Read [the claim](/source#${anchor}).`
+            : `<Ref target="/source#${anchor}" />`
+        )
       );
-    }
 
-    expect(
-      compile([
-        page("/source", "The claim. {#replacement}"),
-        ...callers.map((caller) => ({
-          ...caller,
-          text: caller.text.replace(anchor, "replacement"),
-        })),
-      ]).ok
-    ).toBe(true);
-  }
+      expect(
+        (yield* compile([
+          page("/source", `The claim. {#${anchor}}`),
+          ...callers,
+        ])).ok
+      ).toBe(true);
+
+      const removed = yield* compile([
+        page("/source", "The claim."),
+        ...callers,
+      ]);
+
+      expect(removed).toMatchObject({ ok: false });
+
+      if (!removed.ok) {
+        expect(removed.diagnostics.map(({ file }) => file)).toEqual(
+          callers.map(({ sourcePath }) => sourcePath)
+        );
+      }
+
+      expect(
+        (yield* compile([
+          page("/source", "The claim. {#replacement}"),
+          ...callers.map((caller) => ({
+            ...caller,
+            text: caller.text.replace(anchor, "replacement"),
+          })),
+        ])).ok
+      ).toBe(true);
+    })
 );
 
-it.prop(
+it.effect.prop(
   "a backlink quotes the source sentence, across Markdown formatting",
   { number, suffix },
-  ({ number: count, suffix: id }) => {
-    const sources = Array.from({ length: count }, (_, index) =>
-      page(
-        `/from-${index}`,
-        `Prelude. Read **the [claim ${id}](/target)** in passage ${index}. Closing thought.`
-      )
-    );
-
-    const compiled = compile([page("/target", "Target page."), ...sources]);
-
-    expect(compiled).toMatchObject({ ok: true });
-
-    if (compiled.ok) {
-      expect([...(compiled.backlinks.get("/target") ?? [])]).toEqual(
-        sources.map(({ routePath }, index) => [
-          routePath,
-          `Read the claim ${id} in passage ${index}.`,
-        ])
+  ({ number: count, suffix: id }) =>
+    Effect.gen(function* backlinkSentences() {
+      const sources = Array.from({ length: count }, (_, index) =>
+        page(
+          `/from-${index}`,
+          `Prelude. Read **the [claim ${id}](/target)** in passage ${index}. Closing thought.`
+        )
       );
-    }
-  }
+
+      const compiled = yield* compile([
+        page("/target", "Target page."),
+        ...sources,
+      ]);
+
+      expect(compiled).toMatchObject({ ok: true });
+
+      if (compiled.ok) {
+        expect([...(compiled.backlinks.get("/target") ?? [])]).toEqual(
+          sources.map(({ routePath }, index) => [
+            routePath,
+            `Read the claim ${id} in passage ${index}.`,
+          ])
+        );
+      }
+    })
 );
 
-it("uses glossary heading IDs and rejects unlinked first use on its source line", () => {
-  const glossary = page(
-    "/glossary",
-    "## Matrix Clock\n\nThe clock measures logical time."
-  );
+it.effect.prop(
+  "glossary warnings use the configured heading and do not block",
+  { suffix },
+  ({ suffix: id }) =>
+    Effect.gen(function* glossaryWarnings() {
+      const glossaryPath = `/dictionary-${id}`;
 
-  expect(
-    compile([
-      glossary,
-      page("/clock", "Use a [Matrix Clock](/glossary#matrix-clock)."),
-    ]).ok
-  ).toBe(true);
-  expect(
-    compile([
-      glossary,
-      page("/clock", "---\ntitle: Clock\n---\n\nUse a Matrix Clock."),
-    ])
-  ).toMatchObject({
-    ok: false,
-    diagnostics: [
-      {
-        file: "content/clock.svx",
-        line: 5,
-      },
-    ],
-  });
-});
+      const glossary = page(
+        glossaryPath,
+        "## Matrix Clock\n\nThe clock measures logical time."
+      );
 
-it("allows a self-reference to an independent block and does not copy its explicit ID", () => {
-  const compiled = compile([
-    page("/page", 'A standalone claim. {#claim}\n\n<Ref target="#claim" />'),
-  ]);
+      const linked = yield* compileWiki({
+        origin,
+        glossaryPath,
+        pages: [
+          glossary,
+          page("/clock", `Use a [Matrix Clock](${glossaryPath}#matrix-clock).`),
+        ],
+      });
 
-  expect(compiled).toMatchObject({ ok: true });
+      expect(linked).toMatchObject({ ok: true, diagnostics: [] });
 
-  if (compiled.ok) {
-    expect(
-      compiled.transclusions.map(({ nodes }) =>
-        stringifyContentMarkdown(contentRoot(nodes))
-      )
-    ).toEqual(["A standalone claim.\n"]);
-  }
-});
+      const unlinked = yield* compileWiki({
+        origin,
+        glossaryPath,
+        pages: [
+          glossary,
+          page("/clock", "---\ntitle: Clock\n---\n\nUse a Matrix Clock."),
+        ],
+      });
+
+      expect(unlinked).toMatchObject({
+        ok: true,
+        diagnostics: [
+          { severity: "warning", file: "content/clock.svx", line: 5 },
+        ],
+      });
+    })
+);
+
+it.effect("default glossary route warns on first use", () =>
+  Effect.gen(function* defaultGlossary() {
+    const result = yield* compile([
+      page("/glossary", "## Event Sourcing"),
+      page("/post", "Try Event Sourcing today."),
+    ]);
+
+    expect(result).toMatchObject({
+      ok: true,
+      diagnostics: [{ severity: "warning", file: "content/post.svx", line: 1 }],
+    });
+    expect(result.diagnostics[0]?.fix).toContain("/glossary#event-sourcing");
+  })
+);
+
+it.effect.prop(
+  "warning caps cannot hide a later missing image",
+  { number, suffix },
+  ({ number: count, suffix: id }) =>
+    Effect.gen(function* cappedWarnings() {
+      const asset = `/image-${id}.svg`;
+      const text = `${"## Heading\n\n".repeat(count + 2)}![An image](${asset})`;
+      const pages = [page("/headings", text)];
+      const limits = { diagnostics: count };
+
+      const accepted = yield* compileWiki({
+        origin,
+        pages,
+        limits,
+        knownRoutes: new Set([asset]),
+      });
+
+      const rejected = yield* compileWiki({ origin, pages, limits });
+
+      expect(accepted.ok).toBe(true);
+      expect(accepted.diagnostics).toHaveLength(count);
+      expect(
+        accepted.diagnostics.every(({ severity }) => severity === "warning")
+      ).toBe(true);
+      expect(rejected.ok).toBe(false);
+      expect(rejected.diagnostics).toHaveLength(count);
+      expect(
+        rejected.diagnostics.filter(({ severity }) => severity === "error")
+      ).toEqual([
+        {
+          file: "content/headings.svx",
+          line: (count + 2) * 2 + 1,
+          severity: "error",
+          what: `Internal link ${asset} resolves to unserved route ${asset}.`,
+          why: "Readers would follow the link to a 404.",
+          fix: `change the link to a published route, or publish a page at \`${asset}\`.`,
+        },
+      ]);
+    })
+);
+
+it.effect.prop(
+  "transclusion edge counts are checked before expanding repeated selections",
+  { number },
+  ({ number: count }) =>
+    Effect.gen(function* edgeBudget() {
+      const pages = [
+        page("/fanout", '<Ref target="/branch" />\n\n'.repeat(count)),
+        page("/branch", '<Ref target="/leaf" />\n\n'.repeat(count)),
+        page("/leaf", "The leaf."),
+      ];
+
+      expect(
+        yield* compileWiki({
+          origin,
+          pages,
+          limits: { dependencyEdges: count * count },
+        })
+      ).toMatchObject({ ok: true });
+
+      const rejected = yield* compileWiki({
+        origin,
+        pages,
+        limits: { dependencyEdges: count * count - 1 },
+      });
+
+      expect(rejected).toMatchObject({
+        ok: false,
+        diagnostics: [
+          {
+            file: "content/fanout.svx",
+            what: `Wiki candidate exceeds the Ref dependency edge count limit: ${count * count} > ${count * count - 1}.`,
+          },
+        ],
+      });
+    })
+);
+
+it.effect.prop(
+  "a doubling Ref chain is bounded by expanded size",
+  { number },
+  ({ number: count }) =>
+    Effect.gen(function* transitiveQuoteBudget() {
+      const depth = 6 + (count % 8);
+
+      const pages = Array.from({ length: depth }, (_, index) =>
+        page(
+          `/chain-${index}`,
+          `<Ref target="/chain-${index + 1}" />\n\n`.repeat(2)
+        )
+      );
+
+      pages.push(page(`/chain-${depth}`, "The leaf."));
+
+      const safe = yield* compile(pages);
+
+      const rejected = yield* compileWiki({
+        origin,
+        pages,
+        limits: { quotedUnits: depth * 160 },
+      });
+
+      expect(safe.ok).toBe(true);
+      expect(rejected.ok).toBe(false);
+      expect(rejected.diagnostics[0]?.what).toContain(
+        "expanded quote units limit"
+      );
+    })
+);
+
+it.effect.prop(
+  "the depth budget reports the offending page and undefined keeps the default",
+  { number },
+  ({ number: count }) =>
+    Effect.gen(function* nestingBudget() {
+      const depth = wikiCompilerLimits.depth + count;
+      const nested = page("/nested", `${"> ".repeat(depth)}A claim.`);
+
+      const result = yield* compileWiki({
+        origin,
+        pages: [page("/first", "Plain source."), nested],
+        limits: { depth: undefined },
+      });
+
+      expect(Object.isFrozen(wikiCompilerLimits)).toBe(true);
+      expect(result).toMatchObject({
+        ok: false,
+        diagnostics: [
+          {
+            file: nested.sourcePath,
+            line: 1,
+            what: `Wiki candidate exceeds the AST depth limit: ${wikiCompilerLimits.depth + 1} > ${wikiCompilerLimits.depth}.`,
+          },
+        ],
+      });
+    })
+);
+
+it.effect.prop(
+  "source limits identify the page that crosses the bound",
+  { number },
+  ({ number: units }) =>
+    Effect.gen(function* sourceBudget() {
+      const pages = [
+        page("/fits", "a".repeat(units)),
+        page("/overflow", "b".repeat(units)),
+      ];
+
+      const count = yield* compileWiki({ origin, pages, limits: { pages: 1 } });
+
+      const length = yield* compileWiki({
+        origin,
+        pages,
+        limits: { sourceUnits: units },
+      });
+
+      expect(count).toMatchObject({
+        ok: false,
+        diagnostics: [
+          {
+            file: "content/overflow.svx",
+            what: "Wiki candidate exceeds the page count limit: 2 > 1.",
+          },
+        ],
+      });
+      expect(length).toMatchObject({
+        ok: false,
+        diagnostics: [
+          {
+            file: "content/overflow.svx",
+            what: `Wiki candidate exceeds the cumulative source units limit: ${units * 2} > ${units}.`,
+          },
+        ],
+      });
+    })
+);
+
+it.effect.prop(
+  "duplicate explicit IDs produce one error and no phantom suffix",
+  { suffix },
+  ({ suffix: salt }) =>
+    Effect.gen(function* explicitAnchorCollision() {
+      const id = `claim-${salt}`;
+      const duplicate = page("/claim", `First {#${id}}\n\nSecond {#${id}}`);
+
+      const caller = page(
+        "/caller",
+        `[Do not invent a second answer](/claim#${id}-2).`
+      );
+
+      const result = yield* compile([duplicate, caller]);
+
+      expect(result).toMatchObject({
+        ok: false,
+        diagnostics: [
+          { what: `Duplicate wiki anchor ${id}.` },
+          {
+            what: `Internal link /claim#${id}-2 names a missing anchor on /claim.`,
+          },
+        ],
+      });
+    })
+);
+
+it.effect.prop(
+  "HTML links and duplicate IDs keep their token lines",
+  { number },
+  ({ number: count }) =>
+    Effect.gen(function* htmlTokenLines() {
+      const body = Array.from(
+        { length: count },
+        (_, index) => `<a href="/missing-${index}" id="same">Missing.</a>`
+      ).join("\n");
+
+      const source = page("/html", `<div>\n${body}\n</div>`);
+      const result = yield* compile([source]);
+
+      const ids = result.diagnostics.filter(({ what }) =>
+        what.startsWith("Duplicate wiki anchor")
+      );
+
+      const links = result.diagnostics.filter(({ what }) =>
+        what.startsWith("Internal link")
+      );
+
+      expect(result.ok).toBe(false);
+      expect(ids.map(({ line }) => line)).toEqual(
+        Array.from({ length: count - 1 }, (_, index) => index + 3)
+      );
+      expect(links.map(({ line }) => line)).toEqual(
+        Array.from({ length: count }, (_, index) => index + 2)
+      );
+    })
+);
+
+it.effect.prop(
+  "bad frontmatter retains its typed source failure",
+  { suffix },
+  ({ suffix: id }) =>
+    Effect.gen(function* typedParseFailure() {
+      const source = page(`/bad-${id}`, "---\ntitle: Unclosed\n");
+      const rejected = yield* compile([source]);
+
+      expect(rejected).toMatchObject({
+        ok: false,
+        diagnostics: [{ file: source.sourcePath, line: 1, severity: "error" }],
+      });
+      const [issue] = rejected.diagnostics;
+      expect(Schema.is(ContentBuildError)(issue?.cause)).toBe(true);
+      expect(issue?.what).toBe(issue?.cause?.message);
+    })
+);
+
+it.effect(
+  "allows a self-reference to an independent block and does not copy its explicit ID",
+  () =>
+    Effect.gen(function* selfQuote() {
+      const compiled = yield* compile([
+        page(
+          "/page",
+          'A standalone claim. {#claim}\n\n<Ref target="#claim" />'
+        ),
+      ]);
+
+      expect(compiled).toMatchObject({ ok: true });
+
+      if (compiled.ok) {
+        expect(
+          compiled.transclusions.map(({ nodes }) =>
+            stringifyContentMarkdown(contentRoot(nodes))
+          )
+        ).toEqual(["A standalone claim.\n"]);
+      }
+    })
+);

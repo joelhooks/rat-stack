@@ -1,4 +1,5 @@
 import { builtinModules } from "node:module";
+import { fileURLToPath } from "node:url";
 
 import { WorkerBundle } from "@alchemy.run/cloudflare/Workers/Sources/Rolldown";
 import { NodeServices } from "@effect/platform-node";
@@ -26,7 +27,7 @@ it.effect(
               {
                 name: "wiki-no-node-imports",
                 resolveId(id) {
-                  if (isNodeImport(id)) {
+                  if (id.startsWith("node:")) {
                     throw new Error(`The wiki compiler imports ${id}.`);
                   }
 
@@ -55,8 +56,9 @@ it.effect(
           preserveEntrySignatures: "strict",
         },
         id: "WikiCompiler",
-        main: new URL(import.meta.resolve("@rat-stack/lore/wiki-compiler"))
-          .pathname,
+        main: fileURLToPath(
+          import.meta.resolve("@rat-stack/lore/wiki-compiler")
+        ),
         stack: { name: "WikiCompiler", stage: "test" },
       });
 
