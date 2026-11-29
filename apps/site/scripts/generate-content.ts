@@ -1204,7 +1204,21 @@ const program = Effect.gen(function* generateContent() {
 
         const directories = yield* directoryNames(directory, entries);
 
-        return directories.map((entry) => `${directory}/${entry}/package.json`);
+        const manifests = yield* Effect.forEach(
+          directories.map((entry) => `${directory}/${entry}/package.json`),
+          (sourcePath) =>
+            fileSystem.exists(path.join(root, sourcePath)).pipe(
+              Effect.mapError((cause) =>
+                buildError("stat package manifest", sourcePath, cause)
+              ),
+              Effect.map((exists) => (exists ? sourcePath : undefined))
+            ),
+          { concurrency: "unbounded" }
+        );
+
+        return manifests.filter(
+          (sourcePath): sourcePath is string => sourcePath !== undefined
+        );
       }),
     { concurrency: "unbounded" }
   );
