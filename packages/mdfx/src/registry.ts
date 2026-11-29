@@ -6,16 +6,19 @@ export type MdfxChildren = "none" | "markdown";
 
 type PropsSchema = Schema.ConstraintDecoder<unknown>;
 
-export interface MdfxDefinition<S extends PropsSchema = PropsSchema> {
+type Placement =
+  | { readonly children: MdfxChildren; readonly placement?: never }
+  | { readonly children: "none"; readonly placement: "nested" };
+
+export type MdfxDefinition<S extends PropsSchema = PropsSchema> = Placement & {
   readonly props: S;
-  readonly children: MdfxChildren;
   readonly decode: (
     attributes: Readonly<Record<string, string>>
   ) => Result.Result<
     { readonly props: S["Type"]; readonly text?: string },
     SchemaIssue.Issue
   >;
-}
+};
 
 export type MdfxRegistry = Readonly<Record<string, MdfxDefinition>>;
 
@@ -26,30 +29,46 @@ export type MdfxBindings<R extends MdfxRegistry, Output> = {
   ) => Output;
 };
 
-interface DefinitionInput<S extends PropsSchema> {
+type DefinitionInput<S extends PropsSchema> = Placement & {
   readonly props: S;
-  readonly children: MdfxChildren;
   // oxlint-disable-next-line typescript/method-signature-style -- Each text callback only receives the output of its own schema; bivariance carries heterogeneous definitions through registry construction.
   text?(props: S["Type"]): string;
-}
+};
+
+const checkPlacement = (
+  children: MdfxChildren,
+  placement: "nested" | undefined
+): void => {
+  if (placement === "nested" && children !== "none") {
+    throw new Error(
+      'Nested placement requires a childless component. Markdown children cannot be placed in a Markdown container. Fix: set `children: "none"` or omit `placement`.'
+    );
+  }
+};
 
 const definition = <S extends PropsSchema>(
   input: DefinitionInput<S>
-): MdfxDefinition<S> => ({
-  children: input.children,
-  decode: (attributes) =>
-    Result.map(
-      SchemaParser.decodeResult(input.props, {
-        errors: "all",
-        onExcessProperty: "error",
-      })(attributes),
-      (props) =>
-        input.text === undefined
-          ? { props }
-          : { props, text: input.text(props) }
-    ),
-  props: input.props,
-});
+): MdfxDefinition<S> => {
+  checkPlacement(input.children, input.placement);
+
+  return {
+    ...(input.placement === "nested"
+      ? { children: input.children, placement: input.placement }
+      : { children: input.children }),
+    props: input.props,
+    decode: (attributes) =>
+      Result.map(
+        SchemaParser.decodeResult(input.props, {
+          errors: "all",
+          onExcessProperty: "error",
+        })(attributes),
+        (props) =>
+          input.text === undefined
+            ? { props }
+            : { props, text: input.text(props) }
+      ),
+  };
+};
 
 export function defineMdfxRegistry<
   const S extends Record<string, PropsSchema>,

@@ -3,11 +3,16 @@ import type { Plugin } from "unified";
 
 import { MdfxDiagnostics } from "./diagnostics.ts";
 import type { MdfxDiagnostic } from "./diagnostics.ts";
-import { inspectMdfx } from "./parse.ts";
+import { partialMdfxDocument } from "./nodes.ts";
+import type { MdfxDocument, PartialMdfxDocument } from "./nodes.ts";
+import { inspectSource } from "./parse.ts";
+import type { MdfxOptions } from "./parse.ts";
 import { project } from "./projections.ts";
 import type { MdfxRegistry } from "./registry.ts";
 import { rewrite, sourceOffset, sourcePosition } from "./source.ts";
 import type { Edit } from "./source.ts";
+
+export type { MdfxAnchor } from "./anchors.ts";
 
 export { MdfxDiagnostics } from "./diagnostics.ts";
 
@@ -18,6 +23,7 @@ export type {
   MdfxComponent,
   MdfxDocument,
   MdfxTone,
+  PartialMdfxDocument,
 } from "./nodes.ts";
 
 export type { MdfxFrontmatter } from "./source.ts";
@@ -40,6 +46,39 @@ export type {
   MdfxSvelteComponent,
 } from "./registry.ts";
 
+export type MdfxInspection =
+  | {
+      readonly valid: true;
+      readonly document: MdfxDocument;
+      readonly diagnostics: readonly [];
+    }
+  | {
+      readonly valid: false;
+      readonly partial?: PartialMdfxDocument;
+      readonly diagnostics: readonly MdfxDiagnostic[];
+    };
+
+export const inspectMdfx = (
+  source: string,
+  options: MdfxOptions
+): MdfxInspection => {
+  const { diagnostics, document } = inspectSource(source, options);
+
+  if (diagnostics.length === 0) {
+    return { valid: true, document, diagnostics: [] };
+  }
+
+  if (diagnostics.every(({ code }) => code === "DuplicateAnchor")) {
+    return {
+      valid: false,
+      diagnostics,
+      partial: { ...document, [partialMdfxDocument]: true },
+    };
+  }
+
+  return { valid: false, diagnostics };
+};
+
 export interface RemarkMdfxOptions {
   readonly registry: MdfxRegistry;
   readonly sourcePath?: string;
@@ -48,7 +87,7 @@ export interface RemarkMdfxOptions {
 
 export const remarkMdfx: Plugin<[RemarkMdfxOptions], Root> =
   (options) => (tree, file) => {
-    const { diagnostics, document } = inspectMdfx(file.toString(), {
+    const { diagnostics, document } = inspectSource(file.toString(), {
       registry: options.registry,
       sourcePath: options.sourcePath ?? file.path ?? "<markdown>",
     });
@@ -131,7 +170,7 @@ export const svxToMdfx = (
     sourcePath: options.sourcePath ?? "<svx>",
   };
 
-  const { diagnostics, placeholders } = inspectMdfx(source, parseOptions);
+  const { diagnostics, placeholders } = inspectSource(source, parseOptions);
 
   const point = sourcePosition(source);
   const offset = sourceOffset(source);
@@ -156,7 +195,7 @@ export const svxToMdfx = (
   }
 
   const { source: output, originalOffset } = rewrite(source, edits);
-  const checked = inspectMdfx(output, parseOptions);
+  const checked = inspectSource(output, parseOptions);
   const outputOffset = sourceOffset(output);
 
   const unconvertible = checked.diagnostics.map((entry) => {
