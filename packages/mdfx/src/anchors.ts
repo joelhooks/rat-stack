@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import type { Heading, ListItem, Nodes, Paragraph, Root, Text } from "mdast";
 
 import { diagnostic } from "./diagnostics.ts";
@@ -34,13 +35,16 @@ interface Placement {
   readonly text: Text;
 }
 
-const terminalMarker = / \{#[^{}\r\n]*\}[\t ]*$/u;
+const terminalMarker = /\{#[^{}\r\n]*\}[\t ]*$/u;
 
-const anchorId = /^[a-z][a-z0-9-]*$/u;
+const anchorId = /^[a-zA-Z][\w-]*$/u;
+
+const isProperties = Schema.is(Schema.Record(Schema.String, Schema.Unknown));
 
 const placements = (root: Root, source: string) => {
   const entries = new Map<number, Placement>();
   const lineTail = /[\t ]*(?:\r\n|[\r\n]|$)/uy;
+  const headingTail = /(?:[\t ]+#+)?[\t ]*(?:\r\n|[\r\n]|$)/uy;
 
   const register = (block: Heading | Paragraph, parent: Nodes | undefined) => {
     const text = block.children.at(-1);
@@ -57,23 +61,24 @@ const placements = (root: Root, source: string) => {
     }
 
     const start = end - match[0].length;
-    lineTail.lastIndex = end;
+    const tail = block.type === "heading" ? headingTail : lineTail;
+    tail.lastIndex = end;
 
-    if (!source.startsWith(match[0], start) || !lineTail.test(source)) {
+    if (!source.startsWith(match[0], start) || !tail.test(source)) {
       return;
     }
 
     const owner =
       block.type === "paragraph" &&
       parent?.type === "listItem" &&
-      parent.children.at(-1) === block
+      parent.children[0] === block
         ? parent
         : block;
 
-    entries.set(start + 1, {
+    entries.set(start, {
       block,
       owner,
-      retained: text.value.slice(0, match.index),
+      retained: text.value.slice(0, match.index).trimEnd(),
       text,
     });
   };
@@ -95,13 +100,7 @@ const placements = (root: Root, source: string) => {
   return entries;
 };
 
-const anchorBlock = (
-  { block, owner, retained, text }: Placement,
-  id: string
-): void => {
-  const data = { ...owner.data, mdfxAnchor: { id }, hProperties: { id } };
-  owner.data = data;
-
+const stripMarker = ({ block, retained, text }: Placement): void => {
   if (retained === "") {
     block.children.pop();
   } else {
@@ -135,7 +134,7 @@ export const applyAnchors = (
           sourcePath,
           location,
           `Invalid anchor id \`${id}\``,
-          "An anchor starts with a lowercase letter and uses only lowercase letters, digits, and hyphens",
+          "An anchor starts with an ASCII letter and uses only ASCII letters, digits, underscores, and hyphens",
           "use a marker such as `{#claim-2}`"
         )
       );
@@ -151,6 +150,7 @@ export const applyAnchors = (
         )
       );
     } else if (known.has(id)) {
+      stripMarker(placement);
       diagnostics.push(
         diagnostic(
           "DuplicateAnchor",
@@ -163,7 +163,24 @@ export const applyAnchors = (
       );
     } else {
       known.add(id);
-      anchorBlock(placement, id);
+      const { owner } = placement;
+
+      const priorProperties =
+        owner.data !== undefined && "hProperties" in owner.data
+          ? owner.data.hProperties
+          : undefined;
+
+      const data = {
+        ...owner.data,
+        mdfxAnchor: { id },
+        hProperties: {
+          ...(isProperties(priorProperties) && priorProperties),
+          id,
+        },
+      };
+
+      owner.data = data;
+      stripMarker(placement);
     }
   }
 

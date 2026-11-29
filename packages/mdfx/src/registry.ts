@@ -35,25 +35,40 @@ type DefinitionInput<S extends PropsSchema> = Placement & {
   text?(props: S["Type"]): string;
 };
 
+const checkPlacement = (
+  children: MdfxChildren,
+  placement: "nested" | undefined
+): void => {
+  if (placement === "nested" && children !== "none") {
+    throw new Error(
+      'Nested placement requires a childless component. Markdown children cannot be placed in a Markdown container. Fix: set `children: "none"` or omit `placement`.'
+    );
+  }
+};
+
 const definition = <S extends PropsSchema>(
   input: DefinitionInput<S>
-): MdfxDefinition<S> => ({
-  ...(input.placement === "nested"
-    ? { children: "none", placement: "nested" }
-    : { children: input.children }),
-  decode: (attributes) =>
-    Result.map(
-      SchemaParser.decodeResult(input.props, {
-        errors: "all",
-        onExcessProperty: "error",
-      })(attributes),
-      (props) =>
-        input.text === undefined
-          ? { props }
-          : { props, text: input.text(props) }
-    ),
-  props: input.props,
-});
+): MdfxDefinition<S> => {
+  checkPlacement(input.children, input.placement);
+
+  return {
+    ...(input.placement === "nested"
+      ? { children: input.children, placement: input.placement }
+      : { children: input.children }),
+    props: input.props,
+    decode: (attributes) =>
+      Result.map(
+        SchemaParser.decodeResult(input.props, {
+          errors: "all",
+          onExcessProperty: "error",
+        })(attributes),
+        (props) =>
+          input.text === undefined
+            ? { props }
+            : { props, text: input.text(props) }
+      ),
+  };
+};
 
 export function defineMdfxRegistry<
   const S extends Record<string, PropsSchema>,

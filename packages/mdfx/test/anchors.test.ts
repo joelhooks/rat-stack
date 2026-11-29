@@ -1,11 +1,12 @@
 import { expect, it } from "@effect/vitest";
-import { Arbitrary, Effect, Schema } from "effect";
+import { Arbitrary, Effect, Result, Schema } from "effect";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { expectTypeOf } from "vitest";
 
-import type { defineMdfxRegistry } from "../src/index.ts";
 import {
+  defineMdfxRegistry,
+  inspectMdfx,
   mdfxPlainText,
   parseMdfx,
   rehypeMdfxEscape,
@@ -18,9 +19,88 @@ const sourcePath = "wiki-2b.svx";
 
 const options = { registry, sourcePath };
 
+it.effect.prop(
+  "duplicate markers retain only the first ID and every extra marker diagnoses",
+  {
+    copies: Arbitrary.schema(
+      Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 20 }))
+    ),
+    stamp: Arbitrary.schema(Schema.Int),
+  },
+  ({ copies, stamp }) =>
+    Effect.gen(function* inspectDuplicates() {
+      const id = `claim-${stamp}`;
+
+      const source = Array.from(
+        { length: copies },
+        (_, index) => `Block ${index}. {#${id}}`
+      ).join("\n\n");
+
+      const { diagnostics, document } = inspectMdfx(source, options);
+      expect(diagnostics.map(({ code, line }) => ({ code, line }))).toEqual(
+        Array.from({ length: copies - 1 }, (_, index) => ({
+          code: "DuplicateAnchor",
+          line: 2 * index + 3,
+        }))
+      );
+      expect(
+        document?.root.children.map((node) =>
+          node.type === "paragraph" ? node.data?.mdfxAnchor?.id : undefined
+        )
+      ).toEqual([id, ...Array.from({ length: copies - 1 })]);
+
+      expect(document?.root.children).toMatchObject(
+        Array.from({ length: copies }, (_, index) => ({
+          type: "paragraph",
+          children: [{ value: `Block ${index}.` }],
+        }))
+      );
+
+      const strict = yield* Effect.flip(parseMdfx(source, options));
+      expect(strict.diagnostics).toEqual(diagnostics);
+    })
+);
+
+it.effect.prop(
+  "strict parsing and inspection agree on arbitrary Markdown",
+  {
+    source: Arbitrary.schema(Schema.String),
+  },
+  ({ source }) =>
+    Effect.gen(function* compareInspection() {
+      const inspection = inspectMdfx(source, options);
+      const strict = yield* Effect.result(parseMdfx(source, options));
+
+      if (Result.isFailure(strict)) {
+        expect(inspection.diagnostics).toEqual(strict.failure.diagnostics);
+      } else {
+        expect(inspection.diagnostics).toEqual([]);
+        expect(inspection.document).toEqual(strict.success);
+      }
+    })
+);
+
 const svelte = unified()
   .use(remarkParse)
   .use(remarkMdfx, { ...options, emit: "svelte" });
+
+const generatedId = Arbitrary.schema(
+  Schema.String.check(Schema.isPattern(/^[a-zA-Z][\w-]{0,18}$/u))
+);
+
+const generatedWords = Arbitrary.schema(
+  Schema.String.check(Schema.isPattern(/^[a-zA-Z]{1,14}$/u))
+);
+
+const beforeMarker = Arbitrary.schema(Schema.Literals(["", " ", "   ", "\t"]));
+
+const quoteAtDepth = (body: string, depth: number) =>
+  depth === 0
+    ? body
+    : body
+        .split("\n")
+        .map((line) => `${"> ".repeat(depth)}${line}`)
+        .join("\n");
 
 const layout = (label: string, body: string, marker: string) => ({
   heading: `## ${label}${marker}`,
@@ -34,30 +114,60 @@ it.effect.prop(
     block: Arbitrary.schema(
       Schema.Literals(["heading", "paragraph", "listItem"])
     ),
-    stamp: Arbitrary.schema(Schema.Int),
+    id: generatedId,
+    word: generatedWords,
+    tail: generatedWords,
+    whitespace: beforeMarker,
+    nestedDepth: Arbitrary.schema(
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 }))
+    ),
     lineBreak: Arbitrary.schema(Schema.Literals(["\n", "\r\n"])),
+    bom: Arbitrary.schema(Schema.Boolean),
   },
-  ({ block, stamp, lineBreak }) =>
+  ({ block, id, word, tail, whitespace, nestedDepth, lineBreak, bom }) =>
     Effect.gen(function* checksAnchoredBlocks() {
-      const id = `claim-${stamp}`;
-      const label = `A **claim** about ${stamp}.`;
-      const prose = "Another line with an [example](/lore/example).";
+      const label = `A **${word}** and \`${tail}\`.`;
+      const prose = `Another line with [${word}](/lore/example).`;
+
+      const prefix = [
+        `${bom ? "\uFEFF" : ""}---`,
+        `title: "${word}"`,
+        "---",
+        "",
+      ];
 
       const input = [
+        ...prefix,
         "<AgentPointer />",
         "",
-        layout(label, prose, ` {#${id}}`)[block],
+        quoteAtDepth(
+          layout(label, prose, `${whitespace}{#${id}}`)[block],
+          nestedDepth
+        ),
       ]
         .join("\n")
         .replaceAll("\n", lineBreak);
 
-      const plain = layout(label, prose, "")[block].replaceAll("\n", lineBreak);
+      const plain = quoteAtDepth(
+        layout(label, prose, "")[block],
+        nestedDepth
+      ).replaceAll("\n", lineBreak);
+
       const content = yield* parseMdfx(input, options);
       const clean = yield* parseMdfx(plain, options);
-      const blockNode = content.root.children.at(-1);
 
-      const owner =
-        blockNode?.type === "list" ? blockNode.children[0] : blockNode;
+      const findOwner = (root: typeof content.root) => {
+        let node = root.children.at(-1);
+
+        while (node?.type === "blockquote") {
+          [node] = node.children;
+        }
+
+        return node?.type === "list" ? node.children[0] : node;
+      };
+
+      expect(content.frontmatter.title).toBe(word);
+      const owner = findOwner(content.root);
 
       expect(owner).toMatchObject({
         type: block,
@@ -70,10 +180,9 @@ it.effect.prop(
         unconvertible: [],
       });
       const emitted = svelte.runSync(svelte.parse(input), input);
-      const emittedOwner = emitted.children.at(-1);
-      expect(
-        emittedOwner?.type === "list" ? emittedOwner.children[0] : emittedOwner
-      ).toMatchObject({ data: { hProperties: { id } } });
+      expect(findOwner(emitted)).toMatchObject({
+        data: { hProperties: { id } },
+      });
       expect(JSON.stringify(emitted)).not.toContain("{#");
     })
 );
@@ -95,7 +204,7 @@ it.effect.prop(
         "",
         `${word} {#claim}`,
         "",
-        `${word} {#bad_id}`,
+        `${word} {#9bad}`,
         "",
         `${word} {#claim-2} middle`,
         "",
@@ -129,6 +238,111 @@ it.effect.prop(
     })
 );
 
+it("does not emit Svelte markup or convert source with malformed or misplaced anchors", () => {
+  for (const source of [
+    "A {#one} {#two}",
+    "A {#9bad}",
+    "| Header |\n| --- |\n| A {#cell} |",
+    "*A {#emphasis}*",
+    "[A {#label}](/page)",
+    "<div>HTML {#raw}</div>",
+  ]) {
+    const tree = svelte.parse(source);
+    const original = structuredClone(tree);
+    expect(() => svelte.runSync(tree, source)).toThrow(/BadAnchor/u);
+    expect(tree).toEqual(original);
+    expect(svxToMdfx(source, options)).toMatchObject({
+      changes: [],
+      output: source,
+      unconvertible: [{ code: "BadAnchor" }],
+    });
+  }
+});
+
+it.effect(
+  "assigns the first list paragraph to the item and later paragraphs to themselves",
+  () =>
+    Effect.gen(function* listOwners() {
+      const source =
+        "- Tight item\n  {#Item_1}\n  - Nested\n\n---\n\n- Loose item{#if}\n\n  Second paragraph\t {#Later_2}\n\n## Heading {#Section_3} ##";
+
+      const { root } = yield* parseMdfx(source, options);
+      const [tight, , loose, heading] = root.children;
+      expect(tight).toMatchObject({
+        type: "list",
+        children: [
+          {
+            data: { hProperties: { id: "Item_1" } },
+            children: [
+              { type: "paragraph", children: [{ value: "Tight item" }] },
+              { type: "list" },
+            ],
+          },
+        ],
+      });
+      expect(loose).toMatchObject({
+        children: [
+          {
+            data: { hProperties: { id: "if" } },
+            children: [
+              { type: "paragraph", children: [{ value: "Loose item" }] },
+              {
+                type: "paragraph",
+                data: { hProperties: { id: "Later_2" } },
+                children: [{ value: "Second paragraph" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(heading).toMatchObject({
+        data: { hProperties: { id: "Section_3" } },
+        children: [{ value: "Heading" }],
+      });
+    })
+);
+
+it.effect(
+  "preserves nested Ref decoding inside an alert and a quoted list",
+  () =>
+    Effect.gen(function* nestedRefContainers() {
+      const tag = '<Ref target="#Claim_1" />';
+
+      const matches = {
+        type: "mdfxComponent",
+        name: "Ref",
+        props: { target: "#Claim_1" },
+      };
+
+      const alert = yield* parseMdfx(`> [!NOTE]\n>\n> ${tag}`, options);
+      expect(alert.root.children).toMatchObject([
+        { type: "mdfxCallout", children: [matches] },
+      ]);
+
+      const quote = yield* parseMdfx(
+        `> - Claim {#Claim_1}\n>\n>   ${tag}`,
+        options
+      );
+
+      expect(quote.root.children).toMatchObject([
+        {
+          type: "blockquote",
+          children: [
+            {
+              type: "list",
+              children: [
+                {
+                  data: { mdfxAnchor: { id: "Claim_1" } },
+                  children: [{ type: "paragraph" }, matches],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+    })
+);
+
 it.effect(
   "keeps code examples literal, and does not emit a live brace from their spelling",
   () =>
@@ -142,6 +356,13 @@ it.effect(
       );
       const emitted = svelte.runSync(svelte.parse(input), input);
       expect(JSON.stringify(emitted)).not.toContain("{#");
+
+      for (const example of ["~~~md\n{#literal}\n~~~", "    {#literal}"]) {
+        const literal = yield* parseMdfx(example, options);
+        expect(literal.root.children).toMatchObject([
+          { type: "code", value: "{#literal}" },
+        ]);
+      }
 
       const escaped = {
         type: "root",
@@ -214,10 +435,29 @@ it.effect.prop(
 
 it("makes nested placement a type error for components that accept Markdown children", () => {
   expectTypeOf<{
+    children: "none";
+    placement: "nested";
+    props: typeof Schema.String;
+  }>().toExtend<Parameters<typeof defineMdfxRegistry>[0][string]>();
+
+  expectTypeOf<{
     children: "markdown";
     placement: "nested";
     props: typeof Schema.String;
   }>().not.toExtend<Parameters<typeof defineMdfxRegistry>[0][string]>();
+});
+
+it("rejects a nested component with Markdown children at the runtime registry boundary", () => {
+  expect(() =>
+    defineMdfxRegistry({
+      Panel: {
+        children: "markdown",
+        // @ts-expect-error -- Exercise invalid input from an untyped host.
+        placement: "nested",
+        props: Schema.Struct({}),
+      },
+    })
+  ).toThrow(/Nested placement requires a childless component/u);
 });
 
 const nestedBlocks = (tag: string) => ({
@@ -250,7 +490,36 @@ it.effect.prop(
         props: { target },
         position: { start: { line: 3, column: 3 } },
       });
-      expect(mdfxPlainText(parsed)).toContain(target);
+
+      if (container === "listItem") {
+        expect(owner).toMatchObject({
+          data: { mdfxAnchor: { id: "claim-7" } },
+        });
+      }
+
+      const projected = yield* parseMdfx(mdfxPlainText(parsed), options);
+      const topLevel = yield* parseMdfx(`<Ref target="${target}" />`, options);
+      const plain = yield* parseMdfx(mdfxPlainText(topLevel), options);
+      const [projectedBlock] = projected.root.children;
+
+      const projectedOwner =
+        projectedBlock?.type === "list"
+          ? projectedBlock.children[0]
+          : projectedBlock;
+
+      expect(
+        projectedOwner?.type === "listItem" ||
+          projectedOwner?.type === "blockquote"
+          ? projectedOwner.children.at(-1)
+          : undefined
+      ).toMatchObject({
+        type: "paragraph",
+        children: [{ type: "text", value: target }],
+      });
+      expect(plain.root.children[0]).toMatchObject({
+        type: "paragraph",
+        children: [{ type: "text", value: target }],
+      });
 
       for (const tag of [
         "<AgentPointer />",
