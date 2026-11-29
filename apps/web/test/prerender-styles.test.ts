@@ -3,92 +3,105 @@ import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 
 import { styledClasses } from "./css-selectors.js";
+import { prerenderStyles } from "./prerender-html.js";
 
-const nonStylingMarkers = new Map([
-  ["catppuccin-latte", "pre.shiki"],
-  ["catppuccin-mocha", "pre.shiki"],
-  ["copy-label", "button.copy span"],
-  ["line", "pre code span"],
-  ["shiki-themes", "pre.shiki"],
-  ["unlinked-mentions", "section.bibliography"],
-]);
+type PageStyles = ReturnType<typeof prerenderStyles>;
 
-const classTokensWithoutStyles = (document: Document, classes: Set<string>) =>
-  [...document.querySelectorAll("[class]")].flatMap((element) =>
-    [...element.classList].filter((token) => {
-      const marker = nonStylingMarkers.get(token);
+interface StylesheetProfile {
+  readonly sheets: PageStyles["sheets"];
+  readonly inline: PageStyles["inline"];
+  readonly usedBy: Map<string, string>;
+}
 
-      return (
-        !classes.has(token) &&
-        !(marker !== undefined && element.matches(marker)) &&
-        !(
-          token.startsWith("language-") &&
-          element.matches("pre > code[class^=language-]")
-        )
-      );
-    })
-  );
+const groupByStylesheets = (
+  pages: readonly (PageStyles & { readonly file: string })[]
+) => {
+  const profiles = new Map<string, StylesheetProfile>();
+
+  for (const { file, sheets, inline, styled } of pages) {
+    const key = JSON.stringify([sheets, inline]);
+
+    const profile = profiles.get(key) ?? {
+      sheets,
+      inline,
+      usedBy: new Map<string, string>(),
+    };
+
+    profiles.set(key, profile);
+
+    for (const token of styled) {
+      if (!profile.usedBy.has(token)) {
+        profile.usedBy.set(token, file);
+      }
+    }
+  }
+
+  return [...profiles.values()];
+};
 
 it.live("every styled class in prerendered HTML has a served selector", () =>
   Effect.gen(function* checkPrerenderedStyles() {
     const fs = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
     const root = paths.resolve(import.meta.dirname, "../dist/client");
-
-    const files = (yield* fs.readDirectory(root, {
-      recursive: true,
-    })).toSorted();
-
+    const files = yield* fs.readDirectory(root, { recursive: true });
     const filesInBuild = new Set(files);
-    const documents = files.filter((file) => file.endsWith(".html"));
-    const stylesheetClasses = new Map<string, readonly string[]>();
-    const missing = new Set<string>();
+    const documents = files.filter((file) => file.endsWith(".html")).toSorted();
 
     expect(documents).toContain("directory/index.html");
 
-    for (const file of documents) {
-      const html = yield* fs.readFileString(paths.join(root, file));
-      const document = new DOMParser().parseFromString(html, "text/html");
+    const pages = yield* Effect.forEach(
+      documents,
+      (file) =>
+        fs
+          .readFileString(paths.join(root, file))
+          .pipe(Effect.map((html) => ({ file, ...prerenderStyles(html) }))),
+      { concurrency: 16 }
+    );
 
-      const classes = new Set(
-        [...document.querySelectorAll("style")].flatMap((node) =>
-          styledClasses(node.textContent ?? "")
-        )
-      );
+    const profiles = groupByStylesheets(pages);
+    const linkedSheets = new Set(profiles.flatMap(({ sheets }) => sheets));
 
-      for (const link of document.querySelectorAll("link[rel=stylesheet]")) {
-        const href = link.getAttribute("href");
-
-        if (href?.startsWith("/") !== true) {
-          continue;
+    for (const { file, sheets } of pages) {
+      for (const sheet of sheets) {
+        if (!filesInBuild.has(sheet)) {
+          expect.fail(
+            `${file} links to missing stylesheet /${sheet}. Fix: rebuild the browser assets with \`pnpm --filter @rat-stack/web build\`.`
+          );
         }
-
-        const cssFile = href.slice(1);
-
-        expect(filesInBuild.has(cssFile), `${file} links to ${href}`).toBe(
-          true
-        );
-
-        const used = stylesheetClasses.get(href);
-
-        const resolved =
-          used ??
-          styledClasses(yield* fs.readFileString(paths.join(root, cssFile)));
-
-        stylesheetClasses.set(href, resolved);
-
-        for (const token of resolved) {
-          classes.add(token);
-        }
-      }
-
-      for (const token of classTokensWithoutStyles(document, classes)) {
-        missing.add(`${file}: ${token}`);
       }
     }
 
+    const linkedClasses = new Map(
+      yield* Effect.forEach(
+        linkedSheets,
+        (sheet) =>
+          fs
+            .readFileString(paths.join(root, sheet))
+            .pipe(Effect.map((css) => [sheet, styledClasses(css)] as const)),
+        { concurrency: 16 }
+      )
+    );
+
+    const inlineClasses = new Map(
+      [...new Set(profiles.flatMap(({ inline }) => inline))].map(
+        (css) => [css, styledClasses(css)] as const
+      )
+    );
+
+    const missing = profiles.flatMap(({ sheets, inline, usedBy }) => {
+      const served = new Set([
+        ...sheets.flatMap((sheet) => linkedClasses.get(sheet) ?? []),
+        ...inline.flatMap((css) => inlineClasses.get(css) ?? []),
+      ]);
+
+      return [...usedBy].flatMap(([token, file]) =>
+        served.has(token) ? [] : [`${file}: ${token}`]
+      );
+    });
+
     expect(
-      [...missing],
+      missing,
       "Prerendered classes have no served CSS selector. HTML without its CSS renders the wrong layout. Fix: import the stylesheet through the Vite browser entry and run `pnpm --filter @rat-stack/web build`."
     ).toEqual([]);
   }).pipe(Effect.provide(NodeServices.layer))
