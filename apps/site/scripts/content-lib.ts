@@ -1,3 +1,4 @@
+import { checkWikiLink, resolveWikiLink } from "@rat-stack/lore/wiki-compiler";
 import { Schema } from "effect";
 
 import { bibliographySourceSchema } from "./component-data.ts";
@@ -1713,28 +1714,11 @@ export const debtLedgerMarkdown = (entries: readonly DebtEntry[]) => {
   ].join("\n");
 };
 
-const linkHrefs = contentLinkHrefs;
-
 export const internalRouteForLink = (
   href: string,
   pageRoute: string,
   origin = "https://ratstack.sh"
-): string | undefined => {
-  try {
-    const base = new URL(pageRoute, origin);
-    const target = new URL(href, base);
-
-    if (target.origin !== base.origin) {
-      return undefined;
-    }
-
-    return target.pathname.length > 1
-      ? target.pathname.replace(/\/$/u, "")
-      : target.pathname;
-  } catch {
-    return undefined;
-  }
-};
+): string | undefined => resolveWikiLink(href, pageRoute, origin)?.route;
 
 export const validateInternalLinks = (options: {
   readonly knownRoutes: ReadonlySet<string>;
@@ -1742,18 +1726,29 @@ export const validateInternalLinks = (options: {
   readonly sourcePath: string;
   readonly text: string;
 }): void => {
-  for (const href of linkHrefs(options.text)) {
-    const route = internalRouteForLink(href, options.pageRoute);
+  for (const href of contentLinkHrefs(options.text)) {
+    const target = resolveWikiLink(
+      href,
+      options.pageRoute,
+      "https://ratstack.sh"
+    );
 
-    if (route !== undefined && !options.knownRoutes.has(route)) {
+    if (target === undefined) {
+      continue;
+    }
+
+    const issue = checkWikiLink(
+      href,
+      target,
+      { file: options.sourcePath, line: 1 },
+      options.knownRoutes.has(target.route)
+    );
+
+    if (issue !== undefined) {
       throw buildError(
         `internal link ${href}`,
-        options.sourcePath,
-        violation(
-          `resolves to unserved route ${route}.`,
-          "Readers would follow the link to a 404.",
-          `change the link to a published route, or publish a page at \`${route}\`.`
-        )
+        issue.file,
+        violation(issue.what, issue.why, issue.fix)
       );
     }
   }

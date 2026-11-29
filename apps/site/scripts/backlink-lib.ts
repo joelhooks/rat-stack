@@ -1,16 +1,29 @@
-export interface BacklinkReference {
-  readonly route: string;
-  readonly title: string;
-  readonly description: string;
-  readonly context: string;
-}
+import {
+  backlinkRoute,
+  backlinkContext as sharedBacklinkContext,
+  buildBacklinkIndex as sharedBuildBacklinkIndex,
+} from "@rat-stack/lore/wiki-compiler";
+import type {
+  BacklinkPage,
+  BacklinkReference,
+} from "@rat-stack/lore/wiki-compiler";
 
-export interface BacklinkPage {
-  readonly route: string;
-  readonly title: string;
-  readonly description: string;
-  readonly bodyHtml: string;
-}
+export { backlinksFor } from "@rat-stack/lore/wiki-compiler";
+
+export type {
+  BacklinkPage,
+  BacklinkReference,
+} from "@rat-stack/lore/wiki-compiler";
+
+const origin = "https://ratstack.sh";
+
+export const backlinkContext = (html: string, target: string) =>
+  sharedBacklinkContext(html, target, origin);
+
+export const buildBacklinkIndex = (
+  pages: readonly BacklinkPage[],
+  links: readonly { readonly from: string; readonly to: string }[]
+) => sharedBuildBacklinkIndex(pages, links, origin);
 
 const escapeHtml = (value: string) =>
   value
@@ -18,93 +31,6 @@ const escapeHtml = (value: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-
-const routeFor = (href: string) => {
-  const route =
-    href.replace(/^https:\/\/ratstack\.sh(?=\/)/u, "").split(/[?#]/u)[0] ?? "";
-
-  return route.replace(/\.md$/u, "");
-};
-
-const plainText = (html: string) =>
-  html
-    .replaceAll(/<[^>]*>/gu, "")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&amp;", "&")
-    .replaceAll(/\s+/gu, " ")
-    .trim();
-
-export const backlinkContext = (html: string, target: string) => {
-  for (const match of html.matchAll(
-    /<(?:p|li)\b[^>]*>(?<body>[\s\S]*?)<\/(?:p|li)>/gu
-  )) {
-    const body = match.groups?.body ?? "";
-
-    const link = [
-      ...body.matchAll(/<a\b[^>]*href="(?<href>[^"]+)"[^>]*>/gu),
-    ].find((anchor) => routeFor(anchor.groups?.href ?? "") === target);
-
-    if (link === undefined) {
-      continue;
-    }
-
-    const before = plainText(body.slice(0, link.index));
-    const after = plainText(body.slice(link.index));
-    const sentenceStart = before.search(/[^.!?]*$/u);
-
-    const sentence =
-      `${before.slice(sentenceStart)} ${after.split(/(?<=[.!?])\s/u)[0] ?? ""}`.trim();
-
-    return sentence.length > 480
-      ? `${sentence.slice(0, 477).trimEnd()}…`
-      : sentence;
-  }
-
-  return "";
-};
-
-export const buildBacklinkIndex = (
-  pages: readonly BacklinkPage[],
-  links: readonly { readonly from: string; readonly to: string }[]
-): ReadonlyMap<string, readonly BacklinkReference[]> => {
-  const byRoute = new Map(pages.map((page) => [page.route, page]));
-  const index = new Map<string, BacklinkReference[]>();
-
-  for (const { from, to } of links) {
-    const page = byRoute.get(from);
-    const entries = index.get(to) ?? [];
-
-    if (
-      from === to ||
-      page === undefined ||
-      entries.some((entry) => entry.route === from)
-    ) {
-      continue;
-    }
-
-    entries.push({
-      context: backlinkContext(page.bodyHtml, to),
-      description: page.description,
-      route: from,
-      title: page.title,
-    });
-    index.set(to, entries);
-  }
-
-  for (const entries of index.values()) {
-    entries.sort((left, right) => left.title.localeCompare(right.title));
-  }
-
-  return index;
-};
-
-export const backlinksFor = (
-  index: ReadonlyMap<string, readonly BacklinkReference[]>,
-  route: string
-) => index.get(route) ?? [];
 
 const skippedCountTags = new Set([
   "h1",
@@ -147,7 +73,7 @@ export const addInboundCounts = (
       }
 
       const href = /\bhref="(?<href>[^"]+)"/u.exec(token)?.groups?.href ?? "";
-      const target = routeFor(href);
+      const target = backlinkRoute(href, origin);
       const count = index.get(target)?.length ?? 0;
 
       if (
