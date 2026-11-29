@@ -1,13 +1,23 @@
+import { Schema } from "effect";
+
+import { ContentBuildError } from "./content-error.ts";
+
 export interface WikiLocation {
   readonly file: string;
   readonly line: number;
 }
 
-export interface WikiDiagnostic extends WikiLocation {
-  readonly what: string;
-  readonly why: string;
-  readonly fix: string;
-}
+export const WikiDiagnosticSchema = Schema.Struct({
+  severity: Schema.Literals(["error", "warning"]),
+  file: Schema.String,
+  line: Schema.Int,
+  what: Schema.String,
+  why: Schema.String,
+  fix: Schema.String,
+  cause: Schema.optionalKey(ContentBuildError),
+});
+
+export type WikiDiagnostic = typeof WikiDiagnosticSchema.Type;
 
 export interface WikiTarget {
   readonly fragment: string;
@@ -49,6 +59,7 @@ export const checkWikiLink = (
   if (!hasRoute) {
     return {
       ...location,
+      severity: "error",
       what: `resolves to unserved route ${target.route}.`,
       why: "Readers would follow the link to a 404.",
       fix: `change the link to a published route, or publish a page at \`${target.route}\`.`,
@@ -62,6 +73,7 @@ export const checkWikiLink = (
   ) {
     return {
       ...location,
+      severity: "error",
       what: `Internal link ${href} names a missing anchor on ${target.route}.`,
       why: "The page exists, but readers would not reach the intended section.",
       fix: `restore \`{#${target.fragment}}\` on the target page or update \`${href}\` in ${location.file}.`,

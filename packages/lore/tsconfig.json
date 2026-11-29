@@ -6,7 +6,12 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "allowedUnstableApis": ["@effect/vitest", "effect/Arbitrary#schema"]
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/Arbitrary#schema",
+          "effect/FileSystem#FileSystem",
+          "@effect/platform-node/NodeServices#layer"
+        ]
       }
     ]
   }

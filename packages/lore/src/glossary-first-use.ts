@@ -40,21 +40,22 @@ const proseParts = (node: Nodes, linked = false): readonly ProsePart[] => {
     : [];
 };
 
-export const glossaryFirstUseWarnings = (
-  file: string,
-  source: string,
-  terms: readonly GlossaryTerm[]
-): readonly GlossaryFirstUseWarning[] => {
-  const warnings: GlossaryFirstUseWarning[] = [];
-  const seen = new Set<string>();
-
-  const patterns = terms.map((entry) => ({
+export const glossaryPatterns = (terms: readonly GlossaryTerm[]) =>
+  terms.map((entry) => ({
     entry,
     pattern: new RegExp(
       `(?<![\\p{L}\\p{N}_])${entry.term.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}_])`,
       /^\p{Lu}{2,}$/u.test(entry.term) ? "u" : "iu"
     ),
   }));
+
+export const scanGlossaryFirstUse = (
+  file: string,
+  root: Nodes,
+  patterns: ReturnType<typeof glossaryPatterns>,
+  warn: (warning: GlossaryFirstUseWarning) => void
+): void => {
+  const seen = new Set<string>();
 
   const visit = (node: Nodes): void => {
     if (excluded.has(node.type)) {
@@ -67,9 +68,14 @@ export const glossaryFirstUseWarnings = (
 
       for (const { entry, pattern } of patterns) {
         const key = entry.term.toLowerCase();
+
+        if (seen.has(key)) {
+          continue;
+        }
+
         const match = pattern.exec(text);
 
-        if (seen.has(key) || match === null) {
+        if (match === null) {
           continue;
         }
 
@@ -90,7 +96,7 @@ export const glossaryFirstUseWarnings = (
         );
 
         if (!linked && !defined) {
-          warnings.push({
+          warn({
             file,
             line: node.position?.start.line ?? 1,
             target: entry.routePath,
@@ -109,7 +115,23 @@ export const glossaryFirstUseWarnings = (
     }
   };
 
-  visit(parseContentMarkdown(source, file));
+  visit(root);
+};
+
+export const glossaryFirstUseWarnings = (
+  file: string,
+  source: string,
+  terms: readonly GlossaryTerm[]
+): readonly GlossaryFirstUseWarning[] => {
+  const warnings: GlossaryFirstUseWarning[] = [];
+  scanGlossaryFirstUse(
+    file,
+    parseContentMarkdown(source, file),
+    glossaryPatterns(terms),
+    (warning) => {
+      warnings.push(warning);
+    }
+  );
 
   return warnings;
 };

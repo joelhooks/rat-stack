@@ -36,7 +36,6 @@ import {
   Layer,
   Option,
   Path,
-  Predicate,
   Schema,
   Stream,
 } from "effect";
@@ -170,6 +169,8 @@ import {
 } from "./reference-components.ts";
 import { securityAuditContent } from "./security-audit-content.ts";
 import { contentDates, pageTitle, structuredData } from "./seo-metadata.ts";
+import { nodeText, stableHeadingIds } from "./stable-heading-ids.ts";
+import type { HastNode } from "./stable-heading-ids.ts";
 import {
   contentCodeSpans,
   contentRoot,
@@ -269,71 +270,6 @@ interface DocumentProps {
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
-
-type HastPropertyValue =
-  | boolean
-  | number
-  | string
-  | null
-  | undefined
-  | readonly (string | number)[];
-
-interface HastNode {
-  readonly type: string;
-  readonly tagName?: string;
-  readonly value?: string;
-  properties?: Record<string, HastPropertyValue>;
-  children?: HastNode[];
-}
-
-const nodeText = (node: HastNode): string =>
-  node.value ?? (node.children ?? []).map(nodeText).join("");
-
-const slugHeading = (value: string) =>
-  value
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "-")
-    .replaceAll(/^-+|-+$/gu, "");
-
-const stableHeadingIds = (): ((tree: HastNode) => void) => (tree) => {
-  const used = new Set<string>();
-
-  const reserve = (node: HastNode): void => {
-    const id = node.properties?.id;
-
-    if (Predicate.isString(id)) {
-      used.add(id);
-    }
-
-    for (const child of node.children ?? []) {
-      reserve(child);
-    }
-  };
-
-  reserve(tree);
-
-  const visit = (node: HastNode): void => {
-    if (node.tagName !== undefined && /^h[1-6]$/u.test(node.tagName)) {
-      const base = slugHeading(nodeText(node)) || "section";
-      let id = base;
-      let suffix = 2;
-
-      while (used.has(id)) {
-        id = `${base}-${suffix}`;
-        suffix += 1;
-      }
-
-      used.add(id);
-      node.properties = { ...node.properties, id };
-    }
-
-    for (const child of node.children ?? []) {
-      visit(child);
-    }
-  };
-
-  visit(tree);
-};
 
 const referenceSource = (route: string) =>
   `<LinkedFrom page="${escapeHtml(route)}" />\n\n<UnlinkedMentions page="${escapeHtml(route)}" />`;

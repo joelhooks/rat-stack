@@ -1,4 +1,6 @@
 import { expect, it } from "@effect/vitest";
+import { compileWiki, htmlTokens } from "@rat-stack/lore/wiki-compiler";
+import type { WikiSourcePage } from "@rat-stack/lore/wiki-compiler";
 import { Effect, Schema } from "effect";
 
 import {
@@ -16,6 +18,7 @@ import {
   validateBlockReferences,
 } from "../scripts/content-references.ts";
 import { renderMarkdownHtml } from "../scripts/markdown-html.ts";
+import { stableHeadingIds } from "../scripts/stable-heading-ids.ts";
 import { parseContentMarkdown } from "../scripts/svx-ast.ts";
 
 const source =
@@ -164,25 +167,159 @@ it.effect(
     })
 );
 
-it.effect(
-  "the static build accepts mutual and self quoting of independent blocks",
-  () =>
+const refCount = Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 8 }));
+
+const livePage = (routePath: string, text: string): WikiSourcePage => ({
+  group: "wiki",
+  id: routePath,
+  routePath,
+  sourcePath: `${routePath.slice(1)}.svx`,
+  text,
+  title: routePath,
+  url: `https://ratstack.sh${routePath}`,
+});
+
+it.effect.prop(
+  "every generated static block anchor resolves in the live compiler",
+  { count: refCount, loose: Schema.Boolean },
+  ({ count, loose }) =>
+    Effect.gen(function* staticAnchorsResolve() {
+      const page = livePage(
+        "/claims",
+        [
+          "## Section",
+          ...Array.from({ length: count }, () => "A **stable** paragraph."),
+          `- One item.\n${loose ? "\n" : ""}- Another item.\n  - A nested item.`,
+        ].join("\n\n")
+      );
+
+      const index = yield* buildBlockIndex([{ ...page, rawText: page.text }]);
+      const blocks = index.get(page.routePath)?.blocks ?? [];
+
+      expect(blocks.length).toBeGreaterThan(count);
+
+      const reader = livePage(
+        "/reads",
+        blocks
+          .map(
+            ({ id }) =>
+              `[Go to ${id}](/claims#${id})\n\n<Ref target="/claims#${id}" />`
+          )
+          .join("\n\n")
+      );
+
+      const result = yield* compileWiki({
+        origin: "https://ratstack.sh",
+        pages: [page, reader],
+      });
+
+      expect(result).toMatchObject({ ok: true, diagnostics: [] });
+
+      if (result.ok) {
+        expect(result.transclusions.map(({ target }) => target)).toEqual(
+          blocks.map(({ id }) => id)
+        );
+      }
+    })
+);
+
+it.effect.prop(
+  "live heading IDs exactly match the static renderer",
+  { count: refCount },
+  ({ count }) =>
+    Effect.gen(function* staticHeadings() {
+      const heading = `## ![Logo ${count}](/logo.svg) Setup`;
+
+      const text = [
+        "Reserved anchor. {#setup}",
+        "## 純粋",
+        ...Array.from({ length: count }, () => heading),
+        `> ${heading}`,
+        `2. ${heading}`,
+        "## An `inline code` sample",
+        "Hard  \nbreak\n---",
+        "## A<kbd>B</kbd>C",
+        `## An unresolved footnote[^note-${count}]`,
+      ].join("\n\n");
+
+      const page = livePage("/headings", text);
+
+      const rendered = yield* Effect.try({
+        try: () =>
+          renderMarkdownHtml(text, {
+            sourcePath: page.sourcePath,
+            rehypePlugins: [paragraphAnchors(text), stableHeadingIds],
+          }),
+        catch: (error) =>
+          buildError("test heading IDs", page.sourcePath, error),
+      });
+
+      const ids = htmlTokens(rendered).flatMap(({ kind, name, attributes }) =>
+        kind === "open" && /^h[1-6]$/u.test(name) && attributes.id !== undefined
+          ? [attributes.id]
+          : []
+      );
+
+      expect(ids).toHaveLength(count + 7);
+
+      const unsupportedFootnote = yield* Effect.flip(
+        Effect.try({
+          try: () =>
+            renderMarkdownHtml(
+              `## A footnote[^note-${count}]\n\n[^note-${count}]: Footnote.`,
+              { sourcePath: page.sourcePath, rehypePlugins: [stableHeadingIds] }
+            ),
+          catch: (failure) =>
+            Schema.is(ContentBuildError)(failure)
+              ? failure
+              : buildError(
+                  "test unsupported footnote",
+                  page.sourcePath,
+                  failure
+                ),
+        })
+      );
+
+      expect(Schema.is(ContentBuildError)(unsupportedFootnote)).toBe(true);
+      expect(unsupportedFootnote).toMatchObject({
+        stage: "markdown html",
+        cause: {
+          message:
+            "Markdown footnoteReference nodes have no HTML rendering; rewrite the content without them",
+        },
+      });
+      expect(new Set(ids).size).toBe(ids.length);
+
+      const linked = livePage(
+        "/reads",
+        ids.map((id) => `[Heading](/headings#${id})`).join("\n\n")
+      );
+
+      const result = yield* compileWiki({
+        origin: "https://ratstack.sh",
+        knownRoutes: new Set(["/logo.svg"]),
+        pages: [page, linked],
+      });
+
+      expect(result.ok).toBe(true);
+
+      if (result.ok) {
+        expect(result.headingIds.get(page.routePath)).toEqual(ids);
+      }
+    })
+);
+
+it.effect.prop(
+  "the static build accepts rings and self quoting of independent blocks",
+  { count: refCount },
+  ({ count }) =>
     Effect.gen(function* independentBlockQuotes() {
-      const pages = [
-        {
-          routePath: "/a",
-          sourcePath: "a.svx",
-          title: "A",
-          rawText:
-            'Claim A. {#a}\n\n<Ref page="/b" id="b" />\n\n<Ref page="/a" id="a" />',
-        },
-        {
-          routePath: "/b",
-          sourcePath: "b.svx",
-          title: "B",
-          rawText: 'Claim B. {#b}\n\n<Ref page="/a" id="a" />',
-        },
-      ];
+      const pages = Array.from({ length: count }, (_, i) => ({
+        routePath: `/claim-${i}`,
+        sourcePath: `claim-${i}.svx`,
+        title: `Claim ${i}`,
+        rawText: `Claim ${i}. {#anchor}\n\n<Ref page="/claim-${(i + 1) % count}" id="anchor" />\n\n<Ref page="/claim-${i}" id="anchor" />`,
+      }));
 
       const index = yield* buildBlockIndex(pages);
 
@@ -192,11 +329,18 @@ it.effect(
     })
 );
 
-it("legacy Ref attributes keep unquoted, extra, and non-self-closing forms", () => {
-  expect(
-    extractBlockReferences("<Ref page=source id=012ab extra=value></Ref>")
-  ).toEqual([{ page: "source", id: "012ab" }]);
-});
+it.prop(
+  "legacy Ref attributes keep unquoted, extra, and non-self-closing forms",
+  { salt: refCount, absolute: Schema.Boolean },
+  ({ salt, absolute }) => {
+    const page = `${absolute ? "/" : ""}source-${salt}`;
+    const id = `${salt}2ab`;
+
+    expect(
+      extractBlockReferences(`<Ref page=${page} id=${id} extra=value></Ref>`)
+    ).toEqual([{ page, id }]);
+  }
+);
 
 it("the site sees parser errors raised by Lore as its own ContentBuildError", () => {
   expect.assertions(2);
