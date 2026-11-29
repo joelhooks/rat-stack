@@ -93,9 +93,10 @@ it.layer(NodeServices.layer)((test) => {
           ).pathname
         );
 
-        expect(frontmatterData(cafe).prerequisites).toContain(
-          "lore.infrastructure-as-effects"
-        );
+        expect(
+          frontmatterData(cafe, ".brain/resources/lore/cafe-stack.svx")
+            .prerequisites
+        ).toContain("lore.infrastructure-as-effects");
 
         const rendered = loreSources.find(
           (source) => source.routePath === "/lore/cafe-stack"

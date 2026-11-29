@@ -44,10 +44,13 @@ const contentDate = (value: string | undefined): string | undefined => {
 
 export const contentDates = (
   rawText: string,
-  sourcePath = "<inline>"
+  sourcePath = "<published-lore>"
 ): ContentDates => {
   try {
-    const data = Schema.decodeSync(dateFields)(frontmatterData(rawText));
+    const data = Schema.decodeSync(dateFields)(
+      frontmatterData(rawText, sourcePath)
+    );
+
     const datePublished = contentDate(data.created_at);
     const dateModified = contentDate(data.updated_at ?? data.updated);
     const dates: MutableContentDates = {};

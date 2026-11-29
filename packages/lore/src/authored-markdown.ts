@@ -22,7 +22,7 @@ export const parseAuthoredMarkdown = (
 export const contentHeadings = (
   source: string,
   depth: number,
-  sourcePath = "<inline>"
+  sourcePath: string
 ) => {
   const headings: string[] = [];
   visitContentNodes(parseAuthoredMarkdown(source, sourcePath), (node) => {
@@ -40,7 +40,7 @@ export const contentHeadings = (
   return headings;
 };
 
-export const frontmatterData = (source: string, sourcePath = "<inline>") => {
+export const frontmatterData = (source: string, sourcePath: string) => {
   if (!isBrainSource(sourcePath)) {
     return legacyFrontmatterData(source, sourcePath);
   }

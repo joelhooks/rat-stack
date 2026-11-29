@@ -11,6 +11,7 @@ import {
 } from "@rat-stack/core/workshop-directory";
 import { Effect, FileSystem, Path, Schema } from "effect";
 
+import { resolveSourcePath } from "../scripts/content-specs.ts";
 import { emitAssets } from "../scripts/emit-assets.ts";
 import { syncExercises } from "../scripts/tokenmaxx-sync.ts";
 import { buildWorkshop } from "../scripts/tokenmaxx-workshop.ts";
@@ -298,7 +299,7 @@ it.layer(NodeServices.layer)((nodeIt) => {
 
           const target = path.join(
             root,
-            ".brain/resources/tokenmaxx/exercises/02.1.mdfx"
+            ".brain/resources/tokenmaxx/exercises/02.1.svx"
           );
 
           const draft = yield* fs.readFileString(target);
@@ -318,6 +319,50 @@ it.layer(NodeServices.layer)((nodeIt) => {
           expect(synced).toContain("status: published");
           expect(synced).toContain("Updated body.");
           expect(synced).not.toContain("First body.");
+        })
+    );
+
+    nodeIt.effect(
+      "rejects an on-disk twin without changing either exercise",
+      () =>
+        Effect.gen(function* rejectExerciseTwin() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const starter = path.join(root, "starter");
+          const exercise = path.join(starter, "exercises/02-loop/02.1-wake");
+          const output = ".brain/resources/tokenmaxx/exercises";
+          const svx = `${output}/02.1.svx`;
+          const mdfx = `${output}/02.1.mdfx`;
+
+          const legacy =
+            "---\nid: '02.1'\nsection: loop\nstatus: draft\ntitle: Wake\n---\n\nOriginal";
+
+          const current = legacy.replace("Original", "Twin");
+
+          yield* fs.makeDirectory(exercise, { recursive: true });
+          yield* fs.makeDirectory(path.join(root, output), { recursive: true });
+          yield* fs.writeFileString(
+            path.join(exercise, "readme.md"),
+            "# Wake\n\nNew body."
+          );
+          yield* fs.writeFileString(path.join(root, svx), legacy);
+          expect(yield* resolveSourcePath(root, mdfx)).toBe(svx);
+
+          yield* fs.writeFileString(path.join(root, mdfx), current);
+
+          const expected = `Both ${svx} and ${mdfx} exist. They map to the same route. Fix: delete or merge one.`;
+
+          const resolveError = yield* Effect.flip(
+            resolveSourcePath(root, mdfx)
+          );
+
+          const syncError = yield* Effect.flip(syncExercises(starter, root));
+
+          expect(resolveError.message).toContain(expected);
+          expect(syncError.message).toContain(expected);
+          expect(yield* fs.readFileString(path.join(root, svx))).toBe(legacy);
+          expect(yield* fs.readFileString(path.join(root, mdfx))).toBe(current);
         })
     );
   });

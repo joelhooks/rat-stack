@@ -300,7 +300,13 @@ const decodeLoreFrontmatter = (
     })(data);
   } catch (error) {
     throw Schema.isSchemaError(error)
-      ? frontmatterSchemaError(rawText, sourcePath, error)
+      ? frontmatterSchemaError(
+          rawText,
+          sourcePath,
+          error,
+          undefined,
+          "repair the YAML against `loreFrontmatterSchema` in `apps/site/scripts/content-lib.ts`; a linked source needs `url`, `title`, `publisher`, `note`, and `accessed`, and a recorded source needs `kind: recording`, `title`, `recordedAt` (YYYY-MM-DD), and `note`, with no `url`."
+        )
       : error;
   }
 };

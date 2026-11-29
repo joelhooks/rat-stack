@@ -154,6 +154,19 @@ export interface WikiTransclusion {
 const canonicalRoute =
   /^\/(?:[a-z0-9][a-z0-9._~-]*(?:\/[a-z0-9][a-z0-9._~-]*)*)?$/u;
 
+export const wikiMdfxMessage = (message: string, sourcePath: string) => {
+  const [problem = message, advice] = message.split(" Fix: ", 2);
+  const firstSentence = /^.*?[.!?](?=\s|$)/u.exec(problem)?.[0];
+
+  return {
+    what: firstSentence ?? problem,
+    fix:
+      advice === undefined || advice.trim() === ""
+        ? `repair the source in \`${sourcePath}\` at this line.`
+        : advice,
+  };
+};
+
 const readWikiRoot = Effect.fn("readWikiRoot")(function* readWikiRoot(
   page: WikiSourcePage,
   diagnostics: Diagnostics
@@ -179,8 +192,8 @@ const readWikiRoot = Effect.fn("readWikiRoot")(function* readWikiRoot(
       severity: "error",
       cause: parsed.failure,
       what: parsed.failure.message,
-      why: "The compiler needs valid Markdown and a complete frontmatter fence.",
-      fix: "close the frontmatter with a line containing `---`.",
+      why: "The compiler needs valid Markdown.",
+      fix: `repair the source in \`${page.sourcePath}\`.`,
     });
 
     return undefined;
@@ -209,6 +222,8 @@ const readWikiRoot = Effect.fn("readWikiRoot")(function* readWikiRoot(
         fix: "rename the anchor on this line to an unused ID.",
       });
     } else {
+      const { what, fix } = wikiMdfxMessage(issue.message, issue.sourcePath);
+
       diagnostics.add({
         code: issue.code,
         file: issue.sourcePath,
@@ -219,11 +234,9 @@ const readWikiRoot = Effect.fn("readWikiRoot")(function* readWikiRoot(
           page.sourcePath,
           mdfxSourceError([issue])
         ),
-        what: `Invalid MDFX source [${issue.code}].`,
+        what,
         why: "The compiler needs valid MDFX source.",
-        fix:
-          issue.message.split(" Fix: ").at(-1) ??
-          "repair the source at this line.",
+        fix,
       });
     }
   }
@@ -256,7 +269,7 @@ const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
     const { references } = readWikiRefs(
       root,
       page.sourcePath,
-      authored,
+      true,
       diagnostics.add
     );
 

@@ -210,7 +210,8 @@ export const frontmatterSchemaError = (
   source: string,
   sourcePath: string,
   error: Schema.SchemaError,
-  field?: string
+  field?: string,
+  repair = `correct or remove the named key in \`${sourcePath}\`.`
 ) => {
   const {
     issues: [issue],
@@ -247,7 +248,7 @@ export const frontmatterSchemaError = (
     violation(
       `Invalid frontmatter at \`${schemaPath.join(".") || "<root>"}\`.`,
       "The page metadata does not match its schema.",
-      `correct or remove the named key in \`${sourcePath}\`.`,
+      repair,
       error
     )
   );
@@ -255,7 +256,7 @@ export const frontmatterSchemaError = (
 
 export const frontmatterData = (
   source: string,
-  sourcePath = "<inline>"
+  sourcePath: string
 ): typeof frontmatterSchema.Type => {
   const leading = scanLeadingFrontmatterFence(source, sourcePath);
 

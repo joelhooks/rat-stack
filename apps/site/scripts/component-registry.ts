@@ -356,7 +356,7 @@ export const componentContext = (
   renderCopyPrompt:
     options.renderCopyPrompt ??
     ((spec) => `<pre><code>${escapeHtml(spec.text)}</code></pre>`),
-  sourcePath: options.sourcePath ?? "<inline>",
+  sourcePath: options.sourcePath ?? "<published-lore>",
   sources: options.sources ?? [],
 });
 
@@ -670,7 +670,7 @@ const decodeSources = (
   }
 };
 
-export const sourcesContext = (source: string, sourcePath = "<inline>") => {
+export const sourcesContext = (source: string, sourcePath: string) => {
   const { sources } = frontmatterData(source, sourcePath);
 
   return decodeSources(source, sourcePath, sources);
@@ -915,7 +915,7 @@ export const renderBrainMarkdown = (
 
   const { yaml } = scanLeadingFrontmatterFence(
     source,
-    options.sourcePath ?? "<inline>"
+    options.sourcePath ?? "<published-lore>"
   );
 
   const prefix =

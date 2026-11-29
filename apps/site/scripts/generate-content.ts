@@ -1535,20 +1535,8 @@ const program = Effect.gen(function* generateContent() {
   titles.set("/llms-full.txt", "Full agent guide");
   titles.set(trapRoutePath, "No verify");
 
-  const registerSourceRoute = (sourcePath: string, routePath: string) => {
-    servedRoutes.set(sourcePath, routePath);
-
-    if (sourcePath.startsWith(".brain/") && sourcePath.endsWith(".mdfx")) {
-      const legacy = `${sourcePath.slice(0, -5)}.svx`;
-
-      if (!servedRoutes.has(legacy)) {
-        servedRoutes.set(legacy, routePath);
-      }
-    }
-  };
-
   for (const spec of publicSpecs) {
-    registerSourceRoute(spec.sourcePath, spec.routePath);
+    servedRoutes.set(spec.sourcePath, spec.routePath);
     servedRoutes.set(spec.title, spec.routePath);
     titles.set(spec.routePath, spec.title);
     pageKinds.set(spec.routePath, "Source file");
@@ -1562,7 +1550,7 @@ const program = Effect.gen(function* generateContent() {
 
   for (const lore of loreTexts) {
     servedRoutes.set(lore.slug, lore.routePath);
-    registerSourceRoute(lore.sourcePath, lore.routePath);
+    servedRoutes.set(lore.sourcePath, lore.routePath);
     titles.set(lore.routePath, lore.title);
     pageKinds.set(lore.routePath, sectionOf(lore.group).kind);
   }

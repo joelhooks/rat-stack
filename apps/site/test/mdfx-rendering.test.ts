@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it } from "@effect/vitest";
+import { compileWiki } from "@rat-stack/lore/wiki-compiler";
+import { Effect } from "effect";
 
 import {
   renderBrainDocument,
@@ -8,6 +10,7 @@ import { paragraphAnchors } from "../scripts/content-blocks.ts";
 import { parseLorePage } from "../scripts/content-lib.ts";
 import { renderMarkdownHtml } from "../scripts/markdown-html.ts";
 import { stableHeadingIds } from "../scripts/stable-heading-ids.ts";
+import { frontmatterData } from "../scripts/svx-ast.ts";
 
 const source = `---
 title: Claims
@@ -87,12 +90,73 @@ it("keeps BOM-prefixed metadata in the agent projection", () => {
   ).toMatch(/^---\ntitle: Claims\n---/u);
 });
 
+it("reads BOM-prefixed metadata on ordinary Markdown pages", () => {
+  expect(
+    frontmatterData("\uFEFF---\ntitle: Ordinary\n---\n# Heading", "ordinary.md")
+  ).toEqual({
+    title: "Ordinary",
+  });
+});
+
+it("names invalid MDFX frontmatter and its source line", () => {
+  expect(() =>
+    frontmatterData("---\n- not-a-mapping\n---\n# Heading", "broken.mdfx")
+  ).toThrow(/broken\.mdfx:\d+: Invalid MDFX frontmatter/u);
+});
+
+it.effect(
+  "matches the Wiki and site heading sequences for ordinary Markdown",
+  () =>
+    Effect.gen(function* identicalHeadingIds() {
+      const sourcePath = "ordinary.md";
+      const raw = "# Same Heading\n\n## Same Heading\n\n## Inline `code`\n";
+
+      const compiled = yield* compileWiki({
+        origin: "https://wiki.example.test",
+        pages: [
+          {
+            group: "wiki",
+            id: "ordinary",
+            routePath: "/ordinary",
+            sourcePath,
+            text: raw,
+            title: "Ordinary",
+            url: "https://wiki.example.test/ordinary",
+          },
+        ],
+      });
+
+      const html = renderMarkdownHtml(raw, {
+        sourcePath,
+        rehypePlugins: [stableHeadingIds],
+      });
+
+      const rendered = [...html.matchAll(/<h[1-6] id="(?<id>[^"]+)"/gu)].map(
+        ({ groups }) => groups?.id
+      );
+
+      expect(rendered).toEqual([
+        "same-heading",
+        "same-heading-2",
+        "inline-code",
+      ]);
+      expect(compiled).toMatchObject({ ok: true });
+
+      if (compiled.ok) {
+        expect(compiled.headingIds.get("/ordinary")).toEqual(rendered);
+      }
+    })
+);
+
 it("locates unknown lore frontmatter keys", () => {
   const raw =
     "---\ntitle: Claims\ndescription: A description of the claims.\ngroup: idea\nterms: []\nsources: []\nunknown: true\n---\n\nA claim.";
 
-  expect(() => parseLorePage(".brain/resources/lore/claims.mdfx", raw)).toThrow(
-    /claims\.mdfx:7: Invalid frontmatter at `unknown`/u
+  const parse = () => parseLorePage(".brain/resources/lore/claims.mdfx", raw);
+
+  expect(parse).toThrow(/claims\.mdfx:7: Invalid frontmatter at `unknown`/u);
+  expect(parse).toThrow(
+    /`url`, `title`, `publisher`, `note`, and `accessed`.*`kind: recording`/u
   );
 });
 
