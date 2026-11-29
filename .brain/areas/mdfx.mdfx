@@ -28,6 +28,8 @@ MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered comp
 
 ## How to check
 
+Existing MCP resource keys keep their `.svx` suffix. The keys identify published resources; the `.mdfx` path identifies the file to edit.
+
 Run `pnpm --filter @rat-stack/mdfx test`.
 
 - `packages/mdfx/test/mdfx.test.ts` checks that plain Markdown keeps generated prose and that a second codemod pass makes no changes. It checks source lines, prop paths, and a Svelte markup round trip.
