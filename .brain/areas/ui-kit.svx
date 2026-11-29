@@ -18,9 +18,9 @@ sources:
     accessed: "2026-11-29"
 ---
 
-This standard comes from Joel's pitch for effectcn and `@effect/ui-kit`: “pitch that over to ratstack desk as a standard” (relayed).
-Rat-stack already uses StyleX and follows a hot-pink accent rule.
-It keeps StyleX because two styling systems in one app would split responsibility for the same styles.
+Joel asked to pitch effectcn and `@effect/ui-kit` as a standard: “pitch that over to ratstack desk as a standard”.
+The Solidcraft desk relayed those words; we did not verify them against a transcript.
+effectcn styles with Tailwind; rat-stack keeps StyleX, its tokens, and the hot-pink accent rule so one styling system owns the app.
 To switch to Tailwind, revert the adoption PR.
 
 ## What it does
@@ -35,7 +35,7 @@ The directory still owns the selected letters and the filter logic.
 - Use `@effect/ui-kit` primitives for interactive browser UI instead of writing focus, keyboard or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour.
 - Copy the effectcn pattern from `/components/<slug>.md`, such as [Toggle](https://www.effectcn.com/components/toggle.md).
 - Style it with StyleX and rat-stack tokens. Keep hot pink as the only accent. Do not add Tailwind or `tailwind-merge`.
-- [Pin](/skills/gardener) `@effect/ui-kit` and `@effect/ui` to the same snapshot. Bump them together.
+- Use the same commit snapshot for `@effect/ui-kit` and `@effect/ui`. Bump them together.
 
 ## How to check
 
