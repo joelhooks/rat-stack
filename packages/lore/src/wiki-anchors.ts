@@ -1,6 +1,14 @@
 import { Effect } from "effect";
 import { Hex } from "effect/encoding";
-import type { List, ListItem, Nodes, Root, RootContent } from "mdast";
+import type {
+  Heading,
+  List,
+  ListItem,
+  Nodes,
+  Paragraph,
+  Root,
+  RootContent,
+} from "mdast";
 
 import {
   htmlLineAt,
@@ -125,7 +133,8 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
   function* collectAnchors(
     root: Root,
     file: string,
-    report: (issue: WikiDiagnostic) => void
+    report: (issue: WikiDiagnostic) => void,
+    authoredSource: boolean
   ) {
     const anchors = new Set<string>();
     const blocks = new Map<string, WikiBlock>();
@@ -139,9 +148,23 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
       line: number;
     }[] = [];
 
-    const headings: { depth: number; term: string; line: number }[] = [];
+    const headings: {
+      depth: number;
+      term: string;
+      line: number;
+      authored: string | undefined;
+    }[] = [];
 
-    const markExplicit = (
+    const markExplicit = (node: Heading | Paragraph | ListItem) => {
+      const id = node.data?.mdfxAnchor?.id;
+
+      if (id !== undefined) {
+        explicit.add(id);
+        explicitBlocks.set(node, id);
+      }
+    };
+
+    const markLegacyExplicit = (
       node: Extract<Nodes, { type: "paragraph" }>,
       owner: Nodes,
       line: number
@@ -205,7 +228,13 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
       line: number
     ) => {
       if (node.type === "heading") {
-        headings.push({ depth: node.depth, term: headingText(node), line });
+        markExplicit(node);
+        headings.push({
+          depth: node.depth,
+          term: headingText(node),
+          line,
+          authored: node.data?.mdfxAnchor?.id,
+        });
       } else if (node.type === "html") {
         const lineAt = htmlLineAt(node.value, line);
 
@@ -230,15 +259,20 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
           anchors.add(id);
         }
       } else if (node.type === "paragraph") {
-        const owner =
-          parent?.type === "listItem" && index === 0 ? parent : node;
+        if (authoredSource) {
+          markExplicit(node);
+        } else {
+          const owner =
+            parent?.type === "listItem" && index === 0 ? parent : node;
 
-        markExplicit(node, owner, line);
+          markLegacyExplicit(node, owner, line);
+        }
 
         if (!(parent?.type === "listItem" && tight)) {
           blockCandidates.push({ tag: "p", source: node, node, line });
         }
       } else if (node.type === "listItem" && parent?.type === "list") {
+        markExplicit(node);
         blockCandidates.push({
           tag: "li",
           source: node,
@@ -321,9 +355,21 @@ export const collectAnchors = Effect.fn("collectWikiAnchors")(
 
     const headingIds: string[] = [];
 
-    const terms = headings.flatMap(({ depth, term, line }) => {
-      const base = headingSlug(term);
-      const id = allocate(base);
+    const terms = headings.flatMap(({ depth, term, line, authored }) => {
+      if (authored !== undefined && anchors.has(authored)) {
+        report({
+          file,
+          line,
+          severity: "error",
+          what: `Duplicate wiki anchor ${authored}.`,
+          why: "The explicit anchor collides with an existing element ID.",
+          fix: `rename the explicit anchor in ${file}.`,
+        });
+      }
+
+      const base = authored ?? headingSlug(term);
+      const id = authored === undefined ? allocate(base, explicit) : base;
+      anchors.add(id);
       headingIds.push(id);
 
       if (id !== base) {

@@ -14,6 +14,7 @@ import {
   parseContentMarkdown,
   stringifyContentMarkdown,
   wikiCompilerLimits,
+  wikiMdfxMessage,
 } from "../src/wiki-compiler.ts";
 import type { WikiSourcePage } from "../src/wiki-compiler.ts";
 
@@ -728,7 +729,12 @@ it.effect.prop(
       expect(result).toMatchObject({
         ok: false,
         diagnostics: [
-          { what: `Duplicate wiki anchor ${id}.` },
+          {
+            code: "DuplicateAnchor",
+            file: duplicate.sourcePath,
+            line: 3,
+            what: `Duplicate wiki anchor ${id}.`,
+          },
           {
             what: `Internal link /claim#${id}-2 names a missing anchor on /claim.`,
           },
@@ -782,7 +788,136 @@ it.effect.prop(
       });
       const [issue] = rejected.diagnostics;
       expect(Schema.is(ContentBuildError)(issue?.cause)).toBe(true);
-      expect(issue?.what).toBe(issue?.cause?.message);
+      expect(issue).toMatchObject({ code: "BadFrontmatter" });
+    })
+);
+
+it.effect("reports authored diagnostics by code, source file and line", () =>
+  Effect.gen(function* authoredDiagnostics() {
+    const examples = [
+      ["<Unregistered />", "UnknownTag", "Unknown component `Unregistered`."],
+      ['<Ref target="relative" />', "BadProps", "Invalid props for `Ref`"],
+      ["Run {expression}.", "SvelteExpression", "expression"],
+      ["Invalid {#1bad}", "BadAnchor", "anchor"],
+      ["Wrong {#x} position", "BadAnchor", "anchor"],
+      [
+        "Text <Sources /> remains inline.",
+        "InlineComponent",
+        "Inline component `Sources`.",
+      ],
+    ];
+
+    for (const [body, code, what] of examples) {
+      const source = page("/malformed", `# Title\n\n${body}`);
+      const result = yield* compile([source]);
+
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics[0]).toMatchObject({
+        code,
+        file: source.sourcePath,
+        line: 3,
+      });
+      expect(result.diagnostics[0]?.what.toLowerCase()).toContain(
+        what?.toLowerCase()
+      );
+      expect(result.diagnostics[0]?.fix).not.toContain("Fix:");
+    }
+  })
+);
+
+it.effect("preserves code markers and resolves Ref page and id", () =>
+  Effect.gen(function* anchorSeams() {
+    const compiled = yield* compile([
+      page("/a", "A quoted claim. {#claim}\n\nShow `{#literal}`."),
+      page("/b", '<Ref page="/a" id="claim" />'),
+    ]);
+
+    expect(compiled.ok).toBe(true);
+
+    if (compiled.ok) {
+      expect(
+        compiled.transclusions.map(({ nodes }) =>
+          stringifyContentMarkdown(contentRoot(nodes))
+        )
+      ).toEqual(["A quoted claim.\n"]);
+    }
+
+    const literal = yield* compile([
+      page("/a", "Show `{#literal}`."),
+      page("/b", '<Ref page="/a" id="literal" />'),
+    ]);
+
+    expect(literal.ok).toBe(false);
+    expect(literal.diagnostics[0]?.what).toContain("literal");
+  })
+);
+
+it("supplies a repair when an MDFX message has no Fix delimiter", () => {
+  expect(
+    wikiMdfxMessage("Unexpected token. More details.", "claims.svx")
+  ).toEqual({
+    what: "Unexpected token.",
+    fix: "repair the source in `claims.svx` at this line.",
+  });
+});
+
+it.effect("rejects inline Ref markup in ordinary Markdown pages", () =>
+  Effect.gen(function* inlineLegacyRef() {
+    const result = yield* compile([
+      page("/a", "A claim. {#claim}"),
+      {
+        ...page("/b", 'Text <Ref page="/a" id="claim" /> here.'),
+        sourcePath: "content/b.md",
+      },
+    ]);
+
+    expect(result).toMatchObject({
+      ok: false,
+      diagnostics: [
+        {
+          file: "content/b.md",
+          line: 1,
+          what: "Ref must be a standalone block.",
+        },
+      ],
+    });
+  })
+);
+
+it.effect(
+  "resolves a heading ID and rejects an authored heading collision",
+  () =>
+    Effect.gen(function* authoredHeading() {
+      const heading = page(
+        "/a",
+        "# Title {#Authored_Title}\n\nFirst paragraph."
+      );
+
+      const link = page("/b", "[Read the title](/a#Authored_Title).");
+      const success = yield* compile([heading, link]);
+
+      expect(success).toMatchObject({ ok: true });
+
+      if (success.ok) {
+        expect(success.headingIds.get("/a")).toEqual(["Authored_Title"]);
+      }
+
+      const collision = yield* compile([
+        {
+          ...heading,
+          text: `${heading.text}\n\nA second block. {#Authored_Title}`,
+        },
+      ]);
+
+      expect(collision).toMatchObject({
+        ok: false,
+        diagnostics: [
+          {
+            code: "DuplicateAnchor",
+            what: "Duplicate wiki anchor Authored_Title.",
+          },
+        ],
+      });
     })
 );
 

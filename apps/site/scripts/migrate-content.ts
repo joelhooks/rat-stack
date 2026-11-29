@@ -1,8 +1,13 @@
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
+import {
+  brainSourceStem,
+  listBrainSources,
+} from "@rat-stack/lore/wiki-compiler";
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import type { PlatformError } from "effect";
 import { Command, Flag } from "effect/cli";
 
+import type { ContentBuildError } from "./content-error.ts";
 import {
   ContentMigrationIssue,
   migrateContentSource,
@@ -24,25 +29,29 @@ const sourceFiles = Effect.fn("migration.sourceFiles")(function* sourceFiles(
   directory: string
 ): Effect.fn.Return<
   readonly string[],
-  PlatformError.PlatformError,
+  PlatformError.PlatformError | ContentBuildError,
   FileSystem.FileSystem
 > {
   const fs = yield* FileSystem.FileSystem;
   const entries = yield* fs.readDirectory(`${root}/${directory}`);
-  const files: string[] = [];
+  const children: string[] = [];
+  const localEntries: string[] = [];
 
   for (const entry of entries.toSorted()) {
     const file = `${directory}/${entry}`;
     const stat = yield* fs.stat(`${root}/${file}`);
 
     if (stat.type === "Directory") {
-      files.push(...(yield* sourceFiles(root, file)));
-    } else if (file.endsWith(".svx")) {
-      files.push(file);
+      children.push(...(yield* sourceFiles(root, file)));
+    } else if (stat.type === "File") {
+      localEntries.push(entry);
     }
   }
 
-  return files;
+  return [
+    ...(yield* listBrainSources(localEntries, directory)),
+    ...children,
+  ].toSorted();
 });
 
 const migrate = Command.make(
@@ -77,10 +86,9 @@ const migrate = Command.make(
 
     const knownRoutes = new Set(
       files.flatMap((file) => {
-        const route = file
+        const route = brainSourceStem(file)
           .replace(/^\.brain\/areas\//u, "/systems/")
-          .replace(/^\.brain\/resources\/lore\//u, "/lore/")
-          .replace(/\.svx$/u, "");
+          .replace(/^\.brain\/resources\/lore\//u, "/lore/");
 
         return /^\/(?:lore|systems)\/[^/]+$/u.test(route) ? [route] : [];
       })
@@ -161,7 +169,7 @@ const migrate = Command.make(
     if (!dryRun) {
       yield* publishMigrationCandidates([
         ...results.flatMap((result) => {
-          const filename = `${output}/${result.sourcePath.slice(".brain/".length).replace(/\.svx$/u, ".md")}`;
+          const filename = `${output}/${brainSourceStem(result.sourcePath.slice(".brain/".length))}.md`;
 
           return [
             { content: result.candidate, filename },

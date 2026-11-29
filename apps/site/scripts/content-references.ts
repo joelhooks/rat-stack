@@ -42,6 +42,7 @@ export const resolveReferencedBlock = (
     id: ref.id,
     page: ref.page,
     source: page.source,
+    root: page.root,
     title: page.title,
   };
 };
@@ -64,7 +65,7 @@ const blockNodes = (
   ref: ReturnType<typeof resolveReferencedBlock>,
   sourcePath: string
 ) => {
-  const root = parseContentMarkdown(ref.source);
+  const root = ref.root ?? parseContentMarkdown(ref.source);
   const nodes = selectBlockNodes(root, ref.block);
 
   if (nodes === undefined) {

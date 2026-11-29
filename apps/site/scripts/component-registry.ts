@@ -1,4 +1,8 @@
 import { codeIdentity, isConfiguredFence } from "@rat-stack/code-snippets";
+import {
+  mdfxPlainText,
+  parseBrainSourceSync,
+} from "@rat-stack/lore/wiki-compiler";
 import { Predicate, Schema } from "effect";
 import type { Nodes, Root, RootContent } from "mdast";
 
@@ -8,8 +12,10 @@ import { buildError, violation } from "./content-error.ts";
 import {
   contentRoot,
   frontmatterData,
+  frontmatterSchemaError,
   htmlTokens,
   parseContentMarkdown,
+  scanLeadingFrontmatterFence,
   stringifyContentMarkdown,
   stringifySourceMarkdown,
   visitContentNodes,
@@ -350,7 +356,7 @@ export const componentContext = (
   renderCopyPrompt:
     options.renderCopyPrompt ??
     ((spec) => `<pre><code>${escapeHtml(spec.text)}</code></pre>`),
-  sourcePath: options.sourcePath ?? "<inline>",
+  sourcePath: options.sourcePath ?? "<published-lore>",
   sources: options.sources ?? [],
 });
 
@@ -648,14 +654,26 @@ const componentRanges = (
   return ranges;
 };
 
-export const sourcesContext = (
-  source: string
+const decodeSources = (
+  source: string,
+  sourcePath: string,
+  bibliography: Schema.Json | undefined
 ): readonly BibliographySource[] => {
-  const { sources } = frontmatterData(source);
+  try {
+    return Schema.decodeUnknownSync(Schema.Array(bibliographySourceSchema), {
+      onExcessProperty: "error",
+    })(bibliography ?? []);
+  } catch (error) {
+    throw Schema.isSchemaError(error)
+      ? frontmatterSchemaError(source, sourcePath, error, "sources")
+      : error;
+  }
+};
 
-  return Schema.decodeUnknownSync(Schema.Array(bibliographySourceSchema), {
-    onExcessProperty: "error",
-  })(sources ?? []);
+export const sourcesContext = (source: string, sourcePath: string) => {
+  const { sources } = frontmatterData(source, sourcePath);
+
+  return decodeSources(source, sourcePath, sources);
 };
 
 export const transformComponentMarkdown = (
@@ -679,7 +697,10 @@ export const transformComponentMarkdown = (
 
   const renderContext =
     usesSources && context.sources.length === 0
-      ? componentContext({ ...context, sources: sourcesContext(source) })
+      ? componentContext({
+          ...context,
+          sources: sourcesContext(source, context.sourcePath),
+        })
       : context;
 
   const ranges = componentRanges(root, source, context.sourcePath);
@@ -823,20 +844,100 @@ export const transformComponentMarkdown = (
   return root;
 };
 
+export const renderBrainDocument = (
+  source: string,
+  target: ComponentTarget,
+  options: Partial<ComponentRenderContext>,
+  registry = createComponentRegistry()
+) => {
+  const context = componentContext(options);
+  const document = parseBrainSourceSync(source, context.sourcePath);
+  const bibliography = document.frontmatter.sources;
+  let usesSources = false;
+
+  visitContentNodes(document.root, (node) => {
+    if (node.type === "mdfxComponent" && node.name === "Sources") {
+      usesSources = true;
+    }
+  });
+
+  const renderContext =
+    usesSources && bibliography !== undefined && context.sources.length === 0
+      ? componentContext({
+          ...context,
+          sources: decodeSources(source, context.sourcePath, bibliography),
+        })
+      : context;
+
+  const render = (nodes: readonly RootContent[]): RootContent[] =>
+    nodes.flatMap((node) => {
+      if (node.type === "mdfxComponent") {
+        return [
+          ...renderComponent(
+            registry,
+            target,
+            {
+              attributes: node.data.attributes,
+              children: contentRoot(render(node.children)),
+              name: node.name,
+              placement: "block",
+            },
+            renderContext
+          ),
+        ];
+      }
+
+      const fence = codeFenceInput(node);
+
+      if (fence !== undefined) {
+        return [...renderComponent(registry, target, fence, renderContext)];
+      }
+
+      const copy = { ...node };
+
+      if ("children" in copy) {
+        Object.assign(copy, { children: render(copy.children) });
+      }
+
+      return [copy];
+    });
+
+  return { ...document, root: contentRoot(render(document.root.children)) };
+};
+
+export const renderBrainMarkdown = (
+  source: string,
+  target: ComponentTarget,
+  options: Partial<ComponentRenderContext>,
+  registry = createComponentRegistry()
+) => {
+  const projected = renderBrainDocument(source, target, options, registry);
+
+  const { yaml } = scanLeadingFrontmatterFence(
+    source,
+    options.sourcePath ?? "<published-lore>"
+  );
+
+  const prefix =
+    yaml === undefined
+      ? ""
+      : `${stringifyContentMarkdown(contentRoot([yaml]))}\n`;
+
+  return prefix + mdfxPlainText(projected);
+};
+
 export const renderSvxMarkdown = (
   source: string,
   target: ComponentTarget,
   options: Partial<ComponentRenderContext> = {},
   registry = createComponentRegistry()
-) =>
-  (target === "human" ? stringifySourceMarkdown : stringifyContentMarkdown)(
-    transformComponentMarkdown(
-      source,
-      target,
-      componentContext(options),
-      registry
-    )
-  );
+) => {
+  const context = componentContext(options);
+
+  return (
+    target === "human" ? stringifySourceMarkdown : stringifyContentMarkdown
+  )(transformComponentMarkdown(source, target, context, registry));
+};
 
 export const assertAgentPointerLayout = (
   markdown: string,

@@ -8,6 +8,7 @@ export interface WikiLocation {
 }
 
 export const WikiDiagnosticSchema = Schema.Struct({
+  code: Schema.optionalKey(Schema.String),
   severity: Schema.Literals(["error", "warning"]),
   file: Schema.String,
   line: Schema.Int,

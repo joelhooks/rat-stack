@@ -1,3 +1,49 @@
+import {
+  brainSourceStem,
+  isBrainSource,
+  listBrainSources,
+} from "@rat-stack/lore/wiki-compiler";
+import { Effect, FileSystem } from "effect";
+
+import { buildError } from "./content-error.ts";
+
+const path = process.getBuiltinModule("node:path");
+
+export const handLorePath =
+  ".brain/resources/lore/services-capture-dependencies.svx";
+
+export const resolveSourcePath = Effect.fn("resolveSourcePath")(
+  function* resolveSourcePath(root: string, sourcePath: string) {
+    if (!isBrainSource(sourcePath)) {
+      return sourcePath;
+    }
+
+    const fs = yield* FileSystem.FileSystem;
+    const stem = brainSourceStem(sourcePath);
+    const candidates = [`${stem}.svx`, `${stem}.mdfx`];
+
+    const entries: string[] = [];
+
+    for (const candidate of candidates) {
+      const exists = yield* fs
+        .exists(path.join(root, candidate))
+        .pipe(
+          Effect.mapError((cause) =>
+            buildError("resolve Brain source", candidate, cause)
+          )
+        );
+
+      if (exists) {
+        entries.push(candidate);
+      }
+    }
+
+    const files = yield* listBrainSources(entries);
+
+    return files[0] ?? sourcePath;
+  }
+);
+
 export interface SourceSpec {
   readonly description: string;
   readonly routePath: `/${string}`;

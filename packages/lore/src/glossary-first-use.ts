@@ -1,6 +1,6 @@
 import type { Nodes } from "mdast";
 
-import { parseContentMarkdown } from "./svx-ast.ts";
+import { parseAuthoredMarkdown } from "./authored-markdown.ts";
 
 export interface GlossaryTerm {
   readonly term: string;
@@ -126,7 +126,7 @@ export const glossaryFirstUseWarnings = (
   const warnings: GlossaryFirstUseWarning[] = [];
   scanGlossaryFirstUse(
     file,
-    parseContentMarkdown(source, file),
+    parseAuthoredMarkdown(source, file),
     glossaryPatterns(terms),
     (warning) => {
       warnings.push(warning);

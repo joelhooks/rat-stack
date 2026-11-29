@@ -1,6 +1,7 @@
 import { Effect, FileSystem, Path } from "effect";
 
 import { buildError, violation } from "./content-error.ts";
+import { resolveSourcePath } from "./content-specs.ts";
 import { scanLeadingFrontmatterFence } from "./svx-ast.ts";
 import {
   decodeExerciseSource,
@@ -39,7 +40,11 @@ export const syncExercises = Effect.fn("syncExercises")(function* syncExercises(
 
       const source = yield* fs.readFileString(sourcePath);
       const id = entry.replace(/-[a-z0-9-]+$/u, "");
-      const target = path.join(output, `${id}.svx`);
+
+      const target = path.join(
+        root,
+        yield* resolveSourcePath(root, `${exerciseDirectory}/${id}.svx`)
+      );
 
       const existing = (yield* fs.exists(target))
         ? yield* fs.readFileString(target)

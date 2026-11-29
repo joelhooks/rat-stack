@@ -1,6 +1,11 @@
 import { Effect, Result, Schema } from "effect";
 import type { Root, RootContent } from "mdast";
 
+import {
+  inspectBrainSource,
+  isBrainSource,
+  mdfxSourceError,
+} from "./brain-source.ts";
 import { buildError, ContentBuildError } from "./content-error.ts";
 import {
   glossaryPatterns,
@@ -49,14 +54,15 @@ export {
   glossaryFirstUseWarningText,
 } from "./glossary-first-use.ts";
 
+export { contentHeadings, frontmatterData } from "./authored-markdown.ts";
+
 export {
   contentCodeSpans,
-  contentHeadings,
   contentLinkHrefs,
   contentLinks,
   contentRoot,
   countHtmlElements,
-  frontmatterData,
+  frontmatterSchemaError,
   htmlPlainText,
   htmlTokens,
   normalizeHtmlAttributeNewlines,
@@ -125,6 +131,14 @@ export interface WikiRedirect {
   readonly line: number;
 }
 
+export {
+  brainSourceStem,
+  isBrainSource,
+  listBrainSources,
+  mdfxPlainText,
+  parseBrainSourceSync,
+} from "./brain-source.ts";
+
 type Diagnostics = ReturnType<typeof collectWikiDiagnostics>;
 
 export interface WikiTransclusion {
@@ -140,6 +154,96 @@ export interface WikiTransclusion {
 const canonicalRoute =
   /^\/(?:[a-z0-9][a-z0-9._~-]*(?:\/[a-z0-9][a-z0-9._~-]*)*)?$/u;
 
+export const wikiMdfxMessage = (message: string, sourcePath: string) => {
+  const [problem = message, advice] = message.split(" Fix: ", 2);
+  const firstSentence = /^.*?[.!?](?=\s|$)/u.exec(problem)?.[0];
+
+  return {
+    what: firstSentence ?? problem,
+    fix:
+      advice === undefined || advice.trim() === ""
+        ? `repair the source in \`${sourcePath}\` at this line.`
+        : advice,
+  };
+};
+
+const readWikiRoot = Effect.fn("readWikiRoot")(function* readWikiRoot(
+  page: WikiSourcePage,
+  diagnostics: Diagnostics
+): Effect.fn.Return<Root | undefined> {
+  if (!isBrainSource(page.sourcePath)) {
+    const parsed = yield* Effect.result(
+      Effect.try({
+        try: () => parseContentMarkdown(page.text, page.sourcePath),
+        catch: (cause) =>
+          Schema.is(ContentBuildError)(cause)
+            ? cause
+            : buildError("wiki source", page.sourcePath, cause),
+      })
+    );
+
+    if (Result.isSuccess(parsed)) {
+      return parsed.success;
+    }
+
+    diagnostics.add({
+      file: page.sourcePath,
+      line: 1,
+      severity: "error",
+      cause: parsed.failure,
+      what: parsed.failure.message,
+      why: "The compiler needs valid Markdown.",
+      fix: `repair the source in \`${page.sourcePath}\`.`,
+    });
+
+    return undefined;
+  }
+
+  const inspection = inspectBrainSource(page.text, page.sourcePath);
+  const lines = page.text.split(/\r\n|[\n\r]/u);
+
+  for (const issue of inspection.diagnostics) {
+    if (issue.code === "DuplicateAnchor") {
+      const marker = lines[issue.line - 1]?.slice(issue.column - 1);
+
+      const anchor = /^\{#(?<id>[a-zA-Z][\w-]*)\}/u.exec(marker ?? "")?.groups
+        ?.id;
+
+      diagnostics.add({
+        code: issue.code,
+        file: issue.sourcePath,
+        line: issue.line,
+        severity: "error",
+        what:
+          anchor === undefined
+            ? "Duplicate wiki anchor."
+            : `Duplicate wiki anchor ${anchor}.`,
+        why: "A link or Ref must name exactly one location on its page.",
+        fix: "rename the anchor on this line to an unused ID.",
+      });
+    } else {
+      const { what, fix } = wikiMdfxMessage(issue.message, issue.sourcePath);
+
+      diagnostics.add({
+        code: issue.code,
+        file: issue.sourcePath,
+        line: issue.line,
+        severity: "error",
+        cause: buildError(
+          "wiki source",
+          page.sourcePath,
+          mdfxSourceError([issue])
+        ),
+        what,
+        why: "The compiler needs valid MDFX source.",
+        fix,
+      });
+    }
+  }
+
+  return (inspection.valid ? inspection.document : inspection.partial)?.root;
+});
+
 const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
   input: readonly WikiSourcePage[],
   diagnostics: Diagnostics,
@@ -148,30 +252,13 @@ const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
   const entries = [];
 
   for (const page of input) {
-    const parsed = yield* Effect.result(
-      Effect.try({
-        try: () => parseContentMarkdown(page.text, page.sourcePath),
-        catch: (error) =>
-          Schema.is(ContentBuildError)(error)
-            ? error
-            : buildError("wiki source", page.sourcePath, error),
-      })
-    );
+    const root = yield* readWikiRoot(page, diagnostics);
 
-    if (Result.isFailure(parsed)) {
-      diagnostics.add({
-        file: page.sourcePath,
-        line: 1,
-        severity: "error",
-        cause: parsed.failure,
-        what: parsed.failure.message,
-        why: "The compiler needs valid Markdown and a complete frontmatter fence.",
-        fix: `repair the source in ${page.sourcePath}.`,
-      });
+    if (root === undefined) {
       continue;
     }
 
-    const root = parsed.success;
+    const authored = isBrainSource(page.sourcePath);
     const tooDeep = depthBudgetIssue(root, page.sourcePath, depth);
 
     if (tooDeep !== null) {
@@ -189,7 +276,8 @@ const readWikiPages = Effect.fn("readWikiPages")(function* readWikiPages(
     const anchors = yield* collectAnchors(
       root,
       page.sourcePath,
-      diagnostics.add
+      diagnostics.add,
+      authored
     );
 
     const definitions = root.children.filter(

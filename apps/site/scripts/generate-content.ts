@@ -20,6 +20,7 @@ import { unlistedAuthors } from "@rat-stack/core/cafe-people";
 import { CafeData } from "@rat-stack/core/contracts";
 import { buildLoreGraph, LoreGraphSnapshotSchema } from "@rat-stack/lore/build";
 import type { LoreBuildPage } from "@rat-stack/lore/build";
+import { isBrainSource, listBrainSources } from "@rat-stack/lore/wiki-compiler";
 import {
   cleanOgEmoji,
   ogAssets,
@@ -89,6 +90,7 @@ import {
   createComponentRegistry,
   renderSvxMarkdown,
   renderAgentPage,
+  renderBrainDocument,
   renderComponent,
 } from "./component-registry.ts";
 import {
@@ -137,7 +139,7 @@ import {
   refIndexComponent,
   validateBlockReferences,
 } from "./content-references.ts";
-import { lawSpecs } from "./content-specs.ts";
+import { handLorePath, lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import type { SourceSpec } from "./content-specs.ts";
 import { dailyLogMarkdown, historyArgs } from "./daily-log.ts";
 import { referenceBodies, writeDocFences } from "./doc-fences.ts";
@@ -310,12 +312,15 @@ const linkCodeSpans = (
   };
 };
 
+const isContentFile = (file: string) =>
+  file.endsWith(".md") || isBrainSource(file);
+
 const compileName = (spec: SourceSpec) => {
-  if (/\.(?:md|svx)$/u.test(spec.sourcePath)) {
+  if (isContentFile(spec.sourcePath)) {
     return spec.sourcePath;
   }
 
-  return /\.(?:md|svx)$/u.test(spec.title) ? spec.title : `${spec.title}.md`;
+  return isContentFile(spec.title) ? spec.title : `${spec.title}.md`;
 };
 
 const tagline =
@@ -417,7 +422,21 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
       ? renderPromptHtml
       : undefined;
 
-    const htmlSource = deriveHtmlMarkdown(source, renderPrompt, registry);
+    const context = { sourcePath, pagePath: routePath };
+
+    const options =
+      renderPrompt === undefined
+        ? context
+        : { ...context, renderCopyPrompt: renderPrompt };
+
+    const root = isBrainSource(sourcePath)
+      ? renderBrainDocument(source, "human", options, registry).root
+      : undefined;
+
+    const htmlSource =
+      root === undefined
+        ? deriveHtmlMarkdown(source, sourcePath, renderPrompt, registry)
+        : source;
 
     const bodyHtml = yield* Effect.try({
       catch: (cause) =>
@@ -427,11 +446,12 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
       try: () =>
         renderMarkdownHtml(htmlSource, {
           highlight: highlighter.render,
+          root,
           rehypePlugins: [
             ...(["/lore/", "/systems/", "/skills/"].some((prefix) =>
               routePath.startsWith(prefix)
             )
-              ? [paragraphAnchors(htmlSource)]
+              ? [paragraphAnchors(htmlSource, [], root)]
               : []),
             stableHeadingIds,
             responsiveTables,
@@ -921,7 +941,11 @@ const program = Effect.gen(function* generateContent() {
   const regularFont = yield* readOgFont(ogAssets.regular);
   const boldFont = yield* readOgFont(ogAssets.bold);
 
-  const peerSourcePath = ".brain/resources/peers.svx";
+  const peerSourcePath = yield* resolveSourcePath(
+    root,
+    ".brain/resources/peers.svx"
+  );
+
   const peerDataPath = ".brain/data/peers.json";
 
   const peerInputs = yield* Effect.all({
@@ -1121,17 +1145,21 @@ const program = Effect.gen(function* generateContent() {
 
   const lawTexts: readonly PublicSpec[] = yield* Effect.forEach(
     lawSpecs,
-    (spec) =>
-      readText(spec.sourcePath).pipe(
-        Effect.map((source) =>
-          spec.sourcePath === peerSourcePath ? peersMarkdown : source
-        ),
-        Effect.map((rawText) => ({
-          ...spec,
-          rawText,
-          text: deriveAgentMarkdown(rawText, graphRegistry),
-        }))
-      ),
+    Effect.fnUntraced(function* readLawSpec(spec) {
+      const sourcePath = yield* resolveSourcePath(root, spec.sourcePath);
+
+      const rawText =
+        sourcePath === peerSourcePath
+          ? peersMarkdown
+          : yield* readText(sourcePath);
+
+      return {
+        ...spec,
+        sourcePath,
+        rawText,
+        text: deriveAgentMarkdown(rawText, sourcePath, graphRegistry),
+      };
+    }),
     { concurrency: "unbounded" }
   );
 
@@ -1304,11 +1332,15 @@ const program = Effect.gen(function* generateContent() {
             ? publishedSecurityAudit
             : yield* readText(sourcePath);
 
-        const text = deriveAgentMarkdown(rawText, blockIndexRegistry);
+        const text = deriveAgentMarkdown(
+          rawText,
+          sourcePath,
+          blockIndexRegistry
+        );
 
         const name = yield* Effect.try({
           catch: (cause) => buildError("frontmatter", sourcePath, cause),
-          try: () => frontmatterValue(text, "name"),
+          try: () => frontmatterValue(text, sourcePath, "name"),
         });
 
         if (name !== directoryName) {
@@ -1325,7 +1357,7 @@ const program = Effect.gen(function* generateContent() {
 
         const description = yield* Effect.try({
           catch: (cause) => buildError("frontmatter", sourcePath, cause),
-          try: () => frontmatterValue(text, "description"),
+          try: () => frontmatterValue(text, sourcePath, "description"),
         });
 
         const routePath = `/skills/${name}` as const;
@@ -1354,15 +1386,20 @@ const program = Effect.gen(function* generateContent() {
     path.join(root, promptDirectory)
   );
 
+  const promptFiles = yield* listBrainSources(promptEntries, promptDirectory);
+
   const promptDocuments = yield* Effect.forEach(
-    promptEntries.filter((entry) => entry.endsWith(".svx")).toSorted(),
     Effect.fn(function* readPromptSource(filename: string) {
       const sourcePath = `${promptDirectory}/${filename}`;
       const rawText = yield* readText(sourcePath);
 
-      return { rawText, slug: filename.slice(0, -4), sourcePath };
+      return {
+        rawText,
+        slug: filename.slice(0, filename.lastIndexOf(".")),
+        sourcePath,
+      };
     })
-  );
+  )(promptFiles);
 
   const promptTexts = yield* validatePromptSources(promptDocuments);
 
@@ -1378,8 +1415,10 @@ const program = Effect.gen(function* generateContent() {
           )
         );
 
+      const files = yield* listBrainSources(entries, directory);
+
       return yield* Effect.forEach(
-        entries.filter((entry) => entry.endsWith(".svx")).toSorted(),
+        files,
         (filename) =>
           Effect.gen(function* readLorePage() {
             const sourcePath = `${directory}/${filename}`;
@@ -1396,7 +1435,11 @@ const program = Effect.gen(function* generateContent() {
             return {
               ...metadata,
               rawText,
-              text: deriveAgentMarkdown(rawText, blockIndexRegistry),
+              text: deriveAgentMarkdown(
+                rawText,
+                sourcePath,
+                blockIndexRegistry
+              ),
             };
           }),
         { concurrency: "unbounded" }
@@ -1419,7 +1462,7 @@ const program = Effect.gen(function* generateContent() {
   yield* Effect.logInfo(`Wiki prose warnings: ${proseWarnings.length}`);
 
   const logText = dailyLogMarkdown(yield* snapshot.query(historyArgs), [
-    ...lawSpecs,
+    ...lawTexts,
     ...skillTexts.map((skill) => ({ ...skill, title: skill.name })),
     ...loreTexts,
   ]);
@@ -1429,12 +1472,25 @@ const program = Effect.gen(function* generateContent() {
   const blockIndex = yield* buildBlockIndex([
     ...skillTexts.map((skill) => ({
       ...skill,
-      rawText: deriveHtmlMarkdown(skill.rawText, undefined, blockIndexRegistry),
+      rawText: deriveHtmlMarkdown(
+        skill.rawText,
+        skill.sourcePath,
+        undefined,
+        blockIndexRegistry
+      ),
       title: skill.name,
     })),
     ...loreTexts.map((lore) => ({
       ...lore,
-      rawText: deriveHtmlMarkdown(lore.rawText, undefined, blockIndexRegistry),
+      root: renderBrainDocument(
+        lore.rawText,
+        "human",
+        {
+          sourcePath: lore.sourcePath,
+          pagePath: lore.routePath,
+        },
+        blockIndexRegistry
+      ).root,
     })),
   ]);
 
@@ -1754,7 +1810,11 @@ const program = Effect.gen(function* generateContent() {
           skill: {
             ...skill,
             text: appendLoreMarkdown(
-              deriveAgentMarkdown(skill.rawText, blockReferenceRegistry),
+              deriveAgentMarkdown(
+                skill.rawText,
+                skill.sourcePath,
+                blockReferenceRegistry
+              ),
               linkedLoreRoutes
             ),
           },
@@ -1791,7 +1851,7 @@ const program = Effect.gen(function* generateContent() {
           lore: {
             ...lore,
             text: appendLoreMarkdown(
-              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`,
+              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, lore.sourcePath, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`,
               linkedLoreRoutes
             ),
           },
@@ -1903,7 +1963,10 @@ _${linkedTagline}_
 
 `;
 
-  const homeMarkdownAgentSource = deriveAgentMarkdown(homeMarkdownSource);
+  const homeMarkdownAgentSource = deriveAgentMarkdown(
+    homeMarkdownSource,
+    "ratstack-home.md"
+  );
 
   const skillIndexSourceMarkdown = `# Learn the stack
 
@@ -3102,7 +3165,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         );
 
         const bodyMarkdown = deriveAgentMarkdown(
-          `${spec.text}${pageFooterMarkdown(spec.routePath)}`
+          `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
+          "published-page.md"
         );
 
         const text = renderAgentPage(bodyMarkdown, spec.routePath, spec.title);
@@ -3145,7 +3209,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           withNewsCallout(
             `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
             skill.routePath
-          )
+          ),
+          "published-skill.md"
         );
 
         const text = contentWithOrigin(
@@ -3191,7 +3256,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           withNewsCallout(
             `${lore.text}${pageFooterMarkdown(lore.routePath)}`,
             lore.routePath
-          )
+          ),
+          "published-lore.md"
         );
 
         const text = renderAgentPage(bodyMarkdown, lore.routePath, lore.title);
@@ -3901,7 +3967,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             ])
           ),
           lastChange: lastChanges.get(
-            ".brain/resources/lore/services-capture-dependencies.svx"
+            yield* resolveSourcePath(root, handLorePath)
           ),
         },
       })

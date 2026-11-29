@@ -193,8 +193,10 @@ it.live.prop(
       const expectedSystems = [
         "/systems",
         ...areas
-          .filter((file) => file.endsWith(".svx"))
-          .map((file) => `/systems/${paths.basename(file, ".svx")}`),
+          .filter((file) => file.endsWith(".mdfx") || file.endsWith(".svx"))
+          .map(
+            (file) => `/systems/${paths.basename(file, paths.extname(file))}`
+          ),
       ];
 
       expect(systems.map(({ page }) => page.path).toSorted()).toEqual(

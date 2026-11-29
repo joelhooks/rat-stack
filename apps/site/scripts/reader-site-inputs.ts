@@ -15,6 +15,7 @@ import {
 import { ContentCatalog } from "../src/content-data.ts";
 import { markdownDiscoveryLinks } from "../src/content-links.ts";
 import { parseLorePage } from "./content-lib.ts";
+import { handLorePath, resolveSourcePath } from "./content-specs.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { contentDates } from "./seo-metadata.ts";
 
@@ -217,8 +218,7 @@ export const prepareReaderSiteInputs = Effect.gen(
       );
     }
 
-    const sourcePath =
-      ".brain/resources/lore/services-capture-dependencies.svx";
+    const sourcePath = yield* resolveSourcePath(repository, handLorePath);
 
     const raw = yield* fs.readFileString(paths.join(repository, sourcePath));
 

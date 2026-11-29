@@ -73,6 +73,7 @@ export interface WikiRef extends WikiLocation {
 const blockContainers = new Set<Nodes["type"]>([
   "root",
   "blockquote",
+  "mdfxCallout",
   "listItem",
 ]);
 
@@ -91,11 +92,52 @@ export const readWikiRefs = (
       diagnostics.push(issue);
     });
 
+  const readTypedRef = (
+    node: Extract<Nodes, { type: "mdfxComponent" }>,
+    parent: Nodes | undefined
+  ) => {
+    const target = refTarget(node.data.attributes);
+    const { start, end } = node.position ?? {};
+    const line = start?.line ?? 1;
+
+    if (
+      standalone &&
+      (parent === undefined || !blockContainers.has(parent.type))
+    ) {
+      report({
+        file,
+        line,
+        severity: "error",
+        what: "Ref must be a standalone block.",
+        why: "A whole block cannot expand inside another element or sentence.",
+        fix: "put the `<Ref>` on its own line with blank lines on both sides.",
+      });
+    } else if (
+      target !== undefined &&
+      start?.offset !== undefined &&
+      end?.offset !== undefined
+    ) {
+      references.push({
+        file,
+        line,
+        target,
+        start: start.offset,
+        end: end.offset,
+      });
+    }
+  };
+
   const visit = (node: Nodes, parent?: Nodes): void => {
     if ("children" in node) {
       for (const child of node.children) {
         visit(child, node);
       }
+    }
+
+    if (node.type === "mdfxComponent" && node.name === "Ref") {
+      readTypedRef(node, parent);
+
+      return;
     }
 
     if (node.type !== "html") {
@@ -269,6 +311,16 @@ export const selectBlockNodes = (
 
 export const stripExplicitIds = (nodes: readonly RootContent[]) => {
   visitContentNodes(contentRoot(nodes), (node) => {
+    if (
+      (node.type === "heading" ||
+        node.type === "paragraph" ||
+        node.type === "listItem") &&
+      node.data?.mdfxAnchor !== undefined
+    ) {
+      const { mdfxAnchor: _anchor, ...data } = node.data;
+      node.data = data;
+    }
+
     if (
       (node.type === "paragraph" || node.type === "listItem") &&
       node.children.at(-1)?.type === "text"

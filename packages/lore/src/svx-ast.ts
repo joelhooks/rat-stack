@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema, SchemaIssue } from "effect";
 import { Parser } from "htmlparser2";
 import type {
   Node,
@@ -103,7 +103,7 @@ export const scanLeadingFrontmatterFence = (
 ) => {
   const lines = source.split("\n");
 
-  if (lines[0]?.trimEnd() !== "---") {
+  if (lines[0]?.replace(/^\uFEFF/u, "").trimEnd() !== "---") {
     return { body: source, offset: 0, prefixLines: 0, yaml: undefined };
   }
 
@@ -206,9 +206,57 @@ export const stringifySourceMarkdown = (root: Root) => {
   return createSourceMarkdownProcessor().stringify(root);
 };
 
+export const frontmatterSchemaError = (
+  source: string,
+  sourcePath: string,
+  error: Schema.SchemaError,
+  field?: string,
+  repair = `correct or remove the named key in \`${sourcePath}\`.`
+) => {
+  const {
+    issues: [issue],
+  } = SchemaIssue.makeFormatterStandardSchemaV1()(error.issue);
+
+  const schemaPath = [
+    ...(field === undefined ? [] : [field]),
+    ...(issue?.path ?? []).map((part) =>
+      String(Predicate.isObject(part) ? part.key : part)
+    ),
+  ];
+
+  const [key] = schemaPath;
+
+  const lines = source
+    .slice(0, scanLeadingFrontmatterFence(source, sourcePath).offset)
+    .split("\n");
+
+  const index =
+    key === undefined
+      ? -1
+      : lines.findIndex(
+          (line) =>
+            line.startsWith(`${key}:`) ||
+            line.startsWith(`${JSON.stringify(key)}:`) ||
+            line.startsWith(`'${key}':`)
+        );
+
+  const location = `${sourcePath}:${index < 0 ? 1 : index + 1}`;
+
+  return buildError(
+    "frontmatter",
+    location,
+    violation(
+      `Invalid frontmatter at \`${schemaPath.join(".") || "<root>"}\`.`,
+      "The page metadata does not match its schema.",
+      repair,
+      error
+    )
+  );
+};
+
 export const frontmatterData = (
   source: string,
-  sourcePath = "<inline>"
+  sourcePath: string
 ): typeof frontmatterSchema.Type => {
   const leading = scanLeadingFrontmatterFence(source, sourcePath);
 
@@ -221,7 +269,9 @@ export const frontmatterData = (
       parseYaml(leading.yaml.value)
     );
   } catch (error) {
-    throw buildError("frontmatter YAML", sourcePath, error);
+    throw Schema.isSchemaError(error)
+      ? frontmatterSchemaError(source, sourcePath, error)
+      : buildError("frontmatter YAML", `${sourcePath}:1`, error);
   }
 };
 
@@ -570,23 +620,6 @@ export const contentLinkHrefs = (
     ).map(({ href }) => href)
   ),
 ];
-
-export const contentHeadings = (source: string, depth: number) => {
-  const headings: string[] = [];
-  visitContentNodes(parseContentMarkdown(source), (node) => {
-    if (node.type === "heading" && node.depth === depth) {
-      let text = "";
-      visitContentNodes(node, (child) => {
-        if (child.type === "text" || child.type === "inlineCode") {
-          text += child.value;
-        }
-      });
-      headings.push(text);
-    }
-  });
-
-  return headings;
-};
 
 export const contentRoot = (children: readonly RootContent[]): Root => ({
   children: [...children],

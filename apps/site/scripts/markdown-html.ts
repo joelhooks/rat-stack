@@ -2,10 +2,12 @@ import { Predicate } from "effect";
 import { Parser } from "htmlparser2";
 import type {
   Definition,
+  Heading,
   ImageReference,
   LinkReference,
   ListItem,
   Nodes,
+  Paragraph,
   Parents,
   Root,
   Table,
@@ -62,6 +64,7 @@ export type CodeHighlighter = (
 export interface MarkdownHtmlOptions {
   readonly highlight?: CodeHighlighter;
   readonly rehypePlugins?: PluggableList;
+  readonly root?: Root | undefined;
   readonly sourcePath: string;
 }
 
@@ -294,6 +297,11 @@ const wrapListItem = (result: readonly HastChild[], loose: boolean) => {
   return wrapped;
 };
 
+const authoredId = (
+  node: Heading | Paragraph | ListItem
+): readonly (readonly [string, HastPropertyValue])[] =>
+  node.data?.mdfxAnchor === undefined ? [] : [["id", node.data.mdfxAnchor.id]];
+
 const convertListItem = (
   node: ListItem,
   parent: Parents | undefined,
@@ -308,16 +316,14 @@ const convertListItem = (
 
   const task = Predicate.isBoolean(node.checked);
 
+  const attributes = [...authoredId(node)];
+
   if (task) {
     taskCheckbox(node, result);
+    attributes.push(["className", ["task-list-item"]]);
   }
 
-  return element(
-    "li",
-    task ? [["className", ["task-list-item"]]] : [],
-    wrapListItem(result, loose),
-    node.position
-  );
+  return element("li", attributes, wrapListItem(result, loose), node.position);
 };
 
 const tableRows = (node: Table, converter: Converter) => {
@@ -499,7 +505,12 @@ const convertBlock = (
 
     case "heading": {
       return [
-        element(`h${node.depth}`, [], converter.children(node), node.position),
+        element(
+          `h${node.depth}`,
+          authoredId(node),
+          converter.children(node),
+          node.position
+        ),
       ];
     }
 
@@ -529,7 +540,14 @@ const convertBlock = (
 
       return htmlBlockStart.test(source)
         ? [raw(source, node.position)]
-        : [element("p", [], converter.children(node), node.position)];
+        : [
+            element(
+              "p",
+              authoredId(node),
+              converter.children(node),
+              node.position
+            ),
+          ];
     }
 
     case "root": {
@@ -651,6 +669,24 @@ const convertInline = (node: InlineNode, converter: Converter): HastChild[] => {
       return convertLinkReference(node, converter);
     }
 
+    case "mdfxCallout": {
+      const label = `${node.tone.charAt(0).toUpperCase()}${node.tone.slice(1)}:`;
+      const title = element("p", [], [element("strong", [], [text(label)])]);
+
+      return [
+        element(
+          "blockquote",
+          [],
+          wrap([title, ...converter.children(node)], true),
+          node.position
+        ),
+      ];
+    }
+
+    case "mdfxComponent": {
+      throw unsupported(node.type, converter);
+    }
+
     case "strong": {
       return [element("strong", [], converter.children(node), node.position)];
     }
@@ -746,7 +782,10 @@ export const markdownHast = (
   source: string,
   options: MarkdownHtmlOptions
 ): HastRoot => {
-  const root = parseContentMarkdown(source, options.sourcePath);
+  const root =
+    options.root === undefined
+      ? parseContentMarkdown(source, options.sourcePath)
+      : structuredClone(options.root);
 
   visitContentNodes(root, (node) => {
     if (node.type === "text") {

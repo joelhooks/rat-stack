@@ -209,13 +209,20 @@ it.effect(
         ).toContain("# ");
       }
 
-      expect(frontmatterData("---\n---\n# Empty")).toEqual({});
-      expect(frontmatterData("---\r\nname: Test\r\n---\r\n# CRLF")).toEqual({
+      expect(frontmatterData("---\n---\n# Empty", "empty.md")).toEqual({});
+      expect(
+        frontmatterData("---\r\nname: Test\r\n---\r\n# CRLF", "crlf.md")
+      ).toEqual({
         name: "Test",
       });
-      expect(frontmatterData("# Body\n\n---\nname: Not metadata")).toEqual({});
       expect(
-        frontmatterData("---\nnote: |\n  ---\n  body\n---\n# Heading").note
+        frontmatterData("# Body\n\n---\nname: Not metadata", "body.md")
+      ).toEqual({});
+      expect(
+        frontmatterData(
+          "---\nnote: |\n  ---\n  body\n---\n# Heading",
+          "block.md"
+        ).note
       ).toBe("---\nbody\n");
       expect(() =>
         parseContentMarkdown("---\nname: Missing end", "broken.svx")

@@ -8,6 +8,7 @@ import {
   sourceBlockText,
 } from "@rat-stack/lore/wiki-compiler";
 import { Effect } from "effect";
+import type { Root } from "mdast";
 import type { Plugin } from "unified";
 
 import { buildError, violation } from "./content-lib.ts";
@@ -47,6 +48,7 @@ export interface BlockPage {
   readonly routePath: string;
   readonly title: string;
   readonly rawText: string;
+  readonly root?: Root;
 }
 
 const explicitText = (node: BlockNode): BlockNode | undefined => {
@@ -84,10 +86,10 @@ const explicitId = (node: BlockNode) =>
 const nodeText = (node: BlockNode): string =>
   node.value ?? (node.children ?? []).map(nodeText).join("");
 
-const sourceBlockTexts = (source: string) => {
+const sourceBlockTexts = (root: Root) => {
   const texts = new Map<string, string>();
 
-  visitContentNodes(parseContentMarkdown(source), (node) => {
+  visitContentNodes(root, (node) => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
 
@@ -104,10 +106,14 @@ const sourceBlockTexts = (source: string) => {
 };
 
 export const paragraphAnchors =
-  (source: string, blocks: ContentBlock[] = []): Plugin<[], BlockNode> =>
+  (
+    source: string,
+    blocks: ContentBlock[] = [],
+    root?: Root
+  ): Plugin<[], BlockNode> =>
   () =>
   (tree) => {
-    const texts = sourceBlockTexts(source);
+    const texts = sourceBlockTexts(root ?? parseContentMarkdown(source));
     const used = new Set<string>();
     const explicit = new Set<string>();
     const explicitIds = new Map<BlockNode, string>();
@@ -158,7 +164,7 @@ export const paragraphAnchors =
 
     const visit = (node: BlockNode): void => {
       if (node.tagName === "p" || node.tagName === "li") {
-        const ownId = explicitIds.get(node);
+        const ownId = node.properties?.id ?? explicitIds.get(node);
 
         const start = node.position?.start.offset;
         const end = node.position?.end.offset;
@@ -171,11 +177,13 @@ export const paragraphAnchors =
           ownId ??
           `${node.tagName}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
 
-        const id = availableAnchor(
-          base,
-          used,
-          ownId === undefined ? explicit : undefined
-        );
+        const id =
+          node.properties?.id ??
+          availableAnchor(
+            base,
+            used,
+            ownId === undefined ? explicit : undefined
+          );
 
         used.add(id);
         node.properties = { ...node.properties, id };
@@ -223,7 +231,8 @@ export const buildBlockIndex = (pages: readonly BlockPage[]) =>
       catch: (cause) => buildError("block index", page.routePath, cause),
       try: () =>
         markdownHast(page.rawText, {
-          rehypePlugins: [paragraphAnchors(page.rawText, blocks)],
+          rehypePlugins: [paragraphAnchors(page.rawText, blocks, page.root)],
+          root: page.root,
           sourcePath: page.routePath,
         }),
     }).pipe(
@@ -231,7 +240,12 @@ export const buildBlockIndex = (pages: readonly BlockPage[]) =>
         () =>
           [
             page.routePath,
-            { blocks, source: page.rawText, title: page.title },
+            {
+              blocks,
+              source: page.rawText,
+              root: page.root,
+              title: page.title,
+            },
           ] as const
       )
     );
