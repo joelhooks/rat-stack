@@ -11,11 +11,13 @@
   "exports": {
     ".": {
       "types": "./src/index.ts",
-      "default": "./dist/index.js"
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
     },
     "./rat-stack": {
       "types": "./src/rat-stack.ts",
-      "default": "./dist/rat-stack.js"
+      "import": "./src/rat-stack.ts",
+      "default": "./src/rat-stack.ts"
     }
   },
   "scripts": {
