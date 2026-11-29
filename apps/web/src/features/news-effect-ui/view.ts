@@ -5,11 +5,10 @@ import {
   xProfileUrl,
 } from "@rat-stack/core/contracts";
 import type { CafeNewsItemValue } from "@rat-stack/core/contracts";
-import * as stylex from "@stylexjs/stylex";
 import { Option } from "effect";
 
 import type { NewsPageProps } from "../../client/news-effect-ui/model.js";
-import { cafeStyles } from "../cafe/cafe.stylex.js";
+import { cafeStyles } from "../cafe/cafe.styles.js";
 import {
   allStarsCopy,
   cafeSubmissionPrompt,
@@ -51,12 +50,12 @@ const threadView = (h: NewsHtml, item: CafeNewsItemValue) =>
   item.kind === "thread"
     ? [
         h.p
-          .class(stylex.props(cafeStyles.meta).className ?? "")
+          .class(cafeStyles.meta)
           .children(
             threadCounts(item.engagement.replies, item.engagement.participants)
           ),
         h.details
-          .class(stylex.props(cafeStyles.replies).className ?? "")
+          .class(cafeStyles.replies)
           .children(
             h.summary(newsCopy.repliesLabel),
             h.ul(
@@ -83,29 +82,23 @@ const itemView = (
 ) =>
   h.li
     .key(item.url)
-    .class(stylex.props(cafeStyles.item).className ?? "")
+    .class(cafeStyles.item)
     .children(
       h.article(
         h.p(
           h.span
-            .class(stylex.props(cafeStyles.tag).className ?? "")
+            .class(cafeStyles.tag)
             .children(`[${newsKindLabels[item.kind]}]`),
           externalLink(h, item.url, item.title),
-          h.span
-            .class(stylex.props(cafeStyles.meta).className ?? "")
-            .children(` (${cafeDomain(item.url)})`)
+          h.span.class(cafeStyles.meta).children(` (${cafeDomain(item.url)})`)
         ),
         ...Option.toArray(Option.fromNullishOr(item.summary)).map((summary) =>
           h.p(summary)
         ),
         ...(item.interest === undefined
           ? []
-          : [
-              h.p
-                .class(stylex.props(cafeStyles.meta).className ?? "")
-                .children(item.interest.why),
-            ]),
-        h.p.class(stylex.props(cafeStyles.meta).className ?? "").children(
+          : [h.p.class(cafeStyles.meta).children(item.interest.why)]),
+        h.p.class(cafeStyles.meta).children(
           h.time(item.date),
           " by ",
           authorView(h, item.author, cafeDomain(item.url)),
@@ -163,7 +156,7 @@ export const view = (
       h.a.attr("href", newsFeedRouter()).children(newsCopy.feedLabel)
     ),
     h.ol
-      .class(stylex.props(cafeStyles.list).className ?? "")
+      .class(cafeStyles.list)
       .children(
         ...items.map((item) => itemView(h, item, profilesByUrl.get(item.url)))
       ),

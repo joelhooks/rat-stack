@@ -1,5 +1,4 @@
 import { Button, Input } from "@foldkit/ui";
-import * as stylex from "@stylexjs/stylex";
 import { Option, Schema } from "effect";
 import { Submodel } from "foldkit";
 import type { Update } from "foldkit";
@@ -22,15 +21,12 @@ import { initialModel, ReadState, SearchState } from "../client/docs/model.js";
 import type { AppModel } from "../client/docs/model.js";
 import type { DocumentQueries } from "../client/docs/queries.js";
 import { resultCount, searchCopy } from "./docs-copy.js";
-import { docsStyles } from "./docs.stylex.js";
+import { docsStyles } from "./docs.styles.js";
 import { AppRoute, docsSearchRouter, parseRoute } from "./route.js";
 import type { AppRouteState } from "./route.js";
 import { agentGuideRouter } from "./site-route.js";
 
 type DocsReturn = Update.Return<AppModel, AppMessage, DocumentQueries>;
-
-const className = (style: stylex.StyleXStyles) =>
-  stylex.props(style).className ?? "";
 
 const searchFor = (model: AppModel, query: string): DocsReturn => {
   const generation = model.generation + 1;
@@ -158,14 +154,14 @@ const searchResults = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
         [
           h.p([], [resultCount(result.total)]),
           h.ul(
-            [h.Class(className(docsStyles.results))],
+            [h.Class(docsStyles.results)],
             result.matches.map((match) =>
               h.li(
-                [h.Key(match.id), h.Class(className(docsStyles.match))],
+                [h.Key(match.id), h.Class(docsStyles.match)],
                 [
                   h.h2([], [h.a([h.Href(match.routePath)], [match.title])]),
                   h.p(
-                    [h.Class(className(docsStyles.meta))],
+                    [h.Class(docsStyles.meta)],
                     [`${match.kind} · ${match.routePath}`]
                   ),
                   h.p([], [match.description]),
@@ -193,7 +189,7 @@ const searchView = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
       ),
       h.noscript([], [searchCopy.noscript]),
       h.div(
-        [h.Class(className(docsStyles.form)), h.Role("search")],
+        [h.Class(docsStyles.form), h.Role("search")],
         [
           h.label(
             [h.For("docs-query"), h.Class("visually-hidden")],
@@ -208,7 +204,7 @@ const searchView = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
               toView: ({ input }) =>
                 h.input([
                   ...input,
-                  h.Class(className(docsStyles.input)),
+                  h.Class(docsStyles.input),
                   h.Autocomplete("off"),
                   h.OnKeyDownPreventDefault((key) =>
                     key === "Enter"
@@ -269,7 +265,7 @@ const readView = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
             [
               h.h2([], [document.title]),
               h.p(
-                [h.Class(className(docsStyles.meta))],
+                [h.Class(docsStyles.meta)],
                 [`${document.kind} · ${document.routePath}`]
               ),
               h.p([], [document.description]),
@@ -277,10 +273,7 @@ const readView = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
                 [],
                 [h.a([h.Href(document.routePath)], ["Open the full page"])]
               ),
-              h.pre(
-                [h.Class(className(docsStyles.documentText))],
-                [document.text]
-              ),
+              h.pre([h.Class(docsStyles.documentText)], [document.text]),
             ]
           ),
         Loading: () => h.p([h.Role("status")], ["Loading the document…"]),

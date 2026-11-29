@@ -1,8 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import type { CafePersonSummary } from "@rat-stack/core/contracts";
-import * as stylex from "@stylexjs/stylex";
 
-import { cafeStyles } from "../cafe/cafe.stylex.js";
+import { cafeStyles } from "../cafe/cafe.styles.js";
 import { allStarsCopy, removalIssueUrl, removalPromise } from "../cafe/copy.js";
 import { allStarsFeedRouter } from "../site-route.js";
 
@@ -38,9 +37,9 @@ const repositories = (h: AllStarsHtml, { repos }: Person) =>
 const cardView = (h: AllStarsHtml, person: Person) =>
   h.li
     .key(person.id)
-    .class(stylex.props(cafeStyles.card).className ?? "")
+    .class(cafeStyles.card)
     .children(
-      h.img.class(stylex.props(cafeStyles.avatar).className ?? "").attrs({
+      h.img.class(cafeStyles.avatar).attrs({
         src: person.avatar,
         alt: "",
         width: "64",
@@ -52,7 +51,7 @@ const cardView = (h: AllStarsHtml, person: Person) =>
         h.p(person.summary.text),
         ...repositories(h, person),
         h.p
-          .class(stylex.props(cafeStyles.meta).className ?? "")
+          .class(cafeStyles.meta)
           .children(
             externalLink(h, person.summary.source, "source"),
             `, checked ${person.summary.verified}`
@@ -70,7 +69,7 @@ const sectionView = (
     : [
         h.h2(heading),
         h.ul
-          .class(stylex.props(cafeStyles.cards).className ?? "")
+          .class(cafeStyles.cards)
           .children(...people.map((person) => cardView(h, person))),
       ];
 

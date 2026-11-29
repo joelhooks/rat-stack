@@ -1,0 +1,60 @@
+---
+title: "Effect UI Kit"
+description: "Headless browser controls from Effect UI Kit, with effectcn components on Tailwind and rat-stack tokens."
+plain: "Effect UI Kit owns interaction. Copy effectcn components as written and keep rat-stack tokens."
+group: system
+terms: ["Effect UI Kit", "headless control"]
+prerequisites: ["/systems/web"]
+sources:
+  - url: https://www.effectcn.com/docs/installation.md
+    title: "Installation"
+    publisher: "effectcn"
+    note: "The Tailwind setup and class merge helper."
+    accessed: "2026-11-29"
+  - url: https://www.effectcn.com/components/toggle.md
+    title: "Toggle"
+    publisher: "effectcn"
+    note: "The copyable wrapper for the headless Toggle."
+    accessed: "2026-11-29"
+  - url: https://github.com/Effect-TS/ui/blob/e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85/packages/ui-kit/src/Toggle.ts
+    title: "Toggle at the pinned Effect UI snapshot"
+    publisher: "Effect"
+    note: "The native button and its pressed state."
+    accessed: "2026-11-29"
+---
+
+Joel chose effectcn components as written on Tailwind v4, using rat-stack’s existing CSS tokens.
+We retired StyleX so effectcn components can be copied without rewriting their styles.
+The old build emitted StyleX class names without their CSS. The Tailwind build ships the authored styles with the page.
+
+## What it does
+
+`@effect/ui-kit` supplies headless controls: the kit handles interaction, and the app supplies the styles.
+The [directory](/directory) uses its Toggle for stack filters.
+Each Toggle renders a native button and exposes its pressed state to assistive technology.
+The directory still owns the selected letters and the filter logic.
+
+## The standard
+
+- Use `@effect/ui-kit` primitives for interactive browser UI instead of writing focus, keyboard or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour.
+- Copy effectcn components as written from `/components/<slug>.md`, such as [Toggle](https://www.effectcn.com/components/toggle.md). Set variants or classes at the call site.
+  You may trim unused effectcn variants when copying a component.
+- Use Tailwind v4. `@theme inline` maps utilities to the existing CSS tokens. Keep the existing CSS and omit Tailwind Preflight.
+- Map the effectcn tokens behind utilities such as `bg-primary`, `ring`, and `bg-card` to existing tokens in `apps/web/src/tailwind.css`. Do not add a palette.
+- `tailwind-merge` costs about 8.8 KB gzip on pages that import `cn`. Only the directory imports it today.
+- Keep hot pink as the only accent. Use named colour tokens instead of arbitrary colour values in class strings.
+- Use the same commit snapshot for `@effect/ui-kit` and `@effect/ui`. Bump them together.
+
+## How to check
+
+Run the build and test suite:
+
+```sh
+pnpm turbo run check test build --summarize
+```
+
+The directory tests in `apps/web/test/directory-effect-ui.test.ts` check that pressing a filter narrows the list and clearing restores it.
+They also check pressed state and that a toggle survives hydration and updates in place.
+The accent tests in `apps/site/test/accent.test.ts` and `apps/web/test/accent.test.ts` check where pink can appear.
+The web test also rejects arbitrary colour values in classes.
+`apps/web/test/prerender-styles.test.ts` checks that the HTML ships with CSS selectors for its styled classes.

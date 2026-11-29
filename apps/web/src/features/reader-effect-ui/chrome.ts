@@ -1,12 +1,11 @@
 import type { Html } from "@effect/ui/html";
-import * as stylex from "@stylexjs/stylex";
 import { Option } from "effect";
 
 import type {
   ReaderMessage,
   ReaderPageProps,
 } from "../../client/reader-effect-ui/model.js";
-import { readerStyles } from "../reader.stylex.js";
+import { readerStyles } from "../reader.styles.js";
 
 type ReaderHtml = Html.H<typeof ReaderMessage.Type>;
 
@@ -38,9 +37,7 @@ const link = (h: ReaderHtml, href: string, label: string) =>
 
 export const siteHeader = (h: ReaderHtml) =>
   h.header
-    .class(
-      stylex.props(readerStyles.bounded, readerStyles.header).className ?? ""
-    )
+    .class(`${readerStyles.bounded} ${readerStyles.header}`)
     .children(
       h.nav
         .attrs({ "aria-label": "Primary navigation", class: "site-nav" })
@@ -117,7 +114,7 @@ export const siteFooter = (
       inSection("/prompts", path));
 
   return h.footer
-    .class(stylex.props(readerStyles.bounded).className ?? "")
+    .class(readerStyles.bounded)
     .children(
       h.hr,
       h.div
