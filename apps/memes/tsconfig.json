@@ -1,0 +1,44 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "@effect/platform-node/NodeRuntime",
+          "@effect/platform-node/NodeServices",
+          "effect/Arbitrary",
+          "effect/ByteSize",
+          "effect/ai/McpProtocol",
+          "effect/ai/McpServer",
+          "effect/crypto/Digest",
+          "effect/http/HttpIncomingMessage",
+          "effect/http/HttpRouter",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/cli/Argument",
+          "effect/cli/Command",
+          "effect/cli/Flag",
+          "effect/crypto/Mac",
+          "effect/http/FetchHttpClient",
+          "effect/http/HttpClient",
+          "effect/http/HttpClientRequest",
+          "effect/http/HttpClientResponse",
+          "effect/http/HttpServerRequest",
+          "effect/http/HttpServerResponse",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
+          "effect/testing/TestConsole"
+        ]
+      }
+    ]
+  },
+  "include": [
+    "src/**/*.ts",
+    "scripts/**/*.ts",
+    "test/**/*.ts",
+    "../site/src/cloudflare-workers.d.ts"
+  ]
+}
