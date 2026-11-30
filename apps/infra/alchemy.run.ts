@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle/Providers";
 import CatalogWorker from "@rat-stack/catalog-server/CatalogWorker";
+import MemesWorker, { MemeImages } from "@rat-stack/memes-server/memes-worker";
 import { turboCache } from "@rat-stack/turbo-cache";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
@@ -58,7 +59,12 @@ export default Alchemy.Stack(
     const stage = yield* Stage;
 
     if (stage === instituteStage) {
-      return { ...(yield* gateway), catalogUrl: undefined };
+      return {
+        ...(yield* gateway),
+        catalogUrl: undefined,
+        memesUrl: undefined,
+        memeImageBucket: undefined,
+      };
     }
 
     const dev = yield* Alchemy.ALCHEMY_DEV;
@@ -195,7 +201,15 @@ export default Alchemy.Stack(
 
     const catalog = yield* CatalogWorker.pipe(retain(stage === "prod"));
 
-    return { ...gatewayUrls, catalogUrl: catalog.url };
+    const memeImages = yield* MemeImages;
+    const memes = yield* MemesWorker.pipe(retain(stage === "prod"));
+
+    return {
+      ...gatewayUrls,
+      catalogUrl: catalog.url,
+      memesUrl: memes.url,
+      memeImageBucket: memeImages.bucketName,
+    };
   }).pipe(
     Effect.provide(
       Layer.unwrap(
