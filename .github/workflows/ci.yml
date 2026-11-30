@@ -31,6 +31,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
+      - name: Check portable paths
+        env:
+          PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/path-fence.ts --base "$PATH_FENCE_BASE"
       - name: Enable corepack pnpm
         run: corepack enable && corepack prepare pnpm@11.3.0 --activate
       - name: Install dependencies
