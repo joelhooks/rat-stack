@@ -8,7 +8,8 @@ diagram: |-
     │ Effect diagnostics
     ▼
   pre-commit
-    check + test
+    staged: affected checks
+    root change: full checks
     no --no-verify
     │
   CI: check test build
@@ -70,14 +71,14 @@ These checks enforce it today:
 - Plain [tsrs](https://blog.cloudflare.com/typescript-rust-port/) `0.25.0-ts7.1.0-beta` stays in `typecheck:fast`, targeting TypeScript `7.1.0-beta`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
 - Patched TypeScript `7.0.2` with `@effect/tsgo` `0.69.0` runs through `pnpm typecheck:tsc` at the switch and on checker bumps. CI does not run it. `ignoreEffectWarningsInTscExitCode` stays false.
 - Report any checker disagreement.
-- Lefthook runs `pnpm check` and `pnpm test` before every commit.
+- Lefthook checks and tests the staged tree in a disposable checkout. Turbo selects changed workspaces and their dependents, and runs root lint. Changes to shared root inputs run the full graph.
 - `scripts/vcs-command-policy.js` blocks every way an agent command could skip or disable the hooks: `--no-verify` and its abbreviations, `git commit -n` (including flag clusters such as `-nm`), `LEFTHOOK=0`, `LEFTHOOK_EXCLUDE`, `HUSKY=0`, a `core.hooksPath` override, `lefthook uninstall`, and writes under `.git/hooks`, also inside `bash -c` or `sh -c`. It reads the command with shell quoting, so a commit message that mentions `-n` still passes. The Pi extension, the Claude Code hook, and the Cursor hook all call that one file.
 - Continuous integration (CI) runs `pnpm turbo run check test build` after a fresh dependency install.
 - The install uses the exact versions in the lockfile; it cannot update that file.
 
 ## The standard
 
-- A commit runs check and test, and a failure stops it.
+- A commit stops if a check or test fails on the staged tree. Unstaged files cannot fix or break that result.
 - No agent harness configured in the repo can skip or disable the hooks, with `--no-verify` or any other bypass.
 - Effect diagnostics fail the typecheck.
 - `pnpm bump:checkers` compares effect-tsrs and patched `tsc` errors, including Effect `TS377xxx`, for every package and root scripts. It normalizes paths, ignores suggestions and messages, and compares exit verdicts.

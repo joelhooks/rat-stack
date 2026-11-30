@@ -3,7 +3,6 @@
 pre-commit:
   parallel: false
   commands:
-    check:
-      run: pnpm check
-    test:
-      run: pnpm test
+    staged:
+      run: >-
+        staged_hook=$(git show :scripts/precommit.ts) && node --input-type=module-typescript -e "$staged_hook"

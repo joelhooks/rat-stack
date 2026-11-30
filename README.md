@@ -113,7 +113,7 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **`@effect/tsgo` `0.69.0`**: patches TypeScript 7 in `prepare` for `typecheck:tsc`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. Patched `tsc` runs at the switch and on checker bumps through parity, not on every CI run. Report any checker disagreement.
 - **varlock `1.25.0`**: `.env.schema` declares every variable with `@env-spec` decorators; `pnpm check` runs `varlock load`, secrets stay in gitignored `.env.local`.
 - **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), [Better Auth](https://github.com/better-auth/better-auth), and [Foldkit](https://github.com/foldkit/foldkit) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).
-- **Agent fence**: lefthook pre-commit + Pi/Cursor/Claude hooks that block `git … --no-verify`. Cheating should be uncomfortable and obvious.
+- **Agent fence**: Lefthook checks the staged tree before a commit. Pi, Cursor and Claude hooks block `git … --no-verify`.
 
 Every dependency is pinned exactly. Review pin upgrades as stack changes.
 
@@ -132,6 +132,14 @@ Every dependency is pinned exactly. Review pin upgrades as stack changes.
 - **`pnpm vendor:agent-sources`**: Clone core lib mirrors
 - **`pnpm turbo run check test build --summarize`**: Cached verification pipeline with a run summary
 - **`pnpm turbo:summary --surface local`**: Print JSONL cache telemetry from `.turbo/runs/*.json`
+
+### Pre-commit hook
+
+`pnpm exec lefthook install` installs the hook; `prepare` also runs it. The hook installs from the local pnpm store in a disposable checkout. It leaves your working tree, index and `node_modules` alone. If dependencies are missing from the store, run `pnpm install --frozen-lockfile` before retrying the commit.
+
+Turbo checks and tests affected workspaces and their dependents, plus root lint. Shared root inputs such as the lockfile or `turbo.json` trigger the full graph. The hook prints its Turbo summary path. CI, the manual `pnpm turbo run check test build --summarize` gate, and ship scripts still validate the whole repo.
+
+Run `node scripts/prove-staged-precommit.ts` to rerun the staged/unstaged, dependent, root input and interrupt checks and measure warm hook times. It makes its own clone and prints the evidence directory.
 
 ### Measure the CI/CD loop
 

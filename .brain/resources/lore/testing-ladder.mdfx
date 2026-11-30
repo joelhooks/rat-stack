@@ -69,7 +69,7 @@ That property exercises decisions over generated input. It complements the liste
 ## Keep the full gate
 
 `pnpm check` runs typechecks, formatting checks, and type-aware lint.
-Lefthook runs `pnpm check` and `pnpm test` before a commit.
+Lefthook runs checks and tests on the staged tree before a commit. CI still checks and tests the whole repo.
 A failed hook needs a fix; disabling it bypasses the fence.
 
 Finish with `pnpm turbo run check test build` before calling the change ready.
