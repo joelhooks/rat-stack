@@ -223,6 +223,35 @@ try {
   );
   git("restore", "--staged", "--worktree", "--", contract);
 
+  const diagramPage = ".brain/resources/lore/code-snippets.mdfx";
+  const withDiagram = original(diagramPage);
+
+  const withoutDiagram = withDiagram.replace(
+    /^```text\n[\s\S]*?^```$/mu,
+    "The build records each step of the excerpt pipeline."
+  );
+
+  assert.notEqual(
+    withoutDiagram,
+    withDiagram,
+    "expected a published text diagram"
+  );
+  stage(diagramPage, withoutDiagram);
+  pnpm("git-snapshot");
+  git("add", "--", ".brain/data/git-snapshot.json");
+  assert.match(
+    stagedHook("brain-site-test-fails", 1),
+    /@rat-stack\/site:test:.*(?:FAIL|×).*uses Shiki for code and leaves text diagrams uncoloured/u
+  );
+  git(
+    "restore",
+    "--staged",
+    "--worktree",
+    "--",
+    diagramPage,
+    ".brain/data/git-snapshot.json"
+  );
+
   const content = ".brain/data/peers.json";
   const peerData: unknown = JSON.parse(original(content));
   assert.ok(
@@ -232,7 +261,9 @@ try {
   stage(content, JSON.stringify(peerData.toReversed(), null, 2));
   pnpm("exec", "oxfmt", content);
   git("add", "--", content);
-  measure("content");
+  const brain = measure("content");
+  assert.match(brain, /@rat-stack\/site:test:/u);
+  assert.match(brain, /@rat-stack\/web:test:/u);
   git("restore", "--staged", "--worktree", "--", content);
 
   const config = original("turbo.json");

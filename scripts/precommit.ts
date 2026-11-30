@@ -123,6 +123,24 @@ const pnpm = async (args: readonly string[]) => {
   }
 };
 
+const rootInputFilters = (paths: string) => {
+  const inventory = execFileSync(
+    "pnpm",
+    ["exec", "turbo", "ls", "--output=json"],
+    {
+      ...isolated,
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "inherit"],
+    }
+  );
+
+  return execFileSync(process.execPath, ["scripts/precommit-scope.ts"], {
+    ...isolated,
+    encoding: "utf-8",
+    input: `${inventory}\0${paths}`,
+  }).trimEnd();
+};
+
 try {
   git(
     [
@@ -168,16 +186,25 @@ try {
     isolated
   );
 
-  const full = paths.split("\0").some((file) => rootInput.test(file));
-  process.stdout.write(
-    `pre-commit: ${full ? "full" : "affected"} check and test of staged tree ${tree}\n`
-  );
+  const rootChanged = paths.split("\0").some((file) => rootInput.test(file));
   await pnpm([
     "install",
     "--frozen-lockfile",
     "--offline",
     "--config.package-import-method=clone-or-copy",
   ]);
+  const extra = rootChanged ? "" : rootInputFilters(paths);
+  const full = rootChanged || extra === "full";
+
+  const filters = [
+    `--filter=...[${base}]`,
+    "--filter=//",
+    ...extra.split("\n").filter(Boolean),
+  ];
+
+  process.stdout.write(
+    `pre-commit: ${full ? "full" : "affected"} check and test of staged tree ${tree}\n`
+  );
   await pnpm(["env:check"]);
   await pnpm(["test:security-audit"]);
   await pnpm([
@@ -188,7 +215,7 @@ try {
     "lint",
     "--summarize",
     `--cache-dir=${env.TURBO_CACHE_DIR === undefined ? path.join(hookHome, "cache") : path.resolve(root, env.TURBO_CACHE_DIR)}`,
-    ...(full ? [] : [`--filter=...[${base}]`, "--filter=//"]),
+    ...(full ? [] : filters),
   ]);
 
   if (
