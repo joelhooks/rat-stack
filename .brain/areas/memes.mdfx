@@ -1,0 +1,47 @@
+---
+title: "Meme template catalog"
+description: "A small Alchemy Domain catalog pairs blank base images with caption zones, joke grammar, examples, and provenance."
+group: system
+terms:
+  - "caption zone"
+sources:
+  - url: https://alchemy.run/domain/cloudflare
+    title: "Domain on Cloudflare"
+    publisher: "Alchemy"
+    note: "Durable Object hosting and aggregate commits."
+    accessed: "2026-11-30"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/apps/memes/README.md
+    title: "Meme catalog operating guide"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Read surfaces, upload procedure, and storage boundaries."
+    accessed: "2026-11-30"
+---
+
+## What it does
+
+The catalog pairs a blank base image with instructions for using its format.
+A caption zone is a rectangle that marks where one label goes.
+Each entry explains the joke and gives worked examples.
+
+Agents can list, search, or get entries over [MCP](/lore/mcp-is-another-surface). People can read the same lore in HTML or Markdown.
+The catalog does not make or edit images.
+
+## The standard
+
+The catalog's [aggregate](/lore/alchemy-domain) owns the lore and source record. R2 owns the image bytes.
+Each image key is its SHA-256 digest. The catalog streams those bytes without editing them.
+
+An upload requires a source URL, rights holder, licence or stance, hosting risk, and a note.
+Synthetic fixtures are marked as fixtures. They are not canonical creative bases.
+
+Only an operator can upload images or change entries. Missing token configuration denies both writes.
+
+Reads do not require credentials. The [Worker](/lore/workers-answer-requests-durable-objects-own-named-state) is unlisted and asks crawlers not to index it.
+That request does not prevent anyone with the address from reading it.
+
+## How to check
+
+1. Run `pnpm --filter @rat-stack/memes-server upload fixtures/templates.json --dry-run` to check both fixtures locally.
+2. Run `pnpm --filter '@rat-stack/memes*' test` to check the Domain model and the bundled Worker.
+3. In an approved stage, call `MemesReadApi_GetTemplate_ask` over MCP and fetch its `imageUrl` from the same origin.
+4. Compare the downloaded bytes with the returned SHA-256. Check that the response includes `X-Robots-Tag: noindex`.

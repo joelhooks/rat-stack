@@ -1,0 +1,238 @@
+import * as Domain from "@alchemy.run/domain";
+import { Effect, Equal, Layer, Schema } from "effect";
+import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
+
+import {
+  Template,
+  TemplateDetail,
+  TemplateId,
+  TemplatePage,
+} from "./template.ts";
+import type { MemeTemplate } from "./template.ts";
+
+export const OperatorRequired = Domain.Rejection(
+  "OperatorRequired",
+  {},
+  {
+    httpApiStatus: 401,
+    description: "Supply the meme catalog operator bearer token.",
+  }
+);
+
+export class MemeOperatorToken extends RpcMiddleware.Service<MemeOperatorToken>()(
+  "Memes/OperatorToken",
+  { error: OperatorRequired }
+) {}
+
+const CatalogId = Schema.Literal("catalog");
+
+export const catalogId = CatalogId.make("catalog");
+
+const catalogCapacity = 32;
+
+const CatalogFull = Domain.Rejection(
+  "CatalogFull",
+  {},
+  {
+    description:
+      "The initial catalog has no room for a new template. Update an existing template or migrate the catalog.",
+  }
+);
+
+const TemplateSaved = Domain.Event("TemplateSaved", {
+  template: Template,
+});
+
+const SaveTemplate = Domain.Command(
+  "SaveTemplate",
+  {
+    target: CatalogId,
+    input: { template: Template },
+    events: [TemplateSaved],
+    rejects: [CatalogFull],
+    middleware: [MemeOperatorToken],
+  },
+  { description: "Add or replace a meme template by slug." }
+);
+
+const CatalogState = Schema.Array(Template).check(
+  Schema.isMaxLength(catalogCapacity)
+);
+
+const TemplateCatalog = Domain.Aggregate("TemplateCatalog", {
+  id: CatalogId,
+  state: CatalogState,
+  initial: [],
+  commands: [SaveTemplate],
+  decide: {
+    SaveTemplate: (state, { template }) => {
+      const existing = state.find(({ id }) => id === template.id);
+
+      if (existing === undefined && state.length >= catalogCapacity) {
+        return new CatalogFull();
+      }
+
+      return Equal.equals(existing, template)
+        ? []
+        : [new TemplateSaved({ template })];
+    },
+  },
+  evolve: {
+    TemplateSaved: (state, { template }) =>
+      [...state.filter(({ id }) => id !== template.id), template].toSorted(
+        (a, b) => (a.id < b.id ? -1 : 1)
+      ),
+  },
+});
+
+const pageSize = 16;
+
+const After = Schema.optionalKey(TemplateId);
+
+const page = (
+  templates: readonly MemeTemplate[],
+  after: typeof TemplateId.Type | undefined,
+  matches: (template: MemeTemplate) => boolean
+): typeof TemplatePage.Type => {
+  const selected = templates.filter(
+    (template) =>
+      (after === undefined || template.id > after) && matches(template)
+  );
+
+  const entries = selected
+    .slice(0, pageSize)
+    .map(({ id, name, aliases }) => ({ id, name, aliases }));
+
+  return {
+    entries,
+    next: selected.length > pageSize ? (entries.at(-1)?.id ?? null) : null,
+  };
+};
+
+const ListTemplates = Domain.Query(
+  "ListTemplates",
+  {
+    input: { after: After },
+    success: TemplatePage,
+  },
+  {
+    description:
+      "List meme templates in slug order; pass next as after for another page.",
+  }
+);
+
+const ListTemplatesLive = ListTemplates.toLayer(
+  Effect.gen(function* listTemplates() {
+    const catalog = yield* TemplateCatalog;
+
+    return ({ after }) =>
+      Effect.map(catalog.get(catalogId), (templates) =>
+        page(templates, after, () => true)
+      );
+  })
+);
+
+const SearchTemplates = Domain.Query(
+  "SearchTemplates",
+  {
+    input: {
+      terms: Schema.String.check(
+        Schema.isTrimmed(),
+        Schema.isBetweenLength(1, 120)
+      ),
+      after: After,
+    },
+    success: TemplatePage,
+  },
+  {
+    description:
+      "Search meme template names and aliases by case-insensitive substring; pass next as after for another page.",
+  }
+);
+
+const SearchTemplatesLive = SearchTemplates.toLayer(
+  Effect.gen(function* searchTemplates() {
+    const catalog = yield* TemplateCatalog;
+
+    return ({ terms, after }) => {
+      const query = terms.toLowerCase();
+
+      return Effect.map(catalog.get(catalogId), (templates) =>
+        page(templates, after, ({ name, aliases }) =>
+          [name, ...aliases].some((value) =>
+            value.toLowerCase().includes(query)
+          )
+        )
+      );
+    };
+  })
+);
+
+const TemplateNotFound = Domain.Rejection(
+  "TemplateNotFound",
+  { id: TemplateId },
+  {
+    httpApiStatus: 404,
+    description:
+      "No meme template has this slug. List or search for an existing template.",
+  }
+);
+
+const GetTemplate = Domain.Query(
+  "GetTemplate",
+  {
+    input: { id: TemplateId },
+    success: TemplateDetail,
+    rejects: [TemplateNotFound],
+  },
+  {
+    description:
+      "Get meme lore, provenance, and the base image URL relative to this Worker’s origin.",
+  }
+);
+
+const GetTemplateLive = GetTemplate.toLayer(
+  Effect.gen(function* getTemplate() {
+    const catalog = yield* TemplateCatalog;
+
+    return Effect.fnUntraced(function* findTemplate({ id }) {
+      const templates = yield* catalog.get(catalogId);
+      const template = templates.find((entry) => entry.id === id);
+
+      if (template === undefined) {
+        return yield* new TemplateNotFound({ id });
+      }
+
+      return { template, imageUrl: `/img/${id}` };
+    });
+  })
+);
+
+const Memes = Domain.Model(
+  "Memes",
+  {
+    aggregates: [TemplateCatalog],
+    queries: [ListTemplates, SearchTemplates, GetTemplate],
+  },
+  { description: "Meme template lore and references to immutable base images." }
+);
+
+export const MemesModelLive = Memes.layer(
+  Layer.mergeAll(ListTemplatesLive, SearchTemplatesLive, GetTemplateLive)
+);
+
+export const MemesReadApi = Domain.Api("MemesReadApi", {
+  model: Memes,
+  commands: [],
+  views: [],
+  streams: [],
+  queries: ["ListTemplates", "SearchTemplates", "GetTemplate"],
+});
+
+export const MemesOperatorApi = Domain.Api("MemesOperatorApi", {
+  model: Memes,
+  commands: ["SaveTemplate"],
+  views: [],
+  streams: [],
+  queries: [],
+});

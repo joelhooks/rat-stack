@@ -41,6 +41,12 @@
       "reason": "Waits for Alchemy to build the website and load RpcBackend before exercising native RPC."
     }
   ],
+  "apps/memes/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "The end-to-end test bundles and starts a real workerd Worker and Domain Durable Objects; measured cold startup exceeds Vitest’s five-second default."
+    }
+  ],
   "apps/site/test/code-mode-runtime.test.ts": [
     {
       "budget": [

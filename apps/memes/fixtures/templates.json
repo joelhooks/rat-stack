@@ -1,0 +1,128 @@
+[
+  {
+    "id": "drake-hotline-bling",
+    "name": "Drake Hotline Bling",
+    "aliases": ["Drakeposting", "Drake Yes No", "Drake Approves"],
+    "file": "drake-hotline-bling.png",
+    "zones": [
+      {
+        "id": "reject",
+        "role": "The expected or sensible choice the speaker rejects.",
+        "x": 0.54,
+        "y": 0.06,
+        "w": 0.4,
+        "h": 0.38,
+        "maxLines": 4,
+        "alignment": "center"
+      },
+      {
+        "id": "approve",
+        "role": "The choice the speaker actually prefers.",
+        "x": 0.54,
+        "y": 0.56,
+        "w": 0.4,
+        "h": 0.38,
+        "maxLines": 4,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Top right: a recognizable option. Bottom right: its alternative, phrased in the same grammatical form. The reactions occupy the left panels and supply the verbs: no to the first, yes to the second.",
+    "rules": [
+      "Contrast two answers to the same question. Let the preference reveal a habit, a contradiction, or a better rule.",
+      "Keep both captions short and parallel. If the second needs a sentence of explanation, the reaction cannot carry the punch line."
+    ],
+    "examples": [
+      {
+        "captions": [
+          { "zone": "reject", "text": "Naming the file final" },
+          { "zone": "approve", "text": "Naming it final-final-really" }
+        ],
+        "why": "The second choice repeats the first mistake with more confidence."
+      },
+      {
+        "captions": [
+          { "zone": "reject", "text": "Remembering the command" },
+          { "zone": "approve", "text": "Pressing up until I find it" }
+        ],
+        "why": "The reaction treats a familiar shortcut as the obvious professional choice."
+      }
+    ],
+    "source": {
+      "kind": "fixture",
+      "originalUrl": "https://github.com/joelhooks/rat-stack/blob/main/apps/memes/fixtures/drake-hotline-bling.png",
+      "rightsHolder": "Rat-stack contributors (fixture only)",
+      "licenseOrStance": "Generated single-colour test asset. No original footage was used or licensed.",
+      "hostingRisk": "low",
+      "note": "This square PNG stands in for the two-panel format and has no likeness, frames, or text. Do not use it as a canonical creative base."
+    }
+  },
+  {
+    "id": "distracted-boyfriend",
+    "name": "Distracted Boyfriend",
+    "aliases": ["Disloyal Man", "Guy Looking Back", "Jealous Girlfriend"],
+    "file": "distracted-boyfriend.png",
+    "zones": [
+      {
+        "id": "temptation",
+        "role": "Left person: the tempting new thing.",
+        "x": 0.02,
+        "y": 0.64,
+        "w": 0.28,
+        "h": 0.25,
+        "maxLines": 3,
+        "alignment": "center"
+      },
+      {
+        "id": "chooser",
+        "role": "Middle person: the actor making the trade.",
+        "x": 0.36,
+        "y": 0.53,
+        "w": 0.27,
+        "h": 0.25,
+        "maxLines": 3,
+        "alignment": "center"
+      },
+      {
+        "id": "obligation",
+        "role": "Right person: what the actor already chose or should be doing.",
+        "x": 0.69,
+        "y": 0.44,
+        "w": 0.28,
+        "h": 0.25,
+        "maxLines": 3,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "The chooser looks left at the temptation while the obligation stands to the right. Name the chooser and give the other two short labels. The laugh comes from watching the chooser abandon a commitment, not from explaining why the new thing is good.",
+    "rules": [
+      "Give the middle figure an actor who could actually choose between the other two labels.",
+      "Establish an obligation or prior commitment on the right. Two equally valid treats on either side erase the betrayal."
+    ],
+    "examples": [
+      {
+        "captions": [
+          { "zone": "temptation", "text": "New terminal themes" },
+          { "zone": "chooser", "text": "Me at 4:59" },
+          { "zone": "obligation", "text": "The one-line fix" }
+        ],
+        "why": "The tiny overdue task makes the unrelated distraction look absurd."
+      },
+      {
+        "captions": [
+          { "zone": "temptation", "text": "Another blank notebook" },
+          { "zone": "chooser", "text": "Me in a stationery shop" },
+          { "zone": "obligation", "text": "Six blank notebooks at home" }
+        ],
+        "why": "The left and right labels differ only in novelty, so the gaze is the joke."
+      }
+    ],
+    "source": {
+      "kind": "fixture",
+      "originalUrl": "https://github.com/joelhooks/rat-stack/blob/main/apps/memes/fixtures/distracted-boyfriend.png",
+      "rightsHolder": "Rat-stack contributors (fixture only)",
+      "licenseOrStance": "Generated single-colour test asset. No stock photo was used or licensed.",
+      "hostingRisk": "low",
+      "note": "This 3:2 PNG only tests image delivery. It does not reproduce the photograph or depict any people."
+    }
+  }
+]
