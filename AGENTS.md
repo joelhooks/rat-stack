@@ -166,7 +166,7 @@ Follow [ship](/skills/ship) and `skills/ship/references/project.md` for deployme
 
 Why lives in `AGENTS.md` / `VISION.md`. The stack and hooks are the enforceable fence. Fence wins over prose.
 
-- Lefthook pre-commit runs `pnpm check` and `pnpm test`. `check` runs strict effect-tsrs; floating Effects and warning-level Effect diagnostics fail. CI type-checks through `check` only.
+- Lefthook pre-commit checks and tests a private checkout of the Git index. Turbo selects changed workspaces and their dependents against `HEAD`, always runs root lint, and runs the full graph when shared root inputs change. CI, the manual `pnpm turbo run check test build --summarize` gate, and ship scripts still run the whole repo. `check` runs strict effect-tsrs; floating Effects and warning-level Effect diagnostics fail.
 - Agents must not use `git … --no-verify` (or equivalent hook bypass)
 - Blocked by: Pi `.pi/extensions/git-interceptor`, Cursor `.cursor/hooks.json`, Claude Code `.claude/settings.json`
 - Policy source: `scripts/vcs-command-policy.js`
