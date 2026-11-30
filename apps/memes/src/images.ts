@@ -1,4 +1,5 @@
 import type * as Cloudflare from "@alchemy.run/cloudflare";
+import { ImageUnavailable } from "@rat-stack/memes/memes.model";
 import {
   ImageMediaType,
   ImageSha,
@@ -87,6 +88,43 @@ export const putImage = Effect.fnUntraced(function* putImage(
   yield* bucket.put(key, bytes, { httpMetadata: { contentType: mediaType } });
 
   return HttpServerResponse.empty({ status: 204 });
+});
+
+const unavailableImage = (image: typeof TemplateImage.Type) =>
+  new ImageUnavailable({
+    message: `Base image ${image.key} is missing or does not match its declared size, media type, or SHA-256. A template must reference verified bytes. Fix: run \`pnpm --filter @rat-stack/memes-server upload <manifest> --url <worker-origin>\`.`,
+  });
+
+export const verifyImage = Effect.fnUntraced(function* verifyImage(
+  bucket: Cloudflare.R2.ReadWriteBucketClient,
+  image: typeof TemplateImage.Type
+) {
+  const unavailable = unavailableImage(image);
+
+  const object = yield* bucket
+    .get(image.key)
+    .pipe(Effect.mapError(() => unavailable));
+
+  if (
+    object === null ||
+    object.size !== image.byteLength ||
+    object.httpMetadata?.contentType !== image.mediaType
+  ) {
+    return yield* unavailable;
+  }
+
+  const bytes = new Uint8Array(
+    yield* object.arrayBuffer().pipe(Effect.mapError(() => unavailable))
+  );
+
+  const digest = yield* Digest.Digest;
+  const sha256 = yield* digest.digestHex(Digest.sha256, bytes);
+
+  return yield* bytes.byteLength === image.byteLength &&
+  sha256 === image.sha256 &&
+  identifiesAs(bytes, image.mediaType)
+    ? Effect.void
+    : unavailable;
 });
 
 export const getImage = Effect.fnUntraced(function* getImage(

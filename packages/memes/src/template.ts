@@ -43,6 +43,9 @@ const Dimension = Schema.Int.check(
 
 export const TemplateImage = Schema.Struct({
   key: ImageSha,
+  byteLength: Schema.Int.check(
+    Schema.isBetween({ minimum: 1, maximum: maxImageBytes })
+  ),
   width: Dimension,
   height: Dimension,
   sha256: ImageSha,

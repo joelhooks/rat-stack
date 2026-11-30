@@ -28,6 +28,8 @@
           "effect/http/HttpClientResponse",
           "effect/http/HttpServerRequest",
           "effect/http/HttpServerResponse",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
           "effect/testing/TestConsole"
         ]
       }

@@ -3,23 +3,31 @@ import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import { NodeServices } from "@effect/platform-node";
 import { expect } from "@effect/vitest";
-import { catalogId, MemesOperatorApi } from "@rat-stack/memes/memes.model";
+import {
+  catalogId,
+  ImageUnavailable,
+  MemesOperatorApi,
+} from "@rat-stack/memes/memes.model";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { prepareManifest } from "../scripts/manifest.ts";
 import MemesWorker from "../src/memes-worker.ts";
 
-const { test } = Test.make({
-  dev: true,
-  providers: Layer.mergeAll(
-    Cloudflare.providers(),
-    DomainCloudflare.providers()
-  ),
-  sidecar: false,
-  stage: `memes_boot_${process.pid}`,
-});
+const workerd = (suffix: string) =>
+  Test.make({
+    dev: true,
+    providers: Layer.mergeAll(
+      Cloudflare.providers(),
+      DomainCloudflare.providers()
+    ),
+    sidecar: false,
+    stage: `memes_boot_${process.pid}_${suffix}`,
+  });
+
+const { test } = workerd("configured");
 
 const token = "synthetic-memes-token";
 
@@ -38,6 +46,7 @@ test.provider(
       const prepared = yield* prepareManifest(manifest);
       const http = yield* HttpClient.HttpClient;
       const api = yield* MemesOperatorApi.clientHttp(`${url}/operator/rpc`);
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
       for (const { template, bytes } of prepared) {
         const uploadUrl = `${url}/operator/images/${template.image.key}`;
@@ -67,19 +76,44 @@ test.provider(
 
         expect(wrongDigest.status).toBe(422);
 
-        const uploaded = yield* http.execute(
-          upload.pipe(
-            HttpClientRequest.setHeader("authorization", authorization)
-          )
-        );
+        const missingImage = yield* api
+          .SaveTemplate(catalogId, { template }, { headers: { authorization } })
+          .pipe(Effect.flip);
 
-        expect(uploaded.status).toBe(204);
-        expect(uploaded.headers["x-robots-tag"]).toBe("noindex");
-        yield* api.SaveTemplate(
-          catalogId,
-          { template },
-          { headers: { authorization } }
-        );
+        const refusal =
+          yield* Schema.decodeUnknownEffect(ImageUnavailable)(missingImage);
+
+        expect(refusal.message).toContain("Fix: run");
+      }
+
+      const uploader = new URL("../scripts/upload.ts", import.meta.url)
+        .pathname;
+
+      const exitCode = yield* spawner.exitCode(
+        ChildProcess.make(
+          process.execPath,
+          [uploader, manifest, "--url", url],
+          { env: { MEMES_OPERATOR_TOKEN: token } }
+        )
+      );
+
+      expect(exitCode).toBe(0);
+
+      for (const { template, bytes } of prepared) {
+        for (const image of [
+          { ...template.image, byteLength: template.image.byteLength + 1 },
+          { ...template.image, mediaType: "image/jpeg" as const },
+        ]) {
+          const refused = yield* api
+            .SaveTemplate(
+              catalogId,
+              { template: { ...template, image } },
+              { headers: { authorization } }
+            )
+            .pipe(Effect.flip);
+
+          expect(refused._tag).toBe("ImageUnavailable");
+        }
 
         const image = yield* http.get(`${url}/img/${template.id}`);
         expect(image.status).toBe(200);
@@ -183,6 +217,20 @@ test.provider(
         )
       ).toBe(true);
 
+      const guide = yield* http
+        .get(`${url}/llms.txt`)
+        .pipe(Effect.flatMap((response) => response.text));
+
+      const advertised = guide
+        .split("\n")
+        .filter((line) => line.startsWith("- `") && line.endsWith("`"))
+        .map((line) => line.slice(3, -1))
+        .toSorted();
+
+      expect(advertised).toEqual(
+        decoded.result.tools.map(({ name }) => name).toSorted()
+      );
+
       const found = yield* mcp("tools/call", {
         name: "MemesReadApi_SearchTemplates_ask",
         arguments: { input: { terms: "dRaKePoStInG" } },
@@ -225,3 +273,57 @@ test.provider(
       )
     )
 );
+
+for (const { label, config, sentAuthorization } of [
+  { label: "missing", config: {}, sentAuthorization: authorization },
+  {
+    label: "empty",
+    config: { MEMES_OPERATOR_TOKEN: "" },
+    sentAuthorization: "Bearer ",
+  },
+]) {
+  workerd(label).test.provider(
+    `denies both writes with ${label} server token configuration`,
+    (stack) =>
+      Effect.gen(function* verifyDisabledWrites() {
+        // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors; the runtime test closes that boundary here.
+        const worker = yield* stack.deploy(MemesWorker).pipe(Effect.orDie);
+        const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
+        const http = yield* HttpClient.HttpClient;
+        const api = yield* MemesOperatorApi.clientHttp(`${url}/operator/rpc`);
+        const prepared = yield* prepareManifest(manifest);
+
+        const { template, bytes } = yield* Effect.fromNullishOr(
+          prepared.at(0)
+        ).pipe(Effect.orDie);
+
+        const headers = { authorization: sentAuthorization };
+
+        const response = yield* http.execute(
+          HttpClientRequest.put(
+            `${url}/operator/images/${template.image.key}`
+          ).pipe(
+            HttpClientRequest.setHeaders(headers),
+            HttpClientRequest.bodyUint8Array(bytes, template.image.mediaType)
+          )
+        );
+
+        expect(response.status).toBe(401);
+
+        const refused = yield* api
+          .SaveTemplate(catalogId, { template }, { headers })
+          .pipe(Effect.flip);
+
+        expect(refused._tag).toBe("OperatorRequired");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto)
+        ),
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromUnknown(config)
+        )
+      )
+  );
+}

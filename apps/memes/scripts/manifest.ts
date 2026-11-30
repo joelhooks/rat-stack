@@ -74,7 +74,14 @@ export const prepareManifest = Effect.fnUntraced(function* prepareManifest(
 
     const template = yield* Schema.decodeUnknownEffect(Template)({
       ...lore,
-      image: { key: sha256, width, height, sha256, mediaType },
+      image: {
+        key: sha256,
+        byteLength: bytes.byteLength,
+        width,
+        height,
+        sha256,
+        mediaType,
+      },
     });
 
     return { template, bytes };

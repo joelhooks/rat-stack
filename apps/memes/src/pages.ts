@@ -24,8 +24,11 @@ export const indexHtml = ({ entries, next }: typeof TemplatePage.Type) =>
 ${next === null ? "" : `<p><a href="/?after=${next}">Next page</a></p>`}`
   );
 
-export const agentGuide = ({ entries, next }: typeof TemplatePage.Type) =>
-  `# Meme template catalog\n\n> Blank base images and caption guides. This service does not generate images.\n\nMCP: /mcp. Use ListTemplates, SearchTemplates, or GetTemplate. Resolve image URLs against this Worker’s origin.\n\n${entries.map(({ id, name }) => `- [${escapeMarkdown(name)}](/t/${id}.md)`).join("\n")}\n${next === null ? "" : `\n[More templates](/llms.txt?after=${next})\n`}`;
+export const agentGuide = (
+  { entries, next }: typeof TemplatePage.Type,
+  toolNames: readonly string[]
+) =>
+  `# Meme template catalog\n\n> Blank base images and caption guides. This service does not generate images.\n\nMCP: /mcp. Resolve image URLs against this Worker’s origin.\n\n## MCP tools\n\n${toolNames.map((name) => `- \`${name}\``).join("\n")}\n\n${entries.map(({ id, name }) => `- [${escapeMarkdown(name)}](/t/${id}.md)`).join("\n")}\n${next === null ? "" : `\n[More templates](/llms.txt?after=${next})\n`}`;
 
 const templateSections = ({
   template,

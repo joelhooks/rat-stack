@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { Effect, Equal, Layer, Schema } from "effect";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
+import { ImageUnavailable, ImageVerifier } from "./image-verifier.ts";
 import {
   Template,
   TemplateDetail,
@@ -19,10 +20,14 @@ export const OperatorRequired = Domain.Rejection(
   }
 );
 
-export class MemeOperatorToken extends RpcMiddleware.Service<MemeOperatorToken>()(
-  "Memes/OperatorToken",
-  { error: OperatorRequired }
-) {}
+export { ImageUnavailable, ImageVerifier };
+
+export class MemeOperatorToken extends RpcMiddleware.Service<
+  MemeOperatorToken,
+  { requires: ImageVerifier }
+>()("Memes/OperatorToken", {
+  error: Schema.Union([OperatorRequired, ImageUnavailable]),
+}) {}
 
 const CatalogId = Schema.Literal("catalog");
 

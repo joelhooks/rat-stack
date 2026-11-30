@@ -1,8 +1,10 @@
 import {
+  ImageVerifier,
   MemeOperatorToken,
   OperatorRequired,
 } from "@rat-stack/memes/memes.model";
-import { Config, Effect, Layer, Option, Redacted } from "effect";
+import { TemplateImage } from "@rat-stack/memes/template";
+import { Config, Effect, Layer, Option, Redacted, Schema } from "effect";
 import * as Mac from "effect/crypto/Mac";
 
 export const memeOperatorToken = Config.option(
@@ -29,14 +31,26 @@ export const acceptsOperator = (
   );
 };
 
+const saveImage = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    input: Schema.Struct({ template: Schema.Struct({ image: TemplateImage }) }),
+  })
+);
+
 export const MemeOperatorTokenLive = Layer.effect(
   MemeOperatorToken,
   Effect.gen(function* authenticateOperator() {
     const token = yield* memeOperatorToken;
 
-    return (effect, { headers }) =>
+    return (effect, { headers, payload }) =>
       acceptsOperator(token, headers.authorization)
-        ? effect
+        ? saveImage(payload).pipe(
+            Effect.orDie,
+            Effect.flatMap(({ input }) =>
+              ImageVerifier.use((verify) => verify(input.template.image))
+            ),
+            Effect.andThen(effect)
+          )
         : Effect.fail(new OperatorRequired());
   })
 );

@@ -18,7 +18,7 @@ const world = Layer.succeed(MemeOperatorToken, (effect) => effect).pipe(
 );
 
 const tags = Schema.Struct({
-  index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 19 })),
+  index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 31 })),
   revision: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4 })),
 });
 
@@ -36,6 +36,7 @@ const templateOf = ({ index, revision }: typeof tags.Type): MemeTemplate => {
     aliases: [revision % 2 === 0 ? "Blue Canvas" : "Orange Canvas"],
     image: {
       key: sha,
+      byteLength: 100,
       sha256: sha,
       width: 100,
       height: 100,
@@ -81,19 +82,29 @@ it.effect.prop(
       const reader = yield* MemesReadApi.clientInProcess;
       const expected = new Map<string, MemeTemplate>();
 
-      const initial = Array.from({ length: 20 }, (_, index) => ({
+      const initial = Array.from({ length: 32 }, (_, index) => ({
         index,
         revision: 0,
       })).toReversed();
 
       for (const update of [...initial, ...updates]) {
         const template = templateOf(update);
-        yield* writer.SaveTemplate(catalogId, { template });
+        const saved = yield* writer.SaveTemplate(catalogId, { template });
+        const repeated = yield* writer.SaveTemplate(catalogId, { template });
+        expect(repeated.version).toBe(saved.version);
         expected.set(template.id, template);
         const detail = yield* reader.GetTemplate({ id: template.id });
         expect(detail.template).toEqual(template);
         expect(detail.imageUrl).toBe(`/img/${template.id}`);
       }
+
+      const overflow = yield* writer
+        .SaveTemplate(catalogId, {
+          template: templateOf({ index: 32, revision: 0 }),
+        })
+        .pipe(Effect.flip);
+
+      expect(overflow._tag).toBe("CatalogFull");
 
       const sorted = [...expected.keys()].toSorted();
       const first = yield* reader.ListTemplates({});

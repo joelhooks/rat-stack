@@ -2,12 +2,14 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainAi from "@alchemy.run/domain/Ai";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import {
+  ImageVerifier,
   MemesModelLive,
   MemesOperatorApi,
   MemesReadApi,
 } from "@rat-stack/memes/memes.model";
 import { TemplateId } from "@rat-stack/memes/template";
 import { retain } from "alchemy/RemovalPolicy";
+import type { RuntimeContext } from "alchemy/RuntimeContext";
 import { Stage } from "alchemy/Stage";
 import { Cause, Context, Effect, Layer, Option, Schema, Scope } from "effect";
 import * as McpProtocol from "effect/ai/McpProtocol";
@@ -19,7 +21,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { privateObservability } from "../../site/src/observability.js";
-import { getImage, putImage } from "./images.ts";
+import { getImage, putImage, verifyImage } from "./images.ts";
 import {
   acceptsOperator,
   memeOperatorToken,
@@ -46,9 +48,15 @@ const MemesLive = MemeOperatorTokenLive.pipe(
   Layer.provide(DomainCloudflare.layerDurableObjects())
 );
 
-const McpRoutes = DomainAi.toMcp(MemesReadApi, {
+const readToolOptions = {
   expose: ["ListTemplates", "SearchTemplates", "GetTemplate"],
-}).pipe(
+} satisfies DomainAi.ToolkitOptions<typeof MemesReadApi>;
+
+const toolNames = Object.keys(
+  DomainAi.toToolkit(MemesReadApi, readToolOptions).toolkit.tools
+);
+
+const McpRoutes = DomainAi.toMcp(MemesReadApi, readToolOptions).pipe(
   Layer.provide(
     McpServer.layerHttpRequestScoped({
       name: "rat-stack-memes",
@@ -129,7 +137,16 @@ const serveMemes = Effect.gen(function* serveMemes() {
       (pathname === "/operator/rpc" || pathname === "/operator/rpc/") &&
       request.method === "POST"
     ) {
-      return yield* operator.fetch;
+      const runtime = yield* Effect.context<RuntimeContext>();
+
+      return yield* operator.fetch.pipe(
+        Effect.provideService(ImageVerifier, (image) =>
+          verifyImage(images, image).pipe(
+            Effect.provideService(Digest.Digest, digest),
+            Effect.provideContext(runtime)
+          )
+        )
+      );
     }
 
     if (request.method === "PUT" && pathname.startsWith(uploadPrefix)) {
@@ -161,7 +178,7 @@ const serveMemes = Effect.gen(function* serveMemes() {
       const page = yield* api.ListTemplates(after === null ? {} : { after });
 
       return pathname === "/llms.txt"
-        ? HttpServerResponse.text(agentGuide(page))
+        ? HttpServerResponse.text(agentGuide(page, toolNames))
         : HttpServerResponse.html(indexHtml(page));
     }
 
