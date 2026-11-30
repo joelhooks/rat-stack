@@ -1,6 +1,72 @@
 [
   {
     "kind": "launch",
+    "url": "https://github.com/acoyfellow/spore",
+    "title": "spore boots Linux inside a Cloudflare Durable Object",
+    "summary": "Linux compiled to WebAssembly boots inside a Cloudflare Durable Object with jq, QuickJS and sqlite3; files in /workspace persist in the object's SQLite storage.",
+    "date": "2026-11-29",
+    "repo": "acoyfellow/spore",
+    "author": {
+      "github": "acoyfellow",
+      "x": "acoyfellow"
+    },
+    "source": "https://x.com/acoyfellow/status/2127033803084538140",
+    "engagement": {
+      "stars": 16
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "do-linux-wasm",
+      "why": "A shell sandbox with no containers to schedule"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/acoyfellow/blank",
+    "title": "blank: one Durable Object for a team of coding agents",
+    "summary": "One Cloudflare Durable Object runs a task board for coding agents: claims expire, agents ask only when stuck, and every finished task needs a receipt.",
+    "date": "2026-11-29",
+    "repo": "acoyfellow/blank",
+    "author": {
+      "github": "acoyfellow",
+      "x": "acoyfellow"
+    },
+    "source": "https://x.com/acoyfellow/status/2127129252772339838",
+    "engagement": {
+      "stars": 7
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "agent-task-board",
+      "why": "Agent coordination with proof, built on Effect and Effect UI"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/mattzcarey/everystate",
+    "title": "everystate, a fast TLA+ model checker, now in Stately's skill",
+    "summary": "A TLA+ model checker without Java that checks every reachable state of a design for races and deadlocks. Stately's agent skill now uses it.",
+    "date": "2026-11-29",
+    "repo": "mattzcarey/everystate",
+    "author": {
+      "github": "mattzcarey",
+      "x": "mattzcarey"
+    },
+    "source": "https://x.com/DavidKPiano/status/2127059214644154855",
+    "engagement": {
+      "stars": 752
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "model-checking",
+      "why": "Agents can check a design for races before coding it"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://github.com/Effect-TS/ui/tree/main/packages/ui-devtools#the-mcp-server",
     "title": "Effect UI DevTools run an MCP server for agents",
     "summary": "@effect/ui-devtools serves a local MCP server: agents read the message log, diff Model state, time-travel the page and, when enabled, dispatch messages. Loopback only.",
@@ -12,7 +78,7 @@
     },
     "source": "https://x.com/maxwellbrown/status/2126724021798731832",
     "engagement": {
-      "stars": 407
+      "stars": 451
     },
     "interest": {
       "substance": "tool",
@@ -34,7 +100,7 @@
     },
     "source": "https://x.com/devinjameson/status/2126777446896976256",
     "engagement": {
-      "stars": 12
+      "stars": 20
     },
     "interest": {
       "substance": "tool",
@@ -78,7 +144,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 107
+      "stars": 134
     },
     "interest": {
       "substance": "tool",
@@ -144,7 +210,7 @@
     },
     "source": "https://ui.effect.website",
     "engagement": {
-      "stars": 407
+      "stars": 451
     },
     "interest": {
       "substance": "tool",
@@ -251,7 +317,7 @@
     },
     "source": "https://x.com/tim_smart/status/2125536797413556397",
     "engagement": {
-      "stars": 67
+      "stars": 69
     },
     "interest": {
       "substance": "tool",
@@ -273,7 +339,7 @@
     },
     "source": "https://github.com/dmmulroy/shaledb",
     "engagement": {
-      "stars": 38
+      "stars": 43
     },
     "interest": {
       "substance": "tool",
@@ -358,7 +424,7 @@
     },
     "source": "https://github.com/dmmulroy/rex-sdk",
     "engagement": {
-      "stars": 82
+      "stars": 85
     },
     "interest": {
       "substance": "tool",
@@ -380,7 +446,7 @@
     },
     "source": "https://x.com/NathanFlurry/status/2124538395682853187",
     "engagement": {
-      "stars": 2
+      "stars": 3
     },
     "interest": {
       "substance": "tool",
@@ -1407,7 +1473,7 @@
     },
     "source": "https://executor.sh",
     "engagement": {
-      "stars": 4661
+      "stars": 4674
     },
     "interest": {
       "substance": "tool",
@@ -1653,28 +1719,6 @@
       "editorial": 1,
       "topic": "capabilities",
       "why": "One capability set for screens and MCP"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/nanami-0713/relay-kit",
-    "title": "relay-kit: an end-to-end encrypted relay on Workers",
-    "summary": "A self-hostable relay on Cloudflare Workers and Durable Objects. It forwards only ciphertext between a phone and a local service; one command deploys it.",
-    "date": "2026-10-30",
-    "repo": "nanami-0713/relay-kit",
-    "author": {
-      "github": "nanami-0713",
-      "x": null
-    },
-    "source": "https://github.com/nanami-0713/relay-kit",
-    "engagement": {
-      "stars": 199
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "relay-kit",
-      "why": "An encrypted relay on Durable Objects"
     }
   },
   {
