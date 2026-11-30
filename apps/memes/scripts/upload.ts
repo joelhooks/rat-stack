@@ -56,7 +56,7 @@ const uploadCommand = Command.make(
         }))
       : (yield* prepareImages(manifest)).map(({ template, asset, bytes }) => ({
           template,
-          upload: { asset, bytes },
+          upload: { template, asset, bytes },
         }));
 
     if (dryRun) {
@@ -97,7 +97,13 @@ const uploadCommand = Command.make(
     return yield* Effect.forEach(
       prepared,
       Effect.fnUntraced(function* uploadTemplate({ template, upload }) {
-        if (upload !== null) {
+        if (upload === null) {
+          yield* api.SaveTemplateLore(
+            catalogId,
+            { lore: template },
+            { headers: { authorization } }
+          );
+        } else {
           const { key, mediaType } = upload.asset;
 
           const request = HttpClientRequest.put(
@@ -108,13 +114,13 @@ const uploadCommand = Command.make(
           );
 
           yield* http.execute(request);
+          yield* api.SaveTemplate(
+            catalogId,
+            { template: upload.template },
+            { headers: { authorization } }
+          );
         }
 
-        yield* api.SaveTemplate(
-          catalogId,
-          { template },
-          { headers: { authorization } }
-        );
         yield* Effect.log(
           `Saved ${template.id} (${upload?.asset.key ?? "lore only"}).`
         );

@@ -421,6 +421,109 @@ test.provider(
 
       expect(restore._tag).toBe("ImageRightsRefused");
 
+      const loreRerun = yield* spawner.exitCode(
+        ChildProcess.make(
+          process.execPath,
+          [uploader, loreManifest, "--lore-only", "--url", url],
+          {
+            env: { MEMES_OPERATOR_TOKEN: token },
+          }
+        )
+      );
+
+      expect(loreRerun).toBe(0);
+
+      const afterRerun = yield* mcp("tools/call", {
+        name,
+        arguments: { input: { id: "distracted-boyfriend" } },
+      });
+
+      expect(afterRerun).toMatchObject({
+        result: {
+          structuredContent: {
+            imageUrl: "/img/distracted-boyfriend",
+            imageRequiresToken: true,
+            template: {
+              grammar:
+                "Temptation / chooser / existing commitment. Use noun phrases so the gaze supplies the action.",
+              rightsHolder: "Rat-stack contributors (fixture only)",
+            },
+          },
+        },
+      });
+
+      const keptBytes = yield* http.get(`${url}/img/distracted-boyfriend`, {
+        headers: { authorization: readAuthorization },
+      });
+
+      expect(keptBytes.status).toBe(200);
+
+      const rotatedReadToken = "synthetic-read-token-after-restart";
+
+      // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors; the workerd test closes that boundary here.
+      const restarted = yield* stack.deploy(MemesWorker).pipe(
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromUnknown({
+            MEMES_OPERATOR_TOKEN: token,
+            MEMES_READ_TOKEN: rotatedReadToken,
+          })
+        ),
+        Effect.orDie
+      );
+
+      expect(restarted.url).toBe(url);
+
+      const gatedAfterRestart = yield* http.get(
+        `${url}/img/distracted-boyfriend`,
+        {
+          headers: { authorization: `Bearer ${rotatedReadToken}` },
+        }
+      );
+
+      expect(gatedAfterRestart.status).toBe(200);
+
+      const staleAfterRestart = yield* http.get(
+        `${url}/img/distracted-boyfriend`,
+        {
+          headers: { authorization: readAuthorization },
+        }
+      );
+
+      expect(staleAfterRestart.status).toBe(401);
+
+      const removedAfterRerun = yield* mcp("tools/call", {
+        name,
+        arguments: { input: { id } },
+      });
+
+      expect(removedAfterRerun).toMatchObject({
+        result: {
+          structuredContent: {
+            imageUrl: null,
+            template: {
+              takedownStatus: "removed",
+              grammar:
+                "Put two options for the same task in parallel on the right. The upper reaction vetoes the first; the lower one endorses the second.",
+            },
+          },
+        },
+      });
+      expect((yield* http.get(`${url}/img/${id}`)).status).toBe(404);
+      const removedLoreAfterRestart = yield* http.get(`${url}/t/${id}.md`);
+      expect(removedLoreAfterRestart.status).toBe(200);
+      expect(yield* removedLoreAfterRestart.text).toContain("Image removed");
+
+      const restoreAfterRestart = yield* api
+        .SaveTemplate(
+          catalogId,
+          { template: publicFixture.template },
+          authorized
+        )
+        .pipe(Effect.flip);
+
+      expect(restoreAfterRestart._tag).toBe("ImageRightsRefused");
+
       const pending = yield* mcp("tools/call", {
         name,
         arguments: { input: { id: "bernie-sanders-mittens" } },
@@ -434,7 +537,7 @@ test.provider(
             template: {
               image: ImageState.cases.Pending.make({}),
               sourceUrl:
-                "https://www.gettyimages.com/detail/news-photo/senator-bernie-sanders-arrives-for-the-inauguration-of-news-photo/1230609186",
+                "https://www.gettyimages.com.au/detail/news-photo/former-presidential-candidate-senator-bernie-sanders-sits-news-photo/1230690429",
               rightsStatus: "pending",
             },
           },

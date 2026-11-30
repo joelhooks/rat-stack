@@ -12,7 +12,7 @@ List and search return up to 16 summaries in slug order. Pass `next` as `input.a
 
 ## Review and seed lore
 
-`templates.json` records ten caption guides and the provenance review dated November 30, 2026. The source URLs identify the original where possible and link an origin reference elsewhere. Caption rectangles use fractions of the conventional layout as guides; check them against the exact crop before placing type. No licence or permission was verified for these base images. Do not upload the art based on these entries.
+`templates.json` records ten caption guides and the provenance review dated November 30, 2026. The source URLs identify the original where possible and link an origin reference elsewhere. Caption zones are provisional fractions of the conventional layout until the exact base image is attached. The uploader checks the rounded pixel bounds against the actual image dimensions: each zone needs at least one pixel of width and one row per declared line. This catches collapsed zones, not text fit. Review the exact crop before placing type. No licence or permission was verified for these base images. Do not upload the art based on these entries.
 
 ```sh
 pnpm --filter @rat-stack/memes-server upload templates.json --lore-only --dry-run
@@ -24,7 +24,7 @@ After the desk reviews the lore and approves the target, supply `MEMES_OPERATOR_
 pnpm --filter @rat-stack/memes-server upload templates.json --lore-only --url https://memes.ratstack.sh
 ```
 
-`--lore-only` writes Domain records with `image._tag: Pending`. It reads no image files and sends no bytes to the image endpoint. It replaces existing lore and image references at matching slugs, but cannot reopen a removed image. CI never seeds production.
+`--lore-only` calls `SaveTemplateLore`. New slugs start with `image._tag: Pending`. For existing slugs, it updates the name, aliases, zones, grammar, rules, and examples without changing provenance, rights, exposure, the image reference, or takedown state. The uploader validates the manifest before sending writes and prints each accepted slug in order. If a write fails, fix the error and rerun the manifest; identical saves do not add events. This is not an atomic batch. Lore-only mode opens no image files and sends no bytes. CI never seeds production.
 
 ## Image intake and takedown
 

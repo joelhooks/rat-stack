@@ -8,6 +8,7 @@ import {
   ImageState,
   Template,
   TemplateId,
+  TemplateLore,
 } from "@rat-stack/memes/template";
 import { Config, Effect, Layer, Option, Redacted, Schema } from "effect";
 import * as Mac from "effect/crypto/Mac";
@@ -42,6 +43,7 @@ const operatorPayload = Schema.decodeUnknownEffect(
   Schema.Struct({
     input: Schema.Union([
       Schema.Struct({ template: Template }),
+      Schema.Struct({ lore: TemplateLore }),
       Schema.Struct({ id: TemplateId }),
     ]),
   })

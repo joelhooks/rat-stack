@@ -1,256 +1,306 @@
-import type {
-  ChildProcess,
-  ExecFileSyncOptionsWithStringEncoding,
-  // @effect-diagnostics-next-line nodeBuiltinImport:off -- The hook bootstraps the staged checkout before its dependencies exist.
-} from "node:child_process";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The hook bootstraps the staged checkout and forwards signals to its process group.
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
+import { NodeServices } from "@effect/platform-node";
 import {
-  copyFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-  // @effect-diagnostics-next-line nodeBuiltinImport:off -- The hook bootstraps the staged checkout before its dependencies exist.
-} from "node:fs";
-import { homedir } from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Bootstraps the staged checkout before its dependencies exist.
-import path from "node:path";
+  Cause,
+  Deferred,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Schema,
+  Stream,
+} from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-const git = (
-  args: readonly string[],
-  options?: Omit<ExecFileSyncOptionsWithStringEncoding, "encoding">
-) =>
-  execFileSync("git", ["--no-optional-locks", ...args], {
-    encoding: "utf-8",
-    ...options,
-  }).trimEnd();
+type Signal = "SIGINT" | "SIGTERM";
 
-const gitPath = (name: string) =>
-  git(["rev-parse", "--path-format=absolute", "--git-path", name]);
-
-const root = git(["rev-parse", "--show-toplevel"]);
-
-const indexPath = gitPath("index");
-
-const sourceIndex = readFileSync(indexPath);
-
-const base = git(["rev-parse", "--verify", "HEAD"]);
-
-const cacheHome = path.resolve(
-  process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache")
-);
-
-const hookHome = path.join(cacheHome, "rat-stack", "precommit");
-
-const gitLocalKeys = new Set(
-  git(["rev-parse", "--local-env-vars"]).split("\n")
-);
-
-const env = Object.fromEntries(
-  Object.entries(process.env).filter(([key]) => !gitLocalKeys.has(key))
-);
+class PrecommitError extends Schema.TaggedError<
+  PrecommitError,
+  { readonly brand: unique symbol }
+>()("PrecommitError", { message: Schema.String }) {}
 
 const rootInput =
   /^(?:scripts\/|tools\/|(?:package\.json|pnpm-(?:lock\.yaml|workspace\.yaml)|turbo\.json|tsconfig[^/]*\.json|oxlint\.config\.ts|lefthook\.yml|\.env\.schema|\.npmrc|\.gitattributes)$)/u;
 
-mkdirSync(hookHome, { recursive: true });
+const listenForInterrupt = Effect.fnUntraced(function* listenForInterrupt() {
+  const signal = yield* Deferred.make<Signal>();
 
-const staged = mkdtempSync(path.join(hookHome, "tree-"));
+  const onInterrupt = () => {
+    Deferred.doneUnsafe(signal, Effect.succeed("SIGINT"));
+  };
 
-const isolated = { cwd: staged, env };
+  const onTerminate = () => {
+    Deferred.doneUnsafe(signal, Effect.succeed("SIGTERM"));
+  };
 
-let child: ChildProcess | undefined;
-
-let interrupted: NodeJS.Signals | undefined;
-
-const interrupt = (signal: NodeJS.Signals) => {
-  interrupted = signal;
-
-  if (child?.pid !== undefined) {
-    try {
-      process.kill(-child.pid, signal);
-    } catch (error) {
-      if (
-        !(error instanceof Error && "code" in error && error.code === "ESRCH")
-      ) {
-        throw error;
-      }
-    }
-  }
-};
-
-const onInterrupt = () => {
-  interrupt("SIGINT");
-};
-
-const onTerminate = () => {
-  interrupt("SIGTERM");
-};
-
-process.on("SIGINT", onInterrupt);
-
-process.on("SIGTERM", onTerminate);
-
-// @effect-diagnostics-next-line asyncFunction:off -- The dependency-free hook waits for its detached pnpm process group to close.
-const pnpm = async (args: readonly string[]) => {
-  if (interrupted !== undefined) {
-    throw new Error(`Interrupted by ${interrupted}`);
-  }
-
-  child = spawn("pnpm", args, {
-    ...isolated,
-    detached: true,
-    stdio: "inherit",
-  });
-  const outcome: unknown = await once(child, "close");
-  child = undefined;
-
-  if (!Array.isArray(outcome)) {
-    throw new TypeError(`pnpm ${args[0]} did not return an exit status`);
-  }
-
-  const exit: readonly unknown[] = outcome;
-
-  if (exit[0] !== 0 || interrupted !== undefined) {
-    throw new Error(
-      `pnpm ${args[0]} failed (exit code and signal: ${JSON.stringify(exit)})`
-    );
-  }
-};
-
-const rootInputFilters = (paths: string) => {
-  const inventory = execFileSync(
-    "pnpm",
-    ["exec", "turbo", "ls", "--output=json"],
-    {
-      ...isolated,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "inherit"],
-    }
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      process.on("SIGINT", onInterrupt);
+      process.on("SIGTERM", onTerminate);
+    }),
+    () =>
+      Effect.sync(() => {
+        process.off("SIGINT", onInterrupt);
+        process.off("SIGTERM", onTerminate);
+      })
   );
 
-  return execFileSync(process.execPath, ["scripts/precommit-scope.ts"], {
-    ...isolated,
-    encoding: "utf-8",
-    input: `${inventory}\0${paths}`,
-  }).trimEnd();
-};
+  return signal;
+});
 
-try {
-  git(
-    [
-      "init",
-      "--quiet",
-      "--template=",
-      `--object-format=${git(["rev-parse", "--show-object-format"])}`,
-    ],
-    isolated
-  );
-  const gitDir = path.join(staged, ".git");
-  writeFileSync(
-    path.join(gitDir, "objects/info/alternates"),
-    `${gitPath("objects")}\n`
-  );
-  writeFileSync(path.join(gitDir, "HEAD"), `${base}\n`);
-  const shallow = gitPath("shallow");
+const validate = Effect.fnUntraced(function* validate(
+  signal: Deferred.Deferred<Signal>
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-  if (existsSync(shallow)) {
-    copyFileSync(shallow, path.join(gitDir, "shallow"));
-  }
-
-  const sharedIndex = git([
-    "rev-parse",
-    "--path-format=absolute",
-    "--shared-index-path",
-  ]);
-
-  if (sharedIndex !== "") {
-    copyFileSync(
-      path.resolve(root, sharedIndex),
-      path.join(gitDir, path.basename(sharedIndex))
-    );
-  }
-
-  writeFileSync(path.join(gitDir, "index"), sourceIndex);
-  const tree = git(["write-tree"], isolated);
-  git(["read-tree", tree], isolated);
-  git(["checkout-index", "--all", "--force"], isolated);
-  execFileSync(process.execPath, ["scripts/path-fence.ts", "--staged"], {
-    ...isolated,
-    stdio: "inherit",
-  });
-
-  const paths = git(
-    ["diff", "--cached", "--name-only", "--no-renames", "-z", base, "--"],
-    isolated
+  const interrupted = Deferred.await(signal).pipe(
+    Effect.flatMap(
+      (received) =>
+        new PrecommitError({ message: `Interrupted by ${received}` })
+    )
   );
 
-  const rootChanged = paths.split("\0").some((file) => rootInput.test(file));
-  await pnpm([
-    "install",
-    "--frozen-lockfile",
-    "--offline",
-    "--config.package-import-method=clone-or-copy",
-  ]);
-  const extra = rootChanged ? "" : rootInputFilters(paths);
-  const full = rootChanged || extra === "full";
-
-  const filters = [
-    `--filter=...[${base}]`,
-    "--filter=//",
-    ...extra.split("\n").filter(Boolean),
-  ];
-
-  process.stdout.write(
-    `pre-commit: ${full ? "full" : "affected"} check and test of staged tree ${tree}\n`
+  const checkInterrupt = Effect.suspend(() =>
+    Deferred.isDoneUnsafe(signal) ? interrupted : Effect.void
   );
-  await pnpm(["env:check"]);
-  await pnpm(["test:security-audit"]);
-  await pnpm([
-    "turbo",
-    "run",
-    "check",
-    "test",
-    "lint",
-    "--summarize",
-    `--cache-dir=${env.TURBO_CACHE_DIR === undefined ? path.join(hookHome, "cache") : path.resolve(root, env.TURBO_CACHE_DIR)}`,
-    ...(full ? [] : filters),
-  ]);
 
-  if (
-    !readFileSync(indexPath).equals(sourceIndex) ||
-    git(["rev-parse", "HEAD"]) !== base
+  const execute = Effect.fnUntraced(function* execute(
+    program: string,
+    args: readonly string[],
+    options: ChildProcess.CommandOptions = {}
   ) {
-    throw new Error(
-      "HEAD or the index changed during validation; retry the commit"
+    yield* checkInterrupt;
+
+    const capture = options.stdout !== "inherit";
+
+    const child = yield* spawner.spawn(
+      ChildProcess.make(program, args, {
+        stdin: capture ? "ignore" : "inherit",
+        stdout: capture ? "pipe" : "inherit",
+        stderr: "inherit",
+        ...options,
+        detached: true,
+      })
     );
-  }
-} catch (error) {
-  process.stderr.write(
-    `Pre-commit did not validate the staged tree. ${error instanceof Error ? error.message : String(error)}. Fix: see the output above and rerun \`git commit\`.\n`
+
+    const output = yield* Effect.raceFirst(
+      Effect.all(
+        {
+          status: child.exitCode,
+          text: capture
+            ? Stream.mkString(Stream.decodeText(child.stdout))
+            : Effect.succeed(""),
+        },
+        { concurrency: "unbounded" }
+      ),
+      Deferred.await(signal).pipe(
+        Effect.flatMap((received) =>
+          child.kill({ killSignal: received }).pipe(Effect.ignore)
+        ),
+        Effect.andThen(interrupted)
+      )
+    );
+
+    yield* checkInterrupt;
+
+    if (output.status !== 0) {
+      return yield* new PrecommitError({
+        message: `${program} ${args.join(" ")} exited ${output.status}`,
+      });
+    }
+
+    return output.text.trimEnd();
+  }, Effect.scoped);
+
+  const git = (
+    args: readonly string[],
+    options?: ChildProcess.CommandOptions
+  ) => execute("git", ["--no-optional-locks", ...args], options);
+
+  const gitPath = (name: string) =>
+    git(["rev-parse", "--path-format=absolute", "--git-path", name]);
+
+  const root = yield* git(["rev-parse", "--show-toplevel"]);
+  const indexPath = yield* gitPath("index");
+  const sourceIndex = yield* fs.readFile(indexPath);
+  const base = yield* git(["rev-parse", "--verify", "HEAD"]);
+
+  const cacheHome = path.resolve(
+    process.env.XDG_CACHE_HOME ??
+      path.join(process.getBuiltinModule("os").homedir(), ".cache")
   );
-  const exitCodes = { SIGINT: 130, SIGTERM: 143 };
-  process.exitCode =
-    interrupted === "SIGINT" || interrupted === "SIGTERM"
-      ? exitCodes[interrupted]
-      : 1;
-} finally {
-  try {
+
+  const hookHome = path.join(cacheHome, "rat-stack", "precommit");
+
+  const gitLocalKeys = new Set(
+    (yield* git(["rev-parse", "--local-env-vars"])).split("\n")
+  );
+
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !gitLocalKeys.has(key))
+  );
+
+  yield* fs.makeDirectory(hookHome, { recursive: true });
+
+  const staged = yield* fs.makeTempDirectoryScoped({
+    directory: hookHome,
+    prefix: "tree-",
+  });
+
+  const isolated = { cwd: staged, env };
+
+  const pnpm = (args: readonly string[]) =>
+    execute("pnpm", args, { ...isolated, stdout: "inherit" });
+
+  const saveSummaries = Effect.gen(function* saveSummaries() {
     const summaries = path.join(staged, ".turbo/runs");
 
-    if (existsSync(summaries)) {
-      const receipt = mkdtempSync(path.join(hookHome, "run-"));
-      cpSync(summaries, receipt, { recursive: true });
+    if (yield* fs.exists(summaries)) {
+      const receipt = yield* fs.makeTempDirectory({
+        directory: hookHome,
+        prefix: "run-",
+      });
+
+      yield* fs.copy(summaries, receipt);
       process.stdout.write(`pre-commit: Turbo summaries at ${receipt}\n`);
     }
-  } finally {
-    rmSync(staged, { force: true, recursive: true });
-    process.off("SIGINT", onInterrupt);
-    process.off("SIGTERM", onTerminate);
+  });
+
+  yield* Effect.gen(function* validateStagedTree() {
+    const objectFormat = yield* git(["rev-parse", "--show-object-format"]);
+    yield* git(
+      ["init", "--quiet", "--template=", `--object-format=${objectFormat}`],
+      isolated
+    );
+    const gitDir = path.join(staged, ".git");
+    const objects = yield* gitPath("objects");
+    yield* fs.writeFileString(
+      path.join(gitDir, "objects/info/alternates"),
+      `${objects}\n`
+    );
+    yield* fs.writeFileString(path.join(gitDir, "HEAD"), `${base}\n`);
+    const shallow = yield* gitPath("shallow");
+
+    if (yield* fs.exists(shallow)) {
+      yield* fs.copyFile(shallow, path.join(gitDir, "shallow"));
+    }
+
+    const sharedIndex = yield* git([
+      "rev-parse",
+      "--path-format=absolute",
+      "--shared-index-path",
+    ]);
+
+    if (sharedIndex !== "") {
+      yield* fs.copyFile(
+        path.resolve(root, sharedIndex),
+        path.join(gitDir, path.basename(sharedIndex))
+      );
+    }
+
+    yield* fs.writeFile(path.join(gitDir, "index"), sourceIndex);
+    const tree = yield* git(["write-tree"], isolated);
+    yield* git(["read-tree", tree], isolated);
+    yield* git(["checkout-index", "--all", "--force"], isolated);
+    yield* execute(process.execPath, ["scripts/path-fence.ts", "--staged"], {
+      ...isolated,
+      stdout: "inherit",
+    });
+
+    const paths = yield* git(
+      ["diff", "--cached", "--name-only", "--no-renames", "-z", base, "--"],
+      isolated
+    );
+
+    const rootChanged = paths.split("\0").some((file) => rootInput.test(file));
+    yield* pnpm([
+      "install",
+      "--frozen-lockfile",
+      "--offline",
+      "--config.package-import-method=clone-or-copy",
+    ]);
+
+    let extra = "";
+
+    if (!rootChanged) {
+      const inventory = yield* execute(
+        "pnpm",
+        ["exec", "turbo", "ls", "--output=json"],
+        isolated
+      );
+
+      extra = yield* execute(process.execPath, ["scripts/precommit-scope.ts"], {
+        ...isolated,
+        stdin: Stream.make(new TextEncoder().encode(`${inventory}\0${paths}`)),
+      });
+    }
+
+    const full = rootChanged || extra === "full";
+
+    const filters = [
+      `--filter=...[${base}]`,
+      "--filter=//",
+      ...extra.split("\n").filter(Boolean),
+    ];
+
+    process.stdout.write(
+      `pre-commit: ${full ? "full" : "affected"} check and test of staged tree ${tree}\n`
+    );
+    yield* pnpm(["env:check"]);
+    yield* pnpm(["test:security-audit"]);
+
+    const cacheDir =
+      env.TURBO_CACHE_DIR === undefined
+        ? path.join(hookHome, "cache")
+        : path.resolve(root, env.TURBO_CACHE_DIR);
+
+    yield* pnpm([
+      "turbo",
+      "run",
+      "check",
+      "test",
+      "lint",
+      "--summarize",
+      `--cache-dir=${cacheDir}`,
+      ...(full ? [] : filters),
+    ]);
+
+    const currentIndex = yield* fs.readFile(indexPath);
+
+    if (
+      currentIndex.length !== sourceIndex.length ||
+      !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
+      (yield* git(["rev-parse", "HEAD"])) !== base
+    ) {
+      return yield* new PrecommitError({
+        message:
+          "HEAD or the index changed during validation; retry the commit",
+      });
+    }
+
+    return yield* Effect.void;
+  }).pipe(Effect.ensuring(Effect.orDie(saveSummaries)));
+}, Effect.scoped);
+
+const main = Effect.gen(function* main() {
+  const signal = yield* listenForInterrupt();
+  yield* validate(signal).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        const error = Cause.squash(cause);
+        process.stderr.write(
+          `Pre-commit did not validate the staged tree. ${error instanceof Error ? error.message : String(error)}. Fix: see the output above and rerun \`git commit\`.\n`
+        );
+        process.exitCode = 1;
+      })
+    )
+  );
+  const pending = yield* Deferred.poll(signal);
+
+  if (Option.isSome(pending)) {
+    process.exitCode = (yield* pending.value) === "SIGINT" ? 130 : 143;
   }
-}
+}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+Effect.runFork(main);

@@ -4,6 +4,7 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
 import { ImageUnavailable, ImageVerifier } from "./image-verifier.ts";
 import {
+  captionZoneOutsidePixels,
   imageSaveRefusal,
   ImageState,
   LegacyTemplate,
@@ -11,6 +12,8 @@ import {
   Template,
   TemplateDetail,
   TemplateId,
+  templateContent,
+  TemplateLore,
   TemplatePage,
 } from "./template.ts";
 import type { MemeTemplate } from "./template.ts";
@@ -86,6 +89,27 @@ const SaveTemplate = Domain.Command(
   { description: "Add or replace a meme template by slug." }
 );
 
+const CaptionZoneDoesNotFit = Domain.Rejection(
+  "CaptionZoneDoesNotFit",
+  { message: Schema.String },
+  { httpApiStatus: 422 }
+);
+
+const SaveTemplateLore = Domain.Command(
+  "SaveTemplateLore",
+  {
+    target: CatalogId,
+    input: { lore: TemplateLore },
+    events: [TemplateSaved],
+    rejects: [CatalogFull, CaptionZoneDoesNotFit],
+    middleware: [MemeOperatorToken],
+  },
+  {
+    description:
+      "Seed a lore-only template or edit lore without changing its existing image, rights, or takedown state.",
+  }
+);
+
 const RemoveTemplateImage = Domain.Command(
   "RemoveTemplateImage",
   {
@@ -106,7 +130,7 @@ const TemplateCatalog = Domain.Aggregate("TemplateCatalog", {
   id: CatalogId,
   state: CatalogState,
   initial: [],
-  commands: [SaveTemplate, RemoveTemplateImage],
+  commands: [SaveTemplate, SaveTemplateLore, RemoveTemplateImage],
   decide: {
     SaveTemplate: (state, { template }) => {
       const existing = state.find(({ id }) => id === template.id);
@@ -129,6 +153,39 @@ const TemplateCatalog = Domain.Aggregate("TemplateCatalog", {
 
       if (existing === undefined && state.length >= catalogCapacity) {
         return new CatalogFull();
+      }
+
+      return Equal.equals(existing, template)
+        ? []
+        : [new TemplateSaved({ template })];
+    },
+    SaveTemplateLore: (state, { lore }) => {
+      const existing = state.find(({ id }) => id === lore.id);
+
+      if (existing === undefined) {
+        return state.length >= catalogCapacity
+          ? new CatalogFull()
+          : [
+              new TemplateSaved({
+                template: { ...lore, image: ImageState.cases.Pending.make({}) },
+              }),
+            ];
+      }
+
+      const template = { ...existing, ...templateContent(lore) };
+
+      const asset =
+        !("source" in existing) && ImageState.guards.Available(existing.image)
+          ? existing.image.asset
+          : null;
+
+      const zone =
+        asset === null ? undefined : captionZoneOutsidePixels(template, asset);
+
+      if (zone !== undefined) {
+        return new CaptionZoneDoesNotFit({
+          message: `Caption zone ${zone.id} is too small for the retained image. The zone must have at least one pixel of width and one pixel row per declared line. Fix: enlarge the zone in the manifest.`,
+        });
       }
 
       return Equal.equals(existing, template)
@@ -315,7 +372,7 @@ export const MemesReadApi = Domain.Api("MemesReadApi", {
 
 export const MemesOperatorApi = Domain.Api("MemesOperatorApi", {
   model: Memes,
-  commands: ["SaveTemplate", "RemoveTemplateImage"],
+  commands: ["SaveTemplate", "SaveTemplateLore", "RemoveTemplateImage"],
   views: [],
   streams: [],
   queries: [],

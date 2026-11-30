@@ -1,4 +1,5 @@
 import {
+  captionZoneOutsidePixels,
   imageSaveRefusal,
   ImageState,
   Template,
@@ -57,10 +58,7 @@ export const prepareLore = Effect.fnUntraced(function* prepareLore(
 
   return yield* Effect.forEach(
     ({ file: _, ...lore }: typeof ManifestEntry.Type) =>
-      Schema.decodeEffect(Template)({
-        ...lore,
-        image: ImageState.cases.Pending.make({}),
-      })
+      Schema.decodeEffect(TemplateLore)(lore)
   )(entries);
 });
 
@@ -118,6 +116,15 @@ export const prepareImages = Effect.fnUntraced(function* prepareImages(
       sha256,
       mediaType,
     });
+
+    const zone = captionZoneOutsidePixels(lore, asset);
+
+    if (zone !== undefined) {
+      return yield* new ManifestImageError({
+        file,
+        cause: `Caption zone ${zone.id} is too small at ${asset.width}×${asset.height}. The zone must have at least one pixel of width and one pixel row per declared line. Fix: enlarge the zone in the manifest.`,
+      });
+    }
 
     const template = yield* Schema.decodeEffect(Template)({
       ...lore,

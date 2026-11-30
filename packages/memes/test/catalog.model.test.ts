@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import type { AggregateStore } from "@alchemy.run/domain/Platform";
 import { expect, it } from "@effect/vitest";
-import { Arbitrary, Effect, Layer, Schema } from "effect";
+import { Arbitrary, Deferred, Effect, Layer, Schema } from "effect";
 
 import {
   catalogId,
@@ -11,7 +12,9 @@ import {
 } from "../src/memes.model.ts";
 import {
   CaptionZone,
+  captionZoneOutsidePixels,
   ImageState,
+  LegacyTemplate,
   Template,
   TemplateId,
 } from "../src/template.ts";
@@ -21,6 +24,48 @@ const world = Layer.succeed(MemeOperatorToken, (effect) => effect).pipe(
   Layer.provideMerge(MemesModelLive),
   Layer.provide(Domain.InMemory)
 );
+
+const replayWorld = (
+  events: readonly Schema.Json[],
+  capture?: Deferred.Deferred<AggregateStore>
+) => {
+  const platform = Layer.effect(
+    Domain.Platform,
+    Effect.gen(function* replayPlatform() {
+      const backing = yield* Domain.Platform;
+
+      return Domain.Platform.of({
+        model: (model) =>
+          backing.model(model).pipe(
+            Effect.map((host) => ({
+              ...host,
+              aggregate: (aggregate, kit) =>
+                Effect.gen(function* replayAggregate() {
+                  const store = yield* host.aggregate(aggregate, kit);
+
+                  const seed = yield* Effect.fromNullishOr(store.seed).pipe(
+                    Effect.orDie
+                  );
+
+                  yield* seed(catalogId, events);
+
+                  if (capture !== undefined) {
+                    yield* Deferred.succeed(capture, store);
+                  }
+
+                  return store;
+                }),
+            }))
+          ),
+      });
+    })
+  ).pipe(Layer.provideMerge(Domain.InMemory));
+
+  return Layer.succeed(MemeOperatorToken, (effect) => effect).pipe(
+    Layer.provideMerge(MemesModelLive),
+    Layer.provide(platform)
+  );
+};
 
 const tags = Schema.Struct({
   index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 31 })),
@@ -223,6 +268,157 @@ it.effect.prop(
       expect(refusal.message).toContain(`Missing template field ${field}`);
       expect(refusal.message).toContain("Fix:");
     })
+);
+
+it.effect(
+  "replays slice-one saves, keeping lore without exposing legacy bytes",
+  () =>
+    Effect.gen(function* verifyLegacyEvent() {
+      const {
+        id,
+        name,
+        aliases,
+        zones,
+        grammar,
+        rules,
+        examples,
+        sourceUrl,
+        rightsHolder,
+        image,
+      } = templateOf({ index: 0, revision: 0 });
+
+      expect(ImageState.guards.Available(image)).toBe(true);
+
+      if (!ImageState.guards.Available(image)) {
+        return yield* Effect.die(
+          "Replay fixture needs a slice-one image reference"
+        );
+      }
+
+      const legacy = LegacyTemplate.make({
+        id,
+        name,
+        aliases,
+        zones,
+        grammar,
+        rules,
+        examples,
+        image: image.asset,
+        source: {
+          kind: "fixture",
+          originalUrl: sourceUrl,
+          rightsHolder,
+          licenseOrStance: "Synthetic test asset",
+          hostingRisk: "low",
+          note: "No real image",
+        },
+      });
+
+      const LegacySaved = Schema.TaggedStruct("TemplateSaved", {
+        template: LegacyTemplate,
+      });
+
+      const event = yield* Schema.encodeEffect(LegacySaved)(
+        LegacySaved.make({ template: legacy })
+      );
+
+      return yield* Effect.gen(function* readReplayedLegacy() {
+        const reader = yield* MemesReadApi.clientInProcess;
+        expect(yield* reader.GetTemplate({ id })).toEqual({
+          template: {
+            ...templateOf({ index: 0, revision: 0 }),
+            reviewedAt: null,
+            image: ImageState.cases.Pending.make({}),
+          },
+          imageUrl: null,
+          imageRequiresToken: false,
+        });
+      }).pipe(Effect.scoped, Effect.provide(replayWorld([event])));
+    })
+);
+
+it.effect(
+  "replays committed takedown events into a fresh catalog and still refuses restoration",
+  () =>
+    Effect.gen(function* verifyTakedownReplay() {
+      const template = {
+        ...templateOf({ index: 0, revision: 0 }),
+        rightsStatus: "cleared" as const,
+        exposure: "public" as const,
+      };
+
+      const { id } = template;
+      const capture = yield* Deferred.make<AggregateStore>();
+
+      const events = yield* Effect.gen(function* writeEvents() {
+        const writer = yield* MemesOperatorApi.clientInProcess;
+        yield* writer.SaveTemplate(catalogId, { template });
+        yield* writer.RemoveTemplateImage(catalogId, { id });
+        const store = yield* Deferred.await(capture);
+
+        const readEvents = yield* Effect.fromNullishOr(store.events).pipe(
+          Effect.orDie
+        );
+
+        const rows = yield* readEvents(catalogId);
+
+        return yield* Schema.decodeUnknownEffect(Schema.Array(Schema.Json))(
+          rows.map(({ event }) => event)
+        );
+      }).pipe(Effect.scoped, Effect.provide(replayWorld([], capture)));
+
+      yield* Effect.gen(function* readReplayedTakedown() {
+        const reader = yield* MemesReadApi.clientInProcess;
+        const writer = yield* MemesOperatorApi.clientInProcess;
+        expect(yield* reader.GetTemplate({ id })).toEqual({
+          template: {
+            ...template,
+            takedownStatus: "removed",
+            image: ImageState.cases.Pending.make({}),
+          },
+          imageUrl: null,
+          imageRequiresToken: false,
+        });
+
+        const restore = yield* writer
+          .SaveTemplate(catalogId, { template })
+          .pipe(Effect.flip);
+
+        expect(restore._tag).toBe("ImageRightsRefused");
+      }).pipe(Effect.scoped, Effect.provide(replayWorld(events)));
+    })
+);
+
+it.prop(
+  "requires a caption zone to retain pixel width and enough rows at the actual image size",
+  {
+    lines: Arbitrary.schema(
+      Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 12 }))
+    ),
+  },
+  ({ lines }) => {
+    const zone = {
+      id: TemplateId.make("caption"),
+      role: "Caption",
+      x: 0,
+      y: 0,
+      w: 0.25,
+      h: 0.25,
+      maxLines: lines,
+      alignment: "center" as const,
+    };
+
+    const lore = { zones: [zone] };
+    expect(
+      captionZoneOutsidePixels(lore, { width: 1, height: lines * 4 })
+    ).toBe(zone);
+    expect(
+      captionZoneOutsidePixels(lore, { width: 4, height: (lines - 1) * 4 })
+    ).toBe(zone);
+    expect(
+      captionZoneOutsidePixels(lore, { width: 4, height: lines * 4 })
+    ).toBeUndefined();
+  }
 );
 
 const cell = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 15 }));

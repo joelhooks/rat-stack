@@ -139,6 +139,17 @@ const ReviewDate = text(10).check(
   )
 );
 
+export const captionZoneOutsidePixels = (
+  { zones }: { readonly zones: typeof loreFields.zones.Type },
+  { width, height }: Pick<typeof TemplateImage.Type, "width" | "height">
+) =>
+  zones.find(({ x, y, w, h, maxLines }) => {
+    const columns = Math.round((x + w) * width) - Math.round(x * width);
+    const rows = Math.round((y + h) * height) - Math.round(y * height);
+
+    return columns < 1 || rows < maxLines;
+  });
+
 export const TemplateLore = Schema.Struct({
   ...loreFields,
   rightsHolder: required(
@@ -184,6 +195,22 @@ export const TemplateLore = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed("token"))
   ),
 }).check(consistentZones);
+
+export const templateContent = ({
+  name,
+  aliases,
+  zones,
+  grammar,
+  rules,
+  examples,
+}: typeof TemplateLore.Type) => ({
+  name,
+  aliases,
+  zones,
+  grammar,
+  rules,
+  examples,
+});
 
 export const ImageState = Schema.TaggedUnion({
   Pending: {},
