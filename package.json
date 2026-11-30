@@ -56,6 +56,7 @@
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.5.2",
+    "@effect/platform-node": "4.1.4",
     "@effect/tsgo": "0.69.0",
     "@foldkit/oxlint-plugin": "0.15.4",
     "@oxlint/plugins": "1.93.0",
@@ -64,6 +65,7 @@
     "effect": "4.1.4",
     "lefthook": "2.2.2",
     "mdfx": "github:joelhooks/mdfx#ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7",
+    "minimatch": "11.0.3",
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",
     "oxlint-tsgolint": "7.0.2007",

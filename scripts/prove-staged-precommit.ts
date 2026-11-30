@@ -1,249 +1,305 @@
-import assert from "node:assert/strict";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The proof measures the real hook and sends SIGINT to its OS process.
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The standalone proof hashes the exact Git index bytes.
-import { createHash } from "node:crypto";
-import { once } from "node:events";
-import {
-  closeSync,
-  mkdtempSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-  // @effect-diagnostics-next-line nodeBuiltinImport:off -- The standalone proof manages its own disposable Git clone.
-} from "node:fs";
-import { homedir } from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- This standalone proof manages its own disposable Git clone.
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { Clock, Effect, FileSystem, Path, Ref, Schema, Stream } from "effect";
+import { Digest } from "effect/crypto";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-const source = fileURLToPath(new URL("../", import.meta.url));
-
-const hook = path.join(source, "scripts/precommit.ts");
-
-const evidence = mkdtempSync(
-  path.join(
-    process.env.XDG_CACHE_HOME ?? path.join(homedir(), ".cache"),
-    "precommit-proof-"
-  )
-);
-
-const clone = path.join(evidence, "repo");
-
-const hookHome = path.join(evidence, "rat-stack/precommit");
-
-const env = {
-  ...process.env,
-  TURBO_CACHE: "local:rw",
-  TURBO_CACHE_DIR: path.resolve(
-    process.env.TURBO_CACHE_DIR ?? path.join(evidence, "turbo")
-  ),
-  TURBO_RUN_SUMMARY: "true",
-  XDG_CACHE_HOME: evidence,
+const check = (condition: boolean, message: string) => {
+  if (!condition) {
+    throw new Error(message);
+  }
 };
 
-const execute = (program: string, args: readonly string[], cwd = clone) =>
-  execFileSync(program, args, { cwd, encoding: "utf-8", env });
-
-const git = (...args: readonly string[]) => execute("git", args);
-
-const pnpm = (...args: readonly string[]) => execute("pnpm", args);
-
-const digest = (value: string | Buffer) =>
-  createHash("sha256").update(value).digest("hex");
-
-const snapshot = () => ({
-  staged: digest(git("--no-optional-locks", "diff", "--cached", "--binary")),
-  status: git("--no-optional-locks", "status", "--porcelain=v2"),
-  unstaged: digest(git("--no-optional-locks", "diff", "--binary")),
-  index: digest(readFileSync(path.join(clone, ".git/index"))),
-});
-
-const unchanged = (before: ReturnType<typeof snapshot>) => {
-  assert.deepEqual(snapshot(), before);
-  assert.deepEqual(
-    readdirSync(hookHome).filter((name) => name.startsWith("tree-")),
-    []
-  );
+const matches = (output: string, pattern: RegExp) => {
+  check(pattern.test(output), `Expected log to match ${pattern}`);
 };
 
-const run = (
-  label: string,
-  program: string,
-  args: readonly string[],
-  expected: number
-) => {
-  const log = path.join(evidence, `${label}.log`);
-  const fd = openSync(log, "w");
-  const start = performance.now();
+const different = (actual: string, original: string, message: string) => {
+  check(actual !== original, message);
+};
 
-  const result = spawnSync(program, args, {
-    cwd: clone,
-    env,
-    stdio: ["ignore", fd, fd],
+const prove = Effect.gen(function* prove() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const hasher = yield* Digest.Digest;
+  const source = yield* path.fromFileUrl(new URL("../", import.meta.url));
+  const hook = path.join(source, "scripts/precommit.ts");
+
+  const evidence = yield* fs.makeTempDirectory({
+    directory:
+      process.env.XDG_CACHE_HOME ??
+      path.join(process.getBuiltinModule("os").homedir(), ".cache"),
+    prefix: "precommit-proof-",
   });
 
-  closeSync(fd);
-  process.stdout.write(
-    `${label}: ${((performance.now() - start) / 1000).toFixed(3)}s (exit ${result.status}) ${log}\n`
+  const clone = path.join(evidence, "repo");
+  const hookHome = path.join(evidence, "rat-stack/precommit");
+
+  const env = {
+    ...process.env,
+    TURBO_CACHE: "local:rw",
+    TURBO_CACHE_DIR: path.resolve(
+      process.env.TURBO_CACHE_DIR ?? path.join(evidence, "turbo")
+    ),
+    TURBO_RUN_SUMMARY: "true",
+    XDG_CACHE_HOME: evidence,
+  };
+
+  yield* Effect.addFinalizer(() =>
+    Effect.orDie(fs.remove(clone, { force: true, recursive: true }))
   );
 
-  if (result.error !== undefined) {
-    throw result.error;
-  }
+  const execute = Effect.fnUntraced(function* execute(
+    program: string,
+    args: readonly string[],
+    cwd: string = clone
+  ) {
+    const child = yield* spawner.spawn(
+      ChildProcess.make(program, args, {
+        cwd,
+        env,
+        stdin: "ignore",
+        stderr: "inherit",
+      })
+    );
 
-  assert.equal(result.status, expected, log);
+    const output = yield* Stream.mkString(Stream.decodeText(child.stdout));
+    const status = yield* child.exitCode;
+    check(status === 0, `${program} ${args.join(" ")} exited ${status}`);
 
-  return readFileSync(log, "utf-8");
-};
+    return output;
+  }, Effect.scoped);
 
-const oldHook = (label: string) =>
-  run(label, "sh", ["-c", "pnpm check && pnpm test"], 0);
+  const git = (...args: readonly string[]) => execute("git", args);
+  const pnpm = (...args: readonly string[]) => execute("pnpm", args);
+  const digest = (value: Uint8Array) => hasher.digestHex(Digest.sha256, value);
+  const digestText = (value: string) => digest(new TextEncoder().encode(value));
 
-const stagedHook = (label: string, expected = 0) => {
-  const before = snapshot();
-
-  try {
-    return run(label, process.execPath, [hook], expected);
-  } finally {
-    unchanged(before);
-  }
-};
-
-const stage = (file: string, content: string) => {
-  writeFileSync(path.join(clone, file), content);
-  git("add", "--", file);
-};
-
-const original = (file: string) => git("show", `HEAD:${file}`);
-
-const receipt = (log: string) => {
-  assert.match(log, /pre-commit: Turbo summaries at .+/u);
-
-  return log;
-};
-
-// @effect-diagnostics-next-line asyncFunction:off -- The proof waits for the real hook process after signaling it during install.
-const interruptInstall = async () => {
-  const log = openSync(path.join(evidence, "interrupt.log"), "w");
-
-  const child = spawn(process.execPath, [hook], {
-    cwd: clone,
-    env,
-    stdio: ["ignore", "pipe", log],
+  const snapshot = Effect.fnUntraced(function* snapshot() {
+    return {
+      staged: yield* digestText(
+        yield* git("--no-optional-locks", "diff", "--cached", "--binary")
+      ),
+      status: yield* git("--no-optional-locks", "status", "--porcelain=v2"),
+      unstaged: yield* digestText(
+        yield* git("--no-optional-locks", "diff", "--binary")
+      ),
+      index: yield* digest(yield* fs.readFile(path.join(clone, ".git/index"))),
+    };
   });
 
-  let output = "";
-  let sent = false;
-  child.stdout?.on("data", (chunk: Buffer) => {
-    writeFileSync(log, chunk);
-    output += chunk.toString();
-
-    if (!sent && output.includes("Scope: all")) {
-      sent = child.kill("SIGINT");
-    }
+  const unchanged = Effect.fnUntraced(function* unchanged(
+    before: Effect.Success<ReturnType<typeof snapshot>>
+  ) {
+    const after = yield* snapshot();
+    check(
+      before.staged === after.staged &&
+        before.status === after.status &&
+        before.unstaged === after.unstaged &&
+        before.index === after.index,
+      "hook changed the staged diff, unstaged diff, status or index bytes"
+    );
+    const entries = yield* fs.readDirectory(hookHome);
+    check(
+      !entries.some((name) => name.startsWith("tree-")),
+      "hook left a staged checkout"
+    );
   });
 
-  try {
-    const outcome: unknown = await once(child, "close");
-    assert.ok(sent, "did not interrupt a live install");
-    assert.deepEqual(outcome, [130, null]);
-  } finally {
-    closeSync(log);
-  }
-};
+  const run = Effect.fnUntraced(function* run(
+    label: string,
+    program: string,
+    args: readonly string[],
+    expected: number
+  ) {
+    const log = path.join(evidence, `${label}.log`);
+    const file = yield* fs.open(log, { flag: "w" });
+    const start = yield* Clock.currentTimeNanos;
 
-process.stdout.write(`Pre-commit proof evidence: ${evidence}\n`);
+    const child = yield* spawner.spawn(
+      ChildProcess.make(program, args, {
+        cwd: clone,
+        env,
+        stdin: "ignore",
+      })
+    );
 
-try {
-  execute("git", ["clone", "--quiet", "--shared", source, clone], source);
-  run("install", "pnpm", ["install", "--frozen-lockfile"], 0);
+    yield* Stream.runForEach(child.all, (chunk) => file.writeAll(chunk));
+    const status = yield* child.exitCode;
+    const end = yield* Clock.currentTimeNanos;
+    process.stdout.write(
+      `${label}: ${(Number(end - start) / 1e9).toFixed(3)}s (exit ${status}) ${log}\n`
+    );
+    check(
+      status === expected,
+      `Expected exit ${expected}, got ${status}: ${log}`
+    );
+
+    return yield* fs.readFileString(log);
+  }, Effect.scoped);
+
+  const oldHook = (label: string) =>
+    run(label, "sh", ["-c", "pnpm check && pnpm test"], 0);
+
+  const stagedHook = Effect.fnUntraced(function* stagedHook(
+    label: string,
+    expected?: number
+  ) {
+    const before = yield* snapshot();
+
+    return yield* run(label, process.execPath, [hook], expected ?? 0).pipe(
+      Effect.ensuring(Effect.orDie(unchanged(before)))
+    );
+  });
+
+  const stage = Effect.fnUntraced(function* stage(
+    file: string,
+    content: string
+  ) {
+    yield* fs.writeFileString(path.join(clone, file), content);
+    yield* git("add", "--", file);
+  });
+
+  const original = (file: string) => git("show", `HEAD:${file}`);
+
+  const receipt = (log: string) => {
+    matches(log, /pre-commit: Turbo summaries at .+/u);
+
+    return log;
+  };
+
+  const interruptInstall = Effect.fnUntraced(function* interruptInstall() {
+    const log = yield* fs.open(path.join(evidence, "interrupt.log"), {
+      flag: "w",
+    });
+
+    const child = yield* spawner.spawn(
+      ChildProcess.make(process.execPath, [hook], {
+        cwd: clone,
+        env,
+        stdin: "ignore",
+      })
+    );
+
+    const marker = "Scope: all";
+    const pending = yield* Ref.make("");
+    const sent = yield* Ref.make(false);
+    const encoder = new TextEncoder();
+    yield* child.all.pipe(
+      Stream.decodeText,
+      Stream.runForEach(
+        Effect.fnUntraced(function* recordOutput(chunk: string) {
+          yield* log.writeAll(encoder.encode(chunk));
+
+          if (!(yield* Ref.get(sent))) {
+            const text = (yield* Ref.get(pending)) + chunk;
+
+            if (text.includes(marker)) {
+              const delivered = process.kill(child.pid, "SIGINT");
+              yield* Ref.set(sent, delivered);
+            }
+
+            yield* Ref.set(pending, text.slice(1 - marker.length));
+          }
+        })
+      )
+    );
+
+    check(yield* Ref.get(sent), "did not interrupt a live install");
+    const status = yield* child.exitCode;
+    check(status === 130, `Expected SIGINT exit 130, got ${status}`);
+  }, Effect.scoped);
+
+  process.stdout.write(`Pre-commit proof evidence: ${evidence}\n`);
+  yield* execute(
+    "git",
+    ["clone", "--quiet", "--shared", source, clone],
+    source
+  );
+  yield* run("install", "pnpm", ["install", "--frozen-lockfile"], 0);
 
   const leaf = "packages/check-harness/src/scope.ts";
-  const good = original(leaf);
+  const good = yield* original(leaf);
   const bad = `${good}\n// staged-precommit lint plant\n`;
-  stage(leaf, bad);
-  writeFileSync(path.join(clone, leaf), good);
-  oldHook("lint-hole-old-passes");
-  assert.match(
-    stagedHook("lint-hole-new-fails", 1),
+  yield* stage(leaf, bad);
+  yield* fs.writeFileString(path.join(clone, leaf), good);
+  yield* oldHook("lint-hole-old-passes");
+  matches(
+    yield* stagedHook("lint-hole-new-fails", 1),
     /no-comments\(no-comments\)[^\n]*packages\/check-harness\/src\/scope\.ts|packages\/check-harness\/src\/scope\.ts[^\n]*no-comments\(no-comments\)/u
   );
 
-  stage(leaf, good);
+  yield* stage(leaf, good);
   const packageEdit = "packages/check-harness/README.md";
-  stage(packageEdit, "# Check harness\n\nStaged package probe.\n");
-  writeFileSync(path.join(clone, leaf), bad);
-  const reverse = receipt(stagedHook("reverse-new-passes"));
-  assert.match(reverse, /\/\/:lint:/u);
-  assert.doesNotMatch(reverse, /@rat-stack\/database:test:/u);
-  git("restore", "--worktree", "--", leaf);
-  const beforeInterrupt = snapshot();
-  await interruptInstall();
-  unchanged(beforeInterrupt);
+  yield* stage(packageEdit, "# Check harness\n\nStaged package probe.\n");
+  yield* fs.writeFileString(path.join(clone, leaf), bad);
+  const reverse = receipt(yield* stagedHook("reverse-new-passes"));
+  matches(reverse, /\/\/:lint:/u);
+  check(
+    !/@rat-stack\/database:test:/u.test(reverse),
+    "unrelated database tests ran"
+  );
+  yield* git("restore", "--worktree", "--", leaf);
+  const beforeInterrupt = yield* snapshot();
+  yield* interruptInstall();
+  yield* unchanged(beforeInterrupt);
   process.stdout.write(
     "SIGINT: stopped the install and removed the staged checkout\n"
   );
 
-  const measure = (label: string) => {
-    oldHook(`${label}-warm-old`);
-    stagedHook(`${label}-warm-new`);
-    oldHook(`${label}-old`);
+  const measure = Effect.fnUntraced(function* measure(label: string) {
+    yield* oldHook(`${label}-warm-old`);
+    yield* stagedHook(`${label}-warm-new`);
+    yield* oldHook(`${label}-old`);
 
-    return receipt(stagedHook(`${label}-new`));
-  };
+    return receipt(yield* stagedHook(`${label}-new`));
+  });
 
-  measure("package");
-  git("restore", "--staged", "--", packageEdit);
-  rmSync(path.join(clone, packageEdit));
+  yield* measure("package");
+  yield* git("restore", "--staged", "--", packageEdit);
+  yield* fs.remove(path.join(clone, packageEdit));
 
   const contract = "packages/capability/src/contract.ts";
 
   const declaration =
     "annotations: { ...defaultAnnotations, ...options.annotations },";
 
-  const changed = original(contract).replace(
+  const changed = (yield* original(contract)).replace(
     declaration,
     `annotations: { ...defaultAnnotations, ...options.annotations, ...(name === "inspectFile" && { readOnly: false }) },`
   );
 
-  assert.notEqual(
+  different(
     changed,
-    original(contract),
+    yield* original(contract),
     "the dependent plant needs a new mutation"
   );
-  stage(contract, changed);
-  pnpm("exec", "oxfmt", contract);
-  git("add", "--", contract);
-  assert.match(
-    stagedHook("dependent-core-fails", 1),
+  yield* stage(contract, changed);
+  yield* pnpm("exec", "oxfmt", contract);
+  yield* git("add", "--", contract);
+  matches(
+    yield* stagedHook("dependent-core-fails", 1),
     /@rat-stack\/core:test:.*declares itself read-only and idempotent/u
   );
-  git("restore", "--staged", "--worktree", "--", contract);
+  yield* git("restore", "--staged", "--worktree", "--", contract);
 
   const diagramPage = ".brain/resources/lore/code-snippets.mdfx";
-  const withDiagram = original(diagramPage);
+  const withDiagram = yield* original(diagramPage);
 
   const withoutDiagram = withDiagram.replace(
     /^```text\n[\s\S]*?^```$/mu,
     "The build records each step of the excerpt pipeline."
   );
 
-  assert.notEqual(
-    withoutDiagram,
-    withDiagram,
-    "expected a published text diagram"
-  );
-  stage(diagramPage, withoutDiagram);
-  pnpm("git-snapshot");
-  git("add", "--", ".brain/data/git-snapshot.json");
-  assert.match(
-    stagedHook("brain-site-test-fails", 1),
+  different(withoutDiagram, withDiagram, "expected a published text diagram");
+  yield* stage(diagramPage, withoutDiagram);
+  yield* pnpm("git-snapshot");
+  yield* git("add", "--", ".brain/data/git-snapshot.json");
+  matches(
+    yield* stagedHook("brain-site-test-fails", 1),
     /@rat-stack\/site:test:.*(?:FAIL|×).*uses Shiki for code and leaves text diagrams uncoloured/u
   );
-  git(
+  yield* git(
     "restore",
     "--staged",
     "--worktree",
@@ -253,34 +309,39 @@ try {
   );
 
   const content = ".brain/data/peers.json";
-  const peerData: unknown = JSON.parse(original(content));
-  assert.ok(
-    Array.isArray(peerData) && peerData.length > 1,
-    "expected a peer list to reorder"
-  );
-  stage(content, JSON.stringify(peerData.toReversed(), null, 2));
-  pnpm("exec", "oxfmt", content);
-  git("add", "--", content);
-  const brain = measure("content");
-  assert.match(brain, /@rat-stack\/site:test:/u);
-  assert.match(brain, /@rat-stack\/web:test:/u);
-  git("restore", "--staged", "--worktree", "--", content);
 
-  const config = original("turbo.json");
+  const decodePeers = Schema.decodeEffect(
+    Schema.fromJsonString(Schema.Array(Schema.Unknown))
+  );
+
+  const peerData = yield* decodePeers(yield* original(content));
+  check(peerData.length > 1, "expected a peer list to reorder");
+  yield* stage(content, JSON.stringify(peerData.toReversed(), null, 2));
+  yield* pnpm("exec", "oxfmt", content);
+  yield* git("add", "--", content);
+  const brain = yield* measure("content");
+  matches(brain, /@rat-stack\/site:test:/u);
+  matches(brain, /@rat-stack\/web:test:/u);
+  yield* git("restore", "--staged", "--worktree", "--", content);
+
+  const config = yield* original("turbo.json");
 
   const shared = config.replace(
     '"globalDependencies": ["tsconfig.base.json"]',
     '"globalDependencies": ["tsconfig.base.json", "tsconfig.json"]'
   );
 
-  assert.notEqual(shared, config, "the root input plant needs a new mutation");
-  stage("turbo.json", shared);
-  pnpm("exec", "oxfmt", "turbo.json");
-  git("add", "--", "turbo.json");
-  const root = measure("root");
-  assert.match(root, /pre-commit: full check and test/u);
-  assert.match(root, /@rat-stack\/database:test:/u);
+  different(shared, config, "the root input plant needs a new mutation");
+  yield* stage("turbo.json", shared);
+  yield* pnpm("exec", "oxfmt", "turbo.json");
+  yield* git("add", "--", "turbo.json");
+  const root = yield* measure("root");
+  matches(root, /pre-commit: full check and test/u);
+  matches(root, /@rat-stack\/database:test:/u);
   process.stdout.write("Staged pre-commit behavior and cleanup verified\n");
-} finally {
-  rmSync(clone, { force: true, recursive: true });
-}
+}).pipe(
+  Effect.scoped,
+  Effect.provide([NodeServices.layer, Digest.layerWebCrypto])
+);
+
+NodeRuntime.runMain(prove);
