@@ -17,7 +17,8 @@
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",
-    "effect": "4.1.4"
+    "effect": "4.1.4",
+    "spdx-license-ids": "3.0.24"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.4",

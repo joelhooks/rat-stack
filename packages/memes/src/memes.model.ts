@@ -4,9 +4,16 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
 import { ImageUnavailable, ImageVerifier } from "./image-verifier.ts";
 import {
+  captionZoneOutsidePixels,
+  imageSaveRefusal,
+  ImageState,
+  LegacyTemplate,
+  readableTemplate,
   Template,
   TemplateDetail,
   TemplateId,
+  templateContent,
+  TemplateLore,
   TemplatePage,
 } from "./template.ts";
 import type { MemeTemplate } from "./template.ts";
@@ -44,9 +51,31 @@ const CatalogFull = Domain.Rejection(
   }
 );
 
+const StoredTemplate = Schema.Union([Template, LegacyTemplate]);
+
 const TemplateSaved = Domain.Event("TemplateSaved", {
-  template: Template,
+  template: StoredTemplate,
 });
+
+const TemplateImageRemoved = Domain.Event("TemplateImageRemoved", {
+  id: TemplateId,
+});
+
+const TemplateNotFound = Domain.Rejection(
+  "TemplateNotFound",
+  { id: TemplateId },
+  {
+    httpApiStatus: 404,
+    description:
+      "No meme template has this slug. List or search for an existing template.",
+  }
+);
+
+const ImageRightsRefused = Domain.Rejection(
+  "ImageRightsRefused",
+  { message: Schema.String },
+  { httpApiStatus: 422 }
+);
 
 const SaveTemplate = Domain.Command(
   "SaveTemplate",
@@ -54,13 +83,46 @@ const SaveTemplate = Domain.Command(
     target: CatalogId,
     input: { template: Template },
     events: [TemplateSaved],
-    rejects: [CatalogFull],
+    rejects: [CatalogFull, ImageRightsRefused],
     middleware: [MemeOperatorToken],
   },
   { description: "Add or replace a meme template by slug." }
 );
 
-const CatalogState = Schema.Array(Template).check(
+const CaptionZoneDoesNotFit = Domain.Rejection(
+  "CaptionZoneDoesNotFit",
+  { message: Schema.String },
+  { httpApiStatus: 422 }
+);
+
+const SaveTemplateLore = Domain.Command(
+  "SaveTemplateLore",
+  {
+    target: CatalogId,
+    input: { lore: TemplateLore },
+    events: [TemplateSaved],
+    rejects: [CatalogFull, CaptionZoneDoesNotFit],
+    middleware: [MemeOperatorToken],
+  },
+  {
+    description:
+      "Seed a lore-only template or edit lore without changing its existing image, rights, or takedown state.",
+  }
+);
+
+const RemoveTemplateImage = Domain.Command(
+  "RemoveTemplateImage",
+  {
+    target: CatalogId,
+    input: { id: TemplateId },
+    events: [TemplateImageRemoved],
+    rejects: [TemplateNotFound],
+    middleware: [MemeOperatorToken],
+  },
+  { description: "Record an image takedown and retain the template lore." }
+);
+
+const CatalogState = Schema.Array(StoredTemplate).check(
   Schema.isMaxLength(catalogCapacity)
 );
 
@@ -68,10 +130,26 @@ const TemplateCatalog = Domain.Aggregate("TemplateCatalog", {
   id: CatalogId,
   state: CatalogState,
   initial: [],
-  commands: [SaveTemplate],
+  commands: [SaveTemplate, SaveTemplateLore, RemoveTemplateImage],
   decide: {
     SaveTemplate: (state, { template }) => {
       const existing = state.find(({ id }) => id === template.id);
+
+      const refusal = imageSaveRefusal(template);
+
+      if (refusal !== null) {
+        return new ImageRightsRefused({ message: refusal });
+      }
+
+      if (
+        existing?.takedownStatus === "removed" &&
+        template.takedownStatus !== "removed"
+      ) {
+        return new ImageRightsRefused({
+          message:
+            "Cannot overwrite removed takedownStatus. A catalog save cannot undo a recorded takedown. Fix: keep `takedownStatus` set to `removed` and save lore only.",
+        });
+      }
 
       if (existing === undefined && state.length >= catalogCapacity) {
         return new CatalogFull();
@@ -81,12 +159,70 @@ const TemplateCatalog = Domain.Aggregate("TemplateCatalog", {
         ? []
         : [new TemplateSaved({ template })];
     },
+    SaveTemplateLore: (state, { lore }) => {
+      const existing = state.find(({ id }) => id === lore.id);
+
+      if (existing === undefined) {
+        return state.length >= catalogCapacity
+          ? new CatalogFull()
+          : [
+              new TemplateSaved({
+                template: { ...lore, image: ImageState.cases.Pending.make({}) },
+              }),
+            ];
+      }
+
+      const template = { ...existing, ...templateContent(lore) };
+
+      const asset =
+        !("source" in existing) && ImageState.guards.Available(existing.image)
+          ? existing.image.asset
+          : null;
+
+      const zone =
+        asset === null ? undefined : captionZoneOutsidePixels(template, asset);
+
+      if (zone !== undefined) {
+        return new CaptionZoneDoesNotFit({
+          message: `Caption zone ${zone.id} is too small for the retained image. The zone must have at least one pixel of width and one pixel row per declared line. Fix: enlarge the zone in the manifest.`,
+        });
+      }
+
+      return Equal.equals(existing, template)
+        ? []
+        : [new TemplateSaved({ template })];
+    },
+    RemoveTemplateImage: (state, { id }) => {
+      const template = state.find((entry) => entry.id === id);
+
+      if (template === undefined) {
+        return new TemplateNotFound({ id });
+      }
+
+      return template.takedownStatus === "removed"
+        ? []
+        : [new TemplateImageRemoved({ id })];
+    },
   },
   evolve: {
     TemplateSaved: (state, { template }) =>
       [...state.filter(({ id }) => id !== template.id), template].toSorted(
         (a, b) => (a.id < b.id ? -1 : 1)
       ),
+    TemplateImageRemoved: (state, { id }) =>
+      state.map((template) => {
+        if (template.id !== id) {
+          return template;
+        }
+
+        return "source" in template
+          ? { ...template, takedownStatus: "removed" }
+          : {
+              ...template,
+              takedownStatus: "removed",
+              image: ImageState.cases.Pending.make({}),
+            };
+      }),
   },
 });
 
@@ -95,9 +231,9 @@ const pageSize = 16;
 const After = Schema.optionalKey(TemplateId);
 
 const page = (
-  templates: readonly MemeTemplate[],
+  templates: typeof CatalogState.Type,
   after: typeof TemplateId.Type | undefined,
-  matches: (template: MemeTemplate) => boolean
+  matches: (template: Pick<MemeTemplate, "name" | "aliases">) => boolean
 ): typeof TemplatePage.Type => {
   const selected = templates.filter(
     (template) =>
@@ -173,16 +309,6 @@ const SearchTemplatesLive = SearchTemplates.toLayer(
   })
 );
 
-const TemplateNotFound = Domain.Rejection(
-  "TemplateNotFound",
-  { id: TemplateId },
-  {
-    httpApiStatus: 404,
-    description:
-      "No meme template has this slug. List or search for an existing template.",
-  }
-);
-
 const GetTemplate = Domain.Query(
   "GetTemplate",
   {
@@ -208,7 +334,17 @@ const GetTemplateLive = GetTemplate.toLayer(
         return yield* new TemplateNotFound({ id });
       }
 
-      return { template, imageUrl: `/img/${id}` };
+      const readable = readableTemplate(template);
+
+      const available =
+        readable.takedownStatus !== "removed" &&
+        ImageState.guards.Available(readable.image);
+
+      return {
+        template: readable,
+        imageUrl: available ? `/img/${id}` : null,
+        imageRequiresToken: available && readable.exposure === "token",
+      };
     });
   })
 );
@@ -236,7 +372,7 @@ export const MemesReadApi = Domain.Api("MemesReadApi", {
 
 export const MemesOperatorApi = Domain.Api("MemesOperatorApi", {
   model: Memes,
-  commands: ["SaveTemplate"],
+  commands: ["SaveTemplate", "SaveTemplateLore", "RemoveTemplateImage"],
   views: [],
   streams: [],
   queries: [],

@@ -1,0 +1,610 @@
+[
+  {
+    "id": "distracted-boyfriend",
+    "name": "Distracted Boyfriend",
+    "aliases": ["Disloyal Man", "Jealous Girlfriend"],
+    "zones": [
+      {
+        "id": "temptation",
+        "role": "Label the passing woman on the left",
+        "x": 0.02,
+        "y": 0.65,
+        "w": 0.28,
+        "h": 0.23,
+        "maxLines": 2,
+        "alignment": "center"
+      },
+      {
+        "id": "chooser",
+        "role": "Label the man turning to look",
+        "x": 0.36,
+        "y": 0.57,
+        "w": 0.27,
+        "h": 0.22,
+        "maxLines": 2,
+        "alignment": "center"
+      },
+      {
+        "id": "commitment",
+        "role": "Label the woman on the right",
+        "x": 0.69,
+        "y": 0.47,
+        "w": 0.28,
+        "h": 0.22,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Temptation / chooser / existing commitment. Use noun phrases so the gaze supplies the action.",
+    "rules": [
+      "Make the chooser accountable for the thing on the right.",
+      "Pick a temptation whose appeal is obvious to the chooser and silly to everyone else."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "temptation",
+            "text": "A fourth logging library"
+          },
+          {
+            "zone": "chooser",
+            "text": "Me fixing one log line"
+          },
+          {
+            "zone": "commitment",
+            "text": "The logger we already use"
+          }
+        ],
+        "why": "The fix is smaller than the detour."
+      },
+      {
+        "captions": [
+          {
+            "zone": "temptation",
+            "text": "A free coaster"
+          },
+          {
+            "zone": "chooser",
+            "text": "Me at the yard sale"
+          },
+          {
+            "zone": "commitment",
+            "text": "The box marked NO MORE COASTERS"
+          }
+        ],
+        "why": "The right-hand label shows that this is a repeat offense."
+      }
+    ],
+    "rightsHolder": "Antonio Guillem; stock agency distribution",
+    "sourceUrl": "https://www.istockphoto.com/photo/disloyal-man-with-his-girlfriend-looking-at-another-girl-gm493656728-77018851",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "this-is-fine",
+    "name": "This Is Fine",
+    "aliases": ["Question Hound", "On Fire"],
+    "zones": [
+      {
+        "id": "scene",
+        "role": "Setup strip at the top; leave the fire, dog, and speech balloon visible",
+        "x": 0.05,
+        "y": 0.02,
+        "w": 0.9,
+        "h": 0.13,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Name the situation in one ‘when’ clause. Let the dog’s existing reassurance answer it.",
+    "rules": [
+      "Give the audience a reason to distrust the reassurance.",
+      "Choose the moment someone could still act but settles in instead."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "scene",
+            "text": "When the release checklist links to a 404"
+          }
+        ],
+        "why": "The missing checklist is the alarm the dog ignores."
+      },
+      {
+        "captions": [
+          {
+            "zone": "scene",
+            "text": "When the venue says the rain plan is ‘watch the sky’"
+          }
+        ],
+        "why": "The audience can see that optimism has substituted for a plan."
+      }
+    ],
+    "rightsHolder": "KC Green",
+    "sourceUrl": "https://gunshowcomic.com/648",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "success-kid",
+    "name": "Success Kid",
+    "aliases": ["I Hate Sandcastles", "Success Baby"],
+    "zones": [
+      {
+        "id": "setup",
+        "role": "Setup strip above the face",
+        "x": 0.05,
+        "y": 0.02,
+        "w": 0.9,
+        "h": 0.16,
+        "maxLines": 2,
+        "alignment": "center"
+      },
+      {
+        "id": "win",
+        "role": "Outcome strip below the fist",
+        "x": 0.05,
+        "y": 0.81,
+        "w": 0.9,
+        "h": 0.17,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Put a routine annoyance or small gamble on top. Put the concrete win on the bottom.",
+    "rules": [
+      "The fist does the celebrating; don't narrate it.",
+      "A victory small enough to tell at lunch fits better than a life achievement."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "setup",
+            "text": "Brought a bag just in case"
+          },
+          {
+            "zone": "win",
+            "text": "Elevator free for both trips"
+          }
+        ],
+        "why": "A forgettable errand turns into a tiny sweep."
+      },
+      {
+        "captions": [
+          {
+            "zone": "setup",
+            "text": "Reran the flaky test to see it fail"
+          },
+          {
+            "zone": "win",
+            "text": "Caught it on the first try"
+          }
+        ],
+        "why": "For once the failure is the win."
+      }
+    ],
+    "rightsHolder": "Laney Griner",
+    "sourceUrl": "https://www.flickr.com/photos/sammyjammy/1285612321",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "disaster-girl",
+    "name": "Disaster Girl",
+    "aliases": ["Zoe Roth Fire Photo", "Smiling Girl Fire"],
+    "zones": [
+      {
+        "id": "alibi",
+        "role": "Short caption strip at the top, away from the foreground face",
+        "x": 0.03,
+        "y": 0.02,
+        "w": 0.94,
+        "h": 0.15,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Give the onlooker an innocent-sounding line after the damage is done.",
+    "rules": [
+      "Let the glance imply complicity; don't write a confession.",
+      "Give the character something to gain from the mess."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "alibi",
+            "text": "The printer wanted to retire anyway"
+          }
+        ],
+        "why": "The mechanical excuse sounds rehearsed."
+      },
+      {
+        "captions": [
+          {
+            "zone": "alibi",
+            "text": "No, I don't think the group chat can be recovered"
+          }
+        ],
+        "why": "The speaker seems unusually pleased about lost evidence."
+      }
+    ],
+    "rightsHolder": "Dave Roth; Roth family",
+    "sourceUrl": "https://www.bbc.com/news/world-us-canada-56948514",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "hide-the-pain-harold",
+    "name": "Hide the Pain Harold",
+    "aliases": ["Harold", "Maurice", "András Arató"],
+    "zones": [
+      {
+        "id": "line",
+        "role": "Caption strip below the face",
+        "x": 0.05,
+        "y": 0.79,
+        "w": 0.9,
+        "h": 0.18,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Pair a polite line with the detail that makes it an effort to say.",
+    "rules": [
+      "Keep the surface emotion mild. The forced smile does the work.",
+      "Use one specific inconvenience instead of a list of grievances."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "line",
+            "text": "Of course I can re-export the deck in Keynote"
+          }
+        ],
+        "why": "The reasonable tone is at odds with the tedious request."
+      },
+      {
+        "captions": [
+          {
+            "zone": "line",
+            "text": "The 6 a.m. connection is perfect, thanks"
+          }
+        ],
+        "why": "The bright reply hides how much sleep the itinerary costs."
+      }
+    ],
+    "rightsHolder": "Photographer or stock agency; exact holder not verified",
+    "sourceUrl": "https://www.theguardian.com/lifeandstyle/2019/nov/08/experience-hide-the-pain-harold-face-became-meme-turned-it-into-career",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "bernie-sanders-mittens",
+    "name": "Bernie Sanders Mittens",
+    "aliases": ["Bernie Mittens", "Sitting Bernie", "Inauguration Bernie"],
+    "zones": [
+      {
+        "id": "setting",
+        "role": "Describe the new setting in a strip above the seated figure",
+        "x": 0.05,
+        "y": 0.02,
+        "w": 0.9,
+        "h": 0.12,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Name the place and, if needed, how long the sitter has been planted there. Let the folded arms say the rest.",
+    "rules": [
+      "Choose a place where being this prepared is excessive but defensible.",
+      "Keep the posture, mask, chair, and mittens unobstructed."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "setting",
+            "text": "Me at the gate for a flight that hasn't been assigned a plane"
+          }
+        ],
+        "why": "The sitter is ready well before the airline."
+      },
+      {
+        "captions": [
+          {
+            "zone": "setting",
+            "text": "The first person to arrive at a potluck that says ‘drop by whenever’"
+          }
+        ],
+        "why": "A coat and a chair turn a casual invitation into a stakeout."
+      }
+    ],
+    "rightsHolder": "Brendan Smialowski / AFP via Getty Images",
+    "sourceUrl": "https://www.gettyimages.com.au/detail/news-photo/former-presidential-candidate-senator-bernie-sanders-sits-news-photo/1230690429",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "change-my-mind",
+    "name": "Change My Mind",
+    "aliases": ["Steven Crowder Sign", "Prove Me Wrong"],
+    "zones": [
+      {
+        "id": "claim",
+        "role": "Replace the main claim on the front of the table sign; leave Change My Mind readable",
+        "x": 0.33,
+        "y": 0.62,
+        "w": 0.36,
+        "h": 0.14,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Write one declarative claim, then let the sign’s fixed challenge invite an argument.",
+    "rules": [
+      "Pick a low-stakes position someone might argue about.",
+      "Keep the claim legible in the sign’s perspective; don't spend the sign space on reasons."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "claim",
+            "text": "The best meeting is a calendar invite with no location"
+          }
+        ],
+        "why": "The claim treats an obvious scheduling defect as a feature."
+      },
+      {
+        "captions": [
+          {
+            "zone": "claim",
+            "text": "Every cafeteria menu needs a ‘plain toast’ button"
+          }
+        ],
+        "why": "The argument is comically specific but easy to take a side on."
+      }
+    ],
+    "rightsHolder": "Steven Crowder or original production photographer; exact holder not verified",
+    "sourceUrl": "https://www.youtube.com/watch?v=E7fXAYcMIhQ",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "drake-hotline-bling",
+    "name": "Drake Hotline Bling",
+    "aliases": ["Drakeposting", "Drake Yes No", "Drake Approves"],
+    "zones": [
+      {
+        "id": "reject",
+        "role": "What the upper reaction rejects",
+        "x": 0.54,
+        "y": 0.06,
+        "w": 0.4,
+        "h": 0.38,
+        "maxLines": 4,
+        "alignment": "center"
+      },
+      {
+        "id": "approve",
+        "role": "What the lower reaction prefers",
+        "x": 0.54,
+        "y": 0.56,
+        "w": 0.4,
+        "h": 0.38,
+        "maxLines": 4,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Put two options for the same task in parallel on the right. The upper reaction vetoes the first; the lower one endorses the second.",
+    "rules": [
+      "Read both lines as answers to the same question.",
+      "Make the preferred choice betray a habit or invert the obvious advice."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "reject",
+            "text": "Save the recipe"
+          },
+          {
+            "zone": "approve",
+            "text": "Search the browser history for ‘beans??’"
+          }
+        ],
+        "why": "The preference picks a reliable ritual over reliable storage."
+      },
+      {
+        "captions": [
+          {
+            "zone": "reject",
+            "text": "Correct a typo in the slide"
+          },
+          {
+            "zone": "approve",
+            "text": "Adjust the projector until nobody can read it"
+          }
+        ],
+        "why": "The endorsement celebrates avoiding a simpler fix."
+      }
+    ],
+    "rightsHolder": "Music-video rightsholders; exact rights chain not verified",
+    "sourceUrl": "https://www.youtube.com/watch?v=uxpDa-c-4Mc",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "woman-yelling-at-cat",
+    "name": "Woman Yelling at Cat",
+    "aliases": ["Smudge the Cat", "Cat at Dinner Table"],
+    "zones": [
+      {
+        "id": "accusation",
+        "role": "Accuser's caption in the left panel",
+        "x": 0.03,
+        "y": 0.71,
+        "w": 0.44,
+        "h": 0.24,
+        "maxLines": 3,
+        "alignment": "center"
+      },
+      {
+        "id": "retort",
+        "role": "Cat's answer in the right panel",
+        "x": 0.53,
+        "y": 0.71,
+        "w": 0.44,
+        "h": 0.24,
+        "maxLines": 3,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Write an accusation on the left and a cooler, shorter answer on the right. The two lines should describe the same incident.",
+    "rules": [
+      "Let the cat disagree with the premise rather than match the shouting.",
+      "A straight-faced reclassification lands better than an unrelated insult."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "accusation",
+            "text": "You left the pizza out overnight"
+          },
+          {
+            "zone": "retort",
+            "text": "I was aging it"
+          }
+        ],
+        "why": "The cat relabels a lapse as craft."
+      },
+      {
+        "captions": [
+          {
+            "zone": "accusation",
+            "text": "You booked the meeting over lunch"
+          },
+          {
+            "zone": "retort",
+            "text": "It's a working sandwich"
+          }
+        ],
+        "why": "The answer insists an invented category settles the complaint."
+      }
+    ],
+    "rightsHolder": "Real Housewives footage rightsholders; Miranda Stillabower (cat photo)",
+    "sourceUrl": "https://knowyourmeme.com/memes/woman-yelling-at-a-cat",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  },
+  {
+    "id": "one-does-not-simply",
+    "name": "One Does Not Simply",
+    "aliases": ["Boromir", "One Does Not Simply Walk Into Mordor"],
+    "zones": [
+      {
+        "id": "opening",
+        "role": "Fixed opening strip above Boromir",
+        "x": 0.05,
+        "y": 0.02,
+        "w": 0.9,
+        "h": 0.13,
+        "maxLines": 1,
+        "alignment": "center"
+      },
+      {
+        "id": "task",
+        "role": "The supposedly simple action in the lower strip",
+        "x": 0.05,
+        "y": 0.81,
+        "w": 0.9,
+        "h": 0.16,
+        "maxLines": 2,
+        "alignment": "center"
+      }
+    ],
+    "grammar": "Use ‘One does not simply’ on top and a bare verb phrase underneath. It should form one sentence aloud.",
+    "rules": [
+      "Use a task someone else describes as trivial.",
+      "The hand gesture already makes it a speech; keep the rest brief."
+    ],
+    "examples": [
+      {
+        "captions": [
+          {
+            "zone": "opening",
+            "text": "One does not simply"
+          },
+          {
+            "zone": "task",
+            "text": "Find the matching lid"
+          }
+        ],
+        "why": "A kitchen drawer gets the gravity of a war council."
+      },
+      {
+        "captions": [
+          {
+            "zone": "opening",
+            "text": "One does not simply"
+          },
+          {
+            "zone": "task",
+            "text": "Rename the shared spreadsheet"
+          }
+        ],
+        "why": "A tiny edit sounds dangerous to anyone who has inherited its links."
+      }
+    ],
+    "rightsHolder": "New Line / film production rightsholders",
+    "sourceUrl": "https://www.warnerbros.com/movies/lord-rings-fellowship-ring",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "token"
+  }
+]

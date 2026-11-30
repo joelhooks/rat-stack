@@ -5,7 +5,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import * as Digest from "effect/crypto/Digest";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
-import { prepareManifest } from "./manifest.ts";
+import { prepareImages, prepareLore } from "./manifest.ts";
 
 class UploadInputError extends Schema.TaggedError<
   UploadInputError,
@@ -35,22 +35,38 @@ const originOf = (target: string | undefined) => {
     : null;
 };
 
-const upload = Command.make(
+const uploadCommand = Command.make(
   "upload",
   {
     manifest: Argument.String("manifest"),
     dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
+    loreOnly: Flag.Boolean("lore-only").pipe(Flag.withDefault(false)),
     url: Flag.String("url").pipe(Flag.optional),
   },
-  Effect.fnUntraced(function* uploadManifest({ manifest, dryRun, url }) {
-    const prepared = yield* prepareManifest(manifest);
+  Effect.fnUntraced(function* uploadManifest({
+    manifest,
+    dryRun,
+    loreOnly,
+    url,
+  }) {
+    const prepared = loreOnly
+      ? (yield* prepareLore(manifest)).map((template) => ({
+          template,
+          upload: null,
+        }))
+      : (yield* prepareImages(manifest)).map(({ template, asset, bytes }) => ({
+          template,
+          upload: { template, asset, bytes },
+        }));
 
     if (dryRun) {
       return yield* Effect.forEach(
         prepared,
-        ({ template }) =>
+        ({ template, upload }) =>
           Effect.log(
-            `${template.id} ${template.image.width}x${template.image.height} ${template.image.mediaType} ${template.image.sha256}`
+            upload === null
+              ? `${template.id} (lore only)`
+              : `${template.id} ${upload.asset.width}x${upload.asset.height} ${upload.asset.mediaType} ${upload.asset.sha256}`
           ),
         { discard: true }
       );
@@ -80,23 +96,34 @@ const upload = Command.make(
 
     return yield* Effect.forEach(
       prepared,
-      Effect.fnUntraced(function* uploadTemplate({ template, bytes }) {
-        const { key, mediaType } = template.image;
+      Effect.fnUntraced(function* uploadTemplate({ template, upload }) {
+        if (upload === null) {
+          yield* api.SaveTemplateLore(
+            catalogId,
+            { lore: template },
+            { headers: { authorization } }
+          );
+        } else {
+          const { key, mediaType } = upload.asset;
 
-        const request = HttpClientRequest.put(
-          `${origin}/operator/images/${key}`
-        ).pipe(
-          HttpClientRequest.setHeader("authorization", authorization),
-          HttpClientRequest.bodyUint8Array(bytes, mediaType)
-        );
+          const request = HttpClientRequest.put(
+            `${origin}/operator/images/${key}`
+          ).pipe(
+            HttpClientRequest.setHeader("authorization", authorization),
+            HttpClientRequest.bodyUint8Array(upload.bytes, mediaType)
+          );
 
-        yield* http.execute(request);
-        yield* api.SaveTemplate(
-          catalogId,
-          { template },
-          { headers: { authorization } }
+          yield* http.execute(request);
+          yield* api.SaveTemplate(
+            catalogId,
+            { template: upload.template },
+            { headers: { authorization } }
+          );
+        }
+
+        yield* Effect.log(
+          `Saved ${template.id} (${upload?.asset.key ?? "lore only"}).`
         );
-        yield* Effect.log(`Saved ${template.id} (${key}).`);
       }),
       { discard: true }
     );
@@ -104,7 +131,7 @@ const upload = Command.make(
 );
 
 NodeRuntime.runMain(
-  Command.run(upload, { version: "0.1.0" }).pipe(
+  Command.run(uploadCommand, { version: "0.1.0" }).pipe(
     Effect.withTracerEnabled(false),
     Effect.provideService(FetchHttpClient.RequestInit, {
       redirect: "error",
