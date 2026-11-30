@@ -1,6 +1,14 @@
 # Meme template catalog
 
-This Worker returns blank base images and the lore that makes a meme format work. It does not produce captions or edit images. Reads do not require credentials. The Worker has no custom domain or public-site route. `X-Robots-Tag: noindex` discourages indexing; anyone who knows the Worker origin can read. Never put private or unapproved material here.
+## What it does
+
+This Worker pairs blank base images with joke grammar, rules, and worked examples. A caption zone is a rectangle that marks where one label goes. The catalog does not generate captions or edit images.
+
+## The standard
+
+The Domain aggregate owns the lore and provenance. R2 owns the original image bytes, keyed by SHA-256. An upload requires a source URL, rights holder, licence or hosting stance, hosting risk, and a note.
+
+Only operators can upload images or change entries. Reads do not require credentials. The Worker has no custom domain or public-site route. `X-Robots-Tag: noindex` discourages indexing; anyone who knows the Worker origin can read. Never put private or unapproved material here.
 
 ## Read
 
@@ -28,8 +36,15 @@ pnpm --filter @rat-stack/memes-server upload /path/to/manifest.json --url https:
 
 The Worker must have the same token bound. The script sends each image to `PUT /operator/images/<sha256>` first. The Worker checks the token, checksum, and media signature. Only after that upload succeeds does the script call Domain's `SaveTemplate` against `/operator/rpc/`. Missing or empty token configuration denies both writes. A run can stop between two writes; retry the same manifest to finish. R2 keys are content-addressed, and an identical template save emits no new event. Replaced or unreferenced objects are not deleted by this script.
 
+## How to check
+
+1. Run the dry run above to validate both synthetic fixtures.
+2. Run `pnpm --filter '@rat-stack/memes*' test` to check the Domain model and the bundled Worker.
+3. On an approved stage, call `MemesReadApi_GetTemplate_ask` and fetch its `imageUrl` from the same origin.
+4. Compare the downloaded bytes with the returned SHA-256 and check for `X-Robots-Tag: noindex`.
+
 ## Storage and scope
 
 The `TemplateCatalog` aggregate event log owns the lore. Domain commits each change and its state atomically in one Durable Object. The read queries use its bounded state directly; there is no separate index to repair. The initial catalog holds up to 32 templates. This slice targets a small curated set; before raising the cap, measure state size and read cost or move to per-template streams with a read model. R2 owns only image bytes. The operator upload script is the writer of both facts, and its two steps are not a distributed transaction.
 
-To remove the cartridge, remove the `MemesWorker` and `MemeImages` declarations, exports, and dependency from `apps/infra`, then remove `apps/memes`, `packages/memes`, the system page, and the token declaration. Review an Alchemy plan before any resource removal; production bucket retention does not replace backups.
+To remove the cartridge, remove the `MemesWorker` and `MemeImages` declarations, exports, and dependency from `apps/infra`, then remove `apps/memes`, `packages/memes`, and the token declaration. Review an Alchemy plan before any resource removal; production bucket retention does not replace backups.
