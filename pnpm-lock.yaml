@@ -213,6 +213,9 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 1.5.2
         version: 1.5.2(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.2)(ws@8.22.1)(zod@4.6.5)
+      '@effect/platform-node':
+        specifier: 4.1.4
+        version: 4.1.4(effect@4.1.4)(redis@6.2.1)
       '@effect/tsgo':
         specifier: 0.69.0
         version: 0.69.0
@@ -237,6 +240,9 @@ importers:
       mdfx:
         specifier: github:joelhooks/mdfx#ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7
         version: https://codeload.github.com/joelhooks/mdfx/tar.gz/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7
+      minimatch:
+        specifier: 11.0.3
+        version: 11.0.3
       oxfmt:
         specifier: 0.78.0
         version: 0.78.0

@@ -10,7 +10,11 @@
           "@effect/platform-node/NodeRuntime",
           "@effect/platform-node/NodeServices",
           "effect/FileSystem",
-          "effect/Path"
+          "effect/Path",
+          "effect/Stdio",
+          "effect/crypto/Digest",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner"
         ]
       }
     ]
