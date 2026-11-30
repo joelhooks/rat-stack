@@ -1,11 +1,20 @@
-import { Template, maxImageBytes } from "@rat-stack/memes/template";
-import { Effect, FileSystem, Path, Schema, Struct } from "effect";
+import {
+  imageSaveRefusal,
+  ImageState,
+  Template,
+  TemplateImage,
+  TemplateLore,
+  maxImageBytes,
+} from "@rat-stack/memes/template";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 import sharp from "sharp";
 
 const ManifestEntry = Schema.Struct({
-  ...Struct.omit(Template.fields, ["image"]),
-  file: Schema.String.check(Schema.isTrimmed(), Schema.isBetweenLength(1, 512)),
+  ...TemplateLore.fields,
+  file: Schema.optionalKey(
+    Schema.String.check(Schema.isTrimmed(), Schema.isBetweenLength(1, 512))
+  ),
 });
 
 const Manifest = Schema.fromJsonString(
@@ -31,16 +40,37 @@ const mediaTypes = {
   webp: "image/webp",
 } as const;
 
-export const prepareManifest = Effect.fnUntraced(function* prepareManifest(
+const readManifest = Effect.fnUntraced(function* readManifest(
+  manifest: string
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  return yield* fs
+    .readFileString(manifest)
+    .pipe(Effect.flatMap(Schema.decodeEffect(Manifest)));
+});
+
+export const prepareLore = Effect.fnUntraced(function* prepareLore(
+  manifest: string
+) {
+  const entries = yield* readManifest(manifest);
+
+  return yield* Effect.forEach(
+    ({ file: _, ...lore }: typeof ManifestEntry.Type) =>
+      Schema.decodeEffect(Template)({
+        ...lore,
+        image: ImageState.cases.Pending.make({}),
+      })
+  )(entries);
+});
+
+export const prepareImages = Effect.fnUntraced(function* prepareImages(
   manifest: string
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
-
-  const entries = yield* fs
-    .readFileString(manifest)
-    .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Manifest)));
+  const entries = yield* readManifest(manifest);
 
   const dir = path.dirname(path.resolve(manifest));
 
@@ -48,6 +78,14 @@ export const prepareManifest = Effect.fnUntraced(function* prepareManifest(
     file,
     ...lore
   }: typeof ManifestEntry.Type) {
+    if (file === undefined) {
+      return yield* new ManifestImageError({
+        file: lore.id,
+        cause:
+          "No file is declared. Image mode needs local bytes. Fix: set `file` or use `--lore-only`.",
+      });
+    }
+
     const local = path.resolve(dir, file);
     const stat = yield* fs.stat(local);
 
@@ -72,19 +110,27 @@ export const prepareManifest = Effect.fnUntraced(function* prepareManifest(
 
     const sha256 = yield* digest.digestHex(Digest.sha256, bytes);
 
-    const template = yield* Schema.decodeUnknownEffect(Template)({
-      ...lore,
-      image: {
-        key: sha256,
-        byteLength: bytes.byteLength,
-        width,
-        height,
-        sha256,
-        mediaType,
-      },
+    const asset = yield* Schema.decodeUnknownEffect(TemplateImage)({
+      key: sha256,
+      byteLength: bytes.byteLength,
+      width,
+      height,
+      sha256,
+      mediaType,
     });
 
-    return { template, bytes };
+    const template = yield* Schema.decodeEffect(Template)({
+      ...lore,
+      image: ImageState.cases.Available.make({ asset }),
+    });
+
+    const refusal = imageSaveRefusal(template);
+
+    if (refusal !== null) {
+      return yield* new ManifestImageError({ file, cause: refusal });
+    }
+
+    return { template, asset, bytes };
   });
 
   return yield* Effect.forEach(prepareImage)(entries);

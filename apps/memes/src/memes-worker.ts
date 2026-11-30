@@ -7,7 +7,7 @@ import {
   MemesOperatorApi,
   MemesReadApi,
 } from "@rat-stack/memes/memes.model";
-import { TemplateId } from "@rat-stack/memes/template";
+import { ImageState, TemplateId } from "@rat-stack/memes/template";
 import { retain } from "alchemy/RemovalPolicy";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
 import { Stage } from "alchemy/Stage";
@@ -23,13 +23,15 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { privateObservability } from "../../site/src/observability.js";
 import { getImage, putImage, verifyImage } from "./images.ts";
 import {
-  acceptsOperator,
+  acceptsBearer,
   memeOperatorToken,
+  memeReadToken,
   MemeOperatorTokenLive,
 } from "./operator-token.ts";
 import {
   agentGuide,
   indexHtml,
+  takedownHtml,
   templateHtml,
   templateMarkdown,
 } from "./pages.ts";
@@ -63,7 +65,8 @@ const McpRoutes = DomainAi.toMcp(MemesReadApi, readToolOptions).pipe(
       version: "0.1.0",
       path: "/mcp",
       protocols: [McpProtocol.v2026_07_28],
-      instructions: "Resolve imageUrl against the origin of the MCP endpoint.",
+      instructions:
+        "Resolve imageUrl against the origin of the MCP endpoint. When imageRequiresToken is true, send the read bearer token only to that origin. A Pending image has no URL; see sourceUrl.",
     })
   )
 );
@@ -86,9 +89,13 @@ const serveMemes = Effect.gen(function* serveMemes() {
   const digest = yield* Digest.Digest;
   const bucket = yield* MemeImages;
   const images = yield* Cloudflare.R2.ReadWriteBucket(bucket);
-  const token = yield* memeOperatorToken;
+  const operatorToken = yield* memeOperatorToken;
+  const readToken = yield* memeReadToken;
 
-  const detailPage = Effect.fnUntraced(function* detailPage(pathname: string) {
+  const detailPage = Effect.fnUntraced(function* detailPage(
+    pathname: string,
+    authorization: string | undefined
+  ) {
     const isImage = pathname.startsWith("/img/");
 
     if (!isImage && !pathname.startsWith("/t/")) {
@@ -114,7 +121,24 @@ const serveMemes = Effect.gen(function* serveMemes() {
     }
 
     if (isImage) {
-      return yield* getImage(images, detail.template.image);
+      const { image } = detail.template;
+
+      if (detail.imageUrl === null || !ImageState.guards.Available(image)) {
+        return notFound;
+      }
+
+      if (
+        detail.imageRequiresToken &&
+        (!acceptsBearer(readToken, authorization) ||
+          acceptsBearer(operatorToken, authorization))
+      ) {
+        return HttpServerResponse.text("Image read token required.", {
+          status: 401,
+          headers: { "www-authenticate": 'Bearer realm="memes"' },
+        });
+      }
+
+      return yield* getImage(images, image.asset);
     }
 
     return markdown
@@ -150,7 +174,7 @@ const serveMemes = Effect.gen(function* serveMemes() {
     }
 
     if (request.method === "PUT" && pathname.startsWith(uploadPrefix)) {
-      if (!acceptsOperator(token, request.headers.authorization)) {
+      if (!acceptsBearer(operatorToken, request.headers.authorization)) {
         return HttpServerResponse.text("Operator token required.", {
           status: 401,
         });
@@ -182,7 +206,15 @@ const serveMemes = Effect.gen(function* serveMemes() {
         : HttpServerResponse.html(indexHtml(page));
     }
 
-    return yield* detailPage(pathname);
+    if (pathname === "/robots.txt") {
+      return HttpServerResponse.text("User-agent: *\nDisallow: /\n");
+    }
+
+    if (pathname === "/takedown") {
+      return HttpServerResponse.html(takedownHtml);
+    }
+
+    return yield* detailPage(pathname, request.headers.authorization);
   });
 
   return {
@@ -210,18 +242,30 @@ const serveMemes = Effect.gen(function* serveMemes() {
 export default class MemesWorker extends Cloudflare.Worker<MemesWorker>()(
   "MemesWorker",
   Effect.gen(function* memesWorkerProps() {
-    const token = yield* memeOperatorToken;
+    const operator = Option.getOrUndefined(yield* memeOperatorToken);
+    const reader = Option.getOrUndefined(yield* memeReadToken);
+    const stage = yield* Stage;
 
-    return {
-      env: Option.match(token, {
-        onNone: () => ({}),
-        onSome: (value) => ({ MEMES_OPERATOR_TOKEN: value }),
-      }),
+    const writeEnv =
+      operator === undefined ? {} : { MEMES_OPERATOR_TOKEN: operator };
+
+    const props = {
+      env:
+        reader === undefined
+          ? writeEnv
+          : { ...writeEnv, MEMES_READ_TOKEN: reader },
       main: import.meta.url,
       dev: { port: 0 },
       observability: privateObservability,
-      workersDev: { enabled: true, previewsEnabled: false },
+      workersDev: { enabled: false, previewsEnabled: false },
     };
+
+    return stage === "prod"
+      ? {
+          ...props,
+          domain: { name: "memes.ratstack.sh", zoneName: "ratstack.sh" },
+        }
+      : props;
   }),
   serveMemes.pipe(
     Effect.provide(

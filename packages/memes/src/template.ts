@@ -1,4 +1,5 @@
-import * as Schema from "effect/Schema";
+import { DateTime, Effect, Option, Schema } from "effect";
+import spdxIds from "spdx-license-ids/index.json" with { type: "json" };
 
 const text = (maximum: number) =>
   Schema.String.check(Schema.isTrimmed(), Schema.isBetweenLength(1, maximum));
@@ -52,7 +53,17 @@ export const TemplateImage = Schema.Struct({
   mediaType: ImageMediaType,
 }).check(Schema.makeFilter(({ key, sha256 }) => key === sha256));
 
-export const TemplateSource = Schema.Struct({
+const SourceUrl = text(500).check(
+  Schema.makeFilter((value) => {
+    const url = URL.parse(value);
+
+    return (
+      url?.protocol === "https:" && url.username === "" && url.password === ""
+    );
+  })
+);
+
+const LegacySource = Schema.Struct({
   kind: Schema.Literals([
     "fixture",
     "original-frame",
@@ -60,15 +71,7 @@ export const TemplateSource = Schema.Struct({
     "illustration",
     "other",
   ]),
-  originalUrl: text(500).check(
-    Schema.makeFilter((value) => {
-      const url = URL.parse(value);
-
-      return (
-        url?.protocol === "https:" && url.username === "" && url.password === ""
-      );
-    })
-  ),
+  originalUrl: SourceUrl,
   rightsHolder: text(160),
   licenseOrStance: text(300),
   hostingRisk: Schema.Literals(["low", "medium", "high"]),
@@ -82,18 +85,24 @@ const Example = Schema.Struct({
   why: text(250),
 });
 
-export const Template = Schema.Struct({
+const loreFields = {
   id: TemplateId,
   name: text(120),
   aliases: Schema.Array(text(120)).check(Schema.isMaxLength(8)),
-  image: TemplateImage,
   zones: Schema.Array(CaptionZone).check(Schema.isBetweenLength(1, 6)),
   grammar: text(700),
   rules: Schema.Array(text(250)).check(Schema.isBetweenLength(1, 5)),
   examples: Schema.Array(Example).check(Schema.isBetweenLength(1, 3)),
-  source: TemplateSource,
-}).check(
-  Schema.makeFilter(({ zones, examples }) => {
+};
+
+const consistentZones = Schema.makeFilter(
+  ({
+    zones,
+    examples,
+  }: {
+    readonly zones: typeof loreFields.zones.Type;
+    readonly examples: typeof loreFields.examples.Type;
+  }) => {
     const ids = new Set(zones.map((zone) => zone.id));
 
     return (
@@ -106,10 +115,141 @@ export const Template = Schema.Struct({
           captions.every((caption) => ids.has(caption.zone))
       )
     );
-  })
+  }
 );
 
+const required = <S extends Schema.Top>(
+  schema: S,
+  field: string,
+  fix: string
+) =>
+  schema.annotateKey({
+    messageMissingKey: `Missing template field ${field}. Every template needs a rights record. Fix: ${fix}.`,
+  });
+
+const licences = new Set(["none-known", ...spdxIds]);
+
+const ReviewDate = text(10).check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+  Schema.makeFilter((value) =>
+    Option.exists(
+      DateTime.make(value),
+      (date) => DateTime.formatIsoDateUtc(date) === value
+    )
+  )
+);
+
+export const TemplateLore = Schema.Struct({
+  ...loreFields,
+  rightsHolder: required(
+    text(160),
+    "rightsHolder",
+    "identify the likely holder or record that it is unknown in `rightsHolder`"
+  ),
+  sourceUrl: required(
+    SourceUrl,
+    "sourceUrl",
+    "set `sourceUrl` to the HTTPS origin or provenance reference"
+  ),
+  licence: required(
+    Schema.String.check(
+      Schema.makeFilter((value) => licences.has(value), {
+        expected: "an SPDX licence identifier or none-known",
+      })
+    ),
+    "licence",
+    "set `licence` to an SPDX ID or `none-known`"
+  ),
+  permissionEvidence: required(
+    Schema.NullOr(SourceUrl),
+    "permissionEvidence",
+    "set `permissionEvidence` to the written grant URL or `null`"
+  ),
+  rightsStatus: required(
+    Schema.Literals(["cleared", "pending", "none"]),
+    "rightsStatus",
+    "record the review result in `rightsStatus`"
+  ),
+  reviewedAt: required(
+    ReviewDate,
+    "reviewedAt",
+    "set `reviewedAt` to the review date in `YYYY-MM-DD`"
+  ),
+  takedownStatus: required(
+    Schema.Literals(["none", "requested", "removed"]),
+    "takedownStatus",
+    "set `takedownStatus` to `none`, `requested`, or `removed`"
+  ),
+  exposure: Schema.Literals(["public", "token"]).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("token"))
+  ),
+}).check(consistentZones);
+
+export const ImageState = Schema.TaggedUnion({
+  Pending: {},
+  Available: { asset: TemplateImage },
+});
+
+export const Template = Schema.Struct({
+  ...TemplateLore.fields,
+  image: ImageState,
+}).check(consistentZones);
+
 export type MemeTemplate = typeof Template.Type;
+
+export const imageSaveRefusal = ({
+  image,
+  takedownStatus,
+  rightsStatus,
+  exposure,
+}: MemeTemplate) => {
+  if (ImageState.guards.Pending(image)) {
+    return null;
+  }
+
+  if (takedownStatus === "removed") {
+    return "A removed template cannot reference an image. Removal must keep the image hidden. Fix: set `image._tag` to `Pending`.";
+  }
+
+  return rightsStatus === "cleared" || exposure === "token"
+    ? null
+    : "Cannot save a public image with uncleared rightsStatus. Public images need cleared rights. Fix: record clearance in `rightsStatus`, set `exposure` to `token`, or save without an image.";
+};
+
+export const LegacyTemplate = Schema.Struct({
+  ...loreFields,
+  image: TemplateImage,
+  source: LegacySource,
+  takedownStatus: Schema.optionalKey(Schema.Literal("removed")),
+}).check(consistentZones);
+
+const ReadableTemplate = Schema.Struct({
+  ...Template.fields,
+  reviewedAt: Schema.NullOr(ReviewDate),
+}).check(consistentZones);
+
+export const readableTemplate = (
+  template: MemeTemplate | typeof LegacyTemplate.Type
+): typeof ReadableTemplate.Type => {
+  if (!("source" in template)) {
+    return template;
+  }
+
+  const { source, image: _, takedownStatus = "none", ...lore } = template;
+
+  return {
+    ...lore,
+    rightsHolder: source.rightsHolder,
+    sourceUrl: source.originalUrl,
+    licence: "none-known",
+    permissionEvidence: null,
+    rightsStatus: "pending",
+    reviewedAt: null,
+    takedownStatus,
+    exposure: "token",
+    image: ImageState.cases.Pending.make({}),
+  };
+};
 
 export const TemplateSummary = Schema.Struct({
   id: TemplateId,
@@ -123,6 +263,7 @@ export const TemplatePage = Schema.Struct({
 });
 
 export const TemplateDetail = Schema.Struct({
-  template: Template,
-  imageUrl: Schema.String,
+  template: ReadableTemplate,
+  imageUrl: Schema.NullOr(Schema.String),
+  imageRequiresToken: Schema.Boolean,
 });

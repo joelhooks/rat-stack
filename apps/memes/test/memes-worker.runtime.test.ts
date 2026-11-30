@@ -8,12 +8,13 @@ import {
   ImageUnavailable,
   MemesOperatorApi,
 } from "@rat-stack/memes/memes.model";
+import { ImageState } from "@rat-stack/memes/template";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { prepareManifest } from "../scripts/manifest.ts";
+import { prepareImages } from "../scripts/manifest.ts";
 import MemesWorker from "../src/memes-worker.ts";
 
 const workerd = (suffix: string) =>
@@ -29,9 +30,71 @@ const workerd = (suffix: string) =>
 
 const { test } = workerd("configured");
 
+for (const { label, reader } of [
+  { label: "missing", reader: {} },
+  { label: "empty", reader: { MEMES_READ_TOKEN: "" } },
+  { label: "reused", reader: { MEMES_READ_TOKEN: "synthetic-memes-token" } },
+]) {
+  workerd(`read_${label}`).test.provider(
+    `keeps bytes hidden with a ${label} read token`,
+    (stack) =>
+      Effect.gen(function* verifyReadDisabled() {
+        // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors; the runtime test closes that boundary here.
+        const worker = yield* stack.deploy(MemesWorker).pipe(Effect.orDie);
+        const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
+        const http = yield* HttpClient.HttpClient;
+        const api = yield* MemesOperatorApi.clientHttp(`${url}/operator/rpc`);
+        const fixtures = yield* prepareImages(manifest);
+
+        const { template, asset, bytes } = yield* Effect.fromNullishOr(
+          fixtures.find((entry) => entry.template.exposure === "token")
+        ).pipe(Effect.orDie);
+
+        const uploaded = yield* http.execute(
+          HttpClientRequest.put(`${url}/operator/images/${asset.key}`).pipe(
+            HttpClientRequest.setHeader("authorization", authorization),
+            HttpClientRequest.bodyUint8Array(bytes, asset.mediaType)
+          )
+        );
+
+        expect(uploaded.status).toBe(204);
+        yield* api.SaveTemplate(catalogId, { template }, authorized);
+        const imageUrl = `${url}/img/${template.id}`;
+
+        for (const value of ["Bearer ", readAuthorization, authorization]) {
+          const refused = yield* http.get(imageUrl, {
+            headers: { authorization: value },
+          });
+
+          expect(refused.status).toBe(401);
+        }
+
+        const lore = yield* http.get(`${url}/t/${template.id}`);
+        expect(lore.status).toBe(200);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto)
+        ),
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromUnknown({ MEMES_OPERATOR_TOKEN: token, ...reader })
+        )
+      )
+  );
+}
+
 const token = "synthetic-memes-token";
 
 const authorization = `Bearer ${token}`;
+
+const readToken = "synthetic-read-token";
+
+const readAuthorization = `Bearer ${readToken}`;
+
+const authorized = { headers: { authorization } };
+
+const loreManifest = new URL("../templates.json", import.meta.url).pathname;
 
 const manifest = new URL("../fixtures/templates.json", import.meta.url)
   .pathname;
@@ -43,16 +106,16 @@ test.provider(
       // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors; the workerd test closes that boundary here.
       const worker = yield* stack.deploy(MemesWorker).pipe(Effect.orDie);
       const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
-      const prepared = yield* prepareManifest(manifest);
+      const prepared = yield* prepareImages(manifest);
       const http = yield* HttpClient.HttpClient;
       const api = yield* MemesOperatorApi.clientHttp(`${url}/operator/rpc`);
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-      for (const { template, bytes } of prepared) {
-        const uploadUrl = `${url}/operator/images/${template.image.key}`;
+      for (const { template, asset, bytes } of prepared) {
+        const uploadUrl = `${url}/operator/images/${asset.key}`;
 
         const upload = HttpClientRequest.put(uploadUrl).pipe(
-          HttpClientRequest.bodyUint8Array(bytes, template.image.mediaType)
+          HttpClientRequest.bodyUint8Array(bytes, asset.mediaType)
         );
 
         const denied = yield* http.execute(upload);
@@ -89,6 +152,18 @@ test.provider(
       const uploader = new URL("../scripts/upload.ts", import.meta.url)
         .pathname;
 
+      const loreExit = yield* spawner.exitCode(
+        ChildProcess.make(
+          process.execPath,
+          [uploader, loreManifest, "--lore-only", "--url", url],
+          {
+            env: { MEMES_OPERATOR_TOKEN: token },
+          }
+        )
+      );
+
+      expect(loreExit).toBe(0);
+
       const exitCode = yield* spawner.exitCode(
         ChildProcess.make(
           process.execPath,
@@ -99,15 +174,20 @@ test.provider(
 
       expect(exitCode).toBe(0);
 
-      for (const { template, bytes } of prepared) {
-        for (const image of [
-          { ...template.image, byteLength: template.image.byteLength + 1 },
-          { ...template.image, mediaType: "image/jpeg" as const },
+      for (const { template, asset, bytes } of prepared) {
+        for (const candidate of [
+          { ...asset, byteLength: asset.byteLength + 1 },
+          { ...asset, mediaType: "image/jpeg" as const },
         ]) {
           const refused = yield* api
             .SaveTemplate(
               catalogId,
-              { template: { ...template, image } },
+              {
+                template: {
+                  ...template,
+                  image: ImageState.cases.Available.make({ asset: candidate }),
+                },
+              },
               { headers: { authorization } }
             )
             .pipe(Effect.flip);
@@ -115,7 +195,33 @@ test.provider(
           expect(refused._tag).toBe("ImageUnavailable");
         }
 
-        const image = yield* http.get(`${url}/img/${template.id}`);
+        const imageUrl = `${url}/img/${template.id}`;
+        const anonymous = yield* http.get(imageUrl);
+        expect(anonymous.status).toBe(
+          template.exposure === "public" ? 200 : 401
+        );
+
+        if (template.exposure === "token") {
+          for (const rejected of [
+            authorization,
+            "Bearer incorrect",
+            "Bearer ",
+          ]) {
+            const denied = yield* http.get(imageUrl, {
+              headers: { authorization: rejected },
+            });
+
+            expect(denied.status).toBe(401);
+          }
+        }
+
+        const image =
+          template.exposure === "public"
+            ? anonymous
+            : yield* http.get(imageUrl, {
+                headers: { authorization: readAuthorization },
+              });
+
         expect(image.status).toBe(200);
         expect(image.headers["content-type"]).toBe("image/png");
         expect(image.headers["x-robots-tag"]).toBe("noindex");
@@ -125,7 +231,16 @@ test.provider(
 
         const html = yield* http.get(`${url}/t/${template.id}`);
         expect(html.headers["x-robots-tag"]).toBe("noindex");
-        expect(yield* html.text).toContain(`<img src="/img/${template.id}"`);
+        const body = yield* html.text;
+        expect(body).toContain('href="/takedown"');
+
+        if (template.exposure === "public") {
+          expect(body).toContain(`<img src="/img/${template.id}"`);
+        } else {
+          expect(body).not.toContain("<img");
+          expect(body).toContain("read bearer token");
+        }
+
         const markdown = yield* http.get(`${url}/t/${template.id}.md`);
         expect(markdown.headers["x-robots-tag"]).toBe("noindex");
         expect(markdown.headers["content-type"]).toContain("text/markdown");
@@ -256,20 +371,108 @@ test.provider(
         result: {
           structuredContent: {
             imageUrl: "/img/drake-hotline-bling",
+            imageRequiresToken: false,
             template: {
               name: "Drake Hotline Bling",
-              source: { kind: "fixture" },
-              image: { width: 1200, height: 1200 },
+              image: { asset: { width: 1200, height: 1200 } },
             },
           },
         },
       });
+
+      const gated = yield* mcp("tools/call", {
+        name,
+        arguments: { input: { id: "distracted-boyfriend" } },
+      });
+
+      expect(gated).toMatchObject({
+        result: {
+          structuredContent: {
+            imageUrl: "/img/distracted-boyfriend",
+            imageRequiresToken: true,
+          },
+        },
+      });
+
+      const publicFixture = yield* Effect.fromNullishOr(
+        prepared.find(({ template }) => template.exposure === "public")
+      ).pipe(Effect.orDie);
+
+      const { id } = publicFixture.template;
+
+      const unauthorizedRemoval = yield* api
+        .RemoveTemplateImage(catalogId, { id })
+        .pipe(Effect.flip);
+
+      expect(unauthorizedRemoval._tag).toBe("OperatorRequired");
+      yield* api.RemoveTemplateImage(catalogId, { id }, authorized);
+      const removedImage = yield* http.get(`${url}/img/${id}`);
+      expect(removedImage.status).toBe(404);
+      const removedLore = yield* http.get(`${url}/t/${id}.md`);
+      expect(yield* removedLore.text).toContain("Image removed");
+
+      const restore = yield* api
+        .SaveTemplate(
+          catalogId,
+          { template: publicFixture.template },
+          authorized
+        )
+        .pipe(Effect.flip);
+
+      expect(restore._tag).toBe("ImageRightsRefused");
+
+      const pending = yield* mcp("tools/call", {
+        name,
+        arguments: { input: { id: "bernie-sanders-mittens" } },
+      });
+
+      expect(pending).toMatchObject({
+        result: {
+          structuredContent: {
+            imageUrl: null,
+            imageRequiresToken: false,
+            template: {
+              image: ImageState.cases.Pending.make({}),
+              sourceUrl:
+                "https://www.gettyimages.com/detail/news-photo/senator-bernie-sanders-arrives-for-the-inauguration-of-news-photo/1230609186",
+              rightsStatus: "pending",
+            },
+          },
+        },
+      });
+
+      for (const suffix of ["", ".md"]) {
+        const pendingPage = yield* http.get(
+          `${url}/t/bernie-sanders-mittens${suffix}`
+        );
+
+        const body = yield* pendingPage.text;
+        expect(body).toContain("Image pending");
+        expect(body).toContain("gettyimages.com");
+        expect(body).toContain("/takedown");
+      }
+
+      const pendingImage = yield* http.get(
+        `${url}/img/bernie-sanders-mittens`,
+        { headers: { authorization: readAuthorization } }
+      );
+
+      expect(pendingImage.status).toBe(404);
+      const takedown = yield* http.get(`${url}/takedown`);
+      expect(takedown.headers["x-robots-tag"]).toBe("noindex");
+      expect(yield* takedown.text).toContain("memes-takedown@ratstack.sh");
+      const robots = yield* http.get(`${url}/robots.txt`);
+      expect(robots.headers["x-robots-tag"]).toBe("noindex");
+      expect(yield* robots.text).toBe("User-agent: *\nDisallow: /\n");
     }).pipe(
       Effect.scoped,
       Effect.provide(Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto)),
       Effect.provideService(
         ConfigProvider.ConfigProvider,
-        ConfigProvider.fromUnknown({ MEMES_OPERATOR_TOKEN: token })
+        ConfigProvider.fromUnknown({
+          MEMES_OPERATOR_TOKEN: token,
+          MEMES_READ_TOKEN: readToken,
+        })
       )
     )
 );
@@ -291,20 +494,18 @@ for (const { label, config, sentAuthorization } of [
         const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
         const http = yield* HttpClient.HttpClient;
         const api = yield* MemesOperatorApi.clientHttp(`${url}/operator/rpc`);
-        const prepared = yield* prepareManifest(manifest);
+        const prepared = yield* prepareImages(manifest);
 
-        const { template, bytes } = yield* Effect.fromNullishOr(
+        const { template, asset, bytes } = yield* Effect.fromNullishOr(
           prepared.at(0)
         ).pipe(Effect.orDie);
 
         const headers = { authorization: sentAuthorization };
 
         const response = yield* http.execute(
-          HttpClientRequest.put(
-            `${url}/operator/images/${template.image.key}`
-          ).pipe(
+          HttpClientRequest.put(`${url}/operator/images/${asset.key}`).pipe(
             HttpClientRequest.setHeaders(headers),
-            HttpClientRequest.bodyUint8Array(bytes, template.image.mediaType)
+            HttpClientRequest.bodyUint8Array(bytes, asset.mediaType)
           )
         );
 

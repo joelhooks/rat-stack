@@ -1,54 +1,45 @@
 # Meme template catalog
 
-## What it does
-
-This Worker pairs blank base images with joke grammar, rules, and worked examples. A caption zone is a rectangle that marks where one label goes. The catalog does not generate captions or edit images.
-
-## The standard
-
-The Domain aggregate owns the lore and provenance. R2 owns the original image bytes, keyed by SHA-256. An upload requires a source URL, rights holder, licence or hosting stance, hosting risk, and a note.
-
-Only operators can upload images or change entries. Reads do not require credentials. The Worker has no custom domain or public-site route. `X-Robots-Tag: noindex` discourages indexing; anyone who knows the Worker origin can read. Never put private or unapproved material here.
+The catalog explains how classic meme formats work: where the captions go, what each line does, and where the joke turns. It does not generate memes. The production origin is `https://memes.ratstack.sh`; the Worker does not serve on `workers.dev` or appear in the main site's navigation or sitemap. Every response carries `X-Robots-Tag: noindex`, and `/robots.txt` disallows all crawlers. **Unlisted does not mean private.**
 
 ## Read
 
-- `/` lists templates. `/t/<id>` shows the image and lore. `/t/<id>.md` returns the same lore as Markdown. `/llms.txt` lists agent entry points.
-- `/img/<id>` streams the selected bytes from a non-public R2 bucket. The Domain record selects the object by SHA-256, not by mutable name.
-- `/mcp` serves the sessionless `2026-07-28` protocol. Domain projects `MemesReadApi_ListTemplates_ask`, `MemesReadApi_SearchTemplates_ask`, and `MemesReadApi_GetTemplate_ask`. Their arguments contain an `input` object. Resolve `imageUrl` against the MCP endpoint's origin.
+- `/` lists templates. `/t/<id>` and `/t/<id>.md` serve public lore, rights and source information, and a takedown link. If we don't host a base image, the page says so and links the provenance source.
+- `/img/<id>` streams a public image without credentials. A token image requires `Authorization: Bearer <MEMES_READ_TOKEN>`. Missing, empty, or reused operator credentials never grant gated reads. Pending or removed images return 404.
+- `/llms.txt` lists agent entry points. `/mcp` serves the sessionless `2026-07-28` protocol. Domain projects `MemesReadApi_ListTemplates_ask`, `MemesReadApi_SearchTemplates_ask`, and `MemesReadApi_GetTemplate_ask`. Their arguments contain an `input` object. Resolve `imageUrl` against the MCP origin; send the read bearer only to that origin if `imageRequiresToken` is true. A pending or removed image has `imageUrl: null`.
 
-List and search return up to 16 summaries, in slug order. Send `next` back as `input.after` to continue; `null` means done. Search matches a case-insensitive substring of the name or aliases. The HTML and agent indexes accept `?after=<slug>`.
+List and search return up to 16 summaries in slug order. Pass `next` as `input.after` to continue; `null` means done. Search matches a case-insensitive substring of names and aliases. The HTML and agent indexes accept `?after=<slug>`.
 
-## Prepare and upload
+## Review and seed lore
 
-From the repository root, inspect and validate the two synthetic entries without credentials, network, or writes:
-
-```sh
-pnpm --filter @rat-stack/memes-server upload fixtures/templates.json --dry-run
-```
-
-Each manifest entry supplies a slug, local path relative to the manifest, source fields, and full lore. The script validates the whole manifest and derives image type, dimensions, and SHA-256 from each local file before it writes anything. It accepts PNG, JPEG, and WebP inputs up to 8 MiB; retain the approved original bytes. The two checked-in PNGs are solid test colours, **not canonical bases**. Their source fields describe the fixtures, not any rights to the original formats.
-
-After the desk approves the exact source and hosting stance, provide `MEMES_OPERATOR_TOKEN` securely and run:
+`templates.json` records ten caption guides and the provenance review dated November 30, 2026. The source URLs identify the original where possible and link an origin reference elsewhere. Caption rectangles use fractions of the conventional layout as guides; check them against the exact crop before placing type. No licence or permission was verified for these base images. Do not upload the art based on these entries.
 
 ```sh
-pnpm --filter @rat-stack/memes-server upload /path/to/manifest.json --url https://worker-origin.example
+pnpm --filter @rat-stack/memes-server upload templates.json --lore-only --dry-run
 ```
 
-The Worker must have the same token bound. The script sends each image to `PUT /operator/images/<sha256>` first. The Worker checks the token, checksum, and media signature. Only after that upload succeeds does the script call Domain's `SaveTemplate` against `/operator/rpc/`. Before committing, the Worker reads the referenced object and checks its byte length, media type, and SHA-256. Missing or empty token configuration denies both writes. A run can stop between two writes; retry the same manifest to finish. R2 keys are content-addressed, and an identical template save emits no new event. Replaced or unreferenced objects are not deleted by this script.
+After the desk reviews the lore and approves the target, supply `MEMES_OPERATOR_TOKEN` securely and drop `--dry-run`:
 
-## How to check
+```sh
+pnpm --filter @rat-stack/memes-server upload templates.json --lore-only --url https://memes.ratstack.sh
+```
 
-1. Run the dry run above to validate both synthetic fixtures.
-2. Run `pnpm --filter '@rat-stack/memes*' test` to check the Domain model and the bundled Worker.
-3. On an approved stage, call `MemesReadApi_GetTemplate_ask` and fetch its `imageUrl` from the same origin.
-4. Compare the downloaded bytes with the returned SHA-256 and check for `X-Robots-Tag: noindex`.
+`--lore-only` writes Domain records with `image._tag: Pending`. It reads no image files and sends no bytes to the image endpoint. It replaces existing lore and image references at matching slugs, but cannot reopen a removed image. CI never seeds production.
 
-## Storage and scope
+## Image intake and takedown
 
-The `TemplateCatalog` aggregate event log owns the lore. Domain commits each change and its state atomically in one Durable Object. The read queries use its bounded state directly; there is no separate index to repair. The initial catalog holds up to 32 templates. The cap bounds the full lore state loaded and scanned from one Durable Object per read; it is a slice-one budget, not a measured Cloudflare limit. For slice two, measure serialized state size and read cost, then move lore to one aggregate per template and page summaries through a rebuildable index. Migrate the existing slugs and image keys before switching readers. R2 owns only image bytes. The operator upload script is the writer of both facts, and its two steps are not a distributed transaction.
+Every save requires `rightsHolder`, HTTPS `sourceUrl`, `licence` (one SPDX ID or `none-known`), `permissionEvidence` (HTTPS or `null`), `rightsStatus`, a `reviewedAt` date, and `takedownStatus`. `exposure` defaults to `token`. A public image needs `rightsStatus: cleared`. The token gate is an access control, not a rights grant. Do not upload a real image without a separate hosting decision and a review of the exact file.
 
-## Stop serving
+An approved image manifest also specifies `file`, relative to that manifest. Without `--lore-only`, the script validates the whole manifest and derives image type, dimensions, and SHA-256 before writing. It accepts PNG, JPEG, and WebP up to 8 MiB. It uses the operator bearer for `PUT /operator/images/<sha256>`, then Domain's `SaveTemplate` at `/operator/rpc`. The server verifies the stored size, media type, and digest before committing the reference. A run interrupted between the two steps may leave an unreferenced object; retry the same manifest to finish. An identical save adds no new event.
 
-Set `workersDev.enabled` to `false` in `apps/memes/src/memes-worker.ts` and leave `previewsEnabled` off. If a custom route has since been added, remove that route too. Preview the stack and confirm it keeps the Worker, Durable Object namespaces, and R2 bucket. After an approved apply, verify the old origin no longer serves the catalog. This shuts off serving without deleting lore or images.
+`/takedown` directs requests to `memes-takedown@ratstack.sh`. Production forwards this to the same verified address as Workshop. After review, invoke `MemesOperatorApi.clientHttp(<origin> + "/operator/rpc")` and call `RemoveTemplateImage(catalogId, { id }, { headers: { authorization } })` with the operator bearer. The command commits `takedownStatus: removed`, hides the image URL, and keeps the lore. Repeating it is safe. A later catalog save cannot undo it. This does not delete R2 bytes or recall copies people already downloaded. Do not delete objects without a separate retention decision.
 
-To remove the cartridge, remove the `MemesWorker` and `MemeImages` declarations, exports, and dependency from `apps/infra`, then remove `apps/memes`, `packages/memes`, and the token declaration. Review an Alchemy plan before any resource removal; production bucket retention does not replace backups.
+## Check and recover
+
+1. Validate the ten lore records with the `--lore-only --dry-run` command above. Validate the two existing solid-colour test files with `pnpm --filter @rat-stack/memes-server upload fixtures/templates.json --dry-run`. Never use the test images as creative bases or seed them in production.
+2. Run `pnpm --filter '@rat-stack/memes*' test` for the Domain and local workerd checks. The workerd tests exercise both uploader modes, public and gated bytes, no-image lore, and operator takedown.
+3. After an approved deploy, check `/robots.txt`, `/takedown`, and the former `workers.dev` address. Verify delivery from the takedown address to the Workshop forwarding destination. After the desk seeds lore, call `MemesReadApi_GetTemplate_ask` and verify `imageUrl: null`, source attribution, and the public HTML and Markdown pages.
+
+The bounded `TemplateCatalog` event log is authoritative for lore, rights, takedowns, and image references. One Durable Object commits the event and state atomically. R2 owns only the bytes, keyed by SHA-256. No derived index or public bucket exists. The 32-template cap bounds the full state read, not a measured provider limit. Slice-one records remain readable as pending lore until reviewed under the new policy; their old images are not served.
+
+To stop serving, plan removal of the custom domain while keeping both `workers.dev` and preview URLs disabled. Keep the Worker, Durable Object namespaces, and R2 bucket. Do not roll back to slice one after slice-two writes: the old Worker cannot read the new state or enforce recorded takedowns. Prefer a forward fix or disable the origin through an approved plan.

@@ -184,6 +184,22 @@ export default Alchemy.Stack(
         retain()
       );
 
+      if (stage === "prod") {
+        yield* Cloudflare.Email.Rule("MemesTakedownForwardRule", {
+          actions: [{ type: "forward", value: [address.email] }],
+          enabled: true,
+          matchers: [
+            {
+              field: "to",
+              type: "literal",
+              value: "memes-takedown@ratstack.sh",
+            },
+          ],
+          name: "memes-takedown",
+          zone: routing.zoneId,
+        }).pipe(retain(stage === "prod"));
+      }
+
       yield* Cloudflare.DNS.Dnssec("RatstackDnssec", {
         status: "active",
         zoneId: zone.zoneId,

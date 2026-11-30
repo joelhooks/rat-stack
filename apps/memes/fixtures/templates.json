@@ -47,14 +47,14 @@
         "why": "The reaction treats a familiar shortcut as the obvious professional choice."
       }
     ],
-    "source": {
-      "kind": "fixture",
-      "originalUrl": "https://github.com/joelhooks/rat-stack/blob/main/apps/memes/fixtures/drake-hotline-bling.png",
-      "rightsHolder": "Rat-stack contributors (fixture only)",
-      "licenseOrStance": "Generated single-colour test asset. No original footage was used or licensed.",
-      "hostingRisk": "low",
-      "note": "This square PNG stands in for the two-panel format and has no likeness, frames, or text. Do not use it as a canonical creative base."
-    }
+    "sourceUrl": "https://github.com/joelhooks/rat-stack/blob/main/apps/memes/fixtures/drake-hotline-bling.png",
+    "rightsHolder": "Rat-stack contributors (fixture only)",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "cleared",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none",
+    "exposure": "public"
   },
   {
     "id": "distracted-boyfriend",
@@ -116,13 +116,12 @@
         "why": "The left and right labels differ only in novelty, so the gaze is the joke."
       }
     ],
-    "source": {
-      "kind": "fixture",
-      "originalUrl": "https://github.com/joelhooks/rat-stack/blob/main/apps/memes/fixtures/distracted-boyfriend.png",
-      "rightsHolder": "Rat-stack contributors (fixture only)",
-      "licenseOrStance": "Generated single-colour test asset. No stock photo was used or licensed.",
-      "hostingRisk": "low",
-      "note": "This 3:2 PNG only tests image delivery. It does not reproduce the photograph or depict any people."
-    }
+    "sourceUrl": "https://github.com/joelhooks/rat-stack/blob/main/apps/memes/fixtures/distracted-boyfriend.png",
+    "rightsHolder": "Rat-stack contributors (fixture only)",
+    "licence": "none-known",
+    "permissionEvidence": null,
+    "rightsStatus": "pending",
+    "reviewedAt": "2026-11-30",
+    "takedownStatus": "none"
   }
 ]
