@@ -180,6 +180,10 @@ try {
   const tree = git(["write-tree"], isolated);
   git(["read-tree", tree], isolated);
   git(["checkout-index", "--all", "--force"], isolated);
+  execFileSync(process.execPath, ["scripts/path-fence.ts", "--staged"], {
+    ...isolated,
+    stdio: "inherit",
+  });
 
   const paths = git(
     ["diff", "--cached", "--name-only", "--no-renames", "-z", base, "--"],
