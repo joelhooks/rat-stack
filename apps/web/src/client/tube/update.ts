@@ -1,9 +1,8 @@
-import { Option } from "effect";
 import type { Update } from "foldkit";
-import { modifyFields } from "foldkit/struct";
 
 import { Message } from "./message.js";
 import type { TubeMessage } from "./message.js";
+import { playingAfterClick } from "./model.js";
 import type { TubeModel } from "./model.js";
 
 export const update = (
@@ -11,9 +10,11 @@ export const update = (
   message: TubeMessage
 ): Update.Return<TubeModel, TubeMessage> =>
   Message.match<Update.Return<TubeModel, TubeMessage>>(message, {
-    ClickedPlay: ({ id }) => ({
-      model: model.videos.some((video) => video.id === id)
-        ? modifyFields(model, { playing: () => Option.some(id) })
-        : model,
-    }),
+    ClickedPlay: ({ id }) => {
+      const playing = playingAfterClick(model.videos, model.playing, id);
+
+      return {
+        model: playing === model.playing ? model : { ...model, playing },
+      };
+    },
   });

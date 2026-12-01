@@ -212,7 +212,7 @@ export const tubeVideoMarkdown = (
     "## Summary",
     "",
     ...(video.page?.summary.flatMap((paragraph) => [
-      summaryLinks(paragraph, video)
+      summaryLinks(paragraph, video.page?.concepts ?? [])
         .map((part) =>
           part.route === undefined
             ? part.text

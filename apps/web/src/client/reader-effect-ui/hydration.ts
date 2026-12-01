@@ -7,11 +7,12 @@ import { ReaderHandoff, readerHandoffId, readerRootId } from "./model.js";
 const decodeHandoff = Schema.decodeEffect(Schema.fromJsonString(ReaderHandoff));
 
 const adoptReader = Effect.fn("reader.adopt")(function* adoptReader(
+  component: typeof ReaderPage,
   container: HTMLDivElement,
   { props, state }: typeof ReaderHandoff.Type
 ) {
   const root = yield* HtmlHydrate.hydrateEffect(
-    ReaderPage,
+    component,
     props,
     container,
     state
@@ -24,7 +25,7 @@ const adoptReader = Effect.fn("reader.adopt")(function* adoptReader(
   return yield* Effect.never;
 });
 
-export const hydrateReader = (page: Document) =>
+export const hydrateReader = (page: Document, component = ReaderPage) =>
   Effect.gen(function* hydrateReaderPage() {
     const container = page.querySelector(`#${readerRootId}`);
     const payload = page.querySelector(`#${readerHandoffId}`);
@@ -35,7 +36,7 @@ export const hydrateReader = (page: Document) =>
 
     const handoff = yield* decodeHandoff(payload.textContent ?? "");
 
-    return yield* adoptReader(container, handoff);
+    return yield* adoptReader(component, container, handoff);
   }).pipe(
     Effect.scoped,
     Effect.catchCause((cause) =>

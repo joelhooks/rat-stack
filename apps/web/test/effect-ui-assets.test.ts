@@ -50,6 +50,8 @@ const newsEntry = "src/client/news-effect-ui/entry.ts";
 
 const readerEntry = "src/client/reader-effect-ui/entry.ts";
 
+const tubeEntry = "src/client/tube/entry.ts";
+
 const serverEntry = "virtual:reader-asset-fixture";
 
 type ManifestFixture = Parameters<typeof manifestAssets>[0];
@@ -65,8 +67,8 @@ const fixture = (overrideManifest?: ManifestFixture): Plugin => ({
     }
 
     if (
-      [allStarsEntry, directoryEntry, newsEntry, readerEntry].some((entry) =>
-        id.endsWith(entry)
+      [allStarsEntry, directoryEntry, newsEntry, readerEntry, tubeEntry].some(
+        (entry) => id.endsWith(entry)
       )
     ) {
       return `export default ${JSON.stringify(id)}`;
@@ -139,6 +141,7 @@ it.effect("loads dev source URLs without a client build", () =>
       "directory-effect-ui": directoryEntry,
       "news-effect-ui": newsEntry,
       "reader-effect-ui": readerEntry,
+      "tube-effect-ui": tubeEntry,
     };
 
     for (const [name, entry] of Object.entries(entries)) {
@@ -165,7 +168,7 @@ it.effect(
       }
 
       const names = client.output.map(({ fileName }) => fileName);
-      expect(names).toHaveLength(4);
+      expect(names).toHaveLength(5);
       expect(names).not.toContain(".vite/manifest.json");
 
       const server = yield* buildEnvironment(builder, "ssr");

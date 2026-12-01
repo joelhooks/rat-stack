@@ -1,7 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, FileSystem, Option, Schema } from "effect";
-import { renderToString } from "foldkit/experimental/server";
 
 import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.js";
 import { readerTubePagesFlags } from "../../site/scripts/reader-tube-flags.ts";
@@ -20,7 +19,6 @@ import {
   tubeContentSecurityPolicy,
 } from "../../site/src/security.js";
 import { isTubeVideoPath } from "../../site/src/tube-routes.js";
-import { init } from "../src/client/reader/init.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
 import {
   TubePage,
@@ -31,12 +29,18 @@ import {
   videoObject,
   watchUrl,
 } from "../src/client/tube/data.js";
-import { view } from "../src/features/reader.js";
-import { isReaderRoutePath } from "../src/reader-routes.js";
 import {
-  renderDocument,
-  withReaderHead,
-} from "../src/server/reader-document.js";
+  isReaderRoutePath,
+  isWorkerFirstReaderRoute,
+} from "../src/reader-routes.js";
+import { renderDocument } from "../src/server/reader-document.js";
+import { renderEffectUiReader } from "../src/server/reader-effect-ui-page.js";
+
+const assets = {
+  entryScript: "/assets/reader.js",
+  modulePreloads: [],
+  stylesheets: [],
+};
 
 const page = Schema.decodeSync(TubePage)({
   basis: "transcript",
@@ -315,6 +319,8 @@ it("only published slug paths inherit the Tube policy and forwarding", () => {
   expect(readerPagePolicy(known)).toBe(tubeContentSecurityPolicy);
   expect(isReaderRoutePath(known)).toBe(true);
   expect(isReaderWebsiteRoute(known)).toBe(true);
+  expect(isWorkerFirstReaderRoute(known)).toBe(false);
+  expect(isWorkerFirstReaderRoute("/tube")).toBe(false);
 
   for (const route of [
     "/tube/no",
@@ -355,16 +361,8 @@ it.effect(
         return;
       }
 
-      const application = yield* renderToString(
-        { Flags: ReaderFlags, init, view },
-        { flags, isHydratable: false }
-      );
-
-      const document = renderDocument(withReaderHead(application, flags), {
-        entryScript: "/assets/reader.js",
-        modulePreloads: [],
-        stylesheets: [],
-      });
+      const application = yield* renderEffectUiReader(flags, assets);
+      const document = renderDocument(application, assets);
 
       expect(document).toContain(
         `rel="canonical" href="https://ratstack.sh${videoPagePath(video)}"`
@@ -394,6 +392,31 @@ it.effect(
         expect("page" in candidate).toBe(false);
         expect(document).toContain(`href="${videoPagePath(candidate)}"`);
       }
+
+      const unpublished = {
+        ...video,
+        id: "ABCDEFGHIJK",
+        slug: "unpublished-test-video",
+        title: "Unpublished test video",
+        url: watchUrl("ABCDEFGHIJK"),
+      };
+
+      const fallback = yield* renderEffectUiReader(
+        {
+          ...flags,
+          tube: Option.some({
+            playing: Option.none(),
+            selected: Option.some(video.id),
+            videos: [video, unpublished],
+          }),
+        },
+        assets
+      );
+
+      expect(fallback.html).toContain(
+        `href="${unpublished.url}">Unpublished test video`
+      );
+      expect(fallback.html).not.toContain(videoPagePath(unpublished));
 
       expect(document.match(/<h1(?:\s|>)/gu)).toHaveLength(1);
       const fs = yield* FileSystem.FileSystem;

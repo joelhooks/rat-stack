@@ -44,10 +44,13 @@ const renderNode = (
     Text: ({ value }) => value,
   });
 
+export type ReaderSlot = (h: ReaderHtml, props: ReaderPageProps) => ReaderInput;
+
 export const view = (
   h: ReaderHtml,
   props: ReaderPageProps,
-  model: ReaderState
+  model: ReaderState,
+  slot: ReaderSlot | undefined
 ) =>
   h.div.class(readerStyles.shell).children(
     siteHeader(h),
@@ -59,6 +62,7 @@ export const view = (
       }),
       ...breadcrumbView(h, props),
       ...props.nodes.map((node) => renderNode(h, node, props, model)),
+      slot?.(h, props),
       ...bibliographyView(h, props.bibliography),
       ...referencesView(h, props)
     ),
