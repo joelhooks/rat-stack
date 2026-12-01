@@ -76,10 +76,17 @@ describe("vite dev", () => {
   it(
     "serves the search page",
     async () => {
-      const response = await fetch(`${await origin}/`);
+      const response = await fetch(`${await origin}/search`);
 
       expect(response.status).toBe(200);
       expect(await response.text()).toContain('src="/src/client/entry.ts"');
+
+      const home = await fetch(`${await origin}/`);
+
+      expect(home.status).toBe(200);
+      expect(await home.text()).toContain(
+        'src="/src/client/reader-effect-ui/entry.ts"'
+      );
     },
     FIRST_COMPILE
   );

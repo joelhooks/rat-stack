@@ -1,5 +1,4 @@
 import { NodeServices } from "@effect/platform-node";
-import { HtmlServer } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
@@ -134,6 +133,25 @@ const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
       .toSorted(([left = ""], [right = ""]) => left.localeCompare(right)),
   ]);
 
+const mainExcerptText = (root: ParentNode) =>
+  [...root.querySelectorAll("main a[href], main pre")].map(
+    (node) => node.textContent
+  );
+
+const homeUsesNativeCopyTabOrder = (actual: Document, legacy: Document) => {
+  const legacyCopy = legacy.querySelectorAll('main button.copy[tabindex="0"]');
+
+  expect(legacyCopy.length).toBeGreaterThan(0);
+  expect(actual.querySelectorAll("main button.copy")).toHaveLength(
+    legacyCopy.length
+  );
+  expect(actual.querySelector("main button.copy[tabindex]")).toBeNull();
+
+  for (const button of legacyCopy) {
+    button.removeAttribute("tabindex");
+  }
+};
+
 const readerPages = Effect.gen(function* readerPages() {
   const fs = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
@@ -208,12 +226,23 @@ it.live.prop(
         )
       ).toEqual(["/systems/motion"]);
 
-      const sectionPages = [...lore, ...systems];
-      const offset = start % sectionPages.length;
+      const legacyHome = yield* fs
+        .readFileString(
+          paths.resolve(import.meta.dirname, "../dist/reader-home-legacy.json")
+        )
+        .pipe(
+          Effect.flatMap(
+            Schema.decodeEffect(Schema.fromJsonString(ReaderFlags))
+          )
+        );
+
+      const readerRoutePages = [legacyHome, ...lore, ...systems];
+
+      const offset = start % readerRoutePages.length;
 
       const visit = [
-        ...sectionPages.slice(offset),
-        ...sectionPages.slice(0, offset),
+        ...readerRoutePages.slice(offset),
+        ...readerRoutePages.slice(0, offset),
       ];
 
       yield* Effect.forEach(
@@ -269,6 +298,14 @@ it.live.prop(
             );
             expect(contentHead(actual), path).toEqual(contentHead(expected));
             expect(textOf(actual), path).toEqual(textOf(expected));
+
+            if (path === "/") {
+              expect(mainExcerptText(actual)).toEqual(
+                mainExcerptText(expected)
+              );
+              homeUsesNativeCopyTabOrder(actual, expected);
+            }
+
             const actualStructure = pageStructure(actual, isMotion);
             const expectedStructure = pageStructure(expected);
 
@@ -312,28 +349,35 @@ it.layer(TestHost.layer())((test) => {
   );
 });
 
-it.effect(
-  "legacy block pages project their prompts, paragraphs and highlighted code into the same reader",
-  () =>
-    Effect.gen(function* legacyDocument() {
-      const page = yield* flagsAt("/");
-      const compiled = yield* compileLegacyReaderPage(page);
-      const props = readerProps(compiled);
-      const legacy = yield* foldkit(page);
-      const current = yield* HtmlServer.renderToHtml(ReaderPage, props);
-      const expected = parse(legacy.html);
-      const actual = parse(current.html);
-      expect(actual.querySelectorAll("pre code").length).toBeGreaterThan(0);
-      expect(actual.querySelectorAll("button.copy").length).toBeGreaterThan(0);
-      expect(textOf(actual)).toEqual(textOf(expected));
-      expect(
-        [...actual.querySelectorAll("main a[href], main pre")].map(
-          (node) => node.textContent
-        )
-      ).toEqual(
-        [...expected.querySelectorAll("main a[href], main pre")].map(
-          (node) => node.textContent
-        )
-      );
-    }).pipe(Effect.provide(NodeServices.layer))
-);
+it.layer(TestHost.layer())((test) => {
+  test.effect(
+    "home adopts the shared chrome and uses native copy button tab order instead of Foldkit's explicit tabindex",
+    () =>
+      Effect.gen(function* adoptHome() {
+        const page = yield* flagsAt("/");
+        const rendered = yield* ssr(ReaderPage, readerProps(page));
+
+        expect(rendered.adopted).toEqual(["/ReaderPage"]);
+        expect(
+          rendered.container.querySelector(
+            'header nav[aria-label="Primary navigation"] a[href="/"]'
+          )?.textContent
+        ).toBe("🐀 Rat Stack");
+        expect(
+          rendered.container.querySelector("main pre code")
+        ).not.toBeNull();
+        expect(
+          rendered.container.querySelector<HTMLButtonElement>(
+            "main button.copy"
+          )?.tabIndex
+        ).toBe(0);
+        expect(
+          rendered.container.querySelector("main button.copy[tabindex]")
+        ).toBeNull();
+        expect(
+          rendered.container.querySelector('footer a[href="/prompts"]')
+            ?.textContent
+        ).toBe("prompts");
+      }).pipe(Effect.provide(NodeServices.layer))
+  );
+});

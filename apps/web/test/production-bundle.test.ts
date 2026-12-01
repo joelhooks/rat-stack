@@ -116,7 +116,7 @@ const forbiddenModules = [
 
 const cafeModules = (sources: readonly string[]) =>
   sources.filter((source) =>
-    /(?:^|\/)src\/(?:reader-cafe\.ts$|client\/(?:(?:all-stars|directory|news)-effect-ui\/|effect-ui-handoff\.ts$))/u.test(
+    /(?:^|\/)src\/(?:reader-cafe\.ts$|client\/(?:all-stars|directory|news)-effect-ui\/)/u.test(
       source
     )
   );
@@ -140,7 +140,10 @@ const checkCafeBoundary = (outDir: string) => {
 
   const home = modules("index.html");
 
-  expect(home.some((id) => id.endsWith("/client/reader/model.ts"))).toBe(true);
+  expect(
+    home.some((id) => id.endsWith("/client/reader-effect-ui/entry.ts"))
+  ).toBe(true);
+  expect(home.some((id) => id.endsWith("/client/reader/model.ts"))).toBe(false);
   expect(cafeModules(home), "Home preloads Cafe module IDs").toEqual([]);
 
   for (const route of ["all-stars", "directory", "news"]) {
