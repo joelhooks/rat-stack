@@ -9,20 +9,26 @@ const blockReaderSections = [
   "/glossary",
   "/learn",
   "/prompts",
-  "/resources",
   "/log",
 ];
 
 export const isBlockReaderRoute = (path: string) =>
   path === "/log.md" ||
+  path.startsWith("/resources/") ||
   blockReaderSections.some(
     (section) => path === section || path.startsWith(`${section}/`)
   );
 
-export const readerSupportsEffectUi = (flags: ReaderPageFlags) =>
+const hasOnlyReaderContent = (flags: ReaderPageFlags) =>
   Option.isNone(flags.docs) &&
   Option.isNone(flags.motion) &&
   Option.isNone(flags.tube);
+
+export const canProjectReaderBlocks = (flags: ReaderPageFlags) =>
+  isBlockReaderRoute(flags.page.path) && hasOnlyReaderContent(flags);
+
+export const readerSupportsEffectUi = (flags: ReaderPageFlags) =>
+  flags.blocks.length === 0 && hasOnlyReaderContent(flags);
 
 export const readerProps = (flags: ReaderPageFlags): ReaderPageProps => {
   const { path, sourcePath, status } = flags.page;

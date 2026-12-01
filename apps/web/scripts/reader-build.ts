@@ -26,10 +26,7 @@ import {
   isReaderRoutePath,
   readerNoStoreRoutePaths,
 } from "../src/reader-routes.ts";
-import {
-  isBlockReaderRoute,
-  readerSupportsEffectUi,
-} from "../src/server/reader-effect-ui-props.ts";
+import { canProjectReaderBlocks } from "../src/server/reader-effect-ui-props.ts";
 import { ReaderErrorTemplate } from "../src/server/reader-error-template.ts";
 import { copyReaderAssets } from "./reader-assets.ts";
 import { compileLegacyReaderPage } from "./reader-effect-ui-legacy.ts";
@@ -155,10 +152,7 @@ const readerPages = Effect.gen(function* readerPages() {
   return { error, legacyHome, pages: decoded };
 }).pipe(Effect.provide(NodeServices.layer));
 
-const needsBlockProjection = (page: ReaderPageFlags) =>
-  page.blocks.length > 0 &&
-  isBlockReaderRoute(page.page.path) &&
-  readerSupportsEffectUi(page);
+const hasReaderBlocks = (page: ReaderPageFlags) => page.blocks.length > 0;
 
 export const prepareReader = Effect.fn("reader.prepare")(
   function* prepareReader(root: string) {
@@ -166,14 +160,9 @@ export const prepareReader = Effect.fn("reader.prepare")(
     const { error, legacyHome, pages } = yield* readerPages;
 
     const projected = yield* Effect.forEach((page: (typeof pages)[number]) =>
-      needsBlockProjection(page)
+      hasReaderBlocks(page) && canProjectReaderBlocks(page)
         ? compileLegacyReaderPage(page).pipe(
-            Effect.map((compiled) => ({
-              ...page,
-              ...compiled,
-              codeFences: [],
-              snippets: [],
-            }))
+            Effect.map((compiled) => ({ ...page, ...compiled }))
           )
         : Effect.succeed(page)
     )(pages);
@@ -184,9 +173,7 @@ export const prepareReader = Effect.fn("reader.prepare")(
 
     const encoded = yield* encodePages(projected);
 
-    const originalBlocks = yield* encodePages(
-      pages.filter(needsBlockProjection)
-    );
+    const originalBlocks = yield* encodePages(pages.filter(hasReaderBlocks));
 
     const encodedError = yield* Schema.encodeEffect(
       Schema.fromJsonString(ReaderErrorTemplate)

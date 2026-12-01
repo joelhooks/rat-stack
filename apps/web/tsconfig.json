@@ -95,7 +95,8 @@
                 "@effect/ui/html/testing/HtmlLocator#role",
                 "@effect/ui/html/testing/HtmlScene#make",
                 "@effect/ui/testing/Story#make",
-                "@effect/ui/testing/TestHost#layer"
+                "@effect/ui/testing/TestHost#layer",
+                "@effect/ui/testing/TestHost#settle"
               ]
             }
           },

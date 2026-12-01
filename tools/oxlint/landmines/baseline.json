@@ -463,6 +463,17 @@
     },
     {
       "budget": [
+        "double",
+        [
+          "the hydrated block prompt keeps its focused button through failure, retry and reset"
+        ],
+        "vi.stubGlobal",
+        "navigator"
+      ],
+      "reason": "JSDOM has no system clipboard; the scoped writer returns denial then success while the adopted DOM uses the actual copy command and test scheduler. The real clipboard is checked in Chromium."
+    },
+    {
+      "budget": [
         "test",
         [
           "every packaged lore and systems page preserves Foldkit's content and metadata"
