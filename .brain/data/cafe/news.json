@@ -1,5 +1,109 @@
 [
   {
+    "kind": "post",
+    "url": "https://github.com/foldkit/foldkit/issues/1969",
+    "title": "Foldkit pauses feature work as Effect UI becomes its frontend",
+    "summary": "Foldkit's status note: start new projects on Effect UI, in public preview. Foldkit 0.x keeps critical bug fixes until Effect UI ships an upgrade guide.",
+    "date": "2026-11-30",
+    "repo": "foldkit/foldkit",
+    "author": {
+      "github": "devinjameson",
+      "x": "devinjameson"
+    },
+    "source": "https://github.com/foldkit/foldkit/issues/1969",
+    "interest": {
+      "substance": "announcement",
+      "editorial": 2,
+      "topic": "foldkit-effect-ui",
+      "why": "Foldkit 0.x apps now plan a move to Effect UI"
+    }
+  },
+  {
+    "kind": "post",
+    "url": "https://github.com/kody-hq/kody/pull/5702",
+    "title": "Kent C. Dodds's one-PR Effect migration of Kody closes unmerged",
+    "summary": "A blinded rubric scored Kody's whole-codebase Effect migration 42.4 at most, against 57.7 for Promise plus lint; Workers startup CPU and bundle size cost most.",
+    "date": "2026-11-30",
+    "repo": "kody-hq/kody",
+    "author": {
+      "github": "kentcdodds",
+      "x": "kentcdodds"
+    },
+    "source": "https://x.com/kentcdodds/status/2127288947357434137",
+    "interest": {
+      "substance": "proof",
+      "editorial": 2,
+      "topic": "effect-migration-trial",
+      "why": "Measured cost and hazards of Effect on Cloudflare Workers"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.7",
+    "title": "xstate@6.0.0-beta.7 resets children when a descendant targets the root",
+    "summary": "Targeting the machine root from a descendant now resets its children and keeps the root active. Restored durable timers keep their absolute deadlines.",
+    "date": "2026-11-30",
+    "repo": "statelyai/xstate",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.7",
+    "engagement": {
+      "stars": 30589
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 0,
+      "topic": "xstate-release",
+      "why": "Behaviour change for transitions that target the root"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/Manzanita-Research/pleat/pull/41",
+    "title": "Pleat 0.2 moves its typed styles to Effect UI",
+    "summary": "@pleat/ui replaces @pleat/foldkit: css() goes wherever Effect UI's pipe goes, composes like merge, and server pages ship only the CSS they use.",
+    "date": "2026-11-30",
+    "repo": "Manzanita-Research/pleat",
+    "author": {
+      "github": "jem-computer",
+      "x": "sheherenow_"
+    },
+    "source": "https://github.com/Manzanita-Research/pleat/pull/41",
+    "engagement": {
+      "stars": 60
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "pleat-effect-ui",
+      "why": "Typed styles for Effect UI from Manzanita Research"
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+    "title": "devtools.fm: Devin Jameson on Foldkit",
+    "summary": "Devin Jameson, Foldkit's creator, explains what Elm taught him and why Foldkit's blocks replace layers of sub-model wiring. 51 minutes.",
+    "date": "2026-11-30",
+    "repo": null,
+    "author": {
+      "github": "devinjameson",
+      "x": "devinjameson"
+    },
+    "source": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+    "engagement": {
+      "views": 266
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 1,
+      "topic": "foldkit-podcast",
+      "why": "The Elm ideas behind Foldkit and Effect UI"
+    }
+  },
+  {
     "kind": "launch",
     "url": "https://github.com/acoyfellow/spore",
     "title": "spore boots Linux inside a Cloudflare Durable Object",
@@ -12,7 +116,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127033803084538140",
     "engagement": {
-      "stars": 16
+      "stars": 29
     },
     "interest": {
       "substance": "demo",
@@ -34,7 +138,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127129252772339838",
     "engagement": {
-      "stars": 7
+      "stars": 10
     },
     "interest": {
       "substance": "tool",
@@ -100,7 +204,7 @@
     },
     "source": "https://x.com/devinjameson/status/2126777446896976256",
     "engagement": {
-      "stars": 20
+      "stars": 23
     },
     "interest": {
       "substance": "tool",
@@ -133,6 +237,28 @@
   },
   {
     "kind": "launch",
+    "url": "https://github.com/eersnington/rivet-claptrap",
+    "title": "Claptraps: background agents on Effect Cluster and Rivet Actors",
+    "summary": "Agents search, run code, call MCP tools and run scheduled routines; each workflow is a Rivet Actor with its own SQLite, streamed to Effect UI.",
+    "date": "2026-11-28",
+    "repo": "eersnington/rivet-claptrap",
+    "author": {
+      "github": "eersnington",
+      "x": "eersnington"
+    },
+    "source": "https://github.com/eersnington/rivet-claptrap",
+    "engagement": {
+      "stars": 31
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 1,
+      "topic": "effect-cluster-agents",
+      "why": "Effect Cluster on Rivet Actors with an Effect UI frontend"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://github.com/kitlangton/effect-institute",
     "title": "Effect Institute's source is public",
     "summary": "Kit Langton open-sourced Effect Institute, the voice-narrated, semi-interactive Effect lessons behind effect.institute. Built with Effect v4, MIT licensed.",
@@ -144,7 +270,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 134
+      "stars": 139
     },
     "interest": {
       "substance": "tool",
@@ -195,6 +321,28 @@
       "editorial": 1,
       "topic": "xstate-v6",
       "why": "Typed rejections and schema-sampled tests"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/nstudio/ns-effect-ui",
+    "title": "NativeScript hosts run Effect UI apps on iOS, Android and macOS",
+    "summary": "nStudio's hosts render one Effect UI app natively on iOS, Android and macOS, with no WebView or DOM shim, beside the browser host.",
+    "date": "2026-11-27",
+    "repo": "nstudio/ns-effect-ui",
+    "author": {
+      "github": "nstudio",
+      "x": null
+    },
+    "source": "https://github.com/nstudio/ns-effect-ui",
+    "engagement": {
+      "stars": 23
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-ui-native",
+      "why": "Effect UI's renderer host interface carries native apps"
     }
   },
   {
@@ -339,13 +487,35 @@
     },
     "source": "https://github.com/dmmulroy/shaledb",
     "engagement": {
-      "stars": 43
+      "stars": 45
     },
     "interest": {
       "substance": "tool",
       "editorial": 1,
       "topic": "shaledb",
       "why": "LSM storage on R2 and Durable Objects"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/ankurmans/caldrin-search-oss",
+    "title": "Caldrin Search tracks Google rank and AI answers on your Cloudflare account",
+    "summary": "A self-hosted SEO platform with an MCP server: rank tracking and AI-answer visibility on Workers, D1, KV and R2, with your own provider keys.",
+    "date": "2026-11-25",
+    "repo": "ankurmans/caldrin-search-oss",
+    "author": {
+      "github": "ankurmans",
+      "x": "ankurmans"
+    },
+    "source": "https://github.com/ankurmans/caldrin-search-oss",
+    "engagement": {
+      "stars": 280
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 0,
+      "topic": "seo-on-cloudflare",
+      "why": "A self-hosted Cloudflare app on Effect 4 with an MCP surface"
     }
   },
   {
@@ -446,7 +616,7 @@
     },
     "source": "https://x.com/NathanFlurry/status/2124538395682853187",
     "engagement": {
-      "stars": 3
+      "stars": 4
     },
     "interest": {
       "substance": "tool",
@@ -871,52 +1041,6 @@
       "editorial": 0,
       "topic": "foldkit-ui",
       "why": "A component set ported to Foldkit"
-    }
-  },
-  {
-    "kind": "thread",
-    "url": "https://x.com/0xblacklight/status/2122164674309521562",
-    "title": "anti-slop adds Effect rules and a Jev plugin",
-    "summary": "Update to an anti-slop lint repo: more Effect rules, a vendored oxlint Jev plugin for rules written as natural-language questions, and changed-code-only checks.",
-    "date": "2026-11-16",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": "0xblacklight"
-    },
-    "source": "https://x.com/0xblacklight/status/2122164674309521562",
-    "topReplies": [
-      {
-        "likes": 14,
-        "text": "@0xblacklight @EffectTS_ @typesafeai Check out @harrysolovay ‘s trait thing",
-        "url": "https://x.com/MichaelArnaldi/status/2122221723890368968",
-        "x": "MichaelArnaldi"
-      },
-      {
-        "likes": 6,
-        "text": "Some of the newer rules are a little more experimental and I’m going to have to decide whether to keep them or not",
-        "url": "https://x.com/0xblacklight/status/2122169441643589757",
-        "x": "0xblacklight"
-      },
-      {
-        "likes": 3,
-        "text": "@MichaelArnaldi @EffectTS_ @typesafeai @harrysolovay Seems cool will do",
-        "url": "https://x.com/0xblacklight/status/2122334923482886237",
-        "x": "0xblacklight"
-      }
-    ],
-    "engagement": {
-      "likes": 383,
-      "replies": 5,
-      "participants": 6,
-      "bookmarks": 558,
-      "peers": []
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "anti-slop",
-      "why": "Effect lint rules and a Jev plugin"
     }
   },
   {
@@ -1675,50 +1799,6 @@
       "editorial": 1,
       "topic": "domain-sim",
       "why": "Agent simulations on Alchemy Domain"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/Tanner-Scadden/munch-manor",
-    "title": "Munch Manor",
-    "summary": "Open-source pixel zombie shooter built with Foldkit and Effect on Cloudflare: seed-replayable games, server-run co-op on Durable Objects, art drawn in code.",
-    "date": "2026-10-31",
-    "repo": "Tanner-Scadden/munch-manor",
-    "author": {
-      "github": "Tanner-Scadden",
-      "x": null
-    },
-    "source": "https://github.com/Tanner-Scadden/munch-manor",
-    "engagement": {
-      "stars": 16
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "game-demo",
-      "why": "An open-source game on Foldkit and Effect"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/lroy-stack/admin-os",
-    "title": "admin-OS: one set of typed capabilities for screens and MCP tools",
-    "summary": "An open-source small-business dashboard on Cloudflare Workers. Every screen and every MCP tool reads and writes through the same typed capabilities.",
-    "date": "2026-10-31",
-    "repo": "lroy-stack/admin-os",
-    "author": {
-      "github": "lroy-stack",
-      "x": null
-    },
-    "source": "https://github.com/lroy-stack/admin-os",
-    "engagement": {
-      "stars": 35
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "capabilities",
-      "why": "One capability set for screens and MCP"
     }
   },
   {
