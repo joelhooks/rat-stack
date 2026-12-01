@@ -57,7 +57,7 @@ Assert on what the view shows: roles, text, and data attributes. Do not assert o
 
 The reader's copy button resolves the copy and then its reset wait:
 
-```ts repo=rat-stack path=apps/web/test/reader.scene.test.ts at=1d4d3252326a216909ccec05e93312d1ab0eaf84 lines=51-69
+```ts repo=rat-stack path=apps/web/test/reader-effect-ui.test.ts at=fea0a4f55b8fc76431cbc45040c4d13c244b86e5 lines=103-113
 
 ```
 

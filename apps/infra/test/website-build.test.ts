@@ -1,6 +1,5 @@
 import { pathToFileURL } from "node:url";
 
-import { foldkitAssetsFromManifest } from "@alchemy.run/cloudflare/Website/FoldkitBuild";
 import { runViteBuildChild } from "@alchemy.run/cloudflare/Workers/ViteChild";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
@@ -77,8 +76,8 @@ it.layer(NodeServices.layer)((test) => {
             compatibilityDate: "2026-05-28",
             compatibilityFlags: ["nodejs_compat"],
             env: {},
-            framework: "foldkit",
-            main: undefined,
+            main: new URL("../../web/src/entry.server.ts", import.meta.url)
+              .pathname,
             rootDir: new URL("../../web/", import.meta.url).pathname,
             viteEnvironments: undefined,
           },
@@ -90,8 +89,7 @@ it.layer(NodeServices.layer)((test) => {
 
         if (
           result.clientDirectory === undefined ||
-          result.serverBundle === undefined ||
-          result.foldkit === undefined
+          result.serverBundle === undefined
         ) {
           return yield* Effect.die(
             new Error(
@@ -149,21 +147,11 @@ it.layer(NodeServices.layer)((test) => {
         expect(contentModules).not.toContain(entry);
         expect(nonContentBytes).toBeGreaterThanOrEqual(entryBytes);
 
-        const { prerendered } = result.foldkit.manifest;
-
         expect(
-          foldkitAssetsFromManifest(result.foldkit.manifest)
-        ).toBeUndefined();
-        expect(prerendered).toEqual(
-          expect.arrayContaining([
-            "/",
-            "/lore/services-capture-dependencies",
-            "/news",
-            "/news/latest",
-            "/directory",
-          ])
-        );
-        expect(prerendered).not.toContain("/outside-the-slice");
+          yield* fs.exists(
+            path.join(result.clientDirectory, "outside-the-slice/index.html")
+          )
+        ).toBe(false);
 
         const home = yield* fs.readFileString(
           path.join(result.clientDirectory, "index.html")
@@ -351,7 +339,26 @@ it.layer(NodeServices.layer)((test) => {
           responses.find((response) => response.path === "/rpc")?.text
         ).toBe("private RPC binding");
 
-        const native = yield* proveWebsiteWorkerd(result.serverBundle, commit);
+        const motion = yield* fs.readFileString(
+          path.join(result.clientDirectory, "systems/motion/index.html")
+        );
+
+        const assets = [
+          ...motion.matchAll(/(?:src|href)="(?<asset>\/assets\/[^"#?]+)"/gu),
+        ].flatMap((match) =>
+          match.groups?.asset === undefined ? [] : [match.groups.asset]
+        );
+
+        expect(
+          assets.some((asset) => asset.startsWith("/assets/motion-effect-ui-"))
+        ).toBe(true);
+
+        const native = yield* proveWebsiteWorkerd(
+          result.serverBundle,
+          commit,
+          assets
+        );
+
         yield* fs.writeFileString(
           new URL("../../web/dist/reader-workerd-proof.json", import.meta.url)
             .pathname,

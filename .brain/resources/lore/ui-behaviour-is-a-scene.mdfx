@@ -30,7 +30,7 @@ sources:
     publisher: "GitHub foldkit/foldkit"
     note: "Scene test; used for the short swipe that settles and the stale dismissal timer."
     accessed: "2026-10-10"
-  - url: https://github.com/joelhooks/rat-stack/blob/1d4d3252326a216909ccec05e93312d1ab0eaf84/apps/web/test/reader.scene.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/fea0a4f55b8fc76431cbc45040c4d13c244b86e5/apps/web/test/reader-effect-ui.test.ts
     title: "rat-stack contributors. 2026. Reader scene tests."
     publisher: "GitHub joelhooks/rat-stack"
     note: "Scene test; used for a copy confirmation whose reset wait the test resolves."
@@ -111,9 +111,9 @@ A person and an agent can read the steps without the implementation.
 
 The rat-stack reader uses the same shape for its copy button.
 The test clicks copy, resolves the copy, and checks the status text.
-Then it resolves the reset wait and checks that the label returns:
+Then it resolves the reset wait and checks that the copied state clears:
 
-```ts repo=rat-stack path=apps/web/test/reader.scene.test.ts at=1d4d3252326a216909ccec05e93312d1ab0eaf84 lines=51-69
+```ts repo=rat-stack path=apps/web/test/reader-effect-ui.test.ts at=fea0a4f55b8fc76431cbc45040c4d13c244b86e5 lines=103-113
 ```
 
 ## Plant a bug first

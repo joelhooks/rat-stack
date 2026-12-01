@@ -9,13 +9,13 @@ const link = (href: string, value: string) =>
   ReaderInline.Link({ href, value });
 
 const paragraph = (...content: readonly ReaderInlineValue[]) =>
-  ReaderBlock.Paragraph({ content });
+  ReaderBlock.cases.Paragraph.make({ content });
 
 const heading = (id: string, title: string) =>
-  ReaderBlock.Heading({ id, title });
+  ReaderBlock.cases.Heading.make({ id, title });
 
 const snippet = (lines: string) =>
-  ReaderBlock.Snippet({
+  ReaderBlock.cases.Snippet.make({
     at: "65e9465f38092e24486392f22c08f45d61230c20",
     lines,
     path: "packages/core/src/file-inspector.ts",
@@ -116,7 +116,7 @@ export const serviceCaptureDocument = [
     text(".")
   ),
   heading("effect-idiom-and-house-rule", "Effect idiom and house rule"),
-  ReaderBlock.List({
+  ReaderBlock.cases.List.make({
     items: [
       [
         text(

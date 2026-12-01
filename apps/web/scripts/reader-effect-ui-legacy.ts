@@ -137,7 +137,7 @@ const legacyNodes = (flags: ReaderPageFlags) => {
   };
 
   return flags.blocks.map((block) =>
-    ReaderBlock.match<ReaderNodeValue>(block, {
+    ReaderBlock.match(block, {
       CodeFence: ({ value }) => codeFence(value),
       CopyPrompt: ({ id }) => {
         const control = ReaderNode.CopyPrompt({ id, primary: false });

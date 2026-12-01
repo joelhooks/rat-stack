@@ -200,17 +200,20 @@ it.layer(PreparedReaderPages.layer)((test) => {
                   withReaderHead(
                     {
                       canonical: `${origin}${page.page.metadata.canonicalPath}`,
+                      effectUi: {
+                        assets: {
+                          entryScript: "/assets/site.js",
+                          modulePreloads: [],
+                          stylesheets: ["/assets/site.css"],
+                        },
+                        handoff: "",
+                      },
                       html: "<main>Reader content</main>",
                       ogUrl: `${origin}${page.page.metadata.canonicalPath}`,
                       title: page.page.metadata.title,
                     },
                     page
-                  ),
-                  {
-                    entryScript: "/assets/site.js",
-                    modulePreloads: [],
-                    stylesheets: ["/assets/site.css"],
-                  }
+                  )
                 )
               );
             }

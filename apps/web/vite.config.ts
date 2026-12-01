@@ -1,94 +1,73 @@
 import { Buffer } from "node:buffer";
 
-import { foldkit } from "@foldkit/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { Predicate, Schema } from "effect";
 import { defineConfig } from "vite";
 
 import { effectUiEntries, effectUiPlugin } from "./effect-ui.js";
-import { readerFinalizationPlugin } from "./reader-finalization.js";
 import { readerPagesPlugin } from "./reader-pages.js";
-import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
 import type { BackendFetch } from "./src/server/rpc.js";
+import { websiteBuildPlugin } from "./website-build.js";
+import { websitePreviewPlugin } from "./website-preview.js";
+
+const isDevelopmentBackendPath = (pathname: string) =>
+  pathname === "/rpc" ||
+  pathname.startsWith("/rpc/") ||
+  pathname === "/__rat" ||
+  pathname.startsWith("/__rat/");
+
+const FetchHandler = Schema.declare<BackendFetch>(
+  (input): input is BackendFetch => Predicate.isFunction(input)
+);
+
+const DevelopmentEntry = Schema.Struct({ backend: FetchHandler });
+
+const WebsiteEntry = Schema.Struct({
+  default: Schema.Struct({ fetch: FetchHandler }),
+});
 
 export default defineConfig({
+  appType: "mpa",
   build: {
+    outDir: "dist/client",
     rolldownOptions: { external: [/^cloudflare:/u] },
   },
   optimizeDeps: {
-    entries: [
-      "src/client/entry.ts",
-      "src/dev/client/entry.ts",
-      ...Object.values(effectUiEntries),
-    ],
+    entries: ["src/dev/client/entry.ts", ...Object.values(effectUiEntries)],
     include: ["@effect/ui", "@effect/ui/html", "@effect/ui-devtools"],
   },
   resolve: { dedupe: ["@effect/ui", "effect"] },
   plugins: [
     tailwindcss(),
     readerPagesPlugin(),
-    foldkit({
-      devToolsMcpPort: false,
-      ssr: {
-        build: { prerender: { origin: readerPrerenderOrigin } },
-        clientEntry: "/src/client/entry.ts",
-        serverEntry: "/src/entry.server.ts",
-      },
-    }),
     effectUiPlugin(),
-    readerFinalizationPlugin(),
+    websiteBuildPlugin(),
+    websitePreviewPlugin(),
     {
-      apply: "build",
-      config: (config, environment) => {
-        const clientOutDir = config.build?.outDir ?? "dist/client";
+      configureServer: (server) => () => {
+        server.middlewares.use((incoming, outgoing) => {
+          const target = incoming.url ?? "/";
 
-        return environment.isSsrBuild === true
-          ? {}
-          : {
-              environments: {
-                client: { build: { outDir: clientOutDir } },
-                ssr: {
-                  build: {
-                    outDir:
-                      clientOutDir === "dist/client"
-                        ? "dist/server"
-                        : `${clientOutDir}/server`,
-                  },
-                },
-              },
-            };
-      },
-      name: "reader-output-layout",
-    },
-    {
-      configureServer: (server) => {
-        server.middlewares.use((incoming, outgoing, next) => {
-          const { pathname } = new URL(incoming.url ?? "/", "http://dev.test");
-
-          if (
-            pathname !== "/rpc" &&
-            !pathname.startsWith("/rpc/") &&
-            pathname !== "/__rat" &&
-            !pathname.startsWith("/__rat/")
-          ) {
-            next();
+          if (!target.startsWith("/") || target.startsWith("//")) {
+            outgoing.writeHead(400).end();
 
             return;
           }
 
+          const url = new URL(
+            `http://${incoming.headers.host ?? "dev.test"}${target}`
+          );
+
           // @effect-diagnostics-next-line asyncFunction:off -- Connect middleware and Vite's module loader use Promises.
           const respond = async () => {
-            let response: Response;
-
             try {
-              const { backend } = Schema.decodeUnknownSync(
-                Schema.Struct({
-                  backend: Schema.declare<BackendFetch>(
-                    (input): input is BackendFetch =>
-                      Predicate.isFunction(input)
-                  ),
-                })
-              )(await server.ssrLoadModule("#backend"));
+              const fetch = isDevelopmentBackendPath(url.pathname)
+                ? Schema.decodeUnknownSync(DevelopmentEntry)(
+                    await server.ssrLoadModule("#backend")
+                  ).backend
+                : Schema.decodeUnknownSync(WebsiteEntry)(
+                    await server.ssrLoadModule("/src/entry.server.ts")
+                  ).default.fetch;
 
               const chunks: Uint8Array[] = [];
 
@@ -119,29 +98,33 @@ export default defineConfig({
                 method: incoming.method ?? "GET",
               };
 
-              response = await backend(
-                new Request(
-                  `http://${incoming.headers.host ?? "dev.test"}${incoming.url}`,
-                  options
-                )
+              const response = await fetch(new Request(url, options));
+
+              const html =
+                response.headers
+                  .get("content-type")
+                  ?.startsWith("text/html") === true &&
+                incoming.method === "GET";
+
+              const responseBody = html
+                ? await server.transformIndexHtml(target, await response.text())
+                : new Uint8Array(await response.arrayBuffer());
+
+              outgoing.writeHead(
+                response.status,
+                Object.fromEntries(response.headers)
               );
+              outgoing.end(responseBody);
             } catch (error) {
-              next(error);
-
-              return;
+              server.config.logger.error(String(error));
+              outgoing.writeHead(500).end("Development reader unavailable");
             }
-
-            outgoing.writeHead(
-              response.status,
-              Object.fromEntries(response.headers)
-            );
-            outgoing.end(new Uint8Array(await response.arrayBuffer()));
           };
 
           void respond();
         });
       },
-      name: "rat-content-backend",
+      name: "rat-website-dev",
     },
   ],
 });

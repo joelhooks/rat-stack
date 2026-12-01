@@ -1,35 +1,7 @@
 import { createRequire } from "node:module";
 
-import foldkitRecommended from "@foldkit/oxlint-plugin/recommended.json" with { type: "json" };
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
-
-const foldkitScope = (pattern: string) => `apps/web/src/${pattern}`;
-
-const foldkitSeverity = ([rule, severity]: readonly [string, string]) => {
-  if (severity === "error" || severity === "off") {
-    return [rule, severity] as const;
-  }
-
-  throw new Error(
-    `@foldkit/oxlint-plugin/recommended.json sets ${rule} to ${severity}. Map that severity in oxlint.config.ts before bumping the plugin.`
-  );
-};
-
-const foldkitRules = (rules: Readonly<Record<string, string>>) =>
-  Object.fromEntries(Object.entries(rules).map(foldkitSeverity));
-
-const foldkitOverrides = [
-  {
-    files: [foldkitScope("**/*.ts")],
-    rules: foldkitRules(foldkitRecommended.rules),
-  },
-  ...foldkitRecommended.overrides.map(({ excludeFiles, files, rules }) => ({
-    excludeFiles: excludeFiles?.map(foldkitScope),
-    files: files.map(foldkitScope),
-    rules: foldkitRules(rules),
-  })),
-];
 
 export default defineConfig({
   extends: [core],
@@ -48,7 +20,6 @@ export default defineConfig({
     "skills/security-audit/**",
   ],
   jsPlugins: [
-    { name: "foldkit", specifier: "@foldkit/oxlint-plugin" },
     createRequire(
       new URL("packages/core/package.json", import.meta.url)
     ).resolve("@xstate/effect/oxlint"),
@@ -73,7 +44,6 @@ export default defineConfig({
     typeAware: true,
   },
   overrides: [
-    ...foldkitOverrides,
     {
       files: ["packages/catalog/**/*.ts", "apps/catalog/**/*.ts"],
       rules: {
@@ -189,6 +159,7 @@ export default defineConfig({
     "rat-stack-boundaries/no-hand-rolled-surface": "error",
     "rat-stack-patterns/acquire-release-constructs-in-acquire-body": "error",
     "rat-stack-patterns/contract-binding-matches-name": "error",
+    "rat-stack-patterns/effect-ui-view-boundaries": "error",
     "rat-stack-patterns/flag-removal-date": "error",
     "rat-stack-patterns/learn-snippet-idiom": "error",
     "rat-stack-patterns/no-hand-rolled-hex": "error",

@@ -264,12 +264,20 @@ const build = (nodeEnv: "development" | "production") => {
 
       return {
         full: code,
+        file,
         runtime: readerCodeWithoutPageData(code, preparedPages),
       };
     });
 
     return {
       chromeTrial,
+      foldkitImports: emitted.flatMap(({ file, runtime }) =>
+        /(?:\bfrom\s*|\bimport(?:\s*\(\s*|\s*))["'](?:@foldkit\/|foldkit(?:\/|["']))/u.test(
+          runtime
+        )
+          ? [file]
+          : []
+      ),
       sources: new Set(sources),
       strings: forbiddenStrings.filter((text) =>
         emitted.some((code) =>
@@ -297,12 +305,17 @@ describe("production bundle", () => {
     "statically renders home and excludes server devtools from browser and Worker output",
     () =>
       Effect.gen(function* checkProductionBuild() {
-        const { chromeTrial, sources, strings } = yield* Effect.sync(() =>
-          build("production")
-        );
+        const { chromeTrial, foldkitImports, sources, strings } =
+          yield* Effect.sync(() => build("production"));
 
         expect(sources.has("src/entry.server.ts")).toBe(true);
         expect(devtoolsModules(sources)).toEqual([]);
+        expect(foldkitImports).toEqual([]);
+        expect(
+          [...sources].filter((source) =>
+            /(?:^|\/)(?:foldkit(?:@[^/]+)?\/|@foldkit(?:\/|\+))/u.test(source)
+          )
+        ).toEqual([]);
         expect(strings).toEqual([]);
 
         if (chromeTrial !== undefined) {

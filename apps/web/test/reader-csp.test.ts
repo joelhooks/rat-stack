@@ -54,7 +54,7 @@ const routeOf = (client: string, file: string) => {
 
 it("only Tube pages widen the reader policy, by YouTube's image host and the nocookie player", () => {
   expect(tubeContentSecurityPolicy).toBe(
-    "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com"
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com"
   );
 
   expect(directivesOf(tubeContentSecurityPolicy)).toEqual(

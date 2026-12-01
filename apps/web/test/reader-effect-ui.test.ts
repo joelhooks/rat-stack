@@ -1,42 +1,30 @@
 import { NodeServices } from "@effect/platform-node";
-import { BrowserHost } from "@effect/ui/html";
+import { BrowserHost, HtmlServer } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { renderToString } from "foldkit/experimental/server";
 import { vi } from "vitest";
 
-import { Model as MotionDemoModel } from "../src/client/motion/effect-ui-model.js";
+import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";
 import { MotionDemo } from "../src/client/motion/effect-ui.js";
 import { MotionReaderPage } from "../src/client/motion/reader.js";
+import { ReaderBlock } from "../src/client/reader-document.js";
 import {
   CopyReaderText,
   DetectClipboard,
   WaitBeforeCopyReset,
 } from "../src/client/reader-effect-ui/command.js";
 import { ReaderPage } from "../src/client/reader-effect-ui/component.js";
-import {
-  ReaderHandoff,
-  readerHandoffId,
-  ReaderMessage,
-} from "../src/client/reader-effect-ui/model.js";
-import { init } from "../src/client/reader/init.js";
+import { ReaderMessage } from "../src/client/reader-effect-ui/model.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
 import { motionStyles } from "../src/features/motion/motion.styles.js";
-import { view } from "../src/features/reader.js";
-import {
-  renderDocument,
-  withReaderHead,
-} from "../src/server/reader-document.js";
-import {
-  isBlockReaderRoute,
-  readerProps,
-  readerSupportsEffectUi,
-} from "../src/server/reader-effect-ui-props.js";
+import { renderEffectUiReader } from "../src/server/reader-effect-ui-page.js";
+import { readerProps } from "../src/server/reader-effect-ui-props.js";
+import { missingReaderBody } from "./reader-body-parity.js";
 import { promptFixture, readerFlagsFixture } from "./reader-fixture.js";
-import { normalizeFoldkitCopyTabOrder } from "./reader-parity-dom.js";
+import { readerTestAssets } from "./reader-render-fixture.js";
 
 const { id, text } = promptFixture;
 
@@ -102,6 +90,7 @@ it.effect("the projected prompt scene announces both copy outcomes", () =>
 
     scene.expect(button).toBeAbsent();
     scene.expectExact(DetectClipboard).resolve(DetectClipboard, detected);
+    scene.expect(button).toHaveAttribute("data-copied", "false");
     scene.click(button).expectExact(command).resolve(CopyReaderText, failure);
     scene
       .expect(status)
@@ -114,49 +103,58 @@ it.effect("the projected prompt scene announces both copy outcomes", () =>
   }).pipe(Effect.provide(NodeServices.layer))
 );
 
-const parse = (html: string) =>
-  new DOMParser().parseFromString(html, "text/html");
+it.effect(
+  "projected missing references keep each specific fallback and raw blocks are refused",
+  () =>
+    Effect.gen(function* missingReferences() {
+      const input = {
+        ...readerFlagsFixture,
+        blocks: [
+          ReaderBlock.cases.CopyPrompt.make({ id: "retired-prompt" }),
+          ReaderBlock.cases.CodeFence.make({
+            language: "ts",
+            meta: "",
+            value: "gone",
+          }),
+          ReaderBlock.cases.Snippet.make({
+            at: "0".repeat(40),
+            lines: "1-3",
+            path: "apps/web/src/gone.ts",
+            repo: "rat-stack",
+          }),
+        ],
+      };
 
-const contentHead = (page: Document) =>
-  [
-    ...page.head.querySelectorAll(
-      'title, meta, link[rel="canonical"], script[type="application/ld+json"]'
-    ),
-  ].map((element) => element.outerHTML);
+      const rejected = yield* Effect.flip(
+        renderEffectUiReader(input, readerTestAssets)
+      );
 
-const textOf = (root: ParentNode) =>
-  [...root.querySelectorAll("header, main, footer")].map((node) =>
-    (node.textContent ?? "").replaceAll(/\s+/gu, " ").trim()
-  );
+      expect(rejected._tag).toBe("UnprojectedReaderBlocks");
 
-const pageStructure = (root: ParentNode) =>
-  [
-    ...root.querySelectorAll(
-      "header, header *, main, main *, footer, footer *"
-    ),
-  ].map((node) => [
-    node.localName,
-    ...[...node.attributes]
-      .map(({ name, value }) => [name, value])
-      .toSorted(([left = ""], [right = ""]) => left.localeCompare(right)),
-  ]);
+      const projected = yield* compileLegacyReaderPage(input);
 
-const mainExcerptText = (root: ParentNode) =>
-  [...root.querySelectorAll("main a[href], main pre")].map(
-    (node) => node.textContent
-  );
+      const { html } = yield* HtmlServer.renderToHtml(
+        ReaderPage,
+        readerProps(projected)
+      );
 
-const homeUsesNativeCopyTabOrder = (actual: Document, legacy: Document) => {
-  const legacyCopy = legacy.querySelectorAll('main button.copy[tabindex="0"]');
+      const document = new DOMParser().parseFromString(html, "text/html");
+      expect(projected.blocks).toEqual([]);
+      expect(document.querySelector("h1")?.textContent).toBe("Rat Stack");
 
-  expect(legacyCopy.length).toBeGreaterThan(0);
-  expect(actual.querySelectorAll("main button.copy")).toHaveLength(
-    legacyCopy.length
-  );
-  expect(actual.querySelector("main button.copy[tabindex]")).toBeNull();
-
-  normalizeFoldkitCopyTabOrder(legacy);
-};
+      for (const message of [
+        "The retired-prompt prompt is not in this page.",
+        "This code block is not in the built page.",
+        "The excerpt apps/web/src/gone.ts lines 1-3 is not in the built page.",
+      ]) {
+        expect(
+          [...document.querySelectorAll(".reader-missing")].map(
+            (node) => node.textContent
+          )
+        ).toContain(message);
+      }
+    })
+);
 
 const readReaderFlags = Effect.fnUntraced(function* readReaderFlags(
   file: string
@@ -181,267 +179,6 @@ const flagsAt = (path: string) =>
       Effect.fromNullishOr(pages.find((page) => page.page.path === path))
     )
   );
-
-const foldkit = (flags: typeof ReaderFlags.Type) =>
-  renderToString(
-    { Flags: ReaderFlags, init, view },
-    { flags, isHydratable: false }
-  );
-
-const otherBlockOwners = new Set(["/", "/systems/motion"]);
-
-it("a lore reader document with unprojected blocks still needs Foldkit", () => {
-  const flags = {
-    ...readerFlagsFixture,
-    page: { ...readerFlagsFixture.page, path: "/lore/future-blocks" },
-  };
-
-  expect(readerSupportsEffectUi(flags)).toBe(false);
-});
-
-it.live.prop(
-  "every packaged block reader route preserves Foldkit's content and metadata",
-  { start: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })) },
-  ({ start }) =>
-    Effect.gen(function* blockParity() {
-      const fs = yield* FileSystem.FileSystem;
-      const paths = yield* Path.Path;
-      const legacyPages = yield* readReaderFlags("reader-block-pages.json");
-      const pages = yield* readerPages;
-      const scoped = pages.filter(({ page }) => isBlockReaderRoute(page.path));
-
-      const pending = legacyPages.filter(
-        ({ page }) => !isBlockReaderRoute(page.path)
-      );
-
-      expect(scoped.length).toBeGreaterThan(0);
-      expect(isBlockReaderRoute("/resources")).toBe(false);
-      expect(
-        pending.filter(({ page }) => !otherBlockOwners.has(page.path))
-      ).toEqual([]);
-      expect(
-        pages
-          .filter(({ blocks }) => blocks.length > 0)
-          .map(({ page }) => page.path)
-      ).toEqual(pending.map(({ page }) => page.path));
-
-      const scopedPaths = new Set(scoped.map(({ page }) => page.path));
-
-      expect(
-        legacyPages.filter(
-          ({ page }) =>
-            isBlockReaderRoute(page.path) && !scopedPaths.has(page.path)
-        )
-      ).toEqual([]);
-      expect(
-        legacyPages.some(({ page }) => isBlockReaderRoute(page.path))
-      ).toBe(true);
-
-      const originalByPath = new Map(
-        legacyPages.map((flags) => [flags.page.path, flags])
-      );
-
-      const offset = start % scoped.length;
-      const visit = [...scoped.slice(offset), ...scoped.slice(0, offset)];
-
-      for (const flags of visit) {
-        const { path } = flags.page;
-        const original = originalByPath.get(path) ?? flags;
-
-        const html = yield* fs.readFileString(
-          paths.resolve(import.meta.dirname, `../dist/client${path}/index.html`)
-        );
-
-        const actual = parse(html);
-        const legacy = yield* foldkit(original);
-
-        const expected = parse(
-          renderDocument(withReaderHead(legacy, original), {
-            entryScript: "/assets/app.js",
-            modulePreloads: [],
-            stylesheets: [],
-          })
-        );
-
-        expect(actual.querySelector("#reader-effect-ui"), path).not.toBeNull();
-        expect(actual.querySelector("[data-foldkit-app]"), path).toBeNull();
-        expect(contentHead(actual), path).toEqual(contentHead(expected));
-        expect(textOf(actual), path).toEqual(textOf(expected));
-
-        normalizeFoldkitCopyTabOrder(expected);
-
-        const actualStructure = pageStructure(actual);
-        const expectedStructure = pageStructure(expected);
-
-        const mismatch = actualStructure.findIndex(
-          (node, index) =>
-            JSON.stringify(node) !== JSON.stringify(expectedStructure[index])
-        );
-
-        if (mismatch !== -1) {
-          expect(
-            actualStructure[mismatch],
-            `${path}: element ${mismatch}`
-          ).toEqual(expectedStructure[mismatch]);
-        }
-
-        expect(actualStructure.length, path).toBe(expectedStructure.length);
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
-  { arbitrary: { runs: 1, maxShrinks: 0 }, timeout: 30_000 }
-);
-
-it.live.prop(
-  "every packaged lore and systems page preserves Foldkit's content and metadata",
-  { start: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })) },
-  ({ start }) =>
-    Effect.gen(function* packagedParity() {
-      const fs = yield* FileSystem.FileSystem;
-      const paths = yield* Path.Path;
-      const client = paths.resolve(import.meta.dirname, "../dist/client");
-      const pages = yield* readerPages;
-
-      const lore = pages.filter(
-        ({ page }) => page.path === "/lore" || page.path.startsWith("/lore/")
-      );
-
-      expect(lore.length).toBeGreaterThan(1);
-      expect(
-        lore.flatMap((flags) =>
-          readerSupportsEffectUi(flags) ? [] : [flags.page.path]
-        )
-      ).toEqual([]);
-
-      const systems = pages.filter(
-        ({ page }) =>
-          page.path === "/systems" || page.path.startsWith("/systems/")
-      );
-
-      const areas = yield* fs.readDirectory(
-        paths.resolve(import.meta.dirname, "../../../.brain/areas")
-      );
-
-      const expectedSystems = [
-        "/systems",
-        ...areas
-          .filter((file) => file.endsWith(".mdfx") || file.endsWith(".svx"))
-          .map(
-            (file) => `/systems/${paths.basename(file, paths.extname(file))}`
-          ),
-      ];
-
-      expect(systems.map(({ page }) => page.path).toSorted()).toEqual(
-        expectedSystems.toSorted()
-      );
-      expect(
-        systems.flatMap((flags) =>
-          readerSupportsEffectUi(flags) ? [] : [flags.page.path]
-        )
-      ).toEqual(["/systems/motion"]);
-
-      const legacyHome = yield* fs
-        .readFileString(
-          paths.resolve(import.meta.dirname, "../dist/reader-home-legacy.json")
-        )
-        .pipe(
-          Effect.flatMap(
-            Schema.decodeEffect(Schema.fromJsonString(ReaderFlags))
-          )
-        );
-
-      const readerRoutePages = [legacyHome, ...lore, ...systems];
-
-      const offset = start % readerRoutePages.length;
-
-      const visit = [
-        ...readerRoutePages.slice(offset),
-        ...readerRoutePages.slice(0, offset),
-      ];
-
-      yield* Effect.forEach(
-        visit,
-        (flags) =>
-          Effect.gen(function* compareReaderPage() {
-            const { path } = flags.page;
-            const isMotion = path === "/systems/motion";
-
-            const html = yield* fs.readFileString(
-              paths.join(client, path, "index.html")
-            );
-
-            const actual = parse(html);
-            const legacy = yield* foldkit(flags);
-
-            const expected = parse(
-              renderDocument(withReaderHead(legacy, flags), {
-                entryScript: "/assets/app.js",
-                modulePreloads: [],
-                stylesheets: [],
-              })
-            );
-
-            expect(
-              actual.querySelector("#reader-effect-ui"),
-              path
-            ).not.toBeNull();
-            expect(actual.querySelector("[data-foldkit-app]"), path).toBeNull();
-
-            if (isMotion) {
-              expect(
-                actual.querySelector(
-                  'script[type="module"][src^="/assets/motion-effect-ui-"]'
-                ),
-                path
-              ).not.toBeNull();
-
-              const handoff = yield* Schema.decodeEffect(
-                Schema.fromJsonString(ReaderHandoff)
-              )(actual.querySelector(`#${readerHandoffId}`)?.textContent ?? "");
-
-              const motion = yield* Schema.decodeUnknownEffect(MotionDemoModel)(
-                handoff.state["/ReaderPage/MotionDemo[motion-demo]"]
-              );
-
-              expect(motion.target).toBe("centre");
-              expect(motion.motion.springs.chaser.position).toEqual([150, 90]);
-            }
-
-            expect(actual.documentElement.lang, path).toBe(
-              expected.documentElement.lang
-            );
-            expect(contentHead(actual), path).toEqual(contentHead(expected));
-            expect(textOf(actual), path).toEqual(textOf(expected));
-
-            if (path === "/") {
-              expect(mainExcerptText(actual)).toEqual(
-                mainExcerptText(expected)
-              );
-              homeUsesNativeCopyTabOrder(actual, expected);
-            }
-
-            const actualStructure = pageStructure(actual);
-            const expectedStructure = pageStructure(expected);
-
-            const mismatch = actualStructure.findIndex(
-              (node, index) =>
-                JSON.stringify(node) !==
-                JSON.stringify(expectedStructure[index])
-            );
-
-            if (mismatch !== -1) {
-              expect(
-                actualStructure[mismatch],
-                `${path}: element ${mismatch}`
-              ).toEqual(expectedStructure[mismatch]);
-            }
-
-            expect(actualStructure.length, path).toBe(expectedStructure.length);
-          }),
-        { discard: true }
-      );
-    }).pipe(Effect.provide(NodeServices.layer)),
-  { arbitrary: { runs: 1, maxShrinks: 0 }, timeout: 30_000 }
-);
 
 it.effect(
   "mounting without server HTML creates SVG elements and preserves viewBox",
@@ -569,21 +306,29 @@ it.layer(TestHost.layer())((test) => {
       }).pipe(Effect.provide(NodeServices.layer))
   );
 
-  test.effect(
-    "SSR adopts the real lore DOM with the same text, headings and links",
-    () =>
-      Effect.gen(function* adoptLore() {
-        const page = yield* flagsAt("/lore/services-capture-dependencies");
-        const props = readerProps(page);
-        const legacy = yield* foldkit(page);
-        const expected = parse(legacy.html);
-        const rendered = yield* ssr(ReaderPage, props);
-        expect(rendered.adopted).toEqual(["/ReaderPage"]);
-        expect(textOf(rendered.container)).toEqual(textOf(expected));
-        expect(pageStructure(rendered.container)).toEqual(
-          pageStructure(expected)
-        );
-      }).pipe(Effect.provide(NodeServices.layer))
+  test.effect("SSR adopts the lore heading and its related article link", () =>
+    Effect.gen(function* adoptLore() {
+      const page = yield* flagsAt("/lore/services-capture-dependencies");
+      const props = readerProps(page);
+      const rendered = yield* ssr(ReaderPage, props);
+      expect(rendered.adopted).toEqual(["/ReaderPage"]);
+      expect(rendered.container.querySelector("h1")?.textContent).toBe(
+        page.heading
+      );
+
+      const main = yield* Effect.fromNullishOr(
+        rendered.container.querySelector("main")
+      );
+
+      const nodes = yield* Option.match(page.bodyNodes, {
+        onNone: () => Effect.die(new Error("Missing lore body")),
+        onSome: Effect.succeed,
+      });
+
+      expect(missingReaderBody(main, nodes)).toEqual([]);
+      expect(main.querySelector('a[href="/lore/error-model"]')).not.toBeNull();
+      expect(main.querySelector("figure.code-snippet")).not.toBeNull();
+    }).pipe(Effect.provide(NodeServices.layer))
   );
 });
 

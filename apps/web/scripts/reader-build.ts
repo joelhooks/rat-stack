@@ -1,5 +1,4 @@
 import { NodeServices } from "@effect/platform-node";
-import { FoldkitBuildManifest } from "@foldkit/vite-plugin";
 import { Config, Effect, FileSystem, Option, Schema } from "effect";
 
 import { validateOgRoutes } from "../../site/scripts/og-route-gate.ts";
@@ -26,7 +25,6 @@ import {
   isReaderRoutePath,
   readerNoStoreRoutePaths,
 } from "../src/reader-routes.ts";
-import { canProjectReaderBlocks } from "../src/server/reader-effect-ui-props.ts";
 import { ReaderErrorTemplate } from "../src/server/reader-error-template.ts";
 import { copyReaderAssets } from "./reader-assets.ts";
 import { compileLegacyReaderPage } from "./reader-effect-ui-legacy.ts";
@@ -100,12 +98,12 @@ export const prepareReaderHome = Effect.gen(function* prepareReaderHome() {
 
   const page = yield* compileLegacyReaderPage(legacy);
 
-  return { legacy, page };
+  return { page };
 });
 
 const readerPages = Effect.gen(function* readerPages() {
   const { origin, preview } = yield* readerBuildOrigin;
-  const { legacy: legacyHome, page: preparedHome } = yield* prepareReaderHome;
+  const { page: preparedHome } = yield* prepareReaderHome;
   const home = yield* Schema.encodeEffect(ReaderFlags)(preparedHome);
 
   const lore = yield* Effect.flatMap(readerLoreFlags(origin), encodeFlags);
@@ -149,7 +147,7 @@ const readerPages = Effect.gen(function* readerPages() {
     })
   )(pages);
 
-  return { error, legacyHome, pages: decoded };
+  return { error, pages: decoded };
 }).pipe(Effect.provide(NodeServices.layer));
 
 const hasReaderBlocks = (page: ReaderPageFlags) => page.blocks.length > 0;
@@ -157,10 +155,10 @@ const hasReaderBlocks = (page: ReaderPageFlags) => page.blocks.length > 0;
 export const prepareReader = Effect.fn("reader.prepare")(
   function* prepareReader(root: string) {
     const fs = yield* FileSystem.FileSystem;
-    const { error, legacyHome, pages } = yield* readerPages;
+    const { error, pages } = yield* readerPages;
 
     const projected = yield* Effect.forEach((page: (typeof pages)[number]) =>
-      hasReaderBlocks(page) && canProjectReaderBlocks(page)
+      hasReaderBlocks(page)
         ? compileLegacyReaderPage(page).pipe(
             Effect.map((compiled) => ({ ...page, ...compiled }))
           )
@@ -173,26 +171,12 @@ export const prepareReader = Effect.fn("reader.prepare")(
 
     const encoded = yield* encodePages(projected);
 
-    const originalBlocks = yield* encodePages(pages.filter(hasReaderBlocks));
-
     const encodedError = yield* Schema.encodeEffect(
       Schema.fromJsonString(ReaderErrorTemplate)
     )(error);
 
-    const encodedLegacyHome = yield* Schema.encodeEffect(
-      Schema.fromJsonString(ReaderFlags)
-    )(legacyHome);
-
     yield* fs.makeDirectory(`${root}/dist`, { recursive: true });
-    yield* writeFileAtomically(
-      `${root}/dist/reader-home-legacy.json`,
-      encodedLegacyHome
-    );
     yield* writeFileAtomically(`${root}/dist/reader-pages.json`, encoded);
-    yield* writeFileAtomically(
-      `${root}/dist/reader-block-pages.json`,
-      originalBlocks
-    );
     yield* writeFileAtomically(`${root}/dist/reader-error.json`, encodedError);
   },
   Effect.provide(NodeServices.layer)
@@ -226,14 +210,10 @@ export const finalizePrerender = Effect.fn("reader.finalizePrerender")(
   function* finalizePrerender(
     root: string,
     clientDirectory: string,
-    serverDirectory: string
+    prerenderedPaths: readonly string[]
   ) {
     const fs = yield* FileSystem.FileSystem;
     const { origin } = yield* readerBuildOrigin;
-
-    const manifest = yield* Schema.decodeEffect(
-      Schema.fromJsonString(FoldkitBuildManifest)
-    )(yield* fs.readFileString(`${serverDirectory}/foldkit.build.json`));
 
     const readIfPresent = <A, E, R>(
       path: string,
@@ -262,8 +242,8 @@ export const finalizePrerender = Effect.fn("reader.finalizePrerender")(
         imagePaths.has(path)
           ? readIfPresent(`${directory}${path}`, fs.readFile)
           : Effect.succeed(null),
-      routes: manifest.prerendered,
-      surface: "Foldkit prerender",
+      routes: prerenderedPaths,
+      surface: "Website prerender",
     });
 
     yield* finalizeReader(root, clientDirectory, ogImages);
@@ -308,7 +288,7 @@ export const finalizeReader = Effect.fn("reader.finalize")(
         if (!(yield* fs.exists(path))) {
           return yield* new ReaderInputError({
             message:
-              "Foldkit did not generate this reader page; inspect the prerender output",
+              "The Website build did not generate this reader page; inspect the prerender output",
             sourcePath: path,
           });
         }

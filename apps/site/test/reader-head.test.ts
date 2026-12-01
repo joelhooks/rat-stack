@@ -38,17 +38,21 @@ it.prop(
 
     const application = {
       canonical: `${origin}${metadata.canonicalPath}`,
+      effectUi: {
+        assets: {
+          entryScript: "/assets/reader.js",
+          modulePreloads: [],
+          stylesheets: [],
+        },
+        handoff: "",
+      },
       html: "<main>reader</main>",
       ogUrl: `${origin}${metadata.canonicalPath}`,
       readerHead: readerMetadataHead(metadata, origin),
       title,
     };
 
-    const html = renderDocument(application, {
-      entryScript: "/assets/reader.js",
-      modulePreloads: [],
-      stylesheets: [],
-    });
+    const html = renderDocument(application);
 
     const document = parseDocument(html);
     const titles = DomUtils.getElementsByTagName("title", document.children);
@@ -106,16 +110,20 @@ it.prop(
     const body = `<main><h1>Reader</h1><script type="application/json">${JSON.stringify({ fragment }).replaceAll("<", "\\u003c")}</script></main>`;
 
     const application = {
+      effectUi: {
+        assets: {
+          entryScript: "/assets/reader.js",
+          modulePreloads: ["/assets/shared.js"],
+          stylesheets: ["/assets/reader.css"],
+        },
+        handoff: "",
+      },
       html: body,
       readerHead: '<meta name="description" content="Typed reader">',
       title: "Reader",
     };
 
-    const html = renderDocument(application, {
-      entryScript: "/assets/reader.js",
-      modulePreloads: ["/assets/shared.js"],
-      stylesheets: ["/assets/reader.css"],
-    });
+    const html = renderDocument(application);
 
     const document = parseDocument(html);
     const scripts = DomUtils.getElementsByTagName("script", document.children);

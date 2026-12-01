@@ -373,12 +373,12 @@
       "budget": [
         "test",
         [
-          "the hand page renders its source Document in apps/web and preserves the complete old Markdown response"
+          "the migrated hand page keeps its Markdown response and ships its snippets and bibliography in prerendered HTML"
         ],
         "timeout",
         "60000"
       ],
-      "reason": "Waits for the full hand-page render pipeline and Markdown response readback."
+      "reason": "Waits for the migration parser, pinned snippet sources, Markdown readback and the built HTML artifact."
     }
   ],
   "apps/web/test/dev-server.test.ts": [
@@ -436,6 +436,19 @@
       "reason": "Waits for the Vite development build that proves the devtools detector can fail."
     }
   ],
+  "apps/web/test/reader-effect-ui.test.ts": [
+    {
+      "budget": [
+        "double",
+        [
+          "the hydrated block prompt keeps its focused button through failure, retry and reset"
+        ],
+        "vi.stubGlobal",
+        "navigator"
+      ],
+      "reason": "JSDOM has no system clipboard; the scoped writer returns denial then success while the adopted DOM uses the actual copy command and test scheduler. The real clipboard is checked in Chromium."
+    }
+  ],
   "apps/web/test/reader-csp.test.ts": [
     {
       "budget": [
@@ -447,41 +460,6 @@
         "60000"
       ],
       "reason": "Waits for built reader pages and their assets to be loaded for CSP checks."
-    }
-  ],
-  "apps/web/test/reader-effect-ui.test.ts": [
-    {
-      "budget": [
-        "test",
-        [
-          "every packaged block reader route preserves Foldkit's content and metadata"
-        ],
-        "timeout",
-        "30000"
-      ],
-      "reason": "Compares all 36 packaged reader routes, including two full changelog DOMs; the default five seconds expired in the parallel reader tests."
-    },
-    {
-      "budget": [
-        "double",
-        [
-          "the hydrated block prompt keeps its focused button through failure, retry and reset"
-        ],
-        "vi.stubGlobal",
-        "navigator"
-      ],
-      "reason": "JSDOM has no system clipboard; the scoped writer returns denial then success while the adopted DOM uses the actual copy command and test scheduler. The real clipboard is checked in Chromium."
-    },
-    {
-      "budget": [
-        "test",
-        [
-          "every packaged lore and systems page preserves Foldkit's content and metadata"
-        ],
-        "timeout",
-        "30000"
-      ],
-      "reason": "Compares every packaged lore and systems document; the default five seconds expired during the parallel gate."
     }
   ],
   "apps/web/test/reader-systems-skills.test.ts": [

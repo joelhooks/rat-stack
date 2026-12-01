@@ -1,4 +1,4 @@
-import type { TargetIdValue } from "../../client/motion/model.js";
+import type { TargetIdValue } from "../../client/motion/geometry.js";
 
 export const motionCopy = {
   chaseHeading: "Spring and tween",

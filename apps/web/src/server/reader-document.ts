@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-import * as Server from "foldkit/experimental/server";
 
 import {
   appleTouchIconPngBase64,
@@ -7,7 +6,7 @@ import {
   ratSvg,
 } from "../../../site/src/rat-icons.generated.js";
 import type { ReaderPageFlags } from "../client/reader/model.js";
-import { readerMetadataHead } from "../reader-metadata.js";
+import { escapeAttribute, readerMetadataHead } from "../reader-metadata.js";
 
 export const EffectUiAssets = Schema.Struct({
   entryScript: Schema.String,
@@ -15,12 +14,18 @@ export const EffectUiAssets = Schema.Struct({
   stylesheets: Schema.Array(Schema.String),
 });
 
-const ReaderDocumentHead = Schema.Struct({
-  effectUi: Schema.optionalKey(
-    Schema.Struct({ assets: EffectUiAssets, handoff: Schema.String })
-  ),
-  readerHead: Schema.String,
-});
+interface RenderedReader {
+  readonly canonical?: string;
+  readonly effectUi: {
+    readonly assets: typeof EffectUiAssets.Type;
+    readonly handoff: string;
+  };
+  readonly html: string;
+  readonly ogUrl?: string;
+  readonly title?: string;
+}
+
+type ReaderDocument = RenderedReader & { readonly readerHead: string };
 
 const webMcpOriginTrialScript =
   '<script src="/assets/webmcp-origin-trial.js"></script>';
@@ -33,32 +38,43 @@ const iconHead = [
 ].join("\n");
 
 export const withReaderHead = (
-  application: Server.RenderedApplication,
+  application: RenderedReader,
   page: ReaderPageFlags
 ) => ({
   ...application,
   readerHead: readerMetadataHead(page.page.metadata, page.origin),
 });
 
-export const renderDocument: Server.DocumentRenderer = (
-  application,
-  assets
-) => {
-  const { effectUi, readerHead } =
-    Schema.decodeUnknownSync(ReaderDocumentHead)(application);
+export const renderDocument = (application: ReaderDocument) => {
+  const {
+    effectUi: { assets: documentAssets, handoff },
+    readerHead,
+  } = application;
 
-  const documentAssets =
-    effectUi === undefined
-      ? assets
-      : {
-          ...assets,
-          ...effectUi.assets,
-          stylesheets: [
-            ...new Set([...effectUi.assets.stylesheets, ...assets.stylesheets]),
-          ],
-        };
+  const head = `${iconHead}\n${webMcpOriginTrialScript}\n${readerHead}${handoff}`;
 
-  return Server.renderDocument(application, documentAssets, {
-    head: `${iconHead}\n${webMcpOriginTrialScript}\n${readerHead}${effectUi?.handoff ?? ""}`,
-  });
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    `<title>${escapeAttribute(application.title ?? "")}</title>`,
+    application.canonical === undefined
+      ? ""
+      : `<link rel="canonical" href="${escapeAttribute(application.canonical)}">`,
+    application.ogUrl === undefined
+      ? ""
+      : `<meta property="og:url" content="${escapeAttribute(application.ogUrl)}">`,
+    head,
+    ...documentAssets.modulePreloads.map(
+      (href) =>
+        `<link rel="modulepreload" crossorigin href="${escapeAttribute(href)}">`
+    ),
+    ...documentAssets.stylesheets.map(
+      (href) =>
+        `<link rel="stylesheet" crossorigin href="${escapeAttribute(href)}">`
+    ),
+    `</head><body><div id="root">${application.html}</div>`,
+    `<script type="module" crossorigin src="${escapeAttribute(documentAssets.entryScript)}"></script>`,
+    "</body></html>",
+  ].join("\n");
 };

@@ -54,7 +54,7 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
   - Role: Private crash-trace archive for the Mischief Worker
 - **`packages/motion`**:
   - Package: `@rat-stack/motion`
-  - Role: Easing, tweens, springs and interpolation as dependency-free TypeScript, with an optional Foldkit adapter
+  - Role: Easing, tweens, springs and interpolation as dependency-free TypeScript, with an optional Effect UI adapter
 - **`packages/lore`**:
   - Package: `@rat-stack/lore`
   - Role: Public content graph and traversal service
@@ -111,12 +111,12 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **XState `6.0.0-beta.3`**: real lifecycle states; do not replace those with boolean soup.
 - **`@xstate/effect` `1.0.0-beta.2`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
 - **Alchemy `2.0.0-beta.87`**: [Infrastructure as Effects](https://alchemy.run): `apps/infra/alchemy.run.ts` is the Stack; cloud providers come from `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql`; `pnpm infra:plan` / `infra:deploy` / `infra:destroy`; auth via `pnpm alchemy profile edit`.
-- **Foldkit `0.170.0` + `@foldkit/vite-plugin` `0.29.0`**: the web UI. Server rendering and prerendering are on by default. One `vite build` writes the browser bundle, a server `fetch` function, and an HTML file for every public page. `Cloudflare.Website.Foldkit` serves the files and sends every other request to that function. The browser hydrates the same view. Effect UI pages record commands and messages in the dev-only timeline; the 🐀 inspector opens with ⌘K or Ctrl+K. `.brain/areas/web.mdfx` is the system page.
+- **Effect UI, snapshot `e2cb60ec`**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. `@foldkit/markdown` is build-only for content migration. See [Web](https://ratstack.sh/systems/web).
 - **Oxlint + Ultracite + Oxfmt**: native lint and format.
 - **Vitest `5.1.2` + `@effect/vitest` `4.1.4`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
 - **`@effect/tsgo` `0.69.0`**: patches TypeScript 7 in `prepare` for `typecheck:tsc`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. Patched `tsc` runs at the switch and on checker bumps through parity, not on every CI run. Report any checker disagreement.
 - **varlock `1.25.0`**: `.env.schema` declares every variable with `@env-spec` decorators; `pnpm check` runs `varlock load`, secrets stay in gitignored `.env.local`.
-- **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), [Better Auth](https://github.com/better-auth/better-auth), and [Foldkit](https://github.com/foldkit/foldkit) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).
+- **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), and [Better Auth](https://github.com/better-auth/better-auth) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).
 - **Agent fence**: Lefthook checks the staged tree before a commit. Pi, Cursor and Claude hooks block `git … --no-verify`.
 
 Every dependency is pinned exactly. Review pin upgrades as stack changes.

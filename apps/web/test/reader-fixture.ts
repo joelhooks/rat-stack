@@ -1,7 +1,6 @@
 import { Option } from "effect";
 
 import { ReaderBlock } from "../src/client/reader-document.js";
-import { initialModel } from "../src/client/reader/model.js";
 import type { ReaderPageFlags } from "../src/client/reader/model.js";
 
 export const promptFixture = {
@@ -14,7 +13,7 @@ export const promptFixture = {
 export const readerFlagsFixture: ReaderPageFlags = {
   agentMarkdown: Option.none(),
   bibliography: [],
-  blocks: [ReaderBlock.CopyPrompt({ id: promptFixture.id })],
+  blocks: [ReaderBlock.cases.CopyPrompt.make({ id: promptFixture.id })],
   bodyNodes: Option.none(),
   breadcrumb: Option.none(),
   codeFences: [],
@@ -43,5 +42,3 @@ export const readerFlagsFixture: ReaderPageFlags = {
   terms: [],
   tube: Option.none(),
 };
-
-export const readerModelFixture = initialModel(readerFlagsFixture);

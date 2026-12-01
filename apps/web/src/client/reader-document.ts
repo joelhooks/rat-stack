@@ -1,5 +1,4 @@
 import { Data, Schema } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
 
 export type ReaderInlineValue = Data.TaggedEnum<{
   Code: { readonly value: string };
@@ -29,7 +28,7 @@ export const ReaderInlineSchema: Schema.Codec<ReaderInlineValue> =
     ])
   );
 
-export const ReaderBlock = defineTaggedUnion({
+export const ReaderBlock = Schema.TaggedUnion({
   CodeFence: {
     language: Schema.String,
     meta: Schema.String,

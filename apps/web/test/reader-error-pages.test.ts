@@ -2,22 +2,16 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
-import { renderToString } from "foldkit/experimental/server";
 
 import { compileReaderBody } from "../../site/scripts/reader-body-document.ts";
 import { documentMetadata } from "../../site/scripts/reader-site-inputs.ts";
 import { renderErrorPage } from "../../site/src/error-page.ts";
 import { ReaderErrorPage } from "../../site/src/reader-error-page.ts";
-import { init } from "../src/client/reader/init.js";
-import { ReaderFlags } from "../src/client/reader/model.js";
-import { view } from "../src/features/reader.js";
-import {
-  renderDocument,
-  withReaderHead,
-} from "../src/server/reader-document.js";
+import { renderDocument } from "../src/server/reader-document.js";
 import { ReaderErrorTemplate } from "../src/server/reader-error-template.js";
 import { readerErrorFlags } from "../src/server/reader-error.js";
 import { normalizedNodes } from "./reader-node-normalize.js";
+import { renderReaderFixture } from "./reader-render-fixture.js";
 
 const origin = "https://ratstack.sh";
 
@@ -80,20 +74,13 @@ it.effect.prop(
       const flags = readerErrorFlags(built, page);
       const mischief = renderErrorPage(page, origin, true);
 
-      const rendered = yield* renderToString(
-        { Flags: ReaderFlags, init, view },
-        { flags, isHydratable: false }
-      );
+      const rendered = yield* renderReaderFixture(flags);
 
       const before = yield* compileReaderBody(mischief, "error-page.md");
       const after = yield* compileReaderBody(rendered.html, "error-page.md");
       const metadata = documentMetadata("/", mischief);
 
-      const document = renderDocument(withReaderHead(rendered, flags), {
-        entryScript: "/assets/reader.js",
-        modulePreloads: [],
-        stylesheets: [],
-      });
+      const document = renderDocument(rendered);
 
       expect(after.heading).toBe(before.heading);
       expect(normalizedNodes(after.nodes)).toEqual(

@@ -22,6 +22,7 @@ const plugin = path.join(repoRoot, "scripts/oxlint-plugin-patterns.ts");
 const rules = [
   "rat-stack-patterns/acquire-release-constructs-in-acquire-body",
   "rat-stack-patterns/contract-binding-matches-name",
+  "rat-stack-patterns/effect-ui-view-boundaries",
   "rat-stack-patterns/flag-removal-date",
   "rat-stack-patterns/learn-snippet-idiom",
   "rat-stack-patterns/no-hand-rolled-hex",
@@ -86,6 +87,31 @@ const moduleState =
   "Module-level let and var hold state that outlives one request";
 
 describe("rat-stack pattern rules", () => {
+  it("requires stable Effect UI row keys and typed event dispatch", () => {
+    const views = "apps/web/src/features";
+    expectRule(
+      lintFixture(
+        views,
+        "rows.map((row, position) => h.li.key(position).children(row.label));"
+      ),
+      "array position as a key"
+    );
+    expectRule(
+      lintFixture(views, "rows.map((row) => h.li(row.label));"),
+      "mapped row has no stable key"
+    );
+    expectRule(
+      lintFixture(views, 'h.button.attr("onclick", "return false")'),
+      "raw DOM event attribute"
+    );
+    expect(
+      lintFixture(
+        views,
+        'rows.map((row) => h.li.key(row.id).children(h.button.on("click", selected(row.id))));'
+      ).status
+    ).toBe(0);
+  });
+
   it("requires a retention policy through direct, renamed and namespace imports", () => {
     for (const source of [
       'import { retain } from "alchemy/RemovalPolicy"; resource.pipe(retain());',

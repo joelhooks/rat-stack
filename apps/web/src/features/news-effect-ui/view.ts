@@ -124,9 +124,9 @@ const sortSectionView = (h: NewsHtml) =>
     .children(
       h.h2.attr("id", "how-this-list-is-sorted").children(newsCopy.sortHeading),
       h.p(sortSignalsLead),
-      h.ul(...sortSignals.map((signal) => h.li(signal))),
+      h.ul(...sortSignals.map((signal) => h.li.key(signal).children(signal))),
       h.p(sortRulesLead),
-      h.ul(...sortRules.map((rule) => h.li(rule))),
+      h.ul(...sortRules.map((rule) => h.li.key(rule).children(rule))),
       h.p(
         newsCopy.priorArtLead,
         ...sortSources.flatMap((source, index) => [

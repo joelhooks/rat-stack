@@ -1,12 +1,11 @@
-import { Array, Option, Record, Schema } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
+import { Schema } from "effect";
 
 import { bibliographySourceSchema } from "../../../../site/scripts/component-data.js";
 import {
   ReaderPageDescriptor,
   ReaderReferences,
 } from "../../page-descriptor.js";
-import { Model as MotionDemoModel } from "../motion/model.js";
+import { Model as MotionDemoModel } from "../motion/effect-ui-model.js";
 import { CopyPrompt } from "../reader-copy-prompt.js";
 import { ReaderBlock } from "../reader-document.js";
 import { ReaderBreadcrumb, ReaderNodeSchema } from "../reader-node.js";
@@ -44,46 +43,3 @@ export const ReaderFlags = Schema.Struct({
 });
 
 export type ReaderPageFlags = typeof ReaderFlags.Type;
-
-export const CopyStatus = defineTaggedUnion({
-  Copied: {},
-  Copying: {},
-  Failed: {},
-  Idle: {},
-});
-
-export const ClipboardAccess = defineTaggedUnion({
-  Available: {},
-  Unavailable: {},
-  Unknown: {},
-});
-
-export const DetectedClipboardAccess = ClipboardAccess.subset([
-  "Available",
-  "Unavailable",
-]);
-
-export const Model = Schema.Struct({
-  ...ReaderFlags.fields,
-  clipboardAccess: ClipboardAccess,
-  copyStatuses: Schema.Record(Schema.String, CopyStatus),
-});
-
-export type ReaderModel = typeof Model.Type;
-
-export const initialModel = (flags: ReaderPageFlags): ReaderModel => ({
-  ...flags,
-  clipboardAccess: ClipboardAccess.Unknown(),
-  copyStatuses: {},
-});
-
-export const copyStatusOf = (
-  model: Pick<ReaderModel, "copyStatuses">,
-  id: string
-): typeof CopyStatus.Type =>
-  Option.getOrElse(Record.get(model.copyStatuses, id), () => CopyStatus.Idle());
-
-export const findCopyPrompt = (
-  model: Pick<ReaderModel, "copyPrompts">,
-  id: string
-) => Array.findFirst(model.copyPrompts, (prompt) => prompt.id === id);

@@ -36,14 +36,14 @@ export const readerPromptFlags = Effect.fn("readerPromptFlags")(
       ...common,
       agentMarkdown: indexMarkdown,
       blocks: [
-        ReaderBlock.Paragraph({
+        ReaderBlock.cases.Paragraph.make({
           content: [
             ReaderInline.Text({
               value: "Copyable agent prompts for rat-stack apps.",
             }),
           ],
         }),
-        ReaderBlock.List({
+        ReaderBlock.cases.List.make({
           items: inputs.prompts.map((prompt) => [
             ReaderInline.Link({
               href: `/prompts/${prompt.slug}`,
@@ -87,12 +87,12 @@ export const readerPromptFlags = Effect.fn("readerPromptFlags")(
         ...common,
         agentMarkdown: `# ${prompt.title}\n\n${prompt.description}\n\n${prompt.body}\n\n${prompt.credit}\n`,
         blocks: [
-          ReaderBlock.Paragraph({
+          ReaderBlock.cases.Paragraph.make({
             content: [ReaderInline.Text({ value: prompt.description })],
           }),
-          ReaderBlock.PromptText({ value: prompt.body }),
-          ReaderBlock.CopyPrompt({ id: prompt.slug }),
-          ReaderBlock.Paragraph({ content: credit }),
+          ReaderBlock.cases.PromptText.make({ value: prompt.body }),
+          ReaderBlock.cases.CopyPrompt.make({ id: prompt.slug }),
+          ReaderBlock.cases.Paragraph.make({ content: credit }),
         ],
         copyPrompts: [
           {

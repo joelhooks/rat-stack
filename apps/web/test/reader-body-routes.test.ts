@@ -1,7 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
-import { renderToString } from "foldkit/experimental/server";
 
 import {
   compileReaderBody,
@@ -12,14 +11,12 @@ import {
   readerCopyPrompts,
 } from "../../site/scripts/reader-body-flags.ts";
 import { prepareReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
-import { init } from "../src/client/reader/init.js";
-import { ReaderFlags } from "../src/client/reader/model.js";
-import { view } from "../src/features/reader.js";
 import {
   isAllStarsProfilePath,
   readerBodyRoutePaths,
 } from "../src/reader-routes.js";
 import { normalizedNodes } from "./reader-node-normalize.js";
+import { renderReaderFixture } from "./reader-render-fixture.js";
 
 const make = Effect.gen(function* readerParityFixture() {
   const inputs = yield* prepareReaderSiteInputs;
@@ -38,7 +35,7 @@ class ReaderParityFixture extends Context.Service<
 }
 
 const parityTitle = (path: string) =>
-  `ReaderSiteParity ${path}: keeps its complete human body, breadcrumb and metadata after Foldkit rendering`;
+  `ReaderSiteParity ${path}: keeps its complete human body, breadcrumb and metadata after Effect UI rendering`;
 
 it.layer(ReaderParityFixture.layer)((test) => {
   test.effect("ReaderSiteParity: every body route has a rendered page", () =>
@@ -79,10 +76,7 @@ it.layer(ReaderParityFixture.layer)((test) => {
           readerCopyPrompts(page.origin)
         );
 
-        const rendered = yield* renderToString(
-          { Flags: ReaderFlags, init, view },
-          { flags: page, isHydratable: false }
-        );
+        const rendered = yield* renderReaderFixture(page);
 
         const after = yield* compileReaderBody(
           rendered.html,

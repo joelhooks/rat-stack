@@ -24,6 +24,11 @@ export const bibliographyView = (
             h.ol(
               ...sources.map((source, index) =>
                 h.li
+                  .key(
+                    source.kind === "linked"
+                      ? source.url
+                      : `${source.title}:${source.recordedAt}`
+                  )
                   .attr("id", `source-${index + 1}`)
                   .children(
                     ...(source.kind === "linked"
@@ -53,11 +58,15 @@ const backlinksView = (h: ReaderHtml, backlinks: References["backlinks"]) =>
             h.h2.attr("id", "linked-from").children("Linked from"),
             h.ol(
               ...backlinks.map((reference) =>
-                h.li(
-                  h.a.attr("href", reference.route).children(reference.title),
-                  `. ${reference.description}`,
-                  ...(reference.context === "" ? [] : [h.p(reference.context)])
-                )
+                h.li
+                  .key(reference.route)
+                  .children(
+                    h.a.attr("href", reference.route).children(reference.title),
+                    `. ${reference.description}`,
+                    ...(reference.context === ""
+                      ? []
+                      : [h.p(reference.context)])
+                  )
               )
             )
           ),

@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import {
   initialModel,
   Model as MotionDemoModel,
-} from "../../web/src/client/motion/model.ts";
+} from "../../web/src/client/motion/effect-ui-model.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 
 export const motionDemoPath = "/systems/motion";

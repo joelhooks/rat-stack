@@ -161,9 +161,9 @@ const videoView = (
     ) ?? []),
     h.h2.children("Section notes"),
     h.ul.children(
-      ...(video.page?.sections.map(({ at, note }, index) =>
+      ...(video.page?.sections.map(({ at, note }) =>
         h.li
-          .key(`${at}:${index}`)
+          .key(`${at}:${note}`)
           .children(
             h.a
               .attr("href", `${video.url}&t=${at}s`)
@@ -176,9 +176,9 @@ const videoView = (
     (video.page?.concepts.length ?? 0) === 0 &&
       h.p.children("No matching wiki page yet."),
     h.ul.children(
-      ...(video.page?.concepts.map(({ term, route }, index) =>
+      ...(video.page?.concepts.map(({ term, route }) =>
         h.li
-          .key(`${route}:${index}`)
+          .key(`${route}:${term}`)
           .children(h.a.attr("href", route).children(term))
       ) ?? [])
     ),

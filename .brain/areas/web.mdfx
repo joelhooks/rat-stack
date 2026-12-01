@@ -1,14 +1,14 @@
 ---
 title: "Web"
-description: "The Foldkit reader renders on the server and prerenders its public pages; the browser hydrates the same view."
-plain: "One Foldkit program renders HTML at build time, renders the rest in a Worker, and takes over in the browser."
+description: "Vite prerenders the reader as HTML that Effect UI hydrates in the browser."
+plain: "Effect UI renders the page. Alchemy deploys the HTML files and the Worker that handles the other requests."
 diagram: |-
   vite build
     ├ client bundle
     ├ server handler
     └ prerendered pages
     │
-  Website.Foldkit
+  Website.Vite
     page file → static
     miss → server render
     │
@@ -24,7 +24,7 @@ sources:
   - url: https://github.com/joelhooks/rat-stack/blob/main/apps/web/vite.config.ts
     title: "Web Vite configuration"
     publisher: "GitHub joelhooks/rat-stack"
-    note: "The Foldkit plugin call that turns on the server build and prerendering."
+    note: "Builds the browser entries and server entry, then prerenders public pages."
     accessed: "2026-10-25"
   - url: https://github.com/joelhooks/rat-stack/blob/main/apps/web/src/website.ts
     title: "Website resource"
@@ -50,9 +50,7 @@ sources:
 
 ## What it does
 
-`apps/web` is the reader site. [Foldkit](/lore/a-browser-send-follows-one-path) renders and hydrates most routes.
-The HTML pages at `/news`, `/news/latest`, and `/directory` render and hydrate their content with [Effect UI](https://ui.effect.website/article.md) inside the reader shell.
-Foldkit is a UI framework on [Effect](/lore/effect-basics): a Model, Messages, an `update` function, and a pure view.
+`apps/web` is the reader site. [Effect UI](https://ui.effect.website/article.md) renders and hydrates its pages. A component holds a Model, receives Messages, updates the Model, and renders the view.
 
 Server rendering means the Worker builds the page HTML for each request.
 Prerendering means the build writes page HTML to files before deployment.
@@ -60,11 +58,13 @@ Hydration means the browser program adopts HTML that the server rendered and con
 
 One `vite build` makes three outputs:
 
-- The browser bundle that hydrates each page.
-- The server `fetch` function that Foldkit generates from `src/entry.server.ts`.
-- One HTML file for each path in the server entry's `prerenderPaths` export.
+- Browser entries and the asset manifest that gives them their hashed URLs.
+- The server `fetch` entry at `dist/server/fetch.js`.
+- One HTML file per path in `prerenderPaths`, made by calling that same `fetch` function.
 
-`Cloudflare.Website.Foldkit` deploys the outputs as one Worker. A request for a prerendered page gets the file. Any other request goes to the server `fetch` function. It renders the page, an error page, or a 404 with its real status.
+`Cloudflare.Website.Vite` deploys the files and the [Worker](/lore/workers-answer-requests-durable-objects-own-named-state). Static assets answer first except on paths declared worker-first. The server returns the requested page, an error page, or a 404.
+
+Links between pages load a fresh document. Each page ships its own props and Model snapshot for hydration. The browser does not replace the props of an already mounted page.
 
 [Tube video pages](/systems/tube) use this reader to prerender transcript summaries and load a video player only after the reader presses play.
 
@@ -78,22 +78,22 @@ Effect UI is usable today. As of 26 November 2026, its packages install from [co
 
 The framework covers components, routing, server rendering, hydration, and test harnesses ([README](https://github.com/Effect-TS/ui/blob/e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85/README.md#packages)). The README marks the packages experimental. There is no upgrade guide from Foldkit 0.x yet; the authors say the move “will be an upgrade, not a rewrite.” Foldkit 0.x gets critical bug fixes until Effect UI ships with an upgrade guide.
 
-A new project can start on Effect UI from a pinned snapshot. Rat-stack itself stays on [Foldkit 0.170.0](https://github.com/joelhooks/rat-stack/blob/b633555b638cd44f4dfe9d16aa7b9d4b45f9a122/AGENTS.md#stack-contract) until Effect UI is on npm and has an upgrade guide, because its pins are exact npm versions.
+Rat-stack pins the snapshot `e2cb60ec`. A cold install depends on pkg.pr.new retaining those artifacts. The migration tools keep `@foldkit/markdown` to preserve the existing AST and source ranges. Its Foldkit peer stays out of browser and Worker bundles.
 
 ## The standard
 
-- `vite.config.ts` turns on rendering with one `foldkit({ ssr })` call. It uses the default `dist/client` and `dist/server` directories.
-- The server entry exports `renderPage`, `renderDocument`, and `prerenderPaths`.
+- Vite reads its client asset manifest before it emits the server bundle. It writes `dist/client` and `dist/server`.
+- The server entry exports a `fetch` handler and `prerenderPaths`. The build calls the handler and checks that each page has its social card.
 - Every finite public page is prerendered. Pages that depend on the request render on the server.
 - Readable content and links work before browser JavaScript runs.
 - A missing page returns a real 404. It never falls back to the home page.
-- Effect UI pages record their own commands and messages in the dev-only timeline. The 🐀 inspector mounts after the page hydrates. Foldkit fallback pages still have the 🐀 inspector, but no Foldkit timeline.
+- Effect UI pages record their own commands and messages in the dev-only timeline. The 🐀 inspector mounts after the page hydrates.
 - Production builds contain no development modules, devtools code, or test people.
 - Pages follow the reader's light or dark system setting from the first paint. `apps/site/src/rat.css` declares `color-scheme: light dark` and holds every colour token, with the dark values under `prefers-color-scheme: dark`. No script picks the theme. Code blocks render Catppuccin Latte in light mode and Mocha in dark mode.
 
 ## How to check
 
-- Run `pnpm --filter @rat-stack/web build`. Read `apps/web/dist/server/foldkit.build.json`. It names `fetch.js` as the server entry and lists the prerendered paths.
+- Run `pnpm --filter @rat-stack/web build`. Inspect `apps/web/dist/client/index.html` and `apps/web/dist/server/fetch.js`.
 - Run `pnpm --filter @rat-stack/web test` for page parity and the production-bundle exclusion test.
 - Run `pnpm --filter @rat-stack/site test -- contrast`. It reads the served stylesheet and checks every text and accent token pair against WCAG AA in both palettes. It also checks the shipped code colours.
 - Run `pnpm --filter @rat-stack/infra test`. The Website build test builds through [Alchemy](/skills/learn-alchemy), reads prerendered pages, and serves them, `/rpc`, and a 404 from the server bundle in workerd.
