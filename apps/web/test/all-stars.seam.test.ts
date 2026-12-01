@@ -1,16 +1,13 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
-import { renderToString } from "foldkit/experimental/server";
 
 import { readerBodyFlags } from "../../site/scripts/reader-body-flags.ts";
 import { readerCafeFlags } from "../../site/scripts/reader-cafe-flags.ts";
 import { prepareReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
-import { init } from "../src/client/reader/init.js";
-import { ReaderFlags } from "../src/client/reader/model.js";
-import { view } from "../src/features/reader.js";
 import { CafePage, ReaderSource } from "../src/reader-cafe.js";
 import { renderAllStarsPage } from "../src/server/all-stars-effect-ui.js";
+import { renderReaderFixture } from "./reader-render-fixture.js";
 
 const htmlText = (value: string) =>
   value
@@ -45,10 +42,7 @@ it.effect(
           return;
         }
 
-        const rendered = yield* renderToString(
-          { Flags: ReaderFlags, init, view },
-          { flags: page, isHydratable: false }
-        );
+        const rendered = yield* renderReaderFixture(page);
 
         expect(page.heading).toBe(person.name);
         expect(rendered.html).toContain(`src="${person.avatar.path}"`);

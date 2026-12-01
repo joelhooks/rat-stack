@@ -58,7 +58,6 @@
     "@earendil-works/pi-coding-agent": "1.7.0",
     "@effect/platform-node": "4.1.4",
     "@effect/tsgo": "0.69.0",
-    "@foldkit/oxlint-plugin": "0.15.4",
     "@oxlint/plugins": "1.93.0",
     "@types/node": "24.19.4",
     "@yielded/effect-tsrs": "0.2.3",

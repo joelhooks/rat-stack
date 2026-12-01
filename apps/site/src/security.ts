@@ -21,7 +21,7 @@ export const contentSecurityPolicy = (formAction: "'none'" | "'self'") =>
   });
 
 const readerSources = {
-  base: "'self'",
+  base: "'none'",
   formAction: "'none'",
   scripts: "'self' https://static.cloudflareinsights.com",
   styles: "'self' 'unsafe-inline'",

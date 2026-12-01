@@ -10,11 +10,10 @@ Workspace `package.json` files declare the pinned stack. [README.md](./README.md
 
 - pnpm workspaces + Turborepo (`apps/*`, `packages/*`)
 - Node `>=24.18.0` and pnpm `11.3.0`; do not replace pnpm with Bun or npm for installs
-- Effect `4.1.4` and `@effect/platform-node` `4.1.4`. Foldkit `0.170.0` peers on `effect ~4.1.0`, so no peer allowances or patches remain. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
+- Effect `4.1.4` and `@effect/platform-node` `4.1.4`. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
 - XState `6.0.0-beta.3` for finite lifecycles, retries, cancellation, and resumability
 - `@xstate/effect` `1.0.0-beta.2` bridges the two: machines run as scoped Effects via `createEffectActor`, side effects are declared `createEffectLogic` actors. `vendor/README.md` keeps the rules for the next unpublished pin
 - [`mdfx` `0.3.4`](https://github.com/joelhooks/mdfx/tree/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7) is the build-only compiler for Lore, the site, and the `.svx` converter. Bump both manifest pins to the new built release commit for each version. No Worker imports it.
-- Foldkit `0.170.0` with `@foldkit/ui` `0.170.0`, `@foldkit/markdown` `0.15.0`, and `@foldkit/vite-plugin` `0.29.0` for the web UI, server-rendered and prerendered by default
 - Effect UI (`@effect/ui`), its headless primitives (`@effect/ui-kit`), and its dev-only timeline (`@effect/ui-devtools`) come from the same exact snapshot in [`vendor/README.md`](./vendor/README.md).
 - Tailwind CSS and `@tailwindcss/vite` `4.3.5`, with `tailwind-merge` `3.7.1`, style `apps/web` on the existing CSS tokens. Keep the rat-stack stylesheet and skip Tailwind Preflight.
 - Alchemy `2.0.0-beta.87` with the `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql` providers (Infrastructure as Effects) for every cloud resource; declared in `apps/infra/alchemy.run.ts`, authenticated through Alchemy profiles, never through env vars in this repo. `@alchemy.run/test` `2.0.0-beta.87` runs the Worker runtime tests
@@ -70,10 +69,10 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: Source-derived public concept deck and the learning lifecycle. Stateless capabilities return compact progress; `@rat-stack/learn/local` owns the local JSONL adapter and capabilities. The CLI provides the filesystem platform for core's `LearnerProgress` port.
 - **`@rat-stack/og`**:
   - Path: `packages/og`
-  - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Foldkit prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.
+  - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Website prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.
 - **`@rat-stack/motion`**:
   - Path: `packages/motion`
-  - Role: Motion for Effect UI and Foldkit apps. The `src/*.pure.ts` core (Penner and CSS easings, tweens, fixed-step springs, number, tuple, OKLab colour and 2D transform interpolation) has no external imports, so consumers can vendor it. `@rat-stack/motion/effect-ui` and `@rat-stack/motion/foldkit` provide Model schemas, motion messages, `advance`, and subscriptions for animation frames and `prefers-reduced-motion`. Effect UI, Foldkit and Effect are optional peers. The Website's reader bundle includes the motion demo for prerendering and request-time rendering.
+  - Role: Easing, tweens, fixed-step springs and interpolation in dependency-free TypeScript. `@rat-stack/motion/effect-ui` adds Model schemas, messages, `advance`, frame scheduling and reduced-motion handling. Effect UI and Effect are optional peers.
 - **`@rat-stack/lore`**:
   - Path: `packages/lore`
   - Role: Public content graph and traversal service
@@ -82,7 +81,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls
 - **`@rat-stack/web`**:
   - Path: `apps/web`
-  - Role: Default UI bin: Foldkit on Vite, deployed through Alchemy's `Cloudflare.Website.Foldkit` as `Website` (`apps/web/src/website.ts`). Server rendering and prerendering are the default: one `foldkit({ ssr: { serverEntry, clientEntry, build: { prerender } } })` call in `vite.config.ts` builds the client bundle, the server fetch handler, and an HTML file for every path in `src/entry.server.ts`'s `prerenderPaths`. The Website serves those files, sends every other request to the handler, and the browser hydrates. System page: `.brain/areas/web.mdfx`. Browser `client/` Commands call an Effect `RpcClient` built from the contracts' `toRpcGroup`. At `/search`, an Effect UI root (`client/docs`, `features/app.ts`) calls `search` and `read` over that client. In production, the Worker that `@foldkit/vite-plugin` generates from `src/entry.server.ts` forwards `/rpc` through `src/server/website-bindings.ts` to the private `RpcBackend` in `apps/site/src/rpc-worker.ts`. `pnpm --filter @rat-stack/web dev` loads the `#backend` import, which resolves only under the `development` condition in `apps/web/package.json`, and serves the content capabilities in process from `src/dev/backend.ts`. In dev, `src/dev/backend.ts` runs the content capabilities under devtools: `/rpc` calls are recorded, `/__rat/rpc` serves the 🐀 overlay (`#devtools-overlay`, `src/dev/features/overlay`, ⌘K), and `/__rat/mcp` serves every `rat_*` tool to agents, with memory-Auth test people. `src/dev/client` and `src/dev/features` follow the browser rules. `test/production-bundle.test.ts` proves no `src/dev` module, no devtools code, and no test people reach a production build. Include it in the Stack with `const website = yield* Website;`
+  - Role: Effect UI on Vite, deployed as `Website` through `Cloudflare.Website.Vite` (`apps/web/src/website.ts`). Vite builds browser entries and the asset manifest, then builds the Worker `fetch` function and prerenders `prerenderPaths` through it. Cross-page links load a fresh document with its own hydration props and state. See `.brain/areas/web.mdfx`. Commands at `/search` use an Effect `RpcClient` over `toRpcGroup`. `src/server/website-bindings.ts` forwards `/rpc` to the private `RpcBackend`. In dev, `#backend` serves `/rpc` in process and exposes `/__rat/rpc` for the overlay and `/__rat/mcp` for `rat_*` tools. The production bundle test verifies that dev modules, test people, and Foldkit stay out. Include the resource in the Stack with `const website = yield* Website;`.
 - **`@rat-stack/cli`**:
   - Path: `apps/cli`
   - Role: Composition root: `stats`, `catalog`, `openapi`, `serve [--devtools]`, `mcp [--code-mode] [--devtools]` commands. Also builds the published `ratstack` npm package: `src/ratstack.ts` bundles the local learn commands and a learn-only `mcp` into `dist/npm` with Vite. `test/ratstack.e2e.test.ts` proves the package holds no devtools and serves only the learn tools
@@ -119,7 +118,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Runtime job: Public page at `/systems/<name>` for one system rat-stack ships: what it does, the standard it keeps, and how to check it. The content build rejects a system page without those three sections or outside `.brain/areas/`.
 - **Client**:
   - Home: `apps/web/src/client/<name>/`
-  - Runtime job: Own the Foldkit program's Model, Messages, update, and named Commands; Commands call an `RpcClient` over the contract group.
+  - Runtime job: Own the Effect UI component's Model, Messages, update, and named Commands; Commands call an `RpcClient` over the contract group.
 
 ## Commands
 
@@ -137,7 +136,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`pnpm typecheck:fast`**: Fast feedback in seconds; no Effect diagnostics; `pnpm check` is still the gate
 - **`pnpm typecheck:parity`**: Compare effect-tsrs and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
 - **`pnpm bump:checkers`**: Bump both checker pins to npm latest, install without scripts, report bundled revision alignment, and run both parity pairs; never commit or push
-- **`pnpm vendor:agent-sources`**: Shallow-clone Effect, effect-solutions, xstate, alchemy, better-auth, and Foldkit mirrors
+- **`pnpm vendor:agent-sources`**: Shallow-clone Effect, effect-solutions, xstate, alchemy, better-auth, mirrors
 - **`pnpm infra:plan`**: Preview the Alchemy Stack diff without applying
 - **`pnpm infra:deploy` / `pnpm infra:destroy`**: Apply or tear down the Stack (asks for approval)
 - **`pnpm exec lefthook install`**: Install git hooks (also via `prepare`)

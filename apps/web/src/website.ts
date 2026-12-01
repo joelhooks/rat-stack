@@ -40,7 +40,7 @@ const contentGeneration = Effect.gen(function* contentGeneration() {
   return manifest.generation;
 });
 
-export class Website extends Cloudflare.Website.Foldkit<Website>()(
+export class Website extends Cloudflare.Website.Vite<Website>()(
   "Website",
   Effect.gen(function* websiteProps() {
     const traces = yield* traceSettings.pipe(Effect.orDie);
@@ -65,10 +65,11 @@ export class Website extends Cloudflare.Website.Foldkit<Website>()(
         BACKEND: preview ? PreviewRpcBackend : RpcBackend,
         CONTENT_GENERATION: generation,
       },
+      main: "src/entry.server.ts",
       observability: traceObservability(traces),
       rootDir: "../web",
       workersDev: false,
-    } satisfies Cloudflare.Website.FoldkitProps;
+    } satisfies Cloudflare.Website.ViteProps;
 
     const tracedProps = traces.enabled
       ? {

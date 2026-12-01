@@ -362,7 +362,7 @@ it.effect(
       }
 
       const application = yield* renderEffectUiReader(flags, assets);
-      const document = renderDocument(application, assets);
+      const document = renderDocument(application);
 
       expect(document).toContain(
         `rel="canonical" href="https://ratstack.sh${videoPagePath(video)}"`

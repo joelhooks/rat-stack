@@ -18,11 +18,6 @@
       "types": "./src/effect-ui.ts",
       "import": "./dist/effect-ui.js",
       "default": "./dist/effect-ui.js"
-    },
-    "./foldkit": {
-      "types": "./src/foldkit.ts",
-      "import": "./dist/foldkit.js",
-      "default": "./dist/foldkit.js"
     }
   },
   "scripts": {
@@ -40,23 +35,18 @@
     "@effect/vitest": "4.1.4",
     "@types/node": "24.19.4",
     "effect": "4.1.4",
-    "foldkit": "0.170.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@effect/ui": "0.0.0",
-    "effect": "4.1.4",
-    "foldkit": "0.170.0"
+    "effect": "4.1.4"
   },
   "peerDependenciesMeta": {
     "@effect/ui": {
       "optional": true
     },
     "effect": {
-      "optional": true
-    },
-    "foldkit": {
       "optional": true
     }
   }

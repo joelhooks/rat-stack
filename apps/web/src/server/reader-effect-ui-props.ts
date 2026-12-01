@@ -9,30 +9,6 @@ import { TubeProps } from "../client/tube/effect-ui-model.js";
 import type { TubePropsValue } from "../client/tube/effect-ui-model.js";
 import type { TubeModel } from "../client/tube/model.js";
 
-const blockReaderSections = [
-  "/skills",
-  "/glossary",
-  "/learn",
-  "/prompts",
-  "/log",
-];
-
-export const isBlockReaderRoute = (path: string) =>
-  path === "/log.md" ||
-  path.startsWith("/resources/") ||
-  blockReaderSections.some(
-    (section) => path === section || path.startsWith(`${section}/`)
-  );
-
-const hasOnlyReaderContent = (flags: ReaderPageFlags) =>
-  Option.isNone(flags.motion);
-
-export const canProjectReaderBlocks = (flags: ReaderPageFlags) =>
-  isBlockReaderRoute(flags.page.path) && hasOnlyReaderContent(flags);
-
-export const readerSupportsEffectUi = (flags: ReaderPageFlags) =>
-  flags.blocks.length === 0 && hasOnlyReaderContent(flags);
-
 const tubeProps = ({ selected, videos }: TubeModel): TubePropsValue => {
   const video = videos.find(({ id }) => Option.contains(selected, id));
 

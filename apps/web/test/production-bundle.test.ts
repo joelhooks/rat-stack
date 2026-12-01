@@ -303,6 +303,11 @@ describe("production bundle", () => {
 
         expect(sources.has("src/entry.server.ts")).toBe(true);
         expect(devtoolsModules(sources)).toEqual([]);
+        expect(
+          [...sources].filter((source) =>
+            /(?:^|\/)foldkit(?:@[^/]+)?\//u.test(source)
+          )
+        ).toEqual([]);
         expect(strings).toEqual([]);
 
         if (chromeTrial !== undefined) {

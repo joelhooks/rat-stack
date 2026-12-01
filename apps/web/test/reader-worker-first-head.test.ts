@@ -64,4 +64,50 @@ it.layer(NodeServices.layer)((test) => {
       }),
     60_000
   );
+
+  test.effect(
+    "the built fetch handler serves HEAD, missing assets and prompt Markdown without a client fallback",
+    () =>
+      Effect.gen(function* requestWebsite() {
+        const worker = yield* Effect.map(
+          Effect.promise(builtEntry),
+          ({ default: entry }) => entry
+        );
+
+        const request = (route: string, init?: RequestInit) =>
+          Effect.tryPromise(() =>
+            worker.fetch(new Request(`https://ratstack.sh${route}`, init))
+          );
+
+        const head = yield* request("/lore", { method: "HEAD" });
+        expect(head.status).toBe(200);
+        expect(head.headers.get("Content-Type")).toBe(
+          "text/html; charset=utf-8"
+        );
+        expect(head.body).toBeNull();
+
+        for (const response of [
+          yield* request("/assets/no-such-chunk.js"),
+          yield* request("/lore", { headers: { "Sec-Fetch-Dest": "script" } }),
+        ]) {
+          expect(response.status).toBe(404);
+          expect(response.headers.get("Content-Type") ?? "").not.toContain(
+            "text/html"
+          );
+        }
+
+        const markdown = yield* request("/prompts", {
+          headers: { Accept: "text/markdown" },
+        });
+
+        expect(markdown.status).toBe(200);
+        expect(markdown.headers.get("Content-Type")).toBe(
+          "text/markdown; charset=utf-8"
+        );
+        expect(markdown.headers.get("Vary")).toContain("Accept");
+        expect(yield* Effect.tryPromise(() => markdown.text())).toContain(
+          "# Prompts"
+        );
+      })
+  );
 });

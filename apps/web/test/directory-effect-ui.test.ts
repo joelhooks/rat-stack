@@ -184,7 +184,7 @@ it.live(
         const props = { ...directoryHome, selected };
         const rendered = yield* renderDirectoryPage(flags, props, assets);
 
-        const html = renderDocument(withReaderHead(rendered, flags), assets);
+        const html = renderDocument(withReaderHead(rendered, flags));
 
         expect(
           yield* cafeParity(parseMarkup(html), "main li:has(>article)")
@@ -266,12 +266,10 @@ it.live(
           page,
           assets,
           load,
-          (error) => renderReaderError(template, error, "test-reader-build")
+          (error) => renderReaderError(template, error, assets)
         );
 
-        const document = parseMarkup(
-          renderDocument(result.application, assets)
-        );
+        const document = parseMarkup(renderDocument(result.application));
 
         expect(result.status).toBe(500);
         expect(document.querySelector("main h1")?.textContent).toContain(
@@ -326,7 +324,7 @@ it.live(
       };
 
       const application = yield* renderDirectoryPage(flags, props, assets);
-      const html = renderDocument(withReaderHead(application, flags), assets);
+      const html = renderDocument(withReaderHead(application, flags));
       const document = parseMarkup(html);
 
       const payloads = document.querySelectorAll(

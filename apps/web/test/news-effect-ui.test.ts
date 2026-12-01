@@ -213,7 +213,7 @@ it.live(
         );
 
         const rendered = yield* renderNewsPage(page, cafe, newsAssets);
-        const html = renderDocument(withReaderHead(rendered, page), newsAssets);
+        const html = renderDocument(withReaderHead(rendered, page));
 
         expect(yield* cafeParity(parseMarkup(html), "main ol > li")).toEqual(
           expected
@@ -250,10 +250,7 @@ it.live.prop(
 
       const application = yield* renderNewsPage(flags, cafe, newsAssets);
 
-      const output = renderDocument(withReaderHead(application, flags), {
-        ...newsAssets,
-        stylesheets: [],
-      });
+      const output = renderDocument(withReaderHead(application, flags));
 
       const actual = parseMarkup(output);
 
@@ -303,12 +300,10 @@ it.live(
           flags,
           newsAssets,
           () => Promise.reject(new Error("unavailable chunk")),
-          (error) => renderReaderError(template, error, "test-reader-build")
+          (error) => renderReaderError(template, error, newsAssets)
         );
 
-        const document = parseMarkup(
-          renderDocument(application, { ...newsAssets, stylesheets: [] })
-        );
+        const document = parseMarkup(renderDocument(application));
 
         expect(status).toBe(500);
         expect(document.querySelector("main h1")?.textContent).toContain(

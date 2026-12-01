@@ -1,11 +1,7 @@
 import { Cause, Effect, Option, Schema } from "effect";
-import { renderToString } from "foldkit/experimental/server";
 
 import type { ReaderErrorPage } from "../../../site/src/reader-error-page.js";
-import { init } from "../client/reader/init.js";
-import { ReaderFlags } from "../client/reader/model.js";
 import type { ReaderPageFlags } from "../client/reader/model.js";
-import { view } from "../features/reader.js";
 import { CafePage } from "../reader-cafe.js";
 import type { ReaderSourcePage } from "../reader-cafe.js";
 import type * as AllStarsRenderer from "./all-stars-effect-ui.js";
@@ -23,20 +19,16 @@ class MissingCafe extends Schema.TaggedError<
   path: Schema.String,
 }) {}
 
-export const renderReaderApplication = (
-  page: ReaderPageFlags,
-  buildId?: string
-) =>
-  renderToString(
-    { Flags: ReaderFlags, init, view },
-    buildId === undefined ? { flags: page } : { flags: page, buildId }
-  ).pipe(Effect.map((application) => withReaderHead(application, page)));
-
 export const renderReaderError = (
   template: typeof ReaderErrorTemplate.Type,
   error: typeof ReaderErrorPage.Type,
-  buildId?: string
-) => renderReaderApplication(readerErrorFlags(template, error), buildId);
+  assets: typeof EffectUiAssets.Type
+) =>
+  Effect.tryPromise(() => import("./reader-effect-ui-page.js")).pipe(
+    Effect.flatMap(({ renderEffectUiReader }) =>
+      renderEffectUiReader(readerErrorFlags(template, error), assets)
+    )
+  );
 
 type RenderError = (
   error: typeof ReaderErrorPage.Type

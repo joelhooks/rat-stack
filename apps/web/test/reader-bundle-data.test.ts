@@ -13,7 +13,7 @@ it.prop(
       {
         ...page,
         blocks: [
-          ReaderBlock.Paragraph({
+          ReaderBlock.cases.Paragraph.make({
             content: [
               ReaderInline.Text({
                 value:

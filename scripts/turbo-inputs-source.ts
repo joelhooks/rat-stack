@@ -179,11 +179,8 @@ const parameterizedReadBoundaries = new Map(
       ".brain/data/tube.json"
     ),
     "apps/web/test/tube.pages.test.ts": hashed("apps/web/dist/**"),
-    "apps/web/test/tube.parity.test.ts": hashed(
-      "apps/web/dist/client/tube/**",
-      "apps/web/dist/reader-pages.json",
-      ".brain/data/tube.json"
-    ),
+    "apps/web/test/website-shell.test.ts": hashed("apps/web/dist/**"),
+    "apps/web/website-build.ts": temporary("<Vite SSR output>/fetch.js"),
     "packages/core/src/file-inspector.ts": unbounded(
       "The file-inspection port accepts a caller-selected path"
     ),

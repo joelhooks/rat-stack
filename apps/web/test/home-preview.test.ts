@@ -29,7 +29,7 @@ it.live(
       };
 
       const application = yield* renderEffectUiReader(page, assets);
-      const html = renderDocument(application, assets);
+      const html = renderDocument(application);
 
       expect(html).toContain('<meta name="robots" content="noindex">');
       expect(html).toContain(`<link rel="canonical" href="${origin}/"`);

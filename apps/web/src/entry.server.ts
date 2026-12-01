@@ -1,10 +1,4 @@
 import { Effect, Layer, Option, Schema } from "effect";
-import {
-  Rendered,
-  Responded,
-  handleRequest,
-} from "foldkit/experimental/server";
-import type { DocumentRenderer } from "foldkit/experimental/server";
 import effectUiAssetManifest from "virtual:reader-effect-ui-assets";
 import { readerErrorTemplate } from "virtual:reader-error";
 
@@ -16,26 +10,18 @@ import { newsOrder } from "./features/cafe/news-order.js";
 import {
   allStarsRouter,
   directoryRouter,
-  isWithinSection,
-  loreRouter,
   searchRouter,
-  systemsRouter,
 } from "./features/site-route.js";
 import type { ReaderSourcePage } from "./reader-cafe.js";
 import { isWorkerFirstReaderRoute } from "./reader-routes.js";
 import { readerPrerenderOrigin } from "./server/prerender-origin.js";
 import { EffectUiAssets, renderDocument } from "./server/reader-document.js";
-import {
-  isBlockReaderRoute,
-  readerSupportsEffectUi,
-} from "./server/reader-effect-ui-props.js";
 import { ReaderErrorTemplate } from "./server/reader-error-template.js";
 import { findPage } from "./server/reader-pages.js";
 import {
   renderAllStarsOrError,
   renderDirectoryOrError,
   renderNewsOrError,
-  renderReaderApplication,
   renderReaderError,
 } from "./server/reader-render.js";
 import { WebsiteBindingError } from "./server/website-binding-error.js";
@@ -45,8 +31,6 @@ import {
 } from "./server/website-bindings.js";
 
 export { pagePaths as prerenderPaths } from "./server/reader-pages.js";
-
-export { renderDocument };
 
 const effectUiAssets = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -101,14 +85,26 @@ const responded = Effect.fn("reader.responded")(function* responded(
     headers.set(name, value);
   }
 
-  return Responded(
-    new Response(response.body, {
-      headers,
-      status: response.status,
-      statusText: response.statusText,
-    })
-  );
+  return new Response(response.body, {
+    headers,
+    status: response.status,
+    statusText: response.statusText,
+  });
 });
+
+const rendered = (
+  application: Parameters<typeof renderDocument>[0],
+  status: number,
+  headers?: Headers
+) => {
+  const htmlHeaders = new Headers(headers);
+  htmlHeaders.set("Content-Type", "text/html; charset=utf-8");
+
+  return new Response(renderDocument(application), {
+    headers: htmlHeaders,
+    status,
+  });
+};
 
 const renderErrorRoute = Effect.fn("reader.renderErrorRoute")(
   function* renderErrorRoute(request: Request) {
@@ -136,19 +132,16 @@ const renderErrorRoute = Effect.fn("reader.renderErrorRoute")(
       );
     }
 
-    const application = yield* renderReaderError(
-      errorTemplate,
-      errorPage.value
-    );
+    const application = yield* renderErrorApplication(errorPage.value);
 
     const headers = yield* previewHeaders(request);
 
-    return Rendered(application, { headers, status: errorPage.value.code });
+    return rendered(application, errorPage.value.code, headers);
   }
 );
 
 const renderErrorApplication = (error: typeof ReaderErrorPage.Type) =>
-  renderReaderError(errorTemplate, error);
+  renderReaderError(errorTemplate, error, effectUiAssets["reader-effect-ui"]);
 
 const renderReaderHtml = (page: ReaderSourcePage) => {
   const { path, status } = page.page;
@@ -198,30 +191,17 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
     );
   }
 
-  if (
-    (path === "/" ||
-      isWithinSection(loreRouter(), path) ||
-      isWithinSection(systemsRouter(), path) ||
-      isBlockReaderRoute(path) ||
-      Option.isSome(page.tube)) &&
-    readerSupportsEffectUi(page)
-  ) {
-    return Effect.tryPromise(
-      () => import("./server/reader-effect-ui-page.js")
-    ).pipe(
-      Effect.flatMap(({ renderEffectUiReader }) =>
-        renderEffectUiReader(
-          page,
-          effectUiAssets[
-            Option.isSome(page.tube) ? "tube-effect-ui" : "reader-effect-ui"
-          ]
-        )
-      ),
-      Effect.map((application) => ({ application, status }))
-    );
-  }
-
-  return renderReaderApplication(page).pipe(
+  return Effect.tryPromise(
+    () => import("./server/reader-effect-ui-page.js")
+  ).pipe(
+    Effect.flatMap(({ renderEffectUiReader }) =>
+      renderEffectUiReader(
+        page,
+        effectUiAssets[
+          Option.isSome(page.tube) ? "tube-effect-ui" : "reader-effect-ui"
+        ]
+      )
+    ),
     Effect.map((application) => ({ application, status }))
   );
 };
@@ -234,27 +214,8 @@ const notFound = (request: Request) =>
     })
   );
 
-export const renderReaderPage = Effect.fn("reader.renderPage")(
-  function* renderReaderPage(request: Request) {
-    const { pathname } = new URL(request.url);
-
-    if (pathname === "/__rat" || pathname.startsWith("/__rat/")) {
-      return yield* responded(
-        request,
-        new Response("Not found", { status: 404 })
-      );
-    }
-
-    if (pathname === "/rpc" || pathname.startsWith("/rpc/")) {
-      const bindings = yield* WebsiteBindings;
-
-      return yield* responded(request, yield* bindings.forward(request));
-    }
-
-    if (pathname === readerErrorPath) {
-      return yield* renderErrorRoute(request);
-    }
-
+const renderPublicPage = Effect.fn("reader.renderPublicPage")(
+  function* renderPublicPage(request: Request, pathname: string) {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return yield* responded(
         request,
@@ -262,6 +223,18 @@ export const renderReaderPage = Effect.fn("reader.renderPage")(
           headers: { Allow: "GET, HEAD" },
           status: 405,
         })
+      );
+    }
+
+    const destination = request.headers.get("Sec-Fetch-Dest");
+
+    if (
+      destination !== null &&
+      !["document", "empty", "frame", "iframe"].includes(destination)
+    ) {
+      return yield* responded(
+        request,
+        new Response(null, { headers: { Vary: "Sec-Fetch-Dest" }, status: 404 })
       );
     }
 
@@ -290,7 +263,7 @@ export const renderReaderPage = Effect.fn("reader.renderPage")(
           {
             headers: {
               "Content-Type": "text/markdown; charset=utf-8",
-              Vary: "Accept",
+              Vary: "Accept, Sec-Fetch-Dest",
             },
             status: page.page.status,
           }
@@ -300,19 +273,63 @@ export const renderReaderPage = Effect.fn("reader.renderPage")(
 
     const headers = yield* previewHeaders(request);
 
-    if (promptRoute && !prerender) {
-      headers.set("Vary", "Accept");
+    if (!prerender) {
+      headers.set(
+        "Vary",
+        promptRoute ? "Accept, Sec-Fetch-Dest" : "Sec-Fetch-Dest"
+      );
     }
 
     const { application, status } = yield* renderReaderHtml(page);
 
-    return Rendered(application, prerender ? { status } : { headers, status });
+    return rendered(application, status, prerender ? undefined : headers);
   }
 );
 
-export const renderPage = (request: Request) =>
+const renderReaderPage = Effect.fn("reader.renderPage")(
+  function* renderReaderPage(request: Request) {
+    const { pathname } = new URL(request.url);
+
+    if (pathname === "/__rat" || pathname.startsWith("/__rat/")) {
+      return yield* responded(
+        request,
+        new Response("Not found", { status: 404 })
+      );
+    }
+
+    if (pathname === "/rpc" || pathname.startsWith("/rpc/")) {
+      const bindings = yield* WebsiteBindings;
+
+      return yield* responded(request, yield* bindings.forward(request));
+    }
+
+    if (pathname === readerErrorPath) {
+      return yield* renderErrorRoute(request);
+    }
+
+    return yield* renderPublicPage(request, pathname);
+  }
+);
+
+const withoutHeadBody = Effect.fnUntraced(function* withoutHeadBody(
+  request: Request,
+  response: Response
+) {
+  const { body } = response;
+
+  if (request.method !== "HEAD" || body === null) {
+    return response;
+  }
+
+  yield* Effect.promise(() => body.cancel());
+
+  return new Response(null, response);
+});
+
+const fetch = (request: Request) =>
   Effect.runPromise(
     renderReaderPage(request).pipe(
+      Effect.flatMap((response) => withoutHeadBody(request, response)),
       Effect.provide(
         Layer.mergeAll(
           WebsiteBindings.layer,
@@ -324,11 +341,4 @@ export const renderPage = (request: Request) =>
     )
   );
 
-export const renderWebsiteRequest = (
-  request: Request,
-  assets: Parameters<DocumentRenderer>[1]
-) =>
-  handleRequest(request, {
-    renderDocument: (application) => renderDocument(application, assets),
-    renderPage,
-  });
+export default { fetch };

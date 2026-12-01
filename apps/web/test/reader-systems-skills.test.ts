@@ -3,7 +3,6 @@ import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { renderToString } from "foldkit/experimental/server";
 
 import { copyPrompts } from "../../site/scripts/component-data.ts";
 import {
@@ -19,9 +18,8 @@ import {
 } from "../../site/test/reader-semantics.ts";
 import { ReaderNode } from "../src/client/reader-node.js";
 import type { ReaderNodeValue } from "../src/client/reader-node.js";
-import { init } from "../src/client/reader/init.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
-import { view } from "../src/features/reader.js";
+import { renderReaderFixture } from "./reader-render-fixture.js";
 
 const promptIds = (nodes: readonly ReaderNodeValue[]): readonly string[] =>
   nodes.flatMap((node) =>
@@ -48,10 +46,7 @@ it.effect(
 
       const page = yield* Schema.decodeUnknownEffect(ReaderFlags)(input);
 
-      const rendered = yield* renderToString(
-        { Flags: ReaderFlags, init, view },
-        { flags: page, isHydratable: false }
-      );
+      const rendered = yield* renderReaderFixture(page);
 
       expect(promptIds(Option.getOrElse(page.bodyNodes, () => []))).toEqual([
         "mcp",
@@ -99,10 +94,7 @@ it.effect(
       for (const input of flags) {
         const page = yield* Schema.decodeUnknownEffect(ReaderFlags)(input);
 
-        const rendered = yield* renderToString(
-          { Flags: ReaderFlags, init, view },
-          { flags: page, isHydratable: false }
-        );
+        const rendered = yield* renderReaderFixture(page);
 
         const old = expected.find(
           (candidate) => candidate.path === page.page.path

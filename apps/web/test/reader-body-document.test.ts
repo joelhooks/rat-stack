@@ -1,19 +1,15 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
-import { renderToString } from "foldkit/experimental/server";
-import type { HtmlBuilder } from "foldkit/html";
 
 import { compileReaderBody } from "../../site/scripts/reader-body-document.ts";
 import { readerCopyPrompts } from "../../site/scripts/reader-body-flags.ts";
 import { prepareReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
-import { ReaderNode, ReaderNodeSchema } from "../src/client/reader-node.js";
+import { ReaderNode } from "../src/client/reader-node.js";
 import type { ReaderNodeValue } from "../src/client/reader-node.js";
-import type { ReaderMessage } from "../src/client/reader/message.js";
-import { ClipboardAccess } from "../src/client/reader/model.js";
-import { renderReaderNode } from "../src/features/reader-node.js";
-import { readerCopyControl } from "../src/features/reader.js";
+import { readerFlagsFixture } from "./reader-fixture.js";
+import { renderReaderFixture } from "./reader-render-fixture.js";
 
 const prompts = readerCopyPrompts("https://ratstack.sh");
 
@@ -53,7 +49,13 @@ const Tree = Schema.TaggedStruct("Element", {
   tag: Schema.Literals(["div", "section"]),
 });
 
-const Flags = Schema.Struct({ nodes: Schema.Array(Tree) });
+const renderNodes = (nodes: readonly ReaderNodeValue[]) =>
+  renderReaderFixture({
+    ...readerFlagsFixture,
+    blocks: [],
+    bodyNodes: Option.some(nodes),
+    copyPrompts: prompts,
+  });
 
 const normalize = (
   nodes: readonly ReaderNodeValue[]
@@ -92,40 +94,18 @@ const normalize = (
 };
 
 it.effect.prop(
-  "round trips generated reader trees through Foldkit HTML without losing text, structure or attributes",
+  "round trips generated reader trees through Effect UI HTML without losing text, structure or attributes",
   { nodes: Arbitrary.schema(Schema.Array(Tree)) },
   ({ nodes }) =>
     Effect.gen(function* roundTrip() {
-      const rendered = yield* renderToString(
-        {
-          Flags,
-          init: (flags) => ({ commands: [], model: flags }),
-          view: (model, h: HtmlBuilder<ReaderMessage>) => ({
-            body: h.main(
-              [],
-              [
-                h.h1([], ["Round trip"]),
-                ...model.nodes.map((node) =>
-                  renderReaderNode(node, h, (id, primary) =>
-                    readerCopyControl(
-                      {
-                        clipboardAccess: ClipboardAccess.Available(),
-                        copyPrompts: prompts,
-                        copyStatuses: {},
-                      },
-                      h,
-                      id,
-                      primary
-                    )
-                  )
-                ),
-              ]
-            ),
-            title: "Round trip",
-          }),
-        },
-        { flags: { nodes }, isHydratable: false }
-      );
+      const rendered = yield* renderNodes([
+        ReaderNode.Element({
+          attributes: [],
+          children: [ReaderNode.Text({ value: "Round trip" })],
+          tag: "h1",
+        }),
+        ...nodes,
+      ]);
 
       const parsed = yield* compileReaderBody(
         rendered.html,
@@ -138,7 +118,7 @@ it.effect.prop(
 );
 
 it.effect(
-  "round trips responsive image selection, dimensions and alt through Foldkit",
+  "round trips responsive image selection, dimensions and alt through Effect UI",
   () =>
     Effect.gen(function* responsivePicture() {
       const body = yield* compileReaderBody(
@@ -146,22 +126,7 @@ it.effect(
         "responsive hero"
       );
 
-      const rendered = yield* renderToString(
-        {
-          Flags: Schema.Struct({ nodes: Schema.Array(ReaderNodeSchema) }),
-          init: (flags) => ({ commands: [], model: flags }),
-          view: (model, h: HtmlBuilder<ReaderMessage>) => ({
-            body: h.main(
-              [],
-              model.nodes.map((node) =>
-                renderReaderNode(node, h, () => h.span([], []))
-              )
-            ),
-            title: "Hero",
-          }),
-        },
-        { flags: { nodes: body.nodes }, isHydratable: false }
-      );
+      const rendered = yield* renderNodes(body.nodes);
 
       const roundTrip = yield* compileReaderBody(
         rendered.html,
