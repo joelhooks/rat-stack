@@ -20,9 +20,7 @@ export const isBlockReaderRoute = (path: string) =>
   );
 
 const hasOnlyReaderContent = (flags: ReaderPageFlags) =>
-  Option.isNone(flags.docs) &&
-  Option.isNone(flags.motion) &&
-  Option.isNone(flags.tube);
+  Option.isNone(flags.docs) && Option.isNone(flags.motion);
 
 export const canProjectReaderBlocks = (flags: ReaderPageFlags) =>
   isBlockReaderRoute(flags.page.path) && hasOnlyReaderContent(flags);
@@ -49,5 +47,8 @@ export const readerProps = (flags: ReaderPageFlags): ReaderPageProps => {
     origin: flags.origin,
     page: { path, sourcePath, status },
     references: flags.references,
+    tube: flags.tube.pipe(
+      Option.map(({ selected, videos }) => ({ selected, videos }))
+    ),
   };
 };

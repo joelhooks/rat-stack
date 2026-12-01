@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { TubeVideo, YoutubeVideoId } from "./data.js";
 
@@ -9,3 +9,9 @@ export const Model = Schema.Struct({
 });
 
 export type TubeModel = typeof Model.Type;
+
+export const playingAfterClick = (
+  videos: TubeModel["videos"],
+  playing: TubeModel["playing"],
+  id: string
+) => (videos.some((video) => video.id === id) ? Option.some(id) : playing);

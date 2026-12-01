@@ -1,17 +1,17 @@
+import { Story } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { IsoDate } from "@rat-stack/core/contracts";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { Tube } from "../src/client/tube/component.js";
 import { watchUrl, YoutubeVideoId } from "../src/client/tube/data.js";
-import { Message } from "../src/client/tube/message.js";
-import type { TubeModel } from "../src/client/tube/model.js";
-import { update } from "../src/client/tube/update.js";
+import { TubeMessage } from "../src/client/tube/effect-ui-model.js";
+import type { TubeProps } from "../src/client/tube/effect-ui-model.js";
 
 const listed = ["PxIBWjiv3og", "SxdOUGdseq4", "k4UXEfZf3sc"] as const;
 
-const model: TubeModel = {
-  playing: Option.none(),
+const props: typeof TubeProps.Type = {
   selected: Option.none(),
   videos: listed.map((id) => ({
     basis: "description",
@@ -35,21 +35,24 @@ const clicks = Arbitrary.array(
   { maxLength: 30 }
 );
 
-it.prop(
+it.effect.prop(
   "the player shows the last listed video the reader pressed play on, and nothing before the first press",
   { history: clicks },
-  ({ history }) => {
-    let final = model;
+  ({ history }) =>
+    Effect.gen(function* verifyPlayback() {
+      const story = yield* Story.make(Tube, props);
+      expect(story.model.playing).toEqual(Option.none());
 
-    for (const id of history) {
-      final = update(final, Message.ClickedPlay({ id })).model;
-    }
+      for (const [index, id] of history.entries()) {
+        story.send(TubeMessage.ClickedPlay({ id }));
 
-    const lastListed = history.findLast((id) =>
-      listed.some((candidate) => candidate === id)
-    );
+        const lastListed = history
+          .slice(0, index + 1)
+          .findLast((clicked) =>
+            listed.some((candidate) => candidate === clicked)
+          );
 
-    expect(final.playing).toEqual(Option.fromNullishOr(lastListed));
-    expect(final.videos).toBe(model.videos);
-  }
+        expect(story.model.playing).toEqual(Option.fromNullishOr(lastListed));
+      }
+    })
 );

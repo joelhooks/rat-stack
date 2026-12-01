@@ -174,6 +174,7 @@ const parameterizedReadBoundaries = new Map(
     "apps/web/test/reader-worker-first-head.test.ts":
       hashed("apps/web/dist/**"),
     "apps/web/test/tube.pages.test.ts": hashed("apps/web/dist/**"),
+    "apps/web/test/tube.parity.test.ts": hashed("apps/web/dist/client/tube/**"),
     "packages/core/src/file-inspector.ts": unbounded(
       "The file-inspection port accepts a caller-selected path"
     ),

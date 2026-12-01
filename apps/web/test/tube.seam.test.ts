@@ -1,17 +1,15 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
-import { renderToString } from "foldkit/experimental/server";
 
 import { readerTubeFlags } from "../../site/scripts/reader-tube-flags.ts";
 import { readerWebsiteRoutes } from "../../site/src/reader-website.js";
 import { tubePagePath } from "../../site/src/security.js";
-import { init } from "../src/client/reader/init.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
 import { thumbnailUrl, tubeTiers } from "../src/client/tube/data.js";
-import { view } from "../src/features/reader.js";
 import { checkedLabel, tubeRoutePath } from "../src/features/tube/copy.js";
 import { isReaderRoutePath } from "../src/reader-routes.js";
+import { renderEffectUiReader } from "../src/server/reader-effect-ui-page.js";
 
 const htmlText = (value: string) =>
   value
@@ -44,10 +42,11 @@ it.effect("/tube prerenders every ranked video as a link with no player", () =>
         .toSorted((left, right) => left - right)
     );
 
-    const rendered = yield* renderToString(
-      { Flags: ReaderFlags, init, view },
-      { flags, isHydratable: false }
-    );
+    const rendered = yield* renderEffectUiReader(flags, {
+      entryScript: "/assets/reader.js",
+      modulePreloads: [],
+      stylesheets: [],
+    });
 
     expect(rendered.html).not.toContain("<iframe");
 

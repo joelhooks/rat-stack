@@ -9,6 +9,7 @@ import type {
 } from "../../client/reader-effect-ui/model.js";
 import { ReaderNode } from "../../client/reader-node.js";
 import type { ReaderNodeValue } from "../../client/reader-node.js";
+import { Tube } from "../../client/tube/component.js";
 import { readerStyles } from "../reader.styles.js";
 import {
   agentPointer,
@@ -59,6 +60,10 @@ export const view = (
       }),
       ...breadcrumbView(h, props),
       ...props.nodes.map((node) => renderNode(h, node, props, model)),
+      ...Option.match(props.tube, {
+        onNone: () => [],
+        onSome: (tube) => [Tube(h, { props: tube })],
+      }),
       ...bibliographyView(h, props.bibliography),
       ...referencesView(h, props)
     ),

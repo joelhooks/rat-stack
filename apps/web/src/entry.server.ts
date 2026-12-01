@@ -180,7 +180,8 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
     (path === "/" ||
       isWithinSection(loreRouter(), path) ||
       isWithinSection(systemsRouter(), path) ||
-      isBlockReaderRoute(path)) &&
+      isBlockReaderRoute(path) ||
+      Option.isSome(page.tube)) &&
     readerSupportsEffectUi(page)
   ) {
     return Effect.tryPromise(

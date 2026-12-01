@@ -63,7 +63,10 @@
             }
           },
           {
-            "include": ["src/client/reader-effect-ui/model.ts"],
+            "include": [
+              "src/client/reader-effect-ui/model.ts",
+              "src/client/tube/effect-ui-model.ts"
+            ],
             "options": {
               "allowedExperimentalApis": ["@effect/ui/UiSchema#TaggedEnum"]
             }
@@ -94,6 +97,20 @@
                 "@effect/ui/html/testing#ssr",
                 "@effect/ui/html/testing/HtmlLocator#role",
                 "@effect/ui/html/testing/HtmlScene#make",
+                "@effect/ui/testing/Story#make",
+                "@effect/ui/testing/TestHost#layer",
+                "@effect/ui/testing/TestHost#settle"
+              ]
+            }
+          },
+          {
+            "include": ["test/tube.scene.test.ts", "test/tube.story.test.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/html/testing#ssr",
+                "@effect/ui/html/testing/HtmlLocator#role",
+                "@effect/ui/html/testing/HtmlScene#make",
+                "@effect/ui/testing/Locator#tag",
                 "@effect/ui/testing/Story#make",
                 "@effect/ui/testing/TestHost#layer",
                 "@effect/ui/testing/TestHost#settle"

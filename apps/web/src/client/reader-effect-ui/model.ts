@@ -6,6 +6,7 @@ import { ReaderReferences } from "../../page-descriptor.js";
 import { effectUiHandoff } from "../effect-ui-handoff.js";
 import { CopyPrompt } from "../reader-copy-prompt.js";
 import { ReaderBreadcrumb, ReaderNodeSchema } from "../reader-node.js";
+import { TubeProps } from "../tube/effect-ui-model.js";
 
 export const ReaderProps = Schema.Struct({
   bibliography: Schema.Array(bibliographySourceSchema),
@@ -21,6 +22,7 @@ export const ReaderProps = Schema.Struct({
     status: Schema.Int,
   }),
   references: Schema.OptionFromOptional(ReaderReferences),
+  tube: Schema.OptionFromOptional(TubeProps),
 });
 
 export const ReaderHandoff = effectUiHandoff(ReaderProps);
