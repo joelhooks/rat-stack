@@ -82,12 +82,11 @@ const readerBuildOrigin = Effect.gen(function* readerBuildOrigin() {
   return { origin, preview: Option.isSome(previewCommit) };
 });
 
-const readerPages = Effect.gen(function* readerPages() {
+export const prepareReaderHome = Effect.gen(function* prepareReaderHome() {
   const { origin, preview } = yield* readerBuildOrigin;
-
   const homeFlags = yield* readerHomeFlags(origin);
 
-  const legacyHome = yield* Schema.decodeUnknownEffect(ReaderFlags)({
+  const legacy = yield* Schema.decodeUnknownEffect(ReaderFlags)({
     ...homeFlags,
     page: {
       ...homeFlags.page,
@@ -98,9 +97,15 @@ const readerPages = Effect.gen(function* readerPages() {
     },
   });
 
-  const home = yield* compileLegacyReaderPage(legacyHome).pipe(
-    Effect.flatMap(Schema.encodeEffect(ReaderFlags))
-  );
+  const page = yield* compileLegacyReaderPage(legacy);
+
+  return { legacy, page };
+});
+
+const readerPages = Effect.gen(function* readerPages() {
+  const { origin, preview } = yield* readerBuildOrigin;
+  const { legacy: legacyHome, page: preparedHome } = yield* prepareReaderHome;
+  const home = yield* Schema.encodeEffect(ReaderFlags)(preparedHome);
 
   const lore = yield* Effect.flatMap(readerLoreFlags(origin), encodeFlags);
   const prompts = yield* readerPromptFlags(origin);

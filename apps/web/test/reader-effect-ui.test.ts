@@ -125,14 +125,32 @@ const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
     node.localName,
     ...[...node.attributes]
       .flatMap(({ name, value }) =>
-        (excludeFoldkitMarkers &&
-          (name === "data-foldkit-identity" || name === "data-foldkit-key")) ||
-        (node.matches("button.copy") && name === "tabindex" && value === "0")
+        excludeFoldkitMarkers &&
+        (name === "data-foldkit-identity" || name === "data-foldkit-key")
           ? []
           : [[name, value]]
       )
       .toSorted(([left = ""], [right = ""]) => left.localeCompare(right)),
   ]);
+
+const mainExcerptText = (root: ParentNode) =>
+  [...root.querySelectorAll("main a[href], main pre")].map(
+    (node) => node.textContent
+  );
+
+const homeUsesNativeCopyTabOrder = (actual: Document, legacy: Document) => {
+  const legacyCopy = legacy.querySelectorAll('main button.copy[tabindex="0"]');
+
+  expect(legacyCopy.length).toBeGreaterThan(0);
+  expect(actual.querySelectorAll("main button.copy")).toHaveLength(
+    legacyCopy.length
+  );
+  expect(actual.querySelector("main button.copy[tabindex]")).toBeNull();
+
+  for (const button of legacyCopy) {
+    button.removeAttribute("tabindex");
+  }
+};
 
 const readerPages = Effect.gen(function* readerPages() {
   const fs = yield* FileSystem.FileSystem;
@@ -280,6 +298,14 @@ it.live.prop(
             );
             expect(contentHead(actual), path).toEqual(contentHead(expected));
             expect(textOf(actual), path).toEqual(textOf(expected));
+
+            if (path === "/") {
+              expect(mainExcerptText(actual)).toEqual(
+                mainExcerptText(expected)
+              );
+              homeUsesNativeCopyTabOrder(actual, expected);
+            }
+
             const actualStructure = pageStructure(actual, isMotion);
             const expectedStructure = pageStructure(expected);
 
@@ -324,25 +350,34 @@ it.layer(TestHost.layer())((test) => {
 });
 
 it.layer(TestHost.layer())((test) => {
-  test.effect("home adopts the shared reader chrome and source excerpts", () =>
-    Effect.gen(function* adoptHome() {
-      const page = yield* flagsAt("/");
-      const rendered = yield* ssr(ReaderPage, readerProps(page));
+  test.effect(
+    "home adopts the shared chrome and uses native copy button tab order instead of Foldkit's explicit tabindex",
+    () =>
+      Effect.gen(function* adoptHome() {
+        const page = yield* flagsAt("/");
+        const rendered = yield* ssr(ReaderPage, readerProps(page));
 
-      expect(rendered.adopted).toEqual(["/ReaderPage"]);
-      expect(
-        rendered.container.querySelector(
-          'header nav[aria-label="Primary navigation"] a[href="/"]'
-        )?.textContent
-      ).toBe("🐀 Rat Stack");
-      expect(rendered.container.querySelector("main pre code")).not.toBeNull();
-      expect(
-        rendered.container.querySelector("main button.copy")
-      ).not.toBeNull();
-      expect(
-        rendered.container.querySelector('footer a[href="/prompts"]')
-          ?.textContent
-      ).toBe("prompts");
-    }).pipe(Effect.provide(NodeServices.layer))
+        expect(rendered.adopted).toEqual(["/ReaderPage"]);
+        expect(
+          rendered.container.querySelector(
+            'header nav[aria-label="Primary navigation"] a[href="/"]'
+          )?.textContent
+        ).toBe("🐀 Rat Stack");
+        expect(
+          rendered.container.querySelector("main pre code")
+        ).not.toBeNull();
+        expect(
+          rendered.container.querySelector<HTMLButtonElement>(
+            "main button.copy"
+          )?.tabIndex
+        ).toBe(0);
+        expect(
+          rendered.container.querySelector("main button.copy[tabindex]")
+        ).toBeNull();
+        expect(
+          rendered.container.querySelector('footer a[href="/prompts"]')
+            ?.textContent
+        ).toBe("prompts");
+      }).pipe(Effect.provide(NodeServices.layer))
   );
 });
