@@ -40,11 +40,7 @@ const accentCssViolations = (file: string, source: string) =>
 
         const violates =
           accentVariable.test(line) &&
-          !(file === "tailwind.css" && accentMappings.has(line)) &&
-          !(
-            file === "institute/player/controls/styles.css" &&
-            line === "outline: 2px solid var(--accent, currentcolor);"
-          );
+          !(file === "tailwind.css" && accentMappings.has(line));
 
         return violates ? [line] : [];
       })
@@ -130,7 +126,6 @@ const accentSelectors = new Set([
   ".copy:has(.icon-done:not([hidden]))",
   ".copy-primary .icon-done",
   ".copy.copy-primary:has(.icon-done:not([hidden]))",
-  ".institute-controls :is(button,select,input,[tabindex]):focus-visible",
   String.raw`.focus-visible\:outline-accent:focus-visible`,
 ]);
 

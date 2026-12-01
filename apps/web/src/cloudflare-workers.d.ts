@@ -3,8 +3,6 @@ declare module "cloudflare:workers" {
     readonly ASSETS?: {
       readonly fetch: (request: Request) => Promise<Response>;
     };
-    readonly INSTITUTE_ENABLED?: string;
-    readonly INSTITUTE_PUBLIC?: string;
     readonly BACKEND: {
       readonly fetch: (request: Request) => Promise<Response>;
     };
