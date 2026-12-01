@@ -28,6 +28,7 @@ import {
 } from "../src/reader-routes.ts";
 import { ReaderErrorTemplate } from "../src/server/reader-error-template.ts";
 import { copyReaderAssets } from "./reader-assets.ts";
+import { compileLegacyReaderPage } from "./reader-effect-ui-legacy.ts";
 
 const encodeFlags = Effect.forEach((page: ReaderPageFlags) =>
   Schema.encodeEffect(ReaderFlags)(page)
@@ -84,7 +85,23 @@ const readerBuildOrigin = Effect.gen(function* readerBuildOrigin() {
 const readerPages = Effect.gen(function* readerPages() {
   const { origin, preview } = yield* readerBuildOrigin;
 
-  const home = yield* readerHomeFlags(origin);
+  const homeFlags = yield* readerHomeFlags(origin);
+
+  const legacyHome = yield* Schema.decodeUnknownEffect(ReaderFlags)({
+    ...homeFlags,
+    page: {
+      ...homeFlags.page,
+      metadata: {
+        ...homeFlags.page.metadata,
+        robots: preview ? "noindex" : homeFlags.page.metadata.robots,
+      },
+    },
+  });
+
+  const home = yield* compileLegacyReaderPage(legacyHome).pipe(
+    Effect.flatMap(Schema.encodeEffect(ReaderFlags))
+  );
+
   const lore = yield* Effect.flatMap(readerLoreFlags(origin), encodeFlags);
   const prompts = yield* readerPromptFlags(origin);
   const learn = yield* readerLearnFlags(origin);
@@ -126,13 +143,13 @@ const readerPages = Effect.gen(function* readerPages() {
     })
   )(pages);
 
-  return { error, pages: decoded };
+  return { error, legacyHome, pages: decoded };
 }).pipe(Effect.provide(NodeServices.layer));
 
 export const prepareReader = Effect.fn("reader.prepare")(
   function* prepareReader(root: string) {
     const fs = yield* FileSystem.FileSystem;
-    const { error, pages } = yield* readerPages;
+    const { error, legacyHome, pages } = yield* readerPages;
 
     const encoded = yield* Schema.encodeEffect(
       Schema.fromJsonString(Schema.Array(ReaderSource))
@@ -142,7 +159,15 @@ export const prepareReader = Effect.fn("reader.prepare")(
       Schema.fromJsonString(ReaderErrorTemplate)
     )(error);
 
+    const encodedLegacyHome = yield* Schema.encodeEffect(
+      Schema.fromJsonString(ReaderFlags)
+    )(legacyHome);
+
     yield* fs.makeDirectory(`${root}/dist`, { recursive: true });
+    yield* writeFileAtomically(
+      `${root}/dist/reader-home-legacy.json`,
+      encodedLegacyHome
+    );
     yield* writeFileAtomically(`${root}/dist/reader-pages.json`, encoded);
     yield* writeFileAtomically(`${root}/dist/reader-error.json`, encodedError);
   },

@@ -377,7 +377,7 @@ it.layer(TestHost.layer())("news with committed data", (test) => {
         const primaryNews = home.querySelector('header a[href="/news"]');
         expect(primaryNews?.textContent).toBe("news");
         expect(primaryNews?.getAttribute("onclick")).toBeNull();
-        expect(home.querySelector("[data-foldkit-app]")).not.toBeNull();
+        expect(home.querySelector("#reader-effect-ui header")).not.toBeNull();
 
         const rankHtml = yield* fs.readFileString(
           paths.resolve(import.meta.dirname, "../dist/client/news/index.html")

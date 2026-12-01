@@ -78,6 +78,15 @@
             }
           },
           {
+            "include": ["test/reader-clipboard.test.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/testing/Story#make",
+                "@effect/ui/testing/Story#Steps"
+              ]
+            }
+          },
+          {
             "include": ["test/reader-effect-ui.test.ts"],
             "options": {
               "allowedExperimentalApis": [

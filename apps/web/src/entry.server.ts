@@ -174,7 +174,8 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
   }
 
   if (
-    (isWithinSection(loreRouter(), path) ||
+    (path === "/" ||
+      isWithinSection(loreRouter(), path) ||
       isWithinSection(systemsRouter(), path)) &&
     readerSupportsEffectUi(page)
   ) {

@@ -76,7 +76,7 @@ describe("vite dev", () => {
   it(
     "serves the search page",
     async () => {
-      const response = await fetch(`${await origin}/`);
+      const response = await fetch(`${await origin}/search`);
 
       expect(response.status).toBe(200);
       expect(await response.text()).toContain('src="/src/client/entry.ts"');

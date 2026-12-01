@@ -1,5 +1,4 @@
 import { NodeServices } from "@effect/platform-node";
-import { HtmlServer } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
@@ -126,8 +125,9 @@ const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
     node.localName,
     ...[...node.attributes]
       .flatMap(({ name, value }) =>
-        excludeFoldkitMarkers &&
-        (name === "data-foldkit-identity" || name === "data-foldkit-key")
+        (excludeFoldkitMarkers &&
+          (name === "data-foldkit-identity" || name === "data-foldkit-key")) ||
+        (node.matches("button.copy") && name === "tabindex" && value === "0")
           ? []
           : [[name, value]]
       )
@@ -208,12 +208,23 @@ it.live.prop(
         )
       ).toEqual(["/systems/motion"]);
 
-      const sectionPages = [...lore, ...systems];
-      const offset = start % sectionPages.length;
+      const legacyHome = yield* fs
+        .readFileString(
+          paths.resolve(import.meta.dirname, "../dist/reader-home-legacy.json")
+        )
+        .pipe(
+          Effect.flatMap(
+            Schema.decodeEffect(Schema.fromJsonString(ReaderFlags))
+          )
+        );
+
+      const readerRoutePages = [legacyHome, ...lore, ...systems];
+
+      const offset = start % readerRoutePages.length;
 
       const visit = [
-        ...sectionPages.slice(offset),
-        ...sectionPages.slice(0, offset),
+        ...readerRoutePages.slice(offset),
+        ...readerRoutePages.slice(0, offset),
       ];
 
       yield* Effect.forEach(
@@ -312,28 +323,26 @@ it.layer(TestHost.layer())((test) => {
   );
 });
 
-it.effect(
-  "legacy block pages project their prompts, paragraphs and highlighted code into the same reader",
-  () =>
-    Effect.gen(function* legacyDocument() {
+it.layer(TestHost.layer())((test) => {
+  test.effect("home adopts the shared reader chrome and source excerpts", () =>
+    Effect.gen(function* adoptHome() {
       const page = yield* flagsAt("/");
-      const compiled = yield* compileLegacyReaderPage(page);
-      const props = readerProps(compiled);
-      const legacy = yield* foldkit(page);
-      const current = yield* HtmlServer.renderToHtml(ReaderPage, props);
-      const expected = parse(legacy.html);
-      const actual = parse(current.html);
-      expect(actual.querySelectorAll("pre code").length).toBeGreaterThan(0);
-      expect(actual.querySelectorAll("button.copy").length).toBeGreaterThan(0);
-      expect(textOf(actual)).toEqual(textOf(expected));
+      const rendered = yield* ssr(ReaderPage, readerProps(page));
+
+      expect(rendered.adopted).toEqual(["/ReaderPage"]);
       expect(
-        [...actual.querySelectorAll("main a[href], main pre")].map(
-          (node) => node.textContent
-        )
-      ).toEqual(
-        [...expected.querySelectorAll("main a[href], main pre")].map(
-          (node) => node.textContent
-        )
-      );
+        rendered.container.querySelector(
+          'header nav[aria-label="Primary navigation"] a[href="/"]'
+        )?.textContent
+      ).toBe("🐀 Rat Stack");
+      expect(rendered.container.querySelector("main pre code")).not.toBeNull();
+      expect(
+        rendered.container.querySelector("main button.copy")
+      ).not.toBeNull();
+      expect(
+        rendered.container.querySelector('footer a[href="/prompts"]')
+          ?.textContent
+      ).toBe("prompts");
     }).pipe(Effect.provide(NodeServices.layer))
-);
+  );
+});

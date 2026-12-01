@@ -1,31 +1,28 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { HtmlServer } from "@effect/ui/html";
 import { Console, Effect, FileSystem, Schema } from "effect";
-import { renderToString } from "foldkit/experimental/server";
 
 import { readerHomeFlags } from "../../site/scripts/reader-home-flags.ts";
-import { init } from "../src/client/reader/init.ts";
+import { ReaderPage } from "../src/client/reader-effect-ui/component.ts";
 import { ReaderFlags } from "../src/client/reader/model.ts";
-import { view } from "../src/features/reader.ts";
+import { readerProps } from "../src/server/reader-effect-ui-props.ts";
+import { compileLegacyReaderPage } from "./reader-effect-ui-legacy.ts";
 
 const program = Effect.gen(function* renderHomePrototype() {
   const fs = yield* FileSystem.FileSystem;
   const input = yield* readerHomeFlags("https://reader-prototype.invalid");
   const flags = yield* Schema.decodeUnknownEffect(ReaderFlags)(input);
 
-  const rendered = yield* renderToString(
-    { Flags: ReaderFlags, init, view },
-    {
-      flags,
-      isHydratable: false,
-    }
+  const home = yield* compileLegacyReaderPage(flags);
+
+  const rendered = yield* HtmlServer.renderToHtml(
+    ReaderPage,
+    readerProps(home)
   );
 
-  yield* fs.writeFileString(
-    "/tmp/foldkit-site-a-home-prototype.html",
-    rendered.html
-  );
+  yield* fs.writeFileString("/tmp/effect-ui-home.html", rendered.html);
   yield* Console.log(
-    `Foldkit home prototype: ${rendered.html.length} bytes; ${flags.blocks.length} typed human-source blocks; generation ${flags.page.generation}`
+    `Effect UI home: ${rendered.html.length} bytes; ${flags.blocks.length} typed human-source blocks; generation ${flags.page.generation}`
   );
 
   return rendered;
