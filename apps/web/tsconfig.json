@@ -143,13 +143,11 @@
             ],
             "options": {
               "allowedExperimentalApis": [
-                "@effect/ui/html/testing#ssr",
                 "@effect/ui/html/testing/HtmlLocator#role",
                 "@effect/ui/html/testing/HtmlScene#make",
                 "@effect/ui/testing/Locator#attr",
                 "@effect/ui/testing/Locator#inside",
-                "@effect/ui/testing/Story#make",
-                "@effect/ui/testing/TestHost#layer"
+                "@effect/ui/testing/Story#make"
               ]
             }
           },
@@ -196,6 +194,7 @@
             "include": ["test/reader-effect-ui.test.ts"],
             "options": {
               "allowedExperimentalApis": [
+                "@effect/ui/html/BrowserHost#mountEffect",
                 "@effect/ui/html/HtmlServer#renderToHtml",
                 "@effect/ui/html/testing#ssr",
                 "@effect/ui/html/testing/HtmlLocator#role",

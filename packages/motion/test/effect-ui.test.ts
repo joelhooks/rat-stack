@@ -8,6 +8,7 @@ import {
   isAnimating,
   Message,
   motionSchema,
+  motionSubscriptions,
   retargetSpring,
   retargetTween,
   startTween,
@@ -85,8 +86,63 @@ it.prop(
       -to,
     ]);
 
+    const started = startTween(reduced.clock, { duration: 400, from, to });
+
+    expect(Tween.isDone(started, reduced.clock.now)).toBe(true);
+    expect(Tween.sample(started, reduced.clock.now)).toBe(to);
     expect(Tween.sample(tween, reduced.clock.now)).toBe(to);
     expect(spring.position).toStrictEqual([to, -to]);
     expect(Spring.isSettled(spring)).toBe(true);
+  }
+);
+
+it.prop(
+  "non-positive deltas leave the moving spring and clock unchanged",
+  { elapsed: between(-400, 0), target: between(1, 300) },
+  ({ elapsed, target }) => {
+    const moving = advance(
+      demoMotion(target),
+      Message.TickedFrame({ elapsed: 50.5 })
+    );
+
+    for (const delta of [0, elapsed]) {
+      expect(
+        advance(moving, Message.TickedFrame({ elapsed: delta }))
+      ).toStrictEqual(moving);
+    }
+  }
+);
+
+const advanceFrames = (initial: typeof State.Type, count: number) => {
+  const frame = Message.TickedFrame({ elapsed: 100 });
+  let motion = initial;
+
+  for (let index = 0; index < count; index += 1) {
+    motion = advance(motion, frame);
+  }
+
+  return motion;
+};
+
+it.prop(
+  "frames keep running after the tween ends, then stop when the last spring settles",
+  { target: between(100, 300) },
+  ({ target }) => {
+    const afterTween = advanceFrames(demoMotion(target), 4);
+
+    expect(Tween.isDone(afterTween.tweens.fade, afterTween.clock.now)).toBe(
+      true
+    );
+    expect(Spring.isSettled(afterTween.springs.dot)).toBe(false);
+    expect(
+      motionSubscriptions(afterTween, (message) => message).filter(Boolean)
+    ).toHaveLength(2);
+
+    const settled = advanceFrames(afterTween, 30);
+
+    expect(Spring.isSettled(settled.springs.dot)).toBe(true);
+    expect(
+      motionSubscriptions(settled, (message) => message).filter(Boolean)
+    ).toHaveLength(1);
   }
 );

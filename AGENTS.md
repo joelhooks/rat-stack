@@ -73,7 +73,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Foldkit prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.
 - **`@rat-stack/motion`**:
   - Path: `packages/motion`
-  - Role: Motion for Foldkit apps. The `src/*.pure.ts` core (Penner and CSS easings, tweens, fixed-step springs, number, tuple, OKLab colour and 2D transform interpolation) imports nothing, so consumers can vendor it. `@rat-stack/motion/foldkit` adds the Model schemas, the `Motion.Message` union, `advance`, and subscriptions for animation frames and `prefers-reduced-motion`; Foldkit and Effect are optional peers. No Worker graph imports it
+  - Role: Motion for Effect UI and Foldkit apps. The `src/*.pure.ts` core (Penner and CSS easings, tweens, fixed-step springs, number, tuple, OKLab colour and 2D transform interpolation) has no external imports, so consumers can vendor it. `@rat-stack/motion/effect-ui` and `@rat-stack/motion/foldkit` provide Model schemas, motion messages, `advance`, and subscriptions for animation frames and `prefers-reduced-motion`. Effect UI, Foldkit and Effect are optional peers. The Website's reader bundle includes the motion demo for prerendering and request-time rendering.
 - **`@rat-stack/lore`**:
   - Path: `packages/lore`
   - Role: Public content graph and traversal service

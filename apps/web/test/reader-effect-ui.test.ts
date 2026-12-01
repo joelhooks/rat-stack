@@ -1,4 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
+import { BrowserHost } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
@@ -7,6 +8,8 @@ import { TestClock } from "effect/testing";
 import { renderToString } from "foldkit/experimental/server";
 import { vi } from "vitest";
 
+import { Model as MotionDemoModel } from "../src/client/motion/effect-ui-model.js";
+import { MotionDemo } from "../src/client/motion/effect-ui.js";
 import { MotionReaderPage } from "../src/client/motion/reader.js";
 import {
   CopyReaderText,
@@ -14,7 +17,11 @@ import {
   WaitBeforeCopyReset,
 } from "../src/client/reader-effect-ui/command.js";
 import { ReaderPage } from "../src/client/reader-effect-ui/component.js";
-import { ReaderMessage } from "../src/client/reader-effect-ui/model.js";
+import {
+  ReaderHandoff,
+  readerHandoffId,
+  ReaderMessage,
+} from "../src/client/reader-effect-ui/model.js";
 import { init } from "../src/client/reader/init.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
 import { motionStyles } from "../src/features/motion/motion.styles.js";
@@ -386,6 +393,17 @@ it.live.prop(
                 ),
                 path
               ).not.toBeNull();
+
+              const handoff = yield* Schema.decodeEffect(
+                Schema.fromJsonString(ReaderHandoff)
+              )(actual.querySelector(`#${readerHandoffId}`)?.textContent ?? "");
+
+              const motion = yield* Schema.decodeUnknownEffect(MotionDemoModel)(
+                handoff.state["/ReaderPage/MotionDemo[motion-demo]"]
+              );
+
+              expect(motion.target).toBe("centre");
+              expect(motion.motion.springs.chaser.position).toEqual([150, 90]);
             }
 
             expect(actual.documentElement.lang, path).toBe(
@@ -423,6 +441,29 @@ it.live.prop(
       );
     }).pipe(Effect.provide(NodeServices.layer)),
   { arbitrary: { runs: 1, maxShrinks: 0 }, timeout: 30_000 }
+);
+
+it.effect(
+  "mounting without server HTML creates SVG elements and preserves viewBox",
+  () =>
+    Effect.gen(function* mountMotionClient() {
+      const container = document.createElement("div");
+      const root = yield* BrowserHost.mountEffect(MotionDemo, {}, container);
+
+      yield* root.adopted;
+
+      const stage = container.querySelector('svg[viewBox="0 0 300 180"]');
+      const plot = container.querySelector('svg[viewBox="-6 -45 112 190"]');
+
+      for (const element of [
+        stage,
+        stage?.querySelector("circle"),
+        plot,
+        plot?.querySelector("polyline"),
+      ]) {
+        expect(element?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+      }
+    })
 );
 
 it.layer(TestHost.layer())((test) => {

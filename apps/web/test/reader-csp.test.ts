@@ -85,6 +85,25 @@ it("only Tube pages widen the reader policy, by YouTube's image host and the noc
   }
 });
 
+const expectMotionModule = (
+  pages: readonly { readonly route: string; readonly document: Document }[]
+) => {
+  const motionEntry = pages
+    .find(({ route }) => route === "/systems/motion")
+    ?.document.querySelector(
+      'script[type="module"][src^="/assets/motion-effect-ui-"]'
+    );
+
+  expect(motionEntry).toBeDefined();
+  expect(motionEntry).not.toBeNull();
+  expect(
+    allowsIn(directivesOf(readerPagePolicy("/systems/motion")))(
+      "script-src",
+      motionEntry?.getAttribute("src") ?? ""
+    )
+  ).toBe(true);
+};
+
 it.layer(NodeServices.layer)((test) => {
   test.effect(
     "the reader policy allows what built pages load and nothing they do not need",
@@ -125,8 +144,11 @@ it.layer(NodeServices.layer)((test) => {
             "/learn",
             "/log",
             "/prompts/hill-climb",
+            "/systems/motion",
           ])
         );
+
+        expectMotionModule(pages);
 
         const inlineStyles = pages.some(
           ({ document }) => document.querySelector("style, [style]") !== null
