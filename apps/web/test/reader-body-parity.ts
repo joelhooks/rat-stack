@@ -21,6 +21,16 @@ const content = (node: ReaderNodeValue): string =>
     Text: ({ value }) => value,
   });
 
+const bodyTags = /^(?:a|h[1-6]|p|pre)$/u;
+
+export const bodySelector = (tag: string, classes = "") => {
+  if (tag === "figure" && classes.split(/\s+/u).includes("code-snippet")) {
+    return "figure.code-snippet";
+  }
+
+  return bodyTags.test(tag) ? tag : undefined;
+};
+
 const requirements = (
   nodes: readonly ReaderNodeValue[]
 ): readonly {
@@ -33,75 +43,74 @@ const requirements = (
       return [];
     }
 
-    const text = normalize(content(node));
-    const href = node.attributes.find(({ name }) => name === "href")?.value;
-
-    const snippet =
-      node.tag === "figure" &&
-      node.attributes.some(
-        ({ name, value }) =>
-          name === "class" && value.split(/\s+/u).includes("code-snippet")
-      );
+    const selector = bodySelector(
+      node.tag,
+      node.attributes.find(({ name }) => name === "class")?.value
+    );
 
     const children = requirements(node.children);
 
-    if (href !== undefined && node.tag === "a") {
-      return [{ href, selector: "a", text }, ...children];
+    if (selector === undefined) {
+      return children;
     }
 
-    if (text !== "" && (snippet || /^(?:h[1-6]|p|pre)$/u.test(node.tag))) {
-      return [
-        { selector: snippet ? "figure.code-snippet" : node.tag, text },
-        ...children,
-      ];
+    const text = normalize(content(node));
+
+    if (selector === "a") {
+      const href = node.attributes.find(({ name }) => name === "href")?.value;
+
+      return href === undefined
+        ? children
+        : [{ href, selector, text }, ...children];
     }
 
-    return children;
+    return text === "" ? children : [{ selector, text }, ...children];
   });
 
-export const missingReaderBody = (
-  main: Element,
+const bodyKey = (selector: string, href: string | null, text: string) =>
+  JSON.stringify([selector, href, normalize(text)]);
+
+export const missingReaderContent = (
+  observed: Iterable<{
+    readonly selector: string;
+    readonly href: string | null;
+    readonly text: string;
+  }>,
   nodes: readonly ReaderNodeValue[]
 ) => {
-  const present = new Map<string, Map<string, number>>();
+  const present = new Map<string, number>();
 
-  for (const selector of [
-    "a",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "p",
-    "pre",
-    "figure.code-snippet",
-  ]) {
-    const counts = new Map<string, number>();
-
-    for (const node of main.querySelectorAll(selector)) {
-      const key = JSON.stringify([
-        node.getAttribute("href"),
-        normalize(node.textContent),
-      ]);
-
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-
-    present.set(selector, counts);
+  for (const { selector, href, text } of observed) {
+    const key = bodyKey(selector, href, text);
+    present.set(key, (present.get(key) ?? 0) + 1);
   }
 
   return requirements(nodes).filter(({ href, selector, text }) => {
-    const key = JSON.stringify([href ?? null, text]);
-    const counts = present.get(selector);
-    const count = counts?.get(key) ?? 0;
+    const key = bodyKey(selector, href ?? null, text);
+    const count = present.get(key) ?? 0;
 
     if (count === 0) {
       return true;
     }
 
-    counts?.set(key, count - 1);
+    present.set(key, count - 1);
 
     return false;
   });
 };
+
+export const missingReaderBody = (
+  main: Element,
+  nodes: readonly ReaderNodeValue[]
+) =>
+  missingReaderContent(
+    [
+      ...main.querySelectorAll("a,h1,h2,h3,h4,h5,h6,p,pre,figure.code-snippet"),
+    ].map((node) => ({
+      href: node.getAttribute("href"),
+      selector:
+        node.localName === "figure" ? "figure.code-snippet" : node.localName,
+      text: node.textContent,
+    })),
+    nodes
+  );

@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Schema } from "effect";
+import { DomUtils, parseDocument } from "htmlparser2";
 
 import { Model as MotionDemoModel } from "../src/client/motion/effect-ui-model.js";
 import {
@@ -9,7 +10,11 @@ import {
   readerRootId,
 } from "../src/client/reader-effect-ui/model.js";
 import { ReaderSource } from "../src/reader-cafe.js";
-import { missingReaderBody, readerCopyIds } from "./reader-body-parity.js";
+import {
+  bodySelector,
+  missingReaderContent,
+  readerCopyIds,
+} from "./reader-body-parity.js";
 
 const dist = `${import.meta.dirname}/../dist`;
 
@@ -50,25 +55,18 @@ const parseHtml = (html: string) =>
 
 const page = (route: string) => pageHtml(route).pipe(Effect.map(parseHtml));
 
-const meta = (
-  document: Document,
-  attribute: "name" | "property",
-  name: string
-) =>
-  [...document.head.querySelectorAll(`meta[${attribute}="${name}"]`)].map(
-    (tag) => tag.getAttribute("content")
-  );
-
 it.layer(NodeServices.layer)((test) => {
   test.effect(
-    "every packaged route keeps its own metadata in the document head",
+    "every built reader document preserves head metadata, body content, links and styles",
     () =>
-      Effect.gen(function* checkBuiltHead() {
+      Effect.gen(function* checkBuiltReaderDocuments() {
         const fs = yield* FileSystem.FileSystem;
 
         const pages = yield* fs
           .readFileString(`${dist}/reader-pages.json`)
           .pipe(Effect.flatMap(readPagePaths));
+
+        const css = new Map<string, string>();
 
         expect(pages.map((input) => input.page.path)).toEqual(
           expect.arrayContaining([
@@ -96,52 +94,56 @@ it.layer(NodeServices.layer)((test) => {
             /<script type="module"[^>]+src="\/assets\//u
           );
 
-          const document = parseHtml(html.slice(0, html.indexOf("</head>")));
+          const document = parseDocument(html);
+
+          const head = yield* Effect.fromNullishOr(
+            DomUtils.findOne((tag) => tag.name === "head", document)
+          );
+
+          const main = yield* Effect.fromNullishOr(
+            DomUtils.findOne((tag) => tag.name === "main", document)
+          );
+
+          const headTags = (name: string) =>
+            DomUtils.findAll((tag) => tag.name === name, head);
+
+          const meta = (attribute: "name" | "property", name: string) =>
+            headTags("meta")
+              .filter((tag) => tag.attribs[attribute] === name)
+              .map((tag) => tag.attribs.content);
+
           const canonical = `${input.origin}${metadata.canonicalPath}`;
 
+          expect(headTags("title").map(DomUtils.textContent), path).toEqual([
+            metadata.title,
+          ]);
           expect(
-            [...document.head.querySelectorAll("title")].map(
-              (tag) => tag.textContent
-            ),
-            path
-          ).toEqual([metadata.title]);
-          expect(
-            [...document.head.querySelectorAll('link[rel="canonical"]')].map(
-              (tag) => tag.getAttribute("href")
-            ),
+            headTags("link")
+              .filter((tag) => tag.attribs.rel === "canonical")
+              .map((tag) => tag.attribs.href),
             path
           ).toEqual([canonical]);
-          expect(meta(document, "property", "og:url"), path).toEqual([
-            canonical,
-          ]);
-          expect(meta(document, "property", "og:title"), path).toEqual([
-            metadata.title,
-          ]);
-          expect(meta(document, "property", "og:description"), path).toEqual([
+          expect(meta("property", "og:url"), path).toEqual([canonical]);
+          expect(meta("property", "og:title"), path).toEqual([metadata.title]);
+          expect(meta("property", "og:description"), path).toEqual([
             metadata.description,
           ]);
-          expect(meta(document, "name", "description"), path).toEqual([
+          expect(meta("name", "description"), path).toEqual([
             metadata.description,
           ]);
-          expect(meta(document, "name", "twitter:title"), path).toEqual([
-            metadata.title,
-          ]);
-          expect(meta(document, "name", "twitter:description"), path).toEqual([
+          expect(meta("name", "twitter:title"), path).toEqual([metadata.title]);
+          expect(meta("name", "twitter:description"), path).toEqual([
             metadata.description,
           ]);
-          const twitterImage = meta(document, "name", "twitter:image");
+          const twitterImage = meta("name", "twitter:image");
           expect(twitterImage, path).toEqual([
             expect.stringMatching(/^https:\/\//u),
           ]);
-          expect(twitterImage, path).toEqual(
-            meta(document, "property", "og:image")
-          );
+          expect(twitterImage, path).toEqual(meta("property", "og:image"));
 
-          const structured = [
-            ...document.head.querySelectorAll(
-              'script[type="application/ld+json"]'
-            ),
-          ].map((tag) => decodeJsonLd(tag.textContent));
+          const structured = headTags("script")
+            .filter((tag) => tag.attribs.type === "application/ld+json")
+            .map((tag) => decodeJsonLd(DomUtils.textContent(tag)));
 
           const expected = [
             ...(metadata.video === undefined ? [] : ["VideoObject"]),
@@ -160,39 +162,42 @@ it.layer(NodeServices.layer)((test) => {
               path
             ).toMatchObject({ headline: metadata.title, url: canonical });
           }
-        }
-      })
-  );
 
-  test.effect(
-    "every built document preserves ReaderSource body content and links and loads the site and reader CSS",
-    () =>
-      Effect.gen(function* checkBuiltBody() {
-        const fs = yield* FileSystem.FileSystem;
-
-        const pages = yield* fs
-          .readFileString(`${dist}/reader-pages.json`)
-          .pipe(Effect.flatMap(readPagePaths));
-
-        const css = new Map<string, string>();
-
-        for (const input of pages) {
-          const route = input.page.path;
-          const document = yield* page(route);
-
-          const main = yield* Effect.fromNullishOr(
-            document.querySelector("main")
+          const body = DomUtils.findAll(
+            (tag) =>
+              bodySelector(tag.name, tag.attribs.class) !== undefined ||
+              tag.name === "button",
+            main
           );
 
-          expect(main.querySelector("h1")?.textContent, route).toBe(
-            input.heading
-          );
+          const heading = body.find((tag) => tag.name === "h1");
+          expect(
+            heading === undefined ? undefined : DomUtils.textContent(heading),
+            path
+          ).toBe(input.heading);
           const nodes = Option.getOrElse(input.bodyNodes, () => []);
-          expect(missingReaderBody(main, nodes), route).toEqual([]);
 
-          const copyText = [
-            ...main.querySelectorAll<HTMLButtonElement>("button[data-text]"),
-          ].map((button) => button.dataset.text);
+          const observed = body.flatMap((tag) => {
+            const selector = bodySelector(tag.name, tag.attribs.class);
+
+            return selector === undefined
+              ? []
+              : [
+                  {
+                    href: tag.attribs.href ?? null,
+                    selector,
+                    text: DomUtils.textContent(tag),
+                  },
+                ];
+          });
+
+          expect(missingReaderContent(observed, nodes), path).toEqual([]);
+
+          const copyText = body
+            .filter((tag) => tag.name === "button")
+            .map((tag) => tag.attribs["data-text"]);
+
+          const route = path;
 
           for (const id of readerCopyIds(nodes)) {
             expect(copyText, `${route}: prompt ${id}`).toContain(
@@ -202,10 +207,10 @@ it.layer(NodeServices.layer)((test) => {
 
           const styles = [];
 
-          for (const link of document.querySelectorAll(
-            'link[rel="stylesheet"]'
+          for (const link of headTags("link").filter(
+            (tag) => tag.attribs.rel === "stylesheet"
           )) {
-            const href = link.getAttribute("href") ?? "";
+            const href = link.attribs.href ?? "";
             expect(href, route).toMatch(/^\/assets\/[\w.-]+\.css$/u);
 
             const source =
