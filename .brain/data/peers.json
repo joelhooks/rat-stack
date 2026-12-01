@@ -4,17 +4,21 @@
     "tier": "S",
     "reason": "Upstream infrastructure reference; the study cites its RPC and Better Auth patterns.",
     "versions": {
-      "effect": "4.1.7 (workspace override; catalog ~4.1.7)",
+      "effect": "4.1.7 (workspace override for ~4.1.7)",
       "alchemy": "2.0.0-beta.87 (workspace package)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "91f30a5d791791e54336dd74454d6e2e11105970",
+    "commit": "29465efa64773e54906b266d1352c858eaf9e2ff",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
+      {
+        "label": "demos/cli/package.json",
+        "path": "demos/cli/package.json"
+      },
       {
         "label": "workspace catalog and overrides",
         "path": "pnpm-workspace.yaml"
@@ -22,92 +26,100 @@
       {
         "label": "Alchemy package version",
         "path": "packages/alchemy/package.json"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
       }
     ]
   },
   {
     "repo": "MapleTechLabs/maple",
     "tier": "A",
-    "reason": "Active Oct 27; studied scoped Drizzle, Worker tests, and vendor boundaries.",
+    "reason": "Studied scoped Drizzle, Worker tests and vendor boundaries; its active workspace still carries Effect and Alchemy catalogs.",
     "versions": {
       "effect": "4.1.7 (catalog:effect)",
       "alchemy": "2.0.0-beta.87 (catalog:alchemy)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "0e6a625a720e1f50d043c32448698b3ef39385ed",
+    "commit": "771b1035bec50c784fd56355ef891262e86130b6",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
+      {
+        "label": "apps/ai/package.json",
+        "path": "apps/ai/package.json"
+      },
       {
         "label": "root catalogs",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
       }
     ]
   },
   {
     "repo": "pingdotgg/t3code",
     "tier": "A",
-    "reason": "Active Oct 27; studied PlanetScale and Hyperdrive resource wiring.",
+    "reason": "Studied PlanetScale and Hyperdrive wiring; the active relay still declares both Alchemy providers.",
     "versions": {
-      "effect": "4.1.6 (catalog)",
-      "alchemy": "2.0.0-beta.85 (catalog)",
+      "effect": "4.1.6 (workspace catalog)",
+      "alchemy": "2.0.0-beta.85 (workspace catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[effect-4-reference-projects](effect-4-reference-projects), [same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "97811c91c1d1eb8661abc977777a7192ce34d5fe",
+    "commit": "2b7b08525433d84288ebf2347aa72253c7f5f883",
+    "studied": "[effect-4-reference-projects](effect-4-reference-projects), [same-version-repos](same-version-repos)",
     "sources": [
-      {
-        "label": "Effect catalog",
-        "path": "pnpm-workspace.yaml"
-      },
       {
         "label": "relay infra manifest",
         "path": "infra/relay/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "Effect catalog",
+        "path": "pnpm-workspace.yaml"
       }
     ]
   },
   {
     "repo": "smithersai/smithers",
     "tier": "A",
-    "reason": "Active Oct 27; studied its SQLite-backed D1 test adapter.",
+    "reason": "Studied its SQLite-backed D1 test adapter; the active infra workspace still declares the Cloudflare provider and Alchemy test tooling.",
     "versions": {
-      "effect": "4.1.1 (catalog and infra manifest)",
-      "alchemy": "2.0.0-beta.85 (catalog and infra manifest)",
+      "effect": "4.1.1; 4.1.6",
+      "alchemy": "2.0.0-beta.85",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "7c7e7e5e425ff5d94813e98704e45f0166c04f94",
+    "commit": "f505a2a75688db2d470ae2af062c769b39dd7e33",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
-        "label": "root Effect pin",
-        "path": "package.json"
+        "label": "apps/mvp/package.json",
+        "path": "apps/mvp/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/sh/package.json",
+        "path": "apps/sh/package.json"
       },
       {
         "label": "infra manifest",
         "path": "packages/smithers/build/infra/package.json"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -116,20 +128,28 @@
     "tier": "B",
     "reason": "Shared Effect and Alchemy catalog pins warrant tailing; no study recorded yet.",
     "versions": {
-      "effect": "4.0.0-rc.117",
-      "alchemy": "2.0.0-beta.79",
+      "effect": "4.0.6 (workspace catalog)",
+      "alchemy": "2.0.0-beta.84 (workspace catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "32aa8c0a41be933603ad5a51f64a5d217aed7694",
+    "commit": "e4355b91f0c06c3a60563849d9d690e40a5b7998",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
+      },
       {
         "label": "root catalogs",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -138,20 +158,28 @@
     "tier": "B",
     "reason": "Shared Effect and Alchemy catalog pins warrant tailing; no study recorded yet.",
     "versions": {
-      "effect": "4.0.5",
-      "alchemy": "2.0.0-beta.80",
+      "effect": "4.1.6 (workspace catalog)",
+      "alchemy": "2.0.0-beta.80 (workspace catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "f6483e6aba6a7c06f146fa656a23e59c1d511b43",
+    "commit": "88ef2a1a1c92e0aaae5c312d78a131462837151c",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "tooling/skills-eval/package.json",
+        "path": "tooling/skills-eval/package.json"
+      },
       {
         "label": "root catalog",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -160,28 +188,24 @@
     "tier": "B",
     "reason": "Effect packages and Alchemy pipeline tooling warrant tailing; no study recorded yet.",
     "versions": {
-      "effect": "4.0.6 (locked from ^4.0.6); tooling 4.0.6",
-      "alchemy": "2.0.0-beta.72 (pipeline tooling)",
+      "effect": "4.1.0",
+      "alchemy": "2.0.0-beta.72",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "5fad778640c7175ccf5a569721eb674dfd0ffe4b",
+    "commit": "28f1ee52feaba49cfdf220730eb73b5aaca4d265",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "root catalog range",
-        "path": "package.json"
-      },
-      {
-        "label": "locked Effect 4.0.0",
-        "path": "bun.lock"
-      },
       {
         "label": "pipeline tooling pins",
         "path": "scripts/bundle-pipelines/package.json"
+      },
+      {
+        "label": "scripts/bundle-pipelines/bun.lock",
+        "path": "scripts/bundle-pipelines/bun.lock"
       }
     ]
   },
@@ -195,19 +219,19 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "43768281ebf2b27c44fb91f950f9498e69f3c827",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "infra manifest",
         "path": "packages/infra/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -216,24 +240,32 @@
     "tier": "B",
     "reason": "Effect and Cloudflare Alchemy manifests warrant tailing; no study recorded yet.",
     "versions": {
-      "effect": "Root 4.0.0-rc.111; Cloudflare 4.0.0-beta.105; infra 4.0.0-beta.102",
+      "effect": "4.1.6; 4.0.0-beta.105; 4.0.0-beta.102",
       "alchemy": "2.0.0-beta.64",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "c9271436931b0ba220bb92d2f2f6eb1f9fbfd64f",
+    "commit": "e2dc62cd7d39bedd657fec0974732f4664578687",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "root",
         "path": "package.json"
       },
       {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
         "label": "Cloudflare",
         "path": "cloudflare/package.json"
+      },
+      {
+        "label": "cloudflare/bun.lock",
+        "path": "cloudflare/bun.lock"
       },
       {
         "label": "infra",
@@ -251,23 +283,23 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "5af28ac3e52228e7f1781270ead712148fb583cc",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "root",
         "path": "package.json"
       },
       {
-        "label": "Cloudflare deploy",
-        "path": "deploy/cloudflare/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "Cloudflare deploy",
+        "path": "deploy/cloudflare/package.json"
       }
     ]
   },
@@ -276,20 +308,32 @@
     "tier": "B",
     "reason": "Its root manifest declares both shared lines; no study recorded yet.",
     "versions": {
-      "effect": "4.0.0-rc.110",
-      "alchemy": "2.0.0-beta.74",
+      "effect": "4.0.0-rc.110; 4.1.4",
+      "alchemy": "2.0.0-beta.74; 2.0.0-beta.87",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "Not yet studied",
     "branch": "master",
-    "commit": "c93e43da652ccda4203c807f4cd8328273b681ce",
+    "commit": "37b7c85879939ae7827e463441218712b1407dfa",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "root manifest",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "tools/alchemy-kubernetes-capture/package.json",
+        "path": "tools/alchemy-kubernetes-capture/package.json"
+      },
+      {
+        "label": "tools/alchemy-kubernetes-capture/bun.lock",
+        "path": "tools/alchemy-kubernetes-capture/bun.lock"
       }
     ]
   },
@@ -303,15 +347,19 @@
       "xstate": "6.0.0-alpha.12",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "38a29f3ba1279becc107b8091b4f3c94b33a8383",
+    "commit": "0963fc8cec0d7363095589d2609d8259d0ee4e09",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "root manifest",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -325,11 +373,11 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
     "commit": "98768e8124ca24ec3f76211daa45290392f6eefa",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "root range and pin",
@@ -351,47 +399,55 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
     "commit": "9810d13bb930144ba92a00bc99401fcb886cb8e7",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
-        "label": "root manifest",
-        "path": "package.json"
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/shared-infrastructure/package.json",
+        "path": "packages/shared-infrastructure/package.json"
       }
     ]
   },
   {
-    "branch": "main",
-    "checked": "2026-11-30",
-    "commit": "4bd8c58c4c644ad43df573c156ecdf8bddedd04d",
-    "firstSeen": "2026-10-01",
-    "reason": "New discovery: its Cloudflare example shares Effect and Alchemy catalogs; not yet studied.",
     "repo": "humanlayer/fold",
+    "tier": "B",
+    "reason": "New discovery: its Cloudflare example shares Effect and Alchemy catalogs; not yet studied.",
+    "versions": {
+      "effect": "4.0.0 (workspace catalog)",
+      "alchemy": "2.0.0-beta.80 (workspace catalog)",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-10-01",
+    "branch": "main",
+    "commit": "4bd8c58c4c644ad43df573c156ecdf8bddedd04d",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "Cloudflare example",
+        "path": "examples/alchemy-cloudflare/package.json"
+      },
       {
         "label": "root catalog",
         "path": "package.json"
       },
       {
-        "label": "Cloudflare example",
-        "path": "examples/alchemy-cloudflare/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
-    ],
-    "studied": "Not yet studied",
-    "tier": "B",
-    "versions": {
-      "alchemy": "2.0.0-beta.80",
-      "effect": "4.0.0",
-      "xstate": "—",
-      "xstateEffect": "—"
-    }
+    ]
   },
   {
     "repo": "BleedingDev/dx-feature-tracker",
@@ -403,16 +459,12 @@
       "xstate": "6.0.0-alpha.59",
       "xstateEffect": "0.1.0-alpha.2"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "c9c91fc159f77cab19869e24afc590923c73c166",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
       {
         "label": "packages/core/package.json",
         "path": "packages/core/package.json"
@@ -424,10 +476,6 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -438,18 +486,18 @@
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-beta.4 (development and peer pin)",
+      "xstate": "6.0.0-beta.4",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "next",
     "commit": "75ba3d638d1e332eb232d47167f072bec80bd372",
+    "studied": "Not yet studied",
     "sources": [
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "demo/package.json",
+        "path": "demo/package.json"
       },
       {
         "label": "pnpm-lock.yaml",
@@ -458,10 +506,6 @@
       {
         "label": "readme.md",
         "path": "readme.md"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -475,11 +519,11 @@
       "xstate": "6.0.0-alpha.25",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "f08e45a242548425e9d2a5a58b868729ee5c9e20",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
@@ -502,14 +546,14 @@
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.21",
+      "xstate": "6.0.0-alpha.21; 6.0.0-alpha.70",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "ee63b77248c99f2cd77a1323516f9d900c4f17cc",
+    "commit": "73c5a4c5992fcfc0c613ea480b594d7725f265b1",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
@@ -520,34 +564,34 @@
         "path": "pnpm-lock.yaml"
       },
       {
-        "label": "README.md",
-        "path": "README.md"
+        "label": "packages/durable/package.json",
+        "path": "packages/durable/package.json"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "README.md",
+        "path": "README.md"
       }
     ]
   },
   {
     "repo": "restatedev/xstate-transitions",
     "tier": "B",
-    "reason": "XState 6 pure transitions as Restate virtual objects are a relevant replay/durability seam; not yet studied.",
+    "reason": "XState v6 pure transitions as Restate virtual objects remain a relevant replay and durability seam.",
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.48 (workspace catalog)",
+      "xstate": "6.0.0-beta.1 (workspace catalog)",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "359a47ca8c82deae14f1ef3178469d7a81d6fc53",
+    "commit": "63eb86ceec971f1ecf52f7b88d23694806de6a7c",
+    "studied": "Not yet studied",
     "sources": [
       {
-        "label": "packages/xstate-transitions/package.json",
-        "path": "packages/xstate-transitions/package.json"
+        "label": "packages/examples/package.json",
+        "path": "packages/examples/package.json"
       },
       {
         "label": "pnpm-workspace.yaml",
@@ -560,10 +604,6 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
       }
     ]
   },
@@ -577,16 +617,12 @@
       "xstate": "6.0.0-alpha.50",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "0748374f7816725543b33eff8ba2f808e58b5a25",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
       {
         "label": "packages/runtime/package.json",
         "path": "packages/runtime/package.json"
@@ -598,10 +634,6 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -610,36 +642,24 @@
     "tier": "B",
     "reason": "Application-owned machines package pins Effect 4 and XState 6; vendored .repos mirrors are excluded.",
     "versions": {
-      "effect": "4.0.0-rc.112",
+      "effect": "4.1.1",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.18",
+      "xstate": "6.0.0-alpha.71",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "d2f53266d88d9dd235f8171cfdfbbdede8597739",
+    "commit": "ab25b4aa559ebd2781725f23fab369e0880228e1",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "apps/mobile/package.json",
         "path": "apps/mobile/package.json"
       },
       {
-        "label": "packages/machines/package.json",
-        "path": "packages/machines/package.json"
-      },
-      {
         "label": "pnpm-lock.yaml",
         "path": "pnpm-lock.yaml"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -653,11 +673,11 @@
       "xstate": "6.0.0-alpha.27",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "d547e3f8286b09c9f0464e25c18f0ebee22f1868",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "packages/core/package.json",
@@ -670,10 +690,6 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
       }
     ]
   },
@@ -687,35 +703,27 @@
       "xstate": "6.0.0-alpha.53",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "dde1941d5cf6617bc6d05145b176d4a0acc32864",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "apps/melt-01/package.json",
         "path": "apps/melt-01/package.json"
       },
       {
-        "label": "packages/infra/package.json",
-        "path": "packages/infra/package.json"
-      },
-      {
         "label": "pnpm-lock.yaml",
         "path": "pnpm-lock.yaml"
       },
       {
+        "label": "packages/infra/package.json",
+        "path": "packages/infra/package.json"
+      },
+      {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -724,16 +732,16 @@
     "tier": "B",
     "reason": "TanStack application shares Effect 4, Alchemy 2 and locked XState 6; worth tailing, not yet studied.",
     "versions": {
-      "effect": "4.0.4",
-      "alchemy": "2.0.0-beta.83",
-      "xstate": "6.0.0-alpha.65 (locked from ^6.0.0-alpha.65)",
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.2 (locked from ^6.0.0-beta.2)",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Not yet studied",
     "branch": "master",
-    "commit": "1b422a6441fc9ef8d6d89ccd0a498561c44f9c18",
+    "commit": "ae22c48d5314e491d61432c0fe2c44e05f23506f",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
@@ -746,10 +754,6 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
@@ -760,14 +764,14 @@
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.65 (locked from ^6.0.0-alpha.65)",
+      "xstate": "6.0.0-beta.1 (locked from ^6.0.0-beta.1)",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Manifest/README screening only",
     "branch": "main",
-    "commit": "3de41e7a416380c42f6079678b648f9e4ebc5ae0",
+    "commit": "ccfcc457de345c9b1326ae72af977dc6c9d8dc7f",
+    "studied": "Manifest/README screening only",
     "sources": [
       {
         "label": "packages/controllers/blockquote-controller-xstate/package.json",
@@ -780,10 +784,6 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
       }
     ]
   },
@@ -797,11 +797,11 @@
       "xstate": "6.0.0-alpha.49 (locked from ^6.0.0-alpha.49)",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Manifest/README screening only",
     "branch": "develop",
-    "commit": "6df0f9e86a1794b19a85cbe47d2a8a32e3d42409",
+    "commit": "ca1120976f8bfba1bfdc15961db4f98147b0c949",
+    "studied": "Manifest/README screening only",
     "sources": [
       {
         "label": "webapp/package.json",
@@ -827,11 +827,11 @@
       "xstate": "6.0.0-alpha.40",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-01",
-    "studied": "Manifest/README screening only",
     "branch": "main",
     "commit": "62da1ea88a08327f9d0277eb422b10cc44c6eb57",
+    "studied": "Manifest/README screening only",
     "sources": [
       {
         "label": "package.json",
@@ -844,70 +844,70 @@
       {
         "label": "README.md",
         "path": "README.md"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
       }
     ]
   },
   {
     "repo": "beep-effect/beep-effect",
     "tier": "A",
-    "reason": "Active Nov 6; scoped inspector and model-test bridge studied. Catalogs match our Effect and Alchemy pins but retain XState and bridge alphas.",
+    "reason": "Studied the scoped inspector and model-test bridge; the active XState driver now declares the bridge beta.",
     "versions": {
-      "effect": "4.1.7 (catalog)",
-      "alchemy": "2.0.0-beta.87 (catalog)",
-      "xstate": "6.0.0-beta.6 (catalog)",
-      "xstateEffect": "1.0.0-beta.3 (catalog)"
+      "effect": "4.1.7 (workspace catalog)",
+      "alchemy": "2.0.0-beta.87 (workspace catalog)",
+      "xstate": "6.0.0-beta.6 (workspace catalog)",
+      "xstateEffect": "1.0.0-beta.3 (workspace catalog)"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-02",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "442637fc59ca52ef942b236c012be753b49461e5",
+    "commit": "6592c4541cdad4fc409a1641619a11571dab00b0",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
+      {
+        "label": "XState driver catalog consumers",
+        "path": "packages/drivers/xstate/package.json"
+      },
       {
         "label": "stable Effect and XState catalogs",
         "path": "package.json"
       },
       {
-        "label": "XState driver catalog consumers",
-        "path": "packages/drivers/xstate/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "packages/tooling/infra/github/package.json",
+        "path": "packages/tooling/infra/github/package.json"
       }
     ]
   },
   {
     "repo": "foldkit/foldkit",
     "tier": "S",
-    "reason": "UI upstream. Its Effect patch-line peer sets the upgrade boundary; devtools shapes and lint ideas inform our implementation.",
+    "reason": "Upstream for rat-stack’s current web UI; the library peer range differs from its locked development version.",
     "versions": {
-      "effect": "4.1.0 (catalog); ~4.1.0 (published peer)",
+      "effect": "4.1.0; ~4.1.0 (declared range)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
     "commit": "fc919b58e85de5603ca20d15ef7900eb43572d5e",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
-        "label": "checked packages/foldkit/package.json",
-        "path": "packages/foldkit/package.json"
+        "label": "packages/website/package.json",
+        "path": "packages/website/package.json"
       },
       {
-        "label": "checked packages/vite-plugin-foldkit/package.json",
-        "path": "packages/vite-plugin-foldkit/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "packages/create-foldkit-app/package.json",
+        "path": "packages/create-foldkit-app/package.json"
       }
     ]
   },
@@ -916,42 +916,50 @@
     "tier": "S",
     "reason": "Adopted lifetime guidance, UI tests, and tracing patterns. Provenance records the source snapshot and author license confirmation.",
     "versions": {
-      "effect": "4.0.4",
-      "alchemy": "2.0.0-beta.83",
+      "effect": "4.1.3",
+      "alchemy": "2.0.0-beta.85",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-08",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "b1f4451b2ca191048e10cda717f4c31175ad6dc6",
+    "commit": "fc8f415b3627dadb53cea909293f45af93d17d40",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
   {
     "repo": "jonbeckman/solstatus",
     "tier": "C",
-    "reason": "Screened Website, D1, and auth shapes. Newer pins do not add a stronger pattern than the upstream study.",
+    "reason": "The repository moved to SolZeroAI/solstatus; its current Website, D1 and auth shape adds no stronger example than the upstream study.",
     "versions": {
-      "effect": "4.0.6",
-      "alchemy": "2.0.0-beta.84",
+      "effect": "4.1.7; 4.1.5",
+      "alchemy": "2.0.0-beta.87",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "master",
-    "commit": "1cd47901393001f9da8b3be783bb5e824a6939a5",
+    "commit": "732bdda1f5b42c6e22fd39a33e384b73e1386c9b",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
+      },
+      {
+        "label": ".agents/skills/alchemy/package.json",
+        "path": ".agents/skills/alchemy/package.json"
       }
     ]
   },
@@ -960,20 +968,28 @@
     "tier": "B",
     "reason": "Composable Effect authentication and Alchemy tooling share the stack lines. No focused pattern study yet.",
     "versions": {
-      "effect": "4.0.5 (catalog); auth peer ^4.0.3",
-      "alchemy": "2.0.0-beta.80",
+      "effect": "4.1.4 (workspace catalog); ^4.1.4 (peer range)",
+      "alchemy": "2.0.0-beta.80 (workspace catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "1dd5bbe219733a0f09614c2e3b2520f62bdb421f",
+    "commit": "9f73599e3acea3529d0ff51cf31e114757560a8b",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "examples/auth/package.json",
+        "path": "examples/auth/package.json"
+      },
       {
         "label": "checked package.json",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       },
       {
         "label": "checked packages/auth/package.json",
@@ -991,11 +1007,11 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "master",
     "commit": "e7a18101f646b72a4008e6da2a1a507afc8b93d3",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "checked package.json",
@@ -1012,50 +1028,50 @@
     "tier": "B",
     "reason": "Its coding-agent control plane uses an Effect catalog and Alchemy relay. No focused pattern study yet.",
     "versions": {
-      "effect": "4.0.5 (catalog)",
-      "alchemy": "2.0.0-beta.80",
+      "effect": "4.1.3 (workspace catalog)",
+      "alchemy": "2.0.0-beta.85 (workspace catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "7b0a57a4316cc6af0cba4a88b4fa69cee34c02ac",
+    "commit": "714b9ec506f3ac53d30f338c412032fa40906224",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "checked pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
-      },
       {
         "label": "checked infra/relay/package.json",
         "path": "infra/relay/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "checked pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
       }
     ]
   },
   {
     "repo": "imaimai17468/imaimai-front-templete",
     "tier": "C",
-    "reason": "Current Effect and Alchemy pins in a frontend template. No closer lifecycle or cartridge pattern identified.",
+    "reason": "Frontend template still declares Effect, but no longer declares Alchemy; no relevant lifecycle or cartridge pattern identified.",
     "versions": {
-      "effect": "4.0.0",
-      "alchemy": "2.0.0-beta.81",
+      "effect": "4.1.5",
+      "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "befd4d21c2fbf5319dea87beb5ad294ed89e8d31",
+    "commit": "666e379f7fbb102007f17afaae173b3eadc3d0e0",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1064,28 +1080,28 @@
     "tier": "B",
     "reason": "Agent tooling shares an Effect catalog and Alchemy relay. No focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.103 (catalog)",
+      "effect": "4.0.0-beta.103 (workspace catalog)",
       "alchemy": "2.0.0-beta.65",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "5d7e942fe32438c09ac3dd137961f4b122e7115f",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "checked pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
-      },
       {
         "label": "checked infra/relay/package.json",
         "path": "infra/relay/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "checked pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -1094,28 +1110,28 @@
     "tier": "C",
     "reason": "Screened PlanetScale and Hyperdrive wiring. The T3Code study remains the clearer reference for that seam.",
     "versions": {
-      "effect": "4.0.0-beta.103 (catalog)",
+      "effect": "4.0.0-beta.103 (workspace catalog)",
       "alchemy": "2.0.0-beta.65",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
     "commit": "1887824d1f96ea6b601fffbc283b836967d32a5c",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
-      {
-        "label": "checked pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
-      },
       {
         "label": "checked infra/relay/package.json",
         "path": "infra/relay/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "checked pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -1129,19 +1145,19 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "a7c56be8e1ea84b37229842191ef935941a96af6",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -1155,71 +1171,83 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "99d9a49c8cb742d54eddd64d09efbc5302f6db89",
+    "commit": "956421868597ed5abc68407232e735da55744545",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
   {
     "repo": "MapleTechLabs/hazel",
     "tier": "A",
-    "reason": "Active Oct 15; studied Foldkit catalogs and lockfile. Effect 4.0.4 still differs from Foldkit's exact Effect 4.0.0 peers.",
+    "reason": "Studied the Foldkit workspace catalog and lockfile; the active web and infra workspaces still share Effect and Alchemy.",
     "versions": {
-      "effect": "4.0.4 (catalog)",
-      "alchemy": "2.0.0-beta.80 (catalog)",
+      "effect": "4.1.5 (catalog:effect)",
+      "alchemy": "2.0.0-beta.87 (catalog:alchemy)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "4fb8080d3c5ae4704ffb37b200f9ff188a0ef865",
+    "commit": "a15a1d93ed398045a940eb409bb4d1285ba11e20",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
+      {
+        "label": "apps/ios/package.json",
+        "path": "apps/ios/package.json"
+      },
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "checked apps/web-foldkit/package.json",
-        "path": "apps/web-foldkit/package.json"
-      },
-      {
         "label": "checked bun.lock",
         "path": "bun.lock"
+      },
+      {
+        "label": "apps/backend/package.json",
+        "path": "apps/backend/package.json"
       }
     ]
   },
   {
     "repo": "zonko-ai/harbor-sdk",
     "tier": "E",
-    "reason": "Last commit June 5. Earlier symbol screening found no relevant client or resource pattern for this upgrade.",
+    "reason": "Last default-branch activity 2026-06-05; prior screening found no relevant current pattern.",
     "versions": {
-      "effect": "4.0.0-beta.66 (tooling catalog); 4.0.0-beta.70 (SDK peer)",
+      "effect": "4.0.0-beta.66 (workspace catalog); 4.0.0-beta.70 (peer pin)",
       "alchemy": "2.0.0-beta.44",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
     "commit": "c832f374480e3b6ff66b1b4158a7513b69861e45",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
+      {
+        "label": "examples/sdk-system/package.json",
+        "path": "examples/sdk-system/package.json"
+      },
       {
         "label": "checked package.json",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       },
       {
         "label": "checked packages/sdk/package.json",
@@ -1232,24 +1260,24 @@
     "tier": "C",
     "reason": "Screened its Website stack. The upstream example remains the stronger resource reference despite newer pins.",
     "versions": {
-      "effect": "4.0.4",
-      "alchemy": "2.0.0-beta.83",
+      "effect": "4.1.7",
+      "alchemy": "2.0.0-beta.87",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "master",
-    "commit": "a3c6d1c404d8372c81787d281b93af7a4b2154ec",
+    "commit": "60f2eddc4fcb089046103b126b23aa1ac271babe",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -1263,19 +1291,19 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "49317ad2388c44eb1f774d209217a48f44c3c4cd",
+    "commit": "b3cdcc953e447b6318de29eae5456ea5eda538a1",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "checked package.json",
-        "path": "package.json"
-      },
       {
         "label": "checked deployment/package.json",
         "path": "deployment/package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
       }
     ]
   },
@@ -1284,24 +1312,24 @@
     "tier": "B",
     "reason": "Effect email and calendar packages deploy with Alchemy on Cloudflare. No focused pattern study yet.",
     "versions": {
-      "effect": "4.0.2",
-      "alchemy": "2.0.0-beta.81",
+      "effect": "4.1.5",
+      "alchemy": "2.0.0-beta.87",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "a543bd4b6cdbc263baf095e0299aa0822ed1d346",
+    "commit": "41860a45e5925831bfe7fe729b6812a222aa3c10",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -1315,53 +1343,53 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-09-23",
-    "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
     "commit": "e27e913ebe19e1106033cff2354535189fb2a883",
+    "studied": "[same-version-repos](same-version-repos)",
     "sources": [
       {
         "label": "checked site/deploy/package.json",
         "path": "site/deploy/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "site/deploy/package-lock.json",
+        "path": "site/deploy/package-lock.json"
       }
     ]
   },
   {
     "repo": "pkishorez/monorepo",
     "tier": "B",
-    "reason": "The current catalog keeps Effect and Alchemy but removes XState and its bridge. The web platform remains relevant; no focused study yet.",
+    "reason": "The web platform still shares Effect and Alchemy; the inspected current manifests have no XState or bridge declaration.",
     "versions": {
-      "effect": "4.0.6 (catalog); platform peer ^4.0.0",
-      "alchemy": "2.0.0-beta.84 (catalog and platform peer)",
+      "effect": "4.0.6 (workspace catalog); ^4.0.0 (peer range)",
+      "alchemy": "2.0.0-beta.84 (workspace catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "b05ad32c969f6f369b364f72eb50b9c42ae26eb0",
+    "commit": "1df7ac7f301367fb5887494e095a18c870ea18f2",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "apps/code/package.json",
+        "path": "apps/code/package.json"
+      },
       {
         "label": "pnpm-workspace.yaml",
         "path": "pnpm-workspace.yaml"
-      },
-      {
-        "label": "platforms/web-platform/package.json",
-        "path": "platforms/web-platform/package.json"
       },
       {
         "label": "pnpm-lock.yaml",
         "path": "pnpm-lock.yaml"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "platforms/web-platform/package.json",
+        "path": "platforms/web-platform/package.json"
       }
     ]
   },
@@ -1370,28 +1398,32 @@
     "tier": "B",
     "reason": "A browser tycoon game combines Effect, XState, and the bridge. No focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-rc.118",
-      "alchemy": "—",
+      "effect": "4.0.0-rc.118; 4.0.0-rc.115",
+      "alchemy": "2.0.0-beta.79",
       "xstate": "6.0.0-alpha.62",
       "xstateEffect": "0.1.0-alpha.5"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "e121e117b8dab874b044482499e77d2c58d5c2b6",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "checked packages/flt-mod-cli/package.json",
-        "path": "packages/flt-mod-cli/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "infra/package.json",
+        "path": "infra/package.json"
+      },
+      {
+        "label": "infra/pnpm-lock.yaml",
+        "path": "infra/pnpm-lock.yaml"
       }
     ]
   },
@@ -1402,22 +1434,26 @@
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.59 (catalog)",
+      "xstate": "6.0.0-alpha.59 (workspace catalog)",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "132e121e84c02bc9b8c6406e7e7942f7ebced758",
+    "commit": "6b55b54fcbed0a9755c2157882855588abfcddec",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "checked package.json",
+        "path": "package.json"
+      },
       {
         "label": "checked pnpm-workspace.yaml",
         "path": "pnpm-workspace.yaml"
       },
       {
-        "label": "checked package.json",
-        "path": "package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -1428,45 +1464,79 @@
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.70 (root pin); ^6.0.0-alpha.70 (library peer)",
+      "xstate": "6.0.0-alpha.70",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-09",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "324b2d4d66d5d702dbf6d27d8b9dd64334c26bdf",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "checked package.json",
         "path": "package.json"
       },
       {
-        "label": "checked packages/jev/package.json",
-        "path": "packages/jev/package.json"
-      },
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
   {
     "repo": "sybil-solutions/local-studio",
     "tier": "B",
-    "reason": "Shared Effect and Alchemy relay pins; no runtime study recorded yet.",
+    "reason": "The workspace still shares Effect and Alchemy pins; no relay runtime study recorded.",
     "versions": {
-      "effect": "4.0.0-rc.115 (catalog and patched lock)",
-      "alchemy": "2.0.0-beta.79 (patched lock)",
+      "effect": "4.0.0-rc.115 (workspace catalog)",
+      "alchemy": "2.0.0-beta.79",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-18",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "f65c8af78582f741b62546c93d7c66439f0cd5b1",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "scripts/package.json",
+        "path": "scripts/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "infra/relay/package.json",
+        "path": "infra/relay/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "Hebilicious/heb-stack",
+    "tier": "A",
+    "reason": "Studied the active check machine: a new check cancels the running Effect on re-entry; an explicit retry runs the same input. It now uses the same XState and bridge betas.",
+    "versions": {
+      "effect": "4.1.5 (workspace catalog)",
+      "alchemy": "2.0.0-beta.87 (workspace catalog)",
+      "xstate": "6.0.0-beta.5 (workspace catalog)",
+      "xstateEffect": "1.0.0-beta.3 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-10-18",
+    "branch": "main",
+    "commit": "39ef7444c5c1c050c4989d3ab015a10d4befea9b",
+    "studied": "[Current check machine](https://github.com/Hebilicious/heb-stack/blob/39ef7444c5c1c050c4989d3ab015a10d4befea9b/packages/primes/src/check-machine.ts), [same-version-repos](same-version-repos#xstate-refresh)",
+    "sources": [
+      {
+        "label": "packages/primes/package.json",
+        "path": "packages/primes/package.json"
+      },
       {
         "label": "pnpm-workspace.yaml",
         "path": "pnpm-workspace.yaml"
@@ -1476,76 +1546,46 @@
         "path": "pnpm-lock.yaml"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
-      }
-    ]
-  },
-  {
-    "repo": "Hebilicious/heb-stack",
-    "tier": "B",
-    "reason": "Studied re-entry and retry in its check machine; older fromEffect API requires migration before reuse.",
-    "versions": {
-      "effect": "4.0.0 (catalog)",
-      "alchemy": "2.0.0-beta.81 (catalog)",
-      "xstate": "6.0.0-alpha.63 (catalog)",
-      "xstateEffect": "0.1.0-alpha.6 (catalog)"
-    },
-    "checked": "2026-10-27",
-    "firstSeen": "2026-10-18",
-    "studied": "[same-version-repos](same-version-repos#xstate-refresh)",
-    "branch": "main",
-    "commit": "e897cc46773367548582ba58a452e25aeaf32aa7",
-    "sources": [
-      {
-        "label": "pnpm-workspace.yaml",
-        "path": "pnpm-workspace.yaml"
-      },
-      {
-        "label": "packages/primes/package.json",
-        "path": "packages/primes/package.json"
+        "label": "workers/api/package.json",
+        "path": "workers/api/package.json"
       },
       {
         "label": "packages/primes/src/check-machine.ts",
         "path": "packages/primes/src/check-machine.ts"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
       }
     ]
   },
   {
     "repo": "gjermundgaraba/clankerbox",
     "tier": "B",
-    "reason": "Rechecked declared createEffectLogic lifecycle actors on bridge alpha.9; generation fencing is relevant, with no adoption here.",
+    "reason": "The bridge declaration was removed; native XState v6 on Effect 4 still makes the host lifecycle worth following.",
     "versions": {
-      "effect": "4.0.6 (catalog)",
+      "effect": "4.1.7 (workspace catalog)",
       "alchemy": "—",
-      "xstate": "6.0.0-alpha.70 (catalog)",
-      "xstateEffect": "1.0.0-alpha.9 (catalog)"
+      "xstate": "6.0.0-beta.6 (workspace catalog)",
+      "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-18",
-    "studied": "[same-version-repos](same-version-repos#xstate-refresh)",
     "branch": "main",
-    "commit": "8fc3aca289e3d507e2fe4271f032a59f190bc5b4",
+    "commit": "496b3d015008e1663de4997807aff22698b8812c",
+    "studied": "[same-version-repos](same-version-repos#xstate-refresh)",
     "sources": [
+      {
+        "label": "apps/host/package.json",
+        "path": "apps/host/package.json"
+      },
       {
         "label": "pnpm-workspace.yaml",
         "path": "pnpm-workspace.yaml"
       },
       {
-        "label": "packages/host/package.json",
-        "path": "packages/host/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
-        "label": "packages/host/src/lifecycle.ts",
-        "path": "packages/host/src/lifecycle.ts"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "apps/server/package.json",
+        "path": "apps/server/package.json"
       }
     ]
   },
@@ -1559,11 +1599,11 @@
       "xstate": "6.0.0-alpha.65",
       "xstateEffect": "0.1.0-alpha.7"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-18",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "9f53b6ef87ffdb2debe0e2c2548597e78f736221",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
@@ -1580,28 +1620,28 @@
     "tier": "B",
     "reason": "Studied pure player interaction statechart; useful XState seam, not an Effect actor migration example.",
     "versions": {
-      "effect": "4.0.2 (player development and peer pin)",
+      "effect": "4.0.2",
       "alchemy": "—",
       "xstate": "6.0.0-alpha.65",
       "xstateEffect": "0.1.0-alpha.7"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-18",
-    "studied": "[same-version-repos](same-version-repos#xstate-refresh)",
     "branch": "main",
-    "commit": "596d19c551e268a0c75d1a6be841ba46a9535ff3",
+    "commit": "20fe3aebe7bf7917343d12bf22e125d3a5245ceb",
+    "studied": "[same-version-repos](same-version-repos#xstate-refresh)",
     "sources": [
       {
         "label": "packages/player/package.json",
         "path": "packages/player/package.json"
       },
       {
-        "label": "packages/player/src/machine/playerMachine.ts",
-        "path": "packages/player/src/machine/playerMachine.ts"
+        "label": "bun.lock",
+        "path": "bun.lock"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "packages/player/src/machine/playerMachine.ts",
+        "path": "packages/player/src/machine/playerMachine.ts"
       }
     ]
   },
@@ -1615,27 +1655,23 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-20",
-    "studied": "[same-version-repos](same-version-repos#alpha-70-gardener)",
     "branch": "main",
     "commit": "8ff28dc916ae73fb1fb746e938e13ee256f868eb",
+    "studied": "[same-version-repos](same-version-repos#alpha-70-gardener)",
     "sources": [
       {
         "label": "apps/web/package.json",
         "path": "apps/web/package.json"
       },
       {
-        "label": "apps/web/alchemy.run.ts",
-        "path": "apps/web/alchemy.run.ts"
-      },
-      {
         "label": "bun.lock",
         "path": "bun.lock"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "apps/web/alchemy.run.ts",
+        "path": "apps/web/alchemy.run.ts"
       }
     ]
   },
@@ -1649,15 +1685,19 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-20",
-    "studied": "[same-version-repos](same-version-repos#alpha-70-gardener)",
     "branch": "main",
-    "commit": "304335a073a98f7439e5f7b4fbc2c31b810b807e",
+    "commit": "097376c980fd34a6f457843fcc6a0b312ebe2627",
+    "studied": "[same-version-repos](same-version-repos#alpha-70-gardener)",
     "sources": [
       {
         "label": "betterwispr-frontend/packages/infra/package.json",
         "path": "betterwispr-frontend/packages/infra/package.json"
+      },
+      {
+        "label": "betterwispr-frontend/pnpm-lock.yaml",
+        "path": "betterwispr-frontend/pnpm-lock.yaml"
       },
       {
         "label": "betterwispr-frontend/packages/infra/alchemy.run.ts",
@@ -1670,28 +1710,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.74 (catalog); 4.0.0-beta.74 (peer)",
+      "effect": "4.0.0-beta.74 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "011b742b1352b513b7fa6de35a6b60950530b62c",
+    "commit": "c7180e1f926b3e75729d13bc5718a5f5e6507feb",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
       {
         "label": "packages/core/package.json",
         "path": "packages/core/package.json"
       },
       {
-        "label": "packages/http-recorder/package.json",
-        "path": "packages/http-recorder/package.json"
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1705,23 +1745,23 @@
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "bd5c7dd5622e5b7c083f421ac6a25b761f9b7206",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "apps/cli/package.json",
         "path": "apps/cli/package.json"
       },
       {
-        "label": "apps/infra/package.json",
-        "path": "apps/infra/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
-        "label": "packages/auth/package.json",
-        "path": "packages/auth/package.json"
+        "label": "apps/infra/package.json",
+        "path": "apps/infra/package.json"
       },
       {
         "label": "packages/core/package.json",
@@ -1734,28 +1774,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.74 (catalog); 4.0.0-beta.74 (peer)",
+      "effect": "4.0.6 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "ede86c6bc608534eba035df8cfc02bbb47556203",
+    "commit": "75da5aa5e3e48b2474c4dfd03930693135028c3f",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/ai/package.json",
+        "path": "packages/ai/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/console/core/package.json",
-        "path": "packages/console/core/package.json"
-      },
-      {
-        "label": "packages/http-recorder/package.json",
-        "path": "packages/http-recorder/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1764,24 +1804,24 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.1; ^4.0.0 (peer)",
+      "effect": "4.1.0",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "b5f8adcd63384d807ea5f0a0163b8b4b916aa439",
+    "commit": "d716301b816b2cf550e5e5085101aedf1e0664e3",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "apps/desktop/package.json",
         "path": "apps/desktop/package.json"
       },
       {
-        "label": "packages/opencode-voice-coordinator/package.json",
-        "path": "packages/opencode-voice-coordinator/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1790,28 +1830,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
+      "effect": "4.0.0-beta.83 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "1180b803a1840ae396b70937ef17d409b5a17acf",
+    "commit": "83d03ad28fe33a141af16e7d890c5dbb4b0f76a6",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/client/package.json",
-        "path": "packages/client/package.json"
-      },
-      {
-        "label": "packages/core/package.json",
-        "path": "packages/core/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1820,28 +1860,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
+      "effect": "4.1.2 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "eaa3582678361198db65008a2213754bbde4af79",
+    "commit": "4bf85b12f68472b5bee405ea04998d965bfe12d7",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/llm/package.json",
+        "path": "packages/llm/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/client/package.json",
-        "path": "packages/client/package.json"
-      },
-      {
-        "label": "packages/console/core/package.json",
-        "path": "packages/console/core/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1850,28 +1890,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
+      "effect": "4.0.0-beta.83 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "dev",
     "commit": "0723cacdcc3c04f4bf3b3c0e147ff2c872daff83",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/app/package.json",
+        "path": "packages/app/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/client/package.json",
-        "path": "packages/client/package.json"
-      },
-      {
-        "label": "packages/console/core/package.json",
-        "path": "packages/console/core/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1880,16 +1920,16 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-rc.111 (catalog); >=4.0.0-rc <5 (peer)",
+      "effect": "4.1.2 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "b5898fbae56fe926c28768a5a8ff9ad74f1e57a0",
+    "commit": "77723567596c97d3863a2535d06caebaa386cd80",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "examples/tour/package.json",
@@ -1900,38 +1940,34 @@
         "path": "package.json"
       },
       {
-        "label": "packages/effect-mq/package.json",
-        "path": "packages/effect-mq/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
   {
     "repo": "ai4nucleome/BioMaster",
     "tier": "E",
-    "reason": "Last default-branch commit July 14; inspected manifests expose an older Effect/Drizzle tree with no current pattern identified.",
+    "reason": "Last default-branch activity 2026-07-14; prior screening found no relevant current pattern.",
     "versions": {
-      "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
+      "effect": "4.0.0-beta.83 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "v2.0-alpha1",
     "commit": "6f98a63aa1823304403475b1929424ccf9d4ec46",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "BioMaster/packages/app/package.json",
+        "path": "BioMaster/packages/app/package.json"
+      },
       {
         "label": "BioMaster/package.json",
         "path": "BioMaster/package.json"
-      },
-      {
-        "label": "BioMaster/packages/client/package.json",
-        "path": "BioMaster/packages/client/package.json"
-      },
-      {
-        "label": "BioMaster/packages/console/core/package.json",
-        "path": "BioMaster/packages/console/core/package.json"
       }
     ]
   },
@@ -1940,24 +1976,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.1 (catalog)",
+      "effect": "4.1.0 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "dev",
-    "commit": "54dcd345660ec9416d69fdc89da236b0f82be62e",
+    "commit": "c31dca429a353902e85e40043813353dafc9be02",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/core/package.json",
-        "path": "packages/core/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -1966,54 +2006,58 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
+      "effect": "4.0.0-beta.83 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "b200643fe0eb93ce5a3aadd4bb21cb6cceb2ed04",
+    "commit": "a9672d5e48d1042bcff41cdb80eb74940b354582",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/app/package.json",
+        "path": "packages/app/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/client/package.json",
-        "path": "packages/client/package.json"
-      },
-      {
-        "label": "packages/console/core/package.json",
-        "path": "packages/console/core/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
   {
     "repo": "cill-i-am/durable-pi",
     "tier": "A",
-    "reason": "Active Nov 4; studied local preparation cancellation and deadlines, plus its documented durable boundary. Current manifest retains XState alpha.71 and bridge alpha.10.",
+    "reason": "Studied local preparation cancellation and deadlines; the active project documents the boundary with durable state.",
     "versions": {
-      "effect": "4.1.1",
-      "alchemy": "2.0.0-beta.84",
-      "xstate": "6.0.0-alpha.71",
-      "xstateEffect": "1.0.0-alpha.10"
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-alpha.73",
+      "xstateEffect": "1.0.0-alpha.12"
     },
-    "checked": "2026-11-06",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "[same-version-repos](same-version-repos#weekly-peers-oct-27)",
     "branch": "main",
-    "commit": "2b29c599e5b0683f605ac088a8727ba86f10c59c",
+    "commit": "2cf219112b44a481acfcaee236281108c2608641",
+    "studied": "[same-version-repos](same-version-repos#weekly-peers-oct-27)",
     "sources": [
-      {
-        "label": "docs/decisions/xstate-effect-state-machines.md",
-        "path": "docs/decisions/xstate-effect-state-machines.md"
-      },
       {
         "label": "package.json",
         "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "docs/decisions/xstate-effect-state-machines.md",
+        "path": "docs/decisions/xstate-effect-state-machines.md"
       },
       {
         "label": "tests/lifecycle/preparation.machine.ts",
@@ -2026,24 +2070,24 @@
     "tier": "B",
     "reason": "Current teaching examples declare Effect, Alchemy and the XState bridge; useful to screen, with no application study yet.",
     "versions": {
-      "effect": "4.0.0; 4.0.2",
-      "alchemy": "2.0.0-beta.81",
+      "effect": "4.1.4; 4.0.2; 4.0.0",
+      "alchemy": "2.0.0-beta.87",
       "xstate": "6.0.0-alpha.64",
       "xstateEffect": "0.1.0-alpha.6"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "d2771ad28fd6f2bd1d5eb859af0763e2c6d73237",
+    "commit": "209c6de1d6c0332cce44d1c724236886baac6a65",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "skills/infrastructure/alchemy/assets/examples/drizzle-monorepo/packages/notes/package.json",
-        "path": "skills/infrastructure/alchemy/assets/examples/drizzle-monorepo/packages/notes/package.json"
-      },
       {
         "label": "skills/infrastructure/alchemy/assets/examples/package.json",
         "path": "skills/infrastructure/alchemy/assets/examples/package.json"
+      },
+      {
+        "label": "skills/infrastructure/alchemy/assets/examples/pnpm-lock.yaml",
+        "path": "skills/infrastructure/alchemy/assets/examples/pnpm-lock.yaml"
       },
       {
         "label": "skills/stack/effect-v4/examples/package.json",
@@ -2058,7 +2102,7 @@
   {
     "repo": "cyberful/cyberful-public",
     "tier": "B",
-    "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
+    "reason": "Current default-branch evidence unknown: GitHub returned 404 on 2026-12-01. Versions and links are the last verified values.",
     "versions": {
       "effect": "4.0.0-beta.66 (catalog)",
       "alchemy": "—",
@@ -2086,28 +2130,28 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.74 (catalog); 4.0.0-beta.74 (peer)",
+      "effect": "4.0.0-beta.74 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "dev",
     "commit": "87403bac1d4245b1388d18d66e94cefaa1aef591",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
       {
         "label": "packages/core/package.json",
         "path": "packages/core/package.json"
       },
       {
-        "label": "packages/http-recorder/package.json",
-        "path": "packages/http-recorder/package.json"
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -2116,20 +2160,24 @@
     "tier": "B",
     "reason": "Effect and Alchemy declarations share our stack families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.1; ^4.0.0 (peer)",
-      "alchemy": "2.0.0-beta.81; >=2.0.0-beta.81 <2.0.0-beta.84 (peer)",
+      "effect": "4.0.1; ^4.0.0 (peer range)",
+      "alchemy": "2.0.0-beta.81; >=2.0.0-beta.81 <2.0.0-beta.84 (peer range)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "3fa30903a4c5d73032839a304c05b815f6797abe",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
         "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -2143,19 +2191,23 @@
       "xstate": "6.0.0-alpha.65",
       "xstateEffect": "0.1.0-alpha.7"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "00b51935f77e6d8a75e6917f7a6c856ef57cdd1a",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "deploy/celld/package.json",
-        "path": "deploy/celld/package.json"
-      },
       {
         "label": "package.json",
         "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "deploy/celld/package.json",
+        "path": "deploy/celld/package.json"
       }
     ]
   },
@@ -2164,20 +2216,24 @@
     "tier": "B",
     "reason": "Effect-backed XState application lifecycles share our actor seam; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.5; 4.0.1",
-      "alchemy": "2.0.0-beta.83",
-      "xstate": "6.0.0-alpha.70",
-      "xstateEffect": "1.0.0-alpha.9"
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "c311d376edb9e6d368cbbed37c5d5f70161c4bfc",
+    "commit": "d24552e59b21ed939d996e5b0617d09cab38c602",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "apps/cli/package.json",
         "path": "apps/cli/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
         "label": "apps/infra/package.json",
@@ -2186,10 +2242,6 @@
       {
         "label": "apps/model-bridge/package.json",
         "path": "apps/model-bridge/package.json"
-      },
-      {
-        "label": "apps/worker/bundle/package.json",
-        "path": "apps/worker/bundle/package.json"
       }
     ]
   },
@@ -2203,15 +2255,19 @@
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "9270d853eb8249e550708ff1745478bc14693e7c",
+    "commit": "f17dd25f32f0a8bf87765e5b4f960b9063ced6c9",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
         "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -2225,19 +2281,23 @@
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "b76efbccf83e1bd37a7fc93f9f4de8878d30d788",
+    "commit": "65cebc303852d2f4d85674fe414a7b9a71c475b6",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "package.json",
-        "path": "package.json"
-      },
       {
         "label": "packages/worker/package.json",
         "path": "packages/worker/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
       }
     ]
   },
@@ -2251,23 +2311,23 @@
       "xstate": "6.0.0-alpha.69",
       "xstateEffect": "1.0.0-alpha.8"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "ecc15e370d94aa76f2d82dc6373ebd303a8ea898",
+    "commit": "017ae30e4bcff5b3e90f2378b9d99413aabc551d",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "apps/desktop/package.json",
-        "path": "apps/desktop/package.json"
-      },
       {
         "label": "apps/infra/package.json",
         "path": "apps/infra/package.json"
       },
       {
-        "label": "packages/database/package.json",
-        "path": "packages/database/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/desktop/package.json",
+        "path": "apps/desktop/package.json"
       }
     ]
   },
@@ -2276,32 +2336,28 @@
     "tier": "B",
     "reason": "Effect-backed XState application lifecycles share our actor seam; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.5",
-      "alchemy": "2.0.0-beta.83",
-      "xstate": "6.0.0-alpha.70",
-      "xstateEffect": "1.0.0-alpha.9"
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "6ecb8f272bd761f0357fa099dfc67ccf2ee025a7",
+    "commit": "6f01eacdd3391c16674f915ab71ee8a3dbd33914",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "apps/billing-ingress/package.json",
-        "path": "apps/billing-ingress/package.json"
-      },
-      {
-        "label": "apps/claude-sidecar/package.json",
-        "path": "apps/claude-sidecar/package.json"
-      },
       {
         "label": "apps/ratking-sh/package.json",
         "path": "apps/ratking-sh/package.json"
       },
       {
-        "label": "package.json",
-        "path": "package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/remembers/package.json",
+        "path": "packages/remembers/package.json"
       }
     ]
   },
@@ -2315,15 +2371,19 @@
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "0fe520c71a2a9fb5db1b2ffcf76d93abf27eba44",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "apps/infra/package.json",
         "path": "apps/infra/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       },
       {
         "label": "packages/deploy/package.json",
@@ -2336,21 +2396,17 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0 (locked from ^4.0.0); >=3 (peer)",
+      "effect": "4.1.7 (locked from ^4.1.7); >=3 (peer range)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "8d4f4575bb9a648b078786cfb00e0bc81f8319e4",
+    "commit": "46b9475dfbf76fcac694b1fabed3ce106162a5d0",
+    "studied": "Not yet studied",
     "sources": [
-      {
-        "label": "docs/package.json",
-        "path": "docs/package.json"
-      },
       {
         "label": "permix/package.json",
         "path": "permix/package.json"
@@ -2371,19 +2427,19 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
     "commit": "bd7ec037f63d52766af5c80c82b8e185dd8b5380",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "app/package.json",
         "path": "app/package.json"
       },
       {
-        "label": "server/package.json",
-        "path": "server/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
@@ -2397,41 +2453,45 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "41cb846cb6fdc28b40f8c44557283527e5599d1f",
+    "commit": "01b0ad35f44fc886855356da1e7281b7320fbaac",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "app/package.json",
         "path": "app/package.json"
       },
       {
-        "label": "server/package.json",
-        "path": "server/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
   {
     "repo": "masrurimz/omp-agent-mesh",
     "tier": "A",
-    "reason": "Active Oct 26; studied declared session actors and synced/unsynced publication states on our three runtime pins.",
+    "reason": "Studied declared session actors and separate synced and unsynced publication states; the repo is still active.",
     "versions": {
       "effect": "4.0.6",
       "alchemy": "—",
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "[same-version-repos](same-version-repos#weekly-peers-oct-27)",
     "branch": "main",
-    "commit": "9729284b8cc62b6d397da349d332ae5f993d3cbe",
+    "commit": "971958c6b6d38eb9943527955e97d40b387b0421",
+    "studied": "[same-version-repos](same-version-repos#weekly-peers-oct-27)",
     "sources": [
       {
         "label": "package.json",
         "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
       },
       {
         "label": "src/lifecycle/session-machine.ts",
@@ -2444,62 +2504,58 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.5 (locked from ^4.0.5)",
+      "effect": "4.1.7 (locked from ^4.1.7)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "b3d6cc271d32309e7fa27227e874266700665dde",
+    "commit": "723cfa2c45a1c2a10efb72883a188eb93f2cc342",
+    "studied": "Not yet studied",
     "sources": [
       {
-        "label": "apps/agent/package.json",
-        "path": "apps/agent/package.json"
+        "label": "package.json",
+        "path": "package.json"
       },
       {
         "label": "bun.lock",
         "path": "bun.lock"
-      },
-      {
-        "label": "package.json",
-        "path": "package.json"
       }
     ]
   },
   {
     "repo": "opsydyn/ceirean",
     "tier": "A",
-    "reason": "Active Oct 24; studied worker readiness, authorization and reconciliation states. Its older bridge requires migration before reuse.",
+    "reason": "Studied worker readiness, authorization and reconciliation; the active engine still uses a bridge alpha.",
     "versions": {
       "effect": "4.0.5",
       "alchemy": "2.0.0-beta.83",
       "xstate": "6.0.0-alpha.64",
       "xstateEffect": "0.1.0-alpha.6"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "[same-version-repos](same-version-repos#weekly-peers-oct-27)",
     "branch": "main",
-    "commit": "9a83e0c498589c10f8577efc07abdb10d0a19f3a",
+    "commit": "18552efb816e24c8c4e41711b6fbe3cc8dc4247e",
+    "studied": "[same-version-repos](same-version-repos#weekly-peers-oct-27)",
     "sources": [
-      {
-        "label": "apps/github-ingress/package.json",
-        "path": "apps/github-ingress/package.json"
-      },
       {
         "label": "packages/engine/package.json",
         "path": "packages/engine/package.json"
       },
       {
-        "label": "packages/engine/src/worker-lifecycle.ts",
-        "path": "packages/engine/src/worker-lifecycle.ts"
+        "label": "bun.lock",
+        "path": "bun.lock"
       },
       {
-        "label": "packages/infrastructure/package.json",
-        "path": "packages/infrastructure/package.json"
+        "label": "probes/factory-binding/package.json",
+        "path": "probes/factory-binding/package.json"
+      },
+      {
+        "label": "packages/engine/src/worker-lifecycle.ts",
+        "path": "packages/engine/src/worker-lifecycle.ts"
       }
     ]
   },
@@ -2508,35 +2564,35 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
+      "effect": "4.0.0-beta.83 (workspace catalog)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "63e379c5ced8d34bdd904a388dc6e5a547907ec1",
+    "commit": "6565a0cd60e3c807dcc1863b1bccbebd45c45d2c",
+    "studied": "Not yet studied",
     "sources": [
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      },
       {
         "label": "package.json",
         "path": "package.json"
       },
       {
-        "label": "packages/client/package.json",
-        "path": "packages/client/package.json"
-      },
-      {
-        "label": "packages/core/package.json",
-        "path": "packages/core/package.json"
+        "label": "bun.lock",
+        "path": "bun.lock"
       }
     ]
   },
   {
     "repo": "shobcoder/shob",
     "tier": "B",
-    "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
+    "reason": "Current default-branch evidence unknown: GitHub returned 404 on 2026-12-01. Versions and links are the last verified values.",
     "versions": {
       "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
       "alchemy": "—",
@@ -2568,20 +2624,24 @@
     "tier": "B",
     "reason": "Effect and Drizzle declarations share two dependency families; no focused pattern study yet.",
     "versions": {
-      "effect": "4.0.0",
+      "effect": "4.1.6",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "31767a4d8f16e8448f88c3ff9b3d68efb47541c8",
+    "commit": "a4f9796aabf602675da6735e2d25ed986a293ebf",
+    "studied": "Not yet studied",
     "sources": [
       {
-        "label": "apps/server-v2/package.json",
-        "path": "apps/server-v2/package.json"
+        "label": "apps/server/package.json",
+        "path": "apps/server/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -2595,15 +2655,19 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-12-01",
     "firstSeen": "2026-10-27",
-    "studied": "Not yet studied",
     "branch": "main",
-    "commit": "589f13ef6b294b3ed74646e3595ade644a6dcb47",
+    "commit": "45a8dc950563ba06ff13bda44b2c0ba6b5856b54",
+    "studied": "Not yet studied",
     "sources": [
       {
         "label": "package.json",
         "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
       }
     ]
   },
@@ -2617,10 +2681,10 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-11-30",
     "branch": "main",
-    "commit": "63930ca60fdcfabb1509edb670af16bdf69a9302",
+    "commit": "1bd9fd7d10b065cebd231b64f5e1bab4d8adb2bd",
     "studied": "[Effect 4.1.7 changelog](https://github.com/Effect-TS/effect/blob/a941c311b27b97c58ab30cfa0eb8774f2da1baa8/packages/effect/CHANGELOG.md)",
     "sources": [
       {
@@ -2632,26 +2696,3030 @@
   {
     "repo": "statelyai/xstate",
     "tier": "S",
-    "reason": "Upstream state machine runtime and Effect bridge; rat-stack adopts both and uses the compiled Effect lint rule.",
+    "reason": "Upstream for the adopted XState runtime, Effect bridge and bridge lint rule; versions here identify source packages.",
     "versions": {
-      "effect": "^4.0.0 (bridge peer)",
+      "effect": "^4.0.0 (peer range)",
       "alchemy": "—",
       "xstate": "6.0.0-beta.7 (workspace package)",
-      "xstateEffect": "1.0.0-beta.4 (workspace source; not published)"
+      "xstateEffect": "1.0.0-beta.4 (workspace source)"
     },
-    "checked": "2026-11-30",
+    "checked": "2026-12-01",
     "firstSeen": "2026-11-30",
     "branch": "next",
-    "commit": "0a8dbb1d82e616b665dec1dfb311ae020c2f92b6",
+    "commit": "fb6ae1e1184214f8f308318930a6472a3c44c035",
     "studied": "[Persisted snapshot schema](https://github.com/statelyai/xstate/blob/04b26b8670ec6724279764579a74043fb83960da/packages/core/src/persistedSnapshot.schema.json)",
     "sources": [
       {
+        "label": "Effect bridge package",
+        "path": "packages/xstate-effect/package.json"
+      },
+      {
         "label": "XState runtime package",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "benschac/prddd",
+    "tier": "A",
+    "reason": "Studied how pure transitions derive task status from event lines and keep a human approval gate explicit; the core declares the same XState and bridge betas.",
+    "versions": {
+      "effect": "4.1.6 (workspace catalog)",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.5 (workspace catalog)",
+      "xstateEffect": "1.0.0-beta.3 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "b2697b7051cdcc0e0124b660e9a8b66939e06ede",
+    "studied": "[Source study](https://github.com/benschac/prddd/blob/b2697b7051cdcc0e0124b660e9a8b66939e06ede/packages/core/src/task-machine.ts)",
+    "sources": [
+      {
+        "label": "apps/docs/package.json",
+        "path": "apps/docs/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/site/package.json",
+        "path": "apps/site/package.json"
+      },
+      {
+        "label": "packages/cli/package.json",
+        "path": "packages/cli/package.json"
+      },
+      {
+        "label": "studied source",
+        "path": "packages/core/src/task-machine.ts"
+      }
+    ]
+  },
+  {
+    "repo": "ericclemmons/durable-machines",
+    "tier": "A",
+    "reason": "Studied a Cloudflare adapter that commits the XState checkpoint, inbox and outbox in one SQLite transaction. This is a comparison, not a replacement for Domain.",
+    "versions": {
+      "effect": "4.1.4 (locked from ^4.1.4)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3 (locked from ^6.0.0-beta.3); ^6.0.0-beta.3 (peer range)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7afe32d7eff39b5c46c5021a4ae8cdc508476ad5",
+    "studied": "[Source study](https://github.com/ericclemmons/durable-machines/blob/7afe32d7eff39b5c46c5021a4ae8cdc508476ad5/packages/durable-machines/src/machine.ts)",
+    "sources": [
+      {
+        "label": "examples/ci/package.json",
+        "path": "examples/ci/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/durable-machines/package.json",
+        "path": "packages/durable-machines/package.json"
+      },
+      {
+        "label": "studied source",
+        "path": "packages/durable-machines/src/machine.ts"
+      }
+    ]
+  },
+  {
+    "repo": "nexxeln/nostakes",
+    "tier": "A",
+    "reason": "Studied a generated-command model for browser connection, reconnect and page lifecycle events; the client declares the same XState and bridge betas.",
+    "versions": {
+      "effect": "4.1.6",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.5",
+      "xstateEffect": "1.0.0-beta.3"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7db0b7ab152427d519e4aef54a1f471965e9d5ae",
+    "studied": "[Source study](https://github.com/nexxeln/nostakes/blob/7db0b7ab152427d519e4aef54a1f471965e9d5ae/packages/client/test/machine.model.test.ts)",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/room-server/package.json",
+        "path": "apps/room-server/package.json"
+      },
+      {
+        "label": "studied source",
+        "path": "packages/client/test/machine.model.test.ts"
+      }
+    ]
+  },
+  {
+    "repo": "altaywtf/puterminator",
+    "tier": "B",
+    "reason": "Its put.io library tool declares the bridge beta and XState v6 beta.",
+    "versions": {
+      "effect": "4.1.5 (workspace catalog)",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.6",
+      "xstateEffect": "1.0.0-beta.3"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "267ef9dfcd97a134b537cd210425a26ed0b1e18a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "AmanVarshney01/create-better-t-stack",
+    "tier": "B",
+    "reason": "Current manifests share Alchemy 2, Effect 4. No focused study yet.",
+    "versions": {
+      "effect": "4.1.5 (locked from ^4.1.4)",
+      "alchemy": "2.0.0-beta.87 (locked from ^2.0.0-beta.87)",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7e6336a2b7871e267579c2d759b60a3155f351e6",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "anolilab/lunora",
+    "tier": "B",
+    "reason": "Current manifests share tsrs beta, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "0.94.0 (catalog:cloudflare)",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "alpha",
+    "commit": "989984a47253b14d802c9bb88290752cb4ea09e9",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/docs/package.json",
+        "path": "apps/docs/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "AntarcticLu/pigu",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.1.0 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "dev",
+    "commit": "050a1add931884f0fd7fdbfb1a98084b7c19c75e",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/ai/package.json",
+        "path": "packages/ai/package.json"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "autotelic/tackle",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.5 (workspace catalog)",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-alpha.73 (workspace catalog)",
+      "xstateEffect": "1.0.0-alpha.12 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "4e77295a50b93bef4ea9d7dbe3059d095d1ee483",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/room/package.json",
+        "path": "packages/room/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "packages/board/package.json",
+        "path": "packages/board/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/treadle/package.json",
+        "path": "packages/treadle/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "bangedorrunt/elm-effect-rs",
+    "tier": "B",
+    "reason": "A differential test harness uses XState v6 beta to compare behavior with the Rust implementation.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "f4ae92e653684ca5c5ee1d36a047b1f463f72914",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "scripts/xstate-differential/package.json",
+        "path": "scripts/xstate-differential/package.json"
+      },
+      {
+        "label": "scripts/xstate-differential/package-lock.json",
+        "path": "scripts/xstate-differential/package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "benschac/digitial-garden",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.71",
+      "xstateEffect": "1.0.0-alpha.10"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "341d21ce76d98a16168890e6445320ed4c5e7aff",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "benschac/rinksidexyz",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "1.0.0-beta.2"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "9cb3ec438f72c85018b757caffd0c868e685ebae",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "chrisdoc/surveybeat-next",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4 (workspace catalog)",
+      "alchemy": "2.0.0-beta.87 (workspace catalog)",
+      "xstate": "6.0.0-beta.2 (workspace catalog)",
+      "xstateEffect": "1.0.0-beta.1 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "e186396ccd086bae4fe5877902fd1ca0e95bb559",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "infra/package.json",
+        "path": "infra/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/domain/package.json",
+        "path": "packages/domain/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "cluster1900/apexo-code",
+    "tier": "B",
+    "reason": "Current manifests share Drizzle RC, Effect 4. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0-beta.83 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "4e9056ca4147b3a5382fa37d37b321eb01d325e4",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/app/package.json",
+        "path": "packages/app/package.json"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "cup-audio/cup",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "b8cfcd90001312c43ff28c1dcb8752ab97265248",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web-app/package.json",
+        "path": "apps/web-app/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "CyberStrikeus/CyberStrike",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0-beta.83 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "2a885fea0d0de54326a869f89ff4aa88e2e174b4",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/app/package.json",
+        "path": "packages/app/package.json"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "davidkpiano/graph-engineering-workshop",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.69",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "0076a9ae3f3ed13355bad86e214a1ff619c6903e",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "delightful-labs/delightful-clipper",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "9930bc3c6de0d26b14bcd6ff148649f7fcb5b750",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "delightful-labs/delightful-ui",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7a7f61b236220bb5edb2bef4390b9db075775e43",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "et0and/kyokai",
+    "tier": "B",
+    "reason": "The project-management workspace shares Effect, Alchemy, and the XState runtime and Effect bridge betas.",
+    "versions": {
+      "effect": "4.1.6 (catalog:core)",
+      "alchemy": "2.0.0-beta.87 (catalog:core)",
+      "xstate": "6.0.0-beta.6 (catalog:core)",
+      "xstateEffect": "1.0.0-beta.3 (catalog:core)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "17d24db61818152923de7603e247a964d28863fa",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "packages/domain/package.json",
+        "path": "packages/domain/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "flplima/laika",
+    "tier": "B",
+    "reason": "The personal-assistant workspace uses the v6 runtime and bridge betas across application packages.",
+    "versions": {
+      "effect": "4.1.0",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "1.0.0-beta.2"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "ebc185da5ef338811b9667a4f1ab30f5b2694e3a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "folkg/lineupkeep",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.5",
+      "alchemy": "2.0.0-beta.87 (workspace catalog)",
+      "xstate": "6.0.0-beta.4 (workspace catalog)",
+      "xstateEffect": "1.0.0-beta.3 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "98b1a64bd2fa91b35d7e12216890f90141749442",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "infra/package.json",
+        "path": "infra/package.json"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "packages/backend/package.json",
+        "path": "packages/backend/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "G3root/feeblo",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.73 (workspace catalog)",
+      "xstateEffect": "1.0.0-alpha.12 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "bcdf524be7eb788e6dedca2365b2e1adfeb4cdbb",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/domain/package.json",
+        "path": "packages/domain/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "gjermundgaraba/clanker-stuff",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6 (workspace catalog)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "ebc47f907720af181277bcca1182e60d31d65cee",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "pi/extensions/experimental/waits/package.json",
+        "path": "pi/extensions/experimental/waits/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "gjermundgaraba/clankerhands",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.1.7 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6 (workspace catalog)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7f17f17e601ebeac82cd73c1e51b000b4be43ec2",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/hands/package.json",
+        "path": "apps/hands/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "gjermundgaraba/clankermux",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "1aaa365a5e64f3d001c796c929ba0202f81dbe60",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "web/packages/clankermux/package.json",
+        "path": "web/packages/clankermux/package.json"
+      },
+      {
+        "label": "web/pnpm-lock.yaml",
+        "path": "web/pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "gjermundgaraba/pi-claude-bridge",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.4",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "71ff3afa871534dc115543d6b779635344ed3200",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "HanifCarroll/Senda",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.71",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "1a27d6d1f9cd68c27543f1872b5d712ae2f513aa",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "Hebilicious/agris",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0 (workspace catalog)",
+      "alchemy": "2.0.0-beta.83 (workspace catalog)",
+      "xstate": "6.0.0-alpha.61 (workspace catalog)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "f7d05b90871f228b96f5bbb4b580092fd25c43e9",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "infra/package.json",
+        "path": "infra/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/market/package.json",
+        "path": "apps/market/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "Hebilicious/joki-ui",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.61 (workspace catalog)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "8db8dae1f292ca202735169d4280713fb2e64884",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/joki-ui/package.json",
+        "path": "packages/joki-ui/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "Hebilicious/quadratique",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.63 (workspace catalog)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "be1aa937d5e7e58744dcd55fe57a07e790588f45",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/quadratique/web/package.json",
+        "path": "apps/quadratique/web/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "Hebilicious/xstate-effect-inspect-repro",
+    "tier": "B",
+    "reason": "A minimal inspector reproduction isolates bridge behavior without an inspection subscriber.",
+    "versions": {
+      "effect": "4.0.6",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.70",
+      "xstateEffect": "1.0.0-alpha.9"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "master",
+    "commit": "747a6cb666079872cc47b850d257aaf5a36998b1",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "henrikkvamme/blueline",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.1.5; 4.0.6",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.71",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "54fb21442ec26b743d192866d7f9c4efd8d91e73",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "examples/review-demo/package.json",
+        "path": "examples/review-demo/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "henrikkvamme/footnote",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "32680919bf8b50e6f0de7b0573ee81a6ef9ada3c",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "footnote/package.json",
+        "path": "footnote/package.json"
+      },
+      {
+        "label": "footnote/pnpm-lock.yaml",
+        "path": "footnote/pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "henrikkvamme/luotsi",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "5719f89284672de470d1e80c0f38c10307c3ed60",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "luotsi/package.json",
+        "path": "luotsi/package.json"
+      },
+      {
+        "label": "luotsi/pnpm-lock.yaml",
+        "path": "luotsi/pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "henrikkvamme/plumb",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "0c1899a544610969df4680f04a24fcec5cef9129",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "stoa-desk/package.json",
+        "path": "stoa-desk/package.json"
+      },
+      {
+        "label": "stoa-desk/pnpm-lock.yaml",
+        "path": "stoa-desk/pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "hypertask-ai/ai-chatbot-rs",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "2.0.0-beta.85",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "94a670a6ba76c52b6f814bfd93464e892f03e6d2",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "jagreehal/autovisualizer",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2 (locked from ^4.1.2)",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.73",
+      "xstateEffect": "1.0.0-alpha.12"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7f39f35948a0756d43cfaccc131d91b0257e992d",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "jagreehal/effect-analyzer",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.7",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.73",
+      "xstateEffect": "1.0.0-alpha.12"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "ddf3e97b5c8b6118476a17f2d323ddeaf4de2cbf",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/docs/package.json",
+        "path": "apps/docs/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/effect-analyzer/package.json",
+        "path": "packages/effect-analyzer/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "JavaGT/workbench",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "0413d7719f258fbd96cc6b8163be421d4636d784",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "joelhooks/mutant-cafe",
+    "tier": "B",
+    "reason": "The mutation-testing runner declares both XState v6 and the Effect bridge for its lifecycle.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "2.0.0-beta.85",
+      "xstate": "6.0.0-alpha.73",
+      "xstateEffect": "1.0.0-alpha.12"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "672cf1b261316b9ef3d79825325b02cf8d94e665",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/site/package.json",
+        "path": "apps/site/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/runner/package.json",
+        "path": "packages/runner/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "joelhooks/PAROL6",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "dfbbe6059b69fc204619c7264e6320ea537d2ab7",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/cli/package.json",
+        "path": "apps/cli/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "joelhooks/pi-muster",
+    "tier": "B",
+    "reason": "The terminal workspace manager declares XState v6 beta for its agent lifecycle.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "1ba5d73a6c96792b09ac1bb8358688741445f5ec",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "johnzhaors-bit/pixelcrabs",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0-beta.83 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "59791e603590a0fec87d15562c542232ee973a40",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "upstream/opencode/packages/app/package.json",
+        "path": "upstream/opencode/packages/app/package.json"
+      },
+      {
+        "label": "upstream/opencode/package.json",
+        "path": "upstream/opencode/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "kejun/squad",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5; 5.33.3",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "c214bb2cafacb3f1fd1f8585164cb6ce500183f6",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      },
+      {
+        "label": "packages/inspector-transport/package.json",
+        "path": "packages/inspector-transport/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "kody-hq/kody",
+    "tier": "B",
+    "reason": "Its agent runtime workspace declares XState v6 beta across CLI, worker and control-plane packages.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "2618f2f187d3e119040cab97c4427e16cbc78aa6",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/cli/package.json",
+        "path": "packages/cli/package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "kody-hq/kody-celld",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "f1afb134e1240d8709d7c6d73ccba57707dea2d7",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "kwilson21/kaillera-next",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "0119a3345a83ffcc6ed9f2c9120e7836823570b8",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "kwilson21/tally",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-alpha.12"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "86e10e6a583e05712b61e068ca5e48e86c06c5b3",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "luxdotdev/polaris",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0-rc.118",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.61",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "d2fee7b1fe2b8f392ab9cd3098932bd28b3a0984",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/site/package.json",
+        "path": "apps/site/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "apps/daemon/package.json",
+        "path": "apps/daemon/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "merrywhether/xstate-repros",
+    "tier": "B",
+    "reason": "Standalone persistence and durable-execution reproductions use current XState v6 and bridge prereleases.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1; 6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "3ce81125a2ad33b3b1ac0aa344253cd748cea52c",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "effect-timer-fairness/package.json",
+        "path": "effect-timer-fairness/package.json"
+      },
+      {
+        "label": "effect-timer-fairness/package-lock.json",
+        "path": "effect-timer-fairness/package-lock.json"
+      },
+      {
+        "label": "flat-snapshot-system/package.json",
+        "path": "flat-snapshot-system/package.json"
+      },
+      {
+        "label": "flat-snapshot-system/package-lock.json",
+        "path": "flat-snapshot-system/package-lock.json"
+      },
+      {
+        "label": "stale-replacement-timer/package.json",
+        "path": "stale-replacement-timer/package.json"
+      },
+      {
+        "label": "stale-replacement-timer/package-lock.json",
+        "path": "stale-replacement-timer/package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "mortenbroesby/frontend-lab",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "1f7ac856af8054cdc1fedd9a9d54637fb2415771",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "demos/canvas-tv/package.json",
+        "path": "demos/canvas-tv/package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "mttydev/miao",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0-beta.83 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "fabdf6e7f589c433c58141c40bcd9c7c68dbbce6",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/app/package.json",
+        "path": "packages/app/package.json"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "mx-space/core",
+    "tier": "B",
+    "reason": "Current manifests share tsrs beta, Effect 4. No focused study yet.",
+    "versions": {
+      "effect": "4.1.7",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "master",
+    "commit": "9c77ef65e3d6927ae043ecd94a199cd80016912e",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/cli/package.json",
+        "path": "packages/cli/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "NyneEleven-Labs/rhino",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "cffb3b4e6bed9f679cfc375e1119526c71a9c57a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/cli/package.json",
+        "path": "packages/cli/package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "oscarmarina/XstateController",
+    "tier": "B",
+    "reason": "The Lit controller exposes an XState v6 integration; it is not an Effect lifecycle reference.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6 (locked from ^6.0.0-beta.6)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "699e7d2744f8ac0ff15eb0927ad34d738f688c40",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "p10ns11y/visualizer",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7a33e4669880868aced27dfc9b58f8271779a5d7",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/core/package.json",
         "path": "packages/core/package.json"
       },
       {
-        "label": "Effect bridge package",
-        "path": "packages/xstate-effect/package.json"
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "PanAchy/jevvy",
+    "tier": "B",
+    "reason": "The coding-agent permissions package declares XState v6 beta.",
+    "versions": {
+      "effect": "4.0.1; 4.1.0",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "90ce28f14f60de0971ba54f99636a2625f996d9a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "scripts/demo/package.json",
+        "path": "scripts/demo/package.json"
+      },
+      {
+        "label": "scripts/demo/package-lock.json",
+        "path": "scripts/demo/package-lock.json"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      },
+      {
+        "label": "packages/permissions/package.json",
+        "path": "packages/permissions/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "raylee-ai/lancer",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Alchemy 2, Distilled Cloudflare RC, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2 (workspace catalog)",
+      "alchemy": "2.0.0-beta.85 (workspace catalog)",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "78307bfdaf80d776ebf17d32509fd63c18c730ba",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "evals/package.json",
+        "path": "evals/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "infra/relay/package.json",
+        "path": "infra/relay/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "reylosql/reylo",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.1.6",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "6197a5e8277c16a904d1572531f699c5914c4956",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "rjdellecese/confect",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, tsrs beta. No focused study yet.",
+    "versions": {
+      "effect": "4.1.0",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "2c3f0b8e332dbd6e8a76629a00ff544ef126783a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/example/package.json",
+        "path": "apps/example/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "roundup-app/roundup",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "5.33.4; 6.0.0-beta.0",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "b8f9d1bbcf1e991ad818a4903f475942b4556031",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/desktop/package.json",
+        "path": "apps/desktop/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "extensions/hum/package.json",
+        "path": "extensions/hum/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "SandroMaglione/inkline-town",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Alchemy 2. No focused study yet.",
+    "versions": {
+      "effect": "4.0.3; 4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "e2b02f4357765cfd9feb051a7a19713bbd311acd",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "deploy/package.json",
+        "path": "deploy/package.json"
+      },
+      {
+        "label": "deploy/pnpm-lock.yaml",
+        "path": "deploy/pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "sanity-labs/xstate",
+    "tier": "B",
+    "reason": "Its own React bindings exercise XState v6 with React transitions.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "af364b2a7b7595585a67bcb21c751c044d80aeb8",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "research/package.json",
+        "path": "research/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "schlich/jj-graph",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "aa271be194bdd9858acf870793348d3c676c8810",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": ".opencode/plugins/jj-graph/package.json",
+        "path": ".opencode/plugins/jj-graph/package.json"
+      },
+      {
+        "label": ".opencode/plugins/jj-graph/package-lock.json",
+        "path": ".opencode/plugins/jj-graph/package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "silvekoski/claimcheck",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "20ef543180e36183cd2627480775e45d70f287af",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "silvekoski/kaiku",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "d96b1a34b6d714856408b6baf3888e5d3be723da",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "silvekoski/kohtaamo",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "8139680dacaf6240a552eb64b04766afecb31a87",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "silvekoski/trustreceipt",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "176a9916eff1ebc75b44ff13c1a7fe364cb10adb",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "srinitude/webular",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.0.5",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.69",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "97f0b8083a6d1bde492a5870c2fa45dcf74fba93",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "sshkeda/minecraft-server-on-orange-cloud",
+    "tier": "B",
+    "reason": "Current manifests share Alchemy 2, Distilled Cloudflare RC, Effect 4. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "0de9547ef0728b178418017e0fd707bd9699b226",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "statelyai/actor-cafe",
+    "tier": "B",
+    "reason": "The café simulation compares durable actor runtimes on the XState v6 beta.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "60df2b23dc93ca3ca6168ccd24ecc7aeaefc7e94",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/rivet/package.json",
+        "path": "apps/rivet/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "statelyai/graph",
+    "tier": "B",
+    "reason": "The graph utilities declare v5 and v6 support in the XState peer range; the range is not an installed v6 pin.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "5.32.0 (locked from ^5.28.0); ^5.19.0 || ^6.0.0-alpha.70 (peer range)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "8f2ffe0a1c11f84cbc6cf814003611dd45aa98e2",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "steerlabs/opensteer",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Alchemy 2, Distilled Cloudflare RC. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.80 (@alchemy.run/cloudflare-runtime)",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "157d224ab719020e5e7f7dd10343e560a824dcb2",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/host/package.json",
+        "path": "apps/host/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "tanishqkancharla/productdoc",
+    "tier": "B",
+    "reason": "Current manifests share Alchemy 2, Effect 4. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4 (locked from ^4.1.4)",
+      "alchemy": "2.0.0-beta.87 (locked from ^2.0.0-beta.87)",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "3d45e986cbb0851f81feda8f29b86bc8d86904fe",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "taymoork2/CIVIC",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4 (locked from ^4.1.4); ^4.1.4 (declared range)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "1.0.0-beta.2"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "f033e67fc5a167e3e78ba6d3e908a28d075a53c6",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      },
+      {
+        "label": "packages/pnpm-lock.yaml",
+        "path": "packages/pnpm-lock.yaml"
+      },
+      {
+        "label": "crawl/package.json",
+        "path": "crawl/package.json"
+      },
+      {
+        "label": "packages/canvas/package.json",
+        "path": "packages/canvas/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "thorgas/Youmotion",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "3.21.4 (locked from ^3.21.4)",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.20 (locked from ^6.0.0-alpha.20)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "cb85f4a7cab97d3027db00d51de23f9387bfbcc0",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "timmo001/system-bridge",
+    "tier": "B",
+    "reason": "Current manifests share Alchemy 2, Effect 4. No focused study yet.",
+    "versions": {
+      "effect": "4.1.7; 4.1.0",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "dev",
+    "commit": "ac2801b4d9438e9f3c9e5fd9f66037fd12d10c61",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "client/web/package.json",
+        "path": "client/web/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "opencode-plugin/package.json",
+        "path": "opencode-plugin/package.json"
+      },
+      {
+        "label": "docs/package.json",
+        "path": "docs/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "tomjamesallen/operator-inbox",
+    "tier": "B",
+    "reason": "The app for answering agent questions declares both runtime and bridge betas through its workspace catalog.",
+    "versions": {
+      "effect": "4.1.2 (locked from ^4.0.5, catalog:)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2 (workspace catalog)",
+      "xstateEffect": "1.0.0-beta.1 (workspace catalog)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "962135845e092e606c56319da4a75d1c41d00237",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/cli/package.json",
+        "path": "apps/cli/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "UsefulSoftwareCo/executor",
+    "tier": "B",
+    "reason": "Current manifests share Alchemy 2, Effect 4, Distilled Cloudflare RC. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.80",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "v2",
+    "commit": "3cecd7141d0a84a485ef2ea5db8eebeabc8c4a53",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/ui/package.json",
+        "path": "packages/ui/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "apps/hosted/cloud/package.json",
+        "path": "apps/hosted/cloud/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "valentinyeo/chromescribe-ratstack",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "1.0.0-beta.2"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "64046818948a69d4f816fbc5b9decfb4018d190e",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/cli/package.json",
+        "path": "apps/cli/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "valentinyeo/pecunia-oss",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "62437bfc830f7384c9b99fb36c3465cbd6ad30dd",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/tax/package.json",
+        "path": "packages/tax/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "valentinyeo/triage-web",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "2.0.0-beta.85",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "770cd2887889d750d8d41509706faa83e7d45a27",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "vigneshshanmugam/csgojev",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.58",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "4d958fdf6e40573f6d1c5d947f831b00f946a7a8",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "vojtaholik/good-a11y",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0",
+      "alchemy": "2.0.0-beta.81",
+      "xstate": "6.0.0-alpha.63",
+      "xstateEffect": "0.1.0-alpha.6"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "9df2d0d6a8ff9ce4932cb554a3634eb240cc293a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "evals/package.json",
+        "path": "evals/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "apps/scanner/package.json",
+        "path": "apps/scanner/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "wannabespace/tamery",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.1.7 (workspace catalog)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "bca61a0d4a29dda5e273c891aba051270bcc2546",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/api/package.json",
+        "path": "apps/api/package.json"
+      },
+      {
+        "label": "pnpm-workspace.yaml",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "weare20202020/Openpurple",
+    "tier": "B",
+    "reason": "Current manifests share Effect 4, Drizzle RC. No focused study yet.",
+    "versions": {
+      "effect": "4.0.0-beta.74",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "6ef147b1f7ee44d3e1599ddb545b396f17e0c658",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "wsauret/flywheel",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.73",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7a8e2e9a9e6ebd93ff5850daac51e21323c74711",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "yielded-dev/automation",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.0",
+      "alchemy": "—",
+      "xstate": "6.0.0-alpha.61",
+      "xstateEffect": "0.1.0-alpha.4"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "e045c233791bfb9ef8cb7a806ba690275cfa7163",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "examples/agent-sandbox/package.json",
+        "path": "examples/agent-sandbox/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      }
+    ]
+  },
+  {
+    "repo": "zAcherttp/game-dev-studio",
+    "tier": "B",
+    "reason": "The project declares the Effect actor bridge; worth following for the XState and Effect lifecycle seam. No focused study yet.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "1.0.0-beta.2"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "28df6909a5e026c1c5784e7a5b6649eee2519daf",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/cli/package.json",
+        "path": "apps/cli/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "zgeoff/boxxy",
+    "tier": "B",
+    "reason": "A project manifest declares the XState v6 prerelease line; worth following for state machine integration. No focused study yet.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5 (workspace catalog)",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "0e49b9bd1cb00c3cada7fb0a5b74792682590555",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "modules/dispatch/package.json",
+        "path": "modules/dispatch/package.json"
+      },
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "b-vb/worklocations",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.3",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "426a2b1ae372109664eba764b2ae3aecd8ee3584",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "delightful-labs/delightful-labs",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "455b1ca4dec38b6413d191e8596117538ce958b4",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "packages/ui/package.json",
+        "path": "packages/ui/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "hypertask-ai/astro-rs",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "2.0.0-beta.85",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "site",
+    "commit": "2ffc9c8af439cbed22d64b19c99a66062f526eaa",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "hypertask-ai/docs-rs",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "2.0.0-beta.85",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-beta.0"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "7c3f3e4052db0b7f2cdfda3cfa39aa3cd4678b5a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/cli/package.json",
+        "path": "apps/cli/package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "apps/web/package.json",
+        "path": "apps/web/package.json"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "jonstuebe/farkle",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.4",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "d458e0074290c003060529beb2164800157f7457",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      }
+    ]
+  },
+  {
+    "repo": "joshpitzalis/answerable",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "29e7b2053e59e40cb520a5fefe049bb314e7464c",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "joshpitzalis/bliss",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "6d675a4b304ee0899b83dd0f43dd77af140d5fd7",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "kwilson21/thesuperhuman.us",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.1",
+      "xstateEffect": "1.0.0-alpha.12"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "468567edad061402b99b51d5e0baa38120a31189",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "LukasMurdock/todoflare",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "75d87e56a9d1c1766e369f0c450916b0a34a299c",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "NEUP-Net-Depart/Pioneer-appointment-system",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "—",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "dev",
+    "commit": "d0a98388d8e23d780898a46799b7f698b847737b",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "remi-k-work/wordle-game",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.5 (locked from ^4.1.5)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.5 (locked from ^6.0.0-beta.5)",
+      "xstateEffect": "1.0.0-beta.3 (locked from ^1.0.0-beta.3)"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "73b8e9b88eaa866908a851e5c0df1b5e47015fe2",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "package-lock.json",
+        "path": "package-lock.json"
+      }
+    ]
+  },
+  {
+    "repo": "rifandani/fe-monorepo",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.7; 4.1.2 (peer pin)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.6; 6.0.0-beta.5 (peer pin)",
+      "xstateEffect": "1.0.0-beta.3"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "f779b6aa8466dc3d28d24091ae94a7204fbe6bc9",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "apps/spa/package.json",
+        "path": "apps/spa/package.json"
+      },
+      {
+        "label": "bun.lock",
+        "path": "bun.lock"
+      },
+      {
+        "label": "packages/core/package.json",
+        "path": "packages/core/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "silvekoski/kynnys",
+    "tier": "C",
+    "reason": "Screened the current manifests: shared pins, but no relevant lifecycle or cartridge pattern identified.",
+    "versions": {
+      "effect": "4.1.4",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.2",
+      "xstateEffect": "1.0.0-beta.1"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "91da0168ec097c99da158c260aed6bceb3e83a7a",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      }
+    ]
+  },
+  {
+    "repo": "Effect-TS/ui",
+    "tier": "S",
+    "reason": "Upstream UI reference: the standalone repo was archived after Effect PR #11180 moved its source into effect/ui. The maintained source remains usable.",
+    "versions": {
+      "effect": "4.1.6 (locked from ^4.1.6); ^4.1.4 (peer range)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-01",
+    "firstSeen": "2026-12-01",
+    "branch": "main",
+    "commit": "9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
+    "studied": "[Maintained effect/ui source](https://github.com/Effect-TS/effect/tree/855acf5117c58dcdf8345cc127458d101b8bf208/packages/effect/src/ui), [move PR](https://github.com/Effect-TS/effect/pull/11180)",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "pnpm-lock.yaml",
+        "path": "pnpm-lock.yaml"
+      },
+      {
+        "label": "packages/ui/package.json",
+        "path": "packages/ui/package.json"
       }
     ]
   }
