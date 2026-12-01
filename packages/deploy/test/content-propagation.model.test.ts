@@ -1,10 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { gateOutcome } from "@rat-stack/check-harness";
 import type { Verdict } from "@rat-stack/check-harness";
-import { Clock, Effect, Fiber, Schema } from "effect";
-import { TestClock } from "effect/testing";
+import { Clock, Effect, Schema } from "effect";
 
 import { settledContentVersionCheck } from "../src/checks.js";
+import { runOnActorClock } from "./actor-clock.js";
 
 it.effect.prop(
   "content histories converge only when a match arrives by the bounded deadline",
@@ -34,14 +34,15 @@ it.effect.prop(
         } satisfies Verdict;
       });
 
-      const fiber = yield* settledContentVersionCheck(work, {
-        deadlineMs: 50,
-        initialDelayMs: 10,
-        maximumDelayMs: 10,
-      }).pipe(Effect.forkChild);
+      const verdict = yield* runOnActorClock(
+        settledContentVersionCheck(work, {
+          deadlineMs: 50,
+          initialDelayMs: 10,
+          maximumDelayMs: 10,
+        }),
+        100
+      );
 
-      yield* TestClock.adjust(100);
-      const verdict = yield* Fiber.join(fiber);
       const converges = mismatches <= 5;
       const attempts = Math.min(mismatches + 1, 6);
 

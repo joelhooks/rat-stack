@@ -2,8 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { Approval } from "@rat-stack/capability/approval";
 import { gateOutcome } from "@rat-stack/check-harness";
 import { createEffectActor, join } from "@xstate/effect";
-import { Clock, Effect, Fiber, Layer, Option, Schema } from "effect";
-import { TestClock } from "effect/testing";
+import { Clock, Effect, Layer, Option, Schema } from "effect";
 
 import { summarizeApply } from "../src/apply-receipt.js";
 import { DeployRunner } from "../src/deploy-runner.js";
@@ -12,6 +11,7 @@ import {
   readWorkerVersionSet,
   settledWorkerVersion,
 } from "../src/worker-version-readback.js";
+import { runOnActorClock } from "./actor-clock.js";
 import { passingWatch, unusedRollback } from "./fixtures/watch-fakes.js";
 
 it.effect.prop(
@@ -88,16 +88,15 @@ it.effect.prop(
         return missing ? Option.none<string>() : Option.some("old-version");
       });
 
-      const fiber = yield* settledWorkerVersion(
-        read,
-        "fixture-script",
-        "old-version",
-        true,
-        { deadlineMs: 50, initialDelayMs: 10, maximumDelayMs: 10 }
-      ).pipe(Effect.forkChild);
+      const check = yield* runOnActorClock(
+        settledWorkerVersion(read, "fixture-script", "old-version", true, {
+          deadlineMs: 50,
+          initialDelayMs: 10,
+          maximumDelayMs: 10,
+        }),
+        100
+      );
 
-      yield* TestClock.adjust(100);
-      const check = yield* Fiber.join(fiber);
       const settles = delayed <= 5;
       expect(gateOutcome(check) === "pass").toBe(settles);
       expect(check.counts.attempts).toBe(Math.min(delayed + 1, 6));

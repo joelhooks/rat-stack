@@ -1,11 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import { gateOutcome } from "@rat-stack/check-harness";
 import type { Verdict } from "@rat-stack/check-harness";
-import { Clock, Effect, Fiber, Option, Schema } from "effect";
-import { TestClock } from "effect/testing";
+import { Clock, Effect, Option, Schema } from "effect";
 
 import { settledContentVersionCheck } from "../src/checks.js";
 import { settledWorkerVersion } from "../src/worker-version-readback.js";
+import { runOnActorClock } from "./actor-clock.js";
 
 const ObservationKindSchema = Schema.Literals([
   "mismatch",
@@ -120,12 +120,10 @@ it.effect.prop(
         return verdictFor(kind, now);
       });
 
-      const fiber = yield* settledContentVersionCheck(work, options).pipe(
-        Effect.forkChild
+      const verdict = yield* runOnActorClock(
+        settledContentVersionCheck(work, options),
+        options.deadlineMs + 1
       );
-
-      yield* TestClock.adjust(1_000_000);
-      const verdict = yield* Fiber.join(fiber);
 
       const expected = simulate(
         sequence,
@@ -186,16 +184,16 @@ it.effect.prop(
           : Option.none<string>();
       });
 
-      const fiber = yield* settledWorkerVersion(
-        read,
-        "fixture-script",
-        "old-version",
-        changed,
-        options
-      ).pipe(Effect.forkChild);
-
-      yield* TestClock.adjust(1_000_000);
-      const check = yield* Fiber.join(fiber);
+      const check = yield* runOnActorClock(
+        settledWorkerVersion(
+          read,
+          "fixture-script",
+          "old-version",
+          changed,
+          options
+        ),
+        options.deadlineMs + 1
+      );
 
       const settles = (kind: Kind) =>
         kind === "pass" || (kind === "other" && !changed);
