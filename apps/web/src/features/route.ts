@@ -11,23 +11,21 @@ export const docsSearchUrl = (query: string) =>
   `/search?${new URLSearchParams({ q: query })}`;
 
 export const parseRoute = (href: string) => {
-  const url = URL.parse(href);
+  try {
+    const { pathname, searchParams } = new URL(href);
 
-  if (url === null) {
+    if (pathname !== "/search" && pathname !== "/search/") {
+      return AppRoute.NotFound({ path: pathname });
+    }
+
+    const id = searchParams.getAll("id").at(-1);
+
+    return id === undefined
+      ? AppRoute.Search({
+          q: Option.fromNullishOr(searchParams.getAll("q").at(-1)),
+        })
+      : AppRoute.Read({ id });
+  } catch {
     return AppRoute.NotFound({ path: href });
   }
-
-  const { pathname, searchParams } = url;
-
-  if (pathname !== "/search" && pathname !== "/search/") {
-    return AppRoute.NotFound({ path: pathname });
-  }
-
-  const id = searchParams.getAll("id").at(-1);
-
-  return id === undefined
-    ? AppRoute.Search({
-        q: Option.fromNullishOr(searchParams.getAll("q").at(-1)),
-      })
-    : AppRoute.Read({ id });
 };

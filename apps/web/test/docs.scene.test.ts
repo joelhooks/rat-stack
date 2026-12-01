@@ -70,9 +70,10 @@ it.effect(
 it.effect("the search button submits and a search failure shows an alert", () =>
   Effect.gen(function* failedSearch() {
     const scene = yield* HtmlScene.make(DocsPage, {});
+    scene.subscription("location", changedUrl("/search"));
     scene.type(searchBox, "capability").click(searchButton);
     scene.resolve(ReplaceUrl, Message.CompletedReplaceUrl());
-    scene.resolve(SearchDocs, Message.FailedSearch({ generation: 1 }));
+    scene.resolve(SearchDocs, Message.FailedSearch({ generation: 2 }));
     scene.expect(notice).toHaveText("Search failed. Try again in a moment.");
     scene.expectNone();
   })

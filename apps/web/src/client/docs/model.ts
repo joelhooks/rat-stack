@@ -22,6 +22,7 @@ export const ReadState = UiSchema.TaggedEnum({
 export const Model = Schema.Struct({
   generation: Schema.Finite,
   query: Schema.String,
+  ready: Schema.Boolean,
   read: ReadState,
   route: AppRoute,
   search: SearchState,
@@ -38,6 +39,7 @@ export const DocsHandoff = effectUiHandoff(Schema.Struct({}));
 export const initialModel: DocsModel = {
   generation: 0,
   query: "",
+  ready: false,
   read: ReadState.Idle(),
   route: AppRoute.Search({ q: Option.none() }),
   search: SearchState.Idle(),

@@ -51,6 +51,43 @@ it.effect.prop(
     })
 );
 
+it.effect("hash-only changes retain an edited search and a loaded read", () =>
+  Effect.gen(function* hashOnlyPopstate() {
+    const story = yield* Story.make(DocsPage, {});
+
+    story
+      .send(changedUrl("/search"))
+      .send(Message.SubmittedSearch({ value: "cartridges" }))
+      .resolve(ReplaceUrl, Message.CompletedReplaceUrl())
+      .resolve(
+        SearchDocs,
+        Message.SucceededSearch({
+          generation: 2,
+          result: docsResult("Cartridges"),
+        })
+      )
+      .send(Message.UpdatedQuery({ value: "draft" }));
+
+    const search = story.model;
+
+    story.send(changedUrl("/search?q=cartridges#matches")).expectNone();
+    expect(story.model).toEqual(search);
+
+    story.send(changedUrl(readPath)).resolve(
+      ReadDoc,
+      Message.SucceededRead({
+        document: docsDocument,
+        generation: 3,
+      })
+    );
+
+    const read = story.model;
+
+    story.send(changedUrl(`${readPath}#document`)).expectNone();
+    expect(story.model).toEqual(read);
+  })
+);
+
 const typedQuery = Schema.String.check(
   Schema.makeFilter((text) => !/\p{Cs}/u.test(text))
 );

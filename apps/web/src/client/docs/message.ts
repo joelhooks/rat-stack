@@ -3,7 +3,7 @@ import { ReadOutput, SearchOutput } from "@rat-stack/core/contracts";
 import { Schema } from "effect";
 
 export const Message = UiSchema.TaggedEnum({
-  ChangedUrl: { href: Schema.String },
+  ChangedUrl: { draft: Schema.optionalKey(Schema.String), href: Schema.String },
   CompletedReplaceUrl: {},
   FailedRead: {
     generation: Schema.Finite,

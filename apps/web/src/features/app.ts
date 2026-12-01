@@ -74,7 +74,10 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
           })
           .value(model.query)
           .on("input", searchQueryEdited),
-        h.button.attr("type", "submit").children("Search")
+        h.button
+          .attr("type", "submit")
+          .disabled(!model.ready)
+          .children("Search")
       ),
     h.section
       .attrs({

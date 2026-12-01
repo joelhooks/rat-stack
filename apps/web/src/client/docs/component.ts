@@ -1,5 +1,5 @@
 import { Html } from "@effect/ui/html";
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 
 import { view } from "../../features/app.js";
 import { AppRoute, docsSearchUrl, parseRoute } from "../../features/route.js";
@@ -7,6 +7,8 @@ import { ReadDoc, ReplaceUrl, SearchDocs } from "./command.js";
 import { locationChanges } from "./location.js";
 import { Message } from "./message.js";
 import { initialModel, Model, ReadState, SearchState } from "./model.js";
+
+const sameRoute = Schema.toEquivalence(AppRoute);
 
 export const DocsPage = Html.component({
   name: "DocsPage",
@@ -16,13 +18,20 @@ export const DocsPage = Html.component({
   init: () => initialModel,
   subscriptions: () => [locationChanges],
   update: {
-    ChangedUrl: ($, { href }) => {
+    ChangedUrl: ($, { draft, href }) => {
       const route = parseRoute(href);
+
+      if ($.model.ready && sameRoute($.model.route, route)) {
+        return $.model;
+      }
+
       const generation = $.model.generation + 1;
 
       const next = $.set({
         ...$.model,
         generation,
+        query: draft ?? $.model.query,
+        ready: true,
         read: ReadState.Idle(),
         route,
         search: SearchState.is("Loading")($.model.search)
@@ -49,7 +58,10 @@ export const DocsPage = Html.component({
           return query.length === 0
             ? next
             : next
-                .evolve({ query, search: SearchState.Loading() })
+                .evolve({
+                  query: draft ?? query,
+                  search: SearchState.Loading(),
+                })
                 .run(SearchDocs.make({ generation, query }));
         },
       });
@@ -72,7 +84,12 @@ export const DocsPage = Html.component({
 
       const generation = $.model.generation + 1;
 
-      return $.evolve({ generation, query, search: SearchState.Loading() }).run(
+      return $.evolve({
+        generation,
+        query,
+        route: AppRoute.Search({ q: Option.some(query) }),
+        search: SearchState.Loading(),
+      }).run(
         SearchDocs.make({ generation, query }),
         ReplaceUrl.make({ url: docsSearchUrl(query) })
       );

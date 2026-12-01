@@ -183,6 +183,19 @@ describe("vite dev", () => {
     FIRST_COMPILE
   );
 
+  it("serves the Effect UI search page with or without a trailing slash", async () => {
+    const base = await origin;
+
+    await Promise.all(
+      ["/search", "/search/"].map(async (route) => {
+        const response = await fetch(`${base}${route}?q=cartridges`);
+
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain('id="docs-effect-ui"');
+      })
+    );
+  });
+
   it(
     "answers search and read over /rpc in process",
     async () => {
