@@ -50,7 +50,7 @@ export const siteHeader = (h: ReaderHtml) =>
             .children(
               h.ul(
                 ...siteSections.map(([href, label]) =>
-                  h.li(link(h, href, label))
+                  h.li.key(href).children(link(h, href, label))
                 )
               ),
               h.ul(h.li(link(h, "/llms.txt", "agent guide")))

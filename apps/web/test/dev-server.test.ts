@@ -183,6 +183,16 @@ describe("vite dev", () => {
     FIRST_COMPILE
   );
 
+  it("loads the Vite reload client in the SSR document", async () => {
+    const base = await origin;
+    const page = await fetch(`${base}/lore`);
+    expect(await page.text()).toContain('src="/@vite/client"');
+
+    const client = await fetch(`${base}/@vite/client`);
+    expect(client.status).toBe(200);
+    expect(client.headers.get("Content-Type")).toContain("javascript");
+  });
+
   it("serves the Effect UI search page with or without a trailing slash", async () => {
     const base = await origin;
 

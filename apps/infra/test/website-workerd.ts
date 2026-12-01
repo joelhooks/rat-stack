@@ -14,6 +14,7 @@ import { searchContract, readContract } from "@rat-stack/core/contracts";
 
 export default {
   async test(_controller, env) {
+    const expectedAssets = JSON.parse(env.MOTION_ASSETS);
     for (const [path, marker] of [
       ["/systems/motion", "READER_NATIVE_MOTION_CANONICAL_OK"],
       ["/systems/motion/", "READER_NATIVE_MOTION_TRAILING_SLASH_OK"]
@@ -28,6 +29,10 @@ export default {
           !html.includes('"/ReaderPage/MotionDemo[motion-demo]"') ||
           html.includes("data-foldkit-app")) {
         throw new Error("Native Website motion SSR failed for " + path + ": " + motion.status);
+      }
+      const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"#?]+)"/gu)].map((match) => match[1]);
+      if (JSON.stringify(assets) !== JSON.stringify(expectedAssets)) {
+        throw new Error("Native Website asset identity differs from prerender at " + path);
       }
       console.log(marker, path);
     }
@@ -70,7 +75,11 @@ const worker = (source: string, bindings: string) =>
   `worker = (modules = [${source}], compatibilityDate = "2026-05-28", compatibilityFlags = ["nodejs_compat"], bindings = [${bindings}])`;
 
 export const proveWebsiteWorkerd = Effect.fn("proveWebsiteWorkerd")(
-  function* proveWebsiteWorkerd(website: BundleOutput, commit: string) {
+  function* proveWebsiteWorkerd(
+    website: BundleOutput,
+    commit: string,
+    motionAssets: readonly string[]
+  ) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = new URL("../../../", import.meta.url).pathname;
@@ -146,7 +155,7 @@ const config :Workerd.Config = (
   services = [
     (name = "website", ${worker(websiteModules, `(name = "BACKEND", service = "backend"), (name = "PREVIEW_COMMIT", text = ${JSON.stringify(commit)})`)}),
     (name = "backend", ${worker(backendModules, '(name = "ASSETS", service = "content")')}),
-    (name = "probe", ${worker(probeModules, `(name = "WEBSITE", service = "website"), (name = "COMMIT", text = ${JSON.stringify(commit)})`)}),
+    (name = "probe", ${worker(probeModules, `(name = "WEBSITE", service = "website"), (name = "COMMIT", text = ${JSON.stringify(commit)}), (name = "MOTION_ASSETS", text = ${JSON.stringify(JSON.stringify(motionAssets))})`)}),
     (name = "content", disk = (path = ${JSON.stringify(rpcContentDirectory())}))
   ]
 );

@@ -178,7 +178,11 @@ const parameterizedReadBoundaries = new Map(
       "apps/web/dist/client/**",
       ".brain/data/tube.json"
     ),
+    "apps/web/test/content-migration.test.ts": hashed("apps/web/dist/**"),
     "apps/web/test/tube.pages.test.ts": hashed("apps/web/dist/**"),
+    "apps/web/test/website-preview.test.ts": temporary(
+      "<preview test output>/lore/café/index.html"
+    ),
     "apps/web/test/website-shell.test.ts": hashed("apps/web/dist/**"),
     "apps/web/website-build.ts": temporary("<Vite SSR output>/fetch.js"),
     "packages/core/src/file-inspector.ts": unbounded(

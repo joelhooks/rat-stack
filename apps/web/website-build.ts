@@ -4,6 +4,7 @@ import type { BuildEnvironment, Plugin, UserConfig, ViteBuilder } from "vite";
 
 import { finalizePrerender } from "./scripts/reader-build.js";
 import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
+import { websitePagePath } from "./website-page-path.js";
 
 const WorkerEntry = Schema.Struct({
   default: Schema.Struct({
@@ -30,12 +31,29 @@ class PrerenderError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("PrerenderError", { route: Schema.String, status: Schema.Int }) {}
 
+export const writeWebsitePage = Effect.fnUntraced(function* writeWebsitePage(
+  clientDirectory: string,
+  route: string,
+  html: string
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  const directory = path.resolve(
+    clientDirectory,
+    yield* websitePagePath(route)
+  );
+
+  yield* fs.makeDirectory(directory, { recursive: true });
+
+  return yield* fs.writeFileString(path.join(directory, "index.html"), html);
+});
+
 const prerender = Effect.fn("website.prerender")(function* prerender(
   root: string,
   clientDirectory: string,
   entry: string
 ) {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const url = yield* path.toFileUrl(entry);
 
@@ -46,6 +64,7 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
   yield* Effect.forEach(
     worker.prerenderPaths,
     Effect.fnUntraced(function* prerenderRoute(route) {
+      yield* websitePagePath(route);
       const request = new Request(new URL(route, readerPrerenderOrigin));
 
       const response = yield* Effect.tryPromise(() =>
@@ -59,15 +78,9 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
         return yield* new PrerenderError({ route, status: response.status });
       }
 
-      const directory = path.join(clientDirectory, decodeURIComponent(route));
       const html = yield* Effect.tryPromise(() => response.text());
 
-      yield* fs.makeDirectory(directory, { recursive: true });
-
-      return yield* fs.writeFileString(
-        path.join(directory, "index.html"),
-        html
-      );
+      return yield* writeWebsitePage(clientDirectory, route, html);
     }),
     { discard: true }
   );

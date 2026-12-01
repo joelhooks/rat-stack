@@ -55,10 +55,15 @@ export const renderEffectUiCafe = Effect.fn("reader.renderEffectUiCafe")(
       readerProps(page)
     );
 
-    const slot = `<div id="${cafeSlot}"></div>`;
-    const offset = chrome.indexOf(slot);
+    const slots = [
+      ...chrome.matchAll(
+        /<div\b[^>]*\sid\s*=\s*["']cafe-content-slot["'][^>]*>\s*<\/div>/gu
+      ),
+    ];
 
-    if (offset === -1 || offset !== chrome.lastIndexOf(slot)) {
+    const [slot] = slots;
+
+    if (slots.length !== 1 || slot === undefined) {
       return yield* new MissingCafeSlot({ path: page.page.path });
     }
 
@@ -66,7 +71,7 @@ export const renderEffectUiCafe = Effect.fn("reader.renderEffectUiCafe")(
 
     return {
       canonical,
-      html: `${chrome.slice(0, offset)}<div id="${rootId}">${html}</div>${chrome.slice(offset + slot.length)}`,
+      html: `${chrome.slice(0, slot.index)}<div id="${rootId}">${html}</div>${chrome.slice(slot.index + slot[0].length)}`,
       ogUrl: canonical,
       title: page.page.metadata.title,
       ...effectUiDocument(assets, handoffId, handoff),

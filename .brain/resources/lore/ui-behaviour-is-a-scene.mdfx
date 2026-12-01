@@ -111,7 +111,7 @@ A person and an agent can read the steps without the implementation.
 
 The rat-stack reader uses the same shape for its copy button.
 The test clicks copy, resolves the copy, and checks the status text.
-Then it resolves the reset wait and checks that the label returns:
+Then it resolves the reset wait and checks that the copied state clears:
 
 ```ts repo=rat-stack path=apps/web/test/reader-effect-ui.test.ts at=fea0a4f55b8fc76431cbc45040c4d13c244b86e5 lines=103-113
 ```

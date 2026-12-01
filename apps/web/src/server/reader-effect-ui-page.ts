@@ -13,6 +13,11 @@ import type { EffectUiAssets } from "./reader-document.js";
 import { readerProps } from "./reader-effect-ui-props.js";
 import { effectUiDocument } from "./reader-effect-ui.js";
 
+class UnprojectedReaderBlocks extends Schema.TaggedError<
+  UnprojectedReaderBlocks,
+  { readonly brand: unique symbol }
+>()("UnprojectedReaderBlocks", { path: Schema.String, blocks: Schema.Int }) {}
+
 const encodeHandoff = Schema.encodeEffect(ReaderHandoff);
 
 export const renderEffectUiReader = Effect.fn("reader.renderEffectUi")(
@@ -21,6 +26,13 @@ export const renderEffectUiReader = Effect.fn("reader.renderEffectUi")(
     assets: typeof EffectUiAssets.Type,
     component?: typeof ReaderPage
   ) {
+    if (page.blocks.length > 0) {
+      return yield* new UnprojectedReaderBlocks({
+        blocks: page.blocks.length,
+        path: page.page.path,
+      });
+    }
+
     const props = readerProps(page);
 
     const reader =

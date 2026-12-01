@@ -136,7 +136,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`pnpm typecheck:fast`**: Fast feedback in seconds; no Effect diagnostics; `pnpm check` is still the gate
 - **`pnpm typecheck:parity`**: Compare effect-tsrs and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
 - **`pnpm bump:checkers`**: Bump both checker pins to npm latest, install without scripts, report bundled revision alignment, and run both parity pairs; never commit or push
-- **`pnpm vendor:agent-sources`**: Shallow-clone Effect, effect-solutions, xstate, alchemy, better-auth, mirrors
+- **`pnpm vendor:agent-sources`**: Shallow-clone mirrors for Effect, effect-solutions, XState, Alchemy, and Better Auth
 - **`pnpm infra:plan`**: Preview the Alchemy Stack diff without applying
 - **`pnpm infra:deploy` / `pnpm infra:destroy`**: Apply or tear down the Stack (asks for approval)
 - **`pnpm exec lefthook install`**: Install git hooks (also via `prepare`)

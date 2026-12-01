@@ -1,13 +1,15 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 
+import { Model as MotionDemoModel } from "../src/client/motion/effect-ui-model.js";
 import {
   ReaderHandoff,
   readerHandoffId,
   readerRootId,
 } from "../src/client/reader-effect-ui/model.js";
 import { ReaderSource } from "../src/reader-cafe.js";
+import { missingReaderBody, readerCopyIds } from "./reader-body-parity.js";
 
 const dist = `${import.meta.dirname}/../dist`;
 
@@ -72,6 +74,8 @@ it.layer(NodeServices.layer)((test) => {
           expect.arrayContaining([
             "/",
             "/news",
+            "/news/latest",
+            "/directory",
             "/prompts",
             "/lore",
             "/search",
@@ -125,7 +129,11 @@ it.layer(NodeServices.layer)((test) => {
           expect(meta(document, "name", "twitter:description"), path).toEqual([
             metadata.description,
           ]);
-          expect(meta(document, "name", "twitter:image"), path).toEqual(
+          const twitterImage = meta(document, "name", "twitter:image");
+          expect(twitterImage, path).toEqual([
+            expect.stringMatching(/^https:\/\//u),
+          ]);
+          expect(twitterImage, path).toEqual(
             meta(document, "property", "og:image")
           );
 
@@ -153,6 +161,90 @@ it.layer(NodeServices.layer)((test) => {
             ).toMatchObject({ headline: metadata.title, url: canonical });
           }
         }
+      })
+  );
+
+  test.effect(
+    "every built document preserves ReaderSource body content and links and loads the site and reader CSS",
+    () =>
+      Effect.gen(function* checkBuiltBody() {
+        const fs = yield* FileSystem.FileSystem;
+
+        const pages = yield* fs
+          .readFileString(`${dist}/reader-pages.json`)
+          .pipe(Effect.flatMap(readPagePaths));
+
+        const css = new Map<string, string>();
+
+        for (const input of pages) {
+          const route = input.page.path;
+          const document = yield* page(route);
+
+          const main = yield* Effect.fromNullishOr(
+            document.querySelector("main")
+          );
+
+          expect(main.querySelector("h1")?.textContent, route).toBe(
+            input.heading
+          );
+          const nodes = Option.getOrElse(input.bodyNodes, () => []);
+          expect(missingReaderBody(main, nodes), route).toEqual([]);
+
+          const copyText = [
+            ...main.querySelectorAll<HTMLButtonElement>("button[data-text]"),
+          ].map((button) => button.dataset.text);
+
+          for (const id of readerCopyIds(nodes)) {
+            expect(copyText, `${route}: prompt ${id}`).toContain(
+              input.copyPrompts.find((prompt) => prompt.id === id)?.text
+            );
+          }
+
+          const styles = [];
+
+          for (const link of document.querySelectorAll(
+            'link[rel="stylesheet"]'
+          )) {
+            const href = link.getAttribute("href") ?? "";
+            expect(href, route).toMatch(/^\/assets\/[\w.-]+\.css$/u);
+
+            const source =
+              css.get(href) ??
+              (yield* fs.readFileString(`${dist}/client${href}`));
+
+            css.set(href, source);
+            styles.push(source);
+          }
+
+          const bundled = styles.join("");
+          expect(bundled, `${route}: site CSS`).toContain("--accent:#ff1493");
+          expect(bundled, `${route}: reader CSS`).toMatch(/pre\.prompt\s*\{/u);
+        }
+      })
+  );
+
+  test.effect(
+    "motion starts at centre with its SSR entry and chaser state",
+    () =>
+      Effect.gen(function* motionHandoff() {
+        const document = yield* page("/systems/motion");
+
+        const handoff = decodeHandoff(
+          document.querySelector(`#${readerHandoffId}`)?.textContent
+        );
+
+        expect(
+          document.querySelector(
+            'script[type="module"][src^="/assets/motion-effect-ui-"]'
+          )
+        ).not.toBeNull();
+
+        const state = yield* Schema.decodeUnknownEffect(MotionDemoModel)(
+          handoff.state["/ReaderPage/MotionDemo[motion-demo]"]
+        );
+
+        expect(state.target).toBe("centre");
+        expect(state.motion.springs.chaser.position).toEqual([150, 90]);
       })
   );
 

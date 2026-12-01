@@ -45,7 +45,7 @@ export default defineConfig({
     websitePreviewPlugin(),
     {
       configureServer: (server) => () => {
-        server.middlewares.use((incoming, outgoing, next) => {
+        server.middlewares.use((incoming, outgoing) => {
           const target = incoming.url ?? "/";
 
           if (!target.startsWith("/") || target.startsWith("//")) {
@@ -60,8 +60,6 @@ export default defineConfig({
 
           // @effect-diagnostics-next-line asyncFunction:off -- Connect middleware and Vite's module loader use Promises.
           const respond = async () => {
-            let response: Response;
-
             try {
               const fetch = isDevelopmentBackendPath(url.pathname)
                 ? Schema.decodeUnknownSync(DevelopmentEntry)(
@@ -100,18 +98,27 @@ export default defineConfig({
                 method: incoming.method ?? "GET",
               };
 
-              response = await fetch(new Request(url, options));
+              const response = await fetch(new Request(url, options));
+
+              const html =
+                response.headers
+                  .get("content-type")
+                  ?.startsWith("text/html") === true &&
+                incoming.method === "GET";
+
+              const responseBody = html
+                ? await server.transformIndexHtml(target, await response.text())
+                : new Uint8Array(await response.arrayBuffer());
+
+              outgoing.writeHead(
+                response.status,
+                Object.fromEntries(response.headers)
+              );
+              outgoing.end(responseBody);
             } catch (error) {
-              next(error);
-
-              return;
+              server.config.logger.error(String(error));
+              outgoing.writeHead(500).end("Development reader unavailable");
             }
-
-            outgoing.writeHead(
-              response.status,
-              Object.fromEntries(response.headers)
-            );
-            outgoing.end(new Uint8Array(await response.arrayBuffer()));
           };
 
           void respond();

@@ -1789,6 +1789,117 @@ const isMapCallback = (node: ESTree.CallExpression) => {
   return false;
 };
 
+const mappedPosition = (node: ESTree.CallExpression, name: string) => {
+  let current: ESTree.Node | null = node.parent;
+
+  while (current !== null) {
+    if (
+      current.type === "ArrowFunctionExpression" ||
+      current.type === "FunctionExpression"
+    ) {
+      const owner = current.parent;
+      const [, index] = current.params;
+
+      return (
+        owner?.type === "CallExpression" &&
+        isMemberCall(owner, "map") &&
+        owner.arguments.includes(current) &&
+        index?.type === "Identifier" &&
+        index.name === name
+      );
+    }
+
+    ({ parent: current } = current);
+  }
+
+  return false;
+};
+
+const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
+  const value = unwrapExpression(node);
+
+  if (value.type === "CallExpression") {
+    return unkeyedHtmlRow(value.callee);
+  }
+
+  if (value.type !== "MemberExpression") {
+    return false;
+  }
+
+  if (value.object.type === "Identifier" && value.object.name === "h") {
+    const tag = staticPropertyName(value);
+
+    return tag === "li" || tag === "tr";
+  }
+
+  return staticPropertyName(value) !== "key" && unkeyedHtmlRow(value.object);
+};
+
+const effectUiViewBoundaries = defineRule({
+  create(context) {
+    if (
+      !/^apps\/web\/src\/(?:client|features)\//u.test(
+        workspacePath(context.filename)
+      )
+    ) {
+      return {};
+    }
+
+    return {
+      CallExpression(node) {
+        const [argument] = node.arguments;
+
+        const keyParts =
+          argument?.type === "TemplateLiteral"
+            ? argument.expressions
+            : [argument];
+
+        if (
+          isMemberCall(node, "key") &&
+          keyParts.some(
+            (part) =>
+              part?.type === "Identifier" && mappedPosition(node, part.name)
+          )
+        ) {
+          context.report({ messageId: "position", node });
+        }
+
+        if (
+          isMemberCall(node, "map") &&
+          argument?.type === "ArrowFunctionExpression" &&
+          argument.body.type !== "BlockStatement" &&
+          unkeyedHtmlRow(argument.body)
+        ) {
+          context.report({ messageId: "missingKey", node: argument.body });
+        }
+
+        if (
+          isMemberCall(node, "attr") &&
+          argument?.type === "Literal" &&
+          /^on[a-z]+$/iu.test(String(argument.value))
+        ) {
+          context.report({ messageId: "event", node: argument });
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Keep Effect UI item identity and event dispatch in the view protocol.",
+    },
+    messages: {
+      event:
+        "This raw DOM event attribute bypasses typed dispatch. A view must send a Message instead of running HTML event code. Fix: use `.on(event, message)`.",
+      missingKey:
+        "This mapped row has no stable key. The view can attach DOM state to another item when the list changes. Fix: add `.key(item.id)`.",
+      position:
+        "This view uses the array position as a key. Reordering makes DOM state follow the position instead of the item. Fix: use `.key(item.id)` or another stable identifier.",
+    },
+    type: "problem",
+  },
+});
+
 const noHandRolledHex = defineRule({
   create(context) {
     if (!isRuntimeSource(workspacePath(context.filename))) {
@@ -1819,6 +1930,7 @@ export default definePlugin({
       acquireReleaseConstructsInAcquireBody,
     "audited-content-regex": auditedContentRegex,
     "contract-binding-matches-name": contractBindingMatchesName,
+    "effect-ui-view-boundaries": effectUiViewBoundaries,
     "flag-removal-date": flagRemovalDate,
     "learn-snippet-idiom": learnSnippetIdiom,
     "no-hand-rolled-hex": noHandRolledHex,

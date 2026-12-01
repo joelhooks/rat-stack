@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Schema } from "effect";
+import { Cause, Effect, Layer, Option, Schema } from "effect";
 import effectUiAssetManifest from "virtual:reader-effect-ui-assets";
 import { readerErrorTemplate } from "virtual:reader-error";
 
@@ -6,6 +6,12 @@ import {
   ReaderErrorPage,
   readerErrorPath,
 } from "../../site/src/reader-error-page.js";
+import {
+  htmlRevalidateEveryVisit,
+  readerContentSecurityPolicy,
+  readerPagePolicy,
+  securityHeaders,
+} from "../../site/src/security.js";
 import { newsOrder } from "./features/cafe/news-order.js";
 import {
   allStarsRouter,
@@ -16,6 +22,7 @@ import type { ReaderSourcePage } from "./reader-cafe.js";
 import { isWorkerFirstReaderRoute } from "./reader-routes.js";
 import { readerPrerenderOrigin } from "./server/prerender-origin.js";
 import { EffectUiAssets, renderDocument } from "./server/reader-document.js";
+import type * as ReaderRenderer from "./server/reader-effect-ui-page.js";
 import { ReaderErrorTemplate } from "./server/reader-error-template.js";
 import { findPage } from "./server/reader-pages.js";
 import {
@@ -95,10 +102,24 @@ const responded = Effect.fn("reader.responded")(function* responded(
 const rendered = (
   application: Parameters<typeof renderDocument>[0],
   status: number,
+  policy: string,
   headers?: Headers
 ) => {
   const htmlHeaders = new Headers(headers);
+
+  for (const [name, value] of Object.entries(securityHeaders)) {
+    htmlHeaders.set(name, value);
+  }
+
   htmlHeaders.set("Content-Type", "text/html; charset=utf-8");
+  htmlHeaders.set("Content-Security-Policy", policy);
+
+  if (!htmlHeaders.has("Cache-Control")) {
+    htmlHeaders.set(
+      "Cache-Control",
+      status >= 500 ? "no-store" : htmlRevalidateEveryVisit
+    );
+  }
 
   return new Response(renderDocument(application), {
     headers: htmlHeaders,
@@ -136,14 +157,24 @@ const renderErrorRoute = Effect.fn("reader.renderErrorRoute")(
 
     const headers = yield* previewHeaders(request);
 
-    return rendered(application, errorPage.value.code, headers);
+    return rendered(
+      application,
+      errorPage.value.code,
+      readerContentSecurityPolicy,
+      headers
+    );
   }
 );
 
 const renderErrorApplication = (error: typeof ReaderErrorPage.Type) =>
   renderReaderError(errorTemplate, error, effectUiAssets["reader-effect-ui"]);
 
-const renderReaderHtml = (page: ReaderSourcePage) => {
+type LoadReader = () => Promise<typeof ReaderRenderer>;
+
+const loadReader: LoadReader = () =>
+  import("./server/reader-effect-ui-page.js");
+
+const renderReaderHtml = (page: ReaderSourcePage, load: LoadReader) => {
   const { path, status } = page.page;
 
   if (path === newsOrder.rank.href || path === newsOrder.newest.href) {
@@ -191,9 +222,7 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
     );
   }
 
-  return Effect.tryPromise(
-    () => import("./server/reader-effect-ui-page.js")
-  ).pipe(
+  return Effect.tryPromise(load).pipe(
     Effect.flatMap(({ renderEffectUiReader }) =>
       renderEffectUiReader(
         page,
@@ -215,7 +244,11 @@ const notFound = (request: Request) =>
   );
 
 const renderPublicPage = Effect.fn("reader.renderPublicPage")(
-  function* renderPublicPage(request: Request, pathname: string) {
+  function* renderPublicPage(
+    request: Request,
+    pathname: string,
+    load: LoadReader
+  ) {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return yield* responded(
         request,
@@ -234,7 +267,10 @@ const renderPublicPage = Effect.fn("reader.renderPublicPage")(
     ) {
       return yield* responded(
         request,
-        new Response(null, { headers: { Vary: "Sec-Fetch-Dest" }, status: 404 })
+        new Response(null, {
+          headers: { "Cache-Control": "no-store", Vary: "Sec-Fetch-Dest" },
+          status: 404,
+        })
       );
     }
 
@@ -242,7 +278,21 @@ const renderPublicPage = Effect.fn("reader.renderPublicPage")(
     const found = yield* findPage(route);
 
     if (Option.isNone(found)) {
-      return yield* notFound(request);
+      if (route.startsWith("/assets/")) {
+        return yield* notFound(request);
+      }
+
+      const application = yield* renderErrorApplication({
+        code: 404,
+        message: "This reader page could not be found.",
+        path: route,
+        title: "Page not found",
+      });
+
+      const headers = yield* previewHeaders(request);
+      headers.set("Vary", "Sec-Fetch-Dest");
+
+      return rendered(application, 404, readerContentSecurityPolicy, headers);
     }
 
     const page = found.value;
@@ -262,6 +312,7 @@ const renderPublicPage = Effect.fn("reader.renderPublicPage")(
             : Option.getOrNull(page.agentMarkdown),
           {
             headers: {
+              "Cache-Control": "no-store",
               "Content-Type": "text/markdown; charset=utf-8",
               Vary: "Accept, Sec-Fetch-Dest",
             },
@@ -274,20 +325,29 @@ const renderPublicPage = Effect.fn("reader.renderPublicPage")(
     const headers = yield* previewHeaders(request);
 
     if (!prerender) {
+      if (promptRoute) {
+        headers.set("Cache-Control", "no-store");
+      }
+
       headers.set(
         "Vary",
         promptRoute ? "Accept, Sec-Fetch-Dest" : "Sec-Fetch-Dest"
       );
     }
 
-    const { application, status } = yield* renderReaderHtml(page);
+    const { application, status } = yield* renderReaderHtml(page, load);
 
-    return rendered(application, status, prerender ? undefined : headers);
+    return rendered(
+      application,
+      status,
+      readerPagePolicy(route),
+      prerender ? undefined : headers
+    );
   }
 );
 
 const renderReaderPage = Effect.fn("reader.renderPage")(
-  function* renderReaderPage(request: Request) {
+  function* renderReaderPage(request: Request, load: LoadReader) {
     const { pathname } = new URL(request.url);
 
     if (pathname === "/__rat" || pathname.startsWith("/__rat/")) {
@@ -303,11 +363,19 @@ const renderReaderPage = Effect.fn("reader.renderPage")(
       return yield* responded(request, yield* bindings.forward(request));
     }
 
-    if (pathname === readerErrorPath) {
-      return yield* renderErrorRoute(request);
-    }
-
-    return yield* renderPublicPage(request, pathname);
+    return yield* (
+      pathname === readerErrorPath
+        ? renderErrorRoute(request)
+        : renderPublicPage(request, pathname, load)
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.logError("Website request failed", pathname, cause).pipe(
+              Effect.map(failedPage)
+            )
+      )
+    );
   }
 );
 
@@ -326,19 +394,35 @@ const withoutHeadBody = Effect.fnUntraced(function* withoutHeadBody(
   return new Response(null, response);
 });
 
-const fetch = (request: Request) =>
-  Effect.runPromise(
-    renderReaderPage(request).pipe(
-      Effect.flatMap((response) => withoutHeadBody(request, response)),
-      Effect.provide(
-        Layer.mergeAll(
-          WebsiteBindings.layer,
-          new URL(request.url).origin === readerPrerenderOrigin
-            ? Layer.empty
-            : websiteTelemetry
-        )
-      )
-    )
+const failedPage = () =>
+  new Response(
+    '<!doctype html><html lang="en"><meta charset="utf-8"><title>Reader unavailable</title><main><h1>Reader unavailable</h1><p>Try again in a moment.</p></main></html>',
+    {
+      headers: {
+        ...securityHeaders,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": readerContentSecurityPolicy,
+        "Content-Type": "text/html; charset=utf-8",
+      },
+      status: 500,
+    }
   );
 
-export default { fetch };
+export const createWebsiteFetch =
+  (load: LoadReader = loadReader) =>
+  (request: Request) =>
+    Effect.runPromise(
+      renderReaderPage(request, load).pipe(
+        Effect.flatMap((response) => withoutHeadBody(request, response)),
+        Effect.provide(
+          Layer.mergeAll(
+            WebsiteBindings.layer,
+            new URL(request.url).origin === readerPrerenderOrigin
+              ? Layer.empty
+              : websiteTelemetry
+          )
+        )
+      )
+    );
+
+export default { fetch: createWebsiteFetch() };

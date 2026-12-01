@@ -1,14 +1,16 @@
 import { NodeServices } from "@effect/platform-node";
-import { BrowserHost } from "@effect/ui/html";
+import { BrowserHost, HtmlServer } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { vi } from "vitest";
 
+import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";
 import { MotionDemo } from "../src/client/motion/effect-ui.js";
 import { MotionReaderPage } from "../src/client/motion/reader.js";
+import { ReaderBlock } from "../src/client/reader-document.js";
 import {
   CopyReaderText,
   DetectClipboard,
@@ -18,8 +20,11 @@ import { ReaderPage } from "../src/client/reader-effect-ui/component.js";
 import { ReaderMessage } from "../src/client/reader-effect-ui/model.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
 import { motionStyles } from "../src/features/motion/motion.styles.js";
+import { renderEffectUiReader } from "../src/server/reader-effect-ui-page.js";
 import { readerProps } from "../src/server/reader-effect-ui-props.js";
+import { missingReaderBody } from "./reader-body-parity.js";
 import { promptFixture, readerFlagsFixture } from "./reader-fixture.js";
+import { readerTestAssets } from "./reader-render-fixture.js";
 
 const { id, text } = promptFixture;
 
@@ -85,6 +90,7 @@ it.effect("the projected prompt scene announces both copy outcomes", () =>
 
     scene.expect(button).toBeAbsent();
     scene.expectExact(DetectClipboard).resolve(DetectClipboard, detected);
+    scene.expect(button).toHaveAttribute("data-copied", "false");
     scene.click(button).expectExact(command).resolve(CopyReaderText, failure);
     scene
       .expect(status)
@@ -95,6 +101,59 @@ it.effect("the projected prompt scene announces both copy outcomes", () =>
     scene.expectExact(WaitBeforeCopyReset).resolve(WaitBeforeCopyReset, expiry);
     scene.expect(button).toHaveAttribute("data-copied", "false");
   }).pipe(Effect.provide(NodeServices.layer))
+);
+
+it.effect(
+  "projected missing references keep each specific fallback and raw blocks are refused",
+  () =>
+    Effect.gen(function* missingReferences() {
+      const input = {
+        ...readerFlagsFixture,
+        blocks: [
+          ReaderBlock.cases.CopyPrompt.make({ id: "retired-prompt" }),
+          ReaderBlock.cases.CodeFence.make({
+            language: "ts",
+            meta: "",
+            value: "gone",
+          }),
+          ReaderBlock.cases.Snippet.make({
+            at: "0".repeat(40),
+            lines: "1-3",
+            path: "apps/web/src/gone.ts",
+            repo: "rat-stack",
+          }),
+        ],
+      };
+
+      const rejected = yield* Effect.flip(
+        renderEffectUiReader(input, readerTestAssets)
+      );
+
+      expect(rejected._tag).toBe("UnprojectedReaderBlocks");
+
+      const projected = yield* compileLegacyReaderPage(input);
+
+      const { html } = yield* HtmlServer.renderToHtml(
+        ReaderPage,
+        readerProps(projected)
+      );
+
+      const document = new DOMParser().parseFromString(html, "text/html");
+      expect(projected.blocks).toEqual([]);
+      expect(document.querySelector("h1")?.textContent).toBe("Rat Stack");
+
+      for (const message of [
+        "The retired-prompt prompt is not in this page.",
+        "This code block is not in the built page.",
+        "The excerpt apps/web/src/gone.ts lines 1-3 is not in the built page.",
+      ]) {
+        expect(
+          [...document.querySelectorAll(".reader-missing")].map(
+            (node) => node.textContent
+          )
+        ).toContain(message);
+      }
+    })
 );
 
 const readReaderFlags = Effect.fnUntraced(function* readReaderFlags(
@@ -256,9 +315,19 @@ it.layer(TestHost.layer())((test) => {
       expect(rendered.container.querySelector("h1")?.textContent).toBe(
         page.heading
       );
-      expect(
-        rendered.container.querySelector('main a[href="/lore/error-model"]')
-      ).not.toBeNull();
+
+      const main = yield* Effect.fromNullishOr(
+        rendered.container.querySelector("main")
+      );
+
+      const nodes = yield* Option.match(page.bodyNodes, {
+        onNone: () => Effect.die(new Error("Missing lore body")),
+        onSome: Effect.succeed,
+      });
+
+      expect(missingReaderBody(main, nodes)).toEqual([]);
+      expect(main.querySelector('a[href="/lore/error-model"]')).not.toBeNull();
+      expect(main.querySelector("figure.code-snippet")).not.toBeNull();
     }).pipe(Effect.provide(NodeServices.layer))
   );
 });

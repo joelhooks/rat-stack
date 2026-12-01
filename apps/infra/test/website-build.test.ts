@@ -339,7 +339,26 @@ it.layer(NodeServices.layer)((test) => {
           responses.find((response) => response.path === "/rpc")?.text
         ).toBe("private RPC binding");
 
-        const native = yield* proveWebsiteWorkerd(result.serverBundle, commit);
+        const motion = yield* fs.readFileString(
+          path.join(result.clientDirectory, "systems/motion/index.html")
+        );
+
+        const assets = [
+          ...motion.matchAll(/(?:src|href)="(?<asset>\/assets\/[^"#?]+)"/gu),
+        ].flatMap((match) =>
+          match.groups?.asset === undefined ? [] : [match.groups.asset]
+        );
+
+        expect(
+          assets.some((asset) => asset.startsWith("/assets/motion-effect-ui-"))
+        ).toBe(true);
+
+        const native = yield* proveWebsiteWorkerd(
+          result.serverBundle,
+          commit,
+          assets
+        );
+
         yield* fs.writeFileString(
           new URL("../../web/dist/reader-workerd-proof.json", import.meta.url)
             .pathname,
