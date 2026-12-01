@@ -103,7 +103,7 @@ LearnFeedbackAuth's complete JavaScript upload changes from 1,530,341 to 1,532,0
 Cold profiles from `wrangler check startup` 4.94.0, three runs of each actual multipart auth upload on the same host. From the repository root, after `pnpm --filter @rat-stack/site startup:check`, repeat:
 
 ```sh
-WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.94.0 check startup \
+WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.169.1 check startup \
   --worker apps/site/dist/startup-auth/worker.bundle \
   --outfile apps/site/dist/startup-auth/worker.cpuprofile
 ```
