@@ -35,12 +35,6 @@ import CrashTail from "./crash-tail.js";
 import { ErrorPageRenderer, websiteErrorPages } from "./error-page-renderer.js";
 import { events as eventsFor } from "./events.js";
 import { flagsLayer, liveFlagsLayer } from "./flags.js";
-import { withInstituteNav } from "./institute-discovery.js";
-import { instituteStage, withInstitute } from "./institute-mount.js";
-import {
-  instituteVisibilityConfig,
-  instituteVisibilityFor,
-} from "./institute-visibility.js";
 import { intakeApplicationsLayer } from "./interest/applications.js";
 import { interestDirectoryLayer } from "./interest/directory.js";
 import {
@@ -279,14 +273,11 @@ export const makeMischief = (
       )
     );
 
-    const { discoverable } = instituteVisibilityFor(environment);
-
     const workerRoutes = mischiefRoutes({
       assets,
       contentStore,
       feedback,
       flags: liveFlags,
-      instituteDiscoverable: discoverable,
       interest:
         interest === undefined
           ? undefined
@@ -324,22 +315,13 @@ export const makeMischief = (
     const chromeToken = yield* chromeWebMcpTrialToken;
     const edgeToken = yield* edgeWebMcpTrialToken;
 
-    const readerApp = withInstitute({
-      ALCHEMY_STAGE: environment.ALCHEMY_STAGE,
-      INSTITUTE: environment.INSTITUTE,
-      INSTITUTE_ENABLED: environment.INSTITUTE_ENABLED,
-      WEBSITE: environment.WEBSITE,
-    })(
-      withInstituteNav(discoverable)(
-        withReaderWebsite(
-          website.pipe(Effect.orDie),
-          withWebMcpOriginTrials(
-            [chromeToken, edgeToken],
-            readerResponseHeaders(contentStore)
-          )
-        )(app)
+    const readerApp = withReaderWebsite(
+      website.pipe(Effect.orDie),
+      withWebMcpOriginTrials(
+        [chromeToken, edgeToken],
+        readerResponseHeaders(contentStore)
       )
-    );
+    )(app);
 
     return {
       fetch: observeRequestLog(
@@ -470,9 +452,6 @@ export default class Mischief extends Cloudflare.Worker<Mischief>()(
   "Mischief",
   Effect.gen(function* mischiefProps() {
     const traces = yield* traceSettings.pipe(Effect.orDie);
-    const stage = yield* Stage;
-
-    const instituteVisibility = yield* instituteVisibilityConfig;
 
     const assets = yield* contentAssetsForBuild(
       new URL("../dist/content", import.meta.url).pathname,
@@ -480,7 +459,6 @@ export default class Mischief extends Cloudflare.Worker<Mischief>()(
     ).pipe(Effect.orDie);
 
     const env = {
-      ...instituteVisibility,
       MISCHIEF_CONFIG_FINGERPRINT: mischiefConfigFingerprint,
       WEB_MCP_CHROME_TRIAL_TOKEN: chromeWebMcpTrialToken,
       WEB_MCP_EDGE_TRIAL_TOKEN: edgeWebMcpTrialToken,
@@ -491,9 +469,7 @@ export default class Mischief extends Cloudflare.Worker<Mischief>()(
       build: feedbackGatewayBuild,
       compatibility: { date: traces.enabled ? "2026-07-28" : "2026-05-28" },
       dev: { port: 1337 },
-      ...(stage === instituteStage
-        ? { workersDev: { enabled: false, previewsEnabled: false } }
-        : { domain: { name: "ratstack.sh", redirects: ["www.ratstack.sh"] } }),
+      domain: { name: "ratstack.sh", redirects: ["www.ratstack.sh"] },
       env,
       main: import.meta.url,
       observability: traceObservability(traces),

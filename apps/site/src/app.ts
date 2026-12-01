@@ -68,11 +68,6 @@ import {
 } from "./executor-skills.js";
 import { flagsLayer } from "./flags.js";
 import { privateHttpTracingLayer } from "./http-privacy.js";
-import {
-  instituteRobotsDirective,
-  instituteSitemapIndex,
-  siteSitemapPath,
-} from "./institute-discovery.js";
 import { joinRequestMiddleware } from "./interest/join-request.js";
 import { withAvailablePageTicket } from "./interest/page-ticket.js";
 import { retiredInterestRoutes } from "./interest/retired-routes.js";
@@ -600,205 +595,182 @@ const sitemapResponse = (body: string) =>
     contentType: "application/xml; charset=utf-8",
   });
 
-const sitemapRoutes = (
-  store: ContentStore["Service"],
-  discoverable: boolean
-) => {
-  const site = (request: HttpServerRequest.HttpServerRequest) =>
-    store.catalog.pipe(
-      Effect.map((catalog) =>
-        sitemapResponse(sitemapXml(originOf(request), catalog))
-      )
-    );
-
-  const robots = discoverable
-    ? robotsText + instituteRobotsDirective
-    : robotsText;
-
-  return Layer.mergeAll(
+const sitemapRoutes = (store: ContentStore["Service"]) =>
+  Layer.mergeAll(
     HttpRouter.add(
       "GET",
       "/robots.txt",
-      HttpServerResponse.text(robots, {
+      HttpServerResponse.text(robotsText, {
         contentType: "text/plain; charset=utf-8",
       })
     ),
-    discoverable
-      ? Layer.merge(
-          HttpRouter.add(
-            "GET",
-            "/sitemap.xml",
-            sitemapResponse(instituteSitemapIndex)
-          ),
-          HttpRouter.add("GET", siteSitemapPath, site)
+    HttpRouter.add("GET", "/sitemap.xml", (request) =>
+      store.catalog.pipe(
+        Effect.map((catalog) =>
+          sitemapResponse(sitemapXml(originOf(request), catalog))
         )
-      : HttpRouter.add("GET", "/sitemap.xml", site)
+      )
+    )
   );
-};
 
-const contentRoutes = (discoverable: boolean) =>
-  Layer.unwrap(
-    Effect.gen(function* buildContentRoutes() {
-      const tickets = yield* Effect.serviceOption(IntakeTicket);
-      const store = yield* ContentStore;
-      const cafe = yield* CafeDirectory;
+const contentRoutes = Layer.unwrap(
+  Effect.gen(function* buildContentRoutes() {
+    const tickets = yield* Effect.serviceOption(IntakeTicket);
+    const store = yield* ContentStore;
+    const cafe = yield* CafeDirectory;
 
-      return Layer.mergeAll(
-        HttpRouter.add("GET", "/tokenmaxx", () =>
-          Option.isSome(tickets)
-            ? tokenmaxxResponse.pipe(
-                Effect.provideService(IntakeTicket, tickets.value)
+    return Layer.mergeAll(
+      HttpRouter.add("GET", "/tokenmaxx", () =>
+        Option.isSome(tickets)
+          ? tokenmaxxResponse.pipe(
+              Effect.provideService(IntakeTicket, tickets.value)
+            )
+          : tokenmaxxResponse
+      ),
+      HttpRouter.add("GET", "/llms.txt", (request) =>
+        store.catalog.pipe(
+          Effect.map((catalog) =>
+            markdown(llmsText(originOf(request), catalog))
+          )
+        )
+      ),
+      HttpRouter.add("GET", "/llms-full.txt", (request) =>
+        store.catalog.pipe(
+          Effect.flatMap((catalog) =>
+            Effect.forEach((resource: (typeof catalog.resources)[number]) =>
+              store.read(resource.id)
+            )(catalog.resources).pipe(
+              Effect.map((resources) =>
+                markdown(llmsFullText(originOf(request), catalog, resources))
               )
-            : tokenmaxxResponse
-        ),
-        HttpRouter.add("GET", "/llms.txt", (request) =>
-          store.catalog.pipe(
-            Effect.map((catalog) =>
-              markdown(llmsText(originOf(request), catalog))
             )
           )
-        ),
-        HttpRouter.add("GET", "/llms-full.txt", (request) =>
-          store.catalog.pipe(
-            Effect.flatMap((catalog) =>
-              Effect.forEach((resource: (typeof catalog.resources)[number]) =>
-                store.read(resource.id)
-              )(catalog.resources).pipe(
-                Effect.map((resources) =>
-                  markdown(llmsFullText(originOf(request), catalog, resources))
+        )
+      ),
+      HttpRouter.add("GET", "/news.xml", (request) =>
+        listCafeNews.handler({ limit: 50, sort: "newest" }).pipe(
+          Effect.provideService(CafeDirectory, cafe),
+          Effect.map((list) =>
+            HttpServerResponse.text(cafeAtomFeed(originOf(request), list), {
+              contentType: "application/atom+xml; charset=utf-8",
+            })
+          )
+        )
+      ),
+      HttpRouter.add("GET", "/all-stars.xml", (request) =>
+        listPeople.handler({ limit: 100 }).pipe(
+          Effect.flatMap((list) =>
+            Effect.forEach((person: (typeof list.people)[number]) =>
+              readPerson.handler({ id: person.id })
+            )(list.people)
+          ),
+          Effect.provideService(CafeDirectory, cafe),
+          Effect.catchTag("UnknownPerson", Effect.die),
+          Effect.flatMap((profiles) =>
+            Effect.suspend(() => {
+              const loaded = import("./all-stars-feed.js");
+
+              return Effect.tryPromise({
+                catch: (cause) =>
+                  new AssetReadError({
+                    cause,
+                    path: "/all-stars.xml",
+                    reason: "provider",
+                  }),
+                try: loaded.finally.bind(loaded, undefined),
+              });
+            }).pipe(
+              Effect.map(({ allStarsAtomFeed }) =>
+                HttpServerResponse.text(
+                  allStarsAtomFeed(originOf(request), profiles),
+                  { contentType: "application/atom+xml; charset=utf-8" }
                 )
               )
             )
           )
-        ),
-        HttpRouter.add("GET", "/news.xml", (request) =>
-          listCafeNews.handler({ limit: 50, sort: "newest" }).pipe(
-            Effect.provideService(CafeDirectory, cafe),
-            Effect.map((list) =>
-              HttpServerResponse.text(cafeAtomFeed(originOf(request), list), {
-                contentType: "application/atom+xml; charset=utf-8",
-              })
-            )
-          )
-        ),
-        HttpRouter.add("GET", "/all-stars.xml", (request) =>
-          listPeople.handler({ limit: 100 }).pipe(
-            Effect.flatMap((list) =>
-              Effect.forEach((person: (typeof list.people)[number]) =>
-                readPerson.handler({ id: person.id })
-              )(list.people)
-            ),
-            Effect.provideService(CafeDirectory, cafe),
-            Effect.catchTag("UnknownPerson", Effect.die),
-            Effect.flatMap((profiles) =>
-              Effect.suspend(() => {
-                const loaded = import("./all-stars-feed.js");
-
-                return Effect.tryPromise({
-                  catch: (cause) =>
-                    new AssetReadError({
-                      cause,
-                      path: "/all-stars.xml",
-                      reason: "provider",
-                    }),
-                  try: loaded.finally.bind(loaded, undefined),
-                });
-              }).pipe(
-                Effect.map(({ allStarsAtomFeed }) =>
-                  HttpServerResponse.text(
-                    allStarsAtomFeed(originOf(request), profiles),
-                    { contentType: "application/atom+xml; charset=utf-8" }
-                  )
-                )
-              )
-            )
-          )
-        ),
-        HttpRouter.add("GET", "/auth.md", markdown(authMarkdown)),
-        sitemapRoutes(store, discoverable),
-        HttpRouter.add(
-          "GET",
-          "/.well-known/agent-skills/index.json",
-          store.catalog.pipe(
-            Effect.map((catalog) => json(agentSkillsIndex(catalog)))
-          )
-        ),
-        executorSkillRoutes(store),
-        HttpRouter.add("GET", "/.well-known/ai-catalog.json", (request) =>
-          Effect.succeed(json(ardManifest(originOf(request))))
-        ),
-        ...(
-          ["/.well-known/agent-card.json", "/.well-known/agent.json"] as const
-        ).map((path) =>
-          HttpRouter.add("GET", path, (request) =>
-            Effect.succeed(
-              json(a2aAgentCard(originOf(request)), "application/a2a+json")
-            )
-          )
-        ),
-        HttpRouter.add("POST", "/a2a", (request) =>
-          request.json.pipe(
-            Effect.flatMap(decodeA2aRequest),
-            Effect.flatMap(handleA2aRequest),
-            Effect.map((response) => json(response, "application/a2a+json")),
-            Effect.orElseSucceed(() =>
-              json(a2aError(-32_600, "Invalid Request"), "application/a2a+json")
-            )
-          )
-        ),
-        HttpRouter.add("GET", "/.well-known/api-catalog", (request) =>
+        )
+      ),
+      HttpRouter.add("GET", "/auth.md", markdown(authMarkdown)),
+      sitemapRoutes(store),
+      HttpRouter.add(
+        "GET",
+        "/.well-known/agent-skills/index.json",
+        store.catalog.pipe(
+          Effect.map((catalog) => json(agentSkillsIndex(catalog)))
+        )
+      ),
+      executorSkillRoutes(store),
+      HttpRouter.add("GET", "/.well-known/ai-catalog.json", (request) =>
+        Effect.succeed(json(ardManifest(originOf(request))))
+      ),
+      ...(
+        ["/.well-known/agent-card.json", "/.well-known/agent.json"] as const
+      ).map((path) =>
+        HttpRouter.add("GET", path, (request) =>
           Effect.succeed(
-            json(apiCatalog(originOf(request)), "application/linkset+json")
+            json(a2aAgentCard(originOf(request)), "application/a2a+json")
           )
-        ),
-        HttpRouter.add("GET", "/.well-known/mcp.json", (request) =>
-          Effect.succeed(json(mcpServerCard(originOf(request))))
-        ),
-        HttpRouter.add(
-          "GET",
-          "/.well-known/agent-skills/:name/SKILL.md",
-          (request) =>
-            store.catalog.pipe(
-              Effect.flatMap((catalog) => {
-                const { pathname } = new URL(
-                  request.url,
-                  "https://ratstack.sh"
-                );
+        )
+      ),
+      HttpRouter.add("POST", "/a2a", (request) =>
+        request.json.pipe(
+          Effect.flatMap(decodeA2aRequest),
+          Effect.flatMap(handleA2aRequest),
+          Effect.map((response) => json(response, "application/a2a+json")),
+          Effect.orElseSucceed(() =>
+            json(a2aError(-32_600, "Invalid Request"), "application/a2a+json")
+          )
+        )
+      ),
+      HttpRouter.add("GET", "/.well-known/api-catalog", (request) =>
+        Effect.succeed(
+          json(apiCatalog(originOf(request)), "application/linkset+json")
+        )
+      ),
+      HttpRouter.add("GET", "/.well-known/mcp.json", (request) =>
+        Effect.succeed(json(mcpServerCard(originOf(request))))
+      ),
+      HttpRouter.add(
+        "GET",
+        "/.well-known/agent-skills/:name/SKILL.md",
+        (request) =>
+          store.catalog.pipe(
+            Effect.flatMap((catalog) => {
+              const { pathname } = new URL(request.url, "https://ratstack.sh");
 
-                const skill = catalog.resources.find(
-                  (resource) =>
-                    resource.kind === "skill" &&
-                    agentSkillPath(resource.name) === pathname
-                );
+              const skill = catalog.resources.find(
+                (resource) =>
+                  resource.kind === "skill" &&
+                  agentSkillPath(resource.name) === pathname
+              );
 
-                return skill === undefined
-                  ? Effect.succeed(
-                      HttpServerResponse.text("Not found.\\n", { status: 404 })
-                    )
-                  : store
-                      .read(skill.id)
-                      .pipe(Effect.map((resource) => markdown(resource.text)));
+              return skill === undefined
+                ? Effect.succeed(
+                    HttpServerResponse.text("Not found.\\n", { status: 404 })
+                  )
+                : store
+                    .read(skill.id)
+                    .pipe(Effect.map((resource) => markdown(resource.text)));
+            })
+          )
+      ),
+      ...(["/--no-verify", "/no-verify"] as const).map((path) =>
+        HttpRouter.add("GET", path, (request) => noVerifyResponse(request))
+      ),
+      HttpRouter.add("GET", "/*", (request) => {
+        const { pathname } = new URL(request.url, "https://ratstack.sh");
+
+        return machinePath(pathname)
+          ? Effect.succeed(
+              HttpServerResponse.text("Not found.\n", {
+                contentType: "text/plain; charset=utf-8",
+                status: 404,
               })
             )
-        ),
-        ...(["/--no-verify", "/no-verify"] as const).map((path) =>
-          HttpRouter.add("GET", path, (request) => noVerifyResponse(request))
-        ),
-        HttpRouter.add("GET", "/*", (request) => {
-          const { pathname } = new URL(request.url, "https://ratstack.sh");
-
-          return machinePath(pathname)
-            ? Effect.succeed(
-                HttpServerResponse.text("Not found.\n", {
-                  contentType: "text/plain; charset=utf-8",
-                  status: 404,
-                })
-              )
-            : searchNotFound(request);
-        }),
-        ...(
-          ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "QUERY"] as const
-        ).map((method) =>
+          : searchNotFound(request);
+      }),
+      ...(["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "QUERY"] as const).map(
+        (method) =>
           HttpRouter.add(
             method,
             "/*",
@@ -807,10 +779,10 @@ const contentRoutes = (discoverable: boolean) =>
               status: 404,
             })
           )
-        )
-      );
-    })
-  );
+      )
+    );
+  })
+);
 
 const exceededMessage = (name: RateLimitName) =>
   `${name} rate limit exceeded; retry after 60 seconds.`;
@@ -1171,7 +1143,6 @@ export interface MischiefRouteOptions {
   readonly feedback?: ReturnType<typeof feedbackAccess> | undefined;
   readonly contentStore?: ContentStore["Service"] | undefined;
   readonly assets?: StaticAssets["Service"] | undefined;
-  readonly instituteDiscoverable?: boolean;
   readonly interest?: Omit<InterestOptions, "rateLimits"> | undefined;
   readonly joinTokens?: Context.Context<InterestTokens> | undefined;
   readonly legacyMcp?: LegacyMcpRouter;
@@ -1266,7 +1237,7 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
 
       return Layer.mergeAll(
         unsubscribeRoutes,
-        contentRoutes(options.instituteDiscoverable === true),
+        contentRoutes,
         retiredInterestRoutes,
         joinRequestMiddleware({
           rateLimits: options.rateLimits,

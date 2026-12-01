@@ -15,11 +15,9 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import privateAuth from "../site/src/auth/private-worker.js";
-import { instituteStage } from "../site/src/institute-mount.js";
 import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop-worker.js";
 import { Website } from "../web/src/website.js";
-import { instituteWorker } from "./src/institute.js";
 import { ratstackState } from "./src/state-store.js";
 
 const gateway = Effect.gen(function* declareGateway() {
@@ -31,16 +29,6 @@ const gateway = Effect.gen(function* declareGateway() {
       { name: "WEBSITE", service: website.workerName, type: "service" },
     ],
   });
-
-  const institute = yield* instituteWorker;
-
-  if (institute !== null) {
-    yield* mischief.bind`${institute}`({
-      bindings: [
-        { name: "INSTITUTE", service: institute.workerName, type: "service" },
-      ],
-    });
-  }
 
   return { mischiefUrl: mischief.url, websiteUrl: website.url };
 });
@@ -57,15 +45,6 @@ export default Alchemy.Stack(
   },
   Effect.gen(function* stack() {
     const stage = yield* Stage;
-
-    if (stage === instituteStage) {
-      return {
-        ...(yield* gateway),
-        catalogUrl: undefined,
-        memesUrl: undefined,
-        memeImageBucket: undefined,
-      };
-    }
 
     const dev = yield* Alchemy.ALCHEMY_DEV;
 
