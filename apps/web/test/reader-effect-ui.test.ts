@@ -3,9 +3,10 @@ import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { renderToString } from "foldkit/experimental/server";
+import { vi } from "vitest";
 
-import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";
 import {
   CopyReaderText,
   DetectClipboard,
@@ -21,12 +22,14 @@ import {
   withReaderHead,
 } from "../src/server/reader-document.js";
 import {
+  isBlockReaderRoute,
   readerProps,
   readerSupportsEffectUi,
 } from "../src/server/reader-effect-ui-props.js";
 import { promptFixture, readerFlagsFixture } from "./reader-fixture.js";
+import { normalizeFoldkitCopyTabOrder } from "./reader-parity-dom.js";
 
-const { id, label, text } = promptFixture;
+const { id, text } = promptFixture;
 
 const detected = ReaderMessage.CompletedDetectClipboard({ available: true });
 
@@ -73,32 +76,33 @@ it.effect(
     })
 );
 
-it.effect("the copy scene uses the button and announces both outcomes", () =>
+it.effect("the projected prompt scene announces both copy outcomes", () =>
   Effect.gen(function* clipboardScene() {
-    const compiled = yield* compileLegacyReaderPage(readerFlagsFixture);
-    const props = readerProps(compiled);
-    const scene = yield* HtmlScene.make(ReaderPage, props);
-    const button = HtmlLocator.role("button", { name: label });
+    const page = yield* flagsAt("/prompts/hill-climb");
+    const prompt = yield* Effect.fromNullishOr(page.copyPrompts[0]);
+    const scene = yield* HtmlScene.make(ReaderPage, readerProps(page));
+    const button = HtmlLocator.role("button", { name: prompt.label });
     const status = HtmlLocator.role("status");
+    const command = CopyReaderText.make({ id: prompt.id, text: prompt.text });
+    const failure = ReaderMessage.FailedCopyReaderText({ id: prompt.id });
+    const success = ReaderMessage.SucceededCopyReaderText({ id: prompt.id });
+
+    const expiry = ReaderMessage.CompletedWaitBeforeCopyReset({
+      id: prompt.id,
+    });
 
     scene.expect(button).toBeAbsent();
     scene.expectExact(DetectClipboard).resolve(DetectClipboard, detected);
-    scene
-      .click(button)
-      .expectExact(CopyReaderText.make({ id, text }))
-      .resolve(CopyReaderText, failed);
+    scene.click(button).expectExact(command).resolve(CopyReaderText, failure);
     scene
       .expect(status)
       .toHaveText("Copy failed. Select the text and copy it.");
-    scene
-      .click(button)
-      .expectExact(CopyReaderText.make({ id, text }))
-      .resolve(CopyReaderText, copied);
+    scene.click(button).expectExact(command).resolve(CopyReaderText, success);
     scene.expect(button).toHaveAttribute("data-copied", "true");
     scene.expect(status).toHaveText("Copied ✓");
-    scene.expectExact(WaitBeforeCopyReset).resolve(WaitBeforeCopyReset, reset);
+    scene.expectExact(WaitBeforeCopyReset).resolve(WaitBeforeCopyReset, expiry);
     scene.expect(button).toHaveAttribute("data-copied", "false");
-  })
+  }).pipe(Effect.provide(NodeServices.layer))
 );
 
 const parse = (html: string) =>
@@ -147,23 +151,25 @@ const homeUsesNativeCopyTabOrder = (actual: Document, legacy: Document) => {
   );
   expect(actual.querySelector("main button.copy[tabindex]")).toBeNull();
 
-  for (const button of legacyCopy) {
-    button.removeAttribute("tabindex");
-  }
+  normalizeFoldkitCopyTabOrder(legacy);
 };
 
-const readerPages = Effect.gen(function* readerPages() {
+const readReaderFlags = Effect.fnUntraced(function* readReaderFlags(
+  file: string
+) {
   const fs = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
 
   const json = yield* fs.readFileString(
-    paths.resolve(import.meta.dirname, "../dist/reader-pages.json")
+    paths.resolve(import.meta.dirname, "../dist", file)
   );
 
   return yield* Schema.decodeEffect(
     Schema.fromJsonString(Schema.Array(ReaderFlags))
   )(json);
 });
+
+const readerPages = readReaderFlags("reader-pages.json");
 
 const flagsAt = (path: string) =>
   readerPages.pipe(
@@ -177,6 +183,109 @@ const foldkit = (flags: typeof ReaderFlags.Type) =>
     { Flags: ReaderFlags, init, view },
     { flags, isHydratable: false }
   );
+
+const otherBlockOwners = new Set(["/", "/search", "/systems/motion"]);
+
+it("a lore reader document with unprojected blocks still needs Foldkit", () => {
+  const flags = {
+    ...readerFlagsFixture,
+    page: { ...readerFlagsFixture.page, path: "/lore/future-blocks" },
+  };
+
+  expect(readerSupportsEffectUi(flags)).toBe(false);
+});
+
+it.live.prop(
+  "every packaged block reader route preserves Foldkit's content and metadata",
+  { start: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })) },
+  ({ start }) =>
+    Effect.gen(function* blockParity() {
+      const fs = yield* FileSystem.FileSystem;
+      const paths = yield* Path.Path;
+      const legacyPages = yield* readReaderFlags("reader-block-pages.json");
+      const pages = yield* readerPages;
+      const scoped = pages.filter(({ page }) => isBlockReaderRoute(page.path));
+
+      const pending = legacyPages.filter(
+        ({ page }) => !isBlockReaderRoute(page.path)
+      );
+
+      expect(scoped.length).toBeGreaterThan(0);
+      expect(isBlockReaderRoute("/resources")).toBe(false);
+      expect(
+        pending.filter(({ page }) => !otherBlockOwners.has(page.path))
+      ).toEqual([]);
+      expect(
+        pages
+          .filter(({ blocks }) => blocks.length > 0)
+          .map(({ page }) => page.path)
+      ).toEqual(pending.map(({ page }) => page.path));
+
+      const scopedPaths = new Set(scoped.map(({ page }) => page.path));
+
+      expect(
+        legacyPages.filter(
+          ({ page }) =>
+            isBlockReaderRoute(page.path) && !scopedPaths.has(page.path)
+        )
+      ).toEqual([]);
+      expect(
+        legacyPages.some(({ page }) => isBlockReaderRoute(page.path))
+      ).toBe(true);
+
+      const originalByPath = new Map(
+        legacyPages.map((flags) => [flags.page.path, flags])
+      );
+
+      const offset = start % scoped.length;
+      const visit = [...scoped.slice(offset), ...scoped.slice(0, offset)];
+
+      for (const flags of visit) {
+        const { path } = flags.page;
+        const original = originalByPath.get(path) ?? flags;
+
+        const html = yield* fs.readFileString(
+          paths.resolve(import.meta.dirname, `../dist/client${path}/index.html`)
+        );
+
+        const actual = parse(html);
+        const legacy = yield* foldkit(original);
+
+        const expected = parse(
+          renderDocument(withReaderHead(legacy, original), {
+            entryScript: "/assets/app.js",
+            modulePreloads: [],
+            stylesheets: [],
+          })
+        );
+
+        expect(actual.querySelector("#reader-effect-ui"), path).not.toBeNull();
+        expect(actual.querySelector("[data-foldkit-app]"), path).toBeNull();
+        expect(contentHead(actual), path).toEqual(contentHead(expected));
+        expect(textOf(actual), path).toEqual(textOf(expected));
+
+        normalizeFoldkitCopyTabOrder(expected);
+
+        const actualStructure = pageStructure(actual);
+        const expectedStructure = pageStructure(expected);
+
+        const mismatch = actualStructure.findIndex(
+          (node, index) =>
+            JSON.stringify(node) !== JSON.stringify(expectedStructure[index])
+        );
+
+        if (mismatch !== -1) {
+          expect(
+            actualStructure[mismatch],
+            `${path}: element ${mismatch}`
+          ).toEqual(expectedStructure[mismatch]);
+        }
+
+        expect(actualStructure.length, path).toBe(expectedStructure.length);
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+  { arbitrary: { runs: 1, maxShrinks: 0 }, timeout: 30_000 }
+);
 
 it.live.prop(
   "every packaged lore and systems page preserves Foldkit's content and metadata",
@@ -331,6 +440,91 @@ it.live.prop(
 );
 
 it.layer(TestHost.layer())((test) => {
+  test.effect("SSR adopts the learn prompt with a manual copy fallback", () =>
+    Effect.gen(function* adoptLearnPrompt() {
+      const page = yield* flagsAt("/learn");
+      const props = readerProps(page);
+      const rendered = yield* ssr(ReaderPage, props);
+      const prompt = rendered.container.querySelector(".prompt");
+      const learn = page.copyPrompts.find((entry) => entry.id === "learn");
+
+      expect(rendered.adopted).toEqual(["/ReaderPage"]);
+      expect(learn?.text).toBeTruthy();
+      expect(prompt?.querySelector("summary")?.textContent).toBe(
+        "See the prompt"
+      );
+      expect(prompt?.querySelector("details pre code")?.textContent).toBe(
+        learn?.text
+      );
+      expect(
+        prompt?.querySelector<HTMLButtonElement>("button.copy")?.dataset.text
+      ).toBe(learn?.text);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  test.effect(
+    "the hydrated block prompt keeps its focused button through failure, retry and reset",
+    () =>
+      Effect.gen(function* focusedBlockPrompt() {
+        const page = yield* flagsAt("/prompts/hill-climb");
+        const prompt = yield* Effect.fromNullishOr(page.copyPrompts[0]);
+
+        const writes: string[] = [];
+
+        const writeText = (value: string) =>
+          writes.push(value) === 1
+            ? Promise.reject(new DOMException("Denied", "NotAllowedError"))
+            : Promise.resolve();
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            vi.stubGlobal("navigator", { clipboard: { writeText } })
+          ),
+          () => Effect.sync(() => vi.unstubAllGlobals())
+        );
+
+        const rendered = yield* ssr(ReaderPage, readerProps(page));
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            document.body.append(rendered.container);
+          }),
+          () =>
+            Effect.sync(() => {
+              rendered.container.remove();
+            })
+        );
+
+        const button = yield* Effect.fromNullishOr(
+          rendered.container.querySelector<HTMLButtonElement>("button.copy")
+        );
+
+        const status = yield* Effect.fromNullishOr(
+          rendered.container.querySelector(".copy-status")
+        );
+
+        button.focus();
+        expect(document.activeElement).toBe(button);
+        button.click();
+        yield* TestHost.settle;
+        expect(status.textContent).toBe(
+          "Copy failed. Select the text and copy it."
+        );
+        expect(document.activeElement).toBe(button);
+
+        button.click();
+        yield* TestHost.settle;
+        expect(writes).toEqual([prompt.text, prompt.text]);
+        expect(status.textContent).toBe("Copied ✓");
+        expect(document.activeElement).toBe(button);
+
+        yield* TestClock.adjust("2 seconds");
+        expect(status.textContent).toBe("");
+        expect(button.dataset.copied).toBe("false");
+        expect(document.activeElement).toBe(button);
+      }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   test.effect(
     "SSR adopts the real lore DOM with the same text, headings and links",
     () =>

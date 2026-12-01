@@ -454,6 +454,28 @@
       "budget": [
         "test",
         [
+          "every packaged block reader route preserves Foldkit's content and metadata"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Compares all 36 packaged reader routes, including two full changelog DOMs; the default five seconds expired in the parallel reader tests."
+    },
+    {
+      "budget": [
+        "double",
+        [
+          "the hydrated block prompt keeps its focused button through failure, retry and reset"
+        ],
+        "vi.stubGlobal",
+        "navigator"
+      ],
+      "reason": "JSDOM has no system clipboard; the scoped writer returns denial then success while the adopted DOM uses the actual copy command and test scheduler. The real clipboard is checked in Chromium."
+    },
+    {
+      "budget": [
+        "test",
+        [
           "every packaged lore and systems page preserves Foldkit's content and metadata"
         ],
         "timeout",

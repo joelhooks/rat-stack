@@ -121,6 +121,9 @@ it.layer(NodeServices.layer)((test) => {
             "/news/latest",
             "/lore",
             "/lore/durability-bibliography",
+            "/learn",
+            "/log",
+            "/prompts/hill-climb",
           ])
         );
 

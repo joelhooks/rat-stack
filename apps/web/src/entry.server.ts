@@ -24,7 +24,10 @@ import type { ReaderSourcePage } from "./reader-cafe.js";
 import { isWorkerFirstReaderRoute } from "./reader-routes.js";
 import { readerPrerenderOrigin } from "./server/prerender-origin.js";
 import { EffectUiAssets, renderDocument } from "./server/reader-document.js";
-import { readerSupportsEffectUi } from "./server/reader-effect-ui-props.js";
+import {
+  isBlockReaderRoute,
+  readerSupportsEffectUi,
+} from "./server/reader-effect-ui-props.js";
 import { ReaderErrorTemplate } from "./server/reader-error-template.js";
 import { findPage } from "./server/reader-pages.js";
 import {
@@ -176,7 +179,8 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
   if (
     (path === "/" ||
       isWithinSection(loreRouter(), path) ||
-      isWithinSection(systemsRouter(), path)) &&
+      isWithinSection(systemsRouter(), path) ||
+      isBlockReaderRoute(path)) &&
     readerSupportsEffectUi(page)
   ) {
     return Effect.tryPromise(
