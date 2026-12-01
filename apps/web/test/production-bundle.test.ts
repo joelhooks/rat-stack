@@ -150,6 +150,13 @@ const checkCafeBoundary = (outDir: string) => {
   expect(home.some((id) => id.endsWith("/client/reader/model.ts"))).toBe(false);
   expect(cafeModules(home), "Home preloads Cafe module IDs").toEqual([]);
 
+  const docs = modules("search/index.html");
+
+  expect(docs.some((id) => id.endsWith("/client/docs/entry.ts"))).toBe(true);
+  expect(docs.some((id) => id.endsWith("/client/docs/hydration.ts"))).toBe(
+    true
+  );
+
   for (const route of ["all-stars", "directory", "news"]) {
     expect(
       modules(`${route}/index.html`).some((id) =>

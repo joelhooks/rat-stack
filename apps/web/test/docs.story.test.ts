@@ -1,92 +1,162 @@
+import { Story } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
-import { Option, Schema } from "effect";
-import * as Arbitrary from "effect/Arbitrary";
-import { Command, given, message, model, story } from "foldkit/story";
-import { fromString } from "foldkit/url";
+import { Effect, Option, Schema } from "effect";
 
-import { ReplaceUrl, SearchDocs } from "../src/client/docs/command.js";
+import { ReadDoc, ReplaceUrl, SearchDocs } from "../src/client/docs/command.js";
+import { DocsPage } from "../src/client/docs/component.js";
 import { Message } from "../src/client/docs/message.js";
-import { SearchState } from "../src/client/docs/model.js";
-import { update } from "../src/features/app.js";
+import { Model, ReadState, SearchState } from "../src/client/docs/model.js";
 import { AppRoute, parseRoute } from "../src/features/route.js";
-import { docsHome, docsResult } from "./docs-fixture.js";
+import {
+  changedUrl,
+  docsDocument,
+  docsResult,
+  readPath,
+} from "./docs-fixture.js";
 
-it.prop(
-  "search histories retain the latest result when an older completion arrives",
-  { query: Arbitrary.schema(Schema.String) },
-  ({ query }) => {
-    const firstQuery = `first:${query}`.trim();
-    const secondQuery = `second:${query}`.trim();
-    const older = docsResult("Older result");
-    const latest = docsResult("Latest result");
+it.effect.prop(
+  "a stale search success or failure cannot replace the latest result",
+  { query: Schema.String },
+  ({ query }) =>
+    Effect.gen(function* searchHistory() {
+      const story = yield* Story.make(DocsPage, {});
+      const firstQuery = `first:${query}`.trim();
+      const secondQuery = `second:${query}`.trim();
+      const older = docsResult("Older result");
+      const latest = docsResult("Latest result");
 
-    story(
-      update,
-      given(docsHome),
-      message(Message.UpdatedQuery({ value: ` ${firstQuery} ` })),
-      message(Message.SubmittedSearch()),
-      Command.expectHas(SearchDocs({ generation: 1, query: firstQuery })),
-      Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-      Command.resolve(
+      story
+        .send(Message.SubmittedSearch({ value: ` ${firstQuery} ` }))
+        .expectHas(SearchDocs.make({ generation: 1, query: firstQuery }))
+        .resolve(ReplaceUrl, Message.CompletedReplaceUrl())
+        .keepPending(SearchDocs.make({ generation: 1, query: firstQuery }))
+        .send(Message.SubmittedSearch({ value: ` ${secondQuery} ` }))
+        .expectHas(SearchDocs.make({ generation: 2, query: secondQuery }))
+        .resolve(ReplaceUrl, Message.CompletedReplaceUrl())
+        .resolve(
+          SearchDocs.make({ generation: 2, query: secondQuery }),
+          Message.SucceededSearch({ generation: 2, result: latest })
+        )
+        .resolve(
+          SearchDocs.make({ generation: 1, query: firstQuery }),
+          Message.SucceededSearch({ generation: 1, result: older })
+        )
+        .send(Message.FailedSearch({ generation: 1 }))
+        .expectNone();
+
+      expect(story.model.query).toBe(secondQuery);
+      expect(story.model.search).toEqual(
+        SearchState.Loaded({ result: latest })
+      );
+    })
+);
+
+it.effect("hash-only changes retain an edited search and a loaded read", () =>
+  Effect.gen(function* hashOnlyPopstate() {
+    const story = yield* Story.make(DocsPage, {});
+
+    story
+      .send(changedUrl("/search"))
+      .send(Message.SubmittedSearch({ value: "cartridges" }))
+      .resolve(ReplaceUrl, Message.CompletedReplaceUrl())
+      .resolve(
         SearchDocs,
-        Message.SucceededSearch({ generation: 1, result: older })
-      ),
-      message(Message.UpdatedQuery({ value: ` ${secondQuery} ` })),
-      message(Message.SubmittedSearch()),
-      Command.expectHas(SearchDocs({ generation: 2, query: secondQuery })),
-      Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-      Command.resolve(
-        SearchDocs,
-        Message.SucceededSearch({ generation: 2, result: latest })
-      ),
-      message(Message.SucceededSearch({ generation: 1, result: older })),
-      message(Message.FailedSearch({ generation: 1 })),
-      model((current) => {
-        expect(current.query).toBe(secondQuery);
-        expect(current.search).toStrictEqual(
-          SearchState.Loaded({ result: latest })
-        );
-      }),
-      Command.expectNone()
+        Message.SucceededSearch({
+          generation: 2,
+          result: docsResult("Cartridges"),
+        })
+      )
+      .send(Message.UpdatedQuery({ value: "draft" }));
+
+    const search = story.model;
+
+    story.send(changedUrl("/search?q=cartridges#matches")).expectNone();
+    expect(story.model).toEqual(search);
+
+    story.send(changedUrl(readPath)).resolve(
+      ReadDoc,
+      Message.SucceededRead({
+        document: docsDocument,
+        generation: 3,
+      })
     );
-  }
+
+    const read = story.model;
+
+    story.send(changedUrl(`${readPath}#document`)).expectNone();
+    expect(story.model).toEqual(read);
+  })
 );
 
-const typedQuery = Arbitrary.schema(
-  Schema.String.check(Schema.makeFilter((text) => !/\p{Cs}/u.test(text)))
+const typedQuery = Schema.String.check(
+  Schema.makeFilter((text) => !/\p{Cs}/u.test(text))
 );
 
-const isUrlArgs = Schema.is(Schema.Struct({ url: Schema.String }));
+it.effect.prop(
+  "the URL written by a submission opens the same trimmed query",
+  { value: typedQuery },
+  ({ value }) =>
+    Effect.gen(function* searchUrlRoundTrip() {
+      const story = yield* Story.make(DocsPage, {});
+      story.send(Message.SubmittedSearch({ value }));
 
-it.prop(
-  "the URL a submitted search writes reopens the same trimmed query",
+      const query = value.trim();
+
+      if (query.length === 0) {
+        story.expectNone();
+
+        return;
+      }
+
+      const path = `/search?${new URLSearchParams({ q: query })}`;
+      story.expectHas(ReplaceUrl.make({ url: path }));
+      expect(parseRoute(`https://ratstack.sh${path}`)).toEqual(
+        AppRoute.Search({ q: Option.some(query) })
+      );
+      story.resolve(ReplaceUrl, Message.CompletedReplaceUrl());
+      story.resolve(SearchDocs, Message.FailedSearch({ generation: 1 }));
+    })
+);
+
+it.effect.prop(
+  "late read results cannot replace a newer route",
   { query: typedQuery },
-  ({ query }) => {
-    const submitted = update(
-      update(docsHome, Message.UpdatedQuery({ value: query })).model,
-      Message.SubmittedSearch()
-    );
+  ({ query }) =>
+    Effect.gen(function* lateRead() {
+      const story = yield* Story.make(DocsPage, {});
+      const opened = `/search?${new URLSearchParams({ q: `next:${query}` })}`;
 
-    const written = (submitted.commands ?? []).flatMap((command) =>
-      command.name === "ReplaceUrl" && isUrlArgs(command.args)
-        ? [command.args.url]
-        : []
-    );
+      story
+        .send(changedUrl(readPath))
+        .expectHas(ReadDoc.make({ generation: 1, id: docsDocument.id }))
+        .keepPending(ReadDoc)
+        .send(changedUrl(opened))
+        .resolve(
+          ReadDoc,
+          Message.SucceededRead({ document: docsDocument, generation: 1 })
+        )
+        .resolve(SearchDocs, Message.FailedSearch({ generation: 2 }))
+        .expectNone();
 
-    if (query.trim().length === 0) {
-      expect(written).toStrictEqual([]);
+      expect(story.model.read).toEqual(ReadState.Idle());
+      expect(story.model.route).toEqual(
+        parseRoute(`https://ratstack.sh${opened}`)
+      );
+    })
+);
 
-      return;
-    }
+it.effect.prop(
+  "generated messages preserve a schema-valid model without mutating it",
+  { message: Message, model: Model },
+  ({ message, model }) =>
+    Effect.gen(function* validModel() {
+      const story = Story.start(DocsPage, {});
+      const encode = Schema.encodeEffect(Schema.toCodecJson(Model));
+      const before = yield* encode(model);
 
-    expect(written).toHaveLength(1);
+      story.given(model).send(message);
 
-    const reopened = parseRoute(
-      Option.getOrThrow(fromString(`https://ratstack.sh${written[0] ?? ""}`))
-    );
-
-    expect(reopened).toStrictEqual(
-      AppRoute.Search({ q: Option.some(query.trim()) })
-    );
-  }
+      expect(Schema.is(Model)(story.model)).toBe(true);
+      expect(yield* encode(model)).toEqual(before);
+    })
 );

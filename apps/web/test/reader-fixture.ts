@@ -19,7 +19,6 @@ export const readerFlagsFixture: ReaderPageFlags = {
   breadcrumb: Option.none(),
   codeFences: [],
   copyPrompts: [promptFixture],
-  docs: Option.none(),
   heading: "Rat Stack",
   motion: Option.none(),
   newsTitle: Option.none(),

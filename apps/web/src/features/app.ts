@@ -1,294 +1,129 @@
-import { Button, Input } from "@foldkit/ui";
-import { Option, Schema } from "effect";
-import { Submodel } from "foldkit";
-import type { Update } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { UrlRequest } from "foldkit/navigation";
-import { toString as urlToString } from "foldkit/url";
-import type { Url } from "foldkit/url";
+import type { View } from "@effect/ui";
+import type { Html } from "@effect/ui/html";
 
+import type { Message } from "../client/docs/message.js";
 import {
-  LoadExternal,
-  Navigate,
-  ReadDoc,
-  ReadLocation,
-  ReplaceUrl,
-  SearchDocs,
-} from "../client/docs/command.js";
-import { Message } from "../client/docs/message.js";
-import type { AppMessage } from "../client/docs/message.js";
-import { initialModel, ReadState, SearchState } from "../client/docs/model.js";
-import type { AppModel } from "../client/docs/model.js";
-import type { DocumentQueries } from "../client/docs/queries.js";
+  searchFormSubmitted,
+  searchQueryEdited,
+} from "../client/docs/message.js";
+import { ReadState, SearchState } from "../client/docs/model.js";
+import type { DocsModel } from "../client/docs/model.js";
 import { resultCount, searchCopy } from "./docs-copy.js";
 import { docsStyles } from "./docs.styles.js";
-import { AppRoute, docsSearchRouter, parseRoute } from "./route.js";
-import type { AppRouteState } from "./route.js";
+import { AppRoute } from "./route.js";
 import { agentGuideRouter } from "./site-route.js";
 
-type DocsReturn = Update.Return<AppModel, AppMessage, DocumentQueries>;
+type DocsMessage = typeof Message.Type;
 
-const searchFor = (model: AppModel, query: string): DocsReturn => {
-  const generation = model.generation + 1;
+type DocsHtml = Html.H<DocsMessage>;
 
-  return {
-    commands: [SearchDocs({ generation, query })],
-    model: { ...model, generation, query, search: SearchState.Loading() },
-  };
-};
+type DocsView = View.Input<DocsMessage>;
 
-const enterRoute = (model: AppModel, route: AppRouteState): DocsReturn => {
-  const next = {
-    ...model,
-    generation: model.generation + 1,
-    read: ReadState.Idle(),
-    route,
-    search: Schema.is(SearchState.Loading)(model.search)
-      ? SearchState.Idle()
-      : model.search,
-  };
-
-  return AppRoute.match<DocsReturn>(route, {
-    NotFound: () => ({ model: next }),
-    Read: ({ id }) =>
-      id.trim().length === 0
-        ? {
-            model: {
-              ...next,
-              read: ReadState.Failed({
-                message: "No document was selected.",
-                notFound: false,
-              }),
-            },
-          }
-        : {
-            commands: [ReadDoc({ generation: next.generation, id })],
-            model: { ...next, read: ReadState.Loading() },
-          },
-    Search: ({ q }) => {
-      const query = Option.getOrElse(q, () => "").trim();
-
-      return query.length === 0
-        ? { model: next }
-        : searchFor({ ...next, generation: model.generation }, query);
-    },
-  });
-};
-
-export const init = (url: Url): DocsReturn =>
-  enterRoute(initialModel, parseRoute(url));
-
-export const boot: DocsReturn = {
-  commands: [ReadLocation()],
-  model: initialModel,
-};
-
-export const update = (model: AppModel, message: AppMessage): DocsReturn =>
-  Message.match<DocsReturn>(message, {
-    ChangedUrl: ({ url }) => enterRoute(model, parseRoute(url)),
-    ClickedLink: ({ request }) =>
-      UrlRequest.match<DocsReturn>(request, {
-        External: ({ href }) => ({
-          commands: [LoadExternal({ href })],
-          model,
-        }),
-        Internal: ({ url }) => ({
-          commands: [Navigate({ url: urlToString(url) })],
-          model,
-        }),
-      }),
-    CompletedLoadExternal: () => ({ model }),
-    CompletedNavigate: () => ({ model }),
-    FailedRead: ({ generation, message: error, notFound }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, read: ReadState.Failed({ message: error, notFound }) }
-          : model,
-    }),
-    FailedSearch: ({ generation }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, search: SearchState.Failed() }
-          : model,
-    }),
-    SubmittedSearch: () => {
-      const query = model.query.trim();
-
-      if (query.length === 0) {
-        return { model };
-      }
-
-      const searched = searchFor(model, query);
-
-      return {
-        commands: [
-          ...(searched.commands ?? []),
-          ReplaceUrl({ url: docsSearchRouter({ q: Option.some(query) }) }),
-        ],
-        model: searched.model,
-      };
-    },
-    SucceededRead: ({ generation, document }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, read: ReadState.Loaded({ document }) }
-          : model,
-    }),
-    SucceededSearch: ({ generation, result }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, search: SearchState.Loaded({ result }) }
-          : model,
-    }),
-    UpdatedQuery: ({ value }) => ({ model: { ...model, query: value } }),
-  });
-
-const searchResults = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
-  SearchState.match<Html>(model.search, {
+const searchResults = (h: DocsHtml, model: DocsModel): DocsView =>
+  SearchState.match(model.search, {
     Failed: () =>
-      h.p([h.Role("alert")], ["Search failed. Try again in a moment."]),
-    Idle: () => h.p([], ["Matches appear here."]),
+      h.p
+        .attr("role", "alert")
+        .children("Search failed. Try again in a moment."),
+    Idle: () => h.p("Matches appear here."),
     Loaded: ({ result }) =>
       h.div(
-        [],
-        [
-          h.p([], [resultCount(result.total)]),
-          h.ul(
-            [h.Class(docsStyles.results)],
-            result.matches.map((match) =>
-              h.li(
-                [h.Key(match.id), h.Class(docsStyles.match)],
-                [
-                  h.h2([], [h.a([h.Href(match.routePath)], [match.title])]),
-                  h.p(
-                    [h.Class(docsStyles.meta)],
-                    [`${match.kind} · ${match.routePath}`]
-                  ),
-                  h.p([], [match.description]),
-                  h.p([], [match.excerpt]),
-                ]
+        h.p(resultCount(result.total)),
+        h.ul.class(docsStyles.results).children(
+          ...result.matches.map((match) =>
+            h.li
+              .key(match.id)
+              .class(docsStyles.match)
+              .children(
+                h.h2(h.a.attr("href", match.routePath).children(match.title)),
+                h.p
+                  .class(docsStyles.meta)
+                  .children(`${match.kind} · ${match.routePath}`),
+                h.p(match.description),
+                h.p(match.excerpt)
               )
-            )
-          ),
-        ]
+          )
+        )
       ),
-    Loading: () => h.p([], ["Searching the docs…"]),
+    Loading: () => h.p("Searching the docs…"),
   });
 
-const searchView = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
-  h.section(
-    [h.AriaLabel(searchCopy.heading)],
-    [
-      h.p(
-        [],
-        [
-          `${searchCopy.intro} `,
-          h.a([h.Href(agentGuideRouter())], ["The agent guide"]),
-          ` ${searchCopy.agents}`,
-        ]
+const searchView = (h: DocsHtml, model: DocsModel) =>
+  h.section.attr("aria-label", searchCopy.heading).children(
+    h.p(
+      `${searchCopy.intro} `,
+      h.a.attr("href", agentGuideRouter()).children("The agent guide"),
+      ` ${searchCopy.agents}`
+    ),
+    h.el("noscript").children(searchCopy.noscript),
+    h.form
+      .attrs({ action: "/search", class: docsStyles.form, role: "search" })
+      .on("submit", searchFormSubmitted)
+      .children(
+        h.label
+          .attrs({ class: "visually-hidden", for: "docs-query" })
+          .children(searchCopy.heading),
+        h.input
+          .attrs({
+            autocomplete: "off",
+            class: docsStyles.input,
+            id: "docs-query",
+            name: "q",
+            placeholder: "Try ‘capability’ or ‘Effect’",
+            type: "text",
+          })
+          .value(model.query)
+          .on("input", searchQueryEdited),
+        h.button
+          .attr("type", "submit")
+          .disabled(!model.ready)
+          .children("Search")
       ),
-      h.noscript([], [searchCopy.noscript]),
-      h.div(
-        [h.Class(docsStyles.form), h.Role("search")],
-        [
-          h.label(
-            [h.For("docs-query"), h.Class("visually-hidden")],
-            [searchCopy.heading]
-          ),
-          Input.view(
-            {
-              id: "docs-query",
-              name: "q",
-              onInput: (value) => Message.UpdatedQuery({ value }),
-              placeholder: "Try ‘capability’ or ‘Effect’",
-              toView: ({ input }) =>
-                h.input([
-                  ...input,
-                  h.Class(docsStyles.input),
-                  h.Autocomplete("off"),
-                  h.OnKeyDownPreventDefault((key) =>
-                    key === "Enter"
-                      ? Option.some(Message.SubmittedSearch())
-                      : Option.none()
-                  ),
-                ]),
-              type: "text",
-              value: model.query,
-            },
-            h
-          ),
-          Button.view(
-            {
-              onClick: Message.SubmittedSearch(),
-              toView: ({ button }) => h.button(button, ["Search"]),
-              type: "button",
-            },
-            h
-          ),
-        ]
-      ),
-      h.section(
-        [
-          h.AriaLabel("Matches"),
-          h.AriaLive("polite"),
-          h.AriaBusy(Schema.is(SearchState.Loading)(model.search)),
-        ],
-        [searchResults(model, h)]
-      ),
-    ]
+    h.section
+      .attrs({
+        "aria-busy": String(SearchState.is("Loading")(model.search)),
+        "aria-label": "Matches",
+        "aria-live": "polite",
+      })
+      .children(searchResults(h, model))
   );
 
-const backToSearch = (h: HtmlBuilder<AppMessage>, label: string) =>
-  h.p([], [h.a([h.Href(docsSearchRouter({ q: Option.none() }))], [label])]);
+const backToSearch = (h: DocsHtml, label: string) =>
+  h.p(h.a.attr("href", "/search").children(label));
 
-const readView = (model: AppModel, h: HtmlBuilder<AppMessage>): Html =>
-  h.section(
-    [h.AriaLabel("Document")],
-    [
-      backToSearch(h, "← Back to search"),
-      ReadState.match<Html>(model.read, {
-        Failed: ({ message, notFound }) =>
-          h.div(
-            [],
-            [
-              h.h2(
-                [],
-                [notFound ? "Document not found" : "Document unavailable"]
-              ),
-              h.p([h.Role("alert")], [message]),
-            ]
+const readView = (h: DocsHtml, model: DocsModel) =>
+  h.section.attr("aria-label", "Document").children(
+    backToSearch(h, "← Back to search"),
+    ReadState.match(model.read, {
+      Failed: ({ message, notFound }) =>
+        h.div(
+          h.h2(notFound ? "Document not found" : "Document unavailable"),
+          h.p.attr("role", "alert").children(message)
+        ),
+      Idle: () => h.p("Loading the document…"),
+      Loaded: ({ document }) =>
+        h.article(
+          h.h2(document.title),
+          h.p
+            .class(docsStyles.meta)
+            .children(`${document.kind} · ${document.routePath}`),
+          h.p(document.description),
+          h.p(
+            h.a.attr("href", document.routePath).children("Open the full page")
           ),
-        Idle: () => h.p([], ["Loading the document…"]),
-        Loaded: ({ document }) =>
-          h.article(
-            [],
-            [
-              h.h2([], [document.title]),
-              h.p(
-                [h.Class(docsStyles.meta)],
-                [`${document.kind} · ${document.routePath}`]
-              ),
-              h.p([], [document.description]),
-              h.p(
-                [],
-                [h.a([h.Href(document.routePath)], ["Open the full page"])]
-              ),
-              h.pre([h.Class(docsStyles.documentText)], [document.text]),
-            ]
-          ),
-        Loading: () => h.p([h.Role("status")], ["Loading the document…"]),
-      }),
-    ]
+          h.pre.class(docsStyles.documentText).children(document.text)
+        ),
+      Loading: () =>
+        h.p.attr("role", "status").children("Loading the document…"),
+    })
   );
 
-export const view = Submodel.defineView<AppModel, AppMessage>((model, h) =>
-  AppRoute.match<Html>(model.route, {
+export const view = (h: DocsHtml, model: DocsModel) =>
+  AppRoute.match(model.route, {
     NotFound: () =>
-      h.section(
-        [h.AriaLabel("Page not found")],
-        [h.h2([], ["Page not found"]), backToSearch(h, "Back to search")]
-      ),
-    Read: () => readView(model, h),
-    Search: () => searchView(model, h),
-  })
-);
+      h.section
+        .attr("aria-label", "Page not found")
+        .children(h.h2("Page not found"), backToSearch(h, "Back to search")),
+    Read: () => readView(h, model),
+    Search: () => searchView(h, model),
+  });

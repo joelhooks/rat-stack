@@ -6,7 +6,6 @@ import {
   ReaderPageDescriptor,
   ReaderReferences,
 } from "../../page-descriptor.js";
-import { Model as DocsModel } from "../docs/model.js";
 import { Model as MotionDemoModel } from "../motion/model.js";
 import { CopyPrompt } from "../reader-copy-prompt.js";
 import { ReaderBlock } from "../reader-document.js";
@@ -25,7 +24,6 @@ export const ReaderFlags = Schema.Struct({
     Schema.Struct({ html: Schema.String, value: Schema.String })
   ),
   copyPrompts: Schema.Array(CopyPrompt),
-  docs: Schema.OptionFromOptional(DocsModel),
   heading: Schema.String,
   motion: Schema.OptionFromOptional(MotionDemoModel),
   newsTitle: Schema.OptionFromOptional(Schema.String),

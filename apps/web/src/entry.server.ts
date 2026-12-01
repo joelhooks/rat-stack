@@ -18,6 +18,7 @@ import {
   directoryRouter,
   isWithinSection,
   loreRouter,
+  searchRouter,
   systemsRouter,
 } from "./features/site-route.js";
 import type { ReaderSourcePage } from "./reader-cafe.js";
@@ -51,6 +52,7 @@ const effectUiAssets = Schema.decodeUnknownSync(
   Schema.Struct({
     "all-stars-effect-ui": EffectUiAssets,
     "directory-effect-ui": EffectUiAssets,
+    "docs-effect-ui": EffectUiAssets,
     "motion-effect-ui": EffectUiAssets,
     "news-effect-ui": EffectUiAssets,
     "reader-effect-ui": EffectUiAssets,
@@ -166,6 +168,15 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
       effectUiAssets["directory-effect-ui"],
       () => import("./server/directory-effect-ui.js"),
       renderErrorApplication
+    );
+  }
+
+  if (path === searchRouter()) {
+    return Effect.tryPromise(() => import("./server/docs-effect-ui.js")).pipe(
+      Effect.flatMap(({ renderDocsPage }) =>
+        renderDocsPage(page, effectUiAssets["docs-effect-ui"])
+      ),
+      Effect.map((application) => ({ application, status }))
     );
   }
 

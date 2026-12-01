@@ -1,23 +1,9 @@
-import type { SearchOutput } from "@rat-stack/core/contracts";
-import { Option } from "effect";
+import type { ReadOutput, SearchOutput } from "@rat-stack/core/contracts";
 
-import {
-  initialModel as docsInitialModel,
-  Model,
-  ReadState,
-  SearchState,
-} from "../src/client/docs/model.js";
-import { initialModel } from "../src/client/reader/model.js";
-import { AppRoute } from "../src/features/route.js";
-import { readerFlagsFixture } from "./reader-fixture.js";
+import { Message } from "../src/client/docs/message.js";
 
-export const docsHome = Model.make({
-  generation: 0,
-  query: "capability",
-  read: ReadState.Idle(),
-  route: AppRoute.Search({ q: Option.none() }),
-  search: SearchState.Idle(),
-});
+export const changedUrl = (path: string) =>
+  Message.ChangedUrl({ href: `https://ratstack.sh${path}` });
 
 export const docsResult = (title: string) =>
   ({
@@ -36,19 +22,15 @@ export const docsResult = (title: string) =>
     total: 1,
   }) satisfies typeof SearchOutput.Type;
 
-export const searchPage = initialModel({
-  ...readerFlagsFixture,
-  blocks: [],
-  copyPrompts: [],
-  docs: Option.some(docsInitialModel),
-  heading: "Search the docs",
-  page: {
-    ...readerFlagsFixture.page,
-    metadata: {
-      ...readerFlagsFixture.page.metadata,
-      canonicalPath: "/search",
-      title: "Search the docs | rat-stack",
-    },
-    path: "/search",
-  },
-});
+export const docsDocument = {
+  description: "A shared contract exposes the same behavior on every surface.",
+  digest: "fixture",
+  id: "lore:one-capability-every-surface",
+  kind: "lore",
+  routePath: "/lore/one-capability-every-surface",
+  sourcePath: ".brain/resources/lore/one-capability-every-surface.mdfx",
+  text: "Define one contract. Project every surface.",
+  title: "One capability, every surface",
+} satisfies typeof ReadOutput.Type;
+
+export const readPath = `/search?id=${encodeURIComponent(docsDocument.id)}`;

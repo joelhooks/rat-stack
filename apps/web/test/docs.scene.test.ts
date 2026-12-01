@@ -1,153 +1,146 @@
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "@effect/ui/testing";
 import { it } from "@effect/vitest";
-import { Option } from "effect";
-import {
-  Command,
-  Subscription,
-  click,
-  expect,
-  given,
-  keydown,
-  role,
-  scene,
-  text,
-  type,
-} from "foldkit/scene";
-import { fromString } from "foldkit/url";
+import { Effect } from "effect";
 
-import { ReplaceUrl, SearchDocs } from "../src/client/docs/command.js";
+import { ReadDoc, ReplaceUrl, SearchDocs } from "../src/client/docs/command.js";
+import { DocsPage } from "../src/client/docs/component.js";
 import { Message } from "../src/client/docs/message.js";
-import { Message as ReaderMessage } from "../src/client/reader/message.js";
-import { update as readerUpdate } from "../src/client/reader/update.js";
-import { update, view } from "../src/features/app.js";
-import { view as readerView } from "../src/features/reader.js";
-import { docsHome, docsResult, searchPage } from "./docs-fixture.js";
+import {
+  changedUrl,
+  docsDocument,
+  docsResult,
+  readPath,
+} from "./docs-fixture.js";
 
-const searchBox = role("textbox", { name: "Search the docs" });
+const searchBox = HtmlLocator.role("textbox", { name: "Search the docs" });
 
-const searchButton = role("button", { name: "Search" });
+const searchButton = HtmlLocator.role("button", { name: "Search" });
 
-const arrivedAt = (path: string) =>
-  ReaderMessage.GotDocsMessage({
-    message: Message.ChangedUrl({
-      url: Option.getOrThrow(fromString(`https://ratstack.sh${path}`)),
-    }),
-  });
+const notice = HtmlLocator.role("alert");
 
-it("accessible search controls hide old results during loading and retain the latest result after a stale failure", () => {
-  scene(
-    { update, view },
-    given(docsHome),
-    type(searchBox, "first query"),
-    click(searchButton),
-    Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-    Command.resolve(
-      SearchDocs,
-      Message.SucceededSearch({
-        generation: 1,
-        result: docsResult("Older result"),
-      })
-    ),
-    expect(role("link", { name: "Older result" })).toExist(),
-    type(searchBox, "second query"),
-    click(searchButton),
-    Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-    expect(text("Searching the docs…")).toExist(),
-    expect(role("link", { name: "Older result" })).toBeAbsent(),
-    Command.resolve(
-      SearchDocs,
-      Message.SucceededSearch({
-        generation: 2,
-        result: docsResult("Latest result"),
-      })
-    ),
-    Subscription.emit(Message.FailedSearch({ generation: 1 })),
-    expect(role("alert")).toBeAbsent(),
-    expect(role("link", { name: "Latest result" })).toExist(),
-    expect(role("link", { name: "Older result" })).toBeAbsent(),
-    Command.expectNone()
-  );
-});
+const resultLink = (name: string) => HtmlLocator.role("link", { name });
 
-it("the /search page preloads ?q=, searches again on Enter, puts the query in the URL, and links each match to its page", () => {
-  scene(
-    { update: readerUpdate, view: readerView },
-    given(searchPage),
-    expect(role("link", { name: "search" })).toHaveAttr("href", "/search"),
-    expect(role("heading", { name: "Search the docs" })).toExist(),
-    expect(text("Matches appear here.")).toExist(),
-    Subscription.emit(arrivedAt("/search?q=cartridge")),
-    Command.expectExact(SearchDocs({ generation: 1, query: "cartridge" })),
-    expect(searchBox).toHaveValue("cartridge"),
-    expect(text("Searching the docs…")).toExist(),
-    Command.resolve(
-      SearchDocs,
-      Message.SucceededSearch({
-        generation: 1,
-        result: docsResult("cartridges"),
-      })
-    ),
-    expect(text("1 result")).toExist(),
-    expect(role("link", { name: "cartridges" })).toHaveAttr(
-      "href",
-      "/lore/cartridges"
-    ),
-    type(searchBox, " capability "),
-    keydown(searchBox, "Enter"),
-    Command.expectExact(
-      SearchDocs({ generation: 2, query: "capability" }),
-      ReplaceUrl({ url: "/search?q=capability" })
-    ),
-    Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-    Command.resolve(
-      SearchDocs,
-      Message.SucceededSearch({
-        generation: 2,
-        result: docsResult("one-capability-every-surface"),
-      })
-    ),
-    expect(role("link", { name: "one-capability-every-surface" })).toHaveAttr(
-      "href",
-      "/lore/one-capability-every-surface"
-    ),
-    Command.expectNone()
-  );
-});
+it.effect(
+  "search preloads ?q=, submits a trimmed query and hides old results until the next result",
+  () =>
+    Effect.gen(function* searchScene() {
+      const scene = yield* HtmlScene.make(DocsPage, {});
 
-it("on /search, a stale search result that lands after a newer query is ignored", () => {
-  scene(
-    { update: readerUpdate, view: readerView },
-    given(searchPage),
-    type(searchBox, "older"),
-    click(searchButton),
-    Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-    Command.resolve(
-      SearchDocs,
-      Message.SucceededSearch({
-        generation: 1,
-        result: docsResult("Older result"),
-      })
-    ),
-    type(searchBox, "newer"),
-    click(searchButton),
-    Command.resolve(ReplaceUrl, Message.CompletedNavigate()),
-    Command.resolve(
-      SearchDocs,
-      Message.SucceededSearch({
-        generation: 2,
-        result: docsResult("Newer result"),
-      })
-    ),
-    Subscription.emit(
-      ReaderMessage.GotDocsMessage({
-        message: Message.SucceededSearch({
+      scene.expect(Locator.text("Matches appear here.")).toExist();
+      scene.subscription("location", changedUrl("/search?q=cartridge"));
+      scene.expectHas(SearchDocs.make({ generation: 1, query: "cartridge" }));
+      scene.expect(searchBox).toHaveValue("cartridge");
+      scene.expect(Locator.text("Searching the docs…")).toExist();
+      scene.resolve(
+        SearchDocs,
+        Message.SucceededSearch({
           generation: 1,
-          result: docsResult("Older result"),
-        }),
-      })
-    ),
-    expect(role("link", { name: "Newer result" })).toExist(),
-    expect(role("link", { name: "Older result" })).toBeAbsent(),
-    expect(searchBox).toHaveValue("newer"),
-    Command.expectNone()
-  );
-});
+          result: docsResult("cartridges"),
+        })
+      );
+      scene.expect(Locator.text("1 result")).toExist();
+      scene
+        .expect(resultLink("cartridges"))
+        .toHaveAttribute("href", "/lore/cartridges");
+
+      scene.type(searchBox, " capability ").submit(searchBox);
+      scene.expectExact(
+        SearchDocs.make({ generation: 2, query: "capability" }),
+        ReplaceUrl.make({ url: "/search?q=capability" })
+      );
+      scene.expect(resultLink("cartridges")).toBeAbsent();
+      scene.expect(Locator.text("Searching the docs…")).toExist();
+      scene.resolve(ReplaceUrl, Message.CompletedReplaceUrl());
+      scene.resolve(
+        SearchDocs,
+        Message.SucceededSearch({
+          generation: 2,
+          result: docsResult("capabilities"),
+        })
+      );
+      scene
+        .expect(resultLink("capabilities"))
+        .toHaveAttribute("href", "/lore/capabilities");
+      scene.expect(resultLink("cartridges")).toBeAbsent();
+      scene.expectNone();
+    })
+);
+
+it.effect("the search button submits and a search failure shows an alert", () =>
+  Effect.gen(function* failedSearch() {
+    const scene = yield* HtmlScene.make(DocsPage, {});
+    scene.subscription("location", changedUrl("/search"));
+    scene.type(searchBox, "capability").click(searchButton);
+    scene.resolve(ReplaceUrl, Message.CompletedReplaceUrl());
+    scene.resolve(SearchDocs, Message.FailedSearch({ generation: 2 }));
+    scene.expect(notice).toHaveText("Search failed. Try again in a moment.");
+    scene.expectNone();
+  })
+);
+
+it.effect(
+  "a direct read dispatches the capability and displays the document and its links",
+  () =>
+    Effect.gen(function* readDocument() {
+      const scene = yield* HtmlScene.make(DocsPage, {});
+      scene.subscription("location", changedUrl(readPath));
+      scene
+        .expect(HtmlLocator.role("status"))
+        .toHaveText("Loading the document…");
+      scene.expectHas(ReadDoc.make({ generation: 1, id: docsDocument.id }));
+      scene.resolve(
+        ReadDoc,
+        Message.SucceededRead({ document: docsDocument, generation: 1 })
+      );
+      scene
+        .expect(HtmlLocator.role("heading", { name: docsDocument.title }))
+        .toExist();
+      scene.expect(Locator.text(docsDocument.text)).toExist();
+      scene
+        .expect(resultLink("Open the full page"))
+        .toHaveAttribute("href", docsDocument.routePath);
+      scene
+        .expect(resultLink("← Back to search"))
+        .toHaveAttribute("href", "/search");
+      scene.expectNone();
+    })
+);
+
+it.effect(
+  "a missing selection, failed read, and unknown route each show a return path",
+  () =>
+    Effect.gen(function* failedRead() {
+      const scene = yield* HtmlScene.make(DocsPage, {});
+
+      scene.subscription("location", changedUrl("/search?id="));
+      scene.expect(notice).toHaveText("No document was selected.");
+      scene
+        .expect(resultLink("← Back to search"))
+        .toHaveAttribute("href", "/search");
+      scene.expectNone();
+
+      scene.subscription("location", changedUrl(readPath));
+      scene.resolve(
+        ReadDoc,
+        Message.FailedRead({
+          generation: 2,
+          message: "Resource missing",
+          notFound: true,
+        })
+      );
+      scene
+        .expect(HtmlLocator.role("heading", { name: "Document not found" }))
+        .toExist();
+      scene.expect(notice).toHaveText("Resource missing");
+
+      scene.subscription("location", changedUrl("/unknown"));
+      scene
+        .expect(HtmlLocator.role("heading", { name: "Page not found" }))
+        .toExist();
+      scene
+        .expect(resultLink("Back to search"))
+        .toHaveAttribute("href", "/search");
+      scene.expectNone();
+    })
+);

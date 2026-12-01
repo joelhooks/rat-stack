@@ -188,7 +188,7 @@ const foldkit = (flags: typeof ReaderFlags.Type) =>
     { flags, isHydratable: false }
   );
 
-const otherBlockOwners = new Set(["/", "/search", "/systems/motion"]);
+const otherBlockOwners = new Set(["/", "/systems/motion"]);
 
 it("a lore reader document with unprojected blocks still needs Foldkit", () => {
   const flags = {

@@ -88,6 +88,7 @@ const blockEntry = import.meta.glob("../src/client/reader-effect-ui/entry.ts", {
 const pages = new Map([
   [effectUiEntries["all-stars-effect-ui"], "/all-stars"],
   [effectUiEntries["directory-effect-ui"], "/directory"],
+  [effectUiEntries["docs-effect-ui"], "/search"],
   [effectUiEntries["motion-effect-ui"], "/systems/motion"],
   [effectUiEntries["news-effect-ui"], "/news"],
   [effectUiEntries["reader-effect-ui"], "/"],
@@ -164,10 +165,6 @@ describe("vite dev", () => {
     "mounts the overlay after every registered page hydrates",
     () =>
       Effect.gen(function* registeredPages() {
-        const search = yield* Effect.promise(() => fetchHtml("/search"));
-
-        expect(search).toContain('src="/src/client/entry.ts"');
-
         yield* Effect.forEach(Object.values(effectUiEntries), (entry) => {
           const route = pages.get(entry);
 
@@ -185,6 +182,19 @@ describe("vite dev", () => {
       }),
     FIRST_COMPILE
   );
+
+  it("serves the Effect UI search page with or without a trailing slash", async () => {
+    const base = await origin;
+
+    await Promise.all(
+      ["/search", "/search/"].map(async (route) => {
+        const response = await fetch(`${base}${route}?q=cartridges`);
+
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain('id="docs-effect-ui"');
+      })
+    );
+  });
 
   it(
     "answers search and read over /rpc in process",
