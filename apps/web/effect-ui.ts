@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import type { Plugin } from "vite";
 
-const entries = {
+export const effectUiEntries = {
   "all-stars-effect-ui": "src/client/all-stars-effect-ui/entry.ts",
   "directory-effect-ui": "src/client/directory-effect-ui/entry.ts",
   "news-effect-ui": "src/client/news-effect-ui/entry.ts",
@@ -93,7 +93,7 @@ export const effectUiPlugin = (): Plugin => {
             manifest: manifestFile,
             rolldownOptions: {
               input: Object.fromEntries(
-                Object.entries(entries).map(([name, path]) => [
+                Object.entries(effectUiEntries).map(([name, path]) => [
                   name,
                   new URL(path, import.meta.url).pathname,
                 ])
@@ -122,7 +122,7 @@ export const effectUiPlugin = (): Plugin => {
         const manifest = decodeManifest(asset.source);
 
         builtAssets = Object.fromEntries(
-          Object.entries(entries).map(([name, path]) => [
+          Object.entries(effectUiEntries).map(([name, path]) => [
             name,
             manifestAssets(manifest, path, base),
           ])
@@ -139,7 +139,7 @@ export const effectUiPlugin = (): Plugin => {
       const assets =
         this.environment.config.command === "serve"
           ? Object.fromEntries(
-              Object.entries(entries).map(([name, path]) => [
+              Object.entries(effectUiEntries).map(([name, path]) => [
                 name,
                 {
                   entryScript: `/${path}`,

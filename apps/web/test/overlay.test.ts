@@ -1,128 +1,224 @@
+import { BrowserHost } from "@effect/ui/html";
+import { HtmlLocator, ssr } from "@effect/ui/html/testing";
+import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
-import * as Scene from "foldkit/scene";
-import * as Story from "foldkit/story";
 
+import { initialInspector, RatInspector } from "../src/dev/client/component.js";
 import { Inspect } from "../src/dev/client/devtools.js";
-import { Message } from "../src/dev/client/message.js";
+import { InspectorMessage } from "../src/dev/client/message.js";
 import { Model } from "../src/dev/client/model.js";
-import { init, update, view } from "../src/dev/features/overlay/overlay.js";
 
-const fixture = init().model;
+it.layer(TestHost.layer())("overlay render", (test) => {
+  test.effect("renders a closed launcher before taking any input", () =>
+    Effect.gen(function* closedLauncher() {
+      const { html } = yield* ssr(RatInspector, {});
+      const page = new DOMParser().parseFromString(html, "text/html");
 
-it("opens the server call log and renders recorded calls", () => {
-  Scene.scene(
-    { update, view },
-    Scene.given(fixture),
-    Scene.click(Scene.role("button", { name: "Rat devtools (⌘K)" })),
-    Scene.Command.resolve(
-      Inspect,
-      Message.Loaded({
-        generation: 1,
-        value: {
-          entries: [
-            {
-              as: null,
-              capability: "search",
-              durationMs: 2,
-              index: 0,
-              outcome: Schema.TaggedStruct("Succeeded", {}).make({}),
-            },
-          ],
-          firstIndex: 0,
-          matched: 1,
-          nextIndex: 1,
-        },
-      })
-    ),
-    Scene.expect(Scene.role("region", { name: "Rat devtools" })).toExist(),
-    Scene.expect(Scene.text("search")).toExist(),
-    Scene.expect(Scene.role("button", { name: "Read call" })).toExist(),
-    Scene.expect(Scene.role("button", { name: "Replay and diff" })).toExist(),
-    Scene.expect(Scene.role("button", { name: "Diff calls" })).toExist()
-  );
-});
-
-it("signing in selects a person that survives tab changes and closing the inspector", () => {
-  Story.story(
-    update,
-    Story.given({ ...fixture, open: true }),
-    Story.message(Message.SelectedTab({ tab: "session" })),
-    Story.message(Message.SignedIn()),
-    Story.Command.resolve(
-      Inspect,
-      Message.CreatedPerson({ generation: 1, personId: "person-ada" })
-    ),
-    Story.message(Message.SelectedTab({ tab: "contracts" })),
-    Story.Command.resolve(
-      Inspect,
-      Message.Loaded({ generation: 2, value: [] })
-    ),
-    Story.message(Message.Closed()),
-    Story.message(Message.Toggled()),
-    Story.Command.resolve(
-      Inspect,
-      Message.Loaded({ generation: 3, value: [] })
-    ),
-    Story.message(Message.ChangedInput({ value: '{"query":"capability"}' })),
-    Story.message(Message.Submitted()),
-    (
-      simulation: Story.StorySimulation<typeof Model.Type, typeof Message.Type>
-    ) => {
-      expect(simulation.commands).toHaveLength(1);
-      expect(simulation.commands[0]?.name).toBe("Inspect");
-      expect(simulation.commands[0]?.args).toMatchObject({
-        capability: "search",
-        input: '{"query":"capability"}',
-        operation: "run",
-        person: Option.some("person-ada"),
-      });
-
-      return simulation;
-    },
-    Story.Command.resolve(
-      Inspect,
-      Message.Loaded({ generation: 4, value: [] })
-    ),
-    Story.model((model) => {
-      expect(model.person).toStrictEqual(Option.some("person-ada"));
+      expect(
+        HtmlLocator.getByRole(page, "button", { name: "Rat devtools (⌘K)" })
+          .textContent
+      ).toBe("🐀");
+      expect(
+        HtmlLocator.queryAllByRole(page, "region", { name: "Rat devtools" })
+      ).toEqual([]);
     })
   );
 });
 
-it.prop(
+it.effect(
+  "a mounted textarea follows the Model after the person edits it",
+  () =>
+    Effect.gen(function* mountedInput() {
+      const container = document.createElement("div");
+
+      const root = yield* BrowserHost.mountEffect(RatInspector, {}, container, {
+        head: false,
+      });
+
+      root.send(InspectorMessage.SelectedTab({ tab: "contracts" }));
+      root.send(InspectorMessage.Toggled());
+      yield* Effect.yieldNow;
+
+      const input = container.querySelector("textarea");
+
+      if (input === null) {
+        throw new Error("Expected the contract JSON textarea");
+      }
+
+      expect(input.value).toBe("{}");
+      input.value = '{"typed":true}';
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      yield* Effect.yieldNow;
+      expect(root.model()?.input).toBe('{"typed":true}');
+
+      root.send(InspectorMessage.ChangedInput({ value: '{"fromModel":true}' }));
+      yield* Effect.yieldNow;
+      expect(container.querySelector("textarea")).toBe(input);
+      expect(input.value).toBe('{"fromModel":true}');
+    })
+);
+
+const call = (index: number) => ({
+  as: null,
+  capability: "search",
+  durationMs: 2,
+  index,
+  outcome: Schema.TaggedStruct("Succeeded", {}).make({}),
+});
+
+it.effect(
+  "refresh keeps a mounted call control when a newer call appears",
+  () =>
+    Effect.gen(function* refreshCalls() {
+      const container = document.createElement("div");
+
+      const root = yield* BrowserHost.mountEffect(RatInspector, {}, container, {
+        head: false,
+      });
+
+      root.send(InspectorMessage.Toggled());
+      root.send(
+        InspectorMessage.Loaded({
+          generation: 1,
+          value: {
+            entries: [call(0)],
+            firstIndex: 0,
+            matched: 1,
+            nextIndex: 1,
+          },
+        })
+      );
+      yield* Effect.yieldNow;
+
+      const selected = HtmlLocator.getByRole(container, "button", {
+        name: "Select call 0",
+      });
+
+      root.send(InspectorMessage.Refreshed());
+      yield* Effect.yieldNow;
+      expect(container.contains(selected)).toBe(true);
+
+      root.send(
+        InspectorMessage.Loaded({
+          generation: 2,
+          value: {
+            entries: [call(0), call(1)],
+            firstIndex: 0,
+            matched: 2,
+            nextIndex: 2,
+          },
+        })
+      );
+      yield* Effect.yieldNow;
+
+      const calls = HtmlLocator.queryAllByRole(container, "button", {
+        name: /^Select call /u,
+      });
+
+      expect(calls.map((button) => button.textContent)).toEqual(["1", "0"]);
+      expect(calls[1]).toBe(selected);
+    })
+);
+
+it.effect(
+  "signing in keeps the selected person through tabs and closing the inspector",
+  () =>
+    Effect.gen(function* selectedPerson() {
+      const story = yield* Story.make(RatInspector, {});
+      const fixture = initialInspector();
+      const person = Option.some("person-ada");
+      const input = '{"query":"capability"}';
+
+      story
+        .given({ ...fixture, open: true })
+        .send(InspectorMessage.SelectedTab({ tab: "session" }))
+        .send(InspectorMessage.SignedIn())
+        .resolve(
+          Inspect,
+          InspectorMessage.CreatedPerson({
+            generation: 1,
+            personId: "person-ada",
+          })
+        )
+        .send(InspectorMessage.SelectedTab({ tab: "contracts" }))
+        .resolve(Inspect, InspectorMessage.Loaded({ generation: 2, value: [] }))
+        .send(InspectorMessage.Closed())
+        .send(InspectorMessage.Toggled())
+        .resolve(Inspect, InspectorMessage.Loaded({ generation: 3, value: [] }))
+        .send(InspectorMessage.ChangedInput({ value: input }))
+        .send(InspectorMessage.Submitted())
+        .expectExact(
+          Inspect.make({
+            capability: "search",
+            from: fixture.from,
+            generation: 4,
+            input,
+            operation: "run",
+            person,
+            personName: fixture.personName,
+            to: fixture.to,
+          })
+        )
+        .resolve(
+          Inspect,
+          InspectorMessage.Loaded({ generation: 4, value: [] })
+        );
+
+      expect(story.model.person).toStrictEqual(person);
+    })
+);
+
+it.effect.prop(
   "stale inspector results cannot replace a newer panel",
   {
     generation: Arbitrary.schema(Schema.Int),
     value: Arbitrary.schema(Schema.Json),
   },
-  ({ generation, value }) => {
-    const model = { ...fixture, generation };
-    expect(
-      update(model, Message.Loaded({ generation: generation - 1, value })).model
-    ).toBe(model);
-    expect(
-      update(
-        model,
-        Message.CreatedPerson({ generation: generation - 1, personId: "stale" })
-      ).model
-    ).toBe(model);
-  }
+  ({ generation, value }) =>
+    Effect.gen(function* staleResults() {
+      const model = { ...initialInspector(), generation };
+      const story = yield* Story.make(RatInspector, {});
+      story
+        .given(model)
+        .send(InspectorMessage.Loaded({ generation: generation - 1, value }))
+        .send(
+          InspectorMessage.CreatedPerson({
+            generation: generation - 1,
+            personId: "stale",
+          })
+        )
+        .send(
+          InspectorMessage.Failed({
+            generation: generation - 1,
+            message: "stale",
+          })
+        );
+      expect(story.model).toEqual(model);
+    })
 );
 
 it.prop(
   "generated inspector histories preserve the Model schema",
-  {
-    messages: Arbitrary.schema(Schema.Array(Message)),
-  },
+  { messages: Arbitrary.schema(Schema.Array(InspectorMessage)) },
   ({ messages }) => {
-    let model = fixture;
+    const story = Story.start(RatInspector, {});
 
     for (const message of messages) {
-      ({ model } = update(model, message));
-    }
+      story.send(message);
 
-    expect(Schema.is(Model)(model)).toBe(true);
+      if (story.model.pending && story.model.generation !== 0) {
+        story.resolve(
+          Inspect,
+          InspectorMessage.Loaded({
+            generation: story.model.generation,
+            value: null,
+          })
+        );
+      }
+
+      expect(Schema.is(Model)(story.model)).toBe(true);
+    }
   }
 );

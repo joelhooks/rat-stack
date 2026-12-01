@@ -98,6 +98,10 @@ const forbiddenModules = [
   "src/dev/",
   "../../packages/devtools/",
   "../../packages/auth/src/devtools",
+  "@effect/ui-devtools",
+  "@effect+ui-devtools@",
+  "@foldkit/devtools",
+  "@foldkit+devtools@",
   "@foldkit/markdown",
   "@foldkit+markdown@",
   "htmlparser2",
@@ -318,6 +322,14 @@ describe("production bundle", () => {
 
       expect(sources.has("src/entry.server.ts")).toBe(true);
       expect(sources.has("src/dev/features/overlay/overlay.ts")).toBe(true);
+      expect(
+        [...sources].some((source) =>
+          /@effect(?:\/|\+)ui-devtools/u.test(source)
+        )
+      ).toBe(true);
+      expect(
+        [...sources].some((source) => /@foldkit(?:\/|\+)devtools/u.test(source))
+      ).toBe(false);
       expect(
         [...sources].some((source) =>
           source.startsWith("../../packages/devtools/")

@@ -1,11 +1,11 @@
+import { Command } from "@effect/ui";
 import { toRpcGroup } from "@rat-stack/capability/rpc-group";
 import { devtoolsContracts } from "@rat-stack/devtools/contracts";
-import { Effect, Layer, Match, Option, Schema } from "effect";
+import { Cause, Effect, Layer, Match, Option, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
-import { Command } from "foldkit";
 
-import { Message } from "./message.js";
+import { InspectorMessage } from "./message.js";
 
 const { group } = toRpcGroup(devtoolsContracts);
 
@@ -22,28 +22,32 @@ const TestPerson = Schema.Struct({
   }),
 });
 
-export const Inspect = Command.define("Inspect", {
-  args: {
-    capability: Schema.String,
-    from: Schema.String,
-    generation: Schema.Finite,
-    input: Schema.String,
-    operation: Schema.Literals([
-      "calls",
-      "contracts",
-      "machines",
-      "describe",
-      "get",
-      "run",
-      "replay",
-      "diff",
-      "person",
-    ]),
-    person: Schema.Option(Schema.String),
-    personName: Schema.String,
-    to: Schema.String,
+export const Inspect = Command.make(
+  "overlay/Inspect",
+  {
+    mode: "concurrent",
+    args: {
+      capability: Schema.String,
+      from: Schema.String,
+      generation: Schema.Finite,
+      input: Schema.String,
+      operation: Schema.Literals([
+        "calls",
+        "contracts",
+        "machines",
+        "describe",
+        "get",
+        "run",
+        "replay",
+        "diff",
+        "person",
+      ]),
+      person: Schema.Option(Schema.String),
+      personName: Schema.String,
+      to: Schema.String,
+    },
   },
-  execute: (args) =>
+  (args) =>
     RpcClient.make(group).pipe(
       Effect.flatMap((client) =>
         Match.value(args.operation).pipe(
@@ -117,23 +121,29 @@ export const Inspect = Command.define("Inspect", {
           if (args.operation === "person") {
             const result = yield* Schema.decodeUnknownEffect(TestPerson)(value);
 
-            return Message.CreatedPerson({
+            return InspectorMessage.CreatedPerson({
               generation: args.generation,
               personId: result.result.value.personId,
             });
           }
 
-          return Message.Loaded({ generation: args.generation, value });
-        })
-      ),
-      Effect.orElseSucceed(() =>
-        Message.Failed({
-          generation: args.generation,
-          message: "The request failed. Check the input and refresh.",
+          return InspectorMessage.Loaded({
+            generation: args.generation,
+            value,
+          });
         })
       ),
       Effect.provide(protocol),
-      Effect.scoped
-    ),
-  messages: [Message.Loaded, Message.CreatedPerson, Message.Failed],
-});
+      Effect.scoped,
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.succeed(
+              InspectorMessage.Failed({
+                generation: args.generation,
+                message: "The request failed. Check the input and refresh.",
+              })
+            )
+      )
+    )
+);

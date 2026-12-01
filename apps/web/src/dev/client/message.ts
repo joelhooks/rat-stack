@@ -1,9 +1,9 @@
+import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
-import { defineMessageUnion } from "foldkit/message";
 
 import { Tab } from "./model.js";
 
-export const Message = defineMessageUnion({
+export const InspectorMessage = UiSchema.TaggedEnum({
   ChangedCapability: { value: Schema.String },
   ChangedFrom: { value: Schema.String },
   ChangedInput: { value: Schema.String },
@@ -25,5 +25,3 @@ export const Message = defineMessageUnion({
   Toggled: {},
   UsedDefaultPerson: {},
 });
-
-export type InspectorMessage = typeof Message.Type;

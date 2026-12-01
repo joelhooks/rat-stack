@@ -14,6 +14,77 @@
         ],
         "overrides": [
           {
+            "include": ["src/dev/client/component.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/html/Html#component",
+                "@effect/ui/html/HtmlSubscription#shortcuts"
+              ]
+            }
+          },
+          {
+            "include": ["src/dev/client/devtools.ts"],
+            "options": {
+              "allowedExperimentalApis": ["@effect/ui/Command#make"]
+            }
+          },
+          {
+            "include": ["src/dev/client/entry.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui-devtools/DevTools#layer",
+                "@effect/ui/html/BrowserHost#mount"
+              ]
+            }
+          },
+          {
+            "include": ["src/dev/client/message.ts"],
+            "options": {
+              "allowedExperimentalApis": ["@effect/ui/UiSchema#TaggedEnum"]
+            }
+          },
+          {
+            "include": ["src/dev/features/overlay/overlay.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/View#Input",
+                "@effect/ui/html/Html#H"
+              ]
+            }
+          },
+          {
+            "include": ["test/overlay.scene.test.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/html/testing/HtmlLocator#role",
+                "@effect/ui/html/testing/HtmlScene#make"
+              ]
+            }
+          },
+          {
+            "include": ["test/overlay.test.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/html/BrowserHost#mountEffect",
+                "@effect/ui/html/testing#ssr",
+                "@effect/ui/html/testing/HtmlLocator#getByRole",
+                "@effect/ui/html/testing/HtmlLocator#queryAllByRole",
+                "@effect/ui/testing/Story#make",
+                "@effect/ui/testing/Story#start",
+                "@effect/ui/testing/TestHost#layer"
+              ]
+            }
+          },
+          {
+            "include": ["src/institute/player/controls/component.ts"],
+            "options": {
+              "allowedExperimentalApis": [
+                "@effect/ui/Command#Service",
+                "@effect/ui/html/Html#component"
+              ]
+            }
+          },
+          {
             "include": [
               "src/client/directory-effect-ui/component.ts",
               "src/client/tube/component.ts"

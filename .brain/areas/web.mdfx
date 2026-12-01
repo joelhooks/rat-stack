@@ -87,6 +87,7 @@ A new project can start on Effect UI from a pinned snapshot. Rat-stack itself st
 - Every finite public page is prerendered. Pages that depend on the request render on the server.
 - Readable content and links work before browser JavaScript runs.
 - A missing page returns a real 404. It never falls back to the home page.
+- Effect UI pages record their own commands and messages in the dev-only timeline. The 🐀 inspector mounts after the page hydrates. Foldkit fallback pages still have the 🐀 inspector, but no Foldkit timeline.
 - Production builds contain no development modules, devtools code, or test people.
 - Pages follow the reader's light or dark system setting from the first paint. `apps/site/src/rat.css` declares `color-scheme: light dark` and holds every colour token, with the dark values under `prefers-color-scheme: dark`. No script picks the theme. Code blocks render Catppuccin Latte in light mode and Mocha in dark mode.
 

@@ -1,11 +1,11 @@
-import { Effect } from "effect";
-
+import { bootEffectUiPage } from "../dev-overlay-boot.js";
 import { installReaderTools } from "../web-mcp-boot.js";
 import { hydrateDirectory } from "./hydration.js";
+import { directoryRootId } from "./model.js";
 
 import "../../../../site/src/rat.css";
 import "../reader.css";
 
 installReaderTools();
 
-Effect.runFork(hydrateDirectory(document));
+bootEffectUiPage(hydrateDirectory(document), directoryRootId);
