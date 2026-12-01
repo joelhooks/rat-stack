@@ -4,16 +4,16 @@
     "tier": "S",
     "reason": "Upstream infrastructure reference; the study cites its RPC and Better Auth patterns.",
     "versions": {
-      "effect": "4.1.0 (workspace override; catalog ^4.1.0)",
-      "alchemy": "2.0.0-beta.85 (workspace package)",
+      "effect": "4.1.7 (workspace override; catalog ~4.1.7)",
+      "alchemy": "2.0.0-beta.87 (workspace package)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-08",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "94c0efad0c69be3cbdae0cb0afe2d1555477c79c",
+    "commit": "91f30a5d791791e54336dd74454d6e2e11105970",
     "sources": [
       {
         "label": "workspace catalog and overrides",
@@ -34,16 +34,16 @@
     "tier": "A",
     "reason": "Active Oct 27; studied scoped Drizzle, Worker tests, and vendor boundaries.",
     "versions": {
-      "effect": "4.0.6",
-      "alchemy": "2.0.0-beta.84",
+      "effect": "4.1.7 (catalog:effect)",
+      "alchemy": "2.0.0-beta.87 (catalog:alchemy)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "7edfccb17c3f524f9d793e0a11893fcf0535737e",
+    "commit": "0e6a625a720e1f50d043c32448698b3ef39385ed",
     "sources": [
       {
         "label": "root catalogs",
@@ -56,16 +56,16 @@
     "tier": "A",
     "reason": "Active Oct 27; studied PlanetScale and Hyperdrive resource wiring.",
     "versions": {
-      "effect": "4.0.5",
-      "alchemy": "2.0.0-beta.80",
+      "effect": "4.1.6 (catalog)",
+      "alchemy": "2.0.0-beta.85 (catalog)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[effect-4-reference-projects](effect-4-reference-projects), [same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "278fdce1af7eb821c34ee416c441952df250ac63",
+    "commit": "97811c91c1d1eb8661abc977777a7192ce34d5fe",
     "sources": [
       {
         "label": "Effect catalog",
@@ -86,16 +86,16 @@
     "tier": "A",
     "reason": "Active Oct 27; studied its SQLite-backed D1 test adapter.",
     "versions": {
-      "effect": "4.0.5",
-      "alchemy": "2.0.0-beta.82",
+      "effect": "4.1.1 (catalog and infra manifest)",
+      "alchemy": "2.0.0-beta.85 (catalog and infra manifest)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "037e827c7ae4c211be70d3f8c6d1c770025017bd",
+    "commit": "7c7e7e5e425ff5d94813e98704e45f0166c04f94",
     "sources": [
       {
         "label": "root Effect pin",
@@ -195,7 +195,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "Not yet studied",
     "branch": "main",
@@ -251,7 +251,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "Not yet studied",
     "branch": "main",
@@ -325,7 +325,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
@@ -351,7 +351,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
@@ -369,7 +369,7 @@
   },
   {
     "branch": "main",
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "commit": "4bd8c58c4c644ad43df573c156ecdf8bddedd04d",
     "firstSeen": "2026-10-01",
     "reason": "New discovery: its Cloudflare example shares Effect and Alchemy catalogs; not yet studied.",
@@ -403,7 +403,7 @@
       "xstate": "6.0.0-alpha.59",
       "xstateEffect": "0.1.0-alpha.2"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Not yet studied",
     "branch": "main",
@@ -438,14 +438,14 @@
     "versions": {
       "effect": "—",
       "alchemy": "—",
-      "xstate": "6.0.0-beta.2 (development and peer pin)",
+      "xstate": "6.0.0-beta.4 (development and peer pin)",
       "xstateEffect": "—"
     },
-    "checked": "2026-11-16",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Not yet studied",
     "branch": "next",
-    "commit": "25dbef955f3a6db106ac52a124624909b604405c",
+    "commit": "75ba3d638d1e332eb232d47167f072bec80bd372",
     "sources": [
       {
         "label": "package.json",
@@ -475,7 +475,7 @@
       "xstate": "6.0.0-alpha.25",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Not yet studied",
     "branch": "main",
@@ -577,7 +577,7 @@
       "xstate": "6.0.0-alpha.50",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Not yet studied",
     "branch": "main",
@@ -653,7 +653,7 @@
       "xstate": "6.0.0-alpha.27",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Not yet studied",
     "branch": "main",
@@ -687,7 +687,7 @@
       "xstate": "6.0.0-alpha.53",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Not yet studied",
     "branch": "main",
@@ -827,7 +827,7 @@
       "xstate": "6.0.0-alpha.40",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-01",
     "studied": "Manifest/README screening only",
     "branch": "main",
@@ -856,16 +856,16 @@
     "tier": "A",
     "reason": "Active Nov 6; scoped inspector and model-test bridge studied. Catalogs match our Effect and Alchemy pins but retain XState and bridge alphas.",
     "versions": {
-      "effect": "4.1.2 (catalog)",
-      "alchemy": "2.0.0-beta.85 (catalog)",
-      "xstate": "6.0.0-alpha.73 (catalog)",
-      "xstateEffect": "1.0.0-alpha.12 (catalog)"
+      "effect": "4.1.7 (catalog)",
+      "alchemy": "2.0.0-beta.87 (catalog)",
+      "xstate": "6.0.0-beta.6 (catalog)",
+      "xstateEffect": "1.0.0-beta.3 (catalog)"
     },
-    "checked": "2026-11-06",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-02",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "ff3970ddf0c0848d65830d60af080ad903ed4b6a",
+    "commit": "442637fc59ca52ef942b236c012be753b49461e5",
     "sources": [
       {
         "label": "stable Effect and XState catalogs",
@@ -880,18 +880,18 @@
   {
     "repo": "foldkit/foldkit",
     "tier": "S",
-    "reason": "UI upstream. Exact Effect peers set the upgrade boundary; devtools shapes and lint ideas already inform our implementation.",
+    "reason": "UI upstream. Its Effect patch-line peer sets the upgrade boundary; devtools shapes and lint ideas inform our implementation.",
     "versions": {
-      "effect": "4.0.0 (exact UI and plugin peer)",
+      "effect": "4.1.0 (catalog); ~4.1.0 (published peer)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-09",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
-    "commit": "b702a5efbb74bebc056b798b414ddb923a82fbd5",
+    "commit": "fc919b58e85de5603ca20d15ef7900eb43572d5e",
     "sources": [
       {
         "label": "checked packages/foldkit/package.json",
@@ -991,7 +991,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-09",
     "studied": "Not yet studied",
     "branch": "master",
@@ -1069,7 +1069,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-09",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1099,7 +1099,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
@@ -1129,7 +1129,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-09",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1211,7 +1211,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
@@ -1315,7 +1315,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-09-23",
     "studied": "[same-version-repos](same-version-repos)",
     "branch": "main",
@@ -1375,7 +1375,7 @@
       "xstate": "6.0.0-alpha.62",
       "xstateEffect": "0.1.0-alpha.5"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-09",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1431,7 +1431,7 @@
       "xstate": "6.0.0-alpha.70 (root pin); ^6.0.0-alpha.70 (library peer)",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-09",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1461,7 +1461,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-18",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1559,7 +1559,7 @@
       "xstate": "6.0.0-alpha.65",
       "xstateEffect": "0.1.0-alpha.7"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-18",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1615,7 +1615,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-20",
     "studied": "[same-version-repos](same-version-repos#alpha-70-gardener)",
     "branch": "main",
@@ -1705,7 +1705,7 @@
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "main",
@@ -1855,7 +1855,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "dev",
@@ -1915,7 +1915,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "v2.0-alpha1",
@@ -2091,7 +2091,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "dev",
@@ -2121,7 +2121,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "main",
@@ -2143,7 +2143,7 @@
       "xstate": "6.0.0-alpha.65",
       "xstateEffect": "0.1.0-alpha.7"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "main",
@@ -2315,7 +2315,7 @@
       "xstate": "6.0.0-alpha.70",
       "xstateEffect": "1.0.0-alpha.9"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "main",
@@ -2371,7 +2371,7 @@
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-10-27",
+    "checked": "2026-11-30",
     "firstSeen": "2026-10-27",
     "studied": "Not yet studied",
     "branch": "main",
@@ -2604,6 +2604,54 @@
       {
         "label": "package.json",
         "path": "package.json"
+      }
+    ]
+  },
+  {
+    "repo": "Effect-TS/effect",
+    "tier": "S",
+    "reason": "Upstream Effect runtime and adapters; rat-stack uses their source for capability, layer, and test patterns.",
+    "versions": {
+      "effect": "4.1.7 (workspace package)",
+      "alchemy": "—",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-11-30",
+    "firstSeen": "2026-11-30",
+    "branch": "main",
+    "commit": "63930ca60fdcfabb1509edb670af16bdf69a9302",
+    "studied": "[Effect 4.1.7 changelog](https://github.com/Effect-TS/effect/blob/a941c311b27b97c58ab30cfa0eb8774f2da1baa8/packages/effect/CHANGELOG.md)",
+    "sources": [
+      {
+        "label": "Effect runtime package",
+        "path": "packages/effect/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "statelyai/xstate",
+    "tier": "S",
+    "reason": "Upstream state machine runtime and Effect bridge; rat-stack adopts both and uses the compiled Effect lint rule.",
+    "versions": {
+      "effect": "^4.0.0 (bridge peer)",
+      "alchemy": "—",
+      "xstate": "6.0.0-beta.7 (workspace package)",
+      "xstateEffect": "1.0.0-beta.4 (workspace source; not published)"
+    },
+    "checked": "2026-11-30",
+    "firstSeen": "2026-11-30",
+    "branch": "next",
+    "commit": "0a8dbb1d82e616b665dec1dfb311ae020c2f92b6",
+    "studied": "[Persisted snapshot schema](https://github.com/statelyai/xstate/blob/04b26b8670ec6724279764579a74043fb83960da/packages/core/src/persistedSnapshot.schema.json)",
+    "sources": [
+      {
+        "label": "XState runtime package",
+        "path": "packages/core/package.json"
+      },
+      {
+        "label": "Effect bridge package",
+        "path": "packages/xstate-effect/package.json"
       }
     ]
   }
