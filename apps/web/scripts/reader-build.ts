@@ -26,6 +26,10 @@ import {
   isReaderRoutePath,
   readerNoStoreRoutePaths,
 } from "../src/reader-routes.ts";
+import {
+  isBlockReaderRoute,
+  readerSupportsEffectUi,
+} from "../src/server/reader-effect-ui-props.ts";
 import { ReaderErrorTemplate } from "../src/server/reader-error-template.ts";
 import { copyReaderAssets } from "./reader-assets.ts";
 import { compileLegacyReaderPage } from "./reader-effect-ui-legacy.ts";
@@ -151,14 +155,38 @@ const readerPages = Effect.gen(function* readerPages() {
   return { error, legacyHome, pages: decoded };
 }).pipe(Effect.provide(NodeServices.layer));
 
+const needsBlockProjection = (page: ReaderPageFlags) =>
+  page.blocks.length > 0 &&
+  isBlockReaderRoute(page.page.path) &&
+  readerSupportsEffectUi(page);
+
 export const prepareReader = Effect.fn("reader.prepare")(
   function* prepareReader(root: string) {
     const fs = yield* FileSystem.FileSystem;
     const { error, legacyHome, pages } = yield* readerPages;
 
-    const encoded = yield* Schema.encodeEffect(
-      Schema.fromJsonString(Schema.Array(ReaderSource))
+    const projected = yield* Effect.forEach((page: (typeof pages)[number]) =>
+      needsBlockProjection(page)
+        ? compileLegacyReaderPage(page).pipe(
+            Effect.map((compiled) => ({
+              ...page,
+              ...compiled,
+              codeFences: [],
+              snippets: [],
+            }))
+          )
+        : Effect.succeed(page)
     )(pages);
+
+    const encodePages = Schema.encodeEffect(
+      Schema.fromJsonString(Schema.Array(ReaderSource))
+    );
+
+    const encoded = yield* encodePages(projected);
+
+    const originalBlocks = yield* encodePages(
+      pages.filter(needsBlockProjection)
+    );
 
     const encodedError = yield* Schema.encodeEffect(
       Schema.fromJsonString(ReaderErrorTemplate)
@@ -174,6 +202,10 @@ export const prepareReader = Effect.fn("reader.prepare")(
       encodedLegacyHome
     );
     yield* writeFileAtomically(`${root}/dist/reader-pages.json`, encoded);
+    yield* writeFileAtomically(
+      `${root}/dist/reader-block-pages.json`,
+      originalBlocks
+    );
     yield* writeFileAtomically(`${root}/dist/reader-error.json`, encodedError);
   },
   Effect.provide(NodeServices.layer)

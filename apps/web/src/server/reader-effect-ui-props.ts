@@ -4,8 +4,22 @@ import type { ReaderPageProps } from "../client/reader-effect-ui/model.js";
 import { ReaderNode } from "../client/reader-node.js";
 import type { ReaderPageFlags } from "../client/reader/model.js";
 
+const blockReaderSections = [
+  "/skills",
+  "/glossary",
+  "/learn",
+  "/prompts",
+  "/resources",
+  "/log",
+];
+
+export const isBlockReaderRoute = (path: string) =>
+  path === "/log.md" ||
+  blockReaderSections.some(
+    (section) => path === section || path.startsWith(`${section}/`)
+  );
+
 export const readerSupportsEffectUi = (flags: ReaderPageFlags) =>
-  flags.blocks.length === 0 &&
   Option.isNone(flags.docs) &&
   Option.isNone(flags.motion) &&
   Option.isNone(flags.tube);

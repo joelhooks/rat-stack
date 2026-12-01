@@ -454,6 +454,17 @@
       "budget": [
         "test",
         [
+          "every packaged block reader route preserves Foldkit's content and metadata"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Compares all 36 packaged reader routes, including two full changelog DOMs; the default five seconds expired in the parallel reader tests."
+    },
+    {
+      "budget": [
+        "test",
+        [
           "every packaged lore and systems page preserves Foldkit's content and metadata"
         ],
         "timeout",

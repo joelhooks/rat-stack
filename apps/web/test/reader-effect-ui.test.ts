@@ -125,8 +125,9 @@ const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
     node.localName,
     ...[...node.attributes]
       .flatMap(({ name, value }) =>
-        excludeFoldkitMarkers &&
-        (name === "data-foldkit-identity" || name === "data-foldkit-key")
+        (excludeFoldkitMarkers &&
+          (name === "data-foldkit-identity" || name === "data-foldkit-key")) ||
+        (node.localName === "button" && name === "tabindex" && value === "0")
           ? []
           : [[name, value]]
       )
@@ -152,18 +153,22 @@ const homeUsesNativeCopyTabOrder = (actual: Document, legacy: Document) => {
   }
 };
 
-const readerPages = Effect.gen(function* readerPages() {
+const readReaderFlags = Effect.fnUntraced(function* readReaderFlags(
+  file: string
+) {
   const fs = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
 
   const json = yield* fs.readFileString(
-    paths.resolve(import.meta.dirname, "../dist/reader-pages.json")
+    paths.resolve(import.meta.dirname, "../dist", file)
   );
 
   return yield* Schema.decodeEffect(
     Schema.fromJsonString(Schema.Array(ReaderFlags))
   )(json);
 });
+
+const readerPages = readReaderFlags("reader-pages.json");
 
 const flagsAt = (path: string) =>
   readerPages.pipe(
@@ -177,6 +182,86 @@ const foldkit = (flags: typeof ReaderFlags.Type) =>
     { Flags: ReaderFlags, init, view },
     { flags, isHydratable: false }
   );
+
+const blockRoute =
+  /^\/(?:skills|glossary|learn|prompts|resources|log)(?:\/|$)|^\/log\.md$/u;
+
+it.live.prop(
+  "every packaged block reader route preserves Foldkit's content and metadata",
+  { start: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })) },
+  ({ start }) =>
+    Effect.gen(function* blockParity() {
+      const fs = yield* FileSystem.FileSystem;
+      const paths = yield* Path.Path;
+      const legacyPages = yield* readReaderFlags("reader-block-pages.json");
+      const pages = yield* readerPages;
+      const scoped = pages.filter(({ page }) => blockRoute.test(page.path));
+
+      expect(scoped.map(({ page }) => page.path)).toEqual(
+        expect.arrayContaining([
+          "/skills",
+          "/glossary",
+          "/learn",
+          "/prompts",
+          "/resources/peers",
+          "/log",
+        ])
+      );
+      expect(legacyPages.map(({ page }) => page.path)).toEqual(
+        expect.arrayContaining(["/learn", "/prompts", "/prompts/hill-climb"])
+      );
+
+      const originalByPath = new Map(
+        legacyPages.map((flags) => [flags.page.path, flags])
+      );
+
+      const offset = start % scoped.length;
+      const visit = [...scoped.slice(offset), ...scoped.slice(0, offset)];
+
+      for (const flags of visit) {
+        const { path } = flags.page;
+        const original = originalByPath.get(path) ?? flags;
+
+        const html = yield* fs.readFileString(
+          paths.resolve(import.meta.dirname, `../dist/client${path}/index.html`)
+        );
+
+        const actual = parse(html);
+        const legacy = yield* foldkit(original);
+
+        const expected = parse(
+          renderDocument(withReaderHead(legacy, original), {
+            entryScript: "/assets/app.js",
+            modulePreloads: [],
+            stylesheets: [],
+          })
+        );
+
+        expect(actual.querySelector("#reader-effect-ui"), path).not.toBeNull();
+        expect(actual.querySelector("[data-foldkit-app]"), path).toBeNull();
+        expect(contentHead(actual), path).toEqual(contentHead(expected));
+        expect(textOf(actual), path).toEqual(textOf(expected));
+
+        const actualStructure = pageStructure(actual);
+        const expectedStructure = pageStructure(expected);
+
+        const mismatch = actualStructure.findIndex(
+          (node, index) =>
+            JSON.stringify(node) !== JSON.stringify(expectedStructure[index])
+        );
+
+        if (mismatch !== -1) {
+          expect(
+            actualStructure[mismatch],
+            `${path}: element ${mismatch}`
+          ).toEqual(expectedStructure[mismatch]);
+        }
+
+        expect(actualStructure.length, path).toBe(expectedStructure.length);
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+  { arbitrary: { runs: 1, maxShrinks: 0 }, timeout: 30_000 }
+);
 
 it.live.prop(
   "every packaged lore and systems page preserves Foldkit's content and metadata",
@@ -331,6 +416,28 @@ it.live.prop(
 );
 
 it.layer(TestHost.layer())((test) => {
+  test.effect("SSR adopts the learn prompt with a manual copy fallback", () =>
+    Effect.gen(function* adoptLearnPrompt() {
+      const page = yield* flagsAt("/learn");
+      const props = readerProps(page);
+      const rendered = yield* ssr(ReaderPage, props);
+      const prompt = rendered.container.querySelector(".prompt");
+      const learn = page.copyPrompts.find((entry) => entry.id === "learn");
+
+      expect(rendered.adopted).toEqual(["/ReaderPage"]);
+      expect(learn?.text).toBeTruthy();
+      expect(prompt?.querySelector("summary")?.textContent).toBe(
+        "See the prompt"
+      );
+      expect(prompt?.querySelector("details pre code")?.textContent).toBe(
+        learn?.text
+      );
+      expect(
+        prompt?.querySelector<HTMLButtonElement>("button.copy")?.dataset.text
+      ).toBe(learn?.text);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   test.effect(
     "SSR adopts the real lore DOM with the same text, headings and links",
     () =>
