@@ -7,7 +7,6 @@ import { TestClock } from "effect/testing";
 import { renderToString } from "foldkit/experimental/server";
 import { vi } from "vitest";
 
-import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";
 import {
   CopyReaderText,
   DetectClipboard,
@@ -152,9 +151,7 @@ const homeUsesNativeCopyTabOrder = (actual: Document, legacy: Document) => {
   );
   expect(actual.querySelector("main button.copy[tabindex]")).toBeNull();
 
-  for (const button of legacyCopy) {
-    button.removeAttribute("tabindex");
-  }
+  normalizeFoldkitCopyTabOrder(legacy);
 };
 
 const readReaderFlags = Effect.fnUntraced(function* readReaderFlags(
