@@ -8,6 +8,8 @@ export default defineConfig({
         test: {
           environment: "jsdom",
           include: [
+            "test/dev-server.test.ts",
+            "test/overlay-entry.test.ts",
             "test/all-stars-effect-ui.test.ts",
             "test/app.test.ts",
             "test/directory-effect-ui.test.ts",
@@ -27,6 +29,8 @@ export default defineConfig({
         test: {
           environment: "node",
           exclude: [
+            "test/dev-server.test.ts",
+            "test/overlay-entry.test.ts",
             "test/all-stars-effect-ui.test.ts",
             "test/app.test.ts",
             "test/directory-effect-ui.test.ts",

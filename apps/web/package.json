@@ -42,8 +42,8 @@
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.4",
+    "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@e2cb60ec",
     "@effect/vitest": "4.1.4",
-    "@foldkit/devtools": "0.170.0",
     "@foldkit/markdown": "0.15.0",
     "@foldkit/vite-plugin": "0.29.0",
     "@tailwindcss/vite": "4.3.5",

@@ -2,8 +2,11 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 
-import { Schema } from "effect";
+import { it as effectIt } from "@effect/vitest";
+import { Effect, Fiber, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { effectUiEntries } from "../effect-ui.js";
 
 const webRoot = path.resolve(import.meta.dirname, "..");
 
@@ -72,22 +75,110 @@ afterAll(() => {
 
 const FIRST_COMPILE = 30_000;
 
-describe("vite dev", () => {
-  it(
-    "serves the search page",
-    async () => {
-      const response = await fetch(`${await origin}/search`);
+const loadEntries = import.meta.glob("../src/client/**/*.ts");
 
-      expect(response.status).toBe(200);
-      expect(await response.text()).toContain('src="/src/client/entry.ts"');
+const loreEntry = import.meta.glob("../src/client/reader-effect-ui/entry.ts", {
+  query: "?dev-overlay-lore",
+});
 
-      const home = await fetch(`${await origin}/`);
+const blockEntry = import.meta.glob("../src/client/reader-effect-ui/entry.ts", {
+  query: "?dev-overlay-block",
+});
 
-      expect(home.status).toBe(200);
-      expect(await home.text()).toContain(
-        'src="/src/client/reader-effect-ui/entry.ts"'
+const pages = new Map([
+  [effectUiEntries["all-stars-effect-ui"], "/all-stars"],
+  [effectUiEntries["directory-effect-ui"], "/directory"],
+  [effectUiEntries["news-effect-ui"], "/news"],
+  [effectUiEntries["reader-effect-ui"], "/"],
+  [effectUiEntries["tube-effect-ui"], "/tube"],
+]);
+
+const fetchHtml = async (route: string) => {
+  const response = await fetch(`${await origin}${route}`, {
+    headers: { Accept: "text/html" },
+  });
+
+  expect(response.status, route).toBe(200);
+
+  return await response.text();
+};
+
+const overlayFollowsHydration = Effect.callback<boolean>((resume) => {
+  const observer = new MutationObserver(() => {
+    if (document.querySelector("#rat-inspector") !== null) {
+      resume(
+        Effect.succeed(
+          document.querySelector('[data-hydrated="true"]') !== null
+        )
       );
-    },
+    }
+  });
+
+  observer.observe(document.body, { childList: true });
+
+  return Effect.sync(() => {
+    observer.disconnect();
+  });
+});
+
+const checkEntry = (entry: string, route: string, loaders = loadEntries) =>
+  Effect.scoped(
+    Effect.gen(function* exerciseEntry() {
+      const load = loaders[`../${entry}`];
+
+      if (load === undefined) {
+        throw new Error(`Expected a browser module for ${entry}`);
+      }
+
+      const html = yield* Effect.promise(() => fetchHtml(route));
+      const page = new DOMParser().parseFromString(html, "text/html");
+
+      expect(
+        page.querySelector(`script[src="/${entry}"]`),
+        route
+      ).not.toBeNull();
+      document.body.replaceChildren(
+        ...page.body.childNodes,
+        ...page.head.querySelectorAll('script[type="application/json"]')
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.dispatchEvent(new PageTransitionEvent("pagehide"));
+          document.body.replaceChildren();
+        })
+      );
+
+      const mounted = yield* Effect.forkScoped(overlayFollowsHydration);
+
+      yield* Effect.promise(load);
+      expect(yield* Fiber.join(mounted), route).toBe(true);
+    })
+  );
+
+describe("vite dev", () => {
+  effectIt.live(
+    "mounts the overlay after every registered page hydrates",
+    () =>
+      Effect.gen(function* registeredPages() {
+        const search = yield* Effect.promise(() => fetchHtml("/search"));
+
+        expect(search).toContain('src="/src/client/entry.ts"');
+
+        yield* Effect.forEach(Object.values(effectUiEntries), (entry) => {
+          const route = pages.get(entry);
+
+          if (route === undefined) {
+            throw new Error(`Add a dev hydration fixture for ${entry}`);
+          }
+
+          return checkEntry(entry, route);
+        });
+
+        const readerEntry = effectUiEntries["reader-effect-ui"];
+
+        yield* checkEntry(readerEntry, "/lore/the-fence", loreEntry);
+        yield* checkEntry(readerEntry, "/prompts", blockEntry);
+      }),
     FIRST_COMPILE
   );
 

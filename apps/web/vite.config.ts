@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { Predicate, Schema } from "effect";
 import { defineConfig } from "vite";
 
-import { effectUiPlugin } from "./effect-ui.js";
+import { effectUiEntries, effectUiPlugin } from "./effect-ui.js";
 import { readerFinalizationPlugin } from "./reader-finalization.js";
 import { readerPagesPlugin } from "./reader-pages.js";
 import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
@@ -16,12 +16,19 @@ export default defineConfig({
     rolldownOptions: { external: [/^cloudflare:/u] },
   },
   optimizeDeps: {
-    exclude: ["@foldkit/devtools", "@foldkit/ui", "foldkit/devtools-host"],
+    entries: [
+      "src/client/entry.ts",
+      "src/dev/client/entry.ts",
+      ...Object.values(effectUiEntries),
+    ],
+    include: ["@effect/ui", "@effect/ui/html", "@effect/ui-devtools"],
   },
+  resolve: { dedupe: ["@effect/ui", "effect"] },
   plugins: [
     tailwindcss(),
     readerPagesPlugin(),
     foldkit({
+      devToolsMcpPort: false,
       ssr: {
         build: { prerender: { origin: readerPrerenderOrigin } },
         clientEntry: "/src/client/entry.ts",
@@ -135,18 +142,6 @@ export default defineConfig({
         });
       },
       name: "rat-content-backend",
-    },
-    {
-      configResolved: (config) => {
-        if (config.optimizeDeps.include !== undefined) {
-          config.optimizeDeps.include = config.optimizeDeps.include.filter(
-            (specifier) =>
-              specifier !== "@foldkit/devtools/vite" &&
-              specifier !== "foldkit/devtools-host"
-          );
-        }
-      },
-      name: "foldkit-devtools-single-instance",
     },
   ],
 });

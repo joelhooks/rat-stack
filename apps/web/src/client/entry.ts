@@ -1,11 +1,9 @@
 import { Runtime } from "foldkit";
 
-import { installOverlay } from "#devtools-overlay";
-
 import { view } from "../features/reader.js";
+import { bootDevOverlay } from "./dev-overlay-boot.js";
 import { DocumentQueries } from "./docs/queries.js";
 import { browserInit } from "./reader/init.js";
-import { Message } from "./reader/message.js";
 import { Model, ReaderFlags } from "./reader/model.js";
 import { subscriptions } from "./reader/subscriptions.js";
 import { update } from "./reader/update.js";
@@ -18,7 +16,7 @@ const application = Runtime.makeApplication({
   Flags: ReaderFlags,
   Model,
   container: document.querySelector("#root"),
-  devTools: import.meta.env.DEV ? { Message } : false,
+  devTools: false,
   init: browserInit,
   resources: DocumentQueries.layer,
   subscriptions,
@@ -26,8 +24,8 @@ const application = Runtime.makeApplication({
   view,
 });
 
-installOverlay();
-
 installReaderTools();
 
 Runtime.hydrate(application);
+
+bootDevOverlay();

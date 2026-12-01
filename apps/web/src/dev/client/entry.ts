@@ -1,39 +1,66 @@
-import { Dom, Runtime, Subscription } from "foldkit";
+import { DevTools } from "@effect/ui-devtools";
+import { BrowserHost } from "@effect/ui/html";
+import { Cause, Context, Effect, Layer } from "effect";
 
-import { init, update, view } from "../features/overlay/overlay.js";
-import { Message } from "./message.js";
-import type { InspectorMessage } from "./message.js";
-import { Model } from "./model.js";
-import type { InspectorModel } from "./model.js";
+import { awaitPageHydration } from "../../client/overlay-hydration.js";
+import { RatInspector } from "./component.js";
 
 import "../features/overlay/overlay.css";
 
-const subscriptions = Subscription.make<InspectorModel, InspectorMessage>()(
-  () => ({
-    keyboard: Subscription.persistentEntry(
-      Dom.streamFromKeyBindings<InspectorMessage>({
-        bindings: [
-          {
-            keys: "Mod+K",
-            mapEvent: () => Message.Toggled(),
-            whileTyping: "Allow",
-          },
-          {
-            keys: "Escape",
-            mapEvent: () => Message.Closed(),
-            whileTyping: "Allow",
-          },
-        ],
+const devTools = DevTools.layer({ position: "BottomLeft", webMcp: false });
+
+const logFailure = (cause: Cause.Cause<never>) =>
+  Cause.hasInterruptsOnly(cause)
+    ? Effect.interrupt
+    : Effect.logWarning("Rat overlay failed", cause);
+
+const mountOverlay = Effect.gen(function* mountOverlay() {
+  if (document.querySelector("#rat-inspector") !== null) {
+    return yield* Effect.void;
+  }
+
+  const container = yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      const host = document.createElement("div");
+
+      host.id = "rat-inspector";
+      document.body.append(host);
+
+      return host;
+    }),
+    (host) =>
+      Effect.sync(() => {
+        host.remove();
       })
-    ),
-  })
+  );
+
+  return yield* Layer.launch(
+    BrowserHost.mount(RatInspector, {}, container, { head: false })
+  );
+}).pipe(Effect.scoped, Effect.catchCause(logFailure));
+
+const devToolsContext = Layer.build(devTools).pipe(
+  Effect.catchCause((cause) => Effect.as(logFailure(cause), Context.empty()))
 );
 
-export const installOverlay = () => {
-  const container = document.createElement("div");
-  container.id = "rat-inspector";
-  document.body.append(container);
-  Runtime.run(
-    Runtime.makeElement({ Model, container, init, subscriptions, update, view })
-  );
-};
+export const withPageDevTools = <A, E>(
+  hydration: Effect.Effect<A, E>,
+  rootId: string
+) =>
+  Effect.gen(function* devToolsPage() {
+    const context = yield* devToolsContext;
+
+    yield* awaitPageHydration(document, rootId).pipe(
+      Effect.andThen(mountOverlay),
+      Effect.forkScoped
+    );
+
+    return yield* hydration.pipe(Effect.provide(context));
+  }).pipe(Effect.scoped);
+
+export const mountDevOverlay = devToolsContext.pipe(
+  Effect.flatMap((context) => mountOverlay.pipe(Effect.provide(context))),
+  Effect.scoped
+);
+
+export const installOverlay = () => Effect.runFork(mountDevOverlay);

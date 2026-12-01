@@ -1,105 +1,18 @@
-import { Button, Input, Textarea } from "@foldkit/ui";
+import type { View } from "@effect/ui";
+import type { Html } from "@effect/ui/html";
 import {
   ratListActors,
   ratListCalls,
   ratListContracts,
 } from "@rat-stack/devtools/contracts";
 import { Match, Option, Schema } from "effect";
-import type { Update } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
 
 import { focusRing } from "../../../features/chrome.styles.js";
-import { Inspect } from "../../client/devtools.js";
-import { Message } from "../../client/message.js";
-import type { InspectorMessage } from "../../client/message.js";
-import { Model } from "../../client/model.js";
+import { InspectorMessage } from "../../client/message.js";
+import { Tab } from "../../client/model.js";
 import type { InspectorModel } from "../../client/model.js";
 
-export const init = () => ({
-  model: Model.make({
-    capability: "search",
-    error: "",
-    from: "0",
-    generation: 0,
-    input: "{}",
-    open: false,
-    pending: false,
-    person: Option.none(),
-    personName: "ada",
-    tab: "calls",
-    to: "1",
-    value: null,
-  }),
-});
-
-const request = (
-  model: InspectorModel,
-  operation: Parameters<typeof Inspect>[0]["operation"]
-): Update.Return<InspectorModel, InspectorMessage> => {
-  const next = {
-    ...model,
-    error: "",
-    generation: model.generation + 1,
-    pending: true,
-  };
-
-  return { commands: [Inspect({ ...next, operation })], model: next };
-};
-
-const refresh = (
-  model: InspectorModel
-): Update.Return<InspectorModel, InspectorMessage> =>
-  model.tab === "session" ? { model } : request(model, model.tab);
-
-export const update = (
-  model: InspectorModel,
-  message: InspectorMessage
-): Update.Return<InspectorModel, InspectorMessage> =>
-  Message.match<Update.Return<InspectorModel, InspectorMessage>>(message, {
-    ChangedCapability: ({ value }) => ({
-      model: { ...model, capability: value },
-    }),
-    ChangedFrom: ({ value }) => ({ model: { ...model, from: value } }),
-    ChangedInput: ({ value }) => ({ model: { ...model, input: value } }),
-    ChangedPersonName: ({ value }) => ({
-      model: { ...model, personName: value },
-    }),
-    ChangedTo: ({ value }) => ({ model: { ...model, to: value } }),
-    Closed: () => ({ model: { ...model, open: false } }),
-    Compared: () => request(model, "diff"),
-    CreatedPerson: ({ generation, personId }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, pending: false, person: Option.some(personId) }
-          : model,
-    }),
-    Described: () => request(model, "describe"),
-    Failed: ({ generation, message: error }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, error, pending: false }
-          : model,
-    }),
-    Loaded: ({ generation, value }) => ({
-      model:
-        generation === model.generation
-          ? { ...model, pending: false, value }
-          : model,
-    }),
-    ReadRecorded: () => request(model, "get"),
-    Refreshed: () => refresh(model),
-    Replayed: () => request(model, "replay"),
-    SelectedContract: ({ name }) =>
-      request({ ...model, capability: name }, "describe"),
-    SelectedTab: ({ tab }) => refresh({ ...model, tab, value: null }),
-    SignedIn: () => request(model, "person"),
-    Submitted: () => request(model, "run"),
-    Toggled: () =>
-      model.open
-        ? { model: { ...model, open: false } }
-        : refresh({ ...model, open: true }),
-    UsedDefaultPerson: () => ({ model: { ...model, person: Option.none() } }),
-  });
+type InspectorHtml = Html.H<typeof InspectorMessage.Type>;
 
 const CallRow = Schema.Struct({
   as: Schema.Json,
@@ -109,298 +22,194 @@ const CallRow = Schema.Struct({
   outcome: Schema.Struct({ _tag: Schema.String }),
 });
 
-const panelValue = (
-  model: InspectorModel,
-  h: HtmlBuilder<InspectorMessage>
-): Html => {
+const actionButton = (
+  h: InspectorHtml,
+  name: string,
+  message: typeof InspectorMessage.Type
+) =>
+  h.button
+    .attr("type", "button")
+    .class(focusRing)
+    .on("click", message)
+    .children(name);
+
+const tableHeader = (h: InspectorHtml, labels: readonly string[]) =>
+  h.thead(
+    h.tr(...labels.map((label) => h.th.attr("scope", "col").children(label)))
+  );
+
+const panelValue = (h: InspectorHtml, model: InspectorModel) => {
   if (Schema.is(ratListCalls.output)(model.value)) {
     const rows = model.value.entries
       .toReversed()
       .flatMap((entry) => (Schema.is(CallRow)(entry) ? [entry] : []));
 
-    return h.table(
-      [h.AriaBusy(model.pending)],
-      [
-        h.caption([], ["Recent server calls"]),
-        h.thead(
-          [],
-          [
-            h.tr(
-              [],
-              ["#", "Capability", "Outcome", "ms", "Identity"].map((label) =>
-                h.th([h.Scope("col")], [label])
-              )
+    return h.table.attr("aria-busy", String(model.pending)).children(
+      h.caption("Recent server calls"),
+      tableHeader(h, ["#", "Capability", "Outcome", "ms", "Identity"]),
+      h.tbody(
+        ...rows.map((row) =>
+          h.tr.key(String(row.index)).children(
+            h.td(
+              h.button
+                .attr("type", "button")
+                .attr("aria-label", `Select call ${row.index}`)
+                .class(focusRing)
+                .on(
+                  "click",
+                  InspectorMessage.ChangedFrom({ value: String(row.index) })
+                )
+                .children(String(row.index))
             ),
-          ]
-        ),
-        h.tbody(
-          [],
-          rows.map((row) =>
-            h.tr(
-              [h.Key(String(row.index))],
-              [
-                h.td(
-                  [],
-                  [
-                    Button.view(
-                      {
-                        onClick: Message.ChangedFrom({
-                          value: String(row.index),
-                        }),
-                        toView: ({ button }) =>
-                          h.button(
-                            [
-                              ...button,
-                              h.Class(focusRing),
-                              h.AriaLabel(`Select call ${row.index}`),
-                            ],
-                            [String(row.index)]
-                          ),
-                      },
-                      h
-                    ),
-                  ]
-                ),
-                h.td([], [row.capability]),
-                h.td([], [row.outcome._tag]),
-                h.td([], [String(row.durationMs)]),
-                h.td([], [row.as === null ? "" : JSON.stringify(row.as)]),
-              ]
-            )
+            h.td(row.capability),
+            h.td(row.outcome._tag),
+            h.td(String(row.durationMs)),
+            h.td(row.as === null ? "" : JSON.stringify(row.as))
           )
-        ),
-      ]
+        )
+      )
     );
   }
 
   if (Schema.is(ratListContracts.output)(model.value)) {
     return h.div(
-      [],
-      model.value.contracts.map((contract) =>
-        Button.view(
-          {
-            onClick: Message.SelectedContract({ name: contract.name }),
-            toView: ({ button }) =>
-              h.button(
-                [
-                  ...button,
-                  h.Key(contract.name),
-                  h.Class(focusRing),
-                  h.Title(contract.description),
-                ],
-                [contract.name]
-              ),
-          },
-          h
-        )
+      ...model.value.contracts.map((contract) =>
+        h.button
+          .key(contract.name)
+          .attr("type", "button")
+          .attr("title", contract.description)
+          .class(focusRing)
+          .on(
+            "click",
+            InspectorMessage.SelectedContract({ name: contract.name })
+          )
+          .children(contract.name)
       )
     );
   }
 
   if (Schema.is(ratListActors.output)(model.value)) {
     return h.table(
-      [],
-      [
-        h.caption([], ["Server machine actors"]),
-        h.thead(
-          [],
-          [
-            h.tr(
-              [],
-              ["Machine", "State", "Status", "Transitions"].map((label) =>
-                h.th([h.Scope("col")], [label])
-              )
-            ),
-          ]
-        ),
-        h.tbody(
-          [],
-          model.value.actors.map((actor) =>
-            h.tr(
-              [h.Key(actor.actorId)],
-              [
-                h.td([], [actor.machine]),
-                h.td([], [JSON.stringify(actor.state)]),
-                h.td([], [actor.status]),
-                h.td([], [String(actor.transitions)]),
-              ]
+      h.caption("Server machine actors"),
+      tableHeader(h, ["Machine", "State", "Status", "Transitions"]),
+      h.tbody(
+        ...model.value.actors.map((actor) =>
+          h.tr
+            .key(actor.actorId)
+            .children(
+              h.td(actor.machine),
+              h.td(JSON.stringify(actor.state)),
+              h.td(actor.status),
+              h.td(String(actor.transitions))
             )
-          )
-        ),
-      ]
+        )
+      )
     );
   }
 
-  return h.pre([], [JSON.stringify(model.value, null, 2)]);
+  return h.pre(JSON.stringify(model.value, null, 2));
 };
 
-export const view = (
-  model: InspectorModel,
-  h: HtmlBuilder<InspectorMessage>
-): Html => {
-  const actionButton = (name: string, message: InspectorMessage) =>
-    Button.view(
-      {
-        onClick: message,
-        toView: ({ button }) =>
-          h.button([...button, h.Class(focusRing)], [name]),
-      },
-      h
-    );
-
-  const fields = Match.value(model.tab).pipe(
+const fields = (
+  h: InspectorHtml,
+  model: InspectorModel
+): readonly View.Input<typeof InspectorMessage.Type>[] =>
+  Match.value(model.tab).pipe(
     Match.when("contracts", () => [
-      Input.view(
-        {
-          id: "rat-capability",
-          onInput: (value) => Message.ChangedCapability({ value }),
-          toView: ({ input }) =>
-            h.input([...input, h.AriaLabel("Capability name")]),
-          value: model.capability,
-        },
-        h
-      ),
-      actionButton("Describe", Message.Described()),
-      Textarea.view(
-        {
-          id: "rat-input",
-          onInput: (value) => Message.ChangedInput({ value }),
-          toView: ({ textarea }) =>
-            h.textarea([...textarea, h.AriaLabel("Input as JSON")]),
-          value: model.input,
-        },
-        h
-      ),
-      actionButton(`Run ${model.capability}`, Message.Submitted()),
+      h.input
+        .attr("id", "rat-capability")
+        .attr("aria-label", "Capability name")
+        .value(model.capability)
+        .on("input", ({ value }) =>
+          InspectorMessage.ChangedCapability({ value })
+        ),
+      actionButton(h, "Describe", InspectorMessage.Described()),
+      h.textarea
+        .attr("id", "rat-input")
+        .attr("aria-label", "Input as JSON")
+        .value(model.input)
+        .on("input", ({ value }) => InspectorMessage.ChangedInput({ value })),
+      actionButton(h, `Run ${model.capability}`, InspectorMessage.Submitted()),
     ]),
     Match.when("calls", () => [
-      Input.view(
-        {
-          id: "rat-recorded-call",
-          onInput: (value) => Message.ChangedFrom({ value }),
-          toView: ({ input }) =>
-            h.input([...input, h.AriaLabel("Recorded call index")]),
-          value: model.from,
-        },
-        h
-      ),
-      actionButton("Read call", Message.ReadRecorded()),
-      actionButton("Replay and diff", Message.Replayed()),
-      Input.view(
-        {
-          id: "rat-comparison-call",
-          onInput: (value) => Message.ChangedTo({ value }),
-          toView: ({ input }) =>
-            h.input([...input, h.AriaLabel("Comparison call index")]),
-          value: model.to,
-        },
-        h
-      ),
-      actionButton("Diff calls", Message.Compared()),
+      h.input
+        .attr("id", "rat-recorded-call")
+        .attr("aria-label", "Recorded call index")
+        .value(model.from)
+        .on("input", ({ value }) => InspectorMessage.ChangedFrom({ value })),
+      actionButton(h, "Read call", InspectorMessage.ReadRecorded()),
+      actionButton(h, "Replay and diff", InspectorMessage.Replayed()),
+      h.input
+        .attr("id", "rat-comparison-call")
+        .attr("aria-label", "Comparison call index")
+        .value(model.to)
+        .on("input", ({ value }) => InspectorMessage.ChangedTo({ value })),
+      actionButton(h, "Diff calls", InspectorMessage.Compared()),
     ]),
     Match.when("session", () => [
-      Input.view(
-        {
-          id: "rat-person-name",
-          onInput: (value) => Message.ChangedPersonName({ value }),
-          toView: ({ input }) =>
-            h.input([...input, h.AriaLabel("Test person name")]),
-          value: model.personName,
-        },
-        h
+      h.input
+        .attr("id", "rat-person-name")
+        .attr("aria-label", "Test person name")
+        .value(model.personName)
+        .on("input", ({ value }) =>
+          InspectorMessage.ChangedPersonName({ value })
+        ),
+      actionButton(
+        h,
+        `Sign in ${model.personName}@rat.test`,
+        InspectorMessage.SignedIn()
       ),
-      actionButton(`Sign in ${model.personName}@rat.test`, Message.SignedIn()),
       h.p(
-        [],
-        [
-          Option.match(model.person, {
-            onNone: () => "Contracts run as the dev server's default person.",
-            onSome: (person) => `Contracts run as ${person}.`,
-          }),
-        ]
+        Option.match(model.person, {
+          onNone: () => "Contracts run as the dev server's default person.",
+          onSome: (person) => `Contracts run as ${person}.`,
+        })
       ),
-      actionButton("Use the default person", Message.UsedDefaultPerson()),
+      actionButton(
+        h,
+        "Use the default person",
+        InspectorMessage.UsedDefaultPerson()
+      ),
     ]),
     Match.when("machines", () => []),
     Match.exhaustive
   );
 
-  return h.div(
-    [],
-    [
-      Button.view(
-        {
-          onClick: Message.Toggled(),
-          toView: ({ button }) =>
-            h.button(
-              [
-                ...button,
-                h.AriaLabel("Rat devtools (⌘K)"),
-                h.AriaExpanded(model.open),
-                h.Class(`rat-trigger ${focusRing}`),
-              ],
-              ["🐀"]
+export const view = (h: InspectorHtml, model: InspectorModel) =>
+  h.div(
+    h.button
+      .attr("type", "button")
+      .attr("aria-label", "Rat devtools (⌘K)")
+      .attr("aria-expanded", String(model.open))
+      .class(`rat-trigger ${focusRing}`)
+      .on("click", InspectorMessage.Toggled())
+      .children("🐀"),
+    model.open &&
+      h.section
+        .attr("aria-label", "Rat devtools")
+        .class("rat-panel")
+        .children(
+          h.header(
+            h.nav(
+              ...Tab.literals.map((tab) =>
+                h.button
+                  .attr("type", "button")
+                  .attr("aria-pressed", String(model.tab === tab))
+                  .on("click", InspectorMessage.SelectedTab({ tab }))
+                  .children(tab)
+              )
             ),
-        },
-        h
-      ),
-      ...(model.open
-        ? [
-            h.section(
-              [h.AriaLabel("Rat devtools"), h.Class("rat-panel")],
-              [
-                h.header(
-                  [],
-                  [
-                    h.nav(
-                      [],
-                      ["calls", "contracts", "machines", "session"].flatMap(
-                        (name) =>
-                          Schema.is(Model.fields.tab)(name)
-                            ? [
-                                Button.view(
-                                  {
-                                    onClick: Message.SelectedTab({ tab: name }),
-                                    toView: ({ button }) =>
-                                      h.button(
-                                        [
-                                          ...button,
-                                          h.AriaPressed(
-                                            model.tab === name
-                                              ? "true"
-                                              : "false"
-                                          ),
-                                        ],
-                                        [name]
-                                      ),
-                                  },
-                                  h
-                                ),
-                              ]
-                            : []
-                      )
-                    ),
-                    actionButton("Close", Message.Closed()),
-                  ]
-                ),
-                h.div(
-                  [h.Class("rat-body")],
-                  [
-                    actionButton("Refresh", Message.Refreshed()),
-                    ...fields,
-                    ...(model.pending
-                      ? [h.p([h.Role("status")], ["Loading…"])]
-                      : []),
-                    ...(model.error.length > 0
-                      ? [h.p([h.Role("alert")], [model.error])]
-                      : []),
-                    panelValue(model, h),
-                  ]
-                ),
-              ]
-            ),
-          ]
-        : []),
-    ]
+            actionButton(h, "Close", InspectorMessage.Closed())
+          ),
+          h.div
+            .class("rat-body")
+            .children(
+              actionButton(h, "Refresh", InspectorMessage.Refreshed()),
+              ...fields(h, model),
+              model.pending && h.p.attr("role", "status").children("Loading…"),
+              model.error.length > 0 &&
+                h.p.attr("role", "alert").children(model.error),
+              h.div.key("inspection-result").children(panelValue(h, model))
+            )
+        )
   );
-};
