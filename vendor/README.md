@@ -2,7 +2,7 @@
 
 Keep pinned dependencies here until npm publishes them. Each entry records its build source and removal condition. Nothing is vendored or patched right now.
 
-The current `xstate@6.0.0-beta.3` and `@xstate/effect@1.0.0-beta.2` pins come from npm. Both releases are older than pnpm's default 24-hour release-age window, so their old exact `minimumReleaseAgeExclude` entries are removed. The bridge accepts Effect `^4.0.0`, XState `^6.0.0-beta.3`, and optional `@oxlint/plugins` `^1.76.0`. Its compiled `@xstate/effect/oxlint` export supplies `xstate-effect/no-inline-effect` at error severity.
+The current `xstate@6.0.0-beta.5` and `@xstate/effect@1.0.0-beta.3` pins come from npm. Both releases are older than pnpm's default 24-hour release-age window, so their old exact `minimumReleaseAgeExclude` entries are removed. The bridge accepts Effect `^4.0.0`, XState `^6.0.0-beta.4`, and optional `@oxlint/plugins` `^1.76.0`. Its compiled `@xstate/effect/oxlint` export supplies `xstate-effect/no-inline-effect` at error severity.
 
 - **Vendored packages**: none.
 - **Preview snapshots**: `apps/web` uses `@effect/ui`, `@effect/ui-kit`, and the dev-only `@effect/ui-devtools`. `packages/motion` uses `@effect/ui` to build and test its optional adapter. Every URL pins pkg.pr.new at commit `e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85`. Bump all importers together. The optional motion peer uses the snapshot package version, `0.0.0`. When these packages publish to npm, replace the URLs and the motion peer with exact pins from the same release, regenerate `pnpm-lock.yaml`, and remove the corresponding `0.0.0` release-age exclusions. The registry returns 404 when a cold install verifies these snapshots. Run a cold frozen install and the full gate.

@@ -12,7 +12,7 @@ Historical record. Paths, versions, measurements and instructions below describe
 # XState alpha.69 migration
 
 This page started at `xstate@6.0.0-alpha.69` and `@xstate/effect@1.0.0-alpha.8`.
-The current pins are `xstate@6.0.0-beta.3` and `@xstate/effect@1.0.0-beta.2`; see the beta.3 section.
+This archive records the migration through `xstate@6.0.0-beta.3` and `@xstate/effect@1.0.0-beta.2`. The current pins live in [AGENTS.md](https://github.com/joelhooks/rat-stack/blob/main/AGENTS.md).
 At alpha.69, Effect stayed at `4.0.0`. The bridge peers accepted Effect `^4.0.0` and XState `^6.0.0-alpha.68`.
 
 ## Upstream changes

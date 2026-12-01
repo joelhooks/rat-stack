@@ -1,8 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Fiber, Result, Schema } from "effect";
+import { Effect, Result, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { TestClock } from "effect/testing";
 
 import {
   fixedWatchRoutes,
@@ -12,6 +11,7 @@ import {
   watchDeployment,
   watchVerdict,
 } from "../src/watch.js";
+import { runOnActorClock } from "./actor-clock.js";
 
 it.prop(
   "one sweep of cycles probes every sitemap route",
@@ -131,20 +131,15 @@ it.effect(
       const routes = Array.from({ length: 37 }, (_, index) => `/r/${index}`);
       const requests: { readonly accept: string; readonly path: string }[] = [];
 
-      const fiber = yield* watchDeployment(
-        "https://example.test",
-        300,
-        10
-      ).pipe(
-        Effect.provideService(
-          HttpClient.HttpClient,
-          site(routes, () => false, requests)
+      const evidence = yield* runOnActorClock(
+        watchDeployment("https://example.test", 300, 10).pipe(
+          Effect.provideService(
+            HttpClient.HttpClient,
+            site(routes, () => false, requests)
+          )
         ),
-        Effect.forkChild
+        1000
       );
-
-      yield* TestClock.adjust(1000);
-      const evidence = yield* Fiber.join(fiber);
 
       expect(evidence.routes).toStrictEqual(routes);
 
@@ -164,21 +159,16 @@ it.effect(
     Effect.gen(function* testIncomplete() {
       const routes = Array.from({ length: 37 }, (_, index) => `/r/${index}`);
 
-      const fiber = yield* watchDeployment(
-        "https://example.test",
-        300,
-        10
-      ).pipe(
-        Effect.provideService(
-          HttpClient.HttpClient,
-          site(routes, () => false, [], 50)
+      const failure = yield* runOnActorClock(
+        watchDeployment("https://example.test", 300, 10).pipe(
+          Effect.provideService(
+            HttpClient.HttpClient,
+            site(routes, () => false, [], 50)
+          ),
+          Effect.flip
         ),
-        Effect.flip,
-        Effect.forkChild
+        1000
       );
-
-      yield* TestClock.adjust(1000);
-      const failure = yield* Fiber.join(fiber);
 
       expect(failure.reason).toBe("route-coverage-incomplete");
       expect(failure.evidence.routes).toStrictEqual(routes);
@@ -193,18 +183,13 @@ it.effect(
 
       const client = site(["/r/0", "/r/1"], (path) => path === "/", requests);
 
-      const fiber = yield* watchDeployment(
-        "https://example.test",
-        100,
-        10
-      ).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.result,
-        Effect.forkChild
+      const result = yield* runOnActorClock(
+        watchDeployment("https://example.test", 100, 10).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.result
+        ),
+        100
       );
-
-      yield* TestClock.adjust(100);
-      const result = yield* Fiber.join(fiber);
 
       expect(result._tag).toBe("Failure");
 
@@ -269,16 +254,16 @@ it.effect(
       const routes = Array.from({ length: 12 }, (_, index) => `/r/${index}`);
       const requests: { readonly accept: string; readonly path: string }[] = [];
 
-      const fiber = yield* watchVerdict("https://example.test").pipe(
-        Effect.provideService(
-          HttpClient.HttpClient,
-          site(routes, failingProbe, requests)
+      const verdict = yield* runOnActorClock(
+        watchVerdict("https://example.test").pipe(
+          Effect.provideService(
+            HttpClient.HttpClient,
+            site(routes, failingProbe, requests)
+          )
         ),
-        Effect.forkChild
+        11 * 60_000
       );
 
-      yield* TestClock.adjust(11 * 60_000);
-      const verdict = yield* Fiber.join(fiber);
       const rejected = requests.filter((row) => failingProbe(row.path)).length;
 
       expect(rejected).toBeGreaterThan(0);

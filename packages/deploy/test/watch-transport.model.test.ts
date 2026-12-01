@@ -18,6 +18,7 @@ import {
   watchVerdict,
 } from "../src/watch.js";
 import type { WatchEvidence, WatchObservation } from "../src/watch.js";
+import { runOnActorClock } from "./actor-clock.js";
 
 const Outcome = Schema.Literals([-1, 0, 200, 404, 503]);
 
@@ -370,19 +371,16 @@ const runWatch = Effect.fn("runWatch")(function* runWatch(
   client: HttpClient.HttpClient,
   timing?: { readonly durationMs: number; readonly intervalMs: number }
 ) {
-  const fiber = yield* watchDeployment(
-    "https://example.test",
-    timing?.durationMs ?? 3000,
-    timing?.intervalMs ?? 10
-  ).pipe(
-    Effect.provideService(HttpClient.HttpClient, client),
-    Effect.result,
-    Effect.forkChild
+  const durationMs = timing?.durationMs ?? 3000;
+
+  return yield* runOnActorClock(
+    watchDeployment(
+      "https://example.test",
+      durationMs,
+      timing?.intervalMs ?? 10
+    ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.result),
+    durationMs + 10_000
   );
-
-  yield* TestClock.adjust(20_000);
-
-  return yield* Fiber.join(fiber);
 });
 
 it.effect("the running watch preserves isolated transport blips", () =>
@@ -529,18 +527,10 @@ it.effect(
         routes
       );
 
-      const fiber = yield* watchDeployment(
-        "https://example.test",
-        30_000,
-        1000
-      ).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.result,
-        Effect.forkChild
-      );
-
-      yield* TestClock.adjust(40_000);
-      const result = yield* Fiber.join(fiber);
+      const result = yield* runWatch(client, {
+        durationMs: 30_000,
+        intervalMs: 1000,
+      });
 
       expect(Result.isSuccess(result)).toBe(true);
 
@@ -571,33 +561,33 @@ it.effect.prop(
   },
   ({ durationMs, intervalMs }) =>
     Effect.gen(function* alternatingOutage() {
-      const startedAt = yield* Clock.currentTimeMillis;
-
       const client = transportSite(
         (_, attempt, accept) =>
           accept !== "application/xml" && attempt % 4 !== 0
       );
 
-      const fiber = yield* watchDeployment(
-        "https://example.test",
-        durationMs,
-        intervalMs
-      ).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.result,
-        Effect.flatMap((result) =>
-          Clock.currentTimeMillis.pipe(
-            Effect.map((settledAt) => ({ result, settledAt }))
-          )
-        ),
-        Effect.forkChild
+      const { result, elapsedMs } = yield* runOnActorClock(
+        Effect.gen(function* observeSettlement() {
+          const startedAt = yield* Clock.currentTimeMillis;
+
+          const outcome = yield* watchDeployment(
+            "https://example.test",
+            durationMs,
+            intervalMs
+          ).pipe(
+            Effect.provideService(HttpClient.HttpClient, client),
+            Effect.result
+          );
+
+          const settledAt = yield* Clock.currentTimeMillis;
+
+          return { result: outcome, elapsedMs: settledAt - startedAt };
+        }),
+        durationMs + 10_000
       );
 
-      yield* TestClock.adjust(durationMs + 10_000);
-      const { result, settledAt } = yield* Fiber.join(fiber);
-
       expect(Result.isFailure(result)).toBe(true);
-      expect(settledAt).toBeLessThan(startedAt + durationMs);
+      expect(elapsedMs).toBeLessThan(durationMs);
 
       if (Result.isFailure(result)) {
         expect(result.failure.reason).toBe("transport-blip-ratio");
@@ -628,16 +618,16 @@ it.effect(
   "verdict counts retain blips separately from real non-200 responses",
   () =>
     Effect.gen(function* verdictCounts() {
-      const fiber = yield* watchVerdict("https://example.test").pipe(
-        Effect.provideService(
-          HttpClient.HttpClient,
-          transportSite((path, attempt) => path === "/" && attempt <= 3)
+      const verdict = yield* runOnActorClock(
+        watchVerdict("https://example.test").pipe(
+          Effect.provideService(
+            HttpClient.HttpClient,
+            transportSite((path, attempt) => path === "/" && attempt <= 3)
+          )
         ),
-        Effect.forkChild
+        700_000
       );
 
-      yield* TestClock.adjust(700_000);
-      const verdict = yield* Fiber.join(fiber);
       expect(verdict.outcome).toBe("passed");
       expect(verdict.counts.transportBlips).toBe(2);
       expect(verdict.counts.nonOk).toBe(0);
