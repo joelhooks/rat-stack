@@ -146,7 +146,7 @@ const summaryParagraph = (
   video: TubeVideoValue,
   h: HtmlBuilder<TubeMessage>
 ): readonly (Html | string)[] =>
-  summaryLinks(text, video).map((part) =>
+  summaryLinks(text, video.page?.concepts ?? []).map((part) =>
     part.route === undefined
       ? part.text
       : h.a([h.Href(part.route)], [part.text])

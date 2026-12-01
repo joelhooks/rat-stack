@@ -6,6 +6,7 @@ const entries = {
   "directory-effect-ui": "src/client/directory-effect-ui/entry.ts",
   "news-effect-ui": "src/client/news-effect-ui/entry.ts",
   "reader-effect-ui": "src/client/reader-effect-ui/entry.ts",
+  "tube-effect-ui": "src/client/tube/entry.ts",
 };
 
 const manifestFile = ".vite/manifest.json";

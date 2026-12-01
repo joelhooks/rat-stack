@@ -185,8 +185,11 @@ export const relatedVideos = (
     .slice(0, 4)
     .map(({ candidate }) => candidate);
 
-export const summaryLinks = (text: string, video: TubeVideoValue) => {
-  const matches = (video.page?.concepts ?? [])
+export const summaryLinks = (
+  text: string,
+  concepts: (typeof TubePage.Type)["concepts"]
+) => {
+  const matches = concepts
     .flatMap((concept) => {
       const index = text.toLowerCase().indexOf(concept.term.toLowerCase());
 

@@ -1,10 +1,10 @@
+import { HtmlCommand } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { IsoDate } from "@rat-stack/core/contracts";
 import { Effect, Option, Schema } from "effect";
 
-import { ReaderPage } from "../src/client/reader-effect-ui/component.js";
 import { Tube } from "../src/client/tube/component.js";
 import {
   TubePage,
@@ -12,7 +12,9 @@ import {
   thumbnailUrl,
   watchUrl,
 } from "../src/client/tube/data.js";
-import type { TubeProps } from "../src/client/tube/effect-ui-model.js";
+import { TubeProps } from "../src/client/tube/effect-ui-model.js";
+import type { TubeCard } from "../src/client/tube/effect-ui-model.js";
+import { TubeReaderPage } from "../src/client/tube/reader.js";
 import { readerProps } from "../src/server/reader-effect-ui-props.js";
 import { readerFlagsFixture } from "./reader-fixture.js";
 
@@ -20,25 +22,20 @@ const id = "SxdOUGdseq4";
 
 const title = "Simple Made Easy";
 
-const props: typeof TubeProps.Type = {
-  selected: Option.none(),
-  videos: [
-    {
-      basis: "transcript",
-      channel: "Strange Loop Conference",
-      channelUrl: "https://www.youtube.com/@StrangeLoopConf",
-      checked: Schema.decodeSync(IsoDate)("2026-11-08"),
-      durationSeconds: 3699,
-      id,
-      slug: "simple-made-easy",
-      published: Schema.decodeSync(IsoDate)("2021-09-02"),
-      take: "Simple is not easy.",
-      theme: "systems",
-      tier: "A",
-      title,
-      url: watchUrl(id),
-    },
-  ],
+const card: TubeCard = {
+  basis: "transcript",
+  channel: "Strange Loop Conference",
+  channelUrl: "https://www.youtube.com/@StrangeLoopConf",
+  checked: Schema.decodeSync(IsoDate)("2026-11-08"),
+  durationSeconds: 3699,
+  href: watchUrl(id),
+  id,
+  published: Schema.decodeSync(IsoDate)("2021-09-02"),
+  take: "Simple is not easy.",
+  theme: "systems",
+  tier: "A",
+  title,
+  url: watchUrl(id),
 };
 
 const play = HtmlLocator.role("button", { name: `Play here: ${title}` });
@@ -63,17 +60,16 @@ it.effect(
         written: "2026-11-15",
       });
 
-      const scene = yield* HtmlScene.make(Tube, {
-        ...props,
-        selected: Option.some(id),
-        videos: props.videos.map((video) => ({ ...video, page })),
-      });
+      const scene = yield* HtmlScene.make(
+        Tube,
+        TubeProps.cases.Video.make({ related: [], selected: { ...card, page } })
+      );
 
       scene.expect(iframe).toBeAbsent();
       scene
         .expect(HtmlLocator.role("link", { name: "1:38" }))
         .toHaveAttribute("href", `${watchUrl(id)}&t=98s`);
-      scene.click(play);
+      scene.click(play).resolve(HtmlCommand.Focus, { found: true });
       scene.expect(iframe).toHaveAttribute("src", embedUrl(id));
       scene.expect(HtmlLocator.role("heading", { name: "Summary" })).toExist();
       scene
@@ -86,7 +82,11 @@ it.effect(
   "a card links to YouTube and loads no player until the reader presses play",
   () =>
     Effect.gen(function* tubeCard() {
-      const scene = yield* HtmlScene.make(Tube, props);
+      const scene = yield* HtmlScene.make(
+        Tube,
+        TubeProps.cases.Index.make({ cards: [card] })
+      );
+
       const watch = HtmlLocator.role("link", { name: title });
 
       const thumbnail = HtmlLocator.role("img", {
@@ -98,8 +98,18 @@ it.effect(
       scene.expect(thumbnail).toHaveAttribute("src", thumbnailUrl(id));
       scene.expect(thumbnail).toHaveAttribute("loading", "lazy");
       scene.expect(thumbnail).toHaveAttribute("referrerpolicy", "no-referrer");
-      scene.click(play);
+      scene.click(play).resolve(HtmlCommand.Focus, { found: true });
       scene.expect(iframe).toHaveAttribute("src", embedUrl(id));
+      scene.expect(iframe).toHaveAttribute("title", title);
+      scene
+        .expect(iframe)
+        .toHaveAttribute(
+          "allow",
+          "autoplay; encrypted-media; fullscreen; picture-in-picture"
+        );
+      scene
+        .expect(iframe)
+        .toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
       scene.expect(play).toBeAbsent();
       scene.expect(watch).toHaveAttribute("href", watchUrl(id));
     })
@@ -107,7 +117,7 @@ it.effect(
 
 it.layer(TestHost.layer())("Tube adoption", (test) => {
   test.effect(
-    "switching playback keeps the focused link on a keyed card in place",
+    "playback focuses the named player and keeps keyed cards in place",
     () =>
       Effect.gen(function* retainTubeFocus() {
         const otherId = "PxIBWjiv3og";
@@ -116,23 +126,23 @@ it.layer(TestHost.layer())("Tube adoption", (test) => {
           ...readerFlagsFixture,
           copyPrompts: [],
           tube: Option.some({
-            ...props,
             playing: Option.none(),
-            videos: props.videos.flatMap((video) => [
-              video,
+            selected: Option.none(),
+            videos: [
+              { ...card, slug: "simple-made-easy" },
               {
-                ...video,
+                ...card,
                 id: otherId,
                 slug: "another-talk",
                 title: "Another talk",
                 url: watchUrl(otherId),
               },
-            ]),
+            ],
           }),
         };
 
         const { adopted, container } = yield* ssr(
-          ReaderPage,
+          TubeReaderPage,
           readerProps(flags)
         );
 
@@ -160,14 +170,18 @@ it.layer(TestHost.layer())("Tube adoption", (test) => {
               container.remove();
             })
         );
-        focused.focus();
-        expect(document.activeElement).toBe(focused);
+        first.focus();
+        expect(document.activeElement).toBe(first);
 
         first.click();
         yield* TestHost.settle;
         expect(container.querySelector("iframe")?.getAttribute("src")).toBe(
           embedUrl(id)
         );
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(
+          `Player: ${title}`
+        );
+        second.focus();
         second.click();
         yield* TestHost.settle;
         expect(container.querySelectorAll("iframe")).toHaveLength(1);
@@ -178,7 +192,9 @@ it.layer(TestHost.layer())("Tube adoption", (test) => {
           cards
         );
         expect(container.querySelector(`#video-${id} h3 a`)).toBe(focused);
-        expect(document.activeElement).toBe(focused);
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(
+          "Player: Another talk"
+        );
       })
   );
 });

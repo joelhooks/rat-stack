@@ -117,6 +117,7 @@ it.layer(NodeServices.layer)((test) => {
         expect(pages.map(({ route }) => route)).toEqual(
           expect.arrayContaining([
             tubePagePath,
+            "/tube/production-grade-typescript-by-johannes-schickling",
             "/news",
             "/news/latest",
             "/lore",
@@ -134,11 +135,11 @@ it.layer(NodeServices.layer)((test) => {
         for (const { document, route } of pages) {
           const pageAllows = allowsIn(directivesOf(readerPagePolicy(route)));
 
-          if (route !== tubePagePath && !isTubeVideoPath(route)) {
-            expect(readerPagePolicy(route), route).toBe(
-              readerContentSecurityPolicy
-            );
-          }
+          expect(readerPagePolicy(route), route).toBe(
+            route === tubePagePath || isTubeVideoPath(route)
+              ? tubeContentSecurityPolicy
+              : readerContentSecurityPolicy
+          );
 
           for (const script of document.querySelectorAll("script")) {
             const source = script.getAttribute("src");

@@ -1,5 +1,5 @@
 import { HtmlServer } from "@effect/ui/html";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { ReaderPage } from "../client/reader-effect-ui/component.js";
 import {
@@ -21,7 +21,13 @@ export const renderEffectUiReader = Effect.fn("reader.renderEffectUi")(
     assets: typeof EffectUiAssets.Type
   ) {
     const props = readerProps(page);
-    const rendered = yield* HtmlServer.renderToHtml(ReaderPage, props);
+
+    const component = Option.isSome(props.tube)
+      ? (yield* Effect.tryPromise(() => import("../client/tube/reader.js")))
+          .TubeReaderPage
+      : ReaderPage;
+
+    const rendered = yield* HtmlServer.renderToHtml(component, props);
     const handoff = yield* encodeHandoff({ props, state: rendered.state });
     const canonical = `${page.origin}${page.page.metadata.canonicalPath}`;
 

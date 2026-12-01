@@ -37,10 +37,9 @@ const content = (document: Document) => ({
   ),
 });
 
-it.live.prop(
+it.live(
   "every packaged Tube page preserves the Foldkit text, links and metadata",
-  { start: Schema.Natural },
-  ({ start }) =>
+  () =>
     Effect.gen(function* tubeParity() {
       const fs = yield* FileSystem.FileSystem;
       const paths = yield* Path.Path;
@@ -64,10 +63,9 @@ it.live.prop(
         ["/tube", ...tubePageVideos(data).map(videoPagePath)].toSorted()
       );
       expect(tubePages.length).toBeGreaterThan(1);
-      const offset = start % tubePages.length;
 
       yield* Effect.forEach(
-        [...tubePages.slice(offset), ...tubePages.slice(0, offset)],
+        tubePages,
         (flags) =>
           Effect.gen(function* compareTubePage() {
             const { path } = flags.page;
@@ -101,6 +99,5 @@ it.live.prop(
           }),
         { discard: true }
       );
-    }).pipe(Effect.provide(NodeServices.layer)),
-  { arbitrary: { runs: 3 } }
+    }).pipe(Effect.provide(NodeServices.layer))
 );

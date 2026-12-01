@@ -11,7 +11,7 @@ export const Model = Schema.Struct({
 export type TubeModel = typeof Model.Type;
 
 export const playingAfterClick = (
-  videos: TubeModel["videos"],
+  videos: readonly Pick<TubeModel["videos"][number], "id">[],
   playing: TubeModel["playing"],
   id: string
 ) => (videos.some((video) => video.id === id) ? Option.some(id) : playing);

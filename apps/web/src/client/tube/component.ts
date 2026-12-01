@@ -1,8 +1,14 @@
-import { Html } from "@effect/ui/html";
+import { Component } from "@effect/ui";
+import { Html, HtmlCommand } from "@effect/ui/html";
 import { Option } from "effect";
 
 import { tubeView } from "../../features/tube/view.js";
-import { TubeMessage, TubeProps, TubeState } from "./effect-ui-model.js";
+import {
+  activePlayer,
+  TubeMessage,
+  TubeProps,
+  TubeState,
+} from "./effect-ui-model.js";
 import { playingAfterClick } from "./model.js";
 
 export const Tube = Html.component({
@@ -14,10 +20,22 @@ export const Tube = Html.component({
   init: () => ({ playing: Option.none() }),
   update: ($, message) =>
     TubeMessage.match(message, {
-      ClickedPlay: ({ id }) =>
-        $.evolve({
-          playing: playingAfterClick($.props.videos, $.model.playing, id),
-        }),
+      ClickedPlay: ({ id }) => {
+        const playing = playingAfterClick(
+          TubeProps.match($.props, {
+            Index: ({ cards }) => cards,
+            Video: ({ selected }) => [selected],
+          }),
+          $.model.playing,
+          id
+        );
+
+        return playing === $.model.playing
+          ? $.model
+          : $.evolve({ playing }).run(
+              HtmlCommand.focus(activePlayer, () => Component.noop)
+            );
+      },
     }),
-  view: (h, model) => tubeView(h, { ...h.props, ...model }),
+  view: (h, { playing }) => tubeView(h, h.props, playing),
 });

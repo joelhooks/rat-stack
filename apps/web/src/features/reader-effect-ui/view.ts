@@ -9,7 +9,6 @@ import type {
 } from "../../client/reader-effect-ui/model.js";
 import { ReaderNode } from "../../client/reader-node.js";
 import type { ReaderNodeValue } from "../../client/reader-node.js";
-import { Tube } from "../../client/tube/component.js";
 import { readerStyles } from "../reader.styles.js";
 import {
   agentPointer,
@@ -45,10 +44,13 @@ const renderNode = (
     Text: ({ value }) => value,
   });
 
+export type ReaderSlot = (h: ReaderHtml, props: ReaderPageProps) => ReaderInput;
+
 export const view = (
   h: ReaderHtml,
   props: ReaderPageProps,
-  model: ReaderState
+  model: ReaderState,
+  slot: ReaderSlot | undefined
 ) =>
   h.div.class(readerStyles.shell).children(
     siteHeader(h),
@@ -60,10 +62,7 @@ export const view = (
       }),
       ...breadcrumbView(h, props),
       ...props.nodes.map((node) => renderNode(h, node, props, model)),
-      ...Option.match(props.tube, {
-        onNone: () => [],
-        onSome: (tube) => [Tube(h, { props: tube })],
-      }),
+      slot?.(h, props),
       ...bibliographyView(h, props.bibliography),
       ...referencesView(h, props)
     ),

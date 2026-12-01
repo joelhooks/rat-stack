@@ -29,7 +29,10 @@ import {
   videoObject,
   watchUrl,
 } from "../src/client/tube/data.js";
-import { isReaderRoutePath } from "../src/reader-routes.js";
+import {
+  isReaderRoutePath,
+  isWorkerFirstReaderRoute,
+} from "../src/reader-routes.js";
 import { renderDocument } from "../src/server/reader-document.js";
 import { renderEffectUiReader } from "../src/server/reader-effect-ui-page.js";
 
@@ -316,6 +319,8 @@ it("only published slug paths inherit the Tube policy and forwarding", () => {
   expect(readerPagePolicy(known)).toBe(tubeContentSecurityPolicy);
   expect(isReaderRoutePath(known)).toBe(true);
   expect(isReaderWebsiteRoute(known)).toBe(true);
+  expect(isWorkerFirstReaderRoute(known)).toBe(false);
+  expect(isWorkerFirstReaderRoute("/tube")).toBe(false);
 
   for (const route of [
     "/tube/no",
@@ -387,6 +392,31 @@ it.effect(
         expect("page" in candidate).toBe(false);
         expect(document).toContain(`href="${videoPagePath(candidate)}"`);
       }
+
+      const unpublished = {
+        ...video,
+        id: "ABCDEFGHIJK",
+        slug: "unpublished-test-video",
+        title: "Unpublished test video",
+        url: watchUrl("ABCDEFGHIJK"),
+      };
+
+      const fallback = yield* renderEffectUiReader(
+        {
+          ...flags,
+          tube: Option.some({
+            playing: Option.none(),
+            selected: Option.some(video.id),
+            videos: [video, unpublished],
+          }),
+        },
+        assets
+      );
+
+      expect(fallback.html).toContain(
+        `href="${unpublished.url}">Unpublished test video`
+      );
+      expect(fallback.html).not.toContain(videoPagePath(unpublished));
 
       expect(document.match(/<h1(?:\s|>)/gu)).toHaveLength(1);
       const fs = yield* FileSystem.FileSystem;

@@ -53,6 +53,7 @@ const effectUiAssets = Schema.decodeUnknownSync(
     "directory-effect-ui": EffectUiAssets,
     "news-effect-ui": EffectUiAssets,
     "reader-effect-ui": EffectUiAssets,
+    "tube-effect-ui": EffectUiAssets,
   })
 )(effectUiAssetManifest);
 
@@ -188,7 +189,12 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
       () => import("./server/reader-effect-ui-page.js")
     ).pipe(
       Effect.flatMap(({ renderEffectUiReader }) =>
-        renderEffectUiReader(page, effectUiAssets["reader-effect-ui"])
+        renderEffectUiReader(
+          page,
+          effectUiAssets[
+            Option.isSome(page.tube) ? "tube-effect-ui" : "reader-effect-ui"
+          ]
+        )
       ),
       Effect.map((application) => ({ application, status }))
     );
