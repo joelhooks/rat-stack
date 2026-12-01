@@ -1,76 +1,49 @@
-import { ResourceNotFound } from "@rat-stack/core/contracts";
-import { Effect, Option, Schema } from "effect";
-import { Command } from "foldkit";
-import { load, pushUrl, replaceUrl } from "foldkit/navigation";
-import { fromString } from "foldkit/url";
+import { Command } from "@effect/ui";
+import { Effect, Layer, Schema } from "effect";
 
 import { Message } from "./message.js";
 import { DocumentQueries } from "./queries.js";
+import { ReadDoc } from "./read-command.js";
 
-export const SearchDocs = Command.define("SearchDocs", {
-  args: { generation: Schema.Finite, query: Schema.String },
-  execute: ({ query, generation }) =>
-    DocumentQueries.use((queries) => queries.search(query)).pipe(
-      Effect.map((result) => Message.SucceededSearch({ generation, result })),
-      Effect.orElseSucceed(() => Message.FailedSearch({ generation }))
-    ),
-  messages: [Message.SucceededSearch, Message.FailedSearch],
-});
+export { ReadDoc };
 
-export const ReadDoc = Command.define("ReadDoc", {
-  args: { generation: Schema.Finite, id: Schema.String },
-  execute: ({ id, generation }) =>
-    DocumentQueries.use((queries) => queries.read(id)).pipe(
-      Effect.match({
-        onFailure: (error) =>
-          Message.FailedRead({
-            generation,
-            message: Schema.is(ResourceNotFound)(error)
-              ? error.message
-              : "The document could not be loaded. Try again in a moment.",
-            notFound: Schema.is(ResourceNotFound)(error),
-          }),
-        onSuccess: (document) =>
-          Message.SucceededRead({ document, generation }),
-      })
-    ),
-  messages: [Message.SucceededRead, Message.FailedRead],
-});
+export class SearchDocs extends Command.Service<SearchDocs>()(
+  "docs/SearchDocs",
+  {
+    args: { generation: Schema.Finite, query: Schema.String },
+    success: Schema.Union([
+      Message.cases.SucceededSearch,
+      Message.cases.FailedSearch,
+    ]),
+  }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* makeSearch() {
+      const queries = yield* DocumentQueries;
 
-export const Navigate = Command.define("Navigate", {
-  args: { url: Schema.String },
-  execute: ({ url }) =>
-    pushUrl(url).pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          window.scrollTo(0, 0);
-        })
-      ),
-      Effect.as(Message.CompletedNavigate())
-    ),
-  messages: [Message.CompletedNavigate],
-});
-
-export const ReadLocation = Command.define("ReadLocation", {
-  execute: Effect.sync(() =>
-    Option.match(fromString(window.location.href), {
-      onNone: () => Message.CompletedNavigate(),
-      onSome: (url) => Message.ChangedUrl({ url }),
+      return ({ generation, query }) =>
+        queries.search(query).pipe(
+          Effect.map((result) =>
+            Message.SucceededSearch({ generation, result })
+          ),
+          Effect.orElseSucceed(() => Message.FailedSearch({ generation }))
+        );
     })
-  ),
-  messages: [Message.ChangedUrl, Message.CompletedNavigate],
-});
+  );
+}
 
-export const ReplaceUrl = Command.define("ReplaceUrl", {
-  args: { url: Schema.String },
-  execute: ({ url }) =>
-    replaceUrl(url).pipe(Effect.as(Message.CompletedNavigate())),
-  messages: [Message.CompletedNavigate],
-});
+export const docsCommands = Layer.mergeAll(
+  ReadDoc.layer,
+  SearchDocs.layer
+).pipe(Layer.provide(DocumentQueries.layer));
 
-export const LoadExternal = Command.define("LoadExternal", {
-  args: { href: Schema.String },
-  execute: ({ href }) =>
-    load(href).pipe(Effect.as(Message.CompletedLoadExternal())),
-  messages: [Message.CompletedLoadExternal],
-});
+export const ReplaceUrl = Command.make(
+  "docs/ReplaceUrl",
+  { args: { url: Schema.String } },
+  ({ url }) =>
+    Effect.sync(() => {
+      window.history.replaceState(window.history.state, "", url);
+
+      return Message.CompletedReplaceUrl();
+    })
+);

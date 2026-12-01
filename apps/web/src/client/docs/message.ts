@@ -1,24 +1,27 @@
+import { UiSchema } from "@effect/ui";
 import { ReadOutput, SearchOutput } from "@rat-stack/core/contracts";
 import { Schema } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-import { UrlRequest } from "foldkit/navigation";
-import { Url } from "foldkit/url";
 
-export const Message = defineMessageUnion({
-  ChangedUrl: { url: Url },
-  ClickedLink: { request: UrlRequest },
-  CompletedLoadExternal: {},
-  CompletedNavigate: {},
+export const Message = UiSchema.TaggedEnum({
+  ChangedUrl: { href: Schema.String },
+  CompletedReplaceUrl: {},
   FailedRead: {
     generation: Schema.Finite,
     message: Schema.String,
     notFound: Schema.Boolean,
   },
   FailedSearch: { generation: Schema.Finite },
-  SubmittedSearch: {},
+  SubmittedSearch: { value: Schema.String },
   SucceededRead: { document: ReadOutput, generation: Schema.Finite },
   SucceededSearch: { generation: Schema.Finite, result: SearchOutput },
   UpdatedQuery: { value: Schema.String },
 });
 
-export type AppMessage = typeof Message.Type;
+export const searchFormSubmitted = ({
+  fields,
+}: {
+  readonly fields: Readonly<Record<string, string>>;
+}) => Message.SubmittedSearch({ value: fields.q ?? "" });
+
+export const searchQueryEdited = ({ value }: { readonly value: string }) =>
+  Message.UpdatedQuery({ value });

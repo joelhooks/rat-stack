@@ -205,9 +205,20 @@ it.layer(NodeServices.layer)((test) => {
 
           expect(
             document.querySelectorAll(
-              "form, iframe, object, embed, base, video, audio"
+              "iframe, object, embed, base, video, audio"
             )
           ).toHaveLength(0);
+
+          const forms = [...document.querySelectorAll("form")];
+
+          if (route === "/search") {
+            expect(forms.map((form) => form.getAttribute("action"))).toEqual([
+              "/search",
+            ]);
+            expect(pageAllows("form-action", "/search")).toBe(false);
+          } else {
+            expect(forms, route).toHaveLength(0);
+          }
 
           for (const element of document.querySelectorAll("*")) {
             expect(

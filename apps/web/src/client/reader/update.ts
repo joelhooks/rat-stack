@@ -2,10 +2,6 @@ import { Option, Record } from "effect";
 import { Update } from "foldkit";
 import { modifyFields } from "foldkit/struct";
 
-import { update as updateDocs } from "../../features/app.js";
-import type { AppMessage as DocsMessage } from "../docs/message.js";
-import type { AppModel as DocsModel } from "../docs/model.js";
-import type { DocumentQueries } from "../docs/queries.js";
 import * as MotionDemo from "../motion/index.js";
 import * as Tube from "../tube/index.js";
 import { CopyReaderText, WaitBeforeCopyReset } from "./command.js";
@@ -33,15 +29,6 @@ const copyablePrompt = (model: ReaderModel, id: string) =>
     ? findCopyPrompt(model, id)
     : Option.none();
 
-const foldDocs = Update.foldChild({
-  read: (model: ReaderModel) => model.docs,
-  toParentMessage: (message: DocsMessage) =>
-    Message.GotDocsMessage({ message }),
-  update: updateDocs,
-  write: (model: ReaderModel, docs: DocsModel) =>
-    modifyFields(model, { docs: () => Option.some(docs) }),
-});
-
 const foldMotion = Update.foldChild({
   read: (model: ReaderModel) => model.motion,
   toParentMessage: (message: MotionDemo.MotionDemoMessage) =>
@@ -63,43 +50,37 @@ const foldTube = Update.foldChild({
 export const update = (
   model: ReaderModel,
   message: ReaderMessage
-): Update.Return<ReaderModel, ReaderMessage, DocumentQueries> =>
-  Message.match<Update.Return<ReaderModel, ReaderMessage, DocumentQueries>>(
-    message,
-    {
-      ClickedCopy: ({ id }) =>
-        Option.match(copyablePrompt(model, id), {
-          onNone: () => ({ model }),
-          onSome: ({ text }) => ({
-            commands: [CopyReaderText({ id, text })],
-            model: withCopyStatus(model, id, CopyStatus.Copying()),
-          }),
+): Update.Return<ReaderModel, ReaderMessage> =>
+  Message.match<Update.Return<ReaderModel, ReaderMessage>>(message, {
+    ClickedCopy: ({ id }) =>
+      Option.match(copyablePrompt(model, id), {
+        onNone: () => ({ model }),
+        onSome: ({ text }) => ({
+          commands: [CopyReaderText({ id, text })],
+          model: withCopyStatus(model, id, CopyStatus.Copying()),
         }),
-      CompletedDetectClipboard: ({ access }) => ({
-        model: modifyFields(model, { clipboardAccess: () => access }),
       }),
-      CompletedWaitBeforeCopyReset: ({ id }) => ({
-        model: CopyStatus.guards.Copied(copyStatusOf(model, id))
-          ? withCopyStatus(model, id, CopyStatus.Idle())
-          : model,
-      }),
-      FailedCopyReaderText: ({ id }) => ({
-        model: CopyStatus.guards.Copying(copyStatusOf(model, id))
-          ? withCopyStatus(model, id, CopyStatus.Failed())
-          : model,
-      }),
-      GotDocsMessage: ({ message: docsMessage }) =>
-        foldDocs(model, docsMessage),
-      GotMotionMessage: ({ message: motionMessage }) =>
-        foldMotion(model, motionMessage),
-      GotTubeMessage: ({ message: tubeMessage }) =>
-        foldTube(model, tubeMessage),
-      SucceededCopyReaderText: ({ id }) =>
-        CopyStatus.guards.Copying(copyStatusOf(model, id))
-          ? {
-              commands: [WaitBeforeCopyReset({ id })],
-              model: withCopyStatus(model, id, CopyStatus.Copied()),
-            }
-          : { model },
-    }
-  );
+    CompletedDetectClipboard: ({ access }) => ({
+      model: modifyFields(model, { clipboardAccess: () => access }),
+    }),
+    CompletedWaitBeforeCopyReset: ({ id }) => ({
+      model: CopyStatus.guards.Copied(copyStatusOf(model, id))
+        ? withCopyStatus(model, id, CopyStatus.Idle())
+        : model,
+    }),
+    FailedCopyReaderText: ({ id }) => ({
+      model: CopyStatus.guards.Copying(copyStatusOf(model, id))
+        ? withCopyStatus(model, id, CopyStatus.Failed())
+        : model,
+    }),
+    GotMotionMessage: ({ message: motionMessage }) =>
+      foldMotion(model, motionMessage),
+    GotTubeMessage: ({ message: tubeMessage }) => foldTube(model, tubeMessage),
+    SucceededCopyReaderText: ({ id }) =>
+      CopyStatus.guards.Copying(copyStatusOf(model, id))
+        ? {
+            commands: [WaitBeforeCopyReset({ id })],
+            model: withCopyStatus(model, id, CopyStatus.Copied()),
+          }
+        : { model },
+  });

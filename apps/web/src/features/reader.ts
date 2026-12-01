@@ -11,7 +11,6 @@ import {
   findCopyPrompt,
 } from "../client/reader/model.js";
 import type { ReaderModel } from "../client/reader/model.js";
-import { view as docsView } from "./app.js";
 import * as MotionView from "./motion/index.js";
 import { readerFooter, readerNewsCallout } from "./reader-chrome.js";
 import { readerCopyIcon } from "./reader-copy-icon.js";
@@ -290,17 +289,6 @@ const bodyView = (
       ),
   }),
   ...(cafeSlot === undefined ? [] : [cafeSlot(h)]),
-  ...Option.match(model.docs, {
-    onNone: () => [],
-    onSome: (docs) => [
-      h.submodel({
-        model: docs,
-        slotId: "docs",
-        toParentMessage: (message) => Message.GotDocsMessage({ message }),
-        view: docsView,
-      }),
-    ],
-  }),
   ...Option.match(model.motion, {
     onNone: () => [],
     onSome: (motion) => [

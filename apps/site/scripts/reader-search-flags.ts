@@ -1,9 +1,5 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 
-import {
-  initialModel,
-  Model as DocsModel,
-} from "../../web/src/client/docs/model.ts";
 import { searchCopy } from "../../web/src/features/docs-copy.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
@@ -30,7 +26,6 @@ export const readerSearchFlags = Effect.fn("readerSearchFlags")(
       blocks: [],
       codeFences: [],
       copyPrompts: [],
-      docs: yield* Schema.encodeEffect(DocsModel)(initialModel),
       heading: searchCopy.heading,
       origin,
       page: {

@@ -1,17 +1,18 @@
+import { UiSchema } from "@effect/ui";
 import { ReadOutput, SearchOutput } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
 
 import { AppRoute } from "../../features/route.js";
+import { effectUiHandoff } from "../effect-ui-handoff.js";
 
-export const SearchState = defineTaggedUnion({
+export const SearchState = UiSchema.TaggedEnum({
   Failed: {},
   Idle: {},
   Loaded: { result: SearchOutput },
   Loading: {},
 });
 
-export const ReadState = defineTaggedUnion({
+export const ReadState = UiSchema.TaggedEnum({
   Failed: { message: Schema.String, notFound: Schema.Boolean },
   Idle: {},
   Loaded: { document: ReadOutput },
@@ -26,9 +27,15 @@ export const Model = Schema.Struct({
   search: SearchState,
 });
 
-export type AppModel = typeof Model.Type;
+export type DocsModel = typeof Model.Type;
 
-export const initialModel: AppModel = {
+export const docsRootId = "docs-effect-ui";
+
+export const docsHandoffId = "docs-effect-ui-handoff";
+
+export const DocsHandoff = effectUiHandoff(Schema.Struct({}));
+
+export const initialModel: DocsModel = {
   generation: 0,
   query: "",
   read: ReadState.Idle(),

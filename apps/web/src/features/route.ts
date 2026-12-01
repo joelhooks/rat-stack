@@ -1,28 +1,33 @@
-import { pipe, Schema } from "effect";
-import { Route } from "foldkit";
-import { defineRouteUnion, literal } from "foldkit/route";
+import { UiSchema } from "@effect/ui";
+import { Option, Schema } from "effect";
 
-export const AppRoute = defineRouteUnion({
+export const AppRoute = UiSchema.TaggedEnum({
   NotFound: { path: Schema.String },
   Read: { id: Schema.String },
   Search: { q: Schema.OptionFromNullOr(Schema.String) },
 });
 
-export type AppRouteState = typeof AppRoute.Type;
+export const docsSearchUrl = (query: string) =>
+  `/search?${new URLSearchParams({ q: query })}`;
 
-export const docsReadRouter = pipe(
-  literal("search"),
-  Route.query(Schema.Struct({ id: Schema.String })),
-  Route.mapTo(AppRoute.Read)
-);
+export const parseRoute = (href: string) => {
+  const url = URL.parse(href);
 
-export const docsSearchRouter = pipe(
-  literal("search"),
-  Route.query(Schema.Struct({ q: Schema.OptionFromOptional(Schema.String) })),
-  Route.mapTo(AppRoute.Search)
-);
+  if (url === null) {
+    return AppRoute.NotFound({ path: href });
+  }
 
-export const parseRoute = Route.parseUrlWithFallback(
-  Route.oneOf(docsReadRouter, docsSearchRouter),
-  AppRoute.NotFound
-);
+  const { pathname, searchParams } = url;
+
+  if (pathname !== "/search" && pathname !== "/search/") {
+    return AppRoute.NotFound({ path: pathname });
+  }
+
+  const id = searchParams.getAll("id").at(-1);
+
+  return id === undefined
+    ? AppRoute.Search({
+        q: Option.fromNullishOr(searchParams.getAll("q").at(-1)),
+      })
+    : AppRoute.Read({ id });
+};

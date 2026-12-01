@@ -25,7 +25,7 @@ export const isBlockReaderRoute = (path: string) =>
   );
 
 const hasOnlyReaderContent = (flags: ReaderPageFlags) =>
-  Option.isNone(flags.docs) && Option.isNone(flags.motion);
+  Option.isNone(flags.motion);
 
 export const canProjectReaderBlocks = (flags: ReaderPageFlags) =>
   isBlockReaderRoute(flags.page.path) && hasOnlyReaderContent(flags);

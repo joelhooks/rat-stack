@@ -254,9 +254,11 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
 
 Use [`@effect/ui-kit` primitives](/systems/ui-kit) for interactive UI instead of writing focus, keyboard, or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour. Find components in [effectcn's `llms.txt`](https://www.effectcn.com/llms.txt) and copy them as written from `/components/<slug>.md`. Tailwind v4 maps their utilities to our CSS tokens. Keep the hot-pink rule; use named tokens instead of arbitrary colour utilities.
 
-`apps/web/src/features/<name>/` holds a thin route and view. It reads the Model and sends Messages; components never handle transport, retries, or process startup. `apps/web/src/client/<name>/` owns the Foldkit program: Model, Messages, `update`, and named `Command.define` definitions. Remote state lives in the Model, as Foldkit `AsyncData` or a `foldkit/experimental` `Query`. The capability in `packages/core` is the shared typed edge, imported by both sides. A cartridge owns durable behavior.
+Use `/search` as the Effect UI example. `apps/web/src/features/app.ts` reads the Model and emits Messages with Effect UI's HTML builder. `apps/web/src/client/docs/` owns the schema-backed Model, Messages, `Html.component` and its `update`, and named `Command.Service` and `Command.make` definitions. Remote state lives in the Model. The view never handles transport, retries, or process startup.
 
-One send follows one path: feature → Message → `update` → named Command → `RpcClient` over the contract's `toRpcGroup` → shared capability → server-side Durable Object or database cartridge. The server stays authoritative. The Command returns a result Message, and `update` folds it into the Model.
+One send follows one path: feature → Message → `update` → named Command → `RpcClient` over the shared contracts' `toRpcGroup` → server capability. The server stays authoritative; a cartridge owns any durable behavior. The Command returns a result Message, and `update` folds it into the Model.
+
+Render the same component on the server and in the browser. `apps/web/src/server/docs-effect-ui.ts` renders the HTML and encodes the state handoff. The browser entry adopts it, provides the RPC Layer, then reads the URL. Test transitions with `Story`, drive the view with `HtmlScene`, and check hydration in a real browser.
 
 ## Worker autonomy ladder
 
