@@ -1,6 +1,6 @@
 # @rat-stack/motion
 
-Easing, tweens, springs and interpolation for Foldkit apps. The core is plain TypeScript with no runtime dependencies. A separate entry, `@rat-stack/motion/foldkit`, wires it into a Foldkit program.
+Easing, tweens, springs and interpolation. The core is plain TypeScript with no runtime dependencies. Use `@rat-stack/motion/effect-ui` in an Effect UI component or `@rat-stack/motion/foldkit` in a Foldkit program.
 
 ## Core
 
@@ -28,6 +28,12 @@ Times are milliseconds everywhere, to match Foldkit's frame delta. A spring that
 
 `Transform2D` is decomposed into translate, scale and rotate (radians). Interpolating the parts keeps a rotation a rotation; lerping raw matrix entries shrinks a shape halfway through a turn. The angle interpolates as given, so `0` to `2π` spins once.
 
+## Effect UI adapter
+
+Keep `Motion.motionSchema({ springs: ["dot"], tweens: ["fade"] })` in the component Model and wrap `Motion.Message` in the component's message schema. In `update`, fold the wrapped message into the Model with `Motion.advance`.
+
+Return `Motion.motionSubscriptions(model.motion, toMessage)` from `subscriptions`. It watches reduced motion for the lifetime of the component and requests frames only while something moves. Turning on reduced motion settles existing motion immediately. `startTween`, `retargetTween` and `retargetSpring` also respect the preference.
+
 ## Foldkit adapter
 
 Keep a `Motion` value in the Model, with a `Clock` and the named tweens and springs:
@@ -51,7 +57,7 @@ export const Message = defineMessageUnion({
 - `Motion.startTween`, `Motion.retargetTween` and `Motion.retargetSpring` read the clock. Under reduced motion, each one lands on its target at once, and turning reduced motion on settles everything already moving.
 - `TweenSchema`, `SpringSchema` and `EasingSpecSchema` describe the same values for any other Model field.
 
-Foldkit and Effect are optional peer dependencies. The core needs neither.
+Effect UI, Foldkit and Effect are optional peer dependencies. The core needs none of them.
 
 ## Provenance
 

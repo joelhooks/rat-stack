@@ -7,6 +7,7 @@ import { TestClock } from "effect/testing";
 import { renderToString } from "foldkit/experimental/server";
 import { vi } from "vitest";
 
+import { MotionReaderPage } from "../src/client/motion/reader.js";
 import {
   CopyReaderText,
   DetectClipboard,
@@ -16,6 +17,7 @@ import { ReaderPage } from "../src/client/reader-effect-ui/component.js";
 import { ReaderMessage } from "../src/client/reader-effect-ui/model.js";
 import { init } from "../src/client/reader/init.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
+import { motionStyles } from "../src/features/motion/motion.styles.js";
 import { view } from "../src/features/reader.js";
 import {
   renderDocument,
@@ -120,7 +122,7 @@ const textOf = (root: ParentNode) =>
     (node.textContent ?? "").replaceAll(/\s+/gu, " ").trim()
   );
 
-const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
+const pageStructure = (root: ParentNode) =>
   [
     ...root.querySelectorAll(
       "header, header *, main, main *, footer, footer *"
@@ -128,12 +130,7 @@ const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
   ].map((node) => [
     node.localName,
     ...[...node.attributes]
-      .flatMap(({ name, value }) =>
-        excludeFoldkitMarkers &&
-        (name === "data-foldkit-identity" || name === "data-foldkit-key")
-          ? []
-          : [[name, value]]
-      )
+      .map(({ name, value }) => [name, value])
       .toSorted(([left = ""], [right = ""]) => left.localeCompare(right)),
   ]);
 
@@ -376,30 +373,19 @@ it.live.prop(
               })
             );
 
+            expect(
+              actual.querySelector("#reader-effect-ui"),
+              path
+            ).not.toBeNull();
+            expect(actual.querySelector("[data-foldkit-app]"), path).toBeNull();
+
             if (isMotion) {
               expect(
-                actual.querySelector("#reader-effect-ui"),
-                path
-              ).toBeNull();
-              expect(
-                actual.querySelector("[data-foldkit-app]"),
-                path
-              ).not.toBeNull();
-              expect(
                 actual.querySelector(
-                  'script[type="module"][src^="/assets/app-"]'
+                  'script[type="module"][src^="/assets/motion-effect-ui-"]'
                 ),
                 path
               ).not.toBeNull();
-            } else {
-              expect(
-                actual.querySelector("#reader-effect-ui"),
-                path
-              ).not.toBeNull();
-              expect(
-                actual.querySelector("[data-foldkit-app]"),
-                path
-              ).toBeNull();
             }
 
             expect(actual.documentElement.lang, path).toBe(
@@ -415,7 +401,7 @@ it.live.prop(
               homeUsesNativeCopyTabOrder(actual, expected);
             }
 
-            const actualStructure = pageStructure(actual, isMotion);
+            const actualStructure = pageStructure(actual);
             const expectedStructure = pageStructure(expected);
 
             const mismatch = actualStructure.findIndex(
@@ -522,6 +508,23 @@ it.layer(TestHost.layer())((test) => {
         expect(status.textContent).toBe("");
         expect(button.dataset.copied).toBe("false");
         expect(document.activeElement).toBe(button);
+      }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  test.effect(
+    "SSR adopts the reader and the motion demo without replacing the stage",
+    () =>
+      Effect.gen(function* adoptMotionReader() {
+        const page = yield* flagsAt("/systems/motion");
+        const result = yield* ssr(MotionReaderPage, readerProps(page));
+        expect(result.adopted).toHaveLength(2);
+
+        const dot = result.container.querySelector(
+          `svg circle[class="${motionStyles.tween}"]`
+        );
+
+        expect(dot?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+        expect(dot?.getAttribute("cx")).toBe("150");
       }).pipe(Effect.provide(NodeServices.layer))
   );
 

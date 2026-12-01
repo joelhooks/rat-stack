@@ -46,6 +46,8 @@ const allStarsEntry = "src/client/all-stars-effect-ui/entry.ts";
 
 const directoryEntry = "src/client/directory-effect-ui/entry.ts";
 
+const motionEntry = "src/client/motion/entry.ts";
+
 const newsEntry = "src/client/news-effect-ui/entry.ts";
 
 const readerEntry = "src/client/reader-effect-ui/entry.ts";
@@ -67,9 +69,14 @@ const fixture = (overrideManifest?: ManifestFixture): Plugin => ({
     }
 
     if (
-      [allStarsEntry, directoryEntry, newsEntry, readerEntry, tubeEntry].some(
-        (entry) => id.endsWith(entry)
-      )
+      [
+        allStarsEntry,
+        directoryEntry,
+        motionEntry,
+        newsEntry,
+        readerEntry,
+        tubeEntry,
+      ].some((entry) => id.endsWith(entry))
     ) {
       return `export default ${JSON.stringify(id)}`;
     }
@@ -139,6 +146,7 @@ it.effect("loads dev source URLs without a client build", () =>
     const entries = {
       "all-stars-effect-ui": allStarsEntry,
       "directory-effect-ui": directoryEntry,
+      "motion-effect-ui": motionEntry,
       "news-effect-ui": newsEntry,
       "reader-effect-ui": readerEntry,
       "tube-effect-ui": tubeEntry,
@@ -168,7 +176,7 @@ it.effect(
       }
 
       const names = client.output.map(({ fileName }) => fileName);
-      expect(names).toHaveLength(5);
+      expect(names).toHaveLength(6);
       expect(names).not.toContain(".vite/manifest.json");
 
       const server = yield* buildEnvironment(builder, "ssr");
