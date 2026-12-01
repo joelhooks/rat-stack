@@ -1,18 +1,14 @@
+import { Story } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Tween } from "@rat-stack/motion";
-import * as Motion from "@rat-stack/motion/foldkit";
-import { Schema } from "effect";
+import * as Motion from "@rat-stack/motion/effect-ui";
+import { Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { Message } from "../src/client/motion/message.js";
-import type { MotionDemoMessage } from "../src/client/motion/message.js";
-import {
-  initialModel,
-  TargetId,
-  targetPoint,
-} from "../src/client/motion/model.js";
-import type { MotionDemoModel } from "../src/client/motion/model.js";
-import { isAnimating, update } from "../src/client/motion/update.js";
+import { MotionDemoMessage } from "../src/client/motion/effect-ui-model.js";
+import type { MotionDemoModel } from "../src/client/motion/effect-ui-model.js";
+import { MotionDemo } from "../src/client/motion/effect-ui.js";
+import { TargetId, targetPoint } from "../src/client/motion/geometry.js";
 
 const step = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("target"), target: TargetId }),
@@ -30,26 +26,26 @@ const histories = Arbitrary.schema(
 
 type Step = typeof step.Type;
 
-const toMessage = (next: Step): MotionDemoMessage => {
+const toMessage = (next: Step): typeof MotionDemoMessage.Type => {
   if (next.kind === "target") {
-    return Message.ClickedTarget({ target: next.target });
+    return MotionDemoMessage.ClickedTarget({ target: next.target });
   }
 
   if (next.kind === "frame") {
-    return Message.GotMotionMessage({
+    return MotionDemoMessage.GotMotionMessage({
       message: Motion.Message.TickedFrame({ elapsed: next.elapsed }),
     });
   }
 
   if (next.kind === "reduce") {
-    return Message.GotMotionMessage({
+    return MotionDemoMessage.GotMotionMessage({
       message: Motion.Message.ChangedReducedMotion({
         isReducedMotion: next.reduced,
       }),
     });
   }
 
-  return Message.ClickedReplayCurves();
+  return MotionDemoMessage.ClickedReplayCurves();
 };
 
 const tweenPosition = (current: MotionDemoModel) => [
@@ -57,53 +53,59 @@ const tweenPosition = (current: MotionDemoModel) => [
   Tween.sample(current.motion.tweens.tweenY, current.motion.clock.now),
 ];
 
-it.prop(
+it.effect.prop(
   "across any history both dots chase the last target, the tween dot never jumps, and reduced motion leaves nothing moving",
   { history: histories },
-  ({ history }) => {
-    let current = initialModel;
+  ({ history }) =>
+    Effect.gen(function* motionHistory() {
+      const story = yield* Story.make(MotionDemo, {});
 
-    for (const next of history) {
-      const previous = current;
+      for (const next of history) {
+        const previous = story.model;
+        story.send(toMessage(next));
+        const current = story.model;
 
-      current = update(previous, toMessage(next)).model;
+        const point = targetPoint(current.target);
 
-      const point = targetPoint(current.target);
-
-      expect(current.motion.clock.now).toBeGreaterThanOrEqual(
-        previous.motion.clock.now
-      );
-      expect(current.motion.springs.chaser.target).toStrictEqual([
-        point.x,
-        point.y,
-      ]);
-      expect([
-        current.motion.tweens.tweenX.to,
-        current.motion.tweens.tweenY.to,
-      ]).toStrictEqual([point.x, point.y]);
-
-      if (next.kind === "target" && !current.motion.clock.reducedMotion) {
-        expect(tweenPosition(current)).toStrictEqual(tweenPosition(previous));
-      }
-
-      if (current.motion.clock.reducedMotion) {
-        expect(isAnimating(current)).toBe(false);
-        expect(current.motion.springs.chaser.position).toStrictEqual([
+        expect(current.motion.clock.now).toBeGreaterThanOrEqual(
+          previous.motion.clock.now
+        );
+        expect(current.motion.springs.chaser.target).toStrictEqual([
           point.x,
           point.y,
         ]);
+        expect([
+          current.motion.tweens.tweenX.to,
+          current.motion.tweens.tweenY.to,
+        ]).toStrictEqual([point.x, point.y]);
+
+        if (next.kind === "target" && !current.motion.clock.reducedMotion) {
+          expect(tweenPosition(current)).toStrictEqual(tweenPosition(previous));
+        }
+
+        if (current.motion.clock.reducedMotion) {
+          expect(Motion.isAnimating(current.motion)).toBe(false);
+          expect(current.motion.springs.chaser.position).toStrictEqual([
+            point.x,
+            point.y,
+          ]);
+        }
       }
-    }
-  }
+    })
 );
 
-it("the page opens with one curve sweep running and both dots resting at the centre", () => {
-  const centre = targetPoint("centre");
+it.effect(
+  "the page opens with one curve sweep running and both dots resting at the centre",
+  () =>
+    Effect.gen(function* initialMotion() {
+      const story = yield* Story.make(MotionDemo, {});
+      const centre = targetPoint("centre");
 
-  expect(isAnimating(initialModel)).toBe(true);
-  expect(tweenPosition(initialModel)).toStrictEqual([centre.x, centre.y]);
-  expect(initialModel.motion.springs.chaser.position).toStrictEqual([
-    centre.x,
-    centre.y,
-  ]);
-});
+      expect(Motion.isAnimating(story.model.motion)).toBe(true);
+      expect(tweenPosition(story.model)).toStrictEqual([centre.x, centre.y]);
+      expect(story.model.motion.springs.chaser.position).toStrictEqual([
+        centre.x,
+        centre.y,
+      ]);
+    })
+);

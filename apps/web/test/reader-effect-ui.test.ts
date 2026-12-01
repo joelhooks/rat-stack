@@ -1,4 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
+import { BrowserHost } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
@@ -7,15 +8,23 @@ import { TestClock } from "effect/testing";
 import { renderToString } from "foldkit/experimental/server";
 import { vi } from "vitest";
 
+import { Model as MotionDemoModel } from "../src/client/motion/effect-ui-model.js";
+import { MotionDemo } from "../src/client/motion/effect-ui.js";
+import { MotionReaderPage } from "../src/client/motion/reader.js";
 import {
   CopyReaderText,
   DetectClipboard,
   WaitBeforeCopyReset,
 } from "../src/client/reader-effect-ui/command.js";
 import { ReaderPage } from "../src/client/reader-effect-ui/component.js";
-import { ReaderMessage } from "../src/client/reader-effect-ui/model.js";
+import {
+  ReaderHandoff,
+  readerHandoffId,
+  ReaderMessage,
+} from "../src/client/reader-effect-ui/model.js";
 import { init } from "../src/client/reader/init.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
+import { motionStyles } from "../src/features/motion/motion.styles.js";
 import { view } from "../src/features/reader.js";
 import {
   renderDocument,
@@ -120,7 +129,7 @@ const textOf = (root: ParentNode) =>
     (node.textContent ?? "").replaceAll(/\s+/gu, " ").trim()
   );
 
-const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
+const pageStructure = (root: ParentNode) =>
   [
     ...root.querySelectorAll(
       "header, header *, main, main *, footer, footer *"
@@ -128,12 +137,7 @@ const pageStructure = (root: ParentNode, excludeFoldkitMarkers = false) =>
   ].map((node) => [
     node.localName,
     ...[...node.attributes]
-      .flatMap(({ name, value }) =>
-        excludeFoldkitMarkers &&
-        (name === "data-foldkit-identity" || name === "data-foldkit-key")
-          ? []
-          : [[name, value]]
-      )
+      .map(({ name, value }) => [name, value])
       .toSorted(([left = ""], [right = ""]) => left.localeCompare(right)),
   ]);
 
@@ -376,30 +380,30 @@ it.live.prop(
               })
             );
 
+            expect(
+              actual.querySelector("#reader-effect-ui"),
+              path
+            ).not.toBeNull();
+            expect(actual.querySelector("[data-foldkit-app]"), path).toBeNull();
+
             if (isMotion) {
               expect(
-                actual.querySelector("#reader-effect-ui"),
-                path
-              ).toBeNull();
-              expect(
-                actual.querySelector("[data-foldkit-app]"),
-                path
-              ).not.toBeNull();
-              expect(
                 actual.querySelector(
-                  'script[type="module"][src^="/assets/app-"]'
+                  'script[type="module"][src^="/assets/motion-effect-ui-"]'
                 ),
                 path
               ).not.toBeNull();
-            } else {
-              expect(
-                actual.querySelector("#reader-effect-ui"),
-                path
-              ).not.toBeNull();
-              expect(
-                actual.querySelector("[data-foldkit-app]"),
-                path
-              ).toBeNull();
+
+              const handoff = yield* Schema.decodeEffect(
+                Schema.fromJsonString(ReaderHandoff)
+              )(actual.querySelector(`#${readerHandoffId}`)?.textContent ?? "");
+
+              const motion = yield* Schema.decodeUnknownEffect(MotionDemoModel)(
+                handoff.state["/ReaderPage/MotionDemo[motion-demo]"]
+              );
+
+              expect(motion.target).toBe("centre");
+              expect(motion.motion.springs.chaser.position).toEqual([150, 90]);
             }
 
             expect(actual.documentElement.lang, path).toBe(
@@ -415,7 +419,7 @@ it.live.prop(
               homeUsesNativeCopyTabOrder(actual, expected);
             }
 
-            const actualStructure = pageStructure(actual, isMotion);
+            const actualStructure = pageStructure(actual);
             const expectedStructure = pageStructure(expected);
 
             const mismatch = actualStructure.findIndex(
@@ -437,6 +441,29 @@ it.live.prop(
       );
     }).pipe(Effect.provide(NodeServices.layer)),
   { arbitrary: { runs: 1, maxShrinks: 0 }, timeout: 30_000 }
+);
+
+it.effect(
+  "mounting without server HTML creates SVG elements and preserves viewBox",
+  () =>
+    Effect.gen(function* mountMotionClient() {
+      const container = document.createElement("div");
+      const root = yield* BrowserHost.mountEffect(MotionDemo, {}, container);
+
+      yield* root.adopted;
+
+      const stage = container.querySelector('svg[viewBox="0 0 300 180"]');
+      const plot = container.querySelector('svg[viewBox="-6 -45 112 190"]');
+
+      for (const element of [
+        stage,
+        stage?.querySelector("circle"),
+        plot,
+        plot?.querySelector("polyline"),
+      ]) {
+        expect(element?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+      }
+    })
 );
 
 it.layer(TestHost.layer())((test) => {
@@ -522,6 +549,23 @@ it.layer(TestHost.layer())((test) => {
         expect(status.textContent).toBe("");
         expect(button.dataset.copied).toBe("false");
         expect(document.activeElement).toBe(button);
+      }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  test.effect(
+    "SSR adopts the reader and the motion demo without replacing the stage",
+    () =>
+      Effect.gen(function* adoptMotionReader() {
+        const page = yield* flagsAt("/systems/motion");
+        const result = yield* ssr(MotionReaderPage, readerProps(page));
+        expect(result.adopted).toHaveLength(2);
+
+        const dot = result.container.querySelector(
+          `svg circle[class="${motionStyles.tween}"]`
+        );
+
+        expect(dot?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+        expect(dot?.getAttribute("cx")).toBe("150");
       }).pipe(Effect.provide(NodeServices.layer))
   );
 

@@ -18,16 +18,19 @@ const encodeHandoff = Schema.encodeEffect(ReaderHandoff);
 export const renderEffectUiReader = Effect.fn("reader.renderEffectUi")(
   function* renderEffectUiReader(
     page: ReaderPageFlags,
-    assets: typeof EffectUiAssets.Type
+    assets: typeof EffectUiAssets.Type,
+    component?: typeof ReaderPage
   ) {
     const props = readerProps(page);
 
-    const component = Option.isSome(props.tube)
-      ? (yield* Effect.tryPromise(() => import("../client/tube/reader.js")))
-          .TubeReaderPage
-      : ReaderPage;
+    const reader =
+      component ??
+      (Option.isSome(props.tube)
+        ? (yield* Effect.tryPromise(() => import("../client/tube/reader.js")))
+            .TubeReaderPage
+        : ReaderPage);
 
-    const rendered = yield* HtmlServer.renderToHtml(component, props);
+    const rendered = yield* HtmlServer.renderToHtml(reader, props);
     const handoff = yield* encodeHandoff({ props, state: rendered.state });
     const canonical = `${page.origin}${page.page.metadata.canonicalPath}`;
 

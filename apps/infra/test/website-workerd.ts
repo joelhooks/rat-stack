@@ -14,6 +14,24 @@ import { searchContract, readContract } from "@rat-stack/core/contracts";
 
 export default {
   async test(_controller, env) {
+    for (const [path, marker] of [
+      ["/systems/motion", "READER_NATIVE_MOTION_CANONICAL_OK"],
+      ["/systems/motion/", "READER_NATIVE_MOTION_TRAILING_SLASH_OK"]
+    ]) {
+      const motion = await env.WEBSITE.fetch(new Request(new URL(path, "https://pr-40.ratstack.sh"), {
+        headers: { Accept: "text/html" }
+      }));
+      const html = await motion.text();
+      if (motion.status !== 200 || motion.headers.get("x-preview-commit") !== env.COMMIT ||
+          !html.includes('id="reader-effect-ui"') || !html.includes('Replay curves') ||
+          !html.includes('src="/assets/motion-effect-ui-') ||
+          !html.includes('"/ReaderPage/MotionDemo[motion-demo]"') ||
+          html.includes("data-foldkit-app")) {
+        throw new Error("Native Website motion SSR failed for " + path + ": " + motion.status);
+      }
+      console.log(marker, path);
+    }
+
     const httpClient = HttpClient.make((request) =>
       HttpClientRequest.toWeb(request).pipe(
         Effect.orDie,
@@ -169,9 +187,13 @@ const config :Workerd.Config = (
       { concurrency: "unbounded" }
     );
 
+    const output = `${stdout}${stderr}`;
+
     if (
       exitCode !== 0 ||
-      !`${stdout}${stderr}`.includes("READER_NATIVE_RPC_OK")
+      !output.includes("READER_NATIVE_RPC_OK") ||
+      !output.includes("READER_NATIVE_MOTION_CANONICAL_OK") ||
+      !output.includes("READER_NATIVE_MOTION_TRAILING_SLASH_OK")
     ) {
       return yield* Effect.die(
         new Error(

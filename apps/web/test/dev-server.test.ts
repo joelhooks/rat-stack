@@ -88,6 +88,7 @@ const blockEntry = import.meta.glob("../src/client/reader-effect-ui/entry.ts", {
 const pages = new Map([
   [effectUiEntries["all-stars-effect-ui"], "/all-stars"],
   [effectUiEntries["directory-effect-ui"], "/directory"],
+  [effectUiEntries["motion-effect-ui"], "/systems/motion"],
   [effectUiEntries["news-effect-ui"], "/news"],
   [effectUiEntries["reader-effect-ui"], "/"],
   [effectUiEntries["tube-effect-ui"], "/tube"],
@@ -152,6 +153,9 @@ const checkEntry = (entry: string, route: string, loaders = loadEntries) =>
 
       yield* Effect.promise(load);
       expect(yield* Fiber.join(mounted), route).toBe(true);
+      expect(document.querySelectorAll("#rat-inspector"), route).toHaveLength(
+        1
+      );
     })
   );
 

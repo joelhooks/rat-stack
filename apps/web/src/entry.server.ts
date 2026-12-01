@@ -51,6 +51,7 @@ const effectUiAssets = Schema.decodeUnknownSync(
   Schema.Struct({
     "all-stars-effect-ui": EffectUiAssets,
     "directory-effect-ui": EffectUiAssets,
+    "motion-effect-ui": EffectUiAssets,
     "news-effect-ui": EffectUiAssets,
     "reader-effect-ui": EffectUiAssets,
     "tube-effect-ui": EffectUiAssets,
@@ -174,6 +175,15 @@ const renderReaderHtml = (page: ReaderSourcePage) => {
       effectUiAssets["all-stars-effect-ui"],
       () => import("./server/all-stars-effect-ui.js"),
       renderErrorApplication
+    );
+  }
+
+  if (path === "/systems/motion" && Option.isSome(page.motion)) {
+    return Effect.tryPromise(() => import("./server/motion-effect-ui.js")).pipe(
+      Effect.flatMap(({ renderMotionReader }) =>
+        renderMotionReader(page, effectUiAssets["motion-effect-ui"])
+      ),
+      Effect.map((application) => ({ application, status }))
     );
   }
 

@@ -2,44 +2,24 @@ import { Spring, Tween } from "@rat-stack/motion";
 import * as Motion from "@rat-stack/motion/foldkit";
 import { Schema } from "effect";
 
-export const stageWidth = 300;
+import {
+  chaseDuration,
+  chaseEasing,
+  galleryDuration,
+  TargetId,
+  targetPoint,
+} from "./geometry.js";
 
-export const stageHeight = 180;
+export {
+  galleryDuration,
+  stageHeight,
+  stageWidth,
+  TargetId,
+  targetIds,
+  targetPoint,
+} from "./geometry.js";
 
-export const targetIds = [
-  "top-left",
-  "top",
-  "top-right",
-  "left",
-  "centre",
-  "right",
-  "bottom-left",
-  "bottom",
-  "bottom-right",
-] as const;
-
-export const TargetId = Schema.Literals(targetIds);
-
-export type TargetIdValue = typeof TargetId.Type;
-
-const columns = [40, 150, 260] as const;
-
-const rows = [30, 90, 150] as const;
-
-export const targetPoint = (id: TargetIdValue) => {
-  const index = targetIds.indexOf(id);
-
-  return {
-    x: columns[index % 3] ?? columns[1],
-    y: rows[Math.floor(index / 3)] ?? rows[1],
-  };
-};
-
-export const galleryDuration = 2400;
-
-export const chaseDuration = 700;
-
-export const chaseEasing = "cubicInOut";
+export type { TargetIdValue } from "./geometry.js";
 
 export const MotionState = Motion.motionSchema({
   springs: ["chaser"],
