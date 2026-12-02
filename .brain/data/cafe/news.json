@@ -116,7 +116,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127033803084538140",
     "engagement": {
-      "stars": 29
+      "stars": 33
     },
     "interest": {
       "substance": "demo",
@@ -138,7 +138,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127129252772339838",
     "engagement": {
-      "stars": 10
+      "stars": 14
     },
     "interest": {
       "substance": "tool",
@@ -248,7 +248,7 @@
     },
     "source": "https://github.com/eersnington/rivet-claptrap",
     "engagement": {
-      "stars": 31
+      "stars": 32
     },
     "interest": {
       "substance": "demo",
@@ -270,7 +270,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 139
+      "stars": 144
     },
     "interest": {
       "substance": "tool",
@@ -487,7 +487,7 @@
     },
     "source": "https://github.com/dmmulroy/shaledb",
     "engagement": {
-      "stars": 45
+      "stars": 47
     },
     "interest": {
       "substance": "tool",
@@ -509,7 +509,7 @@
     },
     "source": "https://github.com/ankurmans/caldrin-search-oss",
     "engagement": {
-      "stars": 280
+      "stars": 314
     },
     "interest": {
       "substance": "tool",
@@ -557,6 +557,28 @@
       "editorial": 1,
       "topic": "alchemy-intro",
       "why": "Academind teaches Alchemy 2"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/southpolesteve/postgres-please",
+    "title": "Postgres, please: disposable Postgres databases in Cloudflare Durable Objects",
+    "summary": "Press a button, get a psql connection string. Each database is PostgreSQL 18 compiled to WebAssembly, running in its own Durable Object with SQLite-backed files.",
+    "date": "2026-11-24",
+    "repo": "southpolesteve/postgres-please",
+    "author": {
+      "github": "southpolesteve",
+      "x": null
+    },
+    "source": "https://github.com/southpolesteve/postgres-please",
+    "engagement": {
+      "stars": 21
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "do-postgres-wasm",
+      "why": "Real Postgres over TCP with no database server"
     }
   },
   {
@@ -946,79 +968,6 @@
       "editorial": 1,
       "topic": "foldkit-release",
       "why": "Breaking: result Message schemas"
-    }
-  },
-  {
-    "kind": "thread",
-    "url": "https://x.com/mattpocockuk/status/2122618527840354327",
-    "title": "A prompt for assessing the XState v6 beta",
-    "summary": "Prompt for a coding agent: research the XState v6 beta, apply it to the app's gnarliest problem in a draft PR, verify and grade it.",
-    "date": "2026-11-17",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": "mattpocockuk"
-    },
-    "source": "https://x.com/mattpocockuk/status/2122618527840354327",
-    "topReplies": [
-      {
-        "likes": 19,
-        "text": "@mattpocockuk Thanks! Millions of tokens over many months went into it 😅",
-        "url": "https://x.com/DavidKPiano/status/2122659376531923055",
-        "x": "DavidKPiano"
-      },
-      {
-        "likes": 4,
-        "text": "@mattpocockuk It's even faster if you prompt @DavidKPiano: Is XState v6 beta good?",
-        "url": "https://x.com/betterbomb/status/2122690991807422793",
-        "x": "betterbomb"
-      },
-      {
-        "likes": 3,
-        "text": "@betterbomb @mattpocockuk Yes it's much better than v5 especially for agents",
-        "url": "https://x.com/DavidKPiano/status/2122697186710352089",
-        "x": "DavidKPiano"
-      }
-    ],
-    "engagement": {
-      "likes": 761,
-      "replies": 70,
-      "participants": 78,
-      "bookmarks": 1243,
-      "peers": []
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "xstate-v6",
-      "why": "The XState v6 thread 78 people joined"
-    }
-  },
-  {
-    "kind": "thread",
-    "url": "https://x.com/makisuo/status/2122818263490904221",
-    "title": "Superwall runs all production services on Effect",
-    "summary": "All of Superwall's production services now run on Effect, 29 APIs and services in total, after more than a year and a half of adoption.",
-    "date": "2026-11-17",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": "makisuo"
-    },
-    "source": "https://x.com/makisuo/status/2122818263490904221",
-    "topReplies": [],
-    "engagement": {
-      "likes": 12,
-      "replies": 0,
-      "participants": 0,
-      "bookmarks": 12,
-      "peers": []
-    },
-    "interest": {
-      "substance": "announcement",
-      "editorial": 1,
-      "topic": "adoption",
-      "why": "29 production services on Effect"
     }
   },
   {
@@ -1733,72 +1682,6 @@
       "editorial": 0,
       "topic": "changesets",
       "why": "Changesets rebuilt on Effect"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=rAE_2kiEfvA",
-    "title": "Cause & Effect 10: software engineering in the AI era",
-    "summary": "A clip from Effect's Cause & Effect podcast, episode 10, with John De Goes on software engineering in the AI era.",
-    "date": "2026-11-01",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=rAE_2kiEfvA",
-    "engagement": {
-      "views": 1930
-    },
-    "interest": {
-      "substance": "announcement",
-      "editorial": 0,
-      "topic": "cause-effect-podcast",
-      "why": "John De Goes on engineering with AI"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/julia-script/foldkit-serverfn",
-    "title": "foldkit-serverfn",
-    "summary": "Schema-typed server functions and streaming for Foldkit on effect/rpc: Commands call them, Subscriptions consume streams, and server renders run handlers in process.",
-    "date": "2026-11-01",
-    "repo": "julia-script/foldkit-serverfn",
-    "author": {
-      "github": "julia-script",
-      "x": "JuliaScript"
-    },
-    "source": "https://github.com/julia-script/foldkit-serverfn",
-    "engagement": {
-      "stars": 1
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "foldkit-serverfn",
-      "why": "Typed server functions for Foldkit"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/Manzanita-Research/terrarium-v2",
-    "title": "Terrarium v2",
-    "summary": "Small deterministic agent simulations on Alchemy Domain and Effect, with a run explorer for forking and replaying agent runs.",
-    "date": "2026-11-01",
-    "repo": "Manzanita-Research/terrarium-v2",
-    "author": {
-      "github": "Manzanita-Research",
-      "x": null
-    },
-    "source": "https://github.com/Manzanita-Research/terrarium-v2",
-    "engagement": {
-      "stars": 1
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "domain-sim",
-      "why": "Agent simulations on Alchemy Domain"
     }
   },
   {
