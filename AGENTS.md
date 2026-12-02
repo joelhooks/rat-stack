@@ -11,7 +11,7 @@ Workspace `package.json` files declare the pinned stack. [README.md](./README.md
 - pnpm workspaces + Turborepo (`apps/*`, `packages/*`)
 - Node `>=24.18.0` and pnpm `11.3.0`; do not replace pnpm with Bun or npm for installs
 - Effect `4.1.4` and `@effect/platform-node` `4.1.4`. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
-- XState `6.0.0-beta.5` for finite lifecycles, retries, cancellation, and resumability
+- XState `6.0.0-beta.7` for finite lifecycles, retries, cancellation, and resumability
 - `@xstate/effect` `1.0.0-beta.3` bridges the two: machines run as scoped Effects via `createEffectActor`, side effects are declared `createEffectLogic` actors. `vendor/README.md` keeps the rules for the next unpublished pin
 - [`mdfx` `0.3.4`](https://github.com/joelhooks/mdfx/tree/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7) is the build-only compiler for Lore, the site, and the `.svx` converter. Bump both manifest pins to the new built release commit for each version. No Worker imports it.
 - Effect UI (`@effect/ui`), its headless primitives (`@effect/ui-kit`), and its dev-only timeline (`@effect/ui-devtools`) come from the same exact snapshot in [`vendor/README.md`](./vendor/README.md).

@@ -64,7 +64,7 @@
     "@rat-stack/core": "workspace:*",
     "@xstate/effect": "1.0.0-beta.3",
     "effect": "4.1.4",
-    "xstate": "6.0.0-beta.5"
+    "xstate": "6.0.0-beta.7"
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.4",

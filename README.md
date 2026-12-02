@@ -108,7 +108,7 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **TypeScript `7.0.2`**: strict module and index-access checks.
 - **`@yielded/effect-tsrs` `0.2.3`**: runs TypeScript and Effect diagnostics in `typecheck` and `check`. `--type-check` includes ordinary TypeScript diagnostics; `--strict` makes Effect warnings fail. It bundles tsrs `8f135f106a63`, contained in plain tsrs `0.20.0`.
 - **tsrs `7.1.0-beta.tsrs6`**: experimental compiler targeting TypeScript `7.1.0-beta` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
-- **XState `6.0.0-beta.5`**: real lifecycle states; do not replace those with boolean soup.
+- **XState `6.0.0-beta.7`**: real lifecycle states; do not replace those with boolean soup.
 - **`@xstate/effect` `1.0.0-beta.3`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
 - **Alchemy `2.0.0-beta.87`**: [Infrastructure as Effects](https://alchemy.run): `apps/infra/alchemy.run.ts` is the Stack; cloud providers come from `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql`; `pnpm infra:plan` / `infra:deploy` / `infra:destroy`; auth via `pnpm alchemy profile edit`.
 - **Effect UI, snapshot `e2cb60ec`**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. `@foldkit/markdown` is build-only for content migration. See [Web](https://ratstack.sh/systems/web).
