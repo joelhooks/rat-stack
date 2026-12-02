@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { exerciseContext } from "#shared/core/context.ts";
+import { shortPath } from "#shared/core/report.ts";
 import {
   type FirstPackageDeps,
   firstPackageExercise,
@@ -332,7 +333,7 @@ describe("the 01.1 done check", () => {
     // One header line or two, by the temp path's length.
     const header = r.lines.slice(0, r.lines.indexOf("")).join(" · ");
     expect(header).toBe(
-      `01.1 · t · checking ${r.ctx.guestRoot} (tools in workshop/)`
+      `01.1 · t · checking ${shortPath(r.ctx.guestRoot)} (tools in workshop/)`
     );
     expect(r.text).toContain("VISION.md");
     expect(r.text).toContain("STRETCH  An agent here can't skip the hook.");

@@ -82,7 +82,10 @@ const staticPropertyName = (node: ESTree.MemberExpression): string | null => {
 };
 
 const staticPropertyKeyName = (
-  node: ESTree.ObjectProperty | ESTree.BindingProperty
+  node:
+    | ESTree.ObjectProperty
+    | ESTree.ObjectMethodProperty
+    | ESTree.BindingProperty
 ): string | null => {
   if (!node.computed && node.key.type === "Identifier") {
     return node.key.name;

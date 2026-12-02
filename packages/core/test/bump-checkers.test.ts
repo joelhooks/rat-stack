@@ -13,6 +13,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 
+import { fenceMessage } from "./fixtures/fence-message.ts";
+
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
 interface Scenario {
@@ -21,6 +23,7 @@ interface Scenario {
   readonly npmExit?: number;
   readonly parityExit?: number;
   readonly tsrsVersion?: string;
+  readonly youngPin?: string;
 }
 
 const fixture = (scenario: Scenario = {}) => {
@@ -42,8 +45,8 @@ const fixture = (scenario: Scenario = {}) => {
     path.join(scripts, "bump-checkers.ts")
   );
   copyFileSync(
-    path.join(repoRoot, "scripts/checker-age-exceptions.ts"),
-    path.join(scripts, "checker-age-exceptions.ts")
+    path.join(repoRoot, "scripts/release-age.ts"),
+    path.join(scripts, "release-age.ts")
   );
   writeFileSync(
     path.join(directory, "package.json"),
@@ -65,7 +68,15 @@ const args = process.argv.slice(2);
 appendFileSync("calls.jsonl", JSON.stringify(args) + "\\n");
 if (args[0] === "view") {
   if (${scenario.npmExit ?? 0} !== 0) process.exit(${scenario.npmExit ?? 0});
-  console.log(JSON.stringify(args[1] === "tsrs" ? ${JSON.stringify(scenario.tsrsVersion ?? "0.20.0-ts7.1.0-beta")} : ${JSON.stringify(scenario.effectVersion ?? "0.2.2")}));
+  if (args[2] === "time") {
+    const version = args[1].slice(args[1].lastIndexOf("@") + 1);
+    const fresh = args[1] === ${JSON.stringify(scenario.youngPin ?? "")};
+    console.log(JSON.stringify({ [version]: fresh ? new Date().toISOString() : "2026-01-01T00:00:00.000Z" }));
+  } else {
+    console.log(JSON.stringify(args[1] === "tsrs" ? ${JSON.stringify(scenario.tsrsVersion ?? "0.20.0-ts7.1.0-beta")} : ${JSON.stringify(scenario.effectVersion ?? "0.2.2")}));
+  }
+} else if (args[0] === "config") {
+  console.log("{}");
 } else if (args[0] === "exec") {
   console.log("effect-tsrs 0.2.2 (tsrs 8f135f106a63)");
 } else if (args[0] === "typecheck:parity") {
@@ -136,10 +147,13 @@ describe("checker bump CLI", () => {
     });
   });
 
-  it("updates exact pins across workspaces and age exceptions before install and parity", () => {
+  it("updates aged pins across workspaces without writing exclusions, then installs and checks parity", () => {
     withFixture(
       { effectVersion: "0.3.0", tsrsVersion: "0.21.0" },
       ({ directory, run }) => {
+        const workspacePath = path.join(directory, "pnpm-workspace.yaml");
+        const workspace = readFileSync(workspacePath, "utf-8");
+
         const result = run();
         expect(result.status, result.stderr).toBe(0);
         expect(
@@ -152,26 +166,58 @@ describe("checker bump CLI", () => {
           )
         ).toContain('"tsrs": "0.21.0"');
 
-        const workspace = readFileSync(
-          path.join(directory, "pnpm-workspace.yaml"),
-          "utf-8"
-        );
-
-        expect(workspace).toContain("@yielded/effect-tsrs@0.3.0");
-        expect(workspace).toContain("@yielded/effect-tsrs-linux-x64@0.3.0");
-        expect(workspace).toContain("tsrs@0.21.0");
-        expect(workspace).not.toContain("@0.2.2");
+        expect(readFileSync(workspacePath, "utf-8")).toBe(workspace);
 
         const calls = readFileSync(
           path.join(directory, "calls.jsonl"),
           "utf-8"
         );
 
-        expect(calls).toContain('["install","--ignore-scripts"]');
+        expect(calls).toContain(
+          '["install","--ignore-scripts","--lockfile-only","--config.minimum-release-age-strict=true"]'
+        );
+        expect(calls).toContain(
+          '["install","--frozen-lockfile","--ignore-scripts"]'
+        );
         expect(calls.indexOf('"install"')).toBeLessThan(
           calls.indexOf('"typecheck:parity"')
         );
         expect(result.stdout).toContain("0.2.2 -> 0.3.0");
+      }
+    );
+  });
+
+  it("refuses a young second target before changing either pin or installing", () => {
+    withFixture(
+      {
+        effectVersion: "0.3.0",
+        tsrsVersion: "0.21.0",
+        youngPin: "@yielded/effect-tsrs@0.3.0",
+      },
+      ({ directory, run }) => {
+        const before = manifestFiles.map((file) =>
+          readFileSync(path.join(directory, file), "utf-8")
+        );
+
+        const result = run();
+
+        const after = manifestFiles.map((file) =>
+          readFileSync(path.join(directory, file), "utf-8")
+        );
+
+        expect(result.status).toBe(1);
+        expect(fenceMessage(result.stderr.trim())).toMatchObject({
+          what: "@yielded/effect-tsrs@0.3.0 is 0m old.",
+          why: "The release-age window is 24h.",
+        });
+        expect(result.stderr).toMatch(
+          /Fix: rerun `pnpm bump:checkers` after \d{4}-\d{2}-\d{2}T.*Z\./u
+        );
+        expect(after).toEqual(before);
+        expect(
+          readFileSync(path.join(directory, "calls.jsonl"), "utf-8")
+        ).not.toMatch(/"(?:install|typecheck:parity)"/u);
+        expect(result.stdout).toContain("parity: not run");
       }
     );
   });

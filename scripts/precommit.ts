@@ -128,7 +128,7 @@ const validate = Effect.fnUntraced(function* validate(
 
   const cacheHome = path.resolve(
     process.env.XDG_CACHE_HOME ??
-      path.join(process.getBuiltinModule("os").homedir(), ".cache")
+      path.join(process.getBuiltinModule("node:os").homedir(), ".cache")
   );
 
   const hookHome = path.join(cacheHome, "rat-stack", "precommit");

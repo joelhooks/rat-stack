@@ -187,10 +187,7 @@ const parameterizedReadBoundaries = new Map(
       "The file-inspection port accepts a caller-selected path"
     ),
     "packages/core/test/bump-checkers.test.ts": [
-      ...hashed(
-        "scripts/bump-checkers.ts",
-        "scripts/checker-age-exceptions.ts"
-      ),
+      ...hashed("scripts/bump-checkers.ts", "scripts/release-age.ts"),
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
