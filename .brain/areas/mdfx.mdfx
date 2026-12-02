@@ -33,7 +33,7 @@ Existing MCP resource keys keep their `.svx` suffix. The keys identify published
 Rat-stack pins the [built MDFX release](https://github.com/joelhooks/mdfx/tree/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7). Each version bump pins a new release commit.
 
 - Run `pnpm --filter @rat-stack/site build` to compile the site corpus with that pin.
-- Run `pnpm --filter @rat-stack/site exec vitest run test/content-migration.test.ts` to check the site migration, including registry alignment.
+- Run `pnpm --filter @rat-stack/site exec vitest run test/component-registry.test.ts test/reference-components.test.ts` to check the active registry and reader references.
 - Run `pnpm test` in the MDFX source repository to check the parser, codemod, source coordinates, and Svelte markup.
 
 This package runs at build time. The existing site generator still owns publication.

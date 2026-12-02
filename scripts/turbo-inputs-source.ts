@@ -82,8 +82,6 @@ const parameterizedReadBoundaries = new Map(
       ),
     ],
     "apps/site/scripts/learn-snippets.ts": hashed(".brain/data/learn-cards/**"),
-    "apps/site/scripts/migration-inputs.ts": contentRoots,
-    "apps/site/scripts/migration-writer.ts": temporary(),
     "apps/site/scripts/portable-skills.ts": hashed("skills/**"),
     "apps/site/scripts/reader-learn-flags.ts": hashed(".brain/**"),
     "apps/site/scripts/reader-site-inputs.ts": hashed(
@@ -125,7 +123,6 @@ const parameterizedReadBoundaries = new Map(
     ],
     "apps/site/test/fixtures/local-storage.ts": temporary(),
     "apps/site/test/generated-content.ts": hashed("apps/site/dist/content/**"),
-    "apps/site/test/migration-writer.test.ts": temporary(),
     "apps/site/test/og-route-gate.test.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/reader-asset-headers.test.ts": temporary(
       "<test-created reader output>/**"
@@ -139,9 +136,6 @@ const parameterizedReadBoundaries = new Map(
     ],
     "apps/site/test/worker-observability.test.ts": sourceTree("apps/**/*.ts"),
     "apps/site/test/workshop-worker.test.ts": temporary(),
-    "apps/web/scripts/migration-hand-page.ts": hashed(
-      "apps/site/dist/content/**"
-    ),
     "apps/web/scripts/reader-build.ts": [
       ...hashed("apps/site/dist/content/**"),
       ...temporary("<reader build output>/**"),
@@ -178,7 +172,11 @@ const parameterizedReadBoundaries = new Map(
       "apps/web/dist/client/**",
       ".brain/data/tube.json"
     ),
-    "apps/web/test/content-migration.test.ts": hashed("apps/web/dist/**"),
+    "apps/web/test/content-migration.test.ts": hashed(
+      "apps/web/dist/**",
+      "apps/site/dist/app.js",
+      "apps/site/dist/content/**"
+    ),
     "apps/web/test/tube.pages.test.ts": hashed("apps/web/dist/**"),
     "apps/web/test/website-preview.test.ts": temporary(
       "<preview test output>/lore/café/index.html"

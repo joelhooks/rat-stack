@@ -368,19 +368,6 @@
       "reason": "Builds the full reader site inputs, then renders every All Stars profile and the index."
     }
   ],
-  "apps/web/test/content-migration.test.ts": [
-    {
-      "budget": [
-        "test",
-        [
-          "the migrated hand page keeps its Markdown response and ships its snippets and bibliography in prerendered HTML"
-        ],
-        "timeout",
-        "60000"
-      ],
-      "reason": "Waits for the migration parser, pinned snippet sources, Markdown readback and the built HTML artifact."
-    }
-  ],
   "apps/web/test/dev-server.test.ts": [
     {
       "budget": [
