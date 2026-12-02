@@ -50,14 +50,16 @@ The initial route ledger covers 124 generated page paths and both HTML and Markd
 
 No `@foldkit/markdown` pin is added for slice A. The content lane can use the verified shape when its dependency receives approval.
 
-## Migration proof
+## Migration proof (historical)
+
+Rat-stack retired the Foldkit comparator and its fixture. This section records how the original proof worked.
 
 The migration packet keeps all 166 `.svx` sources. It makes no route change.
 The source AST has five component pages and 50 pinned snippet references.
 
-`pnpm content:migrate --dry-run` compares agent Markdown from two independent trees.
-The old component renderer reads `.svx`. The new renderer folds the Foldkit Document.
-Both use the existing component definitions and snippet resolver.
+The retired `pnpm content:migrate --dry-run` command compared agent Markdown from two independent trees.
+The old component renderer read `.svx`. The comparator folded the Foldkit Document.
+Both used the existing component definitions and snippet resolver.
 
 - 162 pages compile with zero source-body diffs.
 - Two pages contain raw HTML figures inside `HumanOnly`.
@@ -68,7 +70,7 @@ Both use the existing component definitions and snippet resolver.
 - A blocked run writes no candidates. A successful run writes outside the Brain.
 - Candidate publication preflights all existing files. Repeated runs preserve identical files and refuse different files.
 
-The hand page is `services-capture-dependencies`. Its fixture lives under `apps/web/test/fixtures/content-migration/`.
+The hand page was `services-capture-dependencies`. Its retired fixture was `apps/web/test/fixtures/content-migration/services-capture-dependencies.md`.
 The hand page has six bibliography entries, two terms, internal links, and two pinned excerpts.
 
 The test builds its body from the fixture and resolves excerpts before rendering.
@@ -77,7 +79,7 @@ The complete Document renders to the old response: 16,427 bytes, also verified a
 The HTML test renders the same Document with a `CodeBlock` override and resolved snippet tokens.
 No production route imports this proof.
 
-## Frontmatter decision
+## Frontmatter decision (historical)
 
 Pre-split YAML before the Foldkit parser. Keep the YAML object beside the Document.
 `MigrationFrontmatter` derives nested fields from `loreFrontmatterSchema`. The existing bibliography Schema decodes each source.
@@ -97,7 +99,7 @@ Another property checks decoded island attributes.
 Dropping the first attribute character makes that property fail on its first run.
 The mutation is restored. The mapper and filesystem publication checks pass.
 
-## Cutover conditions
+## Cutover conditions (historical)
 
 Do not cut over while any page fails or any round-trip diff remains.
 Hand-map the figures and task state. Review the literal brace placeholder without changing the quoted source claim.

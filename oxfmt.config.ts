@@ -8,10 +8,4 @@ export default defineConfig({
     "skills/security-audit/**",
     "examples/**",
   ],
-  overrides: [
-    {
-      files: ["apps/web/test/fixtures/content-migration/*.md"],
-      options: { proseWrap: "preserve" },
-    },
-  ],
 });

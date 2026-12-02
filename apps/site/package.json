@@ -84,7 +84,6 @@
     "@effect/platform-browser": "4.1.4",
     "@effect/platform-node": "4.1.4",
     "@effect/vitest": "4.1.4",
-    "@foldkit/markdown": "0.15.0",
     "@rat-stack/code-snippets": "workspace:*",
     "@rat-stack/og": "workspace:*",
     "@types/mdast": "4.0.4",
