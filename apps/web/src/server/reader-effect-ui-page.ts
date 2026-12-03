@@ -1,5 +1,5 @@
-import { HtmlServer } from "@effect/ui/html";
 import { Effect, Option, Schema } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { ReaderPage } from "../client/reader-effect-ui/component.js";
 import {

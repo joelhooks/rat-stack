@@ -1,6 +1,6 @@
-import { Command } from "@effect/ui";
 import { ResourceNotFound } from "@rat-stack/core/contracts";
 import { Effect, Schema } from "effect";
+import { Command } from "effect/ui";
 
 import { Message } from "./message.js";
 import { DocumentQueries } from "./queries.js";

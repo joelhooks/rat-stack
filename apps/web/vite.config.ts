@@ -34,9 +34,9 @@ export default defineConfig({
   },
   optimizeDeps: {
     entries: ["src/dev/client/entry.ts", ...Object.values(effectUiEntries)],
-    include: ["@effect/ui", "@effect/ui/html", "@effect/ui-devtools"],
+    include: ["effect/ui", "effect/ui/html", "@effect/ui-devtools"],
   },
-  resolve: { dedupe: ["@effect/ui", "effect"] },
+  resolve: { dedupe: ["effect"] },
   plugins: [
     tailwindcss(),
     readerPagesPlugin(),

@@ -30,22 +30,17 @@
     "pretest": "pnpm run --silent build"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.4",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec",
-    "@effect/vitest": "4.1.4",
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
     "@types/node": "24.19.4",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
-    "@effect/ui": "0.0.0",
-    "effect": "4.1.4"
+    "effect": "4.2.0"
   },
   "peerDependenciesMeta": {
-    "@effect/ui": {
-      "optional": true
-    },
     "effect": {
       "optional": true
     }

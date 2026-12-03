@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import {
+  Data,
   Effect,
   Layer,
   Predicate,
@@ -38,6 +39,8 @@ const config = [
 
 type Mode = "present" | "missing" | "offline" | "success";
 
+const { Exited } = Data.taggedEnum<ChildProcessSpawner.ExitStatus>();
+
 const fixture = (mode: Mode) =>
   Effect.sync(() => {
     const base = ChildProcessSpawner.make(() =>
@@ -75,12 +78,12 @@ const fixture = (mode: Mode) =>
             : "Could not resolve host";
 
         const stderr = Stream.make(new TextEncoder().encode(message));
+        const code = ChildProcessSpawner.ExitCode(mode === "success" ? 0 : 1);
 
         const handle: ChildProcessSpawner.ChildProcessHandle = {
           all: stderr,
-          exitCode: Effect.succeed(
-            ChildProcessSpawner.ExitCode(mode === "success" ? 0 : 1)
-          ),
+          exitCode: Effect.succeed(code),
+          exitStatus: Effect.succeed(Exited({ code })),
           getInputFd: () => Sink.drain,
           getOutputFd: () => Stream.empty,
           isRunning: Effect.succeed(false),

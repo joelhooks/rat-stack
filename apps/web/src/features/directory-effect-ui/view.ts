@@ -1,4 +1,3 @@
-import type { Html } from "@effect/ui/html";
 import {
   cafeDomain,
   cafeLetterInitial,
@@ -12,6 +11,7 @@ import type {
   CafeLetterValue,
   CafeProjectValue,
 } from "@rat-stack/core/contracts";
+import type { Html } from "effect/ui/html";
 
 import {
   DirectoryMessage,

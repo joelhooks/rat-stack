@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Schema, Sink, Stream } from "effect";
+import { Data, Effect, Schema, Sink, Stream } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -59,10 +59,15 @@ it.prop(
   }
 );
 
-const lintHandle = (exitCode: number, stdout: string, stderr: string) =>
-  ChildProcessSpawner.makeHandle({
+const { Exited } = Data.taggedEnum<ChildProcessSpawner.ExitStatus>();
+
+const lintHandle = (exitCode: number, stdout: string, stderr: string) => {
+  const code = ChildProcessSpawner.ExitCode(exitCode);
+
+  return ChildProcessSpawner.makeHandle({
     all: Stream.empty,
-    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+    exitCode: Effect.succeed(code),
+    exitStatus: Effect.succeed(Exited({ code })),
     getInputFd: () => Sink.drain,
     getOutputFd: () => Stream.empty,
     isRunning: Effect.succeed(false),
@@ -73,6 +78,7 @@ const lintHandle = (exitCode: number, stdout: string, stderr: string) =>
     stdout: Stream.make(new TextEncoder().encode(stdout)),
     unref: Effect.succeed(Effect.void),
   });
+};
 
 const lintSpawner = (exitCode: number, stdout: string, stderr: string) =>
   ChildProcessSpawner.make(() =>

@@ -1,5 +1,5 @@
-import { Subscription } from "@effect/ui";
 import { Context, Stream } from "effect";
+import { Subscription } from "effect/ui";
 
 import { Message } from "./message.js";
 

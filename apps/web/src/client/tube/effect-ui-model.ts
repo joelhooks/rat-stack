@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { TubePage, TubeVideo, YoutubeVideoId } from "./data.js";
 import { Model } from "./model.js";

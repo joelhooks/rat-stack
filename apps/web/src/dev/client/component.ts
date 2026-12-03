@@ -1,5 +1,5 @@
-import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Option } from "effect";
+import { Html, HtmlSubscription } from "effect/ui/html";
 
 import { view } from "../features/overlay/overlay.js";
 import { Inspect } from "./devtools.js";

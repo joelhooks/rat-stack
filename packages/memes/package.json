@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "spdx-license-ids": "3.0.24"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.4",
+    "@effect/vitest": "4.2.0",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

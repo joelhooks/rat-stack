@@ -1,6 +1,6 @@
-import { Story } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
+import { Story } from "effect/ui/testing";
 
 import { ReadDoc, ReplaceUrl, SearchDocs } from "../src/client/docs/command.js";
 import { DocsPage } from "../src/client/docs/component.js";

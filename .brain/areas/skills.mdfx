@@ -71,7 +71,7 @@ sources:
 
 A skill is a directory with a `SKILL.md` instruction file and any companion files. A skill bundle collects those directories for publication. Rat-stack builds one bundle from `skills/`.
 
-- The site serves the bundle over [MCP](/lore/mcp-is-another-surface) at `/mcp`. [Effect](/lore/effect-basics) 4.1.4 registers the skills with `McpServer.registerSkill`. The workspace CLI serves the same bundle over standard input and output.
+- The site serves the bundle over [MCP](/lore/mcp-is-another-surface) at `/mcp`. [Effect](/lore/effect-basics) 4.2.0 registers the skills with `McpServer.registerSkill`. The workspace CLI serves the same bundle over standard input and output.
 - The [Executor index](/.well-known/agent-skills/executor/index.json) serves the same files over HTTP. Each entry lists `SKILL.md` first, then companion paths, with a version digest for the whole entry.
 - Both channels publish the defensive [security audit skill](/skills/security-audit). The site leaves out supporting files that can assist exploit development.
 - The [original discovery index](/.well-known/agent-skills/index.json) points to the Executor index with a `Link` header.

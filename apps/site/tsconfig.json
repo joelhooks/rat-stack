@@ -48,6 +48,23 @@
           "effect/rpc/RpcSerialization",
           "effect/rpc/RpcServer",
           "effect/testing/TestConsole"
+        ],
+        "overrides": [
+          {
+            "include": ["../web/src/client/directory-effect-ui/model.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ui/UiSchema#TaggedEnum",
+                "effect/ui/html/Html#ref"
+              ]
+            }
+          },
+          {
+            "include": ["../web/src/client/motion/effect-ui-model.ts"],
+            "options": {
+              "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
+            }
+          }
         ]
       }
     ],

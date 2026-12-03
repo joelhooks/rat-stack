@@ -74,9 +74,7 @@ The server forwards `/rpc` to the private RpcBackend Worker. Browser Commands ca
 
 [Effect UI](/glossary#e) continues the work of Foldkit 0.x. The [announcement](https://ui.effect.website/article.md) says the future full-stack Foldkit will use Effect UI as its frontend.
 
-Effect UI is usable today. As of 26 November 2026, its packages install from [commit snapshots on pkg.pr.new](https://pkg.pr.new/~/Effect-TS/ui), not npm. Take every Effect UI package from the same commit, as the [README](https://github.com/Effect-TS/ui/blob/e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85/README.md#snapshots) says. `@effect/ui` runs on Effect 4.1.4, the version rat-stack pins: its [peer range](https://github.com/Effect-TS/ui/blob/e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85/packages/ui/package.json) is `^4.1.4`.
-
-The framework covers components, routing, server rendering, hydration, and test harnesses ([README](https://github.com/Effect-TS/ui/blob/e2cb60ec65f2f2bd37813c5c5dc5378c42b03c85/README.md#packages)). The README marks the packages experimental. There is no upgrade guide from Foldkit 0.x yet; the authors say the move “will be an upgrade, not a rewrite.” Foldkit 0.x gets critical bug fixes until Effect UI ships with an upgrade guide.
+[Effect 4.2.0](https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0) ships `effect/ui`, `effect/ui/html`, and `effect/ui/kit`. These exports are marked unstable. Rat-stack uses the HTML export for server rendering and hydration, and the testing exports for Stories and Scenes. The separate `@effect/ui-devtools` package matches the Effect version and stays out of the production bundle.
 
 Rat-stack pins the snapshot `e2cb60ec`. A cold install depends on pkg.pr.new retaining those artifacts.
 

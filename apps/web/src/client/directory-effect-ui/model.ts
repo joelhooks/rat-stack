@@ -1,5 +1,3 @@
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   CafeLetter,
   CafeProject,
@@ -7,6 +5,8 @@ import {
 } from "@rat-stack/core/contracts";
 import type { CafeLetterValue } from "@rat-stack/core/contracts";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { effectUiHandoff } from "../effect-ui-handoff.js";
 

@@ -1,5 +1,5 @@
-import { HtmlServer } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { DirectoryPage } from "../client/directory-effect-ui/component.js";
 import {

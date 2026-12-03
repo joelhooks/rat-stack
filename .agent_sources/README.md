@@ -15,7 +15,7 @@ Refs below are derived from the workspace `package.json` pins by `scripts/vendor
 
 | Path | Upstream | Ref | Why |
 | --- | --- | --- | --- |
-| `github.com/Effect-TS/effect` | https://github.com/Effect-TS/effect.git | `effect@4.1.4` | Effect v4 Schema, Context.Service, Config, platform-node, CLI, `@effect/vitest` |
+| `github.com/Effect-TS/effect` | https://github.com/Effect-TS/effect.git | `effect@4.2.0` | Effect v4 Schema, Context.Service, Config, platform-node, CLI, `@effect/vitest` |
 | `github.com/kitlangton/effect-solutions` | https://github.com/kitlangton/effect-solutions.git | `main` | Idiomatic Effect patterns (Kit) |
 | `github.com/statelyai/xstate` | https://github.com/statelyai/xstate.git | `xstate@6.0.0-beta.5` | XState `6.0.0-beta.5` core plus `packages/xstate-effect` at `1.0.0-beta.3` (both versions verified at 04b26b8670ec6724279764579a74043fb83960da) |
 | `github.com/alchemy-run/alchemy` | https://github.com/alchemy-run/alchemy.git | `v2.0.0-beta.87` | Alchemy resources, Cloudflare and AWS providers, Effect-native Stack API |

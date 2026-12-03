@@ -1,5 +1,5 @@
-import { HtmlServer } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { AllStarsPage } from "../client/all-stars-effect-ui/component.js";
 import {

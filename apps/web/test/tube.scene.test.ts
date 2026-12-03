@@ -1,9 +1,9 @@
-import { HtmlCommand } from "@effect/ui/html";
-import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
-import { Locator, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { IsoDate } from "@rat-stack/core/contracts";
 import { Effect, Option, Schema } from "effect";
+import { HtmlCommand } from "effect/ui/html";
+import { HtmlLocator, HtmlScene, ssr } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 
 import { Tube } from "../src/client/tube/component.js";
 import {

@@ -1,5 +1,5 @@
-import { Html } from "@effect/ui/html";
 import * as Motion from "@rat-stack/motion/effect-ui";
+import { Html } from "effect/ui/html";
 
 import { view } from "../../features/motion/effect-ui-view.js";
 import { initialModel, MotionDemoMessage, Model } from "./effect-ui-model.js";
