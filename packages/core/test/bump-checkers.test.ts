@@ -68,10 +68,16 @@ const args = process.argv.slice(2);
 appendFileSync("calls.jsonl", JSON.stringify(args) + "\\n");
 if (args[0] === "view") {
   if (${scenario.npmExit ?? 0} !== 0) process.exit(${scenario.npmExit ?? 0});
-  if (args[2] === "time") {
-    const version = args[1].slice(args[1].lastIndexOf("@") + 1);
+  if (args[2] === "optionalDependencies") {
+    const delimiter = args[1].lastIndexOf("@");
+    const name = args[1].slice(0, delimiter);
+    const version = args[1].slice(delimiter + 1);
     const fresh = args[1] === ${JSON.stringify(scenario.youngPin ?? "")};
-    console.log(JSON.stringify({ [version]: fresh ? new Date().toISOString() : "2026-01-01T00:00:00.000Z" }));
+    const platform = name === "tsrs" ? "@tsrs/win32-arm64" : name === "@yielded/effect-tsrs" ? "@yielded/effect-tsrs-linux-x64" : undefined;
+    console.log(JSON.stringify({
+      optionalDependencies: platform === undefined ? undefined : { [platform]: version },
+      time: { [version]: fresh ? new Date().toISOString() : "2026-01-01T00:00:00.000Z" },
+    }));
   } else {
     console.log(JSON.stringify(args[1] === "tsrs" ? ${JSON.stringify(scenario.tsrsVersion ?? "0.20.0-ts7.1.0-beta")} : ${JSON.stringify(scenario.effectVersion ?? "0.2.2")}));
   }
@@ -187,37 +193,62 @@ describe("checker bump CLI", () => {
     );
   });
 
-  it("refuses a young second target before changing either pin or installing", () => {
-    withFixture(
-      {
-        effectVersion: "0.3.0",
-        tsrsVersion: "0.21.0",
-        youngPin: "@yielded/effect-tsrs@0.3.0",
-      },
-      ({ directory, run }) => {
-        const before = manifestFiles.map((file) =>
-          readFileSync(path.join(directory, file), "utf-8")
-        );
+  it.each([
+    "@yielded/effect-tsrs@0.3.0",
+    "@yielded/effect-tsrs-linux-x64@0.3.0",
+    "@tsrs/win32-arm64@0.21.0",
+  ])(
+    "refuses young %s before changing either pin or installing",
+    (youngPin) => {
+      withFixture(
+        {
+          effectVersion: "0.3.0",
+          tsrsVersion: "0.21.0",
+          youngPin,
+        },
+        ({ directory, run }) => {
+          const before = manifestFiles.map((file) =>
+            readFileSync(path.join(directory, file), "utf-8")
+          );
 
+          const result = run();
+
+          const after = manifestFiles.map((file) =>
+            readFileSync(path.join(directory, file), "utf-8")
+          );
+
+          expect(result.status).toBe(1);
+          expect(fenceMessage(result.stderr.trim())).toMatchObject({
+            what: `${youngPin} is 0m old.`,
+            why: "The release-age window is 24h.",
+          });
+          expect(result.stderr).toMatch(
+            /Fix: rerun `pnpm bump:checkers` after \d{4}-\d{2}-\d{2}T.*Z\./u
+          );
+          expect(after).toEqual(before);
+          expect(
+            readFileSync(path.join(directory, "calls.jsonl"), "utf-8")
+          ).not.toMatch(/"(?:install|typecheck:parity)"/u);
+          expect(result.stdout).toContain("parity: not run");
+        }
+      );
+    }
+  );
+
+  it("bumps a moving pin without aging the unchanged checker", () => {
+    withFixture(
+      { tsrsVersion: "0.21.0", youngPin: "@yielded/effect-tsrs@0.2.2" },
+      ({ directory, run }) => {
         const result = run();
 
-        const after = manifestFiles.map((file) =>
-          readFileSync(path.join(directory, file), "utf-8")
-        );
-
-        expect(result.status).toBe(1);
-        expect(fenceMessage(result.stderr.trim())).toMatchObject({
-          what: "@yielded/effect-tsrs@0.3.0 is 0m old.",
-          why: "The release-age window is 24h.",
-        });
-        expect(result.stderr).toMatch(
-          /Fix: rerun `pnpm bump:checkers` after \d{4}-\d{2}-\d{2}T.*Z\./u
-        );
-        expect(after).toEqual(before);
+        expect(result.status, result.stderr).toBe(0);
+        expect(
+          readFileSync(path.join(directory, "package.json"), "utf-8")
+        ).toContain('"tsrs": "0.21.0"');
         expect(
           readFileSync(path.join(directory, "calls.jsonl"), "utf-8")
-        ).not.toMatch(/"(?:install|typecheck:parity)"/u);
-        expect(result.stdout).toContain("parity: not run");
+        ).not.toContain('"@yielded/effect-tsrs@0.2.2"');
+        expect(result.stdout).toContain("parity: pass");
       }
     );
   });

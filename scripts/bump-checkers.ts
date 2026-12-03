@@ -7,6 +7,7 @@ import { Clock, DateTime, Effect, Schema } from "effect";
 
 import {
   defaultWindowMinutes,
+  exactPin,
   millisecondsPerMinute,
   PublishTimes,
   ReleaseAgeConfigJson,
@@ -42,8 +43,13 @@ const decodeVersion = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.String)
 );
 
-const decodePublishTimes = Schema.decodeSync(
-  Schema.fromJsonString(PublishTimes)
+const decodeReleaseMetadata = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      optionalDependencies: Dependencies,
+      time: PublishTimes,
+    })
+  )
 );
 
 const decodeReleaseAge = Schema.decodeSync(ReleaseAgeConfigJson);
@@ -162,15 +168,23 @@ const requireAgedReleases = (changes: readonly Change[]) => {
   const windowMinutes = config.minimumReleaseAge ?? defaultWindowMinutes;
   const now = Effect.runSync(Clock.currentTimeMillis);
 
-  for (const { name, newVersion } of changes) {
-    const pin = `${name}@${newVersion}`;
-    const args = ["view", pin, "time", "--json"];
+  const registryRelease = (name: string, version: string) => {
+    const pin = `${name}@${version}`;
+    const args = ["view", pin, "optionalDependencies", "time", "--json"];
 
-    const times = decodePublishTimes(
-      invoke("pnpm", args, `read npm publish time for ${pin}`)
+    if (!exactPin.test(pin)) {
+      throw new CheckerBumpError({
+        command: "pnpm bump:checkers",
+        detail: `npm metadata names a non-exact checker dependency: ${pin}`,
+        step: "verify release age",
+      });
+    }
+
+    const release = decodeReleaseMetadata(
+      invoke("pnpm", args, `read npm release metadata for ${pin}`)
     );
 
-    const publishedAt = Date.parse(times[newVersion] ?? "");
+    const publishedAt = Date.parse(release.time[version] ?? "");
 
     if (!Number.isFinite(publishedAt)) {
       throw new CheckerBumpError({
@@ -198,6 +212,18 @@ const requireAgedReleases = (changes: readonly Change[]) => {
       throw new ReleaseTooYoung({
         message: `${pin} is ${age}m old. The release-age window is ${window}. Fix: rerun \`pnpm bump:checkers\` after ${retryAt}.`,
       });
+    }
+
+    return release;
+  };
+
+  for (const { name, newVersion } of changes) {
+    const { optionalDependencies } = registryRelease(name, newVersion);
+
+    for (const [platform, version] of Object.entries(
+      optionalDependencies ?? {}
+    )) {
+      registryRelease(platform, version);
     }
   }
 };
@@ -267,7 +293,7 @@ const run = () => {
     );
 
     if (changed.length > 0) {
-      requireAgedReleases(changes);
+      requireAgedReleases(changed);
       updateManifests(changed);
       invoke(
         "pnpm",

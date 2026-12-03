@@ -7,13 +7,11 @@ import { Clock, Effect, Option, Schema } from "effect";
 import type { ReleaseAgeConfig } from "./release-age.ts";
 import {
   defaultWindowMinutes,
+  exactPin,
   millisecondsPerMinute,
   PublishTimes,
   ReleaseAgeConfigJson,
 } from "./release-age.ts";
-
-const exactPin =
-  /^(?<name>(?:@[a-z0-9_.-]+\/)?[a-z0-9_.-]+)@(?<version>\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?(?:\+[a-z0-9.-]+)?)$/iu;
 
 type RequestPackument = (
   url: string,
@@ -50,7 +48,7 @@ const publishedVersions = (name: string, request: RequestPackument) =>
     const body: unknown = yield* Effect.tryPromise(() => response.json());
 
     return yield* Schema.decodeUnknownEffect(Packument)(body);
-  }).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.option);
+  }).pipe(Effect.scoped, Effect.timeout("30 seconds"), Effect.option);
 
 export const checkReleaseAgeExclusions = Effect.fnUntraced(
   function* checkReleaseAgeExclusions(
@@ -58,7 +56,7 @@ export const checkReleaseAgeExclusions = Effect.fnUntraced(
     now: number,
     request: RequestPackument = fetch
   ) {
-    const stale: string[] = [];
+    const violations: string[] = [];
     const warnings: string[] = [];
 
     const windowMinutes = config.minimumReleaseAge ?? defaultWindowMinutes;
@@ -67,9 +65,15 @@ export const checkReleaseAgeExclusions = Effect.fnUntraced(
     const pins = (config.minimumReleaseAgeExclude ?? []).flatMap((entry) => {
       const pin = exactPin.exec(entry)?.groups;
 
-      return pin?.name === undefined || pin.version === undefined
-        ? []
-        : [{ name: pin.name, version: pin.version }];
+      if (pin?.name === undefined || pin.version === undefined) {
+        violations.push(
+          `Release-age exclusion \`${entry}\` is not an exact pin. A name or range can exempt future releases. Fix: remove it or replace it with an exact \`package@version\` in \`pnpm-workspace.yaml\`.`
+        );
+
+        return [];
+      }
+
+      return [{ name: pin.name, version: pin.version }];
     });
 
     const names = new Set(pins.map(({ name }) => name));
@@ -101,13 +105,13 @@ export const checkReleaseAgeExclusions = Effect.fnUntraced(
       if (!Number.isFinite(publishedAt)) {
         warnings.push(`Warning: ${label} has no known npm publish time.`);
       } else if (publishedAt < cutoff) {
-        stale.push(
+        violations.push(
           `${label} is stale. Its npm publish time is older than the ${windowMinutes}-minute release-age window. Fix: remove the entry from \`minimumReleaseAgeExclude\` in \`pnpm-workspace.yaml\`.`
         );
       }
     }
 
-    return { stale, warnings };
+    return { violations, warnings };
   }
 );
 
@@ -121,13 +125,17 @@ if (import.meta.main) {
       const config = yield* Schema.decodeEffect(ReleaseAgeConfigJson)(json);
 
       const now = yield* Clock.currentTimeMillis;
-      const { stale, warnings } = yield* checkReleaseAgeExclusions(config, now);
 
-      for (const message of [...warnings, ...stale]) {
+      const { violations, warnings } = yield* checkReleaseAgeExclusions(
+        config,
+        now
+      );
+
+      for (const message of [...warnings, ...violations]) {
         process.stderr.write(`${message}\n`);
       }
 
-      if (stale.length > 0) {
+      if (violations.length > 0) {
         process.exitCode = 1;
       }
     })

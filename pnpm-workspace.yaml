@@ -19,5 +19,4 @@ allowBuilds:
 # Effect 4.2 removes these pinned preview snapshots and their exceptions.
 minimumReleaseAgeExclude:
   - "@effect/ui@0.0.0"
-  - "@effect/ui-devtools@0.0.0"
   - "@effect/ui-kit@0.0.0"

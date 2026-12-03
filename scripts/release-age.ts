@@ -13,6 +13,9 @@ export const ReleaseAgeConfig = Schema.Struct({
 
 export const ReleaseAgeConfigJson = Schema.fromJsonString(ReleaseAgeConfig);
 
+export const exactPin =
+  /^(?<name>(?:@[a-z0-9_.-]+\/)?[a-z0-9_.-]+)@(?<version>\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?(?:\+[a-z0-9.-]+)?)$/iu;
+
 export const PublishTimes = Schema.Record(Schema.String, Schema.String);
 
 export class ReleaseTooYoung extends Schema.TaggedError<
