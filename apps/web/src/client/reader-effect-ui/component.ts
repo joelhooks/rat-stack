@@ -1,5 +1,5 @@
-import { Html } from "@effect/ui/html";
 import { Record } from "effect";
+import { Html } from "effect/ui/html";
 
 import { view } from "../../features/reader-effect-ui/view.js";
 import type { ReaderSlot } from "../../features/reader-effect-ui/view.js";

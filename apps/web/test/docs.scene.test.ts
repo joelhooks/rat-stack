@@ -1,7 +1,7 @@
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 
 import { ReadDoc, ReplaceUrl, SearchDocs } from "../src/client/docs/command.js";
 import { DocsPage } from "../src/client/docs/component.js";

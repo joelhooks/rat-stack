@@ -52,13 +52,13 @@
     "alchemy": "2.0.0-beta.87",
     "better-auth": "1.7.29",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "kysely": "0.29.9",
     "pg": "8.23.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261129.1",
-    "@effect/vitest": "4.1.4",
+    "@effect/vitest": "4.2.0",
     "@rat-stack/devtools": "workspace:*",
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",

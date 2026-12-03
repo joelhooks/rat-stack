@@ -1,5 +1,5 @@
-import { HtmlHydrate } from "@effect/ui/html";
 import { Effect, Option, Schema } from "effect";
+import { HtmlHydrate } from "effect/ui/html";
 
 import { NewsPage } from "./component.js";
 import { NewsHandoff, newsHandoffId, newsRootId } from "./model.js";

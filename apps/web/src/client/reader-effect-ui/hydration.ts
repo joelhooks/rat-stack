@@ -1,5 +1,5 @@
-import { HtmlHydrate } from "@effect/ui/html";
 import { Cause, Effect, Schema } from "effect";
+import { HtmlHydrate } from "effect/ui/html";
 
 import { ReaderPage } from "./component.js";
 import { ReaderHandoff, readerHandoffId, readerRootId } from "./model.js";

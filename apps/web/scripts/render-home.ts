@@ -1,6 +1,6 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { HtmlServer } from "@effect/ui/html";
 import { Console, Effect, FileSystem, Schema } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { readerHomeFlags } from "../../site/scripts/reader-home-flags.ts";
 import { ReaderPage } from "../src/client/reader-effect-ui/component.ts";

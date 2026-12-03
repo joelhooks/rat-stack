@@ -1,11 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
-import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
-import { Locator, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { CafeNewsItem, IsoDate } from "@rat-stack/core/contracts";
 import type { CafeNewsItemValue } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
+import { HtmlLocator, HtmlScene, ssr } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 
 import { NewsPage } from "../src/client/news-effect-ui/component.js";
 import { hydrateNews } from "../src/client/news-effect-ui/hydration.js";

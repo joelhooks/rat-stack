@@ -1,6 +1,6 @@
-import { Component } from "@effect/ui";
-import { Html, HtmlCommand } from "@effect/ui/html";
 import { Option } from "effect";
+import { Component } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
 
 import { tubeView } from "../../features/tube/view.js";
 import {

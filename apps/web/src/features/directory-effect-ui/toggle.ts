@@ -1,5 +1,5 @@
-import { Toggle as KitToggle } from "@effect/ui-kit";
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
+import { Toggle as KitToggle } from "effect/ui/kit";
 
 import { cn } from "#lib/cn";
 
@@ -28,7 +28,6 @@ export const Toggle = <Msg>(
   h: { readonly button: Button<Msg> },
   options: ToggleOptions<Msg>
 ) =>
-  // @effect-diagnostics-next-line experimentalApiUsage:off -- The wrapper delegates behavior to the pinned headless Toggle.
   KitToggle<Msg>(h, {
     element: options.element,
     props: options.props,

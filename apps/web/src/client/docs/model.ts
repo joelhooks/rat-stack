@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui";
 import { ReadOutput, SearchOutput } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
+import { UiSchema } from "effect/ui";
 
 import { AppRoute } from "../../features/route.js";
 import { effectUiHandoff } from "../effect-ui-handoff.js";

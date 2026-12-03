@@ -1,5 +1,5 @@
-import type { View } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import type { Message } from "../client/docs/message.js";
 import {
@@ -81,7 +81,7 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
       ),
     h.section
       .attrs({
-        "aria-busy": String(SearchState.is("Loading")(model.search)),
+        "aria-busy": SearchState.is("Loading")(model.search) ? "true" : "false",
         "aria-label": "Matches",
         "aria-live": "polite",
       })

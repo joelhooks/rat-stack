@@ -1,5 +1,5 @@
-import { HtmlHydrate } from "@effect/ui/html";
 import { Cause, Effect, Schema } from "effect";
+import { HtmlHydrate } from "effect/ui/html";
 
 import { AllStarsPage } from "./component.js";
 import { AllStarsHandoff, allStarsHandoffId, allStarsRootId } from "./model.js";

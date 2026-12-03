@@ -8,15 +8,10 @@ packages:
   - "packages/*"
 
 allowBuilds:
-  alchemy-turbo-cache: true
+  alchemy-turbo-cache@https://codeload.github.com/joelhooks/alchemy-turbo-cache/tar.gz/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8: true
   "@google/genai": true
   esbuild: true
   lefthook: true
   msgpackr-extract: true
   protobufjs: true
   workerd: true
-
-# Effect 4.2 removes these pinned preview snapshots and their exceptions.
-minimumReleaseAgeExclude:
-  - "@effect/ui@0.0.0"
-  - "@effect/ui-kit@0.0.0"

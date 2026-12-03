@@ -1,9 +1,9 @@
-import { Command } from "@effect/ui";
 import { toRpcGroup } from "@rat-stack/capability/rpc-group";
 import { devtoolsContracts } from "@rat-stack/devtools/contracts";
 import { Cause, Effect, Layer, Match, Option, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
+import { Command } from "effect/ui";
 
 import { InspectorMessage } from "./message.js";
 

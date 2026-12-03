@@ -25,9 +25,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
-    "@effect/platform-browser": "4.1.4",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e2cb60ec",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@e2cb60ec",
+    "@effect/platform-browser": "4.2.0",
     "@rat-stack/auth": "workspace:*",
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/core": "workspace:*",
@@ -35,13 +33,13 @@
     "@rat-stack/motion": "workspace:*",
     "@rat-stack/site": "workspace:*",
     "alchemy": "2.0.0-beta.87",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.4",
-    "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@e2cb60ec",
-    "@effect/vitest": "4.1.4",
+    "@effect/platform-node": "4.2.0",
+    "@effect/ui-devtools": "4.2.0",
+    "@effect/vitest": "4.2.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.4",
     "htmlparser2": "12.0.0",

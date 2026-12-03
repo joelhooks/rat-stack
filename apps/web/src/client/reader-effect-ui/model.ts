@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 
 import { bibliographySourceSchema } from "../../../../site/scripts/component-data.js";
 import { ReaderReferences } from "../../page-descriptor.js";

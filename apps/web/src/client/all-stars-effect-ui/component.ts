@@ -1,5 +1,5 @@
-import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { view } from "../../features/all-stars-effect-ui/view.js";
 import { AllStarsProps } from "./model.js";

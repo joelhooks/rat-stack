@@ -4,23 +4,23 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "overrides": [
-          {
-            "include": ["src/effect-ui.ts"],
-            "options": {
-              "allowedExperimentalApis": [
-                "@effect/ui/UiSchema#TaggedEnum",
-                "@effect/ui/html/HtmlSubscription#onAnimationFrame",
-                "@effect/ui/html/HtmlSubscription#onMediaQuery"
-              ]
-            }
-          }
-        ],
         "allowedUnstableApis": [
           "@effect/platform-node/NodeFileSystem",
           "@effect/vitest",
           "effect/Arbitrary",
           "effect/FileSystem"
+        ],
+        "overrides": [
+          {
+            "include": ["src/effect-ui.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ui/UiSchema#TaggedEnum",
+                "effect/ui/html/HtmlSubscription#onAnimationFrame",
+                "effect/ui/html/HtmlSubscription#onMediaQuery"
+              ]
+            }
+          }
         ]
       }
     ]

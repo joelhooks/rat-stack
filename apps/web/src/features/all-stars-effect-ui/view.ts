@@ -1,5 +1,5 @@
-import type { Html } from "@effect/ui/html";
 import type { CafePersonSummary } from "@rat-stack/core/contracts";
+import type { Html } from "effect/ui/html";
 
 import { cafeStyles } from "../cafe/cafe.styles.js";
 import { allStarsCopy, removalIssueUrl, removalPromise } from "../cafe/copy.js";

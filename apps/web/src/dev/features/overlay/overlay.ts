@@ -1,11 +1,11 @@
-import type { View } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
 import {
   ratListActors,
   ratListCalls,
   ratListContracts,
 } from "@rat-stack/devtools/contracts";
 import { Match, Option, Schema } from "effect";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { focusRing } from "../../../features/chrome.styles.js";
 import { InspectorMessage } from "../../client/message.js";
@@ -44,7 +44,7 @@ const panelValue = (h: InspectorHtml, model: InspectorModel) => {
       .toReversed()
       .flatMap((entry) => (Schema.is(CallRow)(entry) ? [entry] : []));
 
-    return h.table.attr("aria-busy", String(model.pending)).children(
+    return h.table.attr("aria-busy", model.pending ? "true" : "false").children(
       h.caption("Recent server calls"),
       tableHeader(h, ["#", "Capability", "Outcome", "ms", "Identity"]),
       h.tbody(
@@ -180,7 +180,7 @@ export const view = (h: InspectorHtml, model: InspectorModel) =>
     h.button
       .attr("type", "button")
       .attr("aria-label", "Rat devtools (⌘K)")
-      .attr("aria-expanded", String(model.open))
+      .attr("aria-expanded", model.open ? "true" : "false")
       .class(`rat-trigger ${focusRing}`)
       .on("click", InspectorMessage.Toggled())
       .children("🐀"),
@@ -194,7 +194,7 @@ export const view = (h: InspectorHtml, model: InspectorModel) =>
               ...Tab.literals.map((tab) =>
                 h.button
                   .attr("type", "button")
-                  .attr("aria-pressed", String(model.tab === tab))
+                  .attr("aria-pressed", model.tab === tab ? "true" : "false")
                   .on("click", InspectorMessage.SelectedTab({ tab }))
                   .children(tab)
               )

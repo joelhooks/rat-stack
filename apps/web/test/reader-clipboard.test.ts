@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
-import { Story } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Arbitrary, Context, Effect, Layer, Schema } from "effect";
+import { Story } from "effect/ui/testing";
 
 import { readerHomeFlags } from "../../site/scripts/reader-home-flags.ts";
 import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";

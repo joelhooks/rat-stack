@@ -1,5 +1,5 @@
-import { Command } from "@effect/ui";
 import { Effect, Layer, Schema } from "effect";
+import { Command } from "effect/ui";
 
 import { Message } from "./message.js";
 import { DocumentQueries } from "./queries.js";

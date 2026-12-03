@@ -1,5 +1,5 @@
-import { HtmlHydrate } from "@effect/ui/html";
 import { Cause, Effect, Schema, Stream } from "effect";
+import { HtmlHydrate } from "effect/ui/html";
 
 import { docsCommands } from "./command.js";
 import { DocsPage } from "./component.js";

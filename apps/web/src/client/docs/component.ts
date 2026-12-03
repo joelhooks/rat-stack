@@ -1,5 +1,5 @@
-import { Html } from "@effect/ui/html";
 import { Option, Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { view } from "../../features/app.js";
 import { AppRoute, docsSearchUrl, parseRoute } from "../../features/route.js";

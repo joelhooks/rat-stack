@@ -1,5 +1,5 @@
-import { HtmlServer } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { NewsPage } from "../client/news-effect-ui/component.js";
 import {
