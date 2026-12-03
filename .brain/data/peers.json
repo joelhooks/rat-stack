@@ -4,21 +4,17 @@
     "tier": "S",
     "reason": "Upstream infrastructure reference; the study cites its RPC and Better Auth patterns.",
     "versions": {
-      "effect": "4.1.7 (workspace override for ~4.1.7)",
-      "alchemy": "2.0.0-beta.87 (workspace package)",
+      "effect": "4.2.0 (workspace override for ~4.2.0)",
+      "alchemy": "2.0.0-beta.88 (workspace package)",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-12-01",
+    "checked": "2026-12-03",
     "firstSeen": "2026-09-23",
     "branch": "main",
-    "commit": "29465efa64773e54906b266d1352c858eaf9e2ff",
+    "commit": "5eae1fc5d7d41b0c4ff591d1b42b52a791dddb97",
     "studied": "[same-version-repos](same-version-repos)",
     "sources": [
-      {
-        "label": "demos/cli/package.json",
-        "path": "demos/cli/package.json"
-      },
       {
         "label": "workspace catalog and overrides",
         "path": "pnpm-workspace.yaml"
@@ -2102,7 +2098,7 @@
   {
     "repo": "cyberful/cyberful-public",
     "tier": "B",
-    "reason": "Current default-branch evidence unknown: GitHub returned 404 on 2026-12-01. Versions and links are the last verified values.",
+    "reason": "Current default-branch evidence unknown: GitHub returned 404 on 2026-12-03. Versions and links are the last verified values.",
     "versions": {
       "effect": "4.0.0-beta.66 (catalog)",
       "alchemy": "—",
@@ -2592,7 +2588,7 @@
   {
     "repo": "shobcoder/shob",
     "tier": "B",
-    "reason": "Current default-branch evidence unknown: GitHub returned 404 on 2026-12-01. Versions and links are the last verified values.",
+    "reason": "Current default-branch evidence unknown: GitHub returned 404 on 2026-12-03. Versions and links are the last verified values.",
     "versions": {
       "effect": "4.0.0-beta.83 (catalog); 4.0.0-beta.83 (peer)",
       "alchemy": "—",
@@ -2676,16 +2672,16 @@
     "tier": "S",
     "reason": "Upstream Effect runtime and adapters; rat-stack uses their source for capability, layer, and test patterns.",
     "versions": {
-      "effect": "4.1.7 (workspace package)",
+      "effect": "4.2.0 (workspace package)",
       "alchemy": "—",
       "xstate": "—",
       "xstateEffect": "—"
     },
-    "checked": "2026-12-01",
+    "checked": "2026-12-03",
     "firstSeen": "2026-11-30",
     "branch": "main",
-    "commit": "1bd9fd7d10b065cebd231b64f5e1bab4d8adb2bd",
-    "studied": "[Effect 4.1.7 changelog](https://github.com/Effect-TS/effect/blob/a941c311b27b97c58ab30cfa0eb8774f2da1baa8/packages/effect/CHANGELOG.md)",
+    "commit": "685a5aec5a22370b4b0c51d38c0cd35991fcb299",
+    "studied": "[Effect 4.2.0 release](https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0)",
     "sources": [
       {
         "label": "Effect runtime package",
@@ -5720,6 +5716,58 @@
       {
         "label": "packages/ui/package.json",
         "path": "packages/ui/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "SolZeroAI/solstatus",
+    "tier": "B",
+    "reason": "Uses Effect and the same Alchemy beta in the app; infrastructure is a separate workspace package.",
+    "versions": {
+      "effect": "4.1.7",
+      "alchemy": "2.0.0-beta.87",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-03",
+    "firstSeen": "2026-12-03",
+    "branch": "master",
+    "commit": "d261136c8564d32606ed422953752d07de373b47",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
+      },
+      {
+        "label": "packages/app/package.json",
+        "path": "packages/app/package.json"
+      },
+      {
+        "label": "packages/infra/package.json",
+        "path": "packages/infra/package.json"
+      }
+    ]
+  },
+  {
+    "repo": "syntaxfm/website",
+    "tier": "B",
+    "reason": "Uses Effect and the Alchemy Cloudflare provider in the website.",
+    "versions": {
+      "effect": "4.1.2",
+      "alchemy": "2.0.0-beta.85",
+      "xstate": "—",
+      "xstateEffect": "—"
+    },
+    "checked": "2026-12-03",
+    "firstSeen": "2026-12-03",
+    "branch": "main",
+    "commit": "d4e45f32109f708d76f63f9903ca939cfc492ecf",
+    "studied": "Not yet studied",
+    "sources": [
+      {
+        "label": "package.json",
+        "path": "package.json"
       }
     ]
   }

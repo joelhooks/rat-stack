@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
-import { ssr } from "@effect/ui/html/testing";
-import { TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Deferred, Effect, FileSystem, Logger, Path } from "effect";
+import { ssr } from "effect/ui/html/testing";
+import { TestHost } from "effect/ui/testing";
 
 import { publicPaths } from "../../site/src/content-routes.js";
 import { bootDocs } from "../src/client/docs/boot.js";

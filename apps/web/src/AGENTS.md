@@ -7,7 +7,7 @@ These rules cover `client/`, `features/`, `dev/client/`, and `dev/features/` und
 - Keep props, Model and Messages schema-backed. Props are the document's inputs. The Model owns local state; the server owns durable facts.
 - Keep views pure. A view renders the Model and emits Messages. `update` handles the Message and returns the next Model or launches a named Command.
 - Define Commands with `Command.Service` and implement them with `Command.make`. Run network, clipboard, time and other I/O there. Return a typed result Message. See `client/docs/command.ts` for RPC over the contract group.
-- Use stable keys for lists. Keep native controls when the browser already supplies their behavior. Use `@effect/ui-kit` for focus, keyboard, and ARIA behavior that needs a primitive. Follow the root color and focus rules.
+- Use stable keys for lists. Keep native controls when the browser already supplies their behavior. Use `effect/ui/kit` for focus, keyboard, and ARIA behavior that needs a primitive. Follow the root color and focus rules.
 - Keep browser lifecycle in the component. Do not import server modules or XState into browser code. Keep credentials and private data out of props, Models, Messages, and Commands.
 
 ## Documents and hydration

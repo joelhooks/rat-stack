@@ -25,7 +25,7 @@ Read `AGENTS.md` first. Work in a clean clone off `origin/main`, never in a chec
 
 ## 1. Check the pins
 
-The core pins live in the `package.json` files and in `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Compare each with the currently published versions on npm. Run registry queries outside the repo so its development-engine check does not block them:
+The core pins live in the `package.json` files. Compare each with the currently published versions on npm. Run registry queries outside the repo so its development-engine check does not block them:
 
 ```sh
 cd /tmp
@@ -41,7 +41,7 @@ Read the returned versions, not only the tag names. Effect 4 and its adapters no
 For each dependency family that is behind:
 
 1. Replace the pin everywhere it appears. Effect runtime packages and adapters move together; `rg -l -F '"<old-pin>"' --glob '**/package.json'` finds both stable and prerelease pins. Keep each Effect-family update in its own commit, separate from other dependency updates and cleanup. XState and its Effect bridge move together.
-2. Respect the release-age policy. Replace an existing `minimumReleaseAgeExclude` entry with the new exact package version; never widen it to a package name or range. Before adding a necessary exact-version exception, inspect the registry integrity, provenance, tarball file list, package scripts, and dependency changes. Record what you checked.
+2. Respect the release-age policy. Wait out the release-age window before bumping an npm pin. For an unpublished tarball, follow `vendor/README.md`. Keep exceptions exact and remove them once the publish date clears the window; `pnpm check:release-age-exclusions` checks this when npm is reachable.
 3. Check peer ranges before installing: `pnpm view alchemy@<pin> peerDependencies`. Alchemy pins exact Drizzle versions and a minimum Effect; follow them.
 4. Let `pnpm install` generate the lockfile; never edit it by hand. Before gating, prove freshness with `pnpm --config.optimistic-repeat-install=false install --frozen-lockfile --force`, then `pnpm peers check`; compare warnings with `origin/main`. After any dependency change, run `pnpm install --frozen-lockfile` before each gate. Keep `verifyDepsBeforeRun: error`: pnpm otherwise auto-installs during scripts. Even `--force` can skip broken YAML through the optimistic cache; `lockfile:check` disables that cache and never repairs the lock.
 5. Refresh the source mirrors with `./scripts/vendor-agent-sources.sh --refresh` and update the Ref column in `.agent_sources/README.md`. Agents read the mirrors as truth, so a stale mirror teaches old APIs.

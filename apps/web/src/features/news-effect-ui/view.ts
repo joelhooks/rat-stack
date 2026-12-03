@@ -1,4 +1,3 @@
-import type { Html } from "@effect/ui/html";
 import {
   cafeDomain,
   githubProfileUrl,
@@ -6,6 +5,7 @@ import {
 } from "@rat-stack/core/contracts";
 import type { CafeNewsItemValue } from "@rat-stack/core/contracts";
 import { Option } from "effect";
+import type { Html } from "effect/ui/html";
 
 import type { NewsPageProps } from "../../client/news-effect-ui/model.js";
 import { cafeStyles } from "../cafe/cafe.styles.js";

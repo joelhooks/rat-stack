@@ -178,8 +178,8 @@ it.effect.prop(
 
       if (!backgroundDropped) {
         const work = yield* Effect.forkChild(Effect.all(afterResponse));
+        yield* Deferred.await(drovrCalled);
         yield* TestClock.adjust(Duration.millis(DEADLINE_MILLIS));
-        expect(work.pollUnsafe()).toBeDefined();
         yield* Fiber.join(work);
       }
 

@@ -1,7 +1,4 @@
 import { NodeServices } from "@effect/platform-node";
-import { HtmlCommand, HtmlServer } from "@effect/ui/html";
-import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
-import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import {
   CafeLetter,
@@ -9,6 +6,9 @@ import {
   filterCafeProjects,
 } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Logger, Option, Path, Schema } from "effect";
+import { HtmlCommand, HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlScene, ssr } from "effect/ui/html/testing";
+import { Story, TestHost } from "effect/ui/testing";
 
 import { DirectoryPage } from "../src/client/directory-effect-ui/component.js";
 import { hydrateDirectory } from "../src/client/directory-effect-ui/hydration.js";

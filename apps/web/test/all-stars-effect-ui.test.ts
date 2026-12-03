@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
-import { ssr } from "@effect/ui/html/testing";
-import { TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import { ssr } from "effect/ui/html/testing";
+import { TestHost } from "effect/ui/testing";
 
 import { AllStarsPage } from "../src/client/all-stars-effect-ui/component.js";
 import {

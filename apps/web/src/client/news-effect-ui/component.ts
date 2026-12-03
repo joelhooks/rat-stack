@@ -1,6 +1,6 @@
-import { Html } from "@effect/ui/html";
 import { CafeNewsSort } from "@rat-stack/core/contracts";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { view } from "../../features/news-effect-ui/view.js";
 import { NewsProps } from "./model.js";

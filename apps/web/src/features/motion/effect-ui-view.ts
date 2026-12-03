@@ -1,6 +1,6 @@
-import type { Html } from "@effect/ui/html";
 import { easingNames, easings, Tween } from "@rat-stack/motion";
 import type { EasingName } from "@rat-stack/motion";
+import type { Html } from "effect/ui/html";
 
 import { MotionDemoMessage } from "../../client/motion/effect-ui-model.js";
 import type { MotionDemoModel } from "../../client/motion/effect-ui-model.js";
@@ -110,7 +110,7 @@ const targetButton = (
   h.button
     .key(id)
     .attrs({
-      "aria-pressed": String(model.target === id),
+      "aria-pressed": model.target === id ? "true" : "false",
       tabindex: "0",
       type: "button",
     })

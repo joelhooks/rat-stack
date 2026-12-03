@@ -1,9 +1,9 @@
-import { BrowserHost } from "@effect/ui/html";
-import { HtmlLocator, ssr } from "@effect/ui/html/testing";
-import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
+import { BrowserHost } from "effect/ui/html";
+import { HtmlLocator, ssr } from "effect/ui/html/testing";
+import { Story, TestHost } from "effect/ui/testing";
 
 import { initialInspector, RatInspector } from "../src/dev/client/component.js";
 import { Inspect } from "../src/dev/client/devtools.js";

@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui";
-import { HtmlSubscription } from "@effect/ui/html";
 import { Record, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { HtmlSubscription } from "effect/ui/html";
 
 import { isEasingSpec } from "./easing.pure.js";
 import * as SpringMotion from "./spring.pure.js";

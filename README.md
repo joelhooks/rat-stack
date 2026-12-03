@@ -26,7 +26,7 @@ pnpm sources:fetch
 pnpm turbo run check test build
 ```
 
-Node `24.18.0` and pnpm `11.3.0` are the supported versions. `packageManager` pins pnpm `11.3.0` exactly, so Corepack installs that version. `.nvmrc` names Node `24.18.0` for nvm and fnm, and `engines` sets minimums. `devEngines` names the same versions but only warns, so a different tool still installs. Keep exact package-manager pins with `onFail: "error"` out of anything another tool installs as a package: it fails every consumer whose npm or pnpm differs.
+Node `24.18.0` and pnpm `11.29.0` are the supported versions. `packageManager` pins pnpm `11.29.0` exactly, so Corepack installs that version. `.nvmrc` names Node `24.18.0` for nvm and fnm, and `engines` sets minimums. `devEngines` names the same versions but only warns, so a different tool still installs. Keep exact package-manager pins with `onFail: "error"` out of anything another tool installs as a package: it fails every consumer whose npm or pnpm differs.
 
 ## Try the example web feature
 
@@ -103,18 +103,18 @@ Code mode is another projection. The model gets `search` for ranked matches with
 ## What is in the stack?
 
 - **pnpm workspaces + Turborepo `2.11.13`**: cached `typecheck` / `test` / `build` across packages from day one.
-- **Effect `4.1.4`**: typed runtime, errors, filesystem service, and the three surfaces the capabilities project onto: `effect/cli`, `effect/http-api` (with `OpenApi.fromApi`), and `effect/ai` (`Toolkit` + `McpServer`).
-- **`@effect/platform-node` `4.1.4`**: Node-backed services; keep adapter and core pins matched.
+- **Effect `4.2.0`**: typed runtime, errors, filesystem service, and the three surfaces the capabilities project onto: `effect/cli`, `effect/http-api` (with `OpenApi.fromApi`), and `effect/ai` (`Toolkit` + `McpServer`).
+- **`@effect/platform-node` `4.2.0`**: Node-backed services; keep adapter and core pins matched.
 - **TypeScript `7.0.2`**: strict module and index-access checks.
 - **`@yielded/effect-tsrs` `0.2.3`**: runs TypeScript and Effect diagnostics in `typecheck` and `check`. `--type-check` includes ordinary TypeScript diagnostics; `--strict` makes Effect warnings fail. It bundles tsrs `8f135f106a63`, contained in plain tsrs `0.20.0`.
 - **tsrs `7.1.0-beta.tsrs6`**: experimental compiler targeting TypeScript `7.1.0-beta` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
-- **XState `6.0.0-beta.7`**: real lifecycle states; do not replace those with boolean soup.
-- **`@xstate/effect` `1.0.0-beta.3`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
+- **XState `6.0.0-beta.8`**: real lifecycle states; do not replace those with boolean soup.
+- **`@xstate/effect` `1.0.0-beta.4`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
 - **Alchemy `2.0.0-beta.87`**: [Infrastructure as Effects](https://alchemy.run): `apps/infra/alchemy.run.ts` is the Stack; cloud providers come from `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql`; `pnpm infra:plan` / `infra:deploy` / `infra:destroy`; auth via `pnpm alchemy profile edit`.
-- **Effect UI, snapshot `e2cb60ec`**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. `@foldkit/markdown` is build-only for content migration. See [Web](https://ratstack.sh/systems/web).
+- **Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`)**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. See [Web](https://ratstack.sh/systems/web).
 - **Oxlint + Ultracite + Oxfmt**: native lint and format.
-- **Vitest `5.1.2` + `@effect/vitest` `4.1.4`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
-- **`@effect/tsgo` `0.69.0`**: patches TypeScript 7 in `prepare` for `typecheck:tsc`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. Patched `tsc` runs at the switch and on checker bumps through parity, not on every CI run. Report any checker disagreement.
+- **Vitest `5.1.2` + `@effect/vitest` `4.2.0`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
+- **`@effect/tsgo` `0.74.1`**: patches TypeScript 7 in `prepare` for `typecheck:tsc`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. Patched `tsc` runs at the switch and on checker bumps through parity, not on every CI run. Report any checker disagreement.
 - **varlock `1.25.0`**: `.env.schema` declares every variable with `@env-spec` decorators; `pnpm check` runs `varlock load`, secrets stay in gitignored `.env.local`.
 - **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), and [Better Auth](https://github.com/better-auth/better-auth) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).
 - **Agent fence**: Lefthook checks the staged tree before a commit. Pi, Cursor and Claude hooks block `git … --no-verify`.
@@ -124,7 +124,7 @@ Every dependency is pinned exactly. Review pin upgrades as stack changes.
 ## Commands
 
 - **`pnpm typecheck`**: Check TypeScript and Effect diagnostics with strict effect-tsrs
-- **`pnpm typecheck:tsc`**: Run patched TypeScript `7.0.2` / `@effect/tsgo` `0.69.0`; runs at checker bumps, not in CI
+- **`pnpm typecheck:tsc`**: Run patched TypeScript `7.0.2` / `@effect/tsgo` `0.74.1`; runs at checker bumps, not in CI
 - **`pnpm typecheck:fast`**: Fast feedback with tsrs; no Effect diagnostics; `pnpm check` stays the gate
 - **`pnpm typecheck:parity`**: Compare effect-tsrs and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
 - **`pnpm bump:checkers`**: Bump both exact checker pins to npm latest, report bundled revision alignment, and run both parity pairs
@@ -300,7 +300,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Keep: `check-harness` while retaining `deploy`; deployment contracts, checks, receipts, and machines import its verdicts. This cut removes the deployment driver, rollback receipts, preview driver, and state-copy command; it does not remove `apps/infra` or run a deployment
 - **No cloud stack (`infra`, after the deployment-driver cut)**:
   - Delete: `apps/infra`; the root `package.json` scripts `alchemy`, `infra:deploy`, `infra:destroy`, `infra:dev`, and `infra:plan`; the `apps/infra/alchemy.run.ts` excerpt fences in `skills/learn-rat-stack/SKILL.md` and `skills/learn-alchemy/SKILL.md`
-  - Change: replace `apps/infra/package.json` with `apps/site/package.json` in `apps/site/scripts/generate-content.ts`, `apps/site/scripts/migration-inputs.ts`, `apps/site/test/component-registry.test.ts`, and the `ALCHEMY_VERSION` read in `scripts/vendor-agent-sources.sh`. The site already pins the same Alchemy version. Change that script's source-pin explanation from `apps/infra` to `apps/site`
+  - Change: replace `apps/infra/package.json` with `apps/site/package.json` in `apps/site/scripts/generate-content.ts`, `apps/site/test/component-registry.test.ts`, and the `ALCHEMY_VERSION` read in `scripts/vendor-agent-sources.sh`. The site already pins the same Alchemy version. Change that script's source-pin explanation from `apps/infra` to `apps/site`
   - Change: in `packages/core/test/boundaries-rule.test.ts`, replace the `@rat-stack/infra` browser-import fixture with `../../../../infra/alchemy.run.ts`. Keep its rejection assertion; the deleted package alias no longer resolves, but the reserved infra-path boundary still applies
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`; `bash -n scripts/vendor-agent-sources.sh` checks the adapted source-fetch script. This combined cut removes `infra`, `deploy`, and `check-harness`; it leaves the Worker declarations and content build available without a deployment Stack
 - **No CLI (keep browser devtools and hosted interfaces)**:
@@ -315,7 +315,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
 - **Keep `mischief` (`apps/site`) with the hosted content product**: `apps/web/src/dev/backend.ts` imports its content capabilities and Node layer; `apps/web/src/website.ts` imports its RPC workers. `apps/web/scripts/reader-build.ts` imports its reader-input generators, and `apps/web/package.json` runs its content generator before development. The infra Stack imports its workers. Cutting `apps/site` loses the hosted tools and the reader's generated content/backend. Extract or replace those pieces before deleting the app
 - **No XState (only after removing interest and every other lifecycle except file inspection)**:
   - Keep: Keep XState and its bridge while any retained lifecycle imports them
-  - Delete: `packages/core/src/inspect-machine.ts` and its test (call `FileInspector.inspect` directly from `packages/core/src/inspect-file.ts`); `xstate` and `@xstate/effect` in `packages/core/package.json` and their `minimumReleaseAgeExclude` entries in `pnpm-workspace.yaml`; the compiled `@xstate/effect/oxlint` plugin registration and `xstate-effect/no-inline-effect` rule in `oxlint.config.ts`
+  - Delete: `packages/core/src/inspect-machine.ts` and its test (call `FileInspector.inspect` directly from `packages/core/src/inspect-file.ts`); `xstate` and `@xstate/effect` in `packages/core/package.json`; the compiled `@xstate/effect/oxlint` plugin registration and `xstate-effect/no-inline-effect` rule in `oxlint.config.ts`
 
 `defineContract`, `implement`, and `toCommand` are the minimum that keep `stats` working. The contract module has no dependency on the other projections.
 

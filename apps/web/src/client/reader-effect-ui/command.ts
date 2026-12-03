@@ -1,5 +1,5 @@
-import { Command } from "@effect/ui";
 import { Effect, Schema } from "effect";
+import { Command } from "effect/ui";
 
 import { ReaderMessage } from "./model.js";
 

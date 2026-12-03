@@ -1,5 +1,5 @@
-import { Component } from "@effect/ui";
-import { Html, HtmlCommand } from "@effect/ui/html";
+import { Component } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
 
 import { view } from "../../features/directory-effect-ui/view.js";
 import {

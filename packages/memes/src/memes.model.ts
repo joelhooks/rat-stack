@@ -2,7 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import { Effect, Equal, Layer, Schema } from "effect";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
-import { ImageUnavailable, ImageVerifier } from "./image-verifier.ts";
+import type { ImageVerifier } from "./image-verifier.ts";
+import { ImageUnavailable } from "./image-verifier.ts";
 import {
   captionZoneOutsidePixels,
   imageSaveRefusal,
@@ -27,7 +28,7 @@ export const OperatorRequired = Domain.Rejection(
   }
 );
 
-export { ImageUnavailable, ImageVerifier };
+export { ImageUnavailable, ImageVerifier } from "./image-verifier.ts";
 
 export class MemeOperatorToken extends RpcMiddleware.Service<
   MemeOperatorToken,

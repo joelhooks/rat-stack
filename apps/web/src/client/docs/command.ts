@@ -1,11 +1,11 @@
-import { Command } from "@effect/ui";
 import { Effect, Layer, Schema } from "effect";
+import { Command } from "effect/ui";
 
 import { Message } from "./message.js";
 import { DocumentQueries } from "./queries.js";
 import { ReadDoc } from "./read-command.js";
 
-export { ReadDoc };
+export { ReadDoc } from "./read-command.js";
 
 export class SearchDocs extends Command.Service<SearchDocs>()(
   "docs/SearchDocs",

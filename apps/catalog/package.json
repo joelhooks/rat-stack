@@ -19,14 +19,14 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@alchemy.run/domain": "2.0.0-beta.87",
-    "@effect/platform-node": "4.1.4",
+    "@effect/platform-node": "4.2.0",
     "@rat-stack/catalog": "workspace:*",
     "alchemy": "2.0.0-beta.87",
-    "effect": "4.1.4"
+    "effect": "4.2.0"
   },
   "devDependencies": {
     "@alchemy.run/test": "2.0.0-beta.87",
-    "@effect/vitest": "4.1.4",
+    "@effect/vitest": "4.2.0",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

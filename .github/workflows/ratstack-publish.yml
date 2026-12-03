@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
       - name: Enable corepack pnpm
-        run: corepack enable && corepack prepare pnpm@11.3.0 --activate
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Fetch pinned source objects

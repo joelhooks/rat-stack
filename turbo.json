@@ -94,6 +94,10 @@
       "passThroughEnv": ["LANDMINES_BASE"],
       "outputs": []
     },
+    "//#check:release-age-exclusions": {
+      "cache": false,
+      "outputs": []
+    },
     "//#check:turbo-inputs": {
       "cache": false,
       "outputs": []
@@ -105,6 +109,7 @@
     "check": {
       "dependsOn": [
         "//#check:landmines",
+        "//#check:release-age-exclusions",
         "//#check:turbo-inputs",
         "//#lockfile:check",
         "typecheck",
@@ -318,6 +323,7 @@
     "@rat-stack/site#check": {
       "dependsOn": [
         "//#check:landmines",
+        "//#check:release-age-exclusions",
         "//#check:turbo-inputs",
         "//#lockfile:check",
         "typecheck",
@@ -382,7 +388,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
-        "$TURBO_ROOT$/scripts/checker-age-exceptions.ts",
+        "$TURBO_ROOT$/scripts/check-release-age-exclusions.ts",
+        "$TURBO_ROOT$/scripts/release-age.ts",
         "$TURBO_ROOT$/scripts/vcs-command-policy.*",
         "$TURBO_ROOT$/tools/oxlint/landmines/{baseline,finding}.ts"
       ]
@@ -393,7 +400,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
-        "$TURBO_ROOT$/scripts/checker-age-exceptions.ts",
+        "$TURBO_ROOT$/scripts/check-release-age-exclusions.ts",
+        "$TURBO_ROOT$/scripts/release-age.ts",
         "$TURBO_ROOT$/scripts/vcs-command-policy.*",
         "$TURBO_ROOT$/tools/oxlint/landmines/{baseline,finding}.ts"
       ]
@@ -404,7 +412,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
-        "$TURBO_ROOT$/scripts/checker-age-exceptions.ts",
+        "$TURBO_ROOT$/scripts/check-release-age-exclusions.ts",
+        "$TURBO_ROOT$/scripts/release-age.ts",
         "$TURBO_ROOT$/scripts/vcs-command-policy.*",
         "$TURBO_ROOT$/tools/oxlint/landmines/{baseline,finding}.ts"
       ]

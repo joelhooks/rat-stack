@@ -1,9 +1,9 @@
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { easingNames } from "@rat-stack/motion";
 import { REDUCED_MOTION_QUERY } from "@rat-stack/motion/effect-ui";
 import { Effect } from "effect";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 
 import { MotionDemo } from "../src/client/motion/effect-ui.js";
 import { motionCopy } from "../src/features/motion/copy.js";

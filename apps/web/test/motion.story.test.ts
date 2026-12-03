@@ -1,9 +1,9 @@
-import { Story } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Tween } from "@rat-stack/motion";
 import * as Motion from "@rat-stack/motion/effect-ui";
 import { Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
+import { Story } from "effect/ui/testing";
 
 import { MotionDemoMessage } from "../src/client/motion/effect-ui-model.js";
 import type { MotionDemoModel } from "../src/client/motion/effect-ui-model.js";

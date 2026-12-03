@@ -1,10 +1,10 @@
 import { NodeServices } from "@effect/platform-node";
-import { BrowserHost, HtmlServer } from "@effect/ui/html";
-import { HtmlLocator, HtmlScene, ssr } from "@effect/ui/html/testing";
-import { Story, TestHost } from "@effect/ui/testing";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { TestClock } from "effect/testing";
+import { BrowserHost, HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlScene, ssr } from "effect/ui/html/testing";
+import { Story, TestHost } from "effect/ui/testing";
 import { vi } from "vitest";
 
 import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";

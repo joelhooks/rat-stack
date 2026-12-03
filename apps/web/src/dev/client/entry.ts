@@ -1,6 +1,6 @@
 import { DevTools } from "@effect/ui-devtools";
-import { BrowserHost } from "@effect/ui/html";
 import { Cause, Context, Effect, Layer } from "effect";
+import { BrowserHost } from "effect/ui/html";
 
 import { awaitPageHydration } from "../../client/overlay-hydration.js";
 import { RatInspector } from "./component.js";

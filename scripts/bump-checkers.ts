@@ -3,10 +3,22 @@ import { spawnSync } from "node:child_process";
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Schema } from "effect";
+import { Clock, DateTime, Effect, Schema } from "effect";
 
-import { checkerAgeExceptions } from "./checker-age-exceptions.ts";
-import type { CheckerChange as Change } from "./checker-age-exceptions.ts";
+import {
+  defaultWindowMinutes,
+  exactPin,
+  millisecondsPerMinute,
+  PublishTimes,
+  ReleaseAgeConfigJson,
+  ReleaseTooYoung,
+} from "./release-age.ts";
+
+interface Change {
+  readonly name: string;
+  readonly newVersion: string;
+  readonly oldVersion: string;
+}
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -30,6 +42,17 @@ const decodeManifest = Schema.decodeUnknownSync(
 const decodeVersion = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.String)
 );
+
+const decodeReleaseMetadata = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      optionalDependencies: Dependencies,
+      time: PublishTimes,
+    })
+  )
+);
+
+const decodeReleaseAge = Schema.decodeSync(ReleaseAgeConfigJson);
 
 const decodeComparison = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -137,13 +160,71 @@ const alignment = (plainVersion: string) => {
   }
 };
 
-const updateAgeExceptions = (changes: readonly Change[]) => {
-  const file = path.join(root, "pnpm-workspace.yaml");
-  const original = readFileSync(file, "utf-8");
-  const updated = checkerAgeExceptions(original, changes);
+const requireAgedReleases = (changes: readonly Change[]) => {
+  const config = decodeReleaseAge(
+    invoke("pnpm", ["config", "list", "--json"], "read pnpm release-age window")
+  );
 
-  if (updated !== original) {
-    writeFileSync(file, updated);
+  const windowMinutes = config.minimumReleaseAge ?? defaultWindowMinutes;
+  const now = Effect.runSync(Clock.currentTimeMillis);
+
+  const registryRelease = (name: string, version: string) => {
+    const pin = `${name}@${version}`;
+    const args = ["view", pin, "optionalDependencies", "time", "--json"];
+
+    if (!exactPin.test(pin)) {
+      throw new CheckerBumpError({
+        command: "pnpm bump:checkers",
+        detail: `npm metadata names a non-exact checker dependency: ${pin}`,
+        step: "verify release age",
+      });
+    }
+
+    const release = decodeReleaseMetadata(
+      invoke("pnpm", args, `read npm release metadata for ${pin}`)
+    );
+
+    const publishedAt = Date.parse(release.time[version] ?? "");
+
+    if (!Number.isFinite(publishedAt)) {
+      throw new CheckerBumpError({
+        command: `pnpm ${args.join(" ")}`,
+        detail: `${pin} has no npm publish time`,
+        step: "verify release age",
+      });
+    }
+
+    const eligibleAt = publishedAt + windowMinutes * millisecondsPerMinute;
+
+    if (now < eligibleAt) {
+      const age = Math.max(
+        0,
+        Math.floor((now - publishedAt) / millisecondsPerMinute)
+      );
+
+      const window =
+        windowMinutes % 60 === 0
+          ? `${windowMinutes / 60}h`
+          : `${windowMinutes}m`;
+
+      const retryAt = DateTime.formatIso(DateTime.makeUnsafe(eligibleAt));
+
+      throw new ReleaseTooYoung({
+        message: `${pin} is ${age}m old. The release-age window is ${window}. Fix: rerun \`pnpm bump:checkers\` after ${retryAt}.`,
+      });
+    }
+
+    return release;
+  };
+
+  for (const { name, newVersion } of changes) {
+    const { optionalDependencies } = registryRelease(name, newVersion);
+
+    for (const [platform, version] of Object.entries(
+      optionalDependencies ?? {}
+    )) {
+      registryRelease(platform, version);
+    }
   }
 };
 
@@ -212,9 +293,23 @@ const run = () => {
     );
 
     if (changed.length > 0) {
+      requireAgedReleases(changed);
       updateManifests(changed);
-      updateAgeExceptions(changed);
-      invoke("pnpm", ["install", "--ignore-scripts"], "install checker pins");
+      invoke(
+        "pnpm",
+        [
+          "install",
+          "--ignore-scripts",
+          "--lockfile-only",
+          "--config.minimum-release-age-strict=true",
+        ],
+        "resolve checker pins without age exclusions"
+      );
+      invoke(
+        "pnpm",
+        ["install", "--frozen-lockfile", "--ignore-scripts"],
+        "install checker pins"
+      );
     }
 
     const plain = changes.find(({ name }) => name === "tsrs");
@@ -255,14 +350,19 @@ const run = () => {
 try {
   run();
 } catch (error) {
-  const failure = Schema.is(CheckerBumpError)(error)
-    ? error
-    : new CheckerBumpError({
-        command: "pnpm bump:checkers",
-        detail: String(error),
-        step: "bump checkers",
-      });
+  if (Schema.is(ReleaseTooYoung)(error)) {
+    process.stderr.write(`${error.message}\n`);
+  } else {
+    const failure = Schema.is(CheckerBumpError)(error)
+      ? error
+      : new CheckerBumpError({
+          command: "pnpm bump:checkers",
+          detail: String(error),
+          step: "bump checkers",
+        });
 
-  process.stderr.write(`${failure._tag}: ${failure.message}\n`);
+    process.stderr.write(`${failure._tag}: ${failure.message}\n`);
+  }
+
   process.exitCode = 1;
 }

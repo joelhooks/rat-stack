@@ -28,7 +28,7 @@ const prove = Effect.gen(function* prove() {
   const evidence = yield* fs.makeTempDirectory({
     directory:
       process.env.XDG_CACHE_HOME ??
-      path.join(process.getBuiltinModule("os").homedir(), ".cache"),
+      path.join(process.getBuiltinModule("node:os").homedir(), ".cache"),
     prefix: "precommit-proof-",
   });
 

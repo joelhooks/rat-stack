@@ -1,7 +1,7 @@
-import { UiSchema } from "@effect/ui";
 import { Spring, Tween } from "@rat-stack/motion";
 import * as Motion from "@rat-stack/motion/effect-ui";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 
 import {
   chaseDuration,

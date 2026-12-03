@@ -5,8 +5,8 @@ group: system
 terms:
   - "mdfx"
 sources:
-  - url: https://github.com/joelhooks/mdfx/tree/7de6d12072e29b6a1fa7aa9b6f67aef689344890
-    title: "MDFX v0.3.4 compiler source and tests"
+  - url: https://github.com/joelhooks/mdfx/tree/1324c5614cf0ea35a318058e0ecc6260d713743e
+    title: "MDFX v0.3.5 compiler source and tests"
     publisher: "GitHub joelhooks/mdfx"
     note: "The grammar, parser, registry, markup emission, and migration contract."
     accessed: "2026-11-28"
@@ -30,10 +30,10 @@ MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered comp
 
 Existing MCP resource keys keep their `.svx` suffix. The keys identify published resources; the `.mdfx` path identifies the file to edit.
 
-Rat-stack pins the [built MDFX release](https://github.com/joelhooks/mdfx/tree/ade80a77fc9e074c9dc0a1a92b2b78dd76e882f7). Each version bump pins a new release commit.
+Rat-stack pins the [built MDFX release](https://github.com/joelhooks/mdfx/tree/524f7e24ba7a14a65481ad31c24e14df3d59dba6). Each version bump pins a new release commit.
 
 - Run `pnpm --filter @rat-stack/site build` to compile the site corpus with that pin.
-- Run `pnpm --filter @rat-stack/site exec vitest run test/content-migration.test.ts` to check the site migration, including registry alignment.
+- Run `pnpm --filter @rat-stack/site exec vitest run test/component-registry.test.ts test/reference-components.test.ts` to check the active registry and reader references.
 - Run `pnpm test` in the MDFX source repository to check the parser, codemod, source coordinates, and Svelte markup.
 
 This package runs at build time. The existing site generator still owns publication.
