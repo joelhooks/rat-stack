@@ -62,6 +62,8 @@ const finalStateFor = {
 
 const DEADLINE_MILLIS = 25_000;
 
+const ACTOR_SETTLEMENT_TURNS = 200;
+
 const latencyMillis = (attempt: Attempt | undefined) =>
   (attempt?.latencySeconds ?? 0) * 1000 + 1;
 
@@ -178,9 +180,36 @@ it.effect.prop(
 
       if (!backgroundDropped) {
         const work = yield* Effect.forkChild(Effect.all(afterResponse));
-        yield* Deferred.await(drovrCalled);
+
+        for (
+          let turn = 0;
+          turn < ACTOR_SETTLEMENT_TURNS &&
+          !Deferred.isDoneUnsafe(drovrCalled) &&
+          work.pollUnsafe() === undefined;
+          turn += 1
+        ) {
+          yield* Effect.yieldNow;
+        }
+
         yield* TestClock.adjust(Duration.millis(DEADLINE_MILLIS));
-        yield* Fiber.join(work);
+
+        for (
+          let turn = 0;
+          turn < ACTOR_SETTLEMENT_TURNS && work.pollUnsafe() === undefined;
+          turn += 1
+        ) {
+          yield* Effect.yieldNow;
+        }
+
+        const settled = work.pollUnsafe();
+
+        if (settled === undefined) {
+          expect.fail(
+            "background delivery did not settle at its virtual deadline"
+          );
+        }
+
+        yield* settled;
       }
 
       expect(sent).toHaveLength(background.cursor);
