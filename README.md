@@ -315,7 +315,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
 - **Keep `mischief` (`apps/site`) with the hosted content product**: `apps/web/src/dev/backend.ts` imports its content capabilities and Node layer; `apps/web/src/website.ts` imports its RPC workers. `apps/web/scripts/reader-build.ts` imports its reader-input generators, and `apps/web/package.json` runs its content generator before development. The infra Stack imports its workers. Cutting `apps/site` loses the hosted tools and the reader's generated content/backend. Extract or replace those pieces before deleting the app
 - **No XState (only after removing interest and every other lifecycle except file inspection)**:
   - Keep: Keep XState and its bridge while any retained lifecycle imports them
-  - Delete: `packages/core/src/inspect-machine.ts` and its test (call `FileInspector.inspect` directly from `packages/core/src/inspect-file.ts`); `xstate` and `@xstate/effect` in `packages/core/package.json` and their `minimumReleaseAgeExclude` entries in `pnpm-workspace.yaml`; the compiled `@xstate/effect/oxlint` plugin registration and `xstate-effect/no-inline-effect` rule in `oxlint.config.ts`
+  - Delete: `packages/core/src/inspect-machine.ts` and its test (call `FileInspector.inspect` directly from `packages/core/src/inspect-file.ts`); `xstate` and `@xstate/effect` in `packages/core/package.json`; the compiled `@xstate/effect/oxlint` plugin registration and `xstate-effect/no-inline-effect` rule in `oxlint.config.ts`
 
 `defineContract`, `implement`, and `toCommand` are the minimum that keep `stats` working. The contract module has no dependency on the other projections.
 

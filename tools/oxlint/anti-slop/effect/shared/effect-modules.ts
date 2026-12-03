@@ -219,7 +219,7 @@ export function keyName(key: ESTree.Node): string | null {
 function objectProperty(
   object: ESTree.ObjectExpression,
   name: string
-): ESTree.ObjectProperty | null {
+): ESTree.ObjectProperty | ESTree.ObjectMethodProperty | null {
   for (const property of object.properties) {
     if (
       property.type === "Property" &&
