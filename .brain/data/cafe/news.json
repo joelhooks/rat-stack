@@ -1,6 +1,82 @@
 [
   {
     "kind": "release",
+    "url": "https://github.com/alchemy-run/alchemy/releases/tag/v2.0.0-beta.88",
+    "source": "https://github.com/alchemy-run/alchemy/releases/tag/v2.0.0-beta.88",
+    "title": "Alchemy beta.88 adds commands across Domain aggregates",
+    "summary": "Domain can decide one command across several records and wait for read views to catch up. This release also moves to Effect 4.2.",
+    "date": "2026-12-03",
+    "repo": "alchemy-run/alchemy",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 2,
+      "topic": "alchemy-release",
+      "why": "Keep related writes in one transaction"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.11",
+    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.11",
+    "title": "tla-ts 0.0.11 checks more TypeScript projects",
+    "summary": "The checker resolves JavaScript import paths to TypeScript sources, supports enums and constructor parameter properties, and sends only new states to worker threads.",
+    "date": "2026-12-03",
+    "repo": "aidenybai/tla-ts",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "tla-ts",
+      "why": "Check existing TypeScript with fewer rewrites"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/falkara/workspace",
+    "source": "https://github.com/falkara/workspace",
+    "title": "Falkara Workspace builds software from Lean definitions",
+    "summary": "The open-source workspace generates code from formal definitions in Lean. Its editor uses Effect UI and runs on Cloudflare.",
+    "date": "2026-12-03",
+    "repo": "falkara/workspace",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "effect-ui-workspace",
+      "why": "See Effect UI in a live open-source editor"
+    }
+  },
+  {
+    "kind": "post",
+    "url": "https://github.com/samebase/samebase/tree/main/packages/identity-broker",
+    "source": "https://github.com/samebase/samebase/tree/main/packages/identity-broker",
+    "title": "Samebase's Effect sign-in broker supports Convex and Cloudflare",
+    "summary": "The same sign-in broker exposes Convex and Cloudflare hosts, so apps and previews can share a Google or GitHub registration.",
+    "date": "2026-12-03",
+    "repo": "samebase/samebase",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-identity",
+      "why": "See a shared sign-in service with two host adapters"
+    }
+  },
+  {
+    "kind": "release",
     "url": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0",
     "source": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0",
     "title": "Effect 4.2.0 ships Effect UI in the main package",
@@ -132,7 +208,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127033803084538140",
     "engagement": {
-      "stars": 34
+      "stars": 36
     },
     "interest": {
       "substance": "demo",
@@ -286,7 +362,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 149
+      "stars": 156
     },
     "interest": {
       "substance": "tool",
@@ -459,7 +535,7 @@
     },
     "source": "https://github.com/ankurmans/caldrin-search-oss",
     "engagement": {
-      "stars": 368
+      "stars": 409
     },
     "interest": {
       "substance": "tool",
@@ -566,7 +642,7 @@
     },
     "source": "https://github.com/dmmulroy/rex-sdk",
     "engagement": {
-      "stars": 85
+      "stars": 88
     },
     "interest": {
       "substance": "tool",
@@ -632,7 +708,7 @@
     },
     "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud",
     "engagement": {
-      "stars": 447
+      "stars": 449
     },
     "interest": {
       "substance": "demo",
@@ -724,52 +800,6 @@
       "editorial": 3,
       "topic": "foldkit-effect-ui",
       "why": "Foldkit becomes Effect's frontend"
-    }
-  },
-  {
-    "kind": "thread",
-    "url": "https://x.com/samgoodwin89/status/2123295778345202158",
-    "title": "Alchemy Domain proves a model's rules with Z3",
-    "summary": "Merged in alchemy#3260, unreleased: Domain models declare invariants, transition rules and eventually-goals; one test proves them with Z3 or finds a breaking command sequence.",
-    "date": "2026-11-19",
-    "repo": null,
-    "author": {
-      "github": "sam-goodwin",
-      "x": "samgoodwin89"
-    },
-    "source": "https://github.com/alchemy-run/alchemy/pull/3260",
-    "topReplies": [
-      {
-        "likes": 26,
-        "text": "Instead of writing tests for each case you can think of (although of course you should do that too), one test can verify the model implementation never violates the invariants. https://t.co/wiKwwugocm",
-        "url": "https://x.com/samgoodwin89/status/2123295780454953223",
-        "x": "samgoodwin89"
-      },
-      {
-        "likes": 12,
-        "text": "Run the tests to see a report of what was proven and how far and wide a simulator searched.\n\nA mix of proof checking and simulation gives you a high baseline of confidence in correctness without tests. https://t.co/wJkzD5b9Ai",
-        "url": "https://x.com/samgoodwin89/status/2123295782543798712",
-        "x": "samgoodwin89"
-      },
-      {
-        "likes": 8,
-        "text": "Rules can span aggregates. A relation says what holds between two instances, and it is proved across every command and decision that writes to either one. https://t.co/zohSv9Y4ja",
-        "url": "https://x.com/samgoodwin89/status/2123295786649935950",
-        "x": "samgoodwin89"
-      }
-    ],
-    "engagement": {
-      "likes": 396,
-      "replies": 16,
-      "participants": 17,
-      "bookmarks": 328,
-      "peers": ["MKassabov"]
-    },
-    "interest": {
-      "substance": "proof",
-      "editorial": 2,
-      "topic": "domain-z3",
-      "why": "Domain model rules proved with Z3"
     }
   },
   {
@@ -1028,28 +1058,6 @@
     }
   },
   {
-    "kind": "release",
-    "url": "https://github.com/alchemy-run/alchemy/releases/tag/v2.0.0-beta.87",
-    "title": "Alchemy 2.0.0-beta.87 adds Rivet and Effect Cluster providers",
-    "summary": "Since beta.85: breaking Domain changes put handlers on Layers; new Rivet, Effect Cluster, Archil, Daytona and Boat providers; Docker networking; needs effect 4.1.4.",
-    "date": "2026-11-12",
-    "repo": "alchemy-run/alchemy",
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://api.github.com/repos/alchemy-run/alchemy/releases",
-    "engagement": {
-      "stars": 1968
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 2,
-      "topic": "alchemy-release",
-      "why": "Rivet and Cluster providers, Domain changes"
-    }
-  },
-  {
     "kind": "launch",
     "url": "https://github.com/rivet-dev/open-orange",
     "title": "OpenOrange runs Workers and Durable Objects on any cloud",
@@ -1173,28 +1181,6 @@
       "editorial": 0,
       "topic": "alchemy-talk",
       "why": "A conversation on Alchemy"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla-ts%400.0.10",
-    "title": "tla-ts 0.0.10 checks TypeScript models",
-    "summary": "tla-ts now compiles a TypeScript model to TLA+ and checks it with the same output and exit codes, with JSDoc tags for properties and fairness, and evaluates LET functions and INSTANCE substitutions faster.",
-    "date": "2026-11-11",
-    "repo": "aidenybai/tla-ts",
-    "author": {
-      "github": "aidenybai",
-      "x": "aidenybai"
-    },
-    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla-ts%400.0.10",
-    "engagement": {
-      "stars": 267
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "tla-ts",
-      "why": "TypeScript models checked as TLA+"
     }
   },
   {
