@@ -1820,8 +1820,8 @@
     "bio": [
       {
         "source": "https://github.com/joelhooks/rat-stack",
-        "text": "GitHub describes joelhooks/rat-stack as an \"Agentic TypeScript scaffold: Effect 4, XState 6 + @xstate/effect, Alchemy infra\".",
-        "verified": "2026-11-02"
+        "text": "Rat Stack is a TypeScript reference that uses Effect 4, XState 6, and Alchemy, with lint and type checks that enforce its architecture.",
+        "verified": "2026-12-05"
       },
       {
         "source": "https://github.com/joelhooks/rat-king",
@@ -1871,7 +1871,7 @@
     "name": "Joel Hooks",
     "repos": [
       {
-        "description": "Agentic TypeScript scaffold: Effect 4, XState 6 + @xstate/effect, Alchemy infra.",
+        "description": "A TypeScript reference built with Effect 4, XState 6, and Alchemy.",
         "packages": [
           {
             "name": "effect",
