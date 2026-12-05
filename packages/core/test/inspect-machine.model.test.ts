@@ -7,7 +7,16 @@ import {
   sendAndAwait,
   waitFor,
 } from "@xstate/effect";
-import { Cause, Deferred, Effect, Exit, Match, Result, Schema } from "effect";
+import {
+  Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Match,
+  Option,
+  Result,
+  Schema,
+} from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import type { SnapshotFrom } from "xstate";
 import { getPathsFromEvents, getShortestPaths } from "xstate/graph";
@@ -22,12 +31,17 @@ import type { InspectOutcome } from "../src/inspect-machine.js";
 import { FileStatsError, FileStatsSchema } from "../src/stats.js";
 
 const Scenario = Schema.Struct({
-  fails: Schema.Boolean,
   reason: Schema.String,
   stats: FileStatsSchema,
 });
 
 const Command = Schema.Literals(["succeed", "fail", "probe"]);
+
+const maxProbes = 30;
+
+const probeCount = Schema.Int.check(
+  Schema.isBetween({ maximum: maxProbes, minimum: 0 })
+);
 
 const commands = Arbitrary.array(Arbitrary.schema(Command), { maxLength: 30 });
 
@@ -79,6 +93,13 @@ const assertSnapshot = (
   expected?: InspectOutcome
 ) => {
   expect(snapshot.status).toBe(expected === undefined ? "active" : "done");
+  expect(snapshot.value).toBe(
+    Match.value(expected?._tag).pipe(
+      Match.when("Inspected", () => "inspected"),
+      Match.when("Unreadable", () => "unreadable"),
+      Match.orElse(() => "reading")
+    )
+  );
   expect(domainOutcome(snapshot.context.outcome)).toStrictEqual(
     domainOutcome(expected)
   );
@@ -91,52 +112,56 @@ const assertSnapshot = (
   }
 };
 
-const replayModel = (
-  scenario: InspectionScenario,
-  generated: readonly InspectionCommand[]
-) => {
-  const events = eventsFor(scenario);
-  const outcomes = outcomesFor(scenario);
+const terminalPathsFor = (scenario: InspectionScenario) => {
+  const { succeed, fail } = eventsFor(scenario);
 
-  const paths = getPathsFromEvents(
-    inspectMachine,
-    generated
-      .slice(
-        0,
-        generated.findIndex((command) => command !== "probe") + 1 ||
-          generated.length
-      )
-      .map((command) => events[command]),
-    { input: { path: scenario.stats.path } }
+  const paths = getShortestPaths(inspectMachine, {
+    events: [succeed, fail],
+    input: { path: scenario.stats.path },
+    limit: 8,
+    stopWhen: (snapshot) => snapshot.status === "done",
+    toState: (snapshot) => snapshot.status === "done",
+  });
+
+  expect(paths).toHaveLength(2);
+  expect(paths.map(({ steps }) => steps.at(-1)?.event.type)).toEqual(
+    expect.arrayContaining([succeed.type, fail.type])
   );
 
-  expect(paths).toHaveLength(1);
+  return paths;
+};
 
-  for (const path of paths) {
-    let expected: InspectOutcome | undefined;
+const outcomeForEvent = (
+  type: string,
+  { success, failure }: ReturnType<typeof outcomesFor>
+) =>
+  Match.value(type).pipe(
+    Match.when("xstate.done.actor", () => success),
+    Match.when("xstate.error.actor", () => failure),
+    Match.option,
+    Option.getOrUndefined
+  );
 
-    for (const [index, step] of path.steps.entries()) {
-      const command = generated[index - 1];
+const withProbeHistory = (
+  scenario: InspectionScenario,
+  probes: number,
+  path: ReturnType<typeof terminalPathsFor>[number]
+) => {
+  const { probe } = eventsFor(scenario);
 
-      if (expected === undefined && command === "succeed") {
-        expected = outcomes.success;
-      }
-
-      if (expected === undefined && command === "fail") {
-        expected = outcomes.failure;
-      }
-
-      assertSnapshot(step.state, expected);
-    }
-  }
+  return [
+    ...Array.from({ length: probes }, () => probe),
+    ...path.steps.slice(1).map(({ event }) => event),
+  ];
 };
 
 const replayActor = Effect.fn("replayActor")(function* replayActor(
   scenario: InspectionScenario,
-  generated: readonly InspectionCommand[]
+  history: ReturnType<typeof withProbeHistory>,
+  lateCommands: readonly InspectionCommand[]
 ) {
-  const { failure, success } = outcomesFor(scenario);
-  const events = eventsFor(scenario);
+  const outcomes = outcomesFor(scenario);
+  const { failure, success } = outcomes;
   let expected: InspectOutcome | undefined;
   const result = yield* Deferred.make<typeof scenario.stats, FileStatsError>();
   const requested: string[] = [];
@@ -156,35 +181,38 @@ const replayActor = Effect.fn("replayActor")(function* replayActor(
   yield* waitFor(actor, (snapshot) => snapshot.status === "active");
   assertSnapshot(actor.getSnapshot());
 
-  const sequence: readonly InspectionCommand[] = [
-    ...generated,
-    scenario.fails ? "fail" : "succeed",
-    ...generated,
-    "succeed",
-    "fail",
-  ];
+  for (const event of history) {
+    expected = outcomeForEvent(event.type, outcomes);
 
-  for (const command of sequence) {
-    const before = actor.getSnapshot();
-
-    if (expected === undefined && command === "fail") {
-      expected = failure;
-      yield* Deferred.failCause(result, failure.cause);
-      yield* waitFor(actor, (snapshot) => snapshot.status === "done");
-    } else if (expected === undefined && command === "succeed") {
-      expected = success;
-      yield* Deferred.succeed(result, success.stats);
-      yield* waitFor(actor, (snapshot) => snapshot.status === "done");
-    } else {
-      const event = events[command];
-
-      yield* before.status === "active"
-        ? sendAndAwait(actor, event)
-        : send(actor, event);
-
+    if (expected === undefined) {
+      const before = actor.getSnapshot();
+      yield* sendAndAwait(actor, event);
       expect(actor.getSnapshot()).toBe(before);
+    } else {
+      yield* Match.value(expected).pipe(
+        Match.tag("Unreadable", ({ cause }) =>
+          Deferred.failCause(result, cause)
+        ),
+        Match.tag("Inspected", ({ stats }) => Deferred.succeed(result, stats)),
+        Match.exhaustive
+      );
+      yield* waitFor(actor, ({ status }) => status !== "active");
     }
 
+    assertSnapshot(actor.getSnapshot(), expected);
+  }
+
+  const terminal = actor.getSnapshot();
+  const events = eventsFor(scenario);
+
+  for (const command of [
+    ...lateCommands,
+    "probe",
+    "succeed",
+    "fail",
+  ] satisfies InspectionCommand[]) {
+    yield* send(actor, events[command]);
+    expect(actor.getSnapshot()).toBe(terminal);
     assertSnapshot(actor.getSnapshot(), expected);
   }
 
@@ -251,37 +279,46 @@ describe("inspection lifecycle contract", () => {
     { arbitrary: { runs: 100 } }
   );
   it.prop(
-    "graph paths preserve one terminal outcome across generated command histories",
-    { generated: commands, scenario: Scenario },
-    ({ generated, scenario }) => {
-      replayModel(scenario, generated);
-      const events = eventsFor(scenario);
+    "graph witnesses reach both terminal outcomes through bounded probe histories",
+    { probes: probeCount, scenario: Scenario },
+    ({ probes, scenario }) => {
+      const outcomes = outcomesFor(scenario);
 
-      const terminalPaths = getShortestPaths(inspectMachine, {
-        events: [events.succeed, events.fail],
-        input: { path: scenario.stats.path },
-        toState: (snapshot) => snapshot.status === "done",
-      });
+      for (const path of terminalPathsFor(scenario)) {
+        const history = withProbeHistory(scenario, probes, path);
 
-      expect(terminalPaths).toHaveLength(2);
+        const paths = getPathsFromEvents(inspectMachine, history, {
+          input: { path: scenario.stats.path },
+          limit: maxProbes + 1,
+        });
 
-      for (const path of terminalPaths) {
-        const history = path.steps
-          .slice(1)
-          .map((step) =>
-            step.event.type === "xstate.done.actor" ? "succeed" : "fail"
-          );
+        expect(paths).toHaveLength(1);
 
-        replayModel(scenario, [...history, ...generated]);
+        for (const { steps } of paths) {
+          expect(steps).toHaveLength(history.length + 1);
+
+          for (const { state, event } of steps) {
+            assertSnapshot(state, outcomeForEvent(event.type, outcomes));
+          }
+        }
       }
     },
     { arbitrary: { runs: 200 } }
   );
 
   it.effect.prop(
-    "real actor preserves generated input, typed outcomes and terminal immutability",
-    { generated: commands, scenario: Scenario },
-    ({ generated, scenario }) => replayActor(scenario, generated),
+    "real actor replays both graph witnesses and ignores events after completion",
+    { generated: commands, probes: probeCount, scenario: Scenario },
+    ({ generated, probes, scenario }) =>
+      Effect.gen(function* replayGraphWitnesses() {
+        for (const path of terminalPathsFor(scenario)) {
+          yield* replayActor(
+            scenario,
+            withProbeHistory(scenario, probes, path),
+            generated
+          );
+        }
+      }),
     { arbitrary: { runs: 200 } }
   );
 });
