@@ -31,8 +31,18 @@ sources:
   - url: https://stately.ai/docs/graph
     title: "Graph & Paths"
     publisher: "David Khourshid · Stately docs"
-    note: "Graph docs; used for generated paths from XState machines."
-    accessed: "2026-10-01"
+    note: "Graph traversal concepts; check API examples against the installed version."
+    accessed: "2026-12-05"
+  - url: https://github.com/statelyai/xstate/blob/b40d5a7830da41a46ae658702832883e5ceae0b8/packages/core/src/graph/index.ts
+    title: "XState 6.0.0-beta.8 graph exports"
+    publisher: "GitHub statelyai/xstate"
+    note: "The pinned graph entry exports path functions without createTestModel."
+    accessed: "2026-12-05"
+  - url: https://unpkg.com/xstate@6.0.0-beta.10/dist/declarations/src/graph/index.d.ts
+    title: "XState 6.0.0-beta.10 published graph declarations"
+    publisher: "npm via UNPKG"
+    note: "The beta.10 declarations also omit createTestModel."
+    accessed: "2026-12-05"
   - url: https://github.com/Effect-TS/effect/blob/67ba4e46a11ccda0b6761578bfd22c04ae00167d/packages/effect/src/Arbitrary.ts
     title: "Effect contributors. 2026. Arbitrary. Effect 4.0.0."
     publisher: "GitHub Effect-TS/effect"
@@ -48,7 +58,26 @@ sources:
 Model-based testing describes expected behavior as a small model. It generates action sequences and compares the real system with the model after each step.
 It suits anything with history: sessions, retries, lifecycles.
 
-[David Khourshid](/lore/david-khourshid) described the approach with state machines in [Model-Based Testing in React with State Machines](https://css-tricks.com/model-based-testing-in-react-with-state-machines/). XState builds it into `xstate/graph`: `createTestModel` wraps a machine, and `getShortestPaths` turns it into test paths. "Path generation enables model-based testing - generating test cases directly from your state machine." [Graph & Paths](https://stately.ai/docs/graph)
+[David Khourshid](/lore/david-khourshid) described the approach with [state machines](/lore/lifecycles-are-machines) in [Model-Based Testing in React with State Machines](https://css-tricks.com/model-based-testing-in-react-with-state-machines/).
+
+## Generate routes, then test behavior
+
+The installed XState `6.0.0-beta.8` exports `getShortestPaths`, `getSimplePaths`, and `getPathsFromEvents` from `xstate/graph`.
+The [graph guide](https://stately.ai/docs/graph) shows `createTestModel`. The pinned runtime does not export it, and the `6.0.0-beta.10` declarations omit it too.
+
+The [inspect machine test](https://github.com/joelhooks/rat-stack/blob/main/packages/core/test/inspect-machine.model.test.ts) uses `getShortestPaths` to find a route to each inspection outcome.
+It supplies concrete invoke events: the [actor](/lore/lifecycles-are-machines) ID plus file stats or an `EffectFailure` wrapping a cause.
+It bounds traversal with `limit` and stops at done snapshots with `stopWhen`.
+
+A shortest path represents one route per serialized state. It can skip repeated states and alternate routes.
+Use `getPathsFromEvents` for a bounded explicit history, such as repeated unhandled probes before completion.
+
+Choose payloads and serialization that distinguish the cases the test needs. A path count alone does not prove coverage.
+
+The test replays the routes against a scoped `createEffectActor` in `it.effect.prop`.
+It resolves the inspector's `Deferred` to make the real child emit its completion event. The test checks states, returned stats and typed errors against independent expectations.
+
+Graph traversal does not run the invoked [Effect](/lore/effect-basics) or prove mailbox behavior. The real actor tests still check late events and preserve failure, [defect](/lore/effect-basics), and interruption causes.
 
 Effect 4's `Arbitrary.array` generates command sequences. Its documentation uses a state machine as the example, and failed sequences shrink: the generator removes irrelevant commands to reduce the failing sequence. [Arbitrary.ts](https://github.com/Effect-TS/effect/blob/67ba4e46a11ccda0b6761578bfd22c04ae00167d/packages/effect/src/Arbitrary.ts)
 
@@ -58,6 +87,6 @@ Visits may keep or drop the cookie. Visits also cross day boundaries.
 A persistent id survives every visit that keeps its cookie. A daily id stays stable within a day and sets no cookie.
 It never repeats on a later day. Making the daily hash ignore the day broke the model at once.
 
-Machines in this repo are [lifecycles](/lore/lifecycles-are-machines), so each one is a ready-made test model. See [property-based testing](/lore/property-based-testing) for single-input rules.
+Use a machine graph to generate routes through a [lifecycle](/lore/lifecycles-are-machines). Keep a separate domain model for histories the graph does not describe. See [property-based testing](/lore/property-based-testing) for single-input rules.
 
 See also: [Tests through supplied services](/lore/tests-that-earn-their-place) and [recovery needs model tests](/lore/recovery-needs-model-tests).
