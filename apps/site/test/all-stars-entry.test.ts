@@ -79,6 +79,11 @@ it.prop(
 
       const rendered = allStarsProfileMarkdown(personProfile(person, []));
 
+      expect(
+        allStarsProfileMarkdown(personProfile(person, []), "agent")
+      ).toContain("[all stars](/all-stars)");
+      expect(rendered).not.toContain("[all stars](/all-stars)");
+
       const line = rendered
         .split("\n")
         .find((text) => text.startsWith("Why they're here:"));

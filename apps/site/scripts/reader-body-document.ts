@@ -231,10 +231,6 @@ const readBody = (
         : {
             href: link.attribs.href,
             label: DomUtils.textContent(link),
-            name: DomUtils.textContent(breadcrumb)
-              .slice(DomUtils.textContent(link).length)
-              .replace(/^\s*\/\s*/u, "")
-              .trim(),
           },
     heading: DomUtils.textContent(heading),
     nodes: compileReaderNodes(
