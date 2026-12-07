@@ -1040,7 +1040,11 @@ const program = Effect.gen(function* generateContent() {
     return {
       profile,
       source,
-      text: renderAgentPage(source, profile.route, profile.name),
+      text: renderAgentPage(
+        allStarsProfileMarkdown(profile, "agent"),
+        profile.route,
+        profile.name
+      ),
     };
   });
 
@@ -3195,17 +3199,23 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     lawBodiesWithFooters,
     ({ bodyHtml, spec }) =>
       Effect.gen(function* renderPublic() {
+        const pageProps = {
+          breadcrumbName: spec.title,
+          contentDates: contentDates(spec.rawText, spec.sourcePath),
+          description: spec.description,
+          path: spec.routePath,
+          title: pageTitle(spec.title),
+        };
+
         const documentHtml = yield* makeDocument(
           bodyHtml,
-          {
-            breadcrumbHref: "/",
-            breadcrumbLabel: "source files",
-            breadcrumbName: spec.title,
-            contentDates: contentDates(spec.rawText, spec.sourcePath),
-            description: spec.description,
-            path: spec.routePath,
-            title: pageTitle(spec.title),
-          },
+          spec.routePath.endsWith(".md")
+            ? {
+                ...pageProps,
+                breadcrumbHref: "/",
+                breadcrumbLabel: "source files",
+              }
+            : pageProps,
           spec.sourcePath,
           contentVersion
         );

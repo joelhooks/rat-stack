@@ -580,6 +580,18 @@ main > pre:has(+ .copy-actions) {
   padding: 0.25rem 0;
 }
 
+@media (max-width: 480px) {
+  .site-links li:not(:last-child)::after,
+  .site-reference li:not(:last-child)::after {
+    content: none;
+  }
+
+  .site-links ul,
+  .site-reference ul {
+    column-gap: 2ch;
+  }
+}
+
 td[data-tier] {
   color: #000;
   font-weight: bold;

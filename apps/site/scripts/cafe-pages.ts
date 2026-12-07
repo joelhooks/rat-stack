@@ -237,13 +237,18 @@ const entryBasisMarkdown = (entry: CafeProfileValue["entry"]) => {
   }
 };
 
-export const allStarsProfileMarkdown = (profile: CafeProfileValue) =>
+export const allStarsProfileMarkdown = (
+  profile: CafeProfileValue,
+  audience: "agent" | "human" = "human"
+) =>
   [
     `# ${profile.name}`,
     "",
     `![${linkText(profile.name)}](${profile.avatar.path})`,
     "",
-    `Updated ${profile.updated}.`,
+    audience === "agent"
+      ? `Updated ${profile.updated} · [all stars](/all-stars)`
+      : `Updated ${profile.updated}.`,
     "",
     ...profile.handles.map(
       (handle) =>

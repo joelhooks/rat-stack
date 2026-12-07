@@ -81,7 +81,6 @@ const parentSections = [
   ["/tube", "RatTube"],
   ["/systems", "systems"],
   ["/skills", "skills"],
-  ["/resources", "resources"],
   ["/news", "news"],
 ] as const;
 
@@ -108,10 +107,10 @@ export const breadcrumbView = (h: ReaderHtml, props: ReaderPageProps) => {
 
   return Option.match(crumb, {
     onNone: () => [],
-    onSome: ({ href, label, name }) => [
+    onSome: ({ href, label }) => [
       h.nav
         .attrs({ "aria-label": "Breadcrumb", class: "breadcrumb" })
-        .children(link(h, href, label), ` / ${name}`),
+        .children(link(h, href, label)),
     ],
   });
 };
