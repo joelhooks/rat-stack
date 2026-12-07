@@ -71,18 +71,29 @@ export const agentPointer = (h: ReaderHtml, origin: string) =>
 
 export const newsCallout = (h: ReaderHtml, title: string) =>
   h.aside
-    .attrs({ "aria-label": "New on /news", class: "news-callout" })
-    .children(h.span("New on /news:"), " ", link(h, "/news", title));
+    .attrs({ "aria-label": "Latest news", class: "news-callout" })
+    .children(h.span("Latest news:"), " ", link(h, "/news", title));
 
-const defaultBreadcrumb = (path: string, name: string) => {
-  if (inSection("/prompts", path)) {
-    return { href: "/prompts", label: "prompts", name };
-  }
+const parentSections = [
+  ["/prompts", "prompts"],
+  ["/lore", "lore"],
+  ["/all-stars", "all stars"],
+  ["/tube", "RatTube"],
+  ["/systems", "systems"],
+  ["/skills", "skills"],
+  ["/resources", "resources"],
+  ["/news", "news"],
+] as const;
 
-  return path.startsWith("/lore/")
-    ? { href: "/lore", label: "lore", name }
-    : { href: "/", label: "source files", name };
-};
+const defaultBreadcrumb = (path: string, name: string) =>
+  Option.map(
+    Option.fromNullishOr(
+      parentSections.find(
+        ([section]) => path !== section && inSection(section, path)
+      )
+    ),
+    ([href, label]) => ({ href, label, name })
+  );
 
 export const breadcrumbView = (h: ReaderHtml, props: ReaderPageProps) => {
   const { path } = props.page;
@@ -91,15 +102,18 @@ export const breadcrumbView = (h: ReaderHtml, props: ReaderPageProps) => {
     return [];
   }
 
-  const { href, label, name } = Option.getOrElse(props.breadcrumb, () =>
+  const crumb = Option.orElse(props.breadcrumb, () =>
     defaultBreadcrumb(path, props.heading)
   );
 
-  return [
-    h.nav
-      .attrs({ "aria-label": "Breadcrumb", class: "breadcrumb" })
-      .children(link(h, href, label), ` / ${name}`),
-  ];
+  return Option.match(crumb, {
+    onNone: () => [],
+    onSome: ({ href, label, name }) => [
+      h.nav
+        .attrs({ "aria-label": "Breadcrumb", class: "breadcrumb" })
+        .children(link(h, href, label), ` / ${name}`),
+    ],
+  });
 };
 
 export const siteFooter = (
@@ -117,40 +131,17 @@ export const siteFooter = (
     .class(readerStyles.bounded)
     .children(
       h.hr,
-      h.div
-        .class("site-reference")
+      h.nav
+        .attrs({ "aria-label": "More pages", class: "site-reference" })
         .children(
-          h.section
-            .attr("aria-label", "Explore")
-            .children(
-              h.h2("Explore"),
-              h.ul(
-                h.li(link(h, "/learn", "learn mode")),
-                h.li(link(h, "/glossary", "glossary")),
-                ...(includePrompts
-                  ? [h.li(link(h, "/prompts", "prompts"))]
-                  : []),
-                h.li(link(h, "/log", "change log")),
-                h.li(link(h, "/resources/peers", "peers"))
-              )
-            ),
-          h.section
-            .attr("aria-label", "Reference")
-            .children(
-              h.h2("Reference"),
-              h.ul(
-                h.li(link(h, "/llms.txt", "agent guide")),
-                h.li(link(h, "/openapi.json", "API docs")),
-                h.li(
-                  link(h, "https://github.com/joelhooks/rat-stack", "source")
-                )
-              )
-            )
-        ),
-      h.p(
-        "Markdown by default. HTML when you ask for it. ",
-        link(h, "/llms.txt", "Agents start here"),
-        "."
-      )
+          h.ul(
+            h.li(link(h, "/learn", "learn mode")),
+            h.li(link(h, "/tube", "RatTube")),
+            ...(includePrompts ? [h.li(link(h, "/prompts", "prompts"))] : []),
+            h.li(link(h, "/log", "change log")),
+            h.li(link(h, "/resources/peers", "peers")),
+            h.li(link(h, "https://github.com/joelhooks/rat-stack", "source"))
+          )
+        )
     );
 };

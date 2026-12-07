@@ -118,7 +118,6 @@ export const readerHomeFlags = Effect.fn("readerHomeFlags")(
       references: {
         anchors: [],
         backlinks: [],
-        inboundCounts: inputs.references.inboundCounts,
       },
       snippets: [],
       terms: [],

@@ -70,11 +70,7 @@ import { markdownDiscoveryLinks } from "../src/content-links.ts";
 import { contentWithOrigin } from "../src/content-origin.ts";
 import { publicPaths, sitemapPaths } from "../src/content-routes.ts";
 import { tokenmaxxTitle } from "../src/house-ad-copy.ts";
-import {
-  addInboundCounts,
-  backlinksFor,
-  buildBacklinkIndex,
-} from "./backlink-lib.ts";
+import { backlinksFor, buildBacklinkIndex } from "./backlink-lib.ts";
 import {
   allStarsIndexMarkdown,
   allStarsProfileMarkdown,
@@ -2863,7 +2859,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   ) =>
     renderDocument(
       {
-        bodyHtml: addInboundCounts(bodyHtml, metadata.path, backlinkIndex),
+        bodyHtml,
         discoveryLinks: markdownDiscoveryLinks(metadata.path),
         newsCalloutHtml: hasNewsCallout(metadata.path) ? newsCalloutHtml : "",
         ogImageUrl: `${originToken}${ogImagePath(metadata.path)}?v=${contentVersion}`,
@@ -4009,12 +4005,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           backlinks: backlinksFor(
             backlinkIndex,
             "/lore/services-capture-dependencies"
-          ),
-          inboundCounts: Object.fromEntries(
-            [...backlinkIndex].map(([route, references]) => [
-              route,
-              references.length,
-            ])
           ),
           lastChange: lastChanges.get(
             yield* resolveSourcePath(root, handLorePath)

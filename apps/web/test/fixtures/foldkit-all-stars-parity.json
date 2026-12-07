@@ -118,8 +118,8 @@
   "legacy": {
     "text": [
       "🐀 Rat Stackskillsloresystemsnewsall starsglossarysearchagent guide",
-      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.source files / Ratstack all starsRatstack all starsPeople and channels with a /news row, contributions to pinned stack packages, code on the stack that rat-stack vendors or credits, or sourced public work on the stack. Every fact links to its source and the date we checked it.A person or channel enters through a /news row, contributions to a pinned stack package, code on the stack that rat-stack vendors or credits, or sourced public work built on or teaching the stack.Agents can call listPeople, readPerson, searchPeople, listChannels and peopleFor over MCP, HTTP or code mode. Atom feed.PeopleBen JacobsonBen Jacobson's Forma is \"a typed, homoiconic Lisp for building domain-specific languages and portable artifacts\", built on Effect.Built: bjacobso/forma (6 stars)source, checked 2026-11-16Adam RankinAdam Rankin is the leading contributor to effect-mq, an Effect v4 background-job library.source, checked 2026-11-04ChannelsAlchemyGitHub describes alchemy-run/alchemy as \"Infrastructure as Effects\".Built: alchemy-run/alchemy (1833 stars)source, checked 2026-11-02To be removed from this page, open an issue in joelhooks/rat-stack. A removal ships with the next site update.",
-      "Explorelearn modeglossarychange logpeersReferenceagent guideAPI docssourceMarkdown by default. HTML when you ask for it. Agents start here."
+      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.Ratstack all starsPeople and channels who build with Cloudflare, Alchemy, Foldkit and Effect: they made the news, contribute to a stack package, wrote code rat-stack uses or credits, or teach the stack in public. Every fact links to its source and the date we checked it. Atom feed.PeopleBen JacobsonBen Jacobson's Forma is \"a typed, homoiconic Lisp for building domain-specific languages and portable artifacts\", built on Effect.Built: bjacobso/forma (6 stars)source, checked 2026-11-16Adam RankinAdam Rankin is the leading contributor to effect-mq, an Effect v4 background-job library.source, checked 2026-11-04ChannelsAlchemyGitHub describes alchemy-run/alchemy as \"Infrastructure as Effects\".Built: alchemy-run/alchemy (1833 stars)source, checked 2026-11-02To be removed from this page, open an issue in joelhooks/rat-stack. A removal ships with the next site update.",
+      "learn modeRatTubechange logpeerssource"
     ],
     "rows": [
       "Ben JacobsonBen Jacobson's Forma is \"a typed, homoiconic Lisp for building domain-specific languages and portable artifacts\", built on Effect.Built: bjacobso/forma (6 stars)source, checked 2026-11-16",
@@ -129,8 +129,6 @@
     "attributes": [
       ["p", "class=agent-pointer visually-hidden"],
       ["a", "href=https://ratstack.sh/llms.txt"],
-      ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
-      ["a", "href=/"],
       ["a", "href=/all-stars.xml"],
       ["ul"],
       ["li"],

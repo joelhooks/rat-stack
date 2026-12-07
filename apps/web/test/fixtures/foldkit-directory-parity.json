@@ -2,8 +2,8 @@
   "all": {
     "text": [
       "🐀 Rat Stackskillsloresystemsnewsall starsglossarysearchagent guide",
-      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.source files / Ratstack directoryRatstack directoryProjects built with Cloudflare, Alchemy, Foldkit and Effect. A letter badge appears only when the repository shows evidence for it.Show projects that useCloudflareAlchemyFoldkitEffect3 projectsfull-stackCAFEfull-stack summary.by ada · updated 2026-10-01effect-onlyEeffect-only summary.by ada · updated 2026-10-01edge-appCAEedge-app summary.by ada · updated 2026-10-01Know a project or story about the stack? Ask your agent to suggest it.",
-      "Explorelearn modeglossarychange logpeersReferenceagent guideAPI docssourceMarkdown by default. HTML when you ask for it. Agents start here."
+      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.Ratstack directoryProjects built with Cloudflare, Alchemy, Foldkit and Effect. A letter badge appears only when the repository shows evidence for it.Show projects that useCloudflareAlchemyFoldkitEffect3 projectsfull-stackCAFEfull-stack summary.by ada · updated 2026-10-01effect-onlyEeffect-only summary.by ada · updated 2026-10-01edge-appCAEedge-app summary.by ada · updated 2026-10-01Know a project or story about the stack? Ask your agent to suggest it.",
+      "learn modeRatTubechange logpeerssource"
     ],
     "rows": [
       "full-stackCAFEfull-stack summary.by ada · updated 2026-10-01",
@@ -13,8 +13,6 @@
     "attributes": [
       ["p", "class=agent-pointer visually-hidden"],
       ["a", "href=https://ratstack.sh/llms.txt"],
-      ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
-      ["a", "href=/"],
       ["fieldset"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=false"],
@@ -90,8 +88,8 @@
   "alchemy": {
     "text": [
       "🐀 Rat Stackskillsloresystemsnewsall starsglossarysearchagent guide",
-      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.source files / Ratstack directoryRatstack directoryProjects built with Cloudflare, Alchemy, Foldkit and Effect. A letter badge appears only when the repository shows evidence for it.Show projects that useCloudflareAlchemyFoldkitEffectShow all projects2 projectsfull-stackCAFEfull-stack summary.by ada · updated 2026-10-01edge-appCAEedge-app summary.by ada · updated 2026-10-01Know a project or story about the stack? Ask your agent to suggest it.",
-      "Explorelearn modeglossarychange logpeersReferenceagent guideAPI docssourceMarkdown by default. HTML when you ask for it. Agents start here."
+      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.Ratstack directoryProjects built with Cloudflare, Alchemy, Foldkit and Effect. A letter badge appears only when the repository shows evidence for it.Show projects that useCloudflareAlchemyFoldkitEffectShow all projects2 projectsfull-stackCAFEfull-stack summary.by ada · updated 2026-10-01edge-appCAEedge-app summary.by ada · updated 2026-10-01Know a project or story about the stack? Ask your agent to suggest it.",
+      "learn modeRatTubechange logpeerssource"
     ],
     "rows": [
       "full-stackCAFEfull-stack summary.by ada · updated 2026-10-01",
@@ -100,8 +98,6 @@
     "attributes": [
       ["p", "class=agent-pointer visually-hidden"],
       ["a", "href=https://ratstack.sh/llms.txt"],
-      ["nav", "class=breadcrumb", "aria-label=Breadcrumb"],
-      ["a", "href=/"],
       ["fieldset"],
       ["button", "type=button", "aria-pressed=false"],
       ["button", "type=button", "aria-pressed=true", "data-pressed="],

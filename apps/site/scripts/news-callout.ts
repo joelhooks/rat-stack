@@ -12,7 +12,7 @@ export const hasNewsCallout = (routePath: string) =>
 export const renderNewsCallout = (title: string | undefined) =>
   title === undefined
     ? ""
-    : `<aside class="news-callout" aria-label="New on /news"><span>New on /news:</span> <a href="/news">${escapeHtmlText(title)}</a></aside>`;
+    : `<aside class="news-callout" aria-label="Latest news"><span>Latest news:</span> <a href="/news">${escapeHtmlText(title)}</a></aside>`;
 
 export const withNewsPointer = (
   markdown: string,
