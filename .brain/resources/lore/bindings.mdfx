@@ -41,6 +41,7 @@ sources:
 **Goal:** connect a [Worker](/lore/workers-answer-requests-durable-objects-own-named-state) to a resource it declares, and see what it gets back.
 
 A binding is a declared connection. On Cloudflare, it lets a Worker use a platform resource such as a bucket, a queue, or a stream. [Cloudflare bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/)
+
 In [Alchemy](/skills/learn-alchemy), the binding is declared in the same [Effect](/lore/effect-basics) program as the resource.
 
 ## Worked example: the events cartridge writes to a stream
