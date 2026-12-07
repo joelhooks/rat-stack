@@ -4,11 +4,11 @@ Public repos worth tailing for Effect, Alchemy, and XState patterns. Discovery u
 
 S means an upstream reference or an adopted pattern; A means active, close to our stack, and studied; B means relevant and worth tailing. C means screened without a relevant pattern for current work; D means off-stack; E means stale without a useful reference; F means no usable reference remains. The skill defines the full rubric. Rank measures usefulness. Popularity and version parity do not determine it.
 
-The full dataset lives in [peers.json](https://github.com/joelhooks/rat-stack/blob/main/.brain/data/peers.json). The content build filters and sorts those rows; changing a tier never deletes a peer. The main roster shows S through B. C through F stay in **Also seen**.
+The main roster shows S through B. C through F are under **Also seen**. Every screened peer stays listed when its tier changes, and the full list is in [peers.json](https://github.com/joelhooks/rat-stack/blob/main/.brain/data/peers.json).
 
 ## Our pins
 
-The build reads pins from rat-stack's root, infra, and core manifests. `=` means a peer's recorded version matches our current pin; `≠` means it differs. We do not infer compatibility from either marker.
+Our pins come from rat-stack's root, infra, and core manifests. `=` means a peer's recorded version matches our current pin; `≠` means it differs. We do not infer compatibility from either marker.
 
 <PeerPins />
 
