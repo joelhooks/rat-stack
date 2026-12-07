@@ -286,6 +286,60 @@
   },
   {
     "avatar": {
+      "path": "/avatars/ankurmans.jpg",
+      "source": "https://github.com/ankurmans.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/ankurmans/caldrin-search-oss#readme",
+        "text": "Caldrin Search tracks Google rankings and visibility in AI answers.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/ankurmans/caldrin-search-oss#readme",
+        "text": "The self-hosted app uses Cloudflare Workers, D1, KV and R2.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/ankurmans/caldrin-search-oss"]
+    },
+    "handles": [
+      {
+        "handle": "ankurmans",
+        "kind": "github",
+        "source": "https://github.com/ankurmans",
+        "url": "https://github.com/ankurmans",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "ankurmans",
+    "kind": "person",
+    "name": "Ankur Shrestha",
+    "repos": [
+      {
+        "description": "SEO and AI-visibility platform with an MCP server. Self-host on Cloudflare with your own provider keys.",
+        "packages": [],
+        "repo": "ankurmans/caldrin-search-oss",
+        "source": "https://github.com/ankurmans/caldrin-search-oss",
+        "stars": 548,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/ankurmans/caldrin-search-oss#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/armancharan.png",
       "source": "https://github.com/armancharan.png?size=240",
       "verified": "2026-11-04"
@@ -510,6 +564,62 @@
       }
     ],
     "updated": "2026-11-16",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/code-hex.jpg",
+      "source": "https://github.com/Code-Hex.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/Code-Hex/MuseKnock#readme",
+        "text": "MuseKnock delivers webhooks into Muse side chats.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/Code-Hex/MuseKnock#readme",
+        "text": "A Cloudflare Worker receives the webhook and passes the message to Muse.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/Code-Hex/MuseKnock",
+      "source": "https://github.com/Code-Hex/MuseKnock#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "Code-Hex",
+        "kind": "github",
+        "source": "https://github.com/Code-Hex",
+        "url": "https://github.com/Code-Hex",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "code-hex",
+    "kind": "person",
+    "name": "Kei Kamikawa",
+    "repos": [
+      {
+        "description": "Deliver webhooks to your Muse side chats from a Cloudflare Worker.",
+        "packages": [],
+        "repo": "Code-Hex/MuseKnock",
+        "source": "https://github.com/Code-Hex/MuseKnock",
+        "stars": 47,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/Code-Hex/MuseKnock#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -884,6 +994,68 @@
   },
   {
     "avatar": {
+      "path": "/avatars/devtools-fm.jpg",
+      "source": "https://github.com/devtools-fm.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+        "text": "devtools.fm interviewed Devin Jameson about Foldkit.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://devtools.fm/",
+        "text": "The episode notes link to Foldkit’s documentation and roadmap.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://devtools.fm/",
+      "source": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "devtools-fm",
+        "kind": "github",
+        "source": "https://github.com/devtools-fm",
+        "url": "https://github.com/devtools-fm",
+        "verified": "2026-12-07"
+      },
+      {
+        "handle": "@devtoolsfm",
+        "kind": "youtube",
+        "source": "https://devtools.fm/",
+        "url": "https://www.youtube.com/channel/UCFsRlOn7gODgv6WUriLrzXg",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "devtools-fm",
+    "kind": "channel",
+    "name": "devtools.fm",
+    "repos": [],
+    "topics": [
+      {
+        "source": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+        "topic": "foldkit",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": [
+      {
+        "date": "2026-11-30",
+        "title": "Devin Jameson - Foldkit",
+        "url": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+        "source": "https://www.youtube.com/watch?v=3jsxa5S91HE",
+        "verified": "2026-12-07"
+      }
+    ]
+  },
+  {
+    "avatar": {
       "path": "/avatars/dmmulroy.jpg",
       "source": "https://github.com/dmmulroy.png?size=240",
       "verified": "2026-11-04"
@@ -1011,6 +1183,65 @@
       }
     ],
     "updated": "2026-11-05",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/eersnington.jpg",
+      "source": "https://github.com/eersnington.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/eersnington/rivet-claptrap#readme",
+        "text": "Claptraps are background AI agents built with Effect Cluster and Rivet Actors.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/eersnington/rivet-claptrap#readme",
+        "text": "The project uses Effect UI for its interface.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/eersnington/rivet-claptrap"]
+    },
+    "handles": [
+      {
+        "handle": "eersnington",
+        "kind": "github",
+        "source": "https://github.com/eersnington",
+        "url": "https://github.com/eersnington",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "eersnington",
+    "kind": "person",
+    "name": "Sree Narayanan",
+    "repos": [
+      {
+        "description": "Claptraps: background AI agents with Effect Cluster on Rivet Actors and Effect UI",
+        "packages": [],
+        "repo": "eersnington/rivet-claptrap",
+        "source": "https://github.com/eersnington/rivet-claptrap",
+        "stars": 33,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/eersnington/rivet-claptrap#readme",
+        "topic": "effect",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/eersnington/rivet-claptrap#readme",
+        "topic": "effect-ui",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -1239,6 +1470,71 @@
       }
     ],
     "updated": "2026-11-16",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/falkara.jpg",
+      "source": "https://github.com/falkara.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/falkara/workspace#readme",
+        "text": "Falkara Workspace generates code from definitions in Lean.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/falkara/workspace/blob/main/applications/editor/package.json",
+        "text": "The workspace editor depends on Effect and its browser platform package.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/falkara/workspace"]
+    },
+    "handles": [
+      {
+        "handle": "falkara",
+        "kind": "github",
+        "source": "https://github.com/falkara",
+        "url": "https://github.com/falkara",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "falkara",
+    "kind": "channel",
+    "name": "Falkara",
+    "repos": [
+      {
+        "description": "A platform that lets virtually anyone build digital experiences without the slop, with an extra focus on correctness and developer experience.",
+        "packages": [
+          {
+            "name": "effect",
+            "source": "https://github.com/falkara/workspace/blob/main/applications/editor/package.json",
+            "verified": "2026-12-07"
+          },
+          {
+            "name": "@effect/platform-browser",
+            "source": "https://github.com/falkara/workspace/blob/main/applications/editor/package.json",
+            "verified": "2026-12-07"
+          }
+        ],
+        "repo": "falkara/workspace",
+        "source": "https://github.com/falkara/workspace",
+        "stars": 23,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/falkara/workspace/blob/main/applications/editor/package.json",
+        "topic": "effect",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -1528,6 +1824,62 @@
   },
   {
     "avatar": {
+      "path": "/avatars/hieunc229.jpg",
+      "source": "https://github.com/hieunc229.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/hieunc229/mailflare#readme",
+        "text": "Mailflare is a self-hosted workspace with email, a calendar and file storage.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/hieunc229/mailflare#readme",
+        "text": "Its Cloudflare deployment uses Workers, D1 and R2.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/hieunc229/mailflare",
+      "source": "https://github.com/hieunc229/mailflare#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "hieunc229",
+        "kind": "github",
+        "source": "https://github.com/hieunc229",
+        "url": "https://github.com/hieunc229",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "hieunc229",
+    "kind": "person",
+    "name": "Hieu Nguyen",
+    "repos": [
+      {
+        "description": "Email and Workspace, open-source for Professionals and Teams",
+        "packages": [],
+        "repo": "hieunc229/mailflare",
+        "source": "https://github.com/hieunc229/mailflare",
+        "stars": 8830,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/hieunc229/mailflare#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/humanlayer.png",
       "source": "https://github.com/humanlayer.png?size=240",
       "verified": "2026-11-04"
@@ -1555,6 +1907,20 @@
         "url": "https://github.com/humanlayer",
         "source": "https://github.com/humanlayer",
         "verified": "2026-11-04"
+      },
+      {
+        "handle": "humanlayer_dev",
+        "kind": "x",
+        "source": "https://humanlayer.dev/",
+        "url": "https://x.com/humanlayer_dev",
+        "verified": "2026-12-07"
+      },
+      {
+        "handle": "@humanlayerdev",
+        "kind": "youtube",
+        "source": "https://humanlayer.dev/",
+        "url": "https://www.youtube.com/@humanlayerdev",
+        "verified": "2026-12-07"
       }
     ],
     "id": "humanlayer",
@@ -1578,7 +1944,7 @@
         "verified": "2026-11-04"
       }
     ],
-    "updated": "2026-11-04",
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -1638,6 +2004,120 @@
     ],
     "updated": "2026-11-16",
     "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/jaypopat.jpg",
+      "source": "https://github.com/jaypopat.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/jaypopat/duragres#readme",
+        "text": "Duragres runs PostgreSQL in a Cloudflare Durable Object.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/jaypopat/duragres#readme",
+        "text": "The project connects a standard psql client to the database.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/jaypopat/duragres",
+      "source": "https://github.com/jaypopat/duragres#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "jaypopat",
+        "kind": "github",
+        "source": "https://github.com/jaypopat",
+        "url": "https://github.com/jaypopat",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "jaypopat",
+    "kind": "person",
+    "name": "jaypopat",
+    "repos": [
+      {
+        "description": "psql straight into a Cloudflare Durable Object",
+        "packages": [],
+        "repo": "jaypopat/duragres",
+        "source": "https://github.com/jaypopat/duragres",
+        "stars": 29,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/jaypopat/duragres#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/jaypopat/duragres#readme",
+        "topic": "durable-objects",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/jdegoes.jpg",
+      "source": "https://github.com/jdegoes.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+        "text": "John A. De Goes spoke at Effect Miami 3 about using AI models with Effect.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+        "text": "The Effect channel published the talk as Harnessing AI Models with Effect TS.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://www.youtube.com/watch?v=0CXrSeK20Jg"]
+    },
+    "handles": [
+      {
+        "handle": "jdegoes",
+        "kind": "github",
+        "source": "https://github.com/jdegoes",
+        "url": "https://github.com/jdegoes",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "jdegoes",
+    "kind": "person",
+    "name": "John A. De Goes",
+    "repos": [],
+    "topics": [
+      {
+        "source": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+        "topic": "effect",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": [
+      {
+        "date": "2026-11-28",
+        "title": "Harnessing AI Models with Effect TS",
+        "url": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+        "source": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
+        "verified": "2026-12-07"
+      }
+    ]
   },
   {
     "avatar": {
@@ -1809,6 +2289,67 @@
       }
     ],
     "updated": "2026-11-02",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/joaobnobre.jpg",
+      "source": "https://github.com/joaobnobre.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/joaobnobre/workercraft#readme",
+        "text": "WorkerCraft implements the Minecraft Java Edition protocol in TypeScript.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/joaobnobre/workercraft#readme",
+        "text": "The server runs on Cloudflare Workers and Durable Objects.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/joaobnobre/workercraft",
+      "source": "https://github.com/joaobnobre/workercraft#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "joaobnobre",
+        "kind": "github",
+        "source": "https://github.com/joaobnobre",
+        "url": "https://github.com/joaobnobre",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "joaobnobre",
+    "kind": "person",
+    "name": "João B. Nobre",
+    "repos": [
+      {
+        "description": "A Minecraft server with no server: the Java Edition protocol in TypeScript on Cloudflare Workers and Durable Objects.",
+        "packages": [],
+        "repo": "joaobnobre/workercraft",
+        "source": "https://github.com/joaobnobre/workercraft",
+        "stars": 25,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/joaobnobre/workercraft#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/joaobnobre/workercraft#readme",
+        "topic": "durable-objects",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -2337,6 +2878,13 @@
         "url": "https://x.com/kitlangton",
         "source": "https://github.com/kitlangton",
         "verified": "2026-11-16"
+      },
+      {
+        "handle": "@kitlangton",
+        "kind": "youtube",
+        "source": "https://kitlangton.com/",
+        "url": "https://www.youtube.com/@kitlangton",
+        "verified": "2026-12-07"
       }
     ],
     "id": "kitlangton",
@@ -2350,7 +2898,7 @@
         "verified": "2026-11-04"
       }
     ],
-    "updated": "2026-11-16",
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -2610,6 +3158,13 @@
         "url": "https://github.com/MapleTechLabs",
         "source": "https://github.com/MapleTechLabs",
         "verified": "2026-11-04"
+      },
+      {
+        "handle": "Mapledotdev",
+        "kind": "x",
+        "source": "https://maple.dev/",
+        "url": "https://x.com/Mapledotdev",
+        "verified": "2026-12-07"
       }
     ],
     "id": "mapletechlabs",
@@ -2623,7 +3178,7 @@
         "verified": "2026-11-04"
       }
     ],
-    "updated": "2026-11-04",
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -2728,6 +3283,54 @@
       }
     ],
     "updated": "2026-11-05",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/mattzcarey.jpg",
+      "source": "https://github.com/mattzcarey.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/mattzcarey/everystate#readme",
+        "text": "everystate checks TLA+ specifications and reports results in TLC’s format.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/mattzcarey/everystate#readme",
+        "text": "The repository includes a formal-verification skill that uses the checker.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/mattzcarey/everystate"]
+    },
+    "handles": [
+      {
+        "handle": "mattzcarey",
+        "kind": "github",
+        "source": "https://github.com/mattzcarey",
+        "url": "https://github.com/mattzcarey",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "mattzcarey",
+    "kind": "person",
+    "name": "Matt Carey",
+    "repos": [
+      {
+        "description": "lightning fast, formal verification engine",
+        "packages": [],
+        "repo": "mattzcarey/everystate",
+        "source": "https://github.com/mattzcarey/everystate",
+        "stars": 1231,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -2973,6 +3576,60 @@
   },
   {
     "avatar": {
+      "path": "/avatars/nstudio.jpg",
+      "source": "https://github.com/nstudio.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/nstudio/ns-effect-ui#readme",
+        "text": "nStudio provides native hosts for Effect UI.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/nstudio/ns-effect-ui#readme",
+        "text": "The hosts cover iOS, Android, macOS, Windows and Linux.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/nstudio/ns-effect-ui"]
+    },
+    "handles": [
+      {
+        "handle": "nstudio",
+        "kind": "github",
+        "source": "https://github.com/nstudio",
+        "url": "https://github.com/nstudio",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "nstudio",
+    "kind": "channel",
+    "name": "nStudio",
+    "repos": [
+      {
+        "description": "Effect UI for native iOS, Android, macOS, Windows and Linux",
+        "packages": [],
+        "repo": "nstudio/ns-effect-ui",
+        "source": "https://github.com/nstudio/ns-effect-ui",
+        "stars": 26,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/nstudio/ns-effect-ui#readme",
+        "topic": "effect-ui",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/plannotator.png",
       "source": "https://github.com/plannotator.png?size=240",
       "verified": "2026-11-04"
@@ -3002,6 +3659,13 @@
         "url": "https://github.com/plannotator",
         "source": "https://github.com/plannotator",
         "verified": "2026-11-04"
+      },
+      {
+        "handle": "plannotator",
+        "kind": "x",
+        "source": "https://plannotator.ai/",
+        "url": "https://x.com/plannotator",
+        "verified": "2026-12-07"
       }
     ],
     "id": "plannotator",
@@ -3025,7 +3689,117 @@
         "verified": "2026-11-04"
       }
     ],
-    "updated": "2026-11-04",
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/poteto.jpg",
+      "source": "https://github.com/poteto.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://www.youtube.com/watch?v=O_zcc6Xl12g",
+        "text": "Lauren Tan talks about verifying agent-written code in All Code Is Slop (Except Mine).",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/joelhooks/rat-stack/blob/b6dc696bda156df3f608514cdfc91ae0399397f4/skills/rat-stack-mode/SKILL.md",
+        "text": "Rat-stack credits Tan’s pstack for parts of its guidance on how agents work.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://www.youtube.com/watch?v=O_zcc6Xl12g"]
+    },
+    "handles": [
+      {
+        "handle": "poteto",
+        "kind": "github",
+        "source": "https://github.com/poteto",
+        "url": "https://github.com/poteto",
+        "verified": "2026-12-07"
+      },
+      {
+        "handle": "poteto",
+        "kind": "x",
+        "source": "https://github.com/poteto",
+        "url": "https://x.com/poteto",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "poteto",
+    "kind": "person",
+    "name": "Lauren Tan",
+    "repos": [],
+    "topics": [],
+    "updated": "2026-12-07",
+    "videos": [
+      {
+        "date": "2026-11-14",
+        "title": "All Code Is Slop (Except Mine)",
+        "url": "https://www.youtube.com/watch?v=O_zcc6Xl12g",
+        "source": "https://www.youtube.com/watch?v=O_zcc6Xl12g",
+        "verified": "2026-12-07"
+      }
+    ]
+  },
+  {
+    "avatar": {
+      "path": "/avatars/ptn1411.jpg",
+      "source": "https://github.com/ptn1411.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/ptn1411/pay-personal#readme",
+        "text": "Pay Personal is a personal payment gateway on Cloudflare Workers and D1.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/ptn1411/pay-personal#readme",
+        "text": "It provides a React admin interface and VietQR support.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/ptn1411/pay-personal",
+      "source": "https://github.com/ptn1411/pay-personal#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "ptn1411",
+        "kind": "github",
+        "source": "https://github.com/ptn1411",
+        "url": "https://github.com/ptn1411",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "ptn1411",
+    "kind": "person",
+    "name": "ptn1411",
+    "repos": [
+      {
+        "description": "Personal Payment Gateway on Cloudflare Workers + D1 (Email Routing, iPhone/Android Webhook Ingest, SePay-Compatible Dispatcher, VietQR & React Admin UI)",
+        "packages": [],
+        "repo": "ptn1411/pay-personal",
+        "source": "https://github.com/ptn1411/pay-personal",
+        "stars": 82,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/ptn1411/pay-personal#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -3393,6 +4167,182 @@
   },
   {
     "avatar": {
+      "path": "/avatars/shizaishiwo323.jpg",
+      "source": "https://github.com/shizaishiwo323.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/shizaishiwo323/scroll-remote#readme",
+        "text": "Scroll Remote turns a phone into a remote control for a browser presentation.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/shizaishiwo323/scroll-remote#readme",
+        "text": "It uses Cloudflare Workers and Durable Objects for the presentation session.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/shizaishiwo323/scroll-remote",
+      "source": "https://github.com/shizaishiwo323/scroll-remote#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "shizaishiwo323",
+        "kind": "github",
+        "source": "https://github.com/shizaishiwo323",
+        "url": "https://github.com/shizaishiwo323",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "shizaishiwo323",
+    "kind": "person",
+    "name": "Bin Wang",
+    "repos": [
+      {
+        "description": "Scroll-driven web presentation with a phone remote: the projector shows only the 16:9 stage and follows in real time; expiring screen links. Cloudflare Workers + Durable Objects + three.js. 手机遥控的滚动式演示",
+        "packages": [],
+        "repo": "shizaishiwo323/scroll-remote",
+        "source": "https://github.com/shizaishiwo323/scroll-remote",
+        "stars": 235,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/shizaishiwo323/scroll-remote#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/shizaishiwo323/scroll-remote#readme",
+        "topic": "durable-objects",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/southpolesteve.jpg",
+      "source": "https://github.com/southpolesteve.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/southpolesteve/postgres-please#readme",
+        "text": "Postgres, please runs disposable PostgreSQL databases in Cloudflare Durable Objects.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/southpolesteve/postgres-please#readme",
+        "text": "The project uses PGlite and supports native psql connections over TCP.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/southpolesteve/postgres-please"]
+    },
+    "handles": [
+      {
+        "handle": "southpolesteve",
+        "kind": "github",
+        "source": "https://github.com/southpolesteve",
+        "url": "https://github.com/southpolesteve",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "southpolesteve",
+    "kind": "person",
+    "name": "Steve Faulkner",
+    "repos": [
+      {
+        "description": "A vending machine for disposable PostgreSQL databases. PGlite inside Durable Objects, with native psql over TCP.",
+        "packages": [],
+        "repo": "southpolesteve/postgres-please",
+        "source": "https://github.com/southpolesteve/postgres-please",
+        "stars": 21,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/southpolesteve/postgres-please#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/southpolesteve/postgres-please#readme",
+        "topic": "durable-objects",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/sshkeda.jpg",
+      "source": "https://github.com/sshkeda.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud#readme",
+        "text": "Minecraft Server on Orange Cloud runs a Minecraft Java server on Cloudflare.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud#readme",
+        "text": "The server sleeps when nobody is playing.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/sshkeda/minecraft-server-on-orange-cloud",
+      "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "sshkeda",
+        "kind": "github",
+        "source": "https://github.com/sshkeda",
+        "url": "https://github.com/sshkeda",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "sshkeda",
+    "kind": "person",
+    "name": "Stephen Shkeda",
+    "repos": [
+      {
+        "description": "Run a Minecraft Java server entirely on Cloudflare. Sleeps when nobody's playing.",
+        "packages": [],
+        "repo": "sshkeda/minecraft-server-on-orange-cloud",
+        "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud",
+        "stars": 454,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/statelyai.png",
       "source": "https://github.com/statelyai.png?size=240",
       "verified": "2026-11-02"
@@ -3437,6 +4387,13 @@
         "source": "https://github.com/statelyai",
         "url": "https://stately.ai",
         "verified": "2026-11-02"
+      },
+      {
+        "handle": "@statelyai",
+        "kind": "youtube",
+        "source": "https://stately.ai/",
+        "url": "https://www.youtube.com/@statelyai",
+        "verified": "2026-12-07"
       }
     ],
     "id": "statelyai",
@@ -3465,7 +4422,7 @@
         "verified": "2026-11-02"
       }
     ],
-    "updated": "2026-11-02",
+    "updated": "2026-12-07",
     "videos": []
   },
   {
@@ -3528,6 +4485,62 @@
       }
     ],
     "updated": "2026-11-16",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/tianma-if.jpg",
+      "source": "https://github.com/tianma-if.png?size=240",
+      "verified": "2026-12-07"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/tianma-if/edgeever#readme",
+        "text": "EdgeEver is a self-hosted note-taking app with rich notes and cross-platform sync.",
+        "verified": "2026-12-07"
+      },
+      {
+        "source": "https://github.com/tianma-if/edgeever#readme",
+        "text": "The project supports deployment to Cloudflare or Docker.",
+        "verified": "2026-12-07"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/tianma-if/edgeever",
+      "source": "https://github.com/tianma-if/edgeever#readme",
+      "verified": "2026-12-07"
+    },
+    "handles": [
+      {
+        "handle": "tianma-if",
+        "kind": "github",
+        "source": "https://github.com/tianma-if",
+        "url": "https://github.com/tianma-if",
+        "verified": "2026-12-07"
+      }
+    ],
+    "id": "tianma-if",
+    "kind": "person",
+    "name": "tianma-if",
+    "repos": [
+      {
+        "description": "AI-native note-taking app & Evernote/Obsidian alternative. Instant all-platform sync, rich notes (tables, mind maps, diagrams, posters), web clipper & MCP. 100% free on Cloudflare or Docker.",
+        "packages": [],
+        "repo": "tianma-if/edgeever",
+        "source": "https://github.com/tianma-if/edgeever",
+        "stars": 4122,
+        "verified": "2026-12-07"
+      }
+    ],
+    "topics": [
+      {
+        "source": "https://github.com/tianma-if/edgeever#readme",
+        "topic": "cloudflare",
+        "verified": "2026-12-07"
+      }
+    ],
+    "updated": "2026-12-07",
     "videos": []
   },
   {
