@@ -84,14 +84,14 @@ const parentSections = [
   ["/news", "news"],
 ] as const;
 
-const defaultBreadcrumb = (path: string, name: string) =>
+const defaultBreadcrumb = (path: string) =>
   Option.map(
     Option.fromNullishOr(
       parentSections.find(
         ([section]) => path !== section && inSection(section, path)
       )
     ),
-    ([href, label]) => ({ href, label, name })
+    ([href, label]) => ({ href, label })
   );
 
 export const breadcrumbView = (h: ReaderHtml, props: ReaderPageProps) => {
@@ -101,16 +101,14 @@ export const breadcrumbView = (h: ReaderHtml, props: ReaderPageProps) => {
     return [];
   }
 
-  const crumb = Option.orElse(props.breadcrumb, () =>
-    defaultBreadcrumb(path, props.heading)
-  );
+  const crumb = Option.orElse(props.breadcrumb, () => defaultBreadcrumb(path));
 
   return Option.match(crumb, {
     onNone: () => [],
     onSome: ({ href, label }) => [
       h.nav
         .attrs({ "aria-label": "Breadcrumb", class: "breadcrumb" })
-        .children(link(h, href, label)),
+        .children(link(h, href, label), " /"),
     ],
   });
 };

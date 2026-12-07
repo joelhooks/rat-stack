@@ -108,7 +108,7 @@ export const renderDocumentShell = (shell: DocumentShell) => {
     shell.breadcrumbLabel !== "" &&
     shell.breadcrumbName !== undefined &&
     shell.breadcrumbName !== ""
-      ? `<nav aria-label="Breadcrumb" class="breadcrumb"><a href="${escapeHtmlAttribute(shell.breadcrumbHref)}">${escapeHtmlText(shell.breadcrumbLabel)}</a></nav>`
+      ? `<nav aria-label="Breadcrumb" class="breadcrumb"><a href="${escapeHtmlAttribute(shell.breadcrumbHref)}">${escapeHtmlText(shell.breadcrumbLabel)}</a> /</nav>`
       : "";
 
   const body = `${siteNavigation} <main data-path="${escapeHtmlAttribute(shell.path)}">${pointer} ${shell.newsCalloutHtml ?? ""} ${breadcrumb} ${shell.bodyHtml}</main> ${siteFooter}`;

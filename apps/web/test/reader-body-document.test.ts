@@ -150,7 +150,6 @@ it.effect(
       expect(body.breadcrumb).toEqual({
         href: "/skills",
         label: "skills",
-        name: "skill-name",
       });
       expect(body.nodes.at(0)).toEqual(
         ReaderNode.Element({

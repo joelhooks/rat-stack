@@ -580,7 +580,7 @@ main > pre:has(+ .copy-actions) {
   padding: 0.25rem 0;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 40em) {
   .site-links li:not(:last-child)::after,
   .site-reference li:not(:last-child)::after {
     content: none;

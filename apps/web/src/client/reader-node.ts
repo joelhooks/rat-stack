@@ -125,5 +125,4 @@ export const ReaderNodeSchema: Schema.Codec<ReaderNodeValue> = Schema.suspend(
 export const ReaderBreadcrumb = Schema.Struct({
   href: Schema.String,
   label: Schema.String,
-  name: Schema.String,
 });
