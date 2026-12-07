@@ -60,7 +60,6 @@ export const ReaderReferences = Schema.Struct({
       title: Schema.String,
     })
   ),
-  inboundCounts: Schema.Record(Schema.String, Schema.Int),
   lastChange: Schema.optional(
     Schema.Struct({
       date: Schema.String,

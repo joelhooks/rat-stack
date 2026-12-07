@@ -202,8 +202,6 @@ export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
     "",
     allStarsCopy.intro,
     "",
-    allStarsCopy.entryRule,
-    "",
     `${allStarsTools} [${allStarsCopy.feedLabel}](/all-stars.xml).`,
     "",
     ...section(allStarsCopy.peopleHeading, "person"),
@@ -218,7 +216,7 @@ const newsRowMarkdown = (item: CafeNewsItemValue) =>
 const entryBasisMarkdown = (entry: CafeProfileValue["entry"]) => {
   switch (entry.kind) {
     case "news": {
-      return `Entered on these /news rows: ${entry.rows.map((url, index) => `[${index + 1}](${url})`).join(", ")}`;
+      return `Featured in these news items: ${entry.rows.map((url, index) => `[${index + 1}](${url})`).join(", ")}`;
     }
 
     case "stack": {
@@ -245,7 +243,7 @@ export const allStarsProfileMarkdown = (profile: CafeProfileValue) =>
     "",
     `![${linkText(profile.name)}](${profile.avatar.path})`,
     "",
-    `${profile.kind === "person" ? "Person" : "Channel"} · id \`${profile.id}\` · updated ${profile.updated} · [all stars](/all-stars)`,
+    `Updated ${profile.updated}.`,
     "",
     ...profile.handles.map(
       (handle) =>
@@ -300,7 +298,7 @@ export const allStarsProfileMarkdown = (profile: CafeProfileValue) =>
       ? [allStarsCopy.noNews]
       : profile.newsRows.map(newsRowMarkdown)),
     "",
-    `Why they're here: ${entryBasisMarkdown(profile.entry)}. ${allStarsCopy.entryRule}`,
+    `Why they're here: ${entryBasisMarkdown(profile.entry)}.`,
     "",
     removalLine(profile.id),
   ].join("\n");

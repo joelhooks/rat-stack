@@ -23,13 +23,7 @@ import type {
   TubeState,
   TubeVideoProps,
 } from "../../client/tube/effect-ui-model.js";
-import {
-  checkedLabel,
-  themeCopy,
-  tierLabel,
-  tubeCopy,
-  tubeRoutePath,
-} from "./copy.js";
+import { checkedLabel, themeCopy, tierLabel, tubeCopy } from "./copy.js";
 import { tubeStyles } from "./tube.styles.js";
 
 type TubeHtml = Html.H<typeof TubeMessage.Type>;
@@ -88,7 +82,7 @@ const cardView = (h: TubeHtml, playing: Playing, video: TubeCard) =>
       h.h3
         .class(tubeStyles.title)
         .children(
-          h.span.class(tubeStyles.badge).children(tierLabel(video.tier)),
+          `${tierLabel(video.tier)}: `,
           h.a.attr("href", video.href).children(video.title)
         ),
       h.p
@@ -145,9 +139,6 @@ const videoView = (
   { selected: video, related }: TubeVideoProps
 ) =>
   h.div.children(
-    h.p.children(
-      h.a.attr("href", tubeRoutePath).children(`All ${tubeCopy.heading} videos`)
-    ),
     mediaView(h, playing, video),
     h.p.children(
       h.a.attr("href", video.channelUrl).children(video.channel),
@@ -203,6 +194,7 @@ export const tubeView = (
   TubeProps.match(props, {
     Index: ({ cards }) =>
       h.div.children(
+        h.p.children(tubeCopy.intro),
         ...tubeThemes.flatMap((theme) => themeView(h, playing, cards, theme)),
         h.p.children(tubeCopy.disclosure)
       ),

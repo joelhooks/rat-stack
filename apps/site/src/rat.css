@@ -373,11 +373,6 @@ figure {
   margin: 1rem 0;
 }
 
-.inbound-count {
-  margin-inline-start: 0.25ch;
-  font-size: 0.65em;
-}
-
 .linked-from details {
   margin-block: 0.5rem;
 }
@@ -452,6 +447,10 @@ button {
 
 main > pre:has(+ .copy-actions) {
   margin-bottom: 0;
+}
+
+.reader-snippet:has(+ .copy-actions) pre {
+  white-space: pre-wrap;
 }
 
 .copy {
@@ -562,32 +561,23 @@ main > pre:has(+ .copy-actions) {
   width: 1px;
 }
 
-.site-reference {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.site-reference h2 {
-  font-size: 0.875rem;
-  margin: 0 0 0.5rem;
-}
-
 .site-reference ul {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
   list-style: none;
-  margin: 0;
+  margin: 0 0 var(--space-section);
   padding: 0;
+}
+
+.site-reference li:not(:last-child)::after {
+  content: "·";
+  padding: 0 0.6ch;
 }
 
 .site-reference a {
   display: inline-block;
   padding: 0.25rem 0;
-}
-
-@media (max-width: 480px) {
-  .site-reference {
-    grid-template-columns: 1fr;
-  }
 }
 
 td[data-tier] {

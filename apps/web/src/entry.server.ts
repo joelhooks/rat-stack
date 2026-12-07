@@ -284,7 +284,7 @@ const renderPublicPage = Effect.fn("reader.renderPublicPage")(
 
       const application = yield* renderErrorApplication({
         code: 404,
-        message: "This reader page could not be found.",
+        message: "That bin got pulled out.",
         path: route,
         title: "Page not found",
       });

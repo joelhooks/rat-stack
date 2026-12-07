@@ -23,6 +23,7 @@ export const backlinkRoute = (href: string, origin: string) => {
 
 const plainText = (html: string) =>
   html
+    .replaceAll(/<a\b[^>]*class="paragraph-link"[^>]*>[\s\S]*?<\/a>/gu, "")
     .replaceAll(/<[^>]*>/gu, "")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")

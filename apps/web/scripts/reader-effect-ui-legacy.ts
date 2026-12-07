@@ -31,48 +31,19 @@ const attributed = (
 const link = (href: string, label: string) =>
   attributed("a", "href", href, [text(label)]);
 
-const renderInline = (
-  inline: ReaderInlineValue,
-  counts: Readonly<Record<string, number>>,
-  pagePath: string
-): ReaderNodeValue =>
+const renderInline = (inline: ReaderInlineValue): ReaderNodeValue =>
   ReaderInline.$match(inline, {
     Code: ({ value }) => element("code", [text(value)]),
     Emphasis: ({ content }) =>
       element(
         "em",
-        content.map((child) => renderInline(child, counts, pagePath))
+        content.map((child) => renderInline(child))
       ),
-    Link: ({ href, value }) => {
-      const anchor = link(href, value);
-      const count = counts[href] ?? 0;
-
-      if (
-        href === pagePath ||
-        !/^\/(?:lore|systems|skills)\//u.test(href) ||
-        count < 2
-      ) {
-        return anchor;
-      }
-
-      return element("span", [
-        anchor,
-        attributed("sup", "class", "inbound-count", [
-          element(
-            "a",
-            [text(String(count))],
-            [
-              { name: "href", value: `${href}#linked-from` },
-              { name: "aria-label", value: `${count} pages link here` },
-            ]
-          ),
-        ]),
-      ]);
-    },
+    Link: ({ href, value }) => link(href, value),
     Strong: ({ content }) =>
       element(
         "strong",
-        content.map((child) => renderInline(child, counts, pagePath))
+        content.map((child) => renderInline(child))
       ),
     Text: ({ value }) =>
       text(value.replaceAll(/(?<=\p{L})\u0027(?=\p{L})/gu, "’")),
@@ -89,10 +60,9 @@ const missingSnippet = (message: string) =>
   );
 
 const legacyNodes = (flags: ReaderPageFlags) => {
-  const { anchors = [], inboundCounts = {} } =
-    Option.getOrUndefined(flags.references) ?? {};
+  const { anchors = [] } = Option.getOrUndefined(flags.references) ?? {};
 
-  const { path, sourcePath } = flags.page;
+  const { sourcePath } = flags.page;
 
   const paragraph = (
     tag: "li" | "p",
@@ -100,9 +70,7 @@ const legacyNodes = (flags: ReaderPageFlags) => {
   ) => {
     const id = readerParagraphAnchor(tag, content, anchors);
 
-    const children = content.map((inline) =>
-      renderInline(inline, inboundCounts, path)
-    );
+    const children = content.map((inline) => renderInline(inline));
 
     return id === undefined
       ? element(tag, children)

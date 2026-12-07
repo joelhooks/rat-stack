@@ -109,14 +109,12 @@ export const allStarsCopy = {
   channelsHeading: "Channels",
   description:
     "People and channels whose public work builds with Cloudflare, Alchemy, Foldkit and Effect. Every fact links to its source.",
-  entryRule:
-    "A person or channel enters through a /news row, contributions to a pinned stack package, code on the stack that rat-stack vendors or credits, or sourced public work built on or teaching the stack.",
   feedLabel: "Atom feed",
   heading: "Ratstack all stars",
   intro:
-    "People and channels with a /news row, contributions to pinned stack packages, code on the stack that rat-stack vendors or credits, or sourced public work on the stack. Every fact links to its source and the date we checked it.",
-  newsHeading: "On /news",
-  noNews: "No /news rows yet.",
+    "People and channels who build with Cloudflare, Alchemy, Foldkit and Effect: they made the news, contribute to a stack package, wrote code rat-stack uses or credits, or teach the stack in public. Every fact links to its source and the date we checked it.",
+  newsHeading: "In the news",
+  noNews: "Not in the news yet.",
   peopleHeading: "People",
   profileLabel: "all stars profile",
 };

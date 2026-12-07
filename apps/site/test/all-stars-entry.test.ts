@@ -28,7 +28,7 @@ it.prop(
 
     const cases = [
       {
-        basis: "Entered on these /news rows",
+        basis: "Featured in these news items",
         entry: { kind: "news", rows: newsRows },
         links: newsRows,
       },

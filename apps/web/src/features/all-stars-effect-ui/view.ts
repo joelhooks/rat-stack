@@ -9,14 +9,6 @@ type AllStarsHtml = Html.H<never>;
 
 type Person = typeof CafePersonSummary.Type;
 
-const toolNames = [
-  "listPeople",
-  "readPerson",
-  "searchPeople",
-  "listChannels",
-  "peopleFor",
-];
-
 const externalLink = (h: AllStarsHtml, href: string, label: string) =>
   h.a.attrs({ href, rel: "noopener noreferrer" }).children(label);
 
@@ -75,17 +67,9 @@ const sectionView = (
 
 export const view = (h: AllStarsHtml, people: readonly Person[]) =>
   h.div(
-    h.p(allStarsCopy.intro),
-    h.p(allStarsCopy.entryRule),
     h.p(
-      "Agents can call ",
-      ...toolNames.flatMap((name, index) => [
-        ...(index === 0
-          ? []
-          : [index === toolNames.length - 1 ? " and " : ", "]),
-        h.code(name),
-      ]),
-      " over MCP, HTTP or code mode. ",
+      allStarsCopy.intro,
+      " ",
       h.a.attr("href", allStarsFeedRouter()).children(allStarsCopy.feedLabel),
       "."
     ),

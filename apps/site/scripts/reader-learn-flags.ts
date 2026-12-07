@@ -67,7 +67,6 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
       references: {
         anchors: [],
         backlinks: [],
-        inboundCounts: inputs.references.inboundCounts,
       },
       snippets: [],
       terms: [],

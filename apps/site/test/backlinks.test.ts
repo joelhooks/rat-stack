@@ -2,7 +2,6 @@ import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import {
-  addInboundCounts,
   backlinkContext,
   buildBacklinkIndex,
 } from "../scripts/backlink-lib.ts";
@@ -19,67 +18,34 @@ import {
   loreGraphSnapshot,
 } from "./generated-content.js";
 
-it.effect(
-  "counts unique referencing pages and leaves self-links and non-prose alone",
-  () =>
-    Effect.sync(() => {
-      const pages = [
-        {
-          bodyHtml: '<p>See <a href="/lore/b">B</a>.</p>',
-          description: "First",
-          route: "/lore/a",
-          title: "A",
-        },
-        { bodyHtml: "", description: "Second", route: "/lore/b", title: "B" },
-        {
-          bodyHtml: '<p>Read <a href="/lore/b">B</a>.</p>',
-          description: "Third",
-          route: "/skills/c",
-          title: "C",
-        },
-      ];
+it.effect("counts unique referencing pages and ignores self-links", () =>
+  Effect.sync(() => {
+    const pages = [
+      {
+        bodyHtml: '<p>See <a href="/lore/b">B</a>.</p>',
+        description: "First",
+        route: "/lore/a",
+        title: "A",
+      },
+      { bodyHtml: "", description: "Second", route: "/lore/b", title: "B" },
+      {
+        bodyHtml: '<p>Read <a href="/lore/b">B</a>.</p>',
+        description: "Third",
+        route: "/skills/c",
+        title: "C",
+      },
+    ];
 
-      const links = [
-        { from: "/lore/a", to: "/lore/b" },
-        { from: "/lore/a", to: "/lore/b" },
-        { from: "/lore/b", to: "/lore/b" },
-        { from: "/skills/c", to: "/lore/b" },
-      ];
+    const links = [
+      { from: "/lore/a", to: "/lore/b" },
+      { from: "/lore/a", to: "/lore/b" },
+      { from: "/lore/b", to: "/lore/b" },
+      { from: "/skills/c", to: "/lore/b" },
+    ];
 
-      const index = buildBacklinkIndex(pages, links);
-      expect(index.get("/lore/b")).toHaveLength(2);
-      const link = '<a href="/lore/b">B</a>';
-      expect(addInboundCounts(`<p>${link}</p>`, "/lore/a", index)).toContain(
-        'aria-label="2 pages link here"'
-      );
-      expect(addInboundCounts(link, "/lore/b", index)).toBe(link);
-
-      for (const tag of [
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "nav",
-        "table",
-        "code",
-        "pre",
-      ]) {
-        const html = `<${tag}>${link}</${tag}><p>${link}</p>`;
-        expect(
-          addInboundCounts(html, "/lore/a", index).match(/inbound-count/gu)
-        ).toHaveLength(1);
-      }
-
-      expect(
-        addInboundCounts(
-          link,
-          "/lore/a",
-          buildBacklinkIndex(pages, links.slice(0, 1))
-        )
-      ).toBe(link);
-    })
+    const index = buildBacklinkIndex(pages, links);
+    expect(index.get("/lore/b")).toHaveLength(2);
+  })
 );
 
 it.effect(
@@ -92,6 +58,12 @@ it.effect(
       );
 
       expect(context).toBe('The <script> & "quoted" B explains this.');
+      expect(
+        backlinkContext(
+          '<p id="p-1">Last <a href="/lore/b">B</a> line.<a aria-label="Link to this paragraph" class="paragraph-link" href="#p-1">¶</a></p>',
+          "/lore/b"
+        )
+      ).toBe("Last B line.");
 
       const entry = {
         context,
@@ -132,7 +104,7 @@ it.effect(
     })
 );
 
-it.effect("published counts and reference lists agree with the graph", () =>
+it.effect("published reference lists agree with the graph", () =>
   Effect.sync(() => {
     const origin = "https://ratstack.sh";
 
@@ -160,27 +132,6 @@ it.effect("published counts and reference lists agree with the graph", () =>
       }
 
       expect(page.text).not.toContain("<sup");
-
-      for (const match of page.documentHtml.matchAll(
-        /<sup class="inbound-count"><a href="(?<route>[^#]+)#linked-from" aria-label="(?<count>\d+) pages link here">/gu
-      )) {
-        const target = match.groups?.route;
-
-        const references = new Set(
-          loreGraphSnapshot.edges
-            .filter(
-              (edge) =>
-                edge.kind === "link" &&
-                edge.to.url === `${origin}${target}` &&
-                edge.from.url !== edge.to.url
-            )
-            .map((edge) => edge.from.url)
-        );
-
-        expect(Number(match.groups?.count)).toBe(references.size);
-        expect(references.size).toBeGreaterThan(1);
-        expect(target).not.toBe(page.routePath);
-      }
     }
   })
 );
