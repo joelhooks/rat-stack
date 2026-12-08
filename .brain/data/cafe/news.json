@@ -1,5 +1,119 @@
 [
   {
+    "kind": "launch",
+    "url": "https://github.com/fedeya/corte",
+    "source": "https://github.com/fedeya/corte",
+    "title": "corte lets coding agents make films in TypeScript",
+    "summary": "A TypeScript library for agent-made films with picture, 3D, voices, music and captions. Each frame is an Effect UI view. Public alpha.",
+    "date": "2026-12-08",
+    "repo": "fedeya/corte",
+    "author": {
+      "github": "fedeya",
+      "x": "fedeminaya"
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "effect-ui-video",
+      "why": "Effect UI draws video frames, not just pages"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.14",
+    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.14",
+    "title": "tla-ts 0.0.14 checks Effect's own source faster",
+    "summary": "Checking real TypeScript runs faster and more exactly: 138 Effect files take 20% less CPU, and crashes link to a prefilled bug report.",
+    "date": "2026-12-08",
+    "repo": "aidenybai/tla-ts",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "tla-ts",
+      "why": "Model-check real Effect code in less time"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/statelyai/pr-review-action",
+    "source": "https://github.com/statelyai/pr-review-action",
+    "title": "Stately's action posts behavior changes on pull requests",
+    "summary": "A GitHub Action that posts how a pull request changes your XState app's behavior, plus new findings. It needs a paid Stately API key.",
+    "date": "2026-12-07",
+    "repo": "statelyai/pr-review-action",
+    "author": {
+      "github": "statelyai",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "stately-pr-review",
+      "why": "Review behavior changes, not just code diffs"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.9",
+    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.9",
+    "title": "XState 6 beta.9 checks rules after every step",
+    "summary": "Apps can declare rules that must always hold, and each change can check its before and after values. The feature is experimental.",
+    "date": "2026-12-05",
+    "repo": "statelyai/xstate",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "xstate-v6",
+      "why": "Catch bad state the moment it happens"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/nickbreaton/effect-ui-react",
+    "source": "https://github.com/nickbreaton/effect-ui-react",
+    "title": "effect-ui-react renders Effect UI through React",
+    "summary": "Write components the Effect UI way and render them with React, so existing React libraries such as Base UI drop in.",
+    "date": "2026-12-05",
+    "repo": "nickbreaton/effect-ui-react",
+    "author": {
+      "github": "nickbreaton",
+      "x": "nickbreaton"
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-ui-react",
+      "why": "Use React's component libraries from Effect UI"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/oscabriel/supervillain",
+    "source": "https://github.com/oscabriel/supervillain",
+    "title": "supervillain: a tabletop game you join over ssh",
+    "summary": "A tabletop role-playing game you join with one ssh command. Campaign files stay as plain Markdown on the game master's disk, checked by Effect Schema.",
+    "date": "2026-12-04",
+    "repo": "oscabriel/supervillain",
+    "author": {
+      "github": "oscabriel",
+      "x": "oscabriel"
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 1,
+      "topic": "supervillain",
+      "why": "Effect UI and Alchemy behind a terminal game"
+    }
+  },
+  {
     "kind": "release",
     "url": "https://github.com/alchemy-run/alchemy/releases/tag/v2.0.0-beta.88",
     "source": "https://github.com/alchemy-run/alchemy/releases/tag/v2.0.0-beta.88",
@@ -16,25 +130,6 @@
       "editorial": 2,
       "topic": "alchemy-release",
       "why": "Keep related writes in one transaction"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.11",
-    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.11",
-    "title": "tla-ts 0.0.11 checks more TypeScript projects",
-    "summary": "The checker resolves JavaScript import paths to TypeScript sources, supports enums and constructor parameter properties, and sends only new states to worker threads.",
-    "date": "2026-12-03",
-    "repo": "aidenybai/tla-ts",
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "tla-ts",
-      "why": "Check existing TypeScript with fewer rewrites"
     }
   },
   {
@@ -95,22 +190,85 @@
     }
   },
   {
-    "kind": "release",
-    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.8",
-    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.8",
-    "title": "XState 6 beta.8 supports longer delays and reports failures once",
-    "summary": "Delays accept strings like 1h10m and can exceed the browser timer limit. TypeScript catches missing required inputs before your code runs.",
+    "kind": "launch",
+    "url": "https://www.effectcn.com/",
+    "source": "https://github.com/Effect-TS/effectcn",
+    "title": "effectcn: Effect UI components to copy into your app",
+    "summary": "Every Effect UI kit component as one Tailwind file you copy into your project, each with live examples, their code and setup steps.",
     "date": "2026-12-02",
-    "repo": "statelyai/xstate",
+    "repo": "Effect-TS/effectcn",
     "author": {
-      "github": null,
+      "github": "Effect-TS",
       "x": null
     },
     "interest": {
-      "substance": "release",
+      "substance": "tool",
+      "editorial": 2,
+      "topic": "effect-ui-kit",
+      "why": "Styled Effect UI parts without writing them yourself"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/bjacobso/effect-pdf",
+    "source": "https://github.com/bjacobso/effect-pdf",
+    "title": "effect-pdf reads, writes and signs PDFs with Effect",
+    "summary": "Create, parse, fill, encrypt and sign PDFs in browsers, Workers and Node, with typed errors and size limits. Companion effect-tar and effect-zip handle archives.",
+    "date": "2026-12-02",
+    "repo": "bjacobso/effect-pdf",
+    "author": {
+      "github": "bjacobso",
+      "x": "bjacobso"
+    },
+    "interest": {
+      "substance": "tool",
       "editorial": 1,
-      "topic": "xstate-v6",
-      "why": "Long delays no longer need a custom clock"
+      "topic": "effect-files",
+      "why": "PDF and archive work that runs inside a Worker"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/nyacg/computer-made-of-pages",
+    "source": "https://github.com/nyacg/computer-made-of-pages",
+    "title": "A Linux computer in one Durable Object, its disk in R2",
+    "summary": "Linux runs inside one Cloudflare Durable Object with a 100 GB disk stored as 64 KiB pages in R2. It can fork while running.",
+    "date": "2026-12-02",
+    "repo": "nyacg/computer-made-of-pages",
+    "author": {
+      "github": "nyacg",
+      "x": null
+    },
+    "engagement": {
+      "stars": 98
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 1,
+      "topic": "do-linux-wasm",
+      "why": "Durable Objects holding a whole disk, cheaply"
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=vIJdaBr7K4s",
+    "source": "https://www.youtube.com/watch?v=vIJdaBr7K4s",
+    "title": "Syntax: Sam Goodwin on Alchemy",
+    "summary": "A 56-minute interview on how Alchemy differs from SST and Terraform, why Durable Objects matter, and keeping credentials away from agents.",
+    "date": "2026-12-02",
+    "repo": null,
+    "author": {
+      "github": "sam-goodwin",
+      "x": "samgoodwin89"
+    },
+    "engagement": {
+      "views": 53313
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 1,
+      "topic": "alchemy-intro",
+      "why": "Where Alchemy is going, from the person building it"
     }
   },
   {
@@ -208,7 +366,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127033803084538140",
     "engagement": {
-      "stars": 36
+      "stars": 38
     },
     "interest": {
       "substance": "demo",
@@ -230,7 +388,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127129252772339838",
     "engagement": {
-      "stars": 14
+      "stars": 15
     },
     "interest": {
       "substance": "tool",
@@ -340,7 +498,7 @@
     },
     "source": "https://github.com/eersnington/rivet-claptrap",
     "engagement": {
-      "stars": 32
+      "stars": 33
     },
     "interest": {
       "substance": "demo",
@@ -362,7 +520,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 156
+      "stars": 167
     },
     "interest": {
       "substance": "tool",
@@ -384,7 +542,7 @@
     },
     "source": "https://github.com/nstudio/ns-effect-ui",
     "engagement": {
-      "stars": 23
+      "stars": 26
     },
     "interest": {
       "substance": "tool",
@@ -535,7 +693,7 @@
     },
     "source": "https://github.com/ankurmans/caldrin-search-oss",
     "engagement": {
-      "stars": 409
+      "stars": 603
     },
     "interest": {
       "substance": "tool",
@@ -1014,6 +1172,25 @@
     }
   },
   {
+    "kind": "post",
+    "url": "https://effect-cqrs.dambox.ch/blog/i-clicked-twice/",
+    "source": "https://effect-cqrs.dambox.ch/blog/i-clicked-twice/",
+    "title": "I clicked twice: one request id stops double payments",
+    "summary": "A payment retried after a timeout charges twice. Giving each request an id, stored with its events, makes the retry return the first answer.",
+    "date": "2026-11-14",
+    "repo": "davidnussio/effect-cqrs",
+    "author": {
+      "github": "davidnussio",
+      "x": "davidnussio"
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 2,
+      "topic": "effect-cqrs",
+      "why": "Retries are everywhere; one id makes them safe"
+    }
+  },
+  {
     "kind": "video",
     "url": "https://www.youtube.com/watch?v=fM5FDXIjlaY",
     "title": "Effect Module of the Week 7: Cluster workflows",
@@ -1250,28 +1427,6 @@
     }
   },
   {
-    "kind": "launch",
-    "url": "https://github.com/littledivy/tailnet-do",
-    "title": "tailnet-do",
-    "summary": "Puts a Cloudflare Durable Object on a Tailscale tailnet as a device with its own address, using Tailscale's userspace client compiled to WebAssembly.",
-    "date": "2026-11-07",
-    "repo": "littledivy/tailnet-do",
-    "author": {
-      "github": "littledivy",
-      "x": null
-    },
-    "source": "https://github.com/littledivy/tailnet-do",
-    "engagement": {
-      "stars": 270
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "tailnet-do",
-      "why": "A Durable Object joins a tailnet"
-    }
-  },
-  {
     "kind": "release",
     "url": "https://github.com/clavia-labs/tardigrade/releases/tag/v0.55.0",
     "title": "Tardigrade 0.55 on Effect 4.1",
@@ -1335,138 +1490,6 @@
       "editorial": 2,
       "topic": "xstate-v6",
       "why": "XState v6 beta freezes the API"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/RhysSullivan/effect-discord-perms",
-    "title": "effect-discord-perms",
-    "summary": "A typed layer over dfx on Effect v4: missing permissions, payload rules and intents become compile errors, each rule checked against live Discord.",
-    "date": "2026-11-06",
-    "repo": "RhysSullivan/effect-discord-perms",
-    "author": {
-      "github": "RhysSullivan",
-      "x": "RhysSullivan"
-    },
-    "source": "https://github.com/RhysSullivan/effect-discord-perms",
-    "engagement": {
-      "stars": 18
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "discord",
-      "why": "Discord permissions as compile errors"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/nstudio/ns-foldkit",
-    "title": "ns-foldkit runs Foldkit on iOS and Android",
-    "summary": "Runs Foldkit apps unmodified on iOS and Android with real native views through NativeScript, replacing only the DOM layer with a native bridge.",
-    "date": "2026-11-06",
-    "repo": "nstudio/ns-foldkit",
-    "author": {
-      "github": "nstudio",
-      "x": null
-    },
-    "source": "https://github.com/nstudio/ns-foldkit",
-    "engagement": {
-      "stars": 2
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "foldkit-native",
-      "why": "Foldkit apps on iOS and Android"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/just-be-dev/cantrip",
-    "title": "Cantrip is a macOS command bar whose commands are Effect programs",
-    "summary": "A macOS command bar with a GPU-drawn Rust UI; its commands, called spells, are Effect programs that run on Bun.",
-    "date": "2026-11-06",
-    "repo": "just-be-dev/cantrip",
-    "author": {
-      "github": "just-be-dev",
-      "x": "just_be_dev"
-    },
-    "source": "https://github.com/just-be-dev/cantrip",
-    "engagement": {
-      "stars": 0
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 0,
-      "topic": "cantrip",
-      "why": "Command bar spells are Effect programs"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/joelhooks/alchemy-turbo-cache",
-    "title": "alchemy-turbo-cache",
-    "summary": "A Turbo remote cache on Cloudflare Workers and R2, declared by an Alchemy Stack: one call declares the Worker, an expiring bucket and per-team tokens.",
-    "date": "2026-11-05",
-    "repo": "joelhooks/alchemy-turbo-cache",
-    "author": {
-      "github": "joelhooks",
-      "x": "joelhooks"
-    },
-    "source": "https://github.com/joelhooks/alchemy-turbo-cache",
-    "engagement": {
-      "stars": 25
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "turbo-cache",
-      "why": "Turbo cache declared by Alchemy"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/UsefulSoftwareCo/executor",
-    "title": "Executor 2 beta",
-    "summary": "Lets agents call OpenAPI, MCP, GraphQL and custom JavaScript functions in a secure environment; built on Effect, MIT licensed.",
-    "date": "2026-11-05",
-    "repo": "UsefulSoftwareCo/executor",
-    "author": {
-      "github": "UsefulSoftwareCo",
-      "x": "RhysSullivan"
-    },
-    "source": "https://executor.sh",
-    "engagement": {
-      "stars": 4674
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "executor",
-      "why": "Agents call APIs in a sandbox"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/smithersai/vibelang",
-    "title": "VibeLang alpha spec",
-    "summary": "A v0 language for writing Effect programs in TypeScript syntax, with typed errors and services the compiler checks; alpha spec final, release pending.",
-    "date": "2026-11-04",
-    "repo": "smithersai/vibelang",
-    "author": {
-      "github": "smithersai",
-      "x": "FUCORY"
-    },
-    "source": "https://vibelang.sh/spec",
-    "engagement": {
-      "stars": 23
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "vibelang",
-      "why": "Effect programs in a new syntax"
     }
   },
   {
