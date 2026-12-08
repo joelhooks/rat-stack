@@ -56,14 +56,16 @@ const Token = Schema.Struct({
 
 const decodeToken = Schema.decodeUnknownOption(Schema.fromJsonString(Token));
 
-const tokenPayload = (signed: string) => {
-  const bytes = Uint8Array.from(
-    atob(signed),
-    (char) => char.codePointAt(0) ?? 0
-  );
+const decodeBase64 = Option.liftThrowable(atob);
 
-  return decodeToken(new TextDecoder().decode(bytes.slice(69)));
-};
+const tokenPayload = (signed: string) =>
+  Option.flatMap(decodeBase64(signed), (binary) =>
+    decodeToken(
+      new TextDecoder().decode(
+        Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0).slice(69)
+      )
+    )
+  );
 
 const fetchText = (url: string) =>
   HttpClient.get(url).pipe(
@@ -260,6 +262,12 @@ const devtools = (socketUrl: string) =>
         settledBy?: string
       ) =>
         Effect.suspend(() => {
+          if (socket.readyState !== WebSocket.OPEN) {
+            return Effect.fail(
+              new ProbeFailed({ message: probeMessages.socketClosed(method) })
+            );
+          }
+
           next += 1;
 
           return command(socket, next, method, params, settledBy);

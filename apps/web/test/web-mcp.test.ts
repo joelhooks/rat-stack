@@ -1,6 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { toToolkit } from "@rat-stack/capability/toolkit";
-import { toWebMcp, webMcpToolNamePattern } from "@rat-stack/capability/web-mcp";
+import {
+  toWebMcp,
+  webMcpMessages,
+  webMcpToolNamePattern,
+} from "@rat-stack/capability/web-mcp";
 import type { PageTool, WebMcpTool } from "@rat-stack/capability/web-mcp";
 import {
   backlinksContract,
@@ -23,6 +27,10 @@ import {
   makeMcpClient,
   serverLayer,
 } from "../../../packages/capability/test/mcp-harness.js";
+import {
+  fenceMessage,
+  placeholderValue,
+} from "../../../packages/core/test/fixtures/fence-message.js";
 import type { SelectedVideo } from "../src/client/tube/effect-ui-model.js";
 import { webMcpContracts } from "../src/client/web-mcp-contracts.js";
 import {
@@ -84,6 +92,16 @@ it.prop(
         resolvesToRegisteredContract(tool, tubePageContracts)
       )
     ).toBe(true);
+  }
+);
+
+it.prop(
+  "every WebMCP projection refusal follows the fence grammar",
+  { name: placeholderValue },
+  ({ name }) => {
+    for (const message of Object.values(webMcpMessages)) {
+      expect(fenceMessage(message(name)), message(name)).toBeDefined();
+    }
   }
 );
 
