@@ -721,12 +721,7 @@ const contentRoutes = Layer.unwrap(
             Effect.map((found) =>
               HttpServerResponse.setHeaders(
                 markdown(
-                  searchResultsMarkdown(
-                    originOf(request),
-                    query,
-                    searchPageLimit,
-                    found
-                  )
+                  searchResultsMarkdown(originOf(request), query, found)
                 ),
                 { "cache-control": "no-store", vary: "Accept" }
               )

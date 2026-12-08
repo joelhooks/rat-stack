@@ -124,6 +124,58 @@ describe("the search index", () => {
 
     expect(match?.excerpt.toLowerCase()).toContain("hickey");
   });
+
+  it.prop(
+    "an excerpt for scattered query words shows the words, not the page head",
+    {
+      gap: Arbitrary.schema(
+        Schema.Int.check(Schema.isBetween({ maximum: 20, minimum: 0 }))
+      ),
+      lead: Arbitrary.schema(
+        Schema.Int.check(Schema.isBetween({ maximum: 400, minimum: 100 }))
+      ),
+    },
+    ({ gap, lead }) => {
+      const text = [
+        ...Array.from({ length: lead }, () => "lorem"),
+        "zebrafoo",
+        ...Array.from({ length: gap }, () => "ipsum"),
+        "quokkabar",
+        ...Array.from({ length: 40 }, () => "dolor"),
+      ].join(" ");
+
+      const [match] = searchContent(
+        [
+          {
+            description: "A synthetic page.",
+            digest: "synthetic",
+            id: "ratstack://glossary/synthetic",
+            kind: "term",
+            name: "synthetic",
+            routePath: "/glossary",
+            sourcePath: "synthetic",
+            text,
+            title: "Synthetic",
+          },
+        ],
+        "quokkabar zebrafoo",
+        1
+      ).matches;
+
+      expect(match?.excerpt).toContain("zebrafoo");
+      expect(match?.excerpt).toContain("quokkabar");
+    }
+  );
+
+  it("an excerpt for words far apart on a real page shows one of them", () => {
+    const durability = searchContent(
+      searchIndex,
+      "backoff jitter",
+      20
+    ).matches.find((match) => match.routePath === "/skills/durability");
+
+    expect(durability?.excerpt.toLowerCase()).toMatch(/backoff|jitter/u);
+  });
 });
 
 describe("page chrome", () => {

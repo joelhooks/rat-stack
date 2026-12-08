@@ -295,6 +295,14 @@ it.effect(
         expect(registered.get(tool.name)?.inputSchema, tool.name).toEqual(
           tool.inputSchema
         );
+        const outputSchema = registered.get(tool.name)?.outputSchema;
+
+        if (tool.outputSchema === undefined) {
+          expect(outputSchema?.type, tool.name).not.toBe("object");
+        } else {
+          expect(outputSchema, tool.name).toEqual(tool.outputSchema);
+        }
+
         expect(
           registered.get(tool.name)?.annotations.consequentialHint,
           tool.name

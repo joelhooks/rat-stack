@@ -1453,7 +1453,14 @@ it.effect(
         const body = yield* Effect.promise(() => results.text());
         expect(results.headers.get("content-type")).toContain("text/markdown");
         expect(body).toContain("(/lore/cartridges)");
-        expect(body).toContain("there may be more");
+
+        const everyMatch = yield* Schema.decodeUnknownEffect(SearchOutput)(
+          yield* readJson(
+            yield* postJson(handler, "/api/search", { query: "cartridge" })
+          )
+        );
+
+        expect(body).toContain(`of ${everyMatch.total} matches, best first.`);
 
         const named = yield* responseText(
           handler,

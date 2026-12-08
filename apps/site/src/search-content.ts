@@ -40,19 +40,46 @@ const excerptLength = 260;
 
 const maxHitsPerTerm = 200;
 
-const positionsOf = (normalized: string, term: string) => {
-  const found: number[] = [];
+const windowStart = (at: number, matchLength: number) =>
+  Math.max(0, at - Math.floor((excerptLength - matchLength) / 2));
+
+interface Anchor {
+  readonly at: number;
+  readonly length: number;
+}
+
+const anchorsOf = (normalized: string, term: string) => {
+  const found: Anchor[] = [];
   let at = normalized.indexOf(term);
 
   while (at !== -1 && found.length < maxHitsPerTerm) {
-    found.push(at);
+    found.push({ at, length: term.length });
     at = normalized.indexOf(term, at + term.length);
   }
 
   return found;
 };
 
-const matchPosition = (
+const termsCovered = (excerptText: string, terms: readonly string[]) => {
+  let covered = 0;
+
+  for (const term of terms) {
+    if (excerptText.includes(term)) {
+      covered += 1;
+    }
+  }
+
+  return covered;
+};
+
+const leadIn = 20;
+
+const candidateStarts = (anchor: Anchor) => [
+  windowStart(anchor.at, anchor.length),
+  Math.max(0, anchor.at - leadIn),
+];
+
+const excerptStart = (
   normalized: string,
   queryText: string,
   terms: readonly string[]
@@ -60,34 +87,31 @@ const matchPosition = (
   const phrase = queryText === "" ? -1 : normalized.indexOf(queryText);
 
   if (phrase !== -1) {
-    return phrase;
+    return windowStart(phrase, queryText.length);
   }
 
-  const anchors = terms
-    .flatMap((term) => positionsOf(normalized, term))
-    .toSorted((a, b) => a - b);
-
-  let bestAt = -1;
+  let bestStart = 0;
   let bestCoverage = 0;
 
-  for (const at of anchors) {
-    const start = Math.max(0, at - excerptLength / 2);
-    const window = new Set(normalized.slice(start, start + excerptLength));
-    let covered = 0;
+  for (const anchor of terms.flatMap((term) => anchorsOf(normalized, term))) {
+    for (const start of candidateStarts(anchor)) {
+      const covered = termsCovered(
+        normalized.slice(start, start + excerptLength),
+        terms
+      );
 
-    for (const term of terms) {
-      if (window.has(term)) {
-        covered += 1;
+      if (covered > bestCoverage) {
+        bestStart = start;
+        bestCoverage = covered;
       }
     }
 
-    if (covered > bestCoverage) {
-      bestAt = at;
-      bestCoverage = covered;
+    if (bestCoverage === terms.length) {
+      break;
     }
   }
 
-  return bestAt;
+  return bestStart;
 };
 
 const excerptAround = (
@@ -95,12 +119,7 @@ const excerptAround = (
   queryText: string,
   terms: readonly string[]
 ) => {
-  const index = matchPosition(text.toLowerCase(), queryText, terms);
-
-  const start =
-    index === -1
-      ? 0
-      : Math.max(0, index - Math.floor((excerptLength - queryText.length) / 2));
+  const start = excerptStart(text.toLowerCase(), queryText, terms);
 
   const excerpt = text
     .slice(start, start + excerptLength)
