@@ -151,7 +151,22 @@ const describe = (job: string, form: string) =>
 
 const annotations = { openWorld: true, readOnly: false } as const;
 
+const exampleTicket = "<ticket from https://ratstack.sh/suggest>";
+
+const exampleOf = (source: string, reason: string) => ({
+  reason,
+  sources: [source],
+  ticket: exampleTicket,
+});
+
 export const suggestNewsContract = defineContract("suggestNews", {
+  guide: {
+    example: exampleOf(
+      "https://example.com/blog/effect-release",
+      "A release Effect users should hear about"
+    ),
+    job: "Suggest a news item for review",
+  },
   annotations: { ...annotations, title: "Suggest news" },
   description: describe(
     "Suggest a news item, release or post about Effect, XState, Alchemy or the rat-stack for the ratstack.sh news feed. Put the story's own URL first.",
@@ -163,6 +178,13 @@ export const suggestNewsContract = defineContract("suggestNews", {
 });
 
 export const suggestProjectContract = defineContract("suggestProject", {
+  guide: {
+    example: exampleOf(
+      "https://github.com/example/effect-project",
+      "An Effect project for the directory"
+    ),
+    job: "Suggest a project for review",
+  },
   annotations: { ...annotations, title: "Suggest a project" },
   description: describe(
     "Suggest a project for the ratstack.sh directory. Put the project's repository or home page first.",
@@ -174,6 +196,13 @@ export const suggestProjectContract = defineContract("suggestProject", {
 });
 
 export const suggestPersonContract = defineContract("suggestPerson", {
+  guide: {
+    example: exampleOf(
+      "https://example.com/@builder",
+      "Ships useful Effect videos every week"
+    ),
+    job: "Suggest a person for review",
+  },
   annotations: { ...annotations, title: "Suggest a person or channel" },
   description: describe(
     "Suggest a person or channel for Ratstack All Stars. Put their main profile or channel URL first.",
@@ -185,6 +214,16 @@ export const suggestPersonContract = defineContract("suggestPerson", {
 });
 
 export const suggestLoreContract = defineContract("suggestLore", {
+  guide: {
+    example: {
+      ...exampleOf(
+        "https://effect.website/docs",
+        "The page cites an older Effect API"
+      ),
+      route: "/lore/cartridges",
+    },
+    job: "Suggest a lore page or correction for review",
+  },
   annotations: { ...annotations, title: "Suggest lore or a correction" },
   description: describe(
     "Suggest a new lore page, or a correction to an existing page by naming its route. A correction collapses onto that route; the sources back the change.",
@@ -199,6 +238,13 @@ export const suggestLoreContract = defineContract("suggestLore", {
 });
 
 export const suggestVideoContract = defineContract("suggestVideo", {
+  guide: {
+    example: exampleOf(
+      "https://www.youtube.com/watch?v=example",
+      "A clear talk on Effect services"
+    ),
+    job: "Suggest a video for review",
+  },
   annotations: { ...annotations, title: "Suggest a video" },
   description: describe(
     "Suggest a video for Ratstack Tube. Put the video's own URL first.",

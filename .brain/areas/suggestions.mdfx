@@ -22,6 +22,7 @@ sources:
 Five [capabilities](/systems/capabilities) take suggestions: `suggestNews`, `suggestProject`, `suggestPerson`, `suggestLore`, and `suggestVideo`.
 They are on HTTP at `POST /api/<tool>`, on MCP, and on the site's WebMCP tools.
 Code mode cannot call them, because they write.
+Each tool's guide names its review job and an example call, so the five appear in the jobs table of the generated `llms.txt` router.
 
 Each call takes one to five public https `sources`, a plain-text `reason` of at most 500 characters, and a single-use `ticket` from `/suggest`.
 `suggestLore` also takes an optional `route` to correct an existing page.

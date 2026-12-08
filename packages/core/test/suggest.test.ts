@@ -1,10 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
+import { guideEntry } from "@rat-stack/capability/guide";
 import { Effect, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 
 import { IntakeTicket, TicketSourceSchema } from "../src/intake-ticket.js";
-import { SuggestionReason, SuggestionRoute } from "../src/suggest-contracts.js";
+import {
+  SuggestionReason,
+  SuggestionRoute,
+  suggestionContracts,
+} from "../src/suggest-contracts.js";
 import {
   SUGGESTION_REVIEW,
   SUGGESTION_TICKET_REFUSED,
@@ -383,6 +388,16 @@ describe("suggestion guard", () => {
       ["/", false],
     ] as const) {
       expect(Schema.is(SuggestionRoute)(route), route).toBe(accepted);
+    }
+  });
+
+  it("each tool names a review job and an example the guide can show", () => {
+    for (const contract of suggestionContracts) {
+      const entry = guideEntry(contract, { prefix: "/api" });
+
+      expect(entry.job, contract.name).toMatch(/^Suggest .+ for review$/u);
+      expect(entry.example, contract.name).toEqual(contract.guide.example);
+      expect(entry.measurable, contract.name).toBe(false);
     }
   });
 
