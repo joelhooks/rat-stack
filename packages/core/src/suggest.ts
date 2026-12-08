@@ -187,6 +187,8 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
     const allowed = yield* gate.allow();
 
     if (allowed === "limited") {
+      yield* Effect.logWarning("suggestion rate gate refused");
+
       return yield* new SuggestionsBusy({ message: SUGGESTIONS_BUSY });
     }
 

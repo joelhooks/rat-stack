@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { guideEntry } from "@rat-stack/capability/guide";
-import { Effect, Option, Ref, Schema } from "effect";
+import { Effect, Logger, Option, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 
@@ -124,6 +124,8 @@ describe("suggestion guard", () => {
         sources: ["https://example.com/post"],
       };
 
+      const logs: unknown[] = [];
+
       const limited = yield* Effect.flip(
         busy.provide(
           suggestNews.handler({
@@ -131,9 +133,14 @@ describe("suggestion guard", () => {
             ticket: yield* tickets.mint(suggestTicket),
           })
         )
+      ).pipe(
+        Effect.provide(
+          Logger.layer([Logger.make(({ message }) => logs.push(message))])
+        )
       );
 
       expect(limited).toMatchObject({ message: SUGGESTIONS_BUSY });
+      expect(logs).toEqual([["suggestion rate gate refused"]]);
 
       const foreign = yield* Effect.flip(
         open.provide(
