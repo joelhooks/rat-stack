@@ -1,6 +1,7 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
 import { isPublicHttpsUrl } from "./public-host.js";
+import { SUGGESTION_SOURCE_MAX_LENGTH } from "./suggestion-source-unreachable.js";
 
 export const SOURCE_PROBE_MAX_REDIRECTS = 3;
 
@@ -37,7 +38,7 @@ export const judgeHop = (
 
     const next = new URL(response.location, current).href;
 
-    return isPublicHttpsUrl(next)
+    return isPublicHttpsUrl(next) && next.length <= SUGGESTION_SOURCE_MAX_LENGTH
       ? { kind: "redirect", url: next }
       : { kind: "refused" };
   }
@@ -53,23 +54,28 @@ export const walkRedirects = <E, R>(
   start: string,
   hop: (url: string) => Effect.Effect<HopResponse, E, R>,
   maxRedirects: number = SOURCE_PROBE_MAX_REDIRECTS
-): Effect.Effect<boolean, E, R> => {
-  const step = (url: string, redirects: number): Effect.Effect<boolean, E, R> =>
+): Effect.Effect<Option.Option<string>, E, R> => {
+  const step = (
+    url: string,
+    redirects: number
+  ): Effect.Effect<Option.Option<string>, E, R> =>
     isPublicHttpsUrl(url)
       ? hop(url).pipe(
           Effect.flatMap((response) => {
             const verdict = judgeHop(url, response);
 
             if (verdict.kind !== "redirect") {
-              return Effect.succeed(verdict.kind === "resolves");
+              return Effect.succeed(
+                verdict.kind === "resolves" ? Option.some(url) : Option.none()
+              );
             }
 
             return redirects >= maxRedirects
-              ? Effect.succeed(false)
+              ? Effect.succeed(Option.none())
               : step(verdict.url, redirects + 1);
           })
         )
-      : Effect.succeed(false);
+      : Effect.succeed(Option.none());
 
   return step(start, 0);
 };

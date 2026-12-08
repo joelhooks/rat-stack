@@ -6,9 +6,10 @@ import {
   suggestNewsContract,
 } from "@rat-stack/core/suggest";
 import type { QueuedSuggestion } from "@rat-stack/core/suggest";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
+import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.ts";
 import { mischiefRoutes } from "../src/app.js";
 import type { MischiefRouteOptions } from "../src/app.js";
 import { TestSandbox } from "./test-sandbox.js";
@@ -78,7 +79,7 @@ it.effect(
             }),
         },
         suggestions: {
-          probe: () => Effect.succeed(true),
+          probe: (source) => Effect.succeed(Option.some(source)),
           queue: {
             available: true,
             record: (suggestion) =>
@@ -160,12 +161,66 @@ it.effect(
 );
 
 it.effect(
+  "input that fails the schema gets a fence-grammar refusal naming the rule and the field, and queues nothing",
+  () =>
+    Effect.gen(function* schemaRefusal() {
+      const queued: QueuedSuggestion[] = [];
+
+      const send = yield* serve({
+        rateLimits: { limit: () => Effect.succeed(true) },
+        suggestions: {
+          probe: (source) => Effect.succeed(Option.some(source)),
+          queue: {
+            available: true,
+            record: (suggestion) =>
+              Effect.sync(() => {
+                queued.push(suggestion);
+
+                return { outcome: "new" as const };
+              }),
+          },
+        },
+      });
+
+      const ticket = ticketFrom(
+        (yield* send(new Request("https://ratstack.sh/suggest"))).body
+      );
+
+      const tailnet = yield* send(
+        post("https://ratstack.sh/api/suggestNews", {
+          reason: "A release worth covering",
+          sources: ["https://box.example-tailnet.ts.net/"],
+          ticket,
+        })
+      );
+
+      const missing = yield* send(
+        post("https://ratstack.sh/api/suggestNews", {
+          sources: ["https://example.com/release"],
+        })
+      );
+
+      expect(tailnet.status).toBe(400);
+      expect(tailnet.body).toContain("private or tailnet name");
+      expect(tailnet.body).toContain('["sources"][0]');
+      expect(missing.status).toBe(400);
+      expect(missing.body).toContain('["reason"]');
+
+      for (const body of [tailnet.body, missing.body]) {
+        expect(fenceMessage(body), body).toBeDefined();
+      }
+
+      expect(queued).toEqual([]);
+    }).pipe(Effect.scoped)
+);
+
+it.effect(
   "without a configured queue the tool returns the named offline failure and the rest of the site still serves",
   () =>
     Effect.gen(function* offlineQueue() {
       const send = yield* serve({
         rateLimits: { limit: () => Effect.succeed(true) },
-        suggestions: { probe: () => Effect.succeed(true) },
+        suggestions: { probe: (source) => Effect.succeed(Option.some(source)) },
       });
 
       const page = yield* send(new Request("https://ratstack.sh/suggest"));

@@ -2,18 +2,26 @@ import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
 import { isPublicHttpsUrl } from "./public-host.js";
-import { SuggestionSourceUnreachable } from "./suggestion-source-unreachable.js";
-import { SuggestionTicketRefused } from "./suggestion-ticket-refused.js";
+import {
+  SUGGESTION_SOURCE_MAX_LENGTH,
+  SuggestionSourceUnreachable,
+} from "./suggestion-source-unreachable.js";
+import {
+  SUGGESTION_TICKET_TTL_MINUTES,
+  SuggestionTicketRefused,
+} from "./suggestion-ticket-refused.js";
 import { SuggestionsBusy } from "./suggestions-busy.js";
 import { SuggestionsOffline } from "./suggestions-offline.js";
 
 export {
+  SUGGESTION_SOURCE_MAX_LENGTH,
   SuggestionSourceUnreachable,
   sourceUnreachableMessage,
 } from "./suggestion-source-unreachable.js";
 
 export {
   SUGGESTION_TICKET_REFUSED,
+  SUGGESTION_TICKET_TTL_MINUTES,
   SuggestionTicketRefused,
 } from "./suggestion-ticket-refused.js";
 
@@ -41,8 +49,6 @@ const issueForms = {
 } as const;
 
 export { isPublicHttpsUrl } from "./public-host.js";
-
-export const SUGGESTION_SOURCE_MAX_LENGTH = 2048;
 
 const isUnsafeReasonCode = (code: number) =>
   code <= 0x08 ||
@@ -110,8 +116,7 @@ export const SuggestionTicket = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(4096)
 ).annotate({
-  description:
-    "A single-use suggestion ticket from https://ratstack.sh/suggest. It covers one suggestion and expires 30 minutes after it is issued.",
+  description: `A single-use suggestion ticket from https://ratstack.sh/suggest. It covers one suggestion and expires ${SUGGESTION_TICKET_TTL_MINUTES} minutes after it is issued.`,
 });
 
 export const SuggestionKind = Schema.Literals([

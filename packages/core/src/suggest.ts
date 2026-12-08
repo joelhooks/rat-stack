@@ -3,16 +3,18 @@ import { Context, DateTime, Effect, Option, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 
 import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
-import { normalizeHost } from "./public-host.js";
+import { isPublicHttpsUrl, normalizeHost } from "./public-host.js";
 import { SOURCE_PROBE_CONCURRENCY } from "./source-probe.js";
 import {
   SUGGESTION_REVIEW,
   SUGGESTION_TICKET_SOURCE,
+  SUGGESTION_SOURCE_MAX_LENGTH,
   SuggestionSourceUnreachable,
   SuggestionTicketRefused,
   SuggestionsBusy,
   SuggestionsOffline,
   SUGGESTION_TICKET_REFUSED,
+  SUGGESTION_TICKET_TTL_MINUTES,
   SUGGESTIONS_BUSY,
   SUGGESTIONS_OFFLINE,
   sourceUnreachableMessage,
@@ -34,6 +36,7 @@ export {
   SUGGESTION_SOURCES_MAX,
   SUGGESTION_TICKET_REFUSED,
   SUGGESTION_TICKET_SOURCE,
+  SUGGESTION_TICKET_TTL_MINUTES,
   SUGGESTIONS_BUSY,
   SUGGESTIONS_OFFLINE,
   SuggestionFailure,
@@ -67,7 +70,8 @@ export {
 
 export type { HopResponse, HopVerdict } from "./source-probe.js";
 
-export const SUGGESTION_TICKET_TTL_MILLIS = 30 * 60 * 1000;
+export const SUGGESTION_TICKET_TTL_MILLIS =
+  SUGGESTION_TICKET_TTL_MINUTES * 60 * 1000;
 
 export const suggestionTicketSource = Schema.decodeSync(TicketSourceSchema)(
   SUGGESTION_TICKET_SOURCE
@@ -100,11 +104,11 @@ export const SuggestionQueue = Context.Reference<{
 
 export const SuggestionGate = Context.Reference<{
   readonly allow: () => Effect.Effect<"allowed" | "limited" | "unavailable">;
-  readonly resolves: (source: string) => Effect.Effect<boolean>;
+  readonly resolve: (source: string) => Effect.Effect<Option.Option<string>>;
 }>("@rat-stack/core/SuggestionGate", {
   defaultValue: () => ({
     allow: () => Effect.succeed("unavailable"),
-    resolves: () => Effect.succeed(false),
+    resolve: () => Effect.succeed(Option.none()),
   }),
 });
 
@@ -121,6 +125,10 @@ export const canonicalSource = (value: string) => {
 
   return url.href;
 };
+
+const isStorableLanding = (landed: string) =>
+  isPublicHttpsUrl(landed) &&
+  canonicalSource(landed).length <= SUGGESTION_SOURCE_MAX_LENGTH;
 
 export const suggestionItem = (
   kind: typeof SuggestionKindSchema.Type,
@@ -179,6 +187,8 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
     const allowed = yield* gate.allow();
 
     if (allowed === "limited") {
+      yield* Effect.logWarning("suggestion rate gate refused");
+
       return yield* new SuggestionsBusy({ message: SUGGESTIONS_BUSY });
     }
 
@@ -211,35 +221,40 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
         )
       );
 
-    yield* Effect.forEach(
+    const landed = yield* Effect.forEach(
       sources,
       (source) =>
-        gate.resolves(source).pipe(
-          Effect.flatMap((resolves) =>
-            resolves
-              ? Effect.void
-              : Effect.fail(
+        gate.resolve(source).pipe(
+          Effect.map(Option.filter(isStorableLanding)),
+          Effect.flatMap(
+            Option.match({
+              onNone: () =>
+                Effect.fail(
                   new SuggestionSourceUnreachable({
                     message: sourceUnreachableMessage(source),
                     source,
                   })
-                )
+                ),
+              onSome: Effect.succeed,
+            })
           )
         ),
-      { concurrency: SOURCE_PROBE_CONCURRENCY, discard: true }
+      { concurrency: SOURCE_PROBE_CONCURRENCY }
     );
 
+    const resolved = suggestionItem(kind, { ...input, sources: landed });
+
     const { outcome } = yield* queue.record({
-      item,
+      item: resolved.item,
       kind,
       observedAt: yield* DateTime.now,
       reason,
       route,
-      sources,
+      sources: resolved.sources,
     });
 
     return {
-      item,
+      item: resolved.item,
       message: SUGGESTION_REVIEW,
       outcome,
     } satisfies SuggestionOutput;

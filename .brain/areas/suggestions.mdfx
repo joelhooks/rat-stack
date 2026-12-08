@@ -30,6 +30,8 @@ The receipt names the canonical URL and says whether the suggestion is new or me
 
 The site records each suggestion in the private [catalog](/systems/catalog) as a sighting from source `suggestion:<kind>`.
 Repeats of one canonical URL collapse onto one item.
+A source is recorded at the URL its redirects land on, so `/post` that redirects to `/post/` joins the `/post/` item.
+The guard does not fold trailing slashes itself: on many servers `/post` and `/post/` are different pages, and the catalog keys crawled items by their exact path.
 A correction collapses onto its route.
 A suggestion's kind stays on the suggestion.
 It gives an unseen item a provisional kind, and the first monitored sighting replaces that kind without a conflict.
@@ -44,10 +46,12 @@ It gives an unseen item a provisional kind, and the first monitored sighting rep
 - Every source must sit on a public hostname. The guard refuses IP addresses, `localhost`, special-use names such as `.local` and `.internal`, tailnet names under `ts.net`, ratstack.sh itself, ports, and credentials. It strips trailing dots before it checks.
 - The probe sends `HEAD`, or a one-byte ranged `GET` when an origin refuses `HEAD`. It cancels every response body.
 - The probe follows at most three redirects. It checks each hop against the same host rules before it requests the hop.
+- The ticket digest covers the sources as sent, so a retry still passes when an origin's redirects change. The queued item uses where the sources land.
 - Each source has five seconds; a slow request is aborted. Two sources are probed at a time.
 - The site reaches the catalog over a private service binding. The catalog's operator Api stays off the public site.
 - The tools also appear on the legacy MCP endpoint, which has no ticket service. There they always return `SuggestionsOffline`, like `joinInterest`.
-- Every refusal names what failed, why, and what to do next.
+- Every refusal names what failed, why, and what to do next. That includes input the schema rejects before the handler runs: the HTTP API answers 400 with a plain-text refusal that pairs each failing rule with its field, such as a tailnet source at `["sources"][0]`. `/openapi.json` declares that text body on every 400.
+- A redirect that lands on a refused host or on an address longer than 2048 characters counts as an unreachable source, so nothing reaches the catalog that it would refuse to store.
 - People without an agent can use the [issue forms](https://github.com/joelhooks/rat-stack/issues/new/choose).
 
 ## How to check

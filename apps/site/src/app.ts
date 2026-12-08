@@ -34,6 +34,7 @@ import {
   searchResultsMarkdown,
   sitemapMarkdown,
 } from "./agent-router.js";
+import { apiDecodeRefusal } from "./api-refusal.js";
 import { feedbackRequests } from "./auth/feedback-access.js";
 import type { feedbackAccess } from "./auth/feedback-access.js";
 import { cafeDirectoryLayer } from "./cafe-directory.js";
@@ -528,6 +529,7 @@ const RateLimited = Schema.String.annotate({
 }).pipe(HttpApiSchema.asText({ contentType: "text/plain" }));
 
 export const apiProjection = toHttpApi("ratstack.sh", capabilities, {
+  decodeRefusal: apiDecodeRefusal,
   errors: [RateLimited],
   prefix: "/api",
 });
@@ -536,6 +538,7 @@ const authenticatedApiProjection = toHttpApi(
   "ratstack.sh",
   authenticatedCapabilities,
   {
+    decodeRefusal: apiDecodeRefusal,
     errors: [RateLimited],
     prefix: "/api",
   }
@@ -885,23 +888,33 @@ const contentRoutes = Layer.unwrap(
 const exceededMessage = (name: RateLimitName) =>
   `${name} rate limit exceeded; retry after 60 seconds.`;
 
-const rateLimitResponse = (
+export const rateLimitResponse = (
   request: HttpServerRequest.HttpServerRequest,
   name: RateLimitName,
   mcpToolCall: boolean
 ) => {
   const message = exceededMessage(name);
 
-  if (!request.url.startsWith("/mcp")) {
-    return Effect.succeed(
-      HttpServerResponse.text(message, {
-        headers: { "retry-after": "60" },
-        status: 429,
-      })
+  const surface = request.url.startsWith("/mcp") ? "mcp" : "http";
+
+  const refused = Effect.logWarning("rate limit refused", {
+    limit: name,
+    surface,
+  });
+
+  if (surface === "http") {
+    return refused.pipe(
+      Effect.as(
+        HttpServerResponse.text(message, {
+          headers: { "retry-after": "60" },
+          status: 429,
+        })
+      )
     );
   }
 
-  return inspectMcpRequest(request).pipe(
+  return refused.pipe(
+    Effect.andThen(inspectMcpRequest(request)),
     Effect.map((envelope) =>
       HttpServerResponse.jsonUnsafe(
         mcpToolCall

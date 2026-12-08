@@ -1,11 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { guideEntry } from "@rat-stack/capability/guide";
-import { Effect, Ref, Schema } from "effect";
+import { Effect, Logger, Option, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 
 import { IntakeTicket, TicketSourceSchema } from "../src/intake-ticket.js";
 import {
+  SUGGESTION_SOURCE_MAX_LENGTH,
   SuggestionReason,
   SuggestionRoute,
   suggestionContracts,
@@ -17,6 +18,7 @@ import {
   SUGGESTIONS_OFFLINE,
   SuggestionGate,
   SuggestionQueue,
+  SuggestionSourceUnreachable,
   SuggestionsOffline,
   sourceUnreachableMessage,
   suggestionItem,
@@ -35,6 +37,7 @@ const harness = (options: {
   readonly allow?: "allowed" | "limited" | "unavailable";
   readonly available?: boolean;
   readonly unreachable?: ReadonlySet<string>;
+  readonly landing?: ReadonlyMap<string, string>;
 }) =>
   Effect.gen(function* makeHarness() {
     const queued = yield* Ref.make<readonly QueuedSuggestion[]>([]);
@@ -48,9 +51,13 @@ const harness = (options: {
             Ref.update(gated, (count) => count + 1).pipe(
               Effect.as(options.allow ?? "allowed")
             ),
-          resolves: (source) =>
+          resolve: (source) =>
             Ref.update(probed, (all) => [...all, source]).pipe(
-              Effect.as(!(options.unreachable ?? new Set()).has(source))
+              Effect.as(
+                (options.unreachable ?? new Set()).has(source)
+                  ? Option.none()
+                  : Option.some(options.landing?.get(source) ?? source)
+              )
             ),
         }),
         Effect.provideService(SuggestionQueue, {
@@ -95,7 +102,7 @@ describe("suggestion guard", () => {
           suggestNews.handler({ ...input, ticket }).pipe(
             Effect.provideService(SuggestionGate, {
               allow: () => Effect.succeed("allowed"),
-              resolves: () => Effect.succeed(true),
+              resolve: (source) => Effect.succeed(Option.some(source)),
             })
           )
         );
@@ -117,6 +124,8 @@ describe("suggestion guard", () => {
         sources: ["https://example.com/post"],
       };
 
+      const logs: unknown[] = [];
+
       const limited = yield* Effect.flip(
         busy.provide(
           suggestNews.handler({
@@ -124,9 +133,14 @@ describe("suggestion guard", () => {
             ticket: yield* tickets.mint(suggestTicket),
           })
         )
+      ).pipe(
+        Effect.provide(
+          Logger.layer([Logger.make(({ message }) => logs.push(message))])
+        )
       );
 
       expect(limited).toMatchObject({ message: SUGGESTIONS_BUSY });
+      expect(logs).toEqual([["suggestion rate gate refused"]]);
 
       const foreign = yield* Effect.flip(
         open.provide(
@@ -275,6 +289,44 @@ describe("suggestion guard", () => {
   );
 
   it.effect(
+    "refuses a source that lands on a refused host or past the length limit, and queues nothing",
+    () =>
+      Effect.gen(function* landsBadly() {
+        const tickets = yield* IntakeTicket;
+        const base = "https://example.com/";
+
+        for (const [source, target] of [
+          [
+            "https://example.com/short",
+            `${base}${"a".repeat(SUGGESTION_SOURCE_MAX_LENGTH + 1 - base.length)}`,
+          ],
+          ["https://example.com/inside", "https://box.example-tailnet.ts.net/"],
+        ] as const) {
+          const { provide, queued } = yield* harness({
+            landing: new Map([[source, target]]),
+          });
+
+          const failure = yield* Effect.flip(
+            provide(
+              suggestNews.handler({
+                reason: "worth a look",
+                sources: [source],
+                ticket: yield* tickets.mint(suggestTicket),
+              })
+            )
+          );
+
+          expect(failure).toBeInstanceOf(SuggestionSourceUnreachable);
+          expect(failure).toMatchObject({
+            message: sourceUnreachableMessage(source),
+            source,
+          });
+          expect(yield* Ref.get(queued)).toEqual([]);
+        }
+      }).pipe(Effect.provide(ticketLayer))
+  );
+
+  it.effect(
     "keys a correction by its route and queues trimmed reasons and canonical sources",
     () =>
       Effect.gen(function* correction() {
@@ -303,6 +355,52 @@ describe("suggestion guard", () => {
             sources: ["https://effect.website/docs"],
           },
         ]);
+      }).pipe(Effect.provide(ticketLayer))
+  );
+
+  it.effect.prop(
+    "variants that redirect to one URL queue as one item; variants that each resolve stay apart",
+    {
+      path: Arbitrary.schema(
+        Schema.String.check(Schema.isPattern(/^[a-z0-9]{1,12}$/u))
+      ),
+      redirects: Arbitrary.schema(Schema.Boolean),
+    },
+    ({ path, redirects }) =>
+      Effect.gen(function* variants() {
+        const tickets = yield* IntakeTicket;
+        const bare = `https://Example.com/blog/${path}`;
+        const probedBare = `https://example.com/blog/${path}`;
+        const slashed = `${probedBare}/`;
+
+        const { provide, queued } = yield* harness({
+          landing: redirects
+            ? new Map([[probedBare, `${slashed}?utm_source=feed`]])
+            : new Map(),
+        });
+
+        const suggest = (source: string) =>
+          Effect.gen(function* oneSuggestion() {
+            return yield* provide(
+              suggestNews.handler({
+                reason: "worth a look",
+                sources: [source],
+                ticket: yield* tickets.mint(suggestTicket),
+              })
+            );
+          });
+
+        const first = yield* suggest(slashed);
+        const second = yield* suggest(bare);
+        const items = (yield* Ref.get(queued)).map(({ item }) => item);
+
+        expect(first).toMatchObject({ item: slashed, outcome: "new" });
+        expect(second).toMatchObject(
+          redirects
+            ? { item: slashed, outcome: "merged" }
+            : { item: probedBare, outcome: "new" }
+        );
+        expect(new Set(items).size).toBe(redirects ? 1 : 2);
       }).pipe(Effect.provide(ticketLayer))
   );
 

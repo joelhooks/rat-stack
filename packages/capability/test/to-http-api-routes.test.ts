@@ -6,7 +6,7 @@ import {
   HttpRouter,
   HttpServerResponse,
 } from "effect/http";
-import { HttpApiBuilder, HttpApiTest } from "effect/http-api";
+import { HttpApiBuilder, HttpApiSchema, HttpApiTest } from "effect/http-api";
 
 import type {
   AnyHttpProvide,
@@ -234,6 +234,59 @@ describe("toHttpApi routes", () => {
         expect(status).toBe(400);
         expect(contentType).toBeNull();
         expect(body).toBe("");
+      }).pipe(Effect.scoped)
+  );
+
+  it.effect(
+    "a declared refusal body is documented on every 400 and is what a refused request receives",
+    () =>
+      Effect.gen(function* declaredRefusal() {
+        const RefusalText = Schema.String.annotate({
+          httpApiStatus: 400,
+          identifier: "Refusal",
+        }).pipe(HttpApiSchema.asText({ contentType: "text/plain" }));
+
+        const declared = toHttpApi("DeclaredRefusalApi", [lookup, echo], {
+          decodeRefusal: {
+            body: RefusalText,
+            render: (refusal) =>
+              Effect.succeed(
+                HttpServerResponse.text(`Refused ${refusal.kind}.`, {
+                  contentType: "text/plain",
+                  status: 400,
+                })
+              ),
+          },
+        });
+
+        for (const path of Object.values(declared.openApi().paths)) {
+          for (const operation of [path.get, path.post]) {
+            if (operation !== undefined) {
+              expect(
+                operation.responses["400"]?.content?.["text/plain"]
+              ).toBeDefined();
+            }
+          }
+        }
+
+        const handler = yield* serve(
+          HttpApiBuilder.layer(declared.api).pipe(Layer.provide(declared.layer))
+        );
+
+        const [status, contentType, body] = yield* fetchText(
+          handler,
+          at("/echo", {
+            body: "{}",
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          })
+        );
+
+        expect([status, contentType, body]).toEqual([
+          400,
+          "text/plain",
+          "Refused Payload.",
+        ]);
       }).pipe(Effect.scoped)
   );
 
