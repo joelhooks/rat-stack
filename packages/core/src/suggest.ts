@@ -1,7 +1,10 @@
 import { implement } from "@rat-stack/capability/implement";
 import { Context, DateTime, Effect, Option, Schema } from "effect";
+import * as Digest from "effect/crypto/Digest";
 
 import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
+import { normalizeHost } from "./public-host.js";
+import { SOURCE_PROBE_CONCURRENCY } from "./source-probe.js";
 import {
   SUGGESTION_REVIEW,
   SUGGESTION_TICKET_SOURCE,
@@ -51,6 +54,21 @@ export {
 
 export type { SuggestionInput, SuggestionOutput } from "./suggest-contracts.js";
 
+export { hostClass, isPublicHttpsUrl, normalizeHost } from "./public-host.js";
+
+export type { HostClass } from "./public-host.js";
+
+export {
+  judgeHop,
+  SOURCE_PROBE_CONCURRENCY,
+  SOURCE_PROBE_MAX_REDIRECTS,
+  walkRedirects,
+} from "./source-probe.js";
+
+export type { HopResponse, HopVerdict } from "./source-probe.js";
+
+export const SUGGESTION_TICKET_TTL_MILLIS = 30 * 60 * 1000;
+
 export const suggestionTicketSource = Schema.decodeSync(TicketSourceSchema)(
   SUGGESTION_TICKET_SOURCE
 );
@@ -65,6 +83,7 @@ export interface QueuedSuggestion {
 }
 
 export const SuggestionQueue = Context.Reference<{
+  readonly available: boolean;
   readonly record: (
     suggestion: QueuedSuggestion
   ) => Effect.Effect<
@@ -73,6 +92,7 @@ export const SuggestionQueue = Context.Reference<{
   >;
 }>("@rat-stack/core/SuggestionQueue", {
   defaultValue: () => ({
+    available: false,
     record: () =>
       Effect.fail(new SuggestionsOffline({ message: SUGGESTIONS_OFFLINE })),
   }),
@@ -88,11 +108,12 @@ export const SuggestionGate = Context.Reference<{
   }),
 });
 
-const trackingParameter = /^(?:utm_.+|fbclid|gclid|mc_cid|mc_eid|ref_src)$/u;
+const trackingParameter = /^(?:utm_.+|fbclid|gclid|mc_cid|mc_eid|ref_src)$/iu;
 
 export const canonicalSource = (value: string) => {
   const url = new URL(value);
   url.hash = "";
+  url.hostname = normalizeHost(url.hostname);
 
   url.search = new URLSearchParams(
     [...url.searchParams].filter(([name]) => !trackingParameter.test(name))
@@ -118,13 +139,40 @@ export const suggestionItem = (
 
 const offline = () => new SuggestionsOffline({ message: SUGGESTIONS_OFFLINE });
 
+const encoder = new TextEncoder();
+
+export const suggestionSubmissionId = (
+  suggestion: Pick<
+    QueuedSuggestion,
+    "item" | "kind" | "reason" | "route" | "sources"
+  >
+) =>
+  Effect.gen(function* digestSuggestion() {
+    const digest = yield* Digest.Digest;
+
+    const hex = yield* digest.digestHex(
+      Digest.sha256,
+      encoder.encode(
+        JSON.stringify([
+          suggestion.kind,
+          suggestion.item,
+          suggestion.sources,
+          suggestion.reason,
+          suggestion.route ?? null,
+        ])
+      )
+    );
+
+    return `suggest:${hex}`;
+  }).pipe(Effect.provide(Digest.layerWebCrypto));
+
 const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
   Effect.fn(`suggest.${kind}`)(function* suggest(input: SuggestionInput) {
     const tickets = yield* Effect.serviceOption(IntakeTicket);
     const gate = yield* SuggestionGate;
     const queue = yield* SuggestionQueue;
 
-    if (Option.isNone(tickets)) {
+    if (Option.isNone(tickets) || !queue.available) {
       return yield* offline();
     }
 
@@ -139,9 +187,18 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
     }
 
     const { item, sources } = suggestionItem(kind, input);
+    const reason = input.reason.trim();
+    const route = kind === "lore" ? input.route : undefined;
 
-    const claims = yield* tickets.value
-      .verify(input.ticket, `suggest:${kind}:${item}`)
+    yield* tickets.value
+      .verify(
+        input.ticket,
+        yield* suggestionSubmissionId({ item, kind, reason, route, sources }),
+        {
+          maxAgeMillis: SUGGESTION_TICKET_TTL_MILLIS,
+          source: suggestionTicketSource,
+        }
+      )
       .pipe(
         Effect.tapError((refusal) =>
           Effect.logWarning("suggestion ticket refused", {
@@ -153,12 +210,6 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
             new SuggestionTicketRefused({ message: SUGGESTION_TICKET_REFUSED })
         )
       );
-
-    if (claims.source !== SUGGESTION_TICKET_SOURCE) {
-      return yield* new SuggestionTicketRefused({
-        message: SUGGESTION_TICKET_REFUSED,
-      });
-    }
 
     yield* Effect.forEach(
       sources,
@@ -175,15 +226,15 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
                 )
           )
         ),
-      { concurrency: sources.length, discard: true }
+      { concurrency: SOURCE_PROBE_CONCURRENCY, discard: true }
     );
 
     const { outcome } = yield* queue.record({
       item,
       kind,
       observedAt: yield* DateTime.now,
-      reason: input.reason.trim(),
-      route: kind === "lore" ? input.route : undefined,
+      reason,
+      route,
       sources,
     });
 

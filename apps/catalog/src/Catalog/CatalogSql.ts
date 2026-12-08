@@ -101,6 +101,7 @@ WITH suggested AS (
     MIN(observed_at) OVER (PARTITION BY item_id) AS first_at
   FROM catalog_events
   WHERE observed_at >= ? AND observed_at < ?
+    AND source LIKE 'suggestion:%'
     AND json_extract(event_json, '$.event.suggestion') IS NOT NULL
 )
 SELECT item_id AS item, event_json AS row, suggestions, first_at AS firstAt,

@@ -80,6 +80,7 @@ it.effect(
         suggestions: {
           probe: () => Effect.succeed(true),
           queue: {
+            available: true,
             record: (suggestion) =>
               Effect.sync(() => {
                 queued.push(suggestion);
@@ -167,15 +168,16 @@ it.effect(
         suggestions: { probe: () => Effect.succeed(true) },
       });
 
-      const ticket = ticketFrom(
-        (yield* send(new Request("https://ratstack.sh/suggest"))).body
-      );
+      const page = yield* send(new Request("https://ratstack.sh/suggest"));
+
+      expect(page.body).toContain("Suggestions are offline right now");
+      expect(ticketFrom(page.body)).toBe("");
 
       const response = yield* send(
         post("https://ratstack.sh/api/suggestVideo", {
           reason: "A good talk",
           sources: ["https://videos.example.com/talk"],
-          ticket,
+          ticket: "any-ticket",
         })
       );
 

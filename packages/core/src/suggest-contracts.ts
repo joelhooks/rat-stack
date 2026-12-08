@@ -1,6 +1,7 @@
 import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
+import { isPublicHttpsUrl } from "./public-host.js";
 import { SuggestionSourceUnreachable } from "./suggestion-source-unreachable.js";
 import { SuggestionTicketRefused } from "./suggestion-ticket-refused.js";
 import { SuggestionsBusy } from "./suggestions-busy.js";
@@ -39,33 +40,39 @@ const issueForms = {
   other: "https://github.com/joelhooks/rat-stack/issues/new/choose",
 } as const;
 
-const ipv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/u;
+export { isPublicHttpsUrl } from "./public-host.js";
 
-export const isPublicHttpsUrl = (value: string) => {
-  if (!URL.canParse(value)) {
-    return false;
+export const SUGGESTION_SOURCE_MAX_LENGTH = 2048;
+
+const isUnsafeReasonCode = (code: number) =>
+  code <= 0x08 ||
+  (code >= 0x0b && code <= 0x1f) ||
+  (code >= 0x7f && code <= 0x9f) ||
+  code === 0x06_1c ||
+  code === 0x20_0e ||
+  code === 0x20_0f ||
+  (code >= 0x20_2a && code <= 0x20_2e) ||
+  (code >= 0x20_66 && code <= 0x20_69);
+
+export const hasUnsafeReasonCharacter = (value: string) => {
+  for (const character of value) {
+    if (isUnsafeReasonCode(character.codePointAt(0) ?? 0)) {
+      return true;
+    }
   }
 
-  const url = new URL(value);
-
-  return (
-    url.protocol === "https:" &&
-    url.username === "" &&
-    url.password === "" &&
-    url.port === "" &&
-    url.hostname.includes(".") &&
-    !url.hostname.endsWith(".localhost") &&
-    !url.hostname.startsWith("[") &&
-    !ipv4.test(url.hostname)
-  );
+  return false;
 };
 
+export const suggestionRoutePattern =
+  /^\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/u;
+
 export const SuggestionSource = Schema.String.check(
-  Schema.isMaxLength(2048),
+  Schema.isMaxLength(SUGGESTION_SOURCE_MAX_LENGTH),
   Schema.makeFilter((value) =>
     isPublicHttpsUrl(value)
       ? undefined
-      : "Each source must be a public https URL with a hostname, no credentials and no port."
+      : "Each source must be a public https URL on a public hostname, with no credentials, port, IP address, private or tailnet name, or ratstack.sh address."
   )
 ).annotate({
   description:
@@ -81,6 +88,11 @@ export const SuggestionReason = Schema.String.check(
   Schema.isMaxLength(SUGGESTION_REASON_MAX),
   Schema.makeFilter((value) =>
     value.trim().length > 0 ? undefined : "Give a short reason."
+  ),
+  Schema.makeFilter((value) =>
+    hasUnsafeReasonCharacter(value)
+      ? "Write the reason as plain text, without control or text-direction characters."
+      : undefined
   )
 ).annotate({
   description: `Why it belongs on ratstack.sh, in at most ${SUGGESTION_REASON_MAX} characters.`,
@@ -88,7 +100,7 @@ export const SuggestionReason = Schema.String.check(
 
 export const SuggestionRoute = Schema.String.check(
   Schema.isMaxLength(200),
-  Schema.isPattern(/^\/[a-z0-9][a-z0-9/_-]*$/u)
+  Schema.isPattern(suggestionRoutePattern)
 ).annotate({
   description:
     "An existing ratstack.sh route this corrects, such as /lore/effect.",
@@ -99,7 +111,7 @@ export const SuggestionTicket = Schema.String.check(
   Schema.isMaxLength(4096)
 ).annotate({
   description:
-    "A single-use suggestion ticket from https://ratstack.sh/suggest. One ticket per suggestion.",
+    "A single-use suggestion ticket from https://ratstack.sh/suggest. It covers one suggestion and expires 30 minutes after it is issued.",
 });
 
 export const SuggestionKind = Schema.Literals([

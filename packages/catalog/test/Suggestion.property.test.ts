@@ -65,11 +65,13 @@ const itemKindOf = {
 interface ModelSuggestion {
   readonly at: number;
   readonly order: number;
+  readonly kind: typeof ItemKind.Type;
   readonly detail: typeof SuggestionDetail.Type;
 }
 
 interface ModelItem {
   kind: typeof ItemKind.Type | null;
+  sighted: boolean;
   readonly keys: Set<string>;
   decision: "none" | "kept" | "dropped";
   readonly suggestions: ModelSuggestion[];
@@ -90,7 +92,7 @@ const world = () => {
 };
 
 it.effect.prop(
-  "suggestion histories collapse per canonical URL and day, keep the recorded kind, and list with the operator's decision",
+  "suggestion histories collapse per canonical URL and day, never block a later sighting's kind, and list with the operator's decision",
   { history: Arbitrary.schema(History) },
   ({ history }) => {
     const { drain, layer } = world();
@@ -104,6 +106,7 @@ it.effect.prop(
       for (const step of history) {
         const current = model.get(step.item) ?? {
           kind: null,
+          sighted: false,
           keys: new Set<string>(),
           decision: "none",
           suggestions: [],
@@ -137,9 +140,10 @@ it.effect.prop(
 
           if (!current.keys.has(key)) {
             current.keys.add(key);
-            current.kind ??= itemKindOf[step.kind];
+            const kind = current.kind ?? itemKindOf[step.kind];
+            current.kind = kind;
             order += 1;
-            current.suggestions.push({ at: step.hour, order, detail });
+            current.suggestions.push({ at: step.hour, order, kind, detail });
           }
         }
 
@@ -159,11 +163,12 @@ it.effect.prop(
             )
           );
 
-          if (current.kind !== null && current.kind !== step.kind) {
+          if (current.sighted && current.kind !== step.kind) {
             expect(Exit.isFailure(exit)).toBe(true);
           } else {
             expect(Exit.isSuccess(exit)).toBe(true);
             current.kind = step.kind;
+            current.sighted = true;
             current.keys.add(key);
           }
         }
@@ -211,7 +216,7 @@ it.effect.prop(
             : [
                 {
                   item: urlOf(index),
-                  kind: entry.kind,
+                  kind: last.kind,
                   latest: last.detail,
                   suggestions: ordered.length,
                   firstAt: DateTime.makeUnsafe(epoch + first.at * hour),

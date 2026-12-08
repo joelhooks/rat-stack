@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
+import { TestClock } from "effect/testing";
 
 import { IntakeTicket, TicketSourceSchema } from "../src/intake-ticket.js";
+import { SuggestionReason, SuggestionRoute } from "../src/suggest-contracts.js";
 import {
   SUGGESTION_REVIEW,
   SUGGESTION_TICKET_REFUSED,
@@ -26,19 +28,28 @@ const pageTicket = Schema.decodeSync(TicketSourceSchema)("page");
 
 const harness = (options: {
   readonly allow?: "allowed" | "limited" | "unavailable";
+  readonly available?: boolean;
   readonly unreachable?: ReadonlySet<string>;
 }) =>
   Effect.gen(function* makeHarness() {
     const queued = yield* Ref.make<readonly QueuedSuggestion[]>([]);
+    const probed = yield* Ref.make<readonly string[]>([]);
+    const gated = yield* Ref.make(0);
 
     const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
         Effect.provideService(SuggestionGate, {
-          allow: () => Effect.succeed(options.allow ?? "allowed"),
+          allow: () =>
+            Ref.update(gated, (count) => count + 1).pipe(
+              Effect.as(options.allow ?? "allowed")
+            ),
           resolves: (source) =>
-            Effect.succeed(!(options.unreachable ?? new Set()).has(source)),
+            Ref.update(probed, (all) => [...all, source]).pipe(
+              Effect.as(!(options.unreachable ?? new Set()).has(source))
+            ),
         }),
         Effect.provideService(SuggestionQueue, {
+          available: options.available ?? true,
           record: (suggestion) =>
             Ref.modify(queued, (all) => [
               {
@@ -51,7 +62,7 @@ const harness = (options: {
         })
       );
 
-    return { provide, queued };
+    return { gated, probed, provide, queued };
   });
 
 const ticketLayer = IntakeTicket.testLayer;
@@ -133,6 +144,14 @@ describe("suggestion guard", () => {
         suggestNews.handler({ ...input, ticket })
       );
 
+      const rewritten = yield* Effect.flip(
+        open.provide(
+          suggestNews.handler({ ...input, reason: "another reason", ticket })
+        )
+      );
+
+      expect(rewritten).toMatchObject({ message: SUGGESTION_TICKET_REFUSED });
+
       expect(first).toEqual({
         item: "https://example.com/post",
         message: SUGGESTION_REVIEW,
@@ -152,6 +171,73 @@ describe("suggestion guard", () => {
 
       expect(reused).toMatchObject({ message: SUGGESTION_TICKET_REFUSED });
     }).pipe(Effect.provide(ticketLayer))
+  );
+
+  it.effect(
+    "refuses offline before it rates, spends a ticket or probes a source",
+    () =>
+      Effect.gen(function* offlineFirst() {
+        const tickets = yield* IntakeTicket;
+        const offlineHarness = yield* harness({ available: false });
+        const online = yield* harness({});
+        const ticket = yield* tickets.mint(suggestTicket);
+
+        const input = {
+          reason: "worth a look",
+          sources: ["https://example.com/post"],
+          ticket,
+        };
+
+        const refused = yield* Effect.flip(
+          offlineHarness.provide(suggestNews.handler(input))
+        );
+
+        expect(refused).toBeInstanceOf(SuggestionsOffline);
+        expect(yield* Ref.get(offlineHarness.gated)).toBe(0);
+        expect(yield* Ref.get(offlineHarness.probed)).toEqual([]);
+
+        const later = yield* online.provide(
+          suggestNews.handler({
+            ...input,
+            sources: ["https://example.com/other"],
+          })
+        );
+
+        expect(later.outcome).toBe("new");
+      }).pipe(Effect.provide(ticketLayer))
+  );
+
+  it.effect(
+    "leaves a foreign ticket unspent and refuses a suggestion ticket after 30 minutes",
+    () =>
+      Effect.gen(function* foreignAndStale() {
+        const tickets = yield* IntakeTicket;
+        const open = yield* harness({});
+        const page = yield* tickets.mint(pageTicket);
+        const stale = yield* tickets.mint(suggestTicket);
+
+        const input = {
+          reason: "worth a look",
+          sources: ["https://example.com/post"],
+        };
+
+        yield* Effect.flip(
+          open.provide(suggestNews.handler({ ...input, ticket: page }))
+        );
+
+        expect(yield* tickets.verify(page, "page-submission")).toMatchObject({
+          source: pageTicket,
+        });
+
+        yield* TestClock.adjust("30 minutes");
+
+        const expired = yield* Effect.flip(
+          open.provide(suggestNews.handler({ ...input, ticket: stale }))
+        );
+
+        expect(expired).toMatchObject({ message: SUGGESTION_TICKET_REFUSED });
+        expect(yield* Ref.get(open.probed)).toEqual([]);
+      }).pipe(Effect.provide(ticketLayer))
   );
 
   it.effect(
@@ -227,11 +313,78 @@ describe("suggestion guard", () => {
     },
     ({ path, tag }) => {
       const plain = `https://example.com/${path}`;
-      const decorated = `${plain}?utm_campaign=${tag}&fbclid=${tag}#${tag}`;
+      const decorated = `${plain}?utm_campaign=${tag}&UTM_Source=${tag}&fbclid=${tag}#${tag}`;
 
       expect(suggestionItem("news", { sources: [decorated] }).item).toBe(plain);
     }
   );
+
+  it.prop(
+    "a reason is plain text: no control or text-direction characters, newlines and tabs allowed",
+    {
+      characters: Arbitrary.array(
+        Arbitrary.schema(
+          Schema.Literals([
+            "a",
+            " ",
+            "é",
+            "\n",
+            "\t",
+            "\r",
+            "\u0000",
+            "\u001B",
+            "\u007F",
+            "\u0085",
+            "\u061C",
+            "\u200E",
+            "\u200F",
+            "\u202A",
+            "\u202E",
+            "\u2066",
+            "\u2069",
+            "😀",
+          ])
+        ),
+        { maxLength: 30 }
+      ),
+    },
+    ({ characters }) => {
+      const reason = characters.join("");
+
+      const forbidden = new Set([
+        "\r",
+        "\u0000",
+        "\u001B",
+        "\u007F",
+        "\u0085",
+        "\u061C",
+        "\u200E",
+        "\u200F",
+        "\u202A",
+        "\u202E",
+        "\u2066",
+        "\u2069",
+      ]);
+
+      expect(Schema.is(SuggestionReason)(reason)).toBe(
+        reason.trim().length > 0 &&
+          !characters.some((character) => forbidden.has(character))
+      );
+    }
+  );
+
+  it("routes have no empty, trailing or doubled segments", () => {
+    for (const [route, accepted] of [
+      ["/lore/effect", true],
+      ["/lore/effect-4", true],
+      ["/lore/effect/", false],
+      ["/lore//effect", false],
+      ["//lore", false],
+      ["/", false],
+    ] as const) {
+      expect(Schema.is(SuggestionRoute)(route), route).toBe(accepted);
+    }
+  });
 
   it("writes every refusal in fence-message grammar", () => {
     for (const message of [

@@ -19,6 +19,7 @@ const sightingKeyOf = (source: string, observedAt: DateTime.Utc) =>
 
 const ItemState = Schema.Struct({
   kind: Schema.NullOr(ItemKind),
+  kindSource: Schema.optionalKey(Schema.Literals(["sighting", "suggestion"])),
   sightingKeys: Schema.Array(Schema.String),
   decision: Schema.Literals(["undecided", "kept", "dropped"]),
 });
@@ -32,7 +33,11 @@ export class Item extends Domain.Aggregate(
     commands: [RecordSighting, RecordSuggestion, Keep, Drop],
     decide: {
       RecordSighting: (state, command) => {
-        if (state.kind !== null && state.kind !== command.kind) {
+        if (
+          state.kind !== null &&
+          state.kindSource !== "suggestion" &&
+          state.kind !== command.kind
+        ) {
           return new KindMismatch({
             recorded: state.kind,
             requested: command.kind,
@@ -91,11 +96,27 @@ export class Item extends Domain.Aggregate(
       },
     },
     evolve: {
-      SightingRecorded: (state, event) => ({
-        ...state,
-        kind: event.kind,
-        sightingKeys: [...state.sightingKeys, event.sightingKey],
-      }),
+      SightingRecorded: (state, event): typeof ItemState.Type => {
+        const sightingKeys = [...state.sightingKeys, event.sightingKey];
+
+        if (event.suggestion === undefined) {
+          return {
+            ...state,
+            kind: event.kind,
+            kindSource: "sighting",
+            sightingKeys,
+          };
+        }
+
+        return state.kind === null
+          ? {
+              ...state,
+              kind: event.kind,
+              kindSource: "suggestion",
+              sightingKeys,
+            }
+          : { ...state, sightingKeys };
+      },
       ItemKept: (state): typeof ItemState.Type => ({
         ...state,
         decision: "kept",

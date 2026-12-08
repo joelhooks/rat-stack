@@ -23,6 +23,7 @@ export const catalogSuggestionQueue = (
   fetcher: ServiceFetcher,
   token: Redacted.Redacted
 ): (typeof SuggestionQueue)["Service"] => ({
+  available: true,
   record: (suggestion: QueuedSuggestion) =>
     Effect.gen(function* recordSuggestion() {
       const item = yield* Schema.decodeEffect(ItemId)(suggestion.item);

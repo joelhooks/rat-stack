@@ -1,11 +1,11 @@
 import {
   InvalidTicket,
   IntakeTicket,
-  isExpired,
-  TICKET_TTL_MILLIS,
   TicketSourceSchema,
+  ticketLifetime,
+  unexpectedTicket,
 } from "@rat-stack/core/intake";
-import type { TicketSource } from "@rat-stack/core/intake";
+import type { TicketExpectation, TicketSource } from "@rat-stack/core/intake";
 import { Clock, Effect, Layer, Option, Redacted, Result, Schema } from "effect";
 import { Base64Url } from "effect/encoding";
 
@@ -115,7 +115,8 @@ export const hmacIntakeTicketLayer = (secret: Redacted.Redacted) =>
 
       const verify = Effect.fn("IntakeTicket.verify")(function* verify(
         ticket: string,
-        submissionId: string
+        submissionId: string,
+        expect?: TicketExpectation
       ) {
         const found = ticketParts(ticket);
 
@@ -147,14 +148,16 @@ export const hmacIntakeTicketLayer = (secret: Redacted.Redacted) =>
         const claims = { mintedAt: payload.t, source: payload.s };
         const now = yield* Clock.currentTimeMillis;
 
-        if (isExpired(claims, now)) {
-          return yield* new InvalidTicket({ reason: "expired" });
+        const refusal = unexpectedTicket(claims, now, expect);
+
+        if (refusal !== undefined) {
+          return yield* refusal;
         }
 
         const binding = yield* bindings.bind(
           payload.n,
           submissionId,
-          payload.t + TICKET_TTL_MILLIS
+          payload.t + ticketLifetime(expect)
         );
 
         return binding === "other"

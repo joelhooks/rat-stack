@@ -20,8 +20,35 @@ export const TicketClaimsSchema = Schema.Struct({
 
 export type TicketClaims = typeof TicketClaimsSchema.Type;
 
-export const isExpired = (claims: TicketClaims, now: number) =>
-  now >= claims.mintedAt + TICKET_TTL_MILLIS;
+export interface TicketExpectation {
+  readonly source: TicketSource;
+  readonly maxAgeMillis: number;
+}
+
+export const ticketLifetime = (expect?: TicketExpectation) =>
+  expect === undefined
+    ? TICKET_TTL_MILLIS
+    : Math.min(TICKET_TTL_MILLIS, expect.maxAgeMillis);
+
+export const isExpired = (
+  claims: TicketClaims,
+  now: number,
+  expect?: TicketExpectation
+) => now >= claims.mintedAt + ticketLifetime(expect);
+
+export const unexpectedTicket = (
+  claims: TicketClaims,
+  now: number,
+  expect?: TicketExpectation
+) => {
+  if (expect !== undefined && claims.source !== expect.source) {
+    return new InvalidTicket({ reason: "foreign" });
+  }
+
+  return isExpired(claims, now, expect)
+    ? new InvalidTicket({ reason: "expired" })
+    : undefined;
+};
 
 interface HeldTicket {
   readonly boundTo: string | undefined;
@@ -34,7 +61,8 @@ export class IntakeTicket extends Context.Service<
     readonly mint: (source: TicketSource) => Effect.Effect<string>;
     readonly verify: (
       ticket: string,
-      submissionId: string
+      submissionId: string,
+      expect?: TicketExpectation
     ) => Effect.Effect<TicketClaims, InvalidTicket>;
   }
 >()("@rat-stack/core/IntakeTicket") {
@@ -63,7 +91,8 @@ export class IntakeTicket extends Context.Service<
 
       const verify = Effect.fn("IntakeTicket.test.verify")(function* verify(
         ticket: string,
-        submissionId: string
+        submissionId: string,
+        expect?: TicketExpectation
       ) {
         const now = yield* Clock.currentTimeMillis;
         const entry = (yield* Ref.get(held)).get(ticket);
@@ -72,8 +101,10 @@ export class IntakeTicket extends Context.Service<
           return yield* new InvalidTicket({ reason: "unknown" });
         }
 
-        if (isExpired(entry.claims, now)) {
-          return yield* new InvalidTicket({ reason: "expired" });
+        const refusal = unexpectedTicket(entry.claims, now, expect);
+
+        if (refusal !== undefined) {
+          return yield* refusal;
         }
 
         if (entry.boundTo !== undefined && entry.boundTo !== submissionId) {

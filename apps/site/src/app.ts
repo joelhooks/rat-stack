@@ -1344,7 +1344,7 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           rateLimits: options.rateLimits,
           tokens: options.joinTokens,
         }),
-        suggestRoutes,
+        suggestRoutes(options.suggestions?.queue?.available === true),
         suggestRequestMiddleware({
           ...options.suggestions,
           rateLimits: options.rateLimits,
