@@ -2,7 +2,10 @@ import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
 import { isPublicHttpsUrl } from "./public-host.js";
-import { SuggestionSourceUnreachable } from "./suggestion-source-unreachable.js";
+import {
+  SUGGESTION_SOURCE_MAX_LENGTH,
+  SuggestionSourceUnreachable,
+} from "./suggestion-source-unreachable.js";
 import {
   SUGGESTION_TICKET_TTL_MINUTES,
   SuggestionTicketRefused,
@@ -11,6 +14,7 @@ import { SuggestionsBusy } from "./suggestions-busy.js";
 import { SuggestionsOffline } from "./suggestions-offline.js";
 
 export {
+  SUGGESTION_SOURCE_MAX_LENGTH,
   SuggestionSourceUnreachable,
   sourceUnreachableMessage,
 } from "./suggestion-source-unreachable.js";
@@ -45,8 +49,6 @@ const issueForms = {
 } as const;
 
 export { isPublicHttpsUrl } from "./public-host.js";
-
-export const SUGGESTION_SOURCE_MAX_LENGTH = 2048;
 
 const isUnsafeReasonCode = (code: number) =>
   code <= 0x08 ||

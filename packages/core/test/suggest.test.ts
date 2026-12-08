@@ -6,6 +6,7 @@ import { TestClock } from "effect/testing";
 
 import { IntakeTicket, TicketSourceSchema } from "../src/intake-ticket.js";
 import {
+  SUGGESTION_SOURCE_MAX_LENGTH,
   SuggestionReason,
   SuggestionRoute,
   suggestionContracts,
@@ -17,6 +18,7 @@ import {
   SUGGESTIONS_OFFLINE,
   SuggestionGate,
   SuggestionQueue,
+  SuggestionSourceUnreachable,
   SuggestionsOffline,
   sourceUnreachableMessage,
   suggestionItem,
@@ -276,6 +278,44 @@ describe("suggestion guard", () => {
           source: missing,
         });
         expect(yield* Ref.get(queued)).toEqual([]);
+      }).pipe(Effect.provide(ticketLayer))
+  );
+
+  it.effect(
+    "refuses a source that lands on a refused host or past the length limit, and queues nothing",
+    () =>
+      Effect.gen(function* landsBadly() {
+        const tickets = yield* IntakeTicket;
+        const base = "https://example.com/";
+
+        for (const [source, target] of [
+          [
+            "https://example.com/short",
+            `${base}${"a".repeat(SUGGESTION_SOURCE_MAX_LENGTH + 1 - base.length)}`,
+          ],
+          ["https://example.com/inside", "https://box.example-tailnet.ts.net/"],
+        ] as const) {
+          const { provide, queued } = yield* harness({
+            landing: new Map([[source, target]]),
+          });
+
+          const failure = yield* Effect.flip(
+            provide(
+              suggestNews.handler({
+                reason: "worth a look",
+                sources: [source],
+                ticket: yield* tickets.mint(suggestTicket),
+              })
+            )
+          );
+
+          expect(failure).toBeInstanceOf(SuggestionSourceUnreachable);
+          expect(failure).toMatchObject({
+            message: sourceUnreachableMessage(source),
+            source,
+          });
+          expect(yield* Ref.get(queued)).toEqual([]);
+        }
       }).pipe(Effect.provide(ticketLayer))
   );
 

@@ -2,9 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { SUGGESTION_SOURCE_MAX_LENGTH } from "../src/suggest-contracts.js";
 import {
   hostClass,
   isPublicHttpsUrl,
+  judgeHop,
   SOURCE_PROBE_MAX_REDIRECTS,
   suggestionItem,
   walkRedirects,
@@ -222,6 +224,20 @@ const modelVerdict = (chain: readonly (typeof Hop.Type)[]) => {
 };
 
 describe("source redirect walk", () => {
+  it("refuses a redirect target longer than a stored source may be", () => {
+    const start = "https://start.example-site.com/p";
+    const base = "https://hop.example-site.com/";
+    const fits = `${base}${"a".repeat(SUGGESTION_SOURCE_MAX_LENGTH - base.length)}`;
+
+    expect(judgeHop(start, { location: fits, status: 301 })).toEqual({
+      kind: "redirect",
+      url: fits,
+    });
+    expect(judgeHop(start, { location: `${fits}a`, status: 301 })).toEqual({
+      kind: "refused",
+    });
+  });
+
   it.effect.prop(
     "follows at most three public https hops and never requests anything else",
     { chain: Arbitrary.schema(Chain) },

@@ -3,11 +3,12 @@ import { Context, DateTime, Effect, Option, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 
 import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
-import { normalizeHost } from "./public-host.js";
+import { isPublicHttpsUrl, normalizeHost } from "./public-host.js";
 import { SOURCE_PROBE_CONCURRENCY } from "./source-probe.js";
 import {
   SUGGESTION_REVIEW,
   SUGGESTION_TICKET_SOURCE,
+  SUGGESTION_SOURCE_MAX_LENGTH,
   SuggestionSourceUnreachable,
   SuggestionTicketRefused,
   SuggestionsBusy,
@@ -125,6 +126,10 @@ export const canonicalSource = (value: string) => {
   return url.href;
 };
 
+const isStorableLanding = (landed: string) =>
+  isPublicHttpsUrl(landed) &&
+  canonicalSource(landed).length <= SUGGESTION_SOURCE_MAX_LENGTH;
+
 export const suggestionItem = (
   kind: typeof SuggestionKindSchema.Type,
   input: Pick<SuggestionInput, "route" | "sources">
@@ -218,6 +223,7 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
       sources,
       (source) =>
         gate.resolve(source).pipe(
+          Effect.map(Option.filter(isStorableLanding)),
           Effect.flatMap(
             Option.match({
               onNone: () =>
