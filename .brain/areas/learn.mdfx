@@ -74,7 +74,7 @@ A card can also teach with three optional fields:
 A capability is one named action with shared value definitions and a server-side implementation.
 Four capabilities serve the deck and learning events. Two local capabilities serve display preferences:
 
-- **`learnDeck`**: List the public cards in full, about 170 KB. Pass `index: true` for each card's id, kind, claim, prerequisites and route.
+- **`learnDeck`**: List the full deck, every card in full. Pass `index: true` for each card's id, kind, claim, prerequisites and route.
 - **`learnCard`**: Read one card at a requested depth.
 - **`learnNext`**: Select explanations for concepts in play.
 - **`learnRecord`**: Record an explicit learning event.

@@ -1,8 +1,10 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { McpServer } from "effect/ai";
 
+import { defineContract } from "../src/contract.js";
+import { implement } from "../src/implement.js";
 import { Approval } from "../src/index.js";
 import { layerSubprocess } from "../src/sandbox-subprocess.js";
 import { toCodeMode } from "../src/to-code-mode.js";
@@ -17,6 +19,41 @@ import {
 import { makeMcpClient, serverLayer } from "./mcp-harness.js";
 
 const projection = toCodeMode([echo, greet]);
+
+const Flag = Schema.Struct({
+  name: Schema.String,
+  owner: Schema.optional(Schema.String),
+}).annotate({ identifier: "Flag" });
+
+const listItems = implement(
+  defineContract("listItems", {
+    description: "List flags",
+    failure: Schema.Never,
+    input: Schema.Struct({}),
+    output: Schema.Array(Flag),
+  }),
+  () => Effect.succeed([])
+);
+
+const readAny = implement(
+  defineContract("readAny", {
+    description: "Read any value",
+    failure: Schema.Never,
+    input: Schema.Struct({ name: Schema.String }),
+    output: Schema.Unknown,
+  }),
+  () => Effect.succeed(null)
+);
+
+const readFlag = implement(
+  defineContract("readFlag", {
+    description: "Read one flag",
+    failure: Schema.Never,
+    input: Schema.Struct({ name: Schema.String }),
+    output: Flag,
+  }),
+  ({ name }) => Effect.succeed({ name })
+);
 
 const approvalProjection = toCodeMode([approved]);
 
@@ -122,6 +159,19 @@ describe("toCodeMode", () => {
       )
     ).toEqual([]);
     expect(description).toContain("tools.$codemode.search({ query })");
+  });
+
+  it("prints arrays, unknown values and referenced outputs by their keys", () => {
+    const description =
+      toCodeMode([listItems, readAny, readFlag], {
+        declarations: "signatures",
+      }).toolkit.tools.execute.description ?? "";
+
+    expect(description).toContain("tools.listItems({}) → { name, owner? }[]");
+    expect(description).toContain("tools.readAny({ name }) → unknown");
+    expect(description).toContain(
+      "tools.readFlag({ name }) → { name, owner? }"
+    );
   });
 
   it.effect("search remains callable inside a fully inlined program", () =>

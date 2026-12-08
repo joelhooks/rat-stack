@@ -91,6 +91,14 @@ export const IndexedEntry = Schema.Struct({
 
 export type IndexedEntryData = typeof IndexedEntry.Type;
 
+export const IndexedEntryLocator = Schema.Struct({
+  digest: Schema.String,
+  id: Schema.String,
+  routePath: Schema.String,
+});
+
+export const indexedEntriesPath = "/_content/entries.json";
+
 export const SearchResource = Schema.Union([
   Schema.Struct({ ...PromptMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...LawMetadata.fields, text: Schema.String }),
@@ -99,11 +107,16 @@ export const SearchResource = Schema.Union([
   IndexedEntry,
 ]);
 
+const PageFields = {
+  ...SourceFields,
+  agentText: Schema.optionalKey(Schema.String),
+};
+
 export const ContentResourceSchema = Schema.Union([
-  Schema.Struct({ ...PromptMetadata.fields, ...SourceFields }),
-  Schema.Struct({ ...LawMetadata.fields, ...SourceFields }),
-  Schema.Struct({ ...LoreMetadata.fields, ...SourceFields }),
-  Schema.Struct({ ...SkillMetadata.fields, ...SourceFields }),
+  Schema.Struct({ ...PromptMetadata.fields, ...PageFields }),
+  Schema.Struct({ ...LawMetadata.fields, ...PageFields }),
+  Schema.Struct({ ...LoreMetadata.fields, ...PageFields }),
+  Schema.Struct({ ...SkillMetadata.fields, ...PageFields }),
 ]);
 
 export type ContentResource = typeof ContentResourceSchema.Type;
@@ -114,9 +127,7 @@ export const PageSize = Schema.Struct({
   title: Schema.String,
 });
 
-export type ReadableResource =
-  | ContentResource
-  | (IndexedEntryData & { readonly bodyMarkdown: string });
+export type ReadableResource = ContentResource | IndexedEntryData;
 
 export const GraphSnapshot = Schema.Struct({
   edges: Schema.Array(LoreEdge),

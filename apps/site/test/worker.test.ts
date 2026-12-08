@@ -1990,6 +1990,18 @@ it.effect(
               yield* readJson(opened)
             )).kind
           ).toBe(kind);
+
+          if (kind !== "term") {
+            const byRoute = yield* Schema.decodeUnknownEffect(ReadOutput)(
+              yield* readJson(
+                yield* postJson(handler, "/api/read", {
+                  id: match?.routePath ?? "",
+                })
+              )
+            );
+
+            expect(byRoute.id).toBe(match?.id);
+          }
         }
 
         const cartridges = yield* Schema.decodeUnknownEffect(ReadOutput)(

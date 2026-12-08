@@ -3,6 +3,7 @@ import { CardSchema, newConcept } from "@rat-stack/core/learn";
 import { Effect } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { fenceMessage } from "../../core/test/fixtures/fence-message.js";
 import { learnCard, learnNext } from "../src/capabilities.js";
 import { Learner } from "../src/learner.js";
 import { LONG_GAP_MS } from "../src/progress.js";
@@ -79,4 +80,21 @@ it.effect.prop(
       }
     }).pipe(Effect.provide(Learner.layer(Effect.succeed([card]))));
   }
+);
+
+it.effect.prop(
+  "an unknown card id fails with a fence message that names the next call",
+  { source: Arbitrary.schema(CardSchema) },
+  ({ source }) =>
+    Effect.gen(function* refuseUnknownId() {
+      const failure = yield* learnCard
+        .handler({ depth: "line", id: `${source.id}-missing` })
+        .pipe(Effect.flip);
+
+      expect(fenceMessage(failure.reason)?.fix).toContain("`learnNext`");
+    }).pipe(
+      Effect.provide(
+        Learner.layer(Effect.succeed([{ ...source, prerequisites: [] }]))
+      )
+    )
 );

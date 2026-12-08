@@ -197,6 +197,16 @@ export const CafeThread = Schema.Struct({
 
 export const CafeNewsItem = Schema.Union([CafeStory, CafeThread]);
 
+export const CafeNewsRow = Schema.Struct({
+  date: IsoDate,
+  kind: Schema.Literals(["release", "post", "video", "launch", "thread"]),
+  summary: Schema.NullOr(OneLine),
+  title: OneLine,
+  url: Schema.Union([HttpsUrl, XStatusUrl]),
+}).annotate({ identifier: "CafeNewsRow" });
+
+export type CafeNewsRowValue = typeof CafeNewsRow.Type;
+
 export type CafeNewsItemValue = typeof CafeNewsItem.Type;
 
 export const CafeNewsKind = Schema.Literals([
@@ -689,7 +699,7 @@ export const CafePersonSummary = Schema.Struct({
 
 export const CafeProfile = Schema.Struct({
   ...CafePerson.fields,
-  newsRows: Schema.Array(CafeNewsItem),
+  newsRows: Schema.Array(CafeNewsRow),
   packages: Schema.Array(PackageName),
   route: Schema.String,
 });

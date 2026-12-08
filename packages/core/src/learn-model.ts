@@ -25,7 +25,7 @@ export const SNIPPET_LINES = 25;
 export const PlainLineSchema = Schema.NonEmptyString.check(
   Schema.isMaxLength(160),
   Schema.isPattern(/^[^\n]+$/u)
-);
+).annotate({ identifier: "PlainLine" });
 
 export const SnippetSchema = Schema.NonEmptyString.check(
   Schema.isPattern(
@@ -51,19 +51,33 @@ export const DiagramSchema = Schema.NonEmptyString.check(
   )
 );
 
+const CardKindSchema = Schema.Literals(["lore", "system", "skill"]).annotate({
+  identifier: "CardKind",
+});
+
+const CardReferencesSchema = Schema.Array(Schema.NonEmptyString)
+  .check(Schema.isMinLength(1))
+  .annotate({ identifier: "CardReferences" });
+
+const CardRoutePathSchema = Schema.String.check(
+  Schema.isPattern(/^\/(?:lore|systems|skills)\/[a-z0-9-]+$/u)
+).annotate({ identifier: "CardRoutePath" });
+
+const CardSummarySchema = Schema.NonEmptyString.check(
+  Schema.isMaxLength(400)
+).annotate({ identifier: "CardSummary" });
+
 export const CardSchema = Schema.Struct({
   claim: Schema.NonEmptyString,
   diagram: Schema.optionalKey(DiagramSchema),
   id: ConceptIdSchema,
-  kind: Schema.Literals(["lore", "system", "skill"]),
+  kind: CardKindSchema,
   plain: Schema.optionalKey(PlainLineSchema),
   prerequisites: Schema.Array(ConceptIdSchema),
-  references: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
-  routePath: Schema.String.check(
-    Schema.isPattern(/^\/(?:lore|systems|skills)\/[a-z0-9-]+$/u)
-  ),
+  references: CardReferencesSchema,
+  routePath: CardRoutePathSchema,
   snippet: Schema.optionalKey(SnippetSchema),
-  summary: Schema.NonEmptyString.check(Schema.isMaxLength(400)),
+  summary: CardSummarySchema,
   terms: Schema.Array(Schema.NonEmptyString),
   version: Schema.Literal(1),
 });

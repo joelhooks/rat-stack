@@ -254,7 +254,7 @@ describe("published ratstack package", () => {
         learnNames.toSorted()
       );
 
-      for (const name of ["learnCard", "learnNext"]) {
+      for (const name of learnNames) {
         expect(
           tools.find((tool) => tool.name === name)?.outputSchema?.type
         ).toBe("object");

@@ -119,6 +119,7 @@ export type {
   CafeEngagementValue,
   CafeLetterValue,
   CafeNewsItemValue,
+  CafeNewsRowValue,
   CafeNewsKindValue,
   CafePersonValue,
   CafeProfileValue,

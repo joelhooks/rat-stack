@@ -132,7 +132,15 @@ export const personProfile = (
   news: readonly CafeNewsItemValue[]
 ): CafeProfileValue => ({
   ...person,
-  newsRows: personNewsRows(person, news),
+  newsRows: personNewsRows(person, news).map(
+    ({ date, kind, summary, title, url }) => ({
+      date,
+      kind,
+      summary,
+      title,
+      url,
+    })
+  ),
   packages: personPackages(person),
   route: allStarsRoute(person.id),
   videos: Arr.sort(

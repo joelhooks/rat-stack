@@ -16,10 +16,12 @@ import {
   ContentResourceSchema,
   GraphSnapshot,
   IndexedEntry,
+  IndexedEntryLocator,
   SearchResource,
   contentPagePath,
+  indexedEntriesPath,
 } from "./content-data.js";
-import type { ReadableResource } from "./content-data.js";
+import type { IndexedEntryData, ReadableResource } from "./content-data.js";
 import { searchContent } from "./search-content.js";
 import { AssetReadError } from "./static-assets-error.js";
 import { StaticAssets } from "./static-assets.js";
@@ -160,22 +162,68 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
     )
   );
 
-  const readIndexedEntry = (id: string) =>
-    index.pipe(
-      Effect.flatMap((resources) => {
-        const entry = resources
-          .filter(Schema.is(IndexedEntry))
-          .find((candidate) => candidate.id === id);
+  const indexedEntries = yield* cacheCompletedData(
+    readData(
+      assets,
+      indexedEntriesPath,
+      Schema.Array(IndexedEntryLocator),
+      generation
+    ).pipe(
+      Effect.map((locators) => {
+        const byKey = new Map<string, typeof IndexedEntryLocator.Type>();
 
-        return entry === undefined
-          ? Effect.fail(
-              new ResourceNotFound({
-                id,
-                message: `No rat-stack resource has id ${id}. read takes the ids and route paths search returns. Fix: call \`search\` and pass a match's \`id\`, such as \`ratstack://lore/cartridges\`.`,
-              })
-            )
-          : Effect.succeed({ ...entry, bodyMarkdown: entry.text });
+        for (const locator of locators) {
+          for (const key of [locator.id, locator.routePath]) {
+            if (!byKey.has(key)) {
+              byKey.set(key, locator);
+            }
+          }
+        }
+
+        return byKey;
       })
+    )
+  );
+
+  const readIndexedEntry = (
+    id: string
+  ): Effect.Effect<IndexedEntryData, ResourceNotFound | AssetReadError> =>
+    indexedEntries.pipe(
+      Effect.flatMap(
+        (
+          byKey
+        ): Effect.Effect<
+          IndexedEntryData,
+          ResourceNotFound | AssetReadError
+        > => {
+          const locator = byKey.get(id);
+
+          return locator === undefined
+            ? Effect.fail(
+                new ResourceNotFound({
+                  id,
+                  message: `No rat-stack resource has id ${id}. Only the ids and route paths search returns are readable. Fix: call \`search\` and pass a match's \`id\`, such as \`ratstack://lore/cartridges\`.`,
+                })
+              )
+            : readData(
+                assets,
+                contentPagePath(locator.id),
+                IndexedEntry,
+                generation
+              ).pipe(
+                Effect.filterOrFail(
+                  (entry) =>
+                    entry.id === locator.id && entry.digest === locator.digest,
+                  () =>
+                    new AssetReadError({
+                      cause: "Entry identity differs from its locator",
+                      path: contentPagePath(locator.id),
+                      reason: "decode",
+                    })
+                )
+              );
+        }
+      )
     );
 
   const read = (

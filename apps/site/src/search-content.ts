@@ -38,7 +38,19 @@ export interface SearchResult {
 
 const excerptLength = 260;
 
-const maxHitsPerTerm = 40;
+const maxHitsPerTerm = 200;
+
+const positionsOf = (normalized: string, term: string) => {
+  const found: number[] = [];
+  let at = normalized.indexOf(term);
+
+  while (at !== -1 && found.length < maxHitsPerTerm) {
+    found.push(at);
+    at = normalized.indexOf(term, at + term.length);
+  }
+
+  return found;
+};
 
 const matchPosition = (
   normalized: string,
@@ -51,33 +63,26 @@ const matchPosition = (
     return phrase;
   }
 
-  const hits = terms.flatMap((term) => {
-    const found: { readonly at: number; readonly term: string }[] = [];
-    let at = normalized.indexOf(term);
-
-    while (at !== -1 && found.length < maxHitsPerTerm) {
-      found.push({ at, term });
-      at = normalized.indexOf(term, at + term.length);
-    }
-
-    return found;
-  });
-
-  const coverage = (center: number) =>
-    new Set(
-      hits.flatMap((hit) =>
-        Math.abs(hit.at - center) <= excerptLength / 2 ? [hit.term] : []
-      )
-    ).size;
+  const anchors = terms
+    .flatMap((term) => positionsOf(normalized, term))
+    .toSorted((a, b) => a - b);
 
   let bestAt = -1;
   let bestCoverage = 0;
 
-  for (const hit of hits) {
-    const covered = coverage(hit.at);
+  for (const at of anchors) {
+    const start = Math.max(0, at - excerptLength / 2);
+    const window = new Set(normalized.slice(start, start + excerptLength));
+    let covered = 0;
+
+    for (const term of terms) {
+      if (window.has(term)) {
+        covered += 1;
+      }
+    }
 
     if (covered > bestCoverage) {
-      bestAt = hit.at;
+      bestAt = at;
       bestCoverage = covered;
     }
   }

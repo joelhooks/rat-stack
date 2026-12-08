@@ -13,6 +13,7 @@ import type {
   CafeAuthor,
   CafeDataValue,
   CafeNewsItemValue,
+  CafeNewsRowValue,
   CafePeopleList,
   CafePersonSummary,
   CafeProfileValue,
@@ -210,7 +211,7 @@ export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
   ].join("\n");
 };
 
-const newsRowMarkdown = (item: CafeNewsItemValue) =>
+const newsRowMarkdown = (item: CafeNewsRowValue) =>
   `- ${item.date} [${newsKindLabels[item.kind]}] [${linkText(item.title)}](${item.url}) (${cafeDomain(item.url)})`;
 
 const entryBasisMarkdown = (entry: CafeProfileValue["entry"]) => {

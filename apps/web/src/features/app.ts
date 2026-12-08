@@ -28,7 +28,7 @@ const searchResults = (h: DocsHtml, model: DocsModel): DocsView =>
     Idle: () => h.p("Matches appear here."),
     Loaded: ({ result }) =>
       h.div(
-        h.p(resultCount(result.total)),
+        h.p(resultCount(result.matches.length, result.total)),
         h.ul.class(docsStyles.results).children(
           ...result.matches.map((match) =>
             h.li

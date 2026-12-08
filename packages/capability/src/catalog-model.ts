@@ -244,19 +244,47 @@ const keyList = (node: JsonSchemaNode): string => {
   return keys.length === 0 ? "{}" : `{ ${keys.join(", ")} }`;
 };
 
-const outputKeysOf = (node: JsonSchemaNode): string => {
+const maxReferenceDepth = 3;
+
+const compactTypeOf = (
+  node: JsonSchemaNode,
+  defs: Readonly<Record<string, JsonSchemaNode>>,
+  depth = 0
+): string => {
+  const ref = refName(node.$ref);
+
+  if (ref !== undefined) {
+    const target = defs[ref];
+
+    return target === undefined || depth >= maxReferenceDepth
+      ? ref
+      : compactTypeOf(target, defs, depth + 1);
+  }
+
   const variants = node.anyOf ?? node.oneOf;
 
-  return variants === undefined
-    ? keyList(node)
-    : union(variants.map((variant) => keyList(variant)));
+  if (variants !== undefined) {
+    return union(
+      variants.map((variant) => compactTypeOf(variant, defs, depth))
+    );
+  }
+
+  if (node.properties !== undefined || node.type === "object") {
+    return keyList(node);
+  }
+
+  if (node.type === "array") {
+    return `${node.items === undefined ? "unknown" : compactTypeOf(node.items, defs, depth)}[]`;
+  }
+
+  return printNode(node);
 };
 
 export const signatureLineOf = (entry: CatalogEntry): string =>
   Option.match(Option.all([parseNode(entry.input), parseNode(entry.output)]), {
     onNone: () => `tools.${entry.name}(input)`,
     onSome: ([input, output]) =>
-      `tools.${entry.name}(${keyList(input)}) → ${outputKeysOf(output)}`,
+      `tools.${entry.name}(${compactTypeOf(input, input.$defs ?? {})}) → ${compactTypeOf(output, output.$defs ?? {})}`,
   });
 
 export const toSignatureLines = (catalog: Catalog): string =>

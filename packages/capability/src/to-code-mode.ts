@@ -280,15 +280,20 @@ export const toExecuteCapability = <
   const catalog = toCatalog(capabilities);
   const declarations = toTypeScript(catalog);
 
-  const discovery = discoverCatalog(
-    catalog,
-    options?.catalogBudget ??
-      Match.value(options?.declarations).pipe(
-        Match.when("inline", () => Number.MAX_SAFE_INTEGER),
-        Match.when("search", () => 0),
-        Match.orElse(() => 2000)
-      )
-  );
+  const description =
+    options?.declarations === "signatures"
+      ? signaturesDescription(catalog)
+      : executeDescription(
+          discoverCatalog(
+            catalog,
+            options?.catalogBudget ??
+              Match.value(options?.declarations).pipe(
+                Match.when("inline", () => Number.MAX_SAFE_INTEGER),
+                Match.when("search", () => 0),
+                Match.orElse(() => 2000)
+              )
+          )
+        );
 
   const discoverySearch = implement(
     defineContract("$codemode.search", {
@@ -318,10 +323,7 @@ export const toExecuteCapability = <
         (item) => item.contract.annotations.readOnly
       ),
     },
-    description:
-      options?.declarations === "signatures"
-        ? signaturesDescription(catalog)
-        : executeDescription(discovery),
+    description,
     failure: ExecuteFailure,
     guide: { measure: false },
     input: ExecuteInput,

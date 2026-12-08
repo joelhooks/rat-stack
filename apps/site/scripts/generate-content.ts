@@ -64,11 +64,13 @@ import {
   ContentResourceSchema,
   normalizeSources,
   contentPagePath,
+  indexedEntriesPath,
 } from "../src/content-data.ts";
 import { markdownDiscoveryLinks } from "../src/content-links.ts";
 import { contentWithOrigin } from "../src/content-origin.ts";
 import { publicPaths, sitemapPaths } from "../src/content-routes.ts";
 import { tokenmaxxTitle } from "../src/house-ad-copy.ts";
+import { readText as agentTextOf } from "../src/page-chrome.ts";
 import { backlinksFor, buildBacklinkIndex } from "./backlink-lib.ts";
 import {
   allStarsIndexMarkdown,
@@ -3795,6 +3797,36 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     pages: resources,
   });
 
+  const indexedEntries = [
+    ...tubePages.map((video) =>
+      indexedEntry({
+        description: videoPageDescription(video),
+        id: `ratstack://tube/${video.slug}`,
+        kind: "video",
+        name: video.slug,
+        routePath: videoPagePath(video),
+        sourcePath: tubeDataPath,
+        text: tubeVideoMarkdown(video, tubeData.videos),
+        title: video.title,
+      })
+    ),
+    ...allStarsPages.map(({ profile, text }) =>
+      indexedEntry({
+        description: profile.bio[0].text,
+        id: `ratstack://all-stars/${profile.id}`,
+        kind: "person",
+        name: profile.id,
+        routePath: rootedPath(profile.route),
+        sourcePath: cafePeopleFile,
+        text,
+        title: profile.name,
+      })
+    ),
+    ...glossaryTerms.map((term) =>
+      glossaryEntry(term, "apps/site/scripts/content-lib.ts")
+    ),
+  ];
+
   const contentData = [
     { path: skillBundlePath, value: skillBundle },
     { path: "/_content/llms-full.json", value: llmsFull },
@@ -3854,36 +3886,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     {
       path: "/_content/search.json",
-      value: [
-        ...indexedResources(resources),
-        ...tubePages.map((video) =>
-          indexedEntry({
-            description: videoPageDescription(video),
-            id: `ratstack://tube/${video.slug}`,
-            kind: "video",
-            name: video.slug,
-            routePath: videoPagePath(video),
-            sourcePath: tubeDataPath,
-            text: tubeVideoMarkdown(video, tubeData.videos),
-            title: video.title,
-          })
-        ),
-        ...allStarsPages.map(({ profile, text }) =>
-          indexedEntry({
-            description: profile.bio[0].text,
-            id: `ratstack://all-stars/${profile.id}`,
-            kind: "person",
-            name: profile.id,
-            routePath: rootedPath(profile.route),
-            sourcePath: cafePeopleFile,
-            text,
-            title: profile.name,
-          })
-        ),
-        ...glossaryTerms.map((term) =>
-          glossaryEntry(term, "apps/site/scripts/content-lib.ts")
-        ),
-      ],
+      value: [...indexedResources(resources), ...indexedEntries],
     },
     { path: "/_content/graph.json", value: loreGraphSnapshotJson },
     { path: "/_content/prompts.json", value: promptTexts },
@@ -3891,9 +3894,21 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     { path: "/_content/workshop.json", value: workshop.data },
     { path: "/_content/tokenmaxx-help.json", value: helpGuide },
     { path: "/_content/tokenmaxx.json", value: tokenmaxxAgentMarkdown },
+    {
+      path: indexedEntriesPath,
+      value: indexedEntries.map((entry) => ({
+        digest: entry.digest,
+        id: entry.id,
+        routePath: entry.routePath,
+      })),
+    },
     ...resources.map((resource) => ({
       path: contentPagePath(resource.id),
-      value: resource,
+      value: { ...resource, agentText: agentTextOf(resource) },
+    })),
+    ...indexedEntries.map((entry) => ({
+      path: contentPagePath(entry.id),
+      value: entry,
     })),
   ];
 

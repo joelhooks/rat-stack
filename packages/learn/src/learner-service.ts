@@ -42,7 +42,7 @@ export const makeLearner = (
         return yield* new LearnError({
           id,
           reason:
-            'Unknown concept id. learnCard reads only ids from the public deck. Fix: call `learnNext` with `{}` for the next card, or `learnDeck` with `{ "index": true }` for every id.',
+            'Unknown concept id. Only ids from the public deck are valid. Fix: call `learnNext` with `{}` for the next card, or `learnDeck` with `{ "index": true }` for every id.',
         });
       }
 
