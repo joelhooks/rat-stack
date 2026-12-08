@@ -13,6 +13,9 @@
           "effect/Path",
           "effect/Stdio",
           "effect/crypto/Digest",
+          "effect/http/FetchHttpClient",
+          "effect/http/HttpClient",
+          "effect/http/HttpClientResponse",
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner"
         ]

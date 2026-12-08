@@ -12,7 +12,10 @@ import {
   thumbnailUrl,
   watchUrl,
 } from "../src/client/tube/data.js";
-import { TubeProps } from "../src/client/tube/effect-ui-model.js";
+import {
+  TubeProps,
+  tubeSeekEvent,
+} from "../src/client/tube/effect-ui-model.js";
 import type { TubeCard } from "../src/client/tube/effect-ui-model.js";
 import { TubeReaderPage } from "../src/client/tube/reader.js";
 import { readerProps } from "../src/server/reader-effect-ui-props.js";
@@ -75,6 +78,33 @@ it.effect(
       scene
         .expect(HtmlLocator.role("heading", { name: "Key concepts" }))
         .toExist();
+    })
+);
+
+it.effect(
+  "a rat:tube-seek event plays the listed video from its time and ignores other videos",
+  () =>
+    Effect.gen(function* seekBridge() {
+      const scene = yield* HtmlScene.make(
+        Tube,
+        TubeProps.cases.Video.make({ related: [], selected: card })
+      );
+
+      scene.fireCustomEvent(tubeSeekEvent, {
+        detail: { id: "PxIBWjiv3og", seconds: 30 },
+      });
+      scene.expect(iframe).toBeAbsent();
+
+      scene
+        .fireCustomEvent(tubeSeekEvent, { detail: { id, seconds: 98 } })
+        .resolve(HtmlCommand.Focus, { found: true });
+      scene.expect(iframe).toHaveAttribute("src", embedUrl(id, 98));
+
+      scene
+        .fireCustomEvent(tubeSeekEvent, { detail: { id, seconds: "98" } })
+        .expectIgnored()
+        .expect(iframe)
+        .toHaveAttribute("src", embedUrl(id, 98));
     })
 );
 

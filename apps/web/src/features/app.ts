@@ -1,3 +1,4 @@
+import { searchContract } from "@rat-stack/core/contracts";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
@@ -57,7 +58,14 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
     ),
     h.el("noscript").children(searchCopy.noscript),
     h.form
-      .attrs({ action: "/search", class: docsStyles.form, role: "search" })
+      .attrs({
+        action: "/search",
+        class: docsStyles.form,
+        role: "search",
+        toolautosubmit: "",
+        tooldescription: searchContract.description,
+        toolname: searchContract.name,
+      })
       .on("submit", searchFormSubmitted)
       .children(
         h.label
@@ -68,8 +76,10 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
             autocomplete: "off",
             class: docsStyles.input,
             id: "docs-query",
-            name: "q",
+            name: "query",
             placeholder: "Try ‘capability’ or ‘Effect’",
+            toolparamdescription:
+              "Words to find in rat-stack law, lore, skills, and prompts",
             type: "text",
           })
           .value(model.query)

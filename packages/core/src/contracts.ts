@@ -154,6 +154,14 @@ export {
 
 export { NoPath } from "./no-path.js";
 
+export {
+  currentVideoContract,
+  SeekOutOfRange,
+  seekVideoContract,
+  TubeVideoDetails,
+  tubePageContracts,
+} from "./tube-page-contracts.js";
+
 export { UnknownPage } from "./unknown-page.js";
 
 const ContentKind = Schema.Literals(["law", "skill", "lore", "prompt"]);

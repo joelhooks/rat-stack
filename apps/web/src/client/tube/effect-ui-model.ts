@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
@@ -91,10 +91,24 @@ export type TubePropsValue = typeof TubeProps.Type;
 
 export type TubeVideoProps = typeof TubeProps.cases.Video.Type;
 
-export const TubeState = Schema.Struct({ playing: Model.fields.playing });
+const StartSeconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+export const TubeState = Schema.Struct({
+  playing: Model.fields.playing,
+  startAt: Schema.OptionFromOptional(StartSeconds),
+  seeks: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+});
 
 export const TubeMessage = UiSchema.TaggedEnum({
   ClickedPlay: { id: YoutubeVideoId },
+  RequestedSeek: { id: YoutubeVideoId, seconds: StartSeconds },
+});
+
+export const tubeSeekEvent = "rat:tube-seek";
+
+export const TubeSeekDetail = Schema.Struct({
+  id: YoutubeVideoId,
+  seconds: StartSeconds,
 });
 
 export const activePlayer = Html.ref("TubeActivePlayer", "div");

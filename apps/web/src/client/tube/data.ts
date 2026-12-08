@@ -227,8 +227,8 @@ export const thumbnailWidth = 320;
 
 export const thumbnailHeight = 180;
 
-export const embedUrl = (id: string) =>
-  `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`;
+export const embedUrl = (id: string, startSeconds?: number) =>
+  `https://www.youtube-nocookie.com/embed/${id}?autoplay=1${startSeconds === undefined ? "" : `&start=${startSeconds}`}`;
 
 const byTier = Order.mapInput(
   Order.Number,

@@ -28,11 +28,11 @@ import { tubeStyles } from "./tube.styles.js";
 
 type TubeHtml = Html.H<typeof TubeMessage.Type>;
 
-type Playing = (typeof TubeState.Type)["playing"];
+type Playing = typeof TubeState.Type;
 
 const mediaView = (
   h: TubeHtml,
-  playing: Playing,
+  { playing, seeks, startAt }: Playing,
   video: Pick<TubeCard, "id" | "title">
 ) =>
   Option.contains(playing, video.id)
@@ -45,7 +45,8 @@ const mediaView = (
         })
         .children(
           h.iframe
-            .attr("src", embedUrl(video.id))
+            .key(`${video.id}:${seeks}`)
+            .attr("src", embedUrl(video.id, Option.getOrUndefined(startAt)))
             .attr("title", video.title)
             .attr(
               "allow",

@@ -1,6 +1,8 @@
 import type { WebMcpContext } from "@rat-stack/capability/web-mcp";
-import { Effect } from "effect";
-import type { Cause } from "effect";
+import { Deferred, Effect } from "effect";
+import type { Cause, Schema } from "effect";
+
+import type { ReaderPageFacts } from "./web-mcp-page.js";
 
 declare global {
   interface Document {
@@ -10,7 +12,66 @@ declare global {
   interface Navigator {
     readonly modelContext?: WebMcpContext;
   }
+
+  interface SubmitEvent {
+    readonly agentInvoked?: boolean;
+    readonly respondWith?: (response: Promise<unknown>) => void;
+  }
 }
+
+export type AgentFormAnswer = (
+  name: string,
+  input: Schema.JsonObject
+) => Effect.Effect<Schema.Json, Error>;
+
+const formFields = (form: HTMLFormElement): Schema.JsonObject =>
+  Object.fromEntries(
+    [...new FormData(form)].flatMap(([field, value]) =>
+      value instanceof File ? [] : [[field, value]]
+    )
+  );
+
+export const answerAgentForms = (
+  page: Document,
+  answer: Effect.Effect<AgentFormAnswer>,
+  signal: AbortSignal
+) => {
+  page.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target;
+
+      const name =
+        form instanceof HTMLFormElement ? form.getAttribute("toolname") : null;
+
+      if (
+        event.agentInvoked !== true ||
+        event.respondWith === undefined ||
+        !(form instanceof HTMLFormElement) ||
+        name === null
+      ) {
+        return;
+      }
+
+      const fields = formFields(form);
+
+      event.preventDefault();
+      event.respondWith(
+        Effect.runPromise(
+          answer.pipe(Effect.flatMap((respond) => respond(name, fields))),
+          { signal }
+        )
+      );
+    },
+    { capture: true, signal }
+  );
+};
+
+export const supportsDeclarativeTools = (scope: {
+  readonly SubmitEvent?: { readonly prototype: object };
+}) =>
+  scope.SubmitEvent !== undefined &&
+  "agentInvoked" in scope.SubmitEvent.prototype;
 
 export const installReaderTools = () => {
   const context = document.modelContext ?? navigator.modelContext;
@@ -19,9 +80,13 @@ export const installReaderTools = () => {
     return;
   }
 
+  const declarative = supportsDeclarativeTools(globalThis);
+  const facts = Deferred.makeUnsafe<ReaderPageFacts>();
+
   const enter = () => {
     const controller = new AbortController();
     const { signal } = controller;
+    const answerer = Deferred.makeUnsafe<AgentFormAnswer>();
 
     window.addEventListener(
       "pagehide",
@@ -35,6 +100,10 @@ export const installReaderTools = () => {
       { once: true }
     );
 
+    if (declarative) {
+      answerAgentForms(document, Deferred.await(answerer), signal);
+    }
+
     const onRegistrationError = (error: Cause.UnknownError) =>
       Effect.logWarning("WebMCP tools could not register.", error).pipe(
         Effect.andThen(
@@ -46,8 +115,29 @@ export const installReaderTools = () => {
 
     Effect.runFork(
       Effect.tryPromise(() => import("./web-mcp.js")).pipe(
-        Effect.flatMap(({ registerReaderTools }) =>
-          registerReaderTools(context, signal)
+        Effect.flatMap(({ dispatchSeek, pageFacts, registerReaderTools }) =>
+          Effect.gen(function* registerOnce() {
+            if (!(yield* Deferred.isDone(facts))) {
+              const read = pageFacts(document);
+
+              Deferred.doneUnsafe(
+                facts,
+                Effect.succeed(declarative ? read : { ...read, declared: [] })
+              );
+            }
+
+            return yield* registerReaderTools(
+              context,
+              signal,
+              yield* Deferred.await(facts),
+              {
+                answerForms: (answer) => {
+                  Deferred.doneUnsafe(answerer, Effect.succeed(answer));
+                },
+                seek: dispatchSeek(document),
+              }
+            );
+          })
         ),
         Effect.andThen(Effect.never),
         Effect.scoped,

@@ -1,7 +1,7 @@
 ---
 title: "WebMCP"
-description: "Rat Stack exposes public read tools to browser agents through the same contracts used by HTTP, MCP, and RPC."
-plain: "A browser agent can search Rat Stack or read a document without leaving the page."
+description: "Rat Stack exposes public read tools and tools for the open page to browser agents through the same contracts used by HTTP, MCP, and RPC."
+plain: "A browser agent can search Rat Stack, read the page it is on, or play a video from a time without leaving the page."
 group: system
 terms:
   - "WebMCP"
@@ -63,7 +63,28 @@ Every reader page offers the public tools for search, reading, lore, flags, prom
 The learning tools work on data supplied by the caller. They save nothing on the server.
 The browser does not register `execute`, subscriber signup, authenticated feedback, or local devtools.
 
+A page with its own subject also offers tools for that subject. Each one is an existing contract with the page's id filled in, so the agent passes no id.
+
+| Page | Tools | Contract and bound input |
+| --- | --- | --- |
+| `/lore/*` and `/systems/*` | `page.read`, `page.backlinks`, `page.neighbors`, `page.mentions` | `read` with the route as `id`; the graph tools with the page `slug`. `page.neighbors` still asks for `depth`. |
+| `/skills/*` | `page.read` | `read` with the route as `id` |
+| A page with a learn card | `page.learnCard` | `learnCard` with the card `id`; the agent picks the depth |
+| `/tube/*` video pages | `page.video`, `page.seek` | `currentVideo` and `seekVideo` |
+
+`page.learnCard` registers on any page whose route names a card id, without calling the server; a page outside the learn deck answers that the id is unknown. Recording an answer stays with `learnRecord`, because its card id sits inside `event`, where a page binding cannot reach. The card tool's description names the id to pass.
+
+The page's binding wins over anything the agent sends, so a page tool always acts on the page the person has open.
+
+`currentVideo` and `seekVideo` are contracts with a browser handler and no server handler. The video and the player exist only in the person's browser, so MCP and HTTP have nothing to call. `seekVideo` sends a `rat:tube-seek` event. The Tube component turns it into a message, and its `update` restarts the embedded player with a `start` time, even when the agent asks for the same time twice. Nothing else changes the player, and no new network origin is used.
+
+The `/search` form is a declarative tool: `toolname="search"`, the `search` contract's description, `toolautosubmit`, and a `query` field with `toolparamdescription`. When an agent submits it, the page answers through the same `search` contract with `respondWith`. The page catches that submit before the tool code finishes loading, so an early agent call waits for the answer instead of reloading the page. A plain `/search?query=` URL searches too. Chrome refuses two tools with one name, so where the browser supports declarative forms, the page skips the imperative `search`.
+
 Leaving the document removes its tools.
+
+### Edge
+
+The Worker can send an `Origin-Trial` header on reader HTML, but only from `WEB_MCP_EDGE_TRIAL_TOKEN`. That variable is empty in production, so no browser gets a header. Every browser gets the same HTML and the Chrome trial script. Edge needs its own token in that variable.
 
 ## The standard
 
@@ -91,6 +112,18 @@ After deploying a token, check `https://ratstack.sh/` in that browser without fe
 
 ## How to check
 
+The WebMCP probe runs every six hours in `.github/workflows/webmcp-probe.yml`. It opens ratstack.sh in stock Chrome with no feature flags, so only the trial token turns WebMCP on. It checks:
+
+- the live token is for ratstack.sh and has at least 14 days left;
+- every listed page shows its tools, including a learn card on `/systems/learn` and `/skills/learn`;
+- the `search` call reaches the declarative form as an agent submit and returns matches.
+
+Each DevTools command gives up after 45 seconds, and a closed socket fails the run instead of hanging it.
+
+A failure prints the page, what is missing, and the fix. Run it locally with `node scripts/webmcp-probe.ts "$(command -v google-chrome)"`.
+
+To check a local build:
+
 1. Build the reader and serve it on loopback with its `/rpc` backend.
 2. Launch Playwright Chromium with `--enable-features=WebMCP`. On Chromium 158, also pass `--enable-blink-features=WebMCP` to enable the draft API.
 3. Open the home page. Use the `toolchange` event to wait until `getTools()` lists `search`.
@@ -106,4 +139,5 @@ return { names: tools.map((tool) => tool.name), result };
 ```
 
 5. Check for `search` and `read` in the names and a document match in the result. There must be no `rat_*` tools.
+   On `/search`, `search` is the form's declarative tool. On a lore page, `page.read` and the graph tools also appear.
 6. Run the production bundle test. It rejects forms with an undeclared `toolname` and checks that browser code excludes devtools.

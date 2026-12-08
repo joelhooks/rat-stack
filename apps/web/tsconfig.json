@@ -76,15 +76,23 @@
             }
           },
           {
-            "include": [
-              "src/client/directory-effect-ui/component.ts",
-              "src/client/tube/component.ts"
-            ],
+            "include": ["src/client/directory-effect-ui/component.ts"],
             "options": {
               "allowedUnstableApis": [
                 "effect/ui/Component#noop",
                 "effect/ui/html/Html#component",
                 "effect/ui/html/HtmlCommand#focus"
+              ]
+            }
+          },
+          {
+            "include": ["src/client/tube/component.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ui/Component#noop",
+                "effect/ui/html/Html#component",
+                "effect/ui/html/HtmlCommand#focus",
+                "effect/ui/html/HtmlSubscription#onCustomEvent"
               ]
             }
           },
