@@ -74,7 +74,7 @@ A card can also teach with three optional fields:
 A capability is one named action with shared value definitions and a server-side implementation.
 Four capabilities serve the deck and learning events. Two local capabilities serve display preferences:
 
-- **`learnDeck`**: List the public cards.
+- **`learnDeck`**: List the full deck, every card in full. Pass `index: true` for each card's id, kind, claim, prerequisites and route.
 - **`learnCard`**: Read one card at a requested depth.
 - **`learnNext`**: Select explanations for concepts in play.
 - **`learnRecord`**: Record an explicit learning event.
@@ -175,7 +175,7 @@ node apps/cli/dist/cli.js mcp --devtools
 
 Through an MCP client:
 
-1. Call `learnDeck` and choose `lore.effect-basics`.
+1. Call `learnDeck` with `index: true` and choose `lore.effect-basics`.
 2. Call `learnNext` with that id and timestamp 100. Omit progress.
 3. Confirm the returned depth is `walkthrough` in a fresh store.
 4. Call `learnRecord` with a version 1 `shown` event at 100 and depth `walkthrough`.

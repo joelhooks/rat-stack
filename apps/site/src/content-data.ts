@@ -83,18 +83,40 @@ export const ContentMetadata = Schema.Union([
   SkillMetadata,
 ]);
 
+export const IndexedEntry = Schema.Struct({
+  ...ResourceFields,
+  kind: Schema.Literals(["video", "term", "person"]),
+  text: Schema.String,
+});
+
+export type IndexedEntryData = typeof IndexedEntry.Type;
+
+export const IndexedEntryLocator = Schema.Struct({
+  digest: Schema.String,
+  id: Schema.String,
+  routePath: Schema.String,
+});
+
+export const indexedEntriesPath = "/_content/entries.json";
+
 export const SearchResource = Schema.Union([
   Schema.Struct({ ...PromptMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...LawMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...LoreMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...SkillMetadata.fields, text: Schema.String }),
+  IndexedEntry,
 ]);
 
+const PageFields = {
+  ...SourceFields,
+  agentText: Schema.optionalKey(Schema.String),
+};
+
 export const ContentResourceSchema = Schema.Union([
-  Schema.Struct({ ...PromptMetadata.fields, ...SourceFields }),
-  Schema.Struct({ ...LawMetadata.fields, ...SourceFields }),
-  Schema.Struct({ ...LoreMetadata.fields, ...SourceFields }),
-  Schema.Struct({ ...SkillMetadata.fields, ...SourceFields }),
+  Schema.Struct({ ...PromptMetadata.fields, ...PageFields }),
+  Schema.Struct({ ...LawMetadata.fields, ...PageFields }),
+  Schema.Struct({ ...LoreMetadata.fields, ...PageFields }),
+  Schema.Struct({ ...SkillMetadata.fields, ...PageFields }),
 ]);
 
 export type ContentResource = typeof ContentResourceSchema.Type;
@@ -104,6 +126,8 @@ export const PageSize = Schema.Struct({
   routePath: Schema.String,
   title: Schema.String,
 });
+
+export type ReadableResource = ContentResource | IndexedEntryData;
 
 export const GraphSnapshot = Schema.Struct({
   edges: Schema.Array(LoreEdge),

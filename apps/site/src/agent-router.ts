@@ -348,14 +348,13 @@ ${agentNextActions(origin, tokenmaxxTitle)}`;
 export const searchResultsMarkdown = (
   origin: string,
   query: string,
-  limit: number,
   found: typeof SearchOutput.Type
 ) => {
   const shown = found.matches.length;
 
   const count =
-    shown >= limit
-      ? `The first ${shown} matches, best first; there may be more.`
+    found.total > shown
+      ? `The first ${shown} of ${found.total} matches, best first.`
       : `${shown} ${shown === 1 ? "match" : "matches"}, best first.`;
 
   return [

@@ -28,6 +28,7 @@ A projection builds a callable interface from capabilities.
 - Each detail page shows the full prompt, a copy control, and its credit.
 - Markdown is the default representation. Browsers request HTML.
 - `listPrompts` and `getPrompt` expose the same source through capability projections.
+- MCP `prompts/list` serves skills, not these prompts. Each of its descriptions starts with `Skill:`.
 
 ## The standard
 

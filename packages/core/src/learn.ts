@@ -56,6 +56,9 @@ export { LearnerProgress, LearnerProgressError } from "./learner-progress.js";
 export { LearnerPreferences } from "./learner-preferences.js";
 
 export {
+  CardIndexEntrySchema,
+  LearnDeckIndexSchema,
+  LearnDeckSchema,
   learnCardContract,
   learnDeckContract,
   learnNextContract,

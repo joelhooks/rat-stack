@@ -1,9 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
+import { ResourceNotFound } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Layer, Path, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { HttpRouter } from "effect/http";
 
+import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.js";
 import { emitAssets } from "../scripts/emit-assets.ts";
 import { mischiefRoutes } from "../src/app.js";
 import { contentAssetsForBuild } from "../src/asset-deployment.js";
@@ -21,6 +23,7 @@ import {
   GraphSnapshot,
   SearchResource,
   contentPagePath,
+  indexedEntriesPath,
 } from "../src/content-data.js";
 import { ContentStore } from "../src/content-store.js";
 import { nodeAssetsForGeneration } from "../src/node-content.js";
@@ -86,6 +89,7 @@ const makeFixture = Effect.fn("makeContentFixture")(function* makeFixture() {
   )([
     { path: "/_content/catalog.json", value: fixture.catalog },
     { path: "/_content/search.json", value: fixture.index },
+    { path: indexedEntriesPath, value: [] },
     { path: "/_content/graph.json", value: fixture.graph },
     ...fixture.pages.map((page) => ({
       path: contentPagePath(page.id),
@@ -222,6 +226,12 @@ it.effect(
       const unknown = yield* store.read("unknown").pipe(Effect.flip);
       expect(unknown._tag).toBe("ResourceNotFound");
       expect(yield* Ref.get(calls)).toEqual(paths);
+
+      const unread = yield* store
+        .readIndexed("unknown")
+        .pipe(Effect.flip, Effect.filterOrFail(Schema.is(ResourceNotFound)));
+
+      expect(fenceMessage(unread.message)).toBeDefined();
     }).pipe(Effect.provide(NodeServices.layer))
 );
 

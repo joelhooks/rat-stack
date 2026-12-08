@@ -44,6 +44,9 @@ A title links to `/tube/<videoId>` when the entry has a written summary.
 An entry without a summary stays index-only and links to YouTube.
 Every card also has a direct YouTube link.
 
+Every video with a page is also in the `search` index as kind `video`, with the id `ratstack://tube/<slug>`.
+`read` opens that id, so agents find and read a video without a separate tool.
+
 Each video page shows its channel, publication date, duration, tier, and theme.
 It separates the speaker's content in **Summary** from our editorial **Our take**.
 Timestamped section notes link to the corresponding point on YouTube.

@@ -40,7 +40,7 @@ const answerQuestion = Effect.fn("A2A.answerQuestion")(function* answerQuestion(
   );
 
   if (sources.length === 0) {
-    return `No public rat-stack law or skill matched: ${question}`;
+    return `No public rat-stack document matched: ${question}`;
   }
 
   return [

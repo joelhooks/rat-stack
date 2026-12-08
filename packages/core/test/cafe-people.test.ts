@@ -276,6 +276,30 @@ describe("peopleFor ranking", () => {
       );
     }
   );
+
+  it.prop(
+    "a limit keeps the ranked prefix and total still counts every match",
+    [
+      Arbitrary.array(termHolder, { maxLength: 8, minLength: 1 }),
+      Arbitrary.schema(
+        Schema.Int.check(Schema.isBetween({ maximum: 9, minimum: 1 }))
+      ),
+    ],
+    ([holders, limit]) => {
+      const data = {
+        news: [],
+        people: holders.map((holder, index) => withFoldkit(index, holder)),
+        projects: [],
+        rankedAt: Schema.decodeSync(IsoDate)("2026-11-02"),
+      };
+
+      const all = cafePeopleFor(data, { limit: 100, terms: ["foldkit"] });
+      const limited = cafePeopleFor(data, { limit, terms: ["foldkit"] });
+
+      expect(limited.total).toBe(all.total);
+      expect(limited.people).toStrictEqual(all.people.slice(0, limit));
+    }
+  );
 });
 
 const seedData = Effect.gen(function* readSeedData() {

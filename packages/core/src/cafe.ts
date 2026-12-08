@@ -28,7 +28,9 @@ const isCalendarDate = Schema.makeFilter<string>(
 );
 
 export const IsoDate = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, {
+    toJsonSchema: () => ({ format: "date" }),
+  }),
   isCalendarDate
 ).pipe(Schema.brand("IsoDate"));
 
@@ -36,37 +38,47 @@ export type IsoDateValue = typeof IsoDate.Type;
 
 export const GithubLogin = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u)
-).pipe(Schema.brand("GithubLogin"));
+)
+  .pipe(Schema.brand("GithubLogin"))
+  .annotate({ identifier: "GithubLogin" });
 
 export const XHandle = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9_]{1,15}$/u)
-).pipe(Schema.brand("XHandle"));
+)
+  .pipe(Schema.brand("XHandle"))
+  .annotate({ identifier: "XHandle" });
 
 export const RepoName = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/u)
-).pipe(Schema.brand("RepoName"));
+)
+  .pipe(Schema.brand("RepoName"))
+  .annotate({ identifier: "RepoName" });
 
 export const HttpsUrl = Schema.String.check(
-  Schema.isPattern(/^https:\/\/[^\s/]+(?:\/\S*)?$/u)
+  Schema.isPattern(/^https:\/\/[^\s/]+(?:\/\S*)?$/u, {
+    toJsonSchema: () => ({ format: "uri" }),
+  })
 ).pipe(Schema.brand("HttpsUrl"));
 
 export const XStatusUrl = Schema.String.check(
   Schema.isPattern(/^https:\/\/x\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+$/u)
-).pipe(Schema.brand("XStatusUrl"));
+)
+  .pipe(Schema.brand("XStatusUrl"))
+  .annotate({ identifier: "XStatusUrl" });
 
 export const OneLine = Schema.String.check(
   Schema.isNonEmpty(),
   Schema.isTrimmed(),
   Schema.isMaxLength(280),
   Schema.isPattern(/^[^\n\r]*$/u)
-);
+).annotate({ identifier: "OneLine" });
 
 export const CafeDescription = Schema.String.check(
   Schema.isNonEmpty(),
   Schema.isTrimmed(),
   Schema.isMaxLength(350),
   Schema.isPattern(/^[^\n\r]*$/u)
-);
+).annotate({ identifier: "CafeDescription" });
 
 export const ReplyText = Schema.String.check(
   Schema.isNonEmpty(),
@@ -74,12 +86,14 @@ export const ReplyText = Schema.String.check(
   Schema.isMaxLength(560)
 );
 
-const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+  identifier: "Count",
+});
 
 export const CafeAuthor = Schema.Struct({
   github: Schema.NullOr(GithubLogin),
   x: Schema.NullOr(XHandle),
-});
+}).annotate({ identifier: "CafeAuthor" });
 
 export const CafeStackEvidence = Schema.Struct({
   alchemy: Schema.NullOr(OneLine),
@@ -112,7 +126,7 @@ export const CafeEngagement = Schema.Struct({
   seen: Schema.optionalKey(Count),
   stars: Schema.optionalKey(Count),
   views: Schema.optionalKey(Count),
-});
+}).annotate({ identifier: "CafeEngagement" });
 
 export type CafeEngagementValue = typeof CafeEngagement.Type;
 
@@ -121,11 +135,13 @@ export const CafeReply = Schema.Struct({
   text: ReplyText,
   url: XStatusUrl,
   x: XHandle,
-});
+}).annotate({ identifier: "CafeReply" });
 
 export const CafeTopic = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
-).pipe(Schema.brand("CafeTopic"));
+)
+  .pipe(Schema.brand("CafeTopic"))
+  .annotate({ identifier: "CafeTopic" });
 
 export const CAFE_EDITORIAL_MAX = 3;
 
@@ -145,7 +161,7 @@ export const CafeInterest = Schema.Struct({
   ]),
   topic: CafeTopic,
   why: CafeWhy,
-});
+}).annotate({ identifier: "CafeInterest" });
 
 const storyFields = {
   author: CafeAuthor,
@@ -162,7 +178,7 @@ const storyFields = {
 export const CafeStory = Schema.Struct({
   ...storyFields,
   kind: Schema.Literals(["release", "post", "video", "launch"]),
-});
+}).annotate({ identifier: "CafeStory" });
 
 export const CafeThread = Schema.Struct({
   ...storyFields,
@@ -177,9 +193,19 @@ export const CafeThread = Schema.Struct({
   summary: Schema.NullOr(OneLine),
   topReplies: Schema.Array(CafeReply).check(Schema.isMaxLength(3)),
   url: XStatusUrl,
-});
+}).annotate({ identifier: "CafeThread" });
 
 export const CafeNewsItem = Schema.Union([CafeStory, CafeThread]);
+
+export const CafeNewsRow = Schema.Struct({
+  date: IsoDate,
+  kind: Schema.Literals(["release", "post", "video", "launch", "thread"]),
+  summary: Schema.NullOr(OneLine),
+  title: OneLine,
+  url: Schema.Union([HttpsUrl, XStatusUrl]),
+}).annotate({ identifier: "CafeNewsRow" });
+
+export type CafeNewsRowValue = typeof CafeNewsRow.Type;
 
 export type CafeNewsItemValue = typeof CafeNewsItem.Type;
 
@@ -211,7 +237,9 @@ export const PersonId = Schema.String.check(
 
 export const PackageName = Schema.String.check(
   Schema.isPattern(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u)
-).pipe(Schema.brand("PackageName"));
+)
+  .pipe(Schema.brand("PackageName"))
+  .annotate({ identifier: "PackageName" });
 
 export const AvatarPath = Schema.String.check(
   Schema.isPattern(/^\/avatars\/[a-z0-9-]+\.(?:png|jpg)$/u)
@@ -232,16 +260,22 @@ export const CafeHandle = Schema.Struct({
   kind: CafeHandleKind,
   url: HttpsUrl,
   ...verified,
-});
+}).annotate({ identifier: "CafeHandle" });
 
-export const CafeFact = Schema.Struct({ text: CafeDescription, ...verified });
+export const CafeFact = Schema.Struct({
+  text: CafeDescription,
+  ...verified,
+}).annotate({ identifier: "CafeFact" });
 
-export const CafeTopicFact = Schema.Struct({ topic: CafeTopic, ...verified });
+export const CafeTopicFact = Schema.Struct({
+  topic: CafeTopic,
+  ...verified,
+}).annotate({ identifier: "CafeTopicFact" });
 
 export const CafePackageFact = Schema.Struct({
   name: PackageName,
   ...verified,
-});
+}).annotate({ identifier: "CafePackageFact" });
 
 export const CafePersonRepo = Schema.Struct({
   description: Schema.NullOr(CafeDescription),
@@ -249,14 +283,14 @@ export const CafePersonRepo = Schema.Struct({
   repo: RepoName,
   stars: Count,
   ...verified,
-});
+}).annotate({ identifier: "CafePersonRepo" });
 
 export const CafeVideo = Schema.Struct({
   date: IsoDate,
   title: OneLine,
   url: HttpsUrl,
   ...verified,
-});
+}).annotate({ identifier: "CafeVideo" });
 
 export const CafePersonKind = Schema.Literals(["person", "channel"]);
 
@@ -661,11 +695,11 @@ export const CafePersonSummary = Schema.Struct({
   route: Schema.String,
   summary: CafeFact,
   topics: Schema.Array(CafeTopic),
-});
+}).annotate({ identifier: "CafePersonSummary" });
 
 export const CafeProfile = Schema.Struct({
   ...CafePerson.fields,
-  newsRows: Schema.Array(CafeNewsItem),
+  newsRows: Schema.Array(CafeNewsRow),
   packages: Schema.Array(PackageName),
   route: Schema.String,
 });
@@ -706,6 +740,7 @@ export const CafeEvidence = Schema.Struct({
 });
 
 export const CafePeopleForQuery = Schema.Struct({
+  limit: Limit,
   terms: Schema.Array(Schema.String.check(Schema.isNonEmpty())).check(
     Schema.isMinLength(1)
   ),

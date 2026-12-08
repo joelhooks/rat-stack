@@ -9,7 +9,7 @@ import {
 } from "../client/docs/message.js";
 import { ReadState, SearchState } from "../client/docs/model.js";
 import type { DocsModel } from "../client/docs/model.js";
-import { resultCount, searchCopy } from "./docs-copy.js";
+import { resultCount, searchableKinds, searchCopy } from "./docs-copy.js";
 import { docsStyles } from "./docs.styles.js";
 import { AppRoute } from "./route.js";
 import { agentGuideRouter } from "./site-route.js";
@@ -29,7 +29,7 @@ const searchResults = (h: DocsHtml, model: DocsModel): DocsView =>
     Idle: () => h.p("Matches appear here."),
     Loaded: ({ result }) =>
       h.div(
-        h.p(resultCount(result.total)),
+        h.p(resultCount(result.matches.length, result.total)),
         h.ul.class(docsStyles.results).children(
           ...result.matches.map((match) =>
             h.li
@@ -78,8 +78,7 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
             id: "docs-query",
             name: "query",
             placeholder: "Try ‘capability’ or ‘Effect’",
-            toolparamdescription:
-              "Words to find in rat-stack law, lore, skills, and prompts",
+            toolparamdescription: `Words to find in rat-stack's ${searchableKinds}`,
             type: "text",
           })
           .value(model.query)

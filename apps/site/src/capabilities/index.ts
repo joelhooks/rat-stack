@@ -83,13 +83,14 @@ export const contentLayerWithFlags = <E, R>(
 
 export const contentLayer = contentLayerWithFlags(flagsLayer);
 
-const generatedExecuteProjection = toExecuteCapability(contentCapabilities);
+const generatedExecuteProjection = toExecuteCapability(contentCapabilities, {
+  declarations: "signatures",
+});
 
 const executeDescription = [
   generatedExecuteProjection.capability.contract.description,
   "",
-  "The program is the body of an async function: `return` sets the result, and `console.log` output is returned in `logs`. Imports, exports, and `fetch` are unavailable; call tools as `await tools.search({...})` or `await tools.read({...})`.",
-  "Pass the program in the `code` argument. Example:",
+  "Imports, exports, and `fetch` are unavailable. Pass the program in the `code` argument. Example:",
   "",
   "```js",
   'const found = await tools.search({ query: "capability", limit: 1 });',
@@ -121,10 +122,10 @@ export const capabilities = [
   joinInterest,
 ] as const;
 
-export const feedbackExecuteProjection = toExecuteCapability([
-  ...contentCapabilities,
-  ...feedbackCapabilities,
-] as const);
+export const feedbackExecuteProjection = toExecuteCapability(
+  [...contentCapabilities, ...feedbackCapabilities] as const,
+  { declarations: "signatures" }
+);
 
 export const authenticatedCapabilities = [
   ...contentCapabilities,

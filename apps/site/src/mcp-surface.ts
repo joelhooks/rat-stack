@@ -29,9 +29,9 @@ const mcpTransport = (
   McpServer.layerHttp({
     allowedOrigins: ["https://ratstack.sh", "http://localhost:1337"],
     description:
-      "Search, read, and traverse the rat-stack source corpus and lore graph",
+      "Search and read rat-stack's law, skills, lore, prompts, videos, glossary and All Stars; traverse the lore graph; learn one concept at a time",
     instructions:
-      "Use search and read for source text. Use backlinks, neighbors, mentions, and path to traverse lore relationships. Use execute when one short program can replace several tool calls.",
+      "Use search (filter with kind) and read for source text. Use backlinks, neighbors, mentions, and path to traverse lore relationships. Start learning with learnNext({}). MCP prompts/list serves skills; listPrompts and getPrompt serve copyable prompts. Use execute when one short program can replace several tool calls.",
     name: "sh.ratstack/rat-stack",
     path: "/mcp",
     protocols,

@@ -1,4 +1,5 @@
 import { originToken } from "./bundled-content.generated.js";
+import { a2aSkills } from "./capability-groups.js";
 import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { markdownDiscoveryLinks } from "./content-links.js";
 import { agentSkillPath, sitemapPaths } from "./content-routes.js";
@@ -191,19 +192,7 @@ export const a2aAgentCard = (origin: string) => ({
   description:
     "Answers questions about rat-stack by searching and reading its public files.",
   name: "Rat Stack",
-  skills: [
-    {
-      description:
-        "Answer a rat-stack question by searching the public law and skills, then reading the matching sources.",
-      examples: [
-        "How do I add a capability?",
-        "Where does lifecycle state live?",
-      ],
-      id: "answer-rat-stack-question",
-      name: "Answer a rat-stack question",
-      tags: ["rat-stack", "documentation", "source-grounded"],
-    },
-  ],
+  skills: a2aSkills(origin),
   supportedInterfaces: [
     {
       protocolBinding: "JSONRPC",

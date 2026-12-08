@@ -2,7 +2,7 @@ import { Effect, Predicate, Schema, Struct } from "effect";
 
 export const ConceptIdSchema = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/u)
-);
+).annotate({ identifier: "ConceptId" });
 
 export const LearnTimestampSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0)
@@ -25,7 +25,7 @@ export const SNIPPET_LINES = 25;
 export const PlainLineSchema = Schema.NonEmptyString.check(
   Schema.isMaxLength(160),
   Schema.isPattern(/^[^\n]+$/u)
-);
+).annotate({ identifier: "PlainLine" });
 
 export const SnippetSchema = Schema.NonEmptyString.check(
   Schema.isPattern(
@@ -42,23 +42,42 @@ export const DiagramSchema = Schema.NonEmptyString.check(
     new RegExp(
       `^${diagramRow}(?:\\n${diagramRow}){0,${DIAGRAM_ROWS - 1}}$`,
       "u"
-    )
+    ),
+    {
+      toJsonSchema: () => ({
+        description: `At most ${DIAGRAM_ROWS} lines of at most ${DIAGRAM_COLUMNS} single-width characters.`,
+      }),
+    }
   )
 );
+
+const CardKindSchema = Schema.Literals(["lore", "system", "skill"]).annotate({
+  identifier: "CardKind",
+});
+
+const CardReferencesSchema = Schema.Array(Schema.NonEmptyString)
+  .check(Schema.isMinLength(1))
+  .annotate({ identifier: "CardReferences" });
+
+const CardRoutePathSchema = Schema.String.check(
+  Schema.isPattern(/^\/(?:lore|systems|skills)\/[a-z0-9-]+$/u)
+).annotate({ identifier: "CardRoutePath" });
+
+const CardSummarySchema = Schema.NonEmptyString.check(
+  Schema.isMaxLength(400)
+).annotate({ identifier: "CardSummary" });
 
 export const CardSchema = Schema.Struct({
   claim: Schema.NonEmptyString,
   diagram: Schema.optionalKey(DiagramSchema),
   id: ConceptIdSchema,
-  kind: Schema.Literals(["lore", "system", "skill"]),
+  kind: CardKindSchema,
   plain: Schema.optionalKey(PlainLineSchema),
   prerequisites: Schema.Array(ConceptIdSchema),
-  references: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
-  routePath: Schema.String.check(
-    Schema.isPattern(/^\/(?:lore|systems|skills)\/[a-z0-9-]+$/u)
-  ),
+  references: CardReferencesSchema,
+  routePath: CardRoutePathSchema,
   snippet: Schema.optionalKey(SnippetSchema),
-  summary: Schema.NonEmptyString.check(Schema.isMaxLength(400)),
+  summary: CardSummarySchema,
   terms: Schema.Array(Schema.NonEmptyString),
   version: Schema.Literal(1),
 });
@@ -85,7 +104,7 @@ export const ConceptProgressSchema = Schema.Struct({
   id: ConceptIdSchema,
   lastPracticedAt: Schema.NullOr(LearnTimestampSchema),
   lastShownAt: Schema.NullOr(LearnTimestampSchema),
-});
+}).annotate({ identifier: "ConceptProgress" });
 
 export const ProgressSchema = Schema.Struct({
   concepts: Schema.Array(ConceptProgressSchema),

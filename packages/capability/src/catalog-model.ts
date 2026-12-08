@@ -234,6 +234,62 @@ export const signatureOf = (entry: CatalogEntry): string => {
   return `${docComment(notes)}\nreadonly ${quoteKey(entry.name)}: (input: ${typeOf(entry.input)}) => Promise<${typeOf(entry.output)}>;`;
 };
 
+const keyList = (node: JsonSchemaNode): string => {
+  const required = new Set(node.required);
+
+  const keys = Object.keys(node.properties ?? {}).map(
+    (key) => `${quoteKey(key)}${required.has(key) ? "" : "?"}`
+  );
+
+  return keys.length === 0 ? "{}" : `{ ${keys.join(", ")} }`;
+};
+
+const maxReferenceDepth = 3;
+
+const compactTypeOf = (
+  node: JsonSchemaNode,
+  defs: Readonly<Record<string, JsonSchemaNode>>,
+  depth = 0
+): string => {
+  const ref = refName(node.$ref);
+
+  if (ref !== undefined) {
+    const target = defs[ref];
+
+    return target === undefined || depth >= maxReferenceDepth
+      ? ref
+      : compactTypeOf(target, defs, depth + 1);
+  }
+
+  const variants = node.anyOf ?? node.oneOf;
+
+  if (variants !== undefined) {
+    return union(
+      variants.map((variant) => compactTypeOf(variant, defs, depth))
+    );
+  }
+
+  if (node.properties !== undefined || node.type === "object") {
+    return keyList(node);
+  }
+
+  if (node.type === "array") {
+    return `${node.items === undefined ? "unknown" : compactTypeOf(node.items, defs, depth)}[]`;
+  }
+
+  return printNode(node);
+};
+
+export const signatureLineOf = (entry: CatalogEntry): string =>
+  Option.match(Option.all([parseNode(entry.input), parseNode(entry.output)]), {
+    onNone: () => `tools.${entry.name}(input)`,
+    onSome: ([input, output]) =>
+      `tools.${entry.name}(${compactTypeOf(input, input.$defs ?? {})}) → ${compactTypeOf(output, output.$defs ?? {})}`,
+  });
+
+export const toSignatureLines = (catalog: Catalog): string =>
+  catalog.capabilities.map(signatureLineOf).join("\n");
+
 export const toTypeScript = (catalog: Catalog): string => {
   const named = new Map<string, JsonSchemaNode>();
 

@@ -10,7 +10,10 @@ const RpcExit = Schema.fromJsonString(
   Schema.Tuple([
     Schema.Struct({
       exit: Schema.TaggedStruct("Success", {
-        value: Schema.Struct({ total: Schema.Int }),
+        value: Schema.Struct({
+          matches: Schema.Array(Schema.Unknown),
+          total: Schema.Int,
+        }),
       }),
     }),
   ])
@@ -51,6 +54,7 @@ it.effect("serves search over /rpc with no devtools involved", () =>
     expect(body).not.toContain("AssetReadError");
 
     expect(response.status).toBe(200);
-    expect(message.exit.value.total).toBe(1);
+    expect(message.exit.value.matches).toHaveLength(1);
+    expect(message.exit.value.total).toBeGreaterThan(1);
   })
 );

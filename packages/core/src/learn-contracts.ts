@@ -1,5 +1,5 @@
 import { defineContract } from "@rat-stack/capability/contract";
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 
 import {
   CardSchema,
@@ -15,15 +15,39 @@ import {
   SuppliedProgressSchema,
 } from "./learn-model.js";
 
+export const CardIndexEntrySchema = Schema.Struct({
+  claim: CardSchema.fields.claim,
+  id: CardSchema.fields.id,
+  kind: CardSchema.fields.kind,
+  prerequisites: CardSchema.fields.prerequisites,
+  routePath: CardSchema.fields.routePath,
+});
+
+export const LearnDeckSchema = Schema.Struct({
+  cards: Schema.Array(CardSchema),
+  version: Schema.Literal(1),
+});
+
+export const LearnDeckIndexSchema = Schema.Struct({
+  index: Schema.Array(CardIndexEntrySchema),
+  version: Schema.Literal(1),
+});
+
 export const learnDeckContract = defineContract("learnDeck", {
   annotations: { idempotent: true, readOnly: true },
-  description: "List the public, source-derived concept deck.",
+  description:
+    "List the public, source-derived concept deck. Without index this is the full deck, every card in full. Pass index: true for each card's id, kind, claim, prerequisites and route; call learnNext with {} to start learning, and learnCard for one card.",
   failure: LearnError,
-  input: Schema.Struct({}),
-  output: Schema.Struct({
-    cards: Schema.Array(CardSchema),
-    version: Schema.Literal(1),
+  input: Schema.Struct({
+    index: Schema.optional(Schema.Boolean).annotate({
+      description: "Return the slim index instead of full cards.",
+    }),
   }),
+  output: Schema.Union([LearnDeckSchema, LearnDeckIndexSchema]).check(
+    Schema.makeFilter(Predicate.isReadonlyObject, {
+      toJsonSchema: () => ({ type: "object" }),
+    })
+  ),
 });
 
 export const learnCardContract = defineContract("learnCard", {

@@ -821,7 +821,7 @@ it.layer(contentServices)("generated content", (test) => {
   test.effect("groups lore in agent output and searches declared terms", () =>
     Effect.sync(() => {
       const cartridge = loreSources.find((lore) => lore.slug === "cartridges");
-      const [match] = searchContent("cartridge test");
+      const [match] = searchContent("cartridge test").matches;
       const lore = loreIndex();
 
       expect(cartridge?.group).toBe("idea");

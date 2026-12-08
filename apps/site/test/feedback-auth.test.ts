@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { Auth } from "@rat-stack/auth";
 import { FeedbackIdentity } from "@rat-stack/auth/feedback";
 import {
-  learnDeckContract,
+  LearnDeckSchema,
   learnFeedbackPollContract,
   learnFeedbackStartContract,
   LearnUnauthenticated,
@@ -351,9 +351,7 @@ it.effect(
           const deck = yield* Effect.promise(
             deckResponse.json.bind(deckResponse)
           ).pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(learnDeckContract.output)
-            ),
+            Effect.flatMap(Schema.decodeUnknownEffect(LearnDeckSchema)),
             Effect.orDie
           );
 

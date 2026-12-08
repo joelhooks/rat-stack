@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import {
-  learnDeckContract,
+  LearnDeckSchema,
   learnNextContract,
   learnRecordContract,
 } from "@rat-stack/core/learn";
@@ -44,9 +44,9 @@ it.effect(
             return yield* Effect.promise(response.json.bind(response));
           });
 
-          const deck = yield* Schema.decodeUnknownEffect(
-            learnDeckContract.output
-          )(yield* post("learnDeck", {}));
+          const deck = yield* Schema.decodeUnknownEffect(LearnDeckSchema)(
+            yield* post("learnDeck", {})
+          );
 
           const [card] = deck.cards;
 
