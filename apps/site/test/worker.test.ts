@@ -27,6 +27,7 @@ import {
   capabilities,
   contentCapabilities,
 } from "../src/capabilities/index.js";
+import { ContentStore } from "../src/content-store.js";
 import { canonicalMarkdownLinks } from "../src/markdown-links.js";
 import { rateLimitsFrom } from "../src/rate-limits.js";
 import type {
@@ -52,6 +53,7 @@ import {
   skills,
 } from "./content-fixture.js";
 import {
+  FileAssets,
   generatedReaderPage,
   glossaryIndexDocumentHtml,
   lawSources,
@@ -1485,6 +1487,62 @@ it.effect(
         }
       })
     )
+);
+
+it.effect(
+  "measures the agent guide once, so later GET /llms.txt requests run no capability",
+  () =>
+    Effect.gen(function* testGuideMeasuredOnce() {
+      const store = yield* ContentStore.pipe(
+        Effect.provide(ContentStore.layer.pipe(Layer.provide(FileAssets)))
+      );
+
+      const calls = { count: 0 };
+
+      const counted = <A, E>(effect: Effect.Effect<A, E>) =>
+        Effect.sync(() => {
+          calls.count += 1;
+        }).pipe(Effect.andThen(effect));
+
+      const countingStore: ContentStore["Service"] = {
+        ...store,
+        cafe: counted(store.cafe),
+        graph: counted(store.graph),
+        learnDeck: counted(store.learnDeck),
+        read: (id) => counted(store.read(id)),
+        search: (query, limit) => counted(store.search(query, limit)),
+        skills: counted(store.skills),
+      };
+
+      const { dispose, handler } = HttpRouter.toWebHandler(
+        mischiefRoutes({
+          contentStore: countingStore,
+          rateLimits: rateLimitsFrom(fakeRateLimitBindings()),
+        }).pipe(Layer.provide(TestSandbox)),
+        { disableLogger: true }
+      );
+
+      yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+      const first = yield* responseText(
+        handler,
+        new Request("http://localhost/llms.txt")
+      );
+
+      const afterFirst = calls.count;
+
+      const second = yield* responseText(
+        handler,
+        new Request("http://localhost/llms.txt")
+      );
+
+      expect(afterFirst).toBeGreaterThan(0);
+      expect(calls.count).toBe(afterFirst);
+      expect(second).toBe(first);
+      expect(first).toMatch(
+        /\| `POST \/api\/search` \|.*\| \d+(?:\.\d)? (?:B|KB|MB) \|$/mu
+      );
+    }).pipe(Effect.scoped)
 );
 
 it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>

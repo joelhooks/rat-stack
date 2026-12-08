@@ -13,7 +13,9 @@ import * as AlchemyHttp from "alchemy/Http";
 import {
   Cause,
   Context,
+  Duration,
   Effect,
+  Exit,
   Layer,
   Option,
   Predicate,
@@ -650,26 +652,34 @@ const contentRoutes = Layer.unwrap(
         store.read(resource.id)
       )(catalog.resources);
 
+    // oxlint-disable-next-line rat-stack-patterns/no-shared-pending-cache -- The content router's layer scope owns this cache for one content generation: static-asset reads and read-only capability calls over captured services, uninterruptible so a disconnecting first caller cannot fail its waiters, and failures expire at once.
+    const guideFacts = yield* Effect.cachedWithTTL(
+      Effect.gen(function* measureAgentGuide() {
+        const catalog = yield* store.catalog;
+        const resources = yield* readAll(catalog);
+
+        const toolBytes = yield* measureGuide(contentCapabilities).pipe(
+          Effect.provideContext(capabilityServices)
+        );
+
+        return {
+          llmsFullBytes: new TextEncoder().encode(
+            llmsFullText("https://ratstack.sh", catalog, resources)
+          ).byteLength,
+          toolBytes,
+          tools: toGuide(capabilities, { prefix: "/api" }),
+        };
+      }).pipe(Effect.uninterruptible),
+      (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero)
+    );
+
     return Layer.mergeAll(
       HttpRouter.add("GET", "/llms.txt", (request) =>
         Effect.gen(function* renderAgentGuide() {
           const catalog = yield* store.catalog;
-          const resources = yield* readAll(catalog);
-          const origin = originOf(request);
+          const facts = yield* guideFacts;
 
-          const toolBytes = yield* measureGuide(contentCapabilities).pipe(
-            Effect.provideContext(capabilityServices)
-          );
-
-          return markdown(
-            llmsText(origin, catalog, {
-              llmsFullBytes: new TextEncoder().encode(
-                llmsFullText(origin, catalog, resources)
-              ).byteLength,
-              toolBytes,
-              tools: toGuide(capabilities, { prefix: "/api" }),
-            })
-          );
+          return markdown(llmsText(originOf(request), catalog, facts));
         })
       ),
       ...(["/tokenmaxx", "/tokenmaxx.md"] as const).map((path) =>
