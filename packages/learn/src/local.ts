@@ -2,8 +2,8 @@ import { implement } from "@rat-stack/capability/implement";
 import {
   LearnerPreferences,
   LearnerProgress,
+  LearnDeckSchema,
   LearnError,
-  learnDeckContract,
   learnNextContract,
   learnPreferencesContract,
   learnRecordContract,
@@ -39,7 +39,7 @@ const remoteDeck = Effect.gen(function* remoteDeck() {
     });
   }
 
-  const decoded = yield* Schema.decodeUnknownEffect(learnDeckContract.output)(
+  const decoded = yield* Schema.decodeUnknownEffect(LearnDeckSchema)(
     yield* response.json
   );
 

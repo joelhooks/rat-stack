@@ -41,7 +41,8 @@ export const makeLearner = (
       if (found === undefined) {
         return yield* new LearnError({
           id,
-          reason: "Unknown concept id; call learnDeck for valid ids.",
+          reason:
+            'Unknown concept id. learnCard reads only ids from the public deck. Fix: call `learnNext` with `{}` for the next card, or `learnDeck` with `{ "index": true }` for every id.',
         });
       }
 

@@ -170,6 +170,13 @@ import {
   linkedFromComponent,
   unlinkedMentionsComponent,
 } from "./reference-components.ts";
+import {
+  glossaryEntry,
+  indexedEntry,
+  indexedResources,
+  pinnedPackageNames,
+  rootedPath,
+} from "./search-index.ts";
 import { securityAuditContent } from "./security-audit-content.ts";
 import { contentDates, pageTitle, structuredData } from "./seo-metadata.ts";
 import { nodeText, stableHeadingIds } from "./stable-heading-ids.ts";
@@ -1274,8 +1281,7 @@ const program = Effect.gen(function* generateContent() {
   const publicSpecsForLog = (logText: string): readonly PublicSpec[] => [
     ...lawTexts.slice(0, 4),
     {
-      description:
-        "The exact version pin of every dependency in every workspace package.",
+      description: `Exact dependency version pins for every workspace package, including ${pinnedPackageNames(packagePins, 6).join(", ")}.`,
       rawText: pinsText,
       routePath: "/pins.md",
       sourcePath: "workspace package.json files",
@@ -3848,9 +3854,36 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     {
       path: "/_content/search.json",
-      value: resources.map(
-        ({ bodyMarkdown: _bodyMarkdown, ...resource }) => resource
-      ),
+      value: [
+        ...indexedResources(resources),
+        ...tubePages.map((video) =>
+          indexedEntry({
+            description: videoPageDescription(video),
+            id: `ratstack://tube/${video.slug}`,
+            kind: "video",
+            name: video.slug,
+            routePath: videoPagePath(video),
+            sourcePath: tubeDataPath,
+            text: tubeVideoMarkdown(video, tubeData.videos),
+            title: video.title,
+          })
+        ),
+        ...allStarsPages.map(({ profile, text }) =>
+          indexedEntry({
+            description: profile.bio[0].text,
+            id: `ratstack://all-stars/${profile.id}`,
+            kind: "person",
+            name: profile.id,
+            routePath: rootedPath(profile.route),
+            sourcePath: cafePeopleFile,
+            text,
+            title: profile.name,
+          })
+        ),
+        ...glossaryTerms.map((term) =>
+          glossaryEntry(term, "apps/site/scripts/content-lib.ts")
+        ),
+      ],
     },
     { path: "/_content/graph.json", value: loreGraphSnapshotJson },
     { path: "/_content/prompts.json", value: promptTexts },

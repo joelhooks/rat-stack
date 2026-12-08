@@ -13,6 +13,7 @@ import {
   GraphSnapshot,
   LawSource,
   LoreSource,
+  SearchResource,
   SkillSource,
   contentPagePath,
 } from "../src/content-data.js";
@@ -116,6 +117,11 @@ export const contentResources = catalog.resources.map((resource) =>
 );
 
 export const loreGraphSnapshot = dataFor("/_content/graph.json", GraphSnapshot);
+
+export const searchIndex = dataFor(
+  "/_content/search.json",
+  Schema.Array(SearchResource)
+);
 
 export const staticAssetPageRoutes = catalog.pageRoutes;
 

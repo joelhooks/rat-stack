@@ -36,6 +36,9 @@ Five read-only capabilities answer every question about the data:
 - `searchPeople` matches words against names, handles, topics, packages, repos, bios and videos.
 - `peopleFor` returns the entries whose topics or repo packages cover every term, with the evidence for each term. Entries that list a term as a topic rank ahead of entries that only list its package.
 
+`searchPeople` and `peopleFor` return 10 entries unless `limit` asks for more, and `total` counts every match.
+Each profile is also in the `search` index as kind `person`, so a docs search for a name finds the profile, and `read` opens it.
+
 The `/all-stars` index and each `/all-stars/<id>` page are built from `listPeople` and `readPerson` answers.
 They are Markdown by default and HTML for a browser.
 `llms.txt` lists the index and every profile, and `/all-stars.xml` is an Atom feed of the entries and their activity.

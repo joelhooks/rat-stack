@@ -3,7 +3,12 @@ import type { Layer } from "effect";
 import { Effect, Match, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { discoverCatalog, toCatalog, toTypeScript } from "./catalog-model.js";
+import {
+  discoverCatalog,
+  toCatalog,
+  toSignatureLines,
+  toTypeScript,
+} from "./catalog-model.js";
 import type { Catalog } from "./catalog-model.js";
 import { defineContract, failureSchemaOf } from "./contract.js";
 import type {
@@ -95,6 +100,17 @@ const searchPage = Effect.fnUntraced(function* searchCatalogPage(
 const executeIntro =
   "Run a JavaScript program against the capabilities. The program is the body of an async function with `tools` in scope; `return` a JSON value to get it back, and `console.log` is captured into `logs`. Each `tools.<name>(input)` call is validated against that capability's input schema, runs on the host, and resolves with its output or rejects with its declared failure. Execution problems fail with a typed `ExecuteError` carrying kind, message, optional tag, logs, toolCalls, and truncated. `toolCalls` lists admitted calls in order. `truncated` marks output cuts. At most 8 tool calls run concurrently. Only host cancellation interrupts execution.";
 
+const signaturesDescription = (catalog: Catalog): string =>
+  [
+    executeIntro,
+    "",
+    `The \`tools\` object (${catalog.capabilities.length} tools; keys ending in ? are optional):`,
+    "",
+    toSignatureLines(catalog),
+    "",
+    "Call `tools.$codemode.search({ query })` inside the program for a tool's full TypeScript signature.",
+  ].join("\n");
+
 const executeDescription = (
   discovery: ReturnType<typeof discoverCatalog>
 ): string =>
@@ -119,7 +135,7 @@ const executeDescription = (
         ]),
   ].join("\n");
 
-export type DeclarationPlacement = "inline" | "search";
+export type DeclarationPlacement = "inline" | "search" | "signatures";
 
 export interface ExecuteOptions extends SandboxLimits {
   readonly declarations?: DeclarationPlacement | undefined;
@@ -302,7 +318,10 @@ export const toExecuteCapability = <
         (item) => item.contract.annotations.readOnly
       ),
     },
-    description: executeDescription(discovery),
+    description:
+      options?.declarations === "signatures"
+        ? signaturesDescription(catalog)
+        : executeDescription(discovery),
     failure: ExecuteFailure,
     guide: { measure: false },
     input: ExecuteInput,

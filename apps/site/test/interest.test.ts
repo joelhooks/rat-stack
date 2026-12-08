@@ -628,7 +628,7 @@ it.effect(
         "https://ratstack.sh/tokenmaxx#interested"
       );
       expect(
-        searchContent("loops never stop shipping workshop").map(
+        searchContent("loops never stop shipping workshop").matches.map(
           ({ routePath }) => routePath
         )
       ).not.toContain("/tokenmaxx");

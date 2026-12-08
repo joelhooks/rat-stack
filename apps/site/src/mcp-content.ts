@@ -25,7 +25,7 @@ const registerCatalog = Effect.fn("McpContent.registerCatalog")(
       yield* resource.kind === "skill"
         ? McpServer.registerPrompt({
             content: () => content,
-            description: resource.description,
+            description: `Skill: ${resource.description}`,
             name: resource.name,
           })
         : McpServer.registerResource({

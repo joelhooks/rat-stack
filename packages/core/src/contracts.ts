@@ -156,7 +156,31 @@ export { NoPath } from "./no-path.js";
 
 export { UnknownPage } from "./unknown-page.js";
 
-const ContentKind = Schema.Literals(["law", "skill", "lore", "prompt"]);
+export const ContentKind = Schema.Literals([
+  "law",
+  "skill",
+  "lore",
+  "prompt",
+  "video",
+  "term",
+  "person",
+]);
+
+export type ContentKindValue = typeof ContentKind.Type;
+
+export const contentKindLabels = {
+  law: "repository law",
+  lore: "lore and systems pages",
+  person: "All Stars profiles",
+  prompt: "copyable prompts",
+  skill: "skills",
+  term: "glossary terms",
+  video: "RatTube videos",
+} as const satisfies Record<ContentKindValue, string>;
+
+const contentKindList = ContentKind.literals
+  .map((kind) => `${contentKindLabels[kind]} (\`${kind}\`)`)
+  .join(", ");
 
 export const SearchMatch = Schema.Struct({
   description: Schema.String,
@@ -171,7 +195,9 @@ export const SearchMatch = Schema.Struct({
 
 export const SearchOutput = Schema.Struct({
   matches: Schema.Array(SearchMatch),
-  total: Schema.Finite,
+  total: Schema.Finite.annotate({
+    description: "Every match before limit was applied.",
+  }),
 });
 
 export const ReadOutput = Schema.Struct({
@@ -328,7 +354,8 @@ export const Prompt = Schema.Struct({
 
 export const listPromptsContract = defineContract("listPrompts", {
   annotations: { idempotent: true, readOnly: true },
-  description: "List copyable rat-stack agent prompts",
+  description:
+    "List copyable prompts: text you paste into an agent. Skills are separate; MCP prompts/list serves those.",
   failure: AssetReadError,
   input: Schema.Struct({}),
   output: Schema.Struct({ prompts: Schema.Array(PromptSummary) }),
@@ -340,7 +367,8 @@ export const getPromptContract = defineContract("getPrompt", {
     job: "Get a copyable agent prompt",
   },
   annotations: { idempotent: true, readOnly: true },
-  description: "Read one complete rat-stack agent prompt by slug",
+  description:
+    "Read one copyable prompt by slug, with its full text to paste into an agent.",
   failure: Schema.Union([UnknownPrompt, AssetReadError]),
   input: Schema.Struct({ slug: PromptSlug }),
   output: Prompt,
@@ -409,7 +437,7 @@ export const searchPeopleContract = defineContract("searchPeople", {
   },
   annotations: { idempotent: true, readOnly: true },
   description:
-    "Search Ratstack all stars by name, handle, topic, package, repo, bio or video words.",
+    "Search Ratstack all stars by name, handle, topic, package, repo, bio or video words. Returns 10 matches unless limit says otherwise; total counts them all.",
   failure: AssetReadError,
   input: CafePeopleSearchQuery,
   output: CafePeopleMatches,
@@ -419,7 +447,7 @@ export const peopleForContract = defineContract("peopleFor", {
   guide: { example: { terms: ["effect"] } },
   annotations: { idempotent: true, readOnly: true },
   description:
-    'Find Ratstack all stars whose topics or packages cover every term, such as ["foldkit", "d1"], with sourced evidence.',
+    'Find Ratstack all stars whose topics or packages cover every term, such as ["foldkit", "d1"], with sourced evidence. Returns 10 people unless limit says otherwise; total counts them all.',
   failure: AssetReadError,
   input: CafePeopleForQuery,
   output: CafePeopleForList,
@@ -431,10 +459,10 @@ export const searchContract = defineContract("search", {
     job: "Find a page by topic",
   },
   annotations: { idempotent: true, readOnly: true, title: "Search Rat Stack" },
-  description:
-    "Search rat-stack repo files, lore, systems, skills, prompts and resources. Returns stable resource ids for read.",
+  description: `Search ${contentKindList}. Returns stable resource ids for read; total counts every match before limit.`,
   failure: AssetReadError,
   input: Schema.Struct({
+    kind: Schema.optional(ContentKind),
     limit: Schema.optional(Schema.Finite),
     query: Schema.String,
   }),
@@ -452,7 +480,7 @@ export const readContract = defineContract("read", {
     title: "Read a Rat Stack document",
   },
   description:
-    "Read one rat-stack page (repo file, lore, system, skill, prompt or resource) by the id search returned.",
+    "Read one document by the resource id or route path search returned. Text has no page banner or backlink lists; its last line counts backlinks and names the backlinks call.",
   failure: Schema.Union([ResourceNotFound, AssetReadError]),
   input: Schema.Struct({ id: Schema.String }),
   output: ReadOutput,

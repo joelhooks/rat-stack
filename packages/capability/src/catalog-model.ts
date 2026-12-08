@@ -234,6 +234,34 @@ export const signatureOf = (entry: CatalogEntry): string => {
   return `${docComment(notes)}\nreadonly ${quoteKey(entry.name)}: (input: ${typeOf(entry.input)}) => Promise<${typeOf(entry.output)}>;`;
 };
 
+const keyList = (node: JsonSchemaNode): string => {
+  const required = new Set(node.required);
+
+  const keys = Object.keys(node.properties ?? {}).map(
+    (key) => `${quoteKey(key)}${required.has(key) ? "" : "?"}`
+  );
+
+  return keys.length === 0 ? "{}" : `{ ${keys.join(", ")} }`;
+};
+
+const outputKeysOf = (node: JsonSchemaNode): string => {
+  const variants = node.anyOf ?? node.oneOf;
+
+  return variants === undefined
+    ? keyList(node)
+    : union(variants.map((variant) => keyList(variant)));
+};
+
+export const signatureLineOf = (entry: CatalogEntry): string =>
+  Option.match(Option.all([parseNode(entry.input), parseNode(entry.output)]), {
+    onNone: () => `tools.${entry.name}(input)`,
+    onSome: ([input, output]) =>
+      `tools.${entry.name}(${keyList(input)}) → ${outputKeysOf(output)}`,
+  });
+
+export const toSignatureLines = (catalog: Catalog): string =>
+  catalog.capabilities.map(signatureLineOf).join("\n");
+
 export const toTypeScript = (catalog: Catalog): string => {
   const named = new Map<string, JsonSchemaNode>();
 

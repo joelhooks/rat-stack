@@ -10,12 +10,24 @@ import { Clock, Effect } from "effect";
 import { Learner } from "./learner.js";
 import { presentCard } from "./presentation.js";
 
-export const learnDeck = implement(learnDeckContract, () =>
+export const learnDeck = implement(learnDeckContract, ({ index }) =>
   Learner.use((learner) =>
     learner.deck.pipe(
-      Effect.map(
-        (cards) =>
-          ({ cards, version: 1 }) satisfies { cards: typeof cards; version: 1 }
+      Effect.map((cards) =>
+        index === true
+          ? {
+              index: cards.map(
+                ({ claim, id, kind, prerequisites, routePath }) => ({
+                  claim,
+                  id,
+                  kind,
+                  prerequisites,
+                  routePath,
+                })
+              ),
+              version: 1 as const,
+            }
+          : { cards, version: 1 as const }
       )
     )
   )

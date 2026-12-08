@@ -106,6 +106,24 @@ describe("toCodeMode", () => {
     expect(declarations).toContain("readonly greet:");
   });
 
+  it("lists one signature line per tool when execute carries signatures", () => {
+    const { toolkit } = toCodeMode([echo, greet, checkedInput], {
+      declarations: "signatures",
+    });
+
+    const description = toolkit.tools.execute.description ?? "";
+
+    expect(description).not.toContain("declare const tools");
+    expect(description).toContain("tools.greet({ name }) → { greeting }");
+    expect(
+      [echo, greet, checkedInput].filter(
+        ({ contract }) =>
+          description.split(`tools.${contract.name}(`).length !== 2
+      )
+    ).toEqual([]);
+    expect(description).toContain("tools.$codemode.search({ query })");
+  });
+
   it.effect("search remains callable inside a fully inlined program", () =>
     Effect.gen(function* searchesInsideProgram() {
       const client = yield* makeMcpClient(appLayer);

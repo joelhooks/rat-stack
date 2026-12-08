@@ -2,7 +2,7 @@ import { Effect, Predicate, Schema, Struct } from "effect";
 
 export const ConceptIdSchema = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/u)
-);
+).annotate({ identifier: "ConceptId" });
 
 export const LearnTimestampSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0)
@@ -42,7 +42,12 @@ export const DiagramSchema = Schema.NonEmptyString.check(
     new RegExp(
       `^${diagramRow}(?:\\n${diagramRow}){0,${DIAGRAM_ROWS - 1}}$`,
       "u"
-    )
+    ),
+    {
+      toJsonSchema: () => ({
+        description: `At most ${DIAGRAM_ROWS} lines of at most ${DIAGRAM_COLUMNS} single-width characters.`,
+      }),
+    }
   )
 );
 
@@ -85,7 +90,7 @@ export const ConceptProgressSchema = Schema.Struct({
   id: ConceptIdSchema,
   lastPracticedAt: Schema.NullOr(LearnTimestampSchema),
   lastShownAt: Schema.NullOr(LearnTimestampSchema),
-});
+}).annotate({ identifier: "ConceptProgress" });
 
 export const ProgressSchema = Schema.Struct({
   concepts: Schema.Array(ConceptProgressSchema),

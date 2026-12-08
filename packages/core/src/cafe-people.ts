@@ -152,6 +152,8 @@ const byName = Order.mapInput(Order.String, (person: CafePersonValue) =>
 
 const defaultLimit = 30;
 
+const peopleMatchDefaultLimit = 10;
+
 export const selectCafePeople = (
   data: CafeDataValue,
   query: typeof CafePeopleQuery.Type
@@ -245,10 +247,12 @@ export const searchCafePeople = (
   );
 
   return {
-    matches: ordered.slice(0, query.limit ?? defaultLimit).map((entry) => ({
-      matched: entry.matched,
-      person: personSummary(entry.person),
-    })),
+    matches: ordered
+      .slice(0, query.limit ?? peopleMatchDefaultLimit)
+      .map((entry) => ({
+        matched: entry.matched,
+        person: personSummary(entry.person),
+      })),
     total: ordered.length,
   };
 };
@@ -320,10 +324,12 @@ export const cafePeopleFor = (
   );
 
   return {
-    people: ordered.map((entry) => ({
-      evidence: entry.evidence,
-      person: personSummary(entry.person),
-    })),
+    people: ordered
+      .slice(0, query.limit ?? peopleMatchDefaultLimit)
+      .map((entry) => ({
+        evidence: entry.evidence,
+        person: personSummary(entry.person),
+      })),
     terms,
     total: ordered.length,
   };

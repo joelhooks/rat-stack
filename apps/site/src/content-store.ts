@@ -3,6 +3,7 @@ import {
   skillBundlePath,
 } from "@rat-stack/capability/skill-bundle";
 import { CafeData, ResourceNotFound } from "@rat-stack/core/contracts";
+import type { ContentKindValue } from "@rat-stack/core/contracts";
 import { CardSchema } from "@rat-stack/core/learn";
 import type { Card } from "@rat-stack/core/learn";
 import { LoreGraph } from "@rat-stack/lore";
@@ -14,9 +15,11 @@ import {
   ContentCatalog,
   ContentResourceSchema,
   GraphSnapshot,
+  IndexedEntry,
   SearchResource,
   contentPagePath,
 } from "./content-data.js";
+import type { ReadableResource } from "./content-data.js";
 import { searchContent } from "./search-content.js";
 import { AssetReadError } from "./static-assets-error.js";
 import { StaticAssets } from "./static-assets.js";
@@ -31,7 +34,8 @@ interface ContentStoreService {
   readonly graph: Effect.Effect<LoreGraphService, AssetReadError>;
   readonly search: (
     query: string,
-    limit?: number
+    limit?: number,
+    kind?: ContentKindValue
   ) => Effect.Effect<ReturnType<typeof searchContent>, AssetReadError>;
   readonly read: (
     id: string
@@ -39,6 +43,9 @@ interface ContentStoreService {
     typeof ContentResourceSchema.Type,
     AssetReadError | ResourceNotFound
   >;
+  readonly readIndexed: (
+    id: string
+  ) => Effect.Effect<ReadableResource, AssetReadError | ResourceNotFound>;
 }
 
 const readData = <A>(
@@ -153,55 +160,83 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
     )
   );
 
+  const readIndexedEntry = (id: string) =>
+    index.pipe(
+      Effect.flatMap((resources) => {
+        const entry = resources
+          .filter(Schema.is(IndexedEntry))
+          .find((candidate) => candidate.id === id);
+
+        return entry === undefined
+          ? Effect.fail(
+              new ResourceNotFound({
+                id,
+                message: `No rat-stack resource has id ${id}. read takes the ids and route paths search returns. Fix: call \`search\` and pass a match's \`id\`, such as \`ratstack://lore/cartridges\`.`,
+              })
+            )
+          : Effect.succeed({ ...entry, bodyMarkdown: entry.text });
+      })
+    );
+
+  const read = (
+    id: string
+  ): Effect.Effect<
+    typeof ContentResourceSchema.Type,
+    ResourceNotFound | AssetReadError
+  > =>
+    catalog.pipe(
+      Effect.flatMap(
+        (
+          contents
+        ): Effect.Effect<
+          typeof ContentResourceSchema.Type,
+          ResourceNotFound | AssetReadError
+        > => {
+          const resource = contents.resources.find(
+            (page) => page.id === id || page.routePath === id
+          );
+
+          return resource === undefined
+            ? Effect.fail(
+                new ResourceNotFound({
+                  id,
+                  message: `No rat-stack resource has id ${id}`,
+                })
+              )
+            : readData(
+                assets,
+                contentPagePath(resource.id),
+                ContentResourceSchema,
+                generation
+              ).pipe(
+                Effect.filterOrFail(
+                  (page) =>
+                    page.id === resource.id && page.digest === resource.digest,
+                  () =>
+                    new AssetReadError({
+                      cause: "Page identity differs from catalog",
+                      path: contentPagePath(resource.id),
+                      reason: "decode",
+                    })
+                )
+              );
+        }
+      )
+    );
+
   return {
     cafe,
     catalog,
     graph,
     learnDeck,
-    read: (id) =>
-      catalog.pipe(
-        Effect.flatMap(
-          (
-            contents
-          ): Effect.Effect<
-            typeof ContentResourceSchema.Type,
-            ResourceNotFound | AssetReadError
-          > => {
-            const resource = contents.resources.find(
-              (page) => page.id === id || page.routePath === id
-            );
-
-            return resource === undefined
-              ? Effect.fail(
-                  new ResourceNotFound({
-                    id,
-                    message: `No rat-stack resource has id ${id}`,
-                  })
-                )
-              : readData(
-                  assets,
-                  contentPagePath(resource.id),
-                  ContentResourceSchema,
-                  generation
-                ).pipe(
-                  Effect.filterOrFail(
-                    (page) =>
-                      page.id === resource.id &&
-                      page.digest === resource.digest,
-                    () =>
-                      new AssetReadError({
-                        cause: "Page identity differs from catalog",
-                        path: contentPagePath(resource.id),
-                        reason: "decode",
-                      })
-                  )
-                );
-          }
-        )
+    read,
+    readIndexed: (id) =>
+      read(id).pipe(
+        Effect.catchTag("ResourceNotFound", () => readIndexedEntry(id))
       ),
-    search: (query, limit) =>
+    search: (query, limit, kind) =>
       index.pipe(
-        Effect.map((resources) => searchContent(resources, query, limit))
+        Effect.map((resources) => searchContent(resources, query, limit, kind))
       ),
     skills,
     llmsFull: readData(

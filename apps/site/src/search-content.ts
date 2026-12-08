@@ -1,6 +1,8 @@
+import type { ContentKindValue } from "@rat-stack/core/contracts";
+
 import type { SearchResource } from "./content-data.js";
 
-type ContentKind = "law" | "skill" | "lore" | "prompt";
+type ContentKind = ContentKindValue;
 
 export interface SearchMatch {
   readonly description: string;
@@ -29,24 +31,86 @@ const occurrences = (value: string, term: string) => {
   return count;
 };
 
-const excerptAround = (text: string, query: string) => {
-  const normalized = text.toLowerCase();
-  const index = normalized.indexOf(query.toLowerCase());
-  const start = Math.max(0, index === -1 ? 0 : index - 90);
+export interface SearchResult {
+  readonly matches: readonly SearchMatch[];
+  readonly total: number;
+}
+
+const excerptLength = 260;
+
+const maxHitsPerTerm = 40;
+
+const matchPosition = (
+  normalized: string,
+  queryText: string,
+  terms: readonly string[]
+) => {
+  const phrase = queryText === "" ? -1 : normalized.indexOf(queryText);
+
+  if (phrase !== -1) {
+    return phrase;
+  }
+
+  const hits = terms.flatMap((term) => {
+    const found: { readonly at: number; readonly term: string }[] = [];
+    let at = normalized.indexOf(term);
+
+    while (at !== -1 && found.length < maxHitsPerTerm) {
+      found.push({ at, term });
+      at = normalized.indexOf(term, at + term.length);
+    }
+
+    return found;
+  });
+
+  const coverage = (center: number) =>
+    new Set(
+      hits.flatMap((hit) =>
+        Math.abs(hit.at - center) <= excerptLength / 2 ? [hit.term] : []
+      )
+    ).size;
+
+  let bestAt = -1;
+  let bestCoverage = 0;
+
+  for (const hit of hits) {
+    const covered = coverage(hit.at);
+
+    if (covered > bestCoverage) {
+      bestAt = hit.at;
+      bestCoverage = covered;
+    }
+  }
+
+  return bestAt;
+};
+
+const excerptAround = (
+  text: string,
+  queryText: string,
+  terms: readonly string[]
+) => {
+  const index = matchPosition(text.toLowerCase(), queryText, terms);
+
+  const start =
+    index === -1
+      ? 0
+      : Math.max(0, index - Math.floor((excerptLength - queryText.length) / 2));
 
   const excerpt = text
-    .slice(start, start + 260)
+    .slice(start, start + excerptLength)
     .replaceAll(/\s+/gu, " ")
     .trim();
 
-  return `${start > 0 ? "…" : ""}${excerpt}${start + 260 < text.length ? "…" : ""}`;
+  return `${start > 0 ? "…" : ""}${excerpt}${start + excerptLength < text.length ? "…" : ""}`;
 };
 
 export const searchContent = (
   contentResources: readonly (typeof SearchResource.Type)[],
   query: string,
-  requestedLimit = 5
-): readonly SearchMatch[] => {
+  requestedLimit = 5,
+  kind?: ContentKind
+): SearchResult => {
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9@._/-]+/u)
@@ -55,7 +119,8 @@ export const searchContent = (
   const limit = Math.max(1, Math.min(20, Math.trunc(requestedLimit)));
   const queryText = terms.join(" ");
 
-  return contentResources
+  const ranked = contentResources
+    .filter((resource) => kind === undefined || resource.kind === kind)
     .flatMap((resource) => {
       const title = resource.title.toLowerCase();
       const description = resource.description.toLowerCase();
@@ -82,16 +147,19 @@ export const searchContent = (
       (left, right) =>
         right.score - left.score ||
         left.resource.title.localeCompare(right.resource.title)
-    )
-    .slice(0, limit)
-    .map(({ resource, score }) => ({
+    );
+
+  return {
+    matches: ranked.slice(0, limit).map(({ resource, score }) => ({
       description: resource.description,
       digest: resource.digest,
-      excerpt: excerptAround(resource.text, queryText),
+      excerpt: excerptAround(resource.text, queryText, terms),
       id: resource.id,
       kind: resource.kind,
       routePath: resource.routePath,
       score,
       title: resource.title,
-    }));
+    })),
+    total: ranked.length,
+  };
 };

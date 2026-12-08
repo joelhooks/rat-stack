@@ -83,11 +83,20 @@ export const ContentMetadata = Schema.Union([
   SkillMetadata,
 ]);
 
+export const IndexedEntry = Schema.Struct({
+  ...ResourceFields,
+  kind: Schema.Literals(["video", "term", "person"]),
+  text: Schema.String,
+});
+
+export type IndexedEntryData = typeof IndexedEntry.Type;
+
 export const SearchResource = Schema.Union([
   Schema.Struct({ ...PromptMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...LawMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...LoreMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...SkillMetadata.fields, text: Schema.String }),
+  IndexedEntry,
 ]);
 
 export const ContentResourceSchema = Schema.Union([
@@ -104,6 +113,10 @@ export const PageSize = Schema.Struct({
   routePath: Schema.String,
   title: Schema.String,
 });
+
+export type ReadableResource =
+  | ContentResource
+  | (IndexedEntryData & { readonly bodyMarkdown: string });
 
 export const GraphSnapshot = Schema.Struct({
   edges: Schema.Array(LoreEdge),

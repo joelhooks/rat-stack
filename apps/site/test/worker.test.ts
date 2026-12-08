@@ -13,6 +13,7 @@ import {
   ReadOutput,
   SearchOutput,
 } from "@rat-stack/core/contracts";
+import { LearnDeckIndexSchema, LearnDeckSchema } from "@rat-stack/core/learn";
 import { Effect, FileSystem, Layer, Schema } from "effect";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Arbitrary from "effect/Arbitrary";
@@ -27,8 +28,10 @@ import {
   capabilities,
   contentCapabilities,
 } from "../src/capabilities/index.js";
+import { capabilityGroups } from "../src/capability-groups.js";
 import { ContentStore } from "../src/content-store.js";
 import { canonicalMarkdownLinks } from "../src/markdown-links.js";
+import { readText } from "../src/page-chrome.js";
 import { rateLimitsFrom } from "../src/rate-limits.js";
 import type {
   NativeRateLimitBinding,
@@ -925,7 +928,7 @@ it.effect(
         expect(readResult).toMatchObject({
           id: page.id,
           kind: "lore",
-          text: page.text,
+          text: readText(page),
         });
 
         const resourcesResponse = yield* postMcp(
@@ -1037,7 +1040,7 @@ it.effect(
         expect(readResult).toMatchObject({
           id: debt.id,
           kind: "law",
-          text: debt.text,
+          text: readText(debt),
         });
       })
     )
@@ -1793,9 +1796,9 @@ it.effect(
             url: "https://ratstack.sh/a2a",
           },
         ]);
-        expect(card.skills.map((skill) => skill.id)).toEqual([
-          "answer-rat-stack-question",
-        ]);
+        expect(card.skills.map((skill) => skill.id)).toEqual(
+          capabilityGroups.map((group) => group.id)
+        );
 
         const response = yield* postJson(handler, "/a2a", {
           id: "question-1",
@@ -1962,6 +1965,66 @@ it.effect(
         );
 
         expect(readResult.text).toContain("capability");
+
+        for (const kind of ["video", "term", "person"] as const) {
+          const found = yield* Schema.decodeUnknownEffect(SearchOutput)(
+            yield* readJson(
+              yield* postJson(handler, "/api/search", {
+                kind,
+                limit: 1,
+                query: "effect",
+              })
+            )
+          );
+
+          const [match] = found.matches;
+          expect(match?.kind).toBe(kind);
+
+          const opened = yield* postJson(handler, "/api/read", {
+            id: match?.id ?? "",
+          });
+
+          expect(opened.status).toBe(200);
+          expect(
+            (yield* Schema.decodeUnknownEffect(ReadOutput)(
+              yield* readJson(opened)
+            )).kind
+          ).toBe(kind);
+        }
+
+        const cartridges = yield* Schema.decodeUnknownEffect(ReadOutput)(
+          yield* readJson(
+            yield* postJson(handler, "/api/read", {
+              id: "ratstack://lore/cartridges",
+            })
+          )
+        );
+
+        expect(cartridges.text).not.toContain("## Linked from");
+        expect(cartridges.text).toContain(
+          'backlinks({ "slug": "cartridges" })'
+        );
+
+        const deckIndex = yield* readJson(
+          yield* postJson(handler, "/api/learnDeck", { index: true })
+        );
+
+        const fullDeck = yield* readJson(
+          yield* postJson(handler, "/api/learnDeck", {})
+        );
+
+        const slim =
+          yield* Schema.decodeUnknownEffect(LearnDeckIndexSchema)(deckIndex);
+
+        const full =
+          yield* Schema.decodeUnknownEffect(LearnDeckSchema)(fullDeck);
+
+        expect(slim.index.map((entry) => entry.id)).toEqual(
+          full.cards.map((card) => card.id)
+        );
+        expect(JSON.stringify(deckIndex).length * 4).toBeLessThan(
+          JSON.stringify(fullDeck).length
+        );
 
         const neighbors = yield* postJson(handler, "/api/neighbors", {
           depth: 1,
@@ -2309,7 +2372,18 @@ it.effect(
         )?.description;
 
         expect(executeDescription).toContain("`code` argument");
-        expect(executeDescription).toContain('"lore"');
+        expect(executeDescription).toContain("tools.$codemode.search");
+        expect(
+          toolNames?.filter(
+            (name) =>
+              name !== "execute" &&
+              name !== "joinInterest" &&
+              executeDescription?.includes(`tools.${name}(`) !== true
+          )
+        ).toEqual([]);
+        expect(
+          new TextEncoder().encode(executeDescription ?? "").length
+        ).toBeLessThan(3000);
         expect(executeDescription).toContain(
           "The program is the body of an async function"
         );
