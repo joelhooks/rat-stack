@@ -89,7 +89,7 @@ export const readerWebsiteTarget = (
     return "asset";
   }
 
-  return wantsHtml ? "page" : "mischief";
+  return wantsHtml && !pathname.endsWith(".md") ? "page" : "mischief";
 };
 
 export const forwardsToReaderWebsite = (

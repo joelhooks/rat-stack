@@ -64,6 +64,11 @@
       "import": "./dist/toolkit.js",
       "default": "./dist/toolkit.js"
     },
+    "./guide": {
+      "types": "./src/to-guide.ts",
+      "import": "./dist/to-guide.js",
+      "default": "./dist/to-guide.js"
+    },
     "./http-api": {
       "types": "./src/http-api.ts",
       "import": "./dist/http-api.js",

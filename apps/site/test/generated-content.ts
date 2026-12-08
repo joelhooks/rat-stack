@@ -130,8 +130,6 @@ export const { loreIndexMarkdown } = catalog;
 
 export const { systemsIndexMarkdown } = catalog;
 
-export const { llmsLoreLinks } = catalog;
-
 const seedPeople = Schema.decodeSync(
   Schema.fromJsonString(
     Schema.Array(

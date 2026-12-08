@@ -3,7 +3,7 @@ import { Schema } from "effect";
 
 import tube from "../../../.brain/data/tube.json" with { type: "json" };
 import { isReaderWebsiteRoute } from "../src/reader-website.js";
-import { llmsText, sitemapXml } from "./content-fixture.js";
+import { sitemapMarkdown, sitemapXml } from "./content-fixture.js";
 import {
   catalog,
   fixtureBytes,
@@ -56,9 +56,9 @@ it("published video metadata and internal links use stored slugs, never id page 
   }
 });
 
-it("every summarized Tube page is discoverable in the sitemap and live agent guide", () => {
+it("every summarized Tube page is discoverable in both sitemaps", () => {
   const sitemap = sitemapXml("https://ratstack.sh");
-  const guide = llmsText("https://ratstack.sh");
+  const guide = sitemapMarkdown();
 
   const routes = tube.videos
     .filter((video) => "page" in video)
@@ -73,7 +73,7 @@ it("every summarized Tube page is discoverable in the sitemap and live agent gui
 
   for (const route of routes) {
     expect(sitemap).toContain(`<loc>https://ratstack.sh${route}</loc>`);
-    expect(guide).toContain(`https://ratstack.sh${route}`);
+    expect(guide).toContain(`(${route})`);
     expect(isReaderWebsiteRoute(route)).toBe(true);
   }
 
@@ -87,5 +87,5 @@ it("every summarized Tube page is discoverable in the sitemap and live agent gui
     expect(guide).not.toContain(`/tube/${id}`);
   }
 
-  expect(guide).toContain("https://ratstack.sh/tube/gaps.json");
+  expect(generatedReaderPage("/tube")).toContain('href="/tube/gaps.json"');
 });

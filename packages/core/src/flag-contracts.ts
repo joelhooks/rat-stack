@@ -28,6 +28,7 @@ export const listFlagsContract = defineContract("listFlags", {
 });
 
 export const getFlagContract = defineContract("getFlag", {
+  guide: { example: { context: {}, name: "EVENTS_ENABLED" } },
   annotations: { idempotent: true, readOnly: true },
   description: "Evaluate one declared feature flag for a subject.",
   failure: Schema.Union([

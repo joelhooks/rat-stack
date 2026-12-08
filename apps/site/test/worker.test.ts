@@ -22,6 +22,12 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { parseContentMarkdown } from "../scripts/svx-ast.js";
 import { mischiefRoutes } from "../src/app.js";
 import type { StaticResponseCache } from "../src/app.js";
+import {
+  authenticatedCapabilities,
+  capabilities,
+  contentCapabilities,
+} from "../src/capabilities/index.js";
+import { canonicalMarkdownLinks } from "../src/markdown-links.js";
 import { rateLimitsFrom } from "../src/rate-limits.js";
 import type {
   NativeRateLimitBinding,
@@ -33,6 +39,7 @@ import {
   ardManifest,
   authMarkdown,
   contentResources,
+  guideTools,
   lawResources,
   loreResources,
   linkHeader,
@@ -545,24 +552,32 @@ it.effect(
         for (const agentInstruction of [
           "## For agents",
           "https://ratstack.sh/mcp",
-          "protocol headers, request limits",
+          "the cheapest call for each job",
           "POST /api/execute",
-          "learnFeedbackStart",
-          "learnFeedbackPoll",
-          "verificationUrl",
+          "`learnNext` with `{}`",
+          "feedback sign-in flow",
           "joinInterest",
           "Draft the exact GitHub issue",
         ]) {
           expect(markdown).toContain(agentInstruction);
         }
 
+        const publicTools = new Set<string>(
+          capabilities.map((capability) => capability.contract.name)
+        );
+
+        for (const privateTool of authenticatedCapabilities
+          .map((capability) => capability.contract.name)
+          .filter((name) => !publicTools.has(name))) {
+          expect(markdown).not.toContain(`\`${privateTool}\``);
+        }
+
         for (const hiddenInstruction of [
           "For agents</h2>",
-          "protocol headers, request limits",
+          "the cheapest call for each job",
           "POST /api/execute",
-          "learnFeedbackStart",
-          "learnFeedbackPoll",
-          "verificationUrl",
+          "learnNext",
+          "feedback sign-in flow",
           "joinInterest",
           "Draft the exact GitHub issue",
         ]) {
@@ -857,9 +872,14 @@ it.effect(
         expect(pageHtml).toContain(
           '<li><a href="/lore/an-mcp-your-users-want">An MCP your users want</a>'
         );
-        expect(llms).toContain("## Lore");
-        expect(llms).toContain(`[${page.title}](${page.routePath})`);
-        expect(llmsFull).toContain(page.bodyMarkdown);
+        expect(llms).toContain("[Rat Stack lore](/lore.md)");
+        expect(llmsFull).toContain(
+          canonicalMarkdownLinks(
+            page.bodyMarkdown,
+            page.routePath,
+            "http://localhost"
+          )
+        );
         expect(sitemap).toContain(`https://ratstack.sh${page.routePath}`);
 
         const searchResponse = yield* postMcp(
@@ -1005,7 +1025,7 @@ it.effect(
         expect(page).not.toMatch(/<table\b/u);
         expect(fullText).toContain(`# ${debt.routePath}`);
         expect(llmsText("https://ratstack.sh")).toContain(
-          `[Lint and type escape ledger (debt.md)](${debt.routePath})`
+          `[debt.md](${debt.routePath})`
         );
         expect(publicPaths).toContain(debt.routePath);
         expect(imageResponse.status).toBe(200);
@@ -1411,6 +1431,62 @@ it.effect("serves every public GET route and exact skill discovery bytes", () =>
   )
 );
 
+it.effect(
+  "answers /search?q= with search matches as Markdown and keeps Markdown alternates on pages",
+  () =>
+    withHandler((handler) =>
+      Effect.gen(function* testAgentReading() {
+        const results = yield* Effect.promise(() =>
+          handler(
+            new Request("http://localhost/search?q=cartridge", {
+              headers: { accept: "text/markdown" },
+            })
+          )
+        );
+
+        const body = yield* Effect.promise(() => results.text());
+        expect(results.headers.get("content-type")).toContain("text/markdown");
+        expect(body).toContain("(/lore/cartridges)");
+
+        const empty = yield* responseText(
+          handler,
+          new Request("http://localhost/search", {
+            headers: { accept: "text/markdown" },
+          })
+        );
+
+        expect(empty).not.toContain("(/lore/cartridges)");
+
+        for (const [route, alternate] of [
+          ["/lore/cartridges", true],
+          ["/llms.txt", false],
+          ["/openapi.json", false],
+          ["/robots.txt", false],
+        ] as const) {
+          const response = yield* Effect.promise(() =>
+            handler(new Request(`http://localhost${route}`))
+          );
+
+          expect(
+            response.headers.get("link")?.includes('rel="alternate"') ?? false,
+            route
+          ).toBe(alternate);
+        }
+
+        for (const route of ["/tokenmaxx.md", "/sitemap.md", "/resources"]) {
+          const response = yield* Effect.promise(() =>
+            handler(new Request(`http://localhost${route}`))
+          );
+
+          expect(response.status, route).toBe(200);
+          expect(response.headers.get("content-type"), route).toContain(
+            "text/markdown"
+          );
+        }
+      })
+    )
+);
+
 it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
   withHandler((handler) =>
     Effect.gen(function* testDiscoveryDocuments() {
@@ -1448,9 +1524,28 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
       );
 
       const llmsBody = yield* Effect.promise(llms.text.bind(llms));
-      expect(llmsBody).toBe(llmsText("https://ratstack.sh"));
       expect(llmsBody).toMatch(/^# ratstack\.sh\n\n> .+\n/u);
-      expect(llmsBody).toContain("## Connect with MCP");
+      expect(llmsBody).toContain("## Connect");
+
+      const measuredHere = new Set<string>(
+        contentCapabilities.map((capability) => capability.contract.name)
+      );
+
+      for (const tool of guideTools) {
+        const row = llmsBody
+          .split("\n")
+          .find((line) => line.startsWith(`| \`POST /api/${tool.name}\` |`));
+
+        expect(row, tool.name).toBeDefined();
+
+        if (
+          tool.measurable &&
+          tool.example !== undefined &&
+          measuredHere.has(tool.name)
+        ) {
+          expect(row, tool.name).toMatch(/\| \d+(?:\.\d)? (?:B|KB|MB) \|$/u);
+        }
+      }
 
       for (const route of [
         "/AGENTS.md",
@@ -1500,9 +1595,7 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
       expect(llmsBody).toContain("params._meta");
       expect(llmsBody).toContain("## Run code");
       expect(llmsBody).toContain('"result":2');
-      expect(llmsBody).toContain(
-        "6 calls per IP and 300 total calls per 60 seconds"
-      );
+      expect(llmsBody).toContain("6 calls per IP and 300 total per 60 seconds");
       expect(yield* Effect.promise(robots.text.bind(robots))).toBe(robotsText);
       expect(robotsText).toContain(
         "Content-Signal: ai-train=no, search=yes, ai-input=yes"
@@ -2515,22 +2608,22 @@ it.effect(
 
         expect(sitemap).toContain("/news/latest</loc>");
 
-        for (const route of [
-          "/news",
-          "/news/latest",
-          "/directory",
-          "/llms.txt",
-        ]) {
+        const guide = yield* responseText(
+          handler,
+          new Request("http://localhost/llms.txt")
+        );
+
+        expect(guide).toContain(
+          "/news.md#suggest-a-story-or-project-through-your-agent"
+        );
+
+        for (const route of ["/news", "/news/latest", "/directory"]) {
           const agentView = yield* responseText(
             handler,
             new Request(`http://localhost${route}`, {
               headers: { accept: "text/markdown" },
             })
           );
-
-          if (route === "/llms.txt") {
-            expect(agentView).toContain("/news/latest)");
-          }
 
           expect(agentView).toContain("cafe-news.yml");
           expect(agentView).toContain("cafe-project.yml");
@@ -2544,7 +2637,7 @@ it.effect(
 );
 
 it.effect(
-  "serves every all-stars profile as Markdown, in llms.txt and in the feed from the people capabilities",
+  "serves every all-stars profile as Markdown, in the sitemap and in the feed from the people capabilities",
   () =>
     withHandler((handler) =>
       Effect.gen(function* testAllStarsSurfaces() {
@@ -2557,6 +2650,11 @@ it.effect(
         const llms = yield* responseText(
           handler,
           new Request("http://localhost/llms.txt")
+        );
+
+        const sitemapMarkdown = yield* responseText(
+          handler,
+          new Request("http://localhost/sitemap.md")
         );
 
         const feed = yield* responseText(
@@ -2577,7 +2675,7 @@ it.effect(
             "sam-goodwin",
           ])
         );
-        expect(llms).toContain("/all-stars)");
+        expect(llms).toContain("/all-stars.md)");
         expect(index).toContain("# Ratstack all stars");
         expect(index).toContain("To be removed from this page");
 
@@ -2617,7 +2715,7 @@ it.effect(
 
           expect(avatar.status).toBe(200);
           expect(avatar.headers.get("content-type")).toMatch(/^image\//u);
-          expect(llms).toContain(`${person.route})`);
+          expect(sitemapMarkdown).toContain(`(${person.route})`);
           expect(index).toContain(`(${person.route})`);
           expect(feed).toContain(`${person.route}"/>`);
         }

@@ -1,3 +1,7 @@
+import { toGuide } from "@rat-stack/capability/guide";
+
+import * as router from "../src/agent-router.js";
+import { capabilities } from "../src/capabilities/index.js";
 import * as content from "../src/content.js";
 import { searchContent as searchResources } from "../src/search-content.js";
 import { catalog, contentResources } from "./generated-content.js";
@@ -40,10 +44,25 @@ export const publicPaths = content.publicPaths(catalog);
 export const markdownDocument = (origin: string) =>
   content.markdownDocument(origin, catalog);
 
-export const llmsText = (origin: string) => content.llmsText(origin, catalog);
-
 export const llmsFullText = (origin: string) =>
-  content.llmsFullText(origin, catalog, contentResources);
+  router.llmsFullText(origin, catalog, contentResources);
+
+export const guideTools = toGuide(capabilities, { prefix: "/api" });
+
+export const llmsText = (
+  origin: string,
+  toolBytes: ReadonlyMap<string, number> = new Map()
+) =>
+  router.llmsText(origin, catalog, {
+    llmsFullBytes: new TextEncoder().encode(llmsFullText(origin)).byteLength,
+    toolBytes,
+    tools: guideTools,
+  });
+
+export const sitemapMarkdown = () => router.sitemapMarkdown(catalog);
+
+export const resourcesIndexMarkdown = () =>
+  router.resourcesIndexMarkdown(catalog);
 
 export const agentSkillsIndex = () => content.agentSkillsIndex(catalog);
 

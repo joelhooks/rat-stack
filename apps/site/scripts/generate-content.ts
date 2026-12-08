@@ -60,7 +60,6 @@ import {
   tubeDataPath,
   tubeRoutePath,
 } from "../../web/src/features/tube/copy.ts";
-import { agentNextActions } from "../src/agent-guide.ts";
 import {
   ContentResourceSchema,
   normalizeSources,
@@ -162,7 +161,7 @@ import {
   withNewsPointer,
 } from "./news-callout.ts";
 import { validateOgRoutes } from "./og-route-gate.ts";
-import { peerPins, PeerRows, renderPeers } from "./peers.ts";
+import { peerPins, PeerRows, renderPeers, stackPins } from "./peers.ts";
 import { portableSkills } from "./portable-skills.ts";
 import { validatePromptSources } from "./prompt-source.ts";
 import {
@@ -1048,14 +1047,6 @@ const program = Effect.gen(function* generateContent() {
     };
   });
 
-  const llmsAllStarsLinks = [
-    `- [${allStarsCopy.heading}](${originToken}/all-stars): ${allStarsCopy.description} Also an [Atom feed](${originToken}/all-stars.xml) and the \`listPeople\`, \`readPerson\`, \`searchPeople\`, \`listChannels\` and \`peopleFor\` tools`,
-    ...allStarsList.people.map(
-      (person) =>
-        `  - [${person.name}](${originToken}${person.route}): ${person.summary.text}`
-    ),
-  ].join("\n");
-
   const encodedCafeData = yield* Schema.encodeEffect(CafeData)(cafeData).pipe(
     Effect.mapError((cause) => buildError("cafe encode", cafeNewsFile, cause))
   );
@@ -1118,13 +1109,6 @@ const program = Effect.gen(function* generateContent() {
     { discard: true }
   );
 
-  const llmsTubeLinks = [
-    ...tubePages.map(
-      (video) => `- [${video.title}](${originToken}${videoPagePath(video)})`
-    ),
-    `- [Tube concept gaps](${originToken}/tube/gaps.json)`,
-  ].join("\n");
-
   const tubeSource = tubeMarkdown(tubeData);
 
   const homeFeatured = homeFeaturedMarkdown(
@@ -1140,7 +1124,7 @@ const program = Effect.gen(function* generateContent() {
     "",
     `${searchCopy.intro} Add a query to the URL to open its matches, for example \`/search?q=cartridge\`.`,
     "",
-    "Search runs in the browser. Agents and scripts call the same capabilities directly:",
+    "In a browser, search runs on the page. Requested as Markdown, `/search?q=` returns the matches from the same `search` capability. Agents and scripts can also call it directly:",
     "",
     "- the `search` and `read` tools on the [MCP server](/mcp)",
     "- `/api/search` and `/api/read` in the [HTTP API](/openapi.json)",
@@ -1290,7 +1274,7 @@ const program = Effect.gen(function* generateContent() {
     ...lawTexts.slice(0, 4),
     {
       description:
-        "Exact dependency values declared by every workspace package.",
+        "The exact version pin of every dependency in every workspace package.",
       rawText: pinsText,
       routePath: "/pins.md",
       sourcePath: "workspace package.json files",
@@ -1827,6 +1811,7 @@ const program = Effect.gen(function* generateContent() {
           linkedLoreTerms,
           spec: {
             ...spec,
+            cleanText: spec.text,
             text: appendLoreMarkdown(spec.text, linkedLoreRoutes),
           },
           unlinkedProse,
@@ -1859,6 +1844,11 @@ const program = Effect.gen(function* generateContent() {
           linkedLoreTerms,
           skill: {
             ...skill,
+            cleanText: deriveAgentMarkdown(
+              skill.rawText,
+              skill.sourcePath,
+              blockReferenceRegistry
+            ),
             text: appendLoreMarkdown(
               deriveAgentMarkdown(
                 skill.rawText,
@@ -1894,16 +1884,16 @@ const program = Effect.gen(function* generateContent() {
 
         const bibliography = renderBibliography(lore.bibliography);
 
+        const cleanText = `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, lore.sourcePath, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`;
+
         return {
           bodyHtml: `${bodyHtml}${bibliography.html}`,
           linkedLoreRoutes,
           linkedLoreTerms,
           lore: {
             ...lore,
-            text: appendLoreMarkdown(
-              `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, lore.sourcePath, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`,
-              linkedLoreRoutes
-            ),
+            cleanText,
+            text: appendLoreMarkdown(cleanText, linkedLoreRoutes),
           },
           unlinkedProse,
         };
@@ -1972,19 +1962,17 @@ Check out ratstack.sh and explain how it would be useful for my current project,
 
 ## For agents
 
-Connect to the main [MCP server](${originToken}/mcp). Read the [agent guide](${originToken}/llms.txt) for protocol headers, request limits and [code mode](${originToken}/llms.txt#run-code-one-program-instead-of-several-calls). Use its worked requests. Code mode is available through the MCP \`execute\` tool or \`POST /api/execute\`.
+Read the [agent guide](${originToken}/llms.txt) first. It names every tool, the cheapest call for each job, and how big each answer is. Connect to the [MCP server](${originToken}/mcp), or call any tool as \`POST /api/<name>\` with a JSON body. [Code mode](${originToken}/llms.txt#run-code-one-program-instead-of-several-calls) runs one program through the MCP \`execute\` tool or \`POST /api/execute\`.
 
 For setup, see [MCP](${originToken}/skills/learn-rat-stack#connect-an-agent) and [Cursor](${originToken}/skills/learn-rat-stack#cursor). Load the [skills](${originToken}/skills) that fit the project.
 
-For learning feedback, first check which tools are available. When \`learnFeedbackStart\` is offered, call it and show the person its \`verificationUrl\` and \`userCode\`. They sign in and approve in their browser.
+To start learning, call \`learnNext\` with \`{}\` for the first concept, then \`learnCard\` to read it at another depth. The public server stores nothing; [learn mode](${originToken}/learn) keeps progress on the person's machine.
 
-Poll \`learnFeedbackPoll\` at the returned interval. After approval, use the returned token with \`learnFeedback\` to submit the agreed feedback.
-
-Approval returns a [feedback-only credential](${originToken}/systems/auth). The person's sign-in session stays in their browser. See the [feedback sign-in flow](${originToken}/systems/learn#feedback-sign-in).
+Learning feedback needs the person to sign in first; see the [feedback sign-in flow](${originToken}/systems/learn#feedback-sign-in). Its tools appear only on a connection that carries that credential.
 
 For other feedback, point the person to Joel's contact link in the intro. To suggest a story or project, follow the [agent guide's approval steps](${originToken}/llms.txt#suggest-a-story-or-project-through-your-agent). Draft the exact GitHub issue for the person to approve, then submit it once.
 
-For signup, read the [interest rules](${originToken}/systems/interest) and the [signup instructions](${originToken}/llms.txt#choose-the-next-action) before calling \`joinInterest\`. Submission needs the person's approval of the exact card and contact permission. Email confirmation happens separately in their browser.
+For signup, read the [interest rules](${originToken}/systems/interest) and the [signup instructions](${originToken}/llms.txt#sign-up-for-the-workshop) before calling \`joinInterest\`. Submission needs the person's approval of the exact card and contact permission. Email confirmation happens separately in their browser.
 
 </AgentOnly>
 
@@ -2247,72 +2235,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/glossary"
   );
 
-  const llmsSourceMarkdown = [
-    "# ratstack.sh",
-    "",
-    "> Build an app and its cloud infrastructure in one TypeScript program.",
-    "",
-    "Effect describes work with typed failures and required services. A service is a named interface for one job. Alchemy declares cloud resources and plans changes before applying them.",
-    "",
-    "The fence is the compiler checks, lint rules, and hooks that reject prohibited code and shortcuts.",
-    "",
-    "## Smallest useful floor",
-    "",
-    "This repo is a reference, not a starting point. A new project needs five pieces before anything else. Copy these, not the whole stack:",
-    "",
-    "1. **Strict types.** [`tsconfig.base.json`](https://github.com/joelhooks/rat-stack/blob/main/tsconfig.base.json) turns on `strict`. Once the project uses Effect, add the Effect language service rules there too; `pnpm typecheck` then fails on a floating Effect or an Effect warning.",
-    "2. **Type-aware lint.** [`oxlint.config.ts`](https://github.com/joelhooks/rat-stack/blob/main/oxlint.config.ts).",
-    "3. **A format check.** [`oxfmt.config.ts`](https://github.com/joelhooks/rat-stack/blob/main/oxfmt.config.ts), run as `oxfmt --check`.",
-    "4. **Behavior tests.** Vitest; prefer properties over examples. Effect code uses `@effect/vitest` with `it.effect`, as in [`packages/events/test/`](https://github.com/joelhooks/rat-stack/tree/main/packages/events/test).",
-    "5. **A commit hook that runs all four, an agent guard, and CI.** [`lefthook.yml`](https://github.com/joelhooks/rat-stack/blob/main/lefthook.yml) runs `pnpm check`, then `pnpm test`. [`scripts/vcs-command-policy.js`](https://github.com/joelhooks/rat-stack/blob/main/scripts/vcs-command-policy.js) refuses `--no-verify`, `git commit -n`, `LEFTHOOK=0`, `core.hooksPath` and other hook bypasses. Agent harnesses apply it to shell commands: Pi through [`.pi/extensions/git-interceptor/`](https://github.com/joelhooks/rat-stack/tree/main/.pi/extensions/git-interceptor), Claude Code through [`.claude/settings.json`](https://github.com/joelhooks/rat-stack/blob/main/.claude/settings.json) and Cursor through [`.cursor/hooks.json`](https://github.com/joelhooks/rat-stack/blob/main/.cursor/hooks.json). The guard stops an agent in one of those harnesses, not a person or a script: from a plain terminal, git still honors every bypass. [CI](https://github.com/joelhooks/rat-stack/blob/main/.github/workflows/ci.yml) runs the same checks on every pull request, and that catches everyone else.",
-    "",
-    "The Effect pieces are for projects that use Effect. Don't add Effect only to satisfy this list.",
-    "",
-    'Prove the floor before building on it: commit a type error and watch the hook refuse it, then have the agent try `git commit --no-verify` and watch its harness refuse that too. "Hooks passed" with no refusal shown is not proof.',
-    "",
-    "Alchemy, Foldkit, the cartridges and the content build are optional. Add each one when the project needs it.",
-    "",
-    "[Effect UI](https://ui.effect.website/article.md) continues Foldkit 0.x and will be the frontend of the future full-stack Foldkit. It is usable today from a commit-pinned snapshot on Effect 4.1.4, with server rendering, hydration and test harnesses, but it is not on npm yet. A new project can start on it. Rat-stack itself stays on Foldkit 0.170.0 until Effect UI is on npm and has an upgrade guide. See the [web system](__RATSTACK_ORIGIN__/systems/web#effect-ui) for how to install it.",
-    "",
-    "## Read this repo",
-    "",
-    "- [Home](__RATSTACK_ORIGIN__/): short overview",
-    "- [Glossary](__RATSTACK_ORIGIN__/glossary): A–Z terms with definitions and teaching pages",
-    "- [Public content corpus](__RATSTACK_ORIGIN__/llms-full.txt): rules, lore, and skills in one response",
-    "- [HTTP API](__RATSTACK_ORIGIN__/openapi.json): routes, inputs, outputs, and errors",
-    "- [MCP server](__RATSTACK_ORIGIN__/mcp): Model Context Protocol tools for search, reading, and code in a restricted environment",
-    "- [Ratstack news](__RATSTACK_ORIGIN__/news): Cloudflare, Alchemy, Foldkit and Effect news, ranked by interest; also [latest first](__RATSTACK_ORIGIN__/news/latest), an [Atom feed](__RATSTACK_ORIGIN__/news.xml) and the `listCafeNews` tool",
-    "- [Ratstack directory](__RATSTACK_ORIGIN__/directory): reviewed projects with per-letter stack evidence; also the `listCafeProjects` tool",
-    llmsAllStarsLinks,
-    "- [RatTube](__RATSTACK_ORIGIN__/tube): curated videos for learning Effect, Alchemy, XState, TypeScript, agents and MCP, Cloudflare, and systems thinking, ranked S to F with a short take on each",
-    llmsTubeLinks,
-    "- [Docs search](__RATSTACK_ORIGIN__/search): search the rules, lore, skills, and prompts in a browser; `?q=` opens a query; agents call the `search` and `read` tools",
-    "",
-    agentNextActions(originToken, tokenmaxxTitle),
-    "## Source files",
-    "",
-    entryList(publicSpecs),
-    "",
-    loreIndexSourceMarkdown,
-    "",
-    systemsIndexSourceMarkdown,
-    "",
-    "## Skills",
-    "",
-    entryList(skillTexts),
-  ].join("\n");
-
-  const llmsBody = yield* compileMarkdownBody(
-    llmsSourceMarkdown,
-    "ratstack-llms.md",
-    highlighter,
-    emptyTargets,
-    loreTermIndex,
-    "/llms.txt"
-  );
-
-  const llmsLoreLinks = loreMarkdownLinks(llmsBody.linkedLoreRoutes);
-
   const knownRoutes = new Set([
     tokenmaxxRoutePath,
     "/lore/cartridges/snes-sfam-cartridges.jpg",
@@ -2353,6 +2275,9 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/a2a",
     "/robots.txt",
     "/sitemap.xml",
+    "/sitemap.md",
+    "/resources",
+    "/resources.md",
     "/favicon.svg",
     "/favicon.ico",
     "/apple-touch-icon.png",
@@ -2482,14 +2407,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         "https://ratstack.sh"
       ),
     },
-    {
-      pageRoute: "/llms.txt",
-      sourcePath: "ratstack-llms.md",
-      text: `${llmsSourceMarkdown}\n${llmsLoreLinks}`.replaceAll(
-        originToken,
-        "https://ratstack.sh"
-      ),
-    },
   ];
 
   for (const document of documentsToCheck) {
@@ -2531,13 +2448,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       sourcePath: "ratstack-systems.md",
       text: systemsIndexSourceMarkdown,
       wovenLinks: systemsIndexBody.linkedLoreTerms,
-    },
-    {
-      routePath: "/llms.txt",
-      routes: llmsBody.linkedLoreRoutes,
-      sourcePath: "ratstack-llms.md",
-      text: llmsSourceMarkdown,
-      wovenLinks: llmsBody.linkedLoreTerms,
     },
     ...lawBodies.map(({ linkedLoreRoutes, linkedLoreTerms, spec }) => ({
       routePath: spec.routePath,
@@ -2636,12 +2546,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     );
   }
 
-  recordPageLinks(
-    "/llms.txt",
-    "ratstack-llms.md",
-    llmsSourceMarkdown,
-    llmsBody.linkedLoreRoutes
-  );
   recordLoreRoutes(
     "/llms-full.txt",
     loreTexts.map((lore) => lore.routePath)
@@ -2775,14 +2679,9 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       title: systemsIndexMetadata.title,
     },
     {
-      bodyHtml: llmsBody.bodyHtml,
-      description: tagline,
-      route: "/llms.txt",
-      title: "Agent guide",
-    },
-    {
       bodyHtml: "",
-      description: tagline,
+      description:
+        "Every rule, lore page, skill, prompt and the glossary in one Markdown response.",
       route: "/llms-full.txt",
       title: "Full agent guide",
     },
@@ -3018,7 +2917,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       systemsIndexBodyHtml,
       glossaryIndexMarkdown,
       glossaryIndexBody.bodyHtml,
-      llmsLoreLinks,
       emojiSvg,
       stylesheet,
       ...publicSpecs.map((spec) => spec.text),
@@ -3220,12 +3118,17 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const bodyMarkdown = deriveAgentMarkdown(
+        const pageMarkdown = deriveAgentMarkdown(
           `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
           "published-page.md"
         );
 
-        const text = renderAgentPage(bodyMarkdown, spec.routePath, spec.title);
+        const bodyMarkdown = deriveAgentMarkdown(
+          spec.cleanText,
+          "published-page.md"
+        );
+
+        const text = renderAgentPage(pageMarkdown, spec.routePath, spec.title);
 
         return {
           ...contentDates(spec.rawText, spec.sourcePath),
@@ -3261,7 +3164,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const bodyMarkdown = deriveAgentMarkdown(
+        const pageMarkdown = deriveAgentMarkdown(
           withNewsCallout(
             `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
             skill.routePath
@@ -3269,8 +3172,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           "published-skill.md"
         );
 
+        const bodyMarkdown = deriveAgentMarkdown(
+          skill.cleanText,
+          "published-skill.md"
+        );
+
         const text = contentWithOrigin(
-          renderAgentPage(bodyMarkdown, skill.routePath, skill.name),
+          renderAgentPage(pageMarkdown, skill.routePath, skill.name),
           "https://ratstack.sh"
         );
 
@@ -3308,7 +3216,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const bodyMarkdown = deriveAgentMarkdown(
+        const pageMarkdown = deriveAgentMarkdown(
           withNewsCallout(
             `${lore.text}${pageFooterMarkdown(lore.routePath)}`,
             lore.routePath
@@ -3316,7 +3224,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           "published-lore.md"
         );
 
-        const text = renderAgentPage(bodyMarkdown, lore.routePath, lore.title);
+        const bodyMarkdown = deriveAgentMarkdown(
+          lore.cleanText,
+          "published-lore.md"
+        );
+
+        const text = renderAgentPage(pageMarkdown, lore.routePath, lore.title);
 
         return {
           ...contentDates(lore.rawText, lore.sourcePath),
@@ -3743,10 +3656,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   yield* writeDocFences({
-    published: [
-      ...resources,
-      { routePath: "/llms.txt", sourcePath: "", text: llmsSourceMarkdown },
-    ],
+    published: [...resources],
     references: referenceBodies(preparedCode.snippets.values()),
     root,
   });
@@ -3775,6 +3685,94 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ...workshop.pages.map((page) => page.routePath),
     "/search",
   ];
+
+  const exportedPages = [
+    ...lawSources,
+    ...loreSources,
+    ...skillSources,
+    ...promptSources,
+    {
+      documentHtml: promptsIndexDocument,
+      routePath: "/prompts",
+      text: promptsIndexMarkdown,
+    },
+    ...cafeNewsDocuments,
+    {
+      documentHtml: cafeDirectoryDocument,
+      routePath: "/directory",
+      text: cafeDirectoryText,
+    },
+    {
+      documentHtml: allStarsIndexDocument,
+      routePath: "/all-stars",
+      text: allStarsIndexText,
+    },
+    ...allStarsSources,
+    ...tubeVideoSources,
+    {
+      documentHtml: tubeDocument,
+      routePath: tubeRoutePath,
+      text: tubeText,
+    },
+    ...workshopSources,
+    {
+      documentHtml: searchPageDocument,
+      routePath: "/search",
+      text: searchPageText,
+    },
+    {
+      documentHtml: homeDocumentHtml,
+      routePath: "/",
+      text: `${homeMarkdownTemplate}${pageFooterMarkdown("/")}`,
+    },
+    {
+      documentHtml: loreIndexDocumentHtml,
+      routePath: "/lore",
+      text: `${loreIndexMarkdown}${pageFooterMarkdown("/lore")}`,
+    },
+    {
+      documentHtml: systemsIndexDocumentHtml,
+      routePath: "/systems",
+      text: `${systemsIndexMarkdown}${pageFooterMarkdown("/systems")}`,
+    },
+    {
+      documentHtml: skillIndexDocumentHtml,
+      routePath: "/skills",
+      text: `${skillIndexMarkdown}${pageFooterMarkdown("/skills")}`,
+    },
+    {
+      documentHtml: glossaryIndexDocumentHtml,
+      routePath: "/glossary",
+      text: glossaryIndexMarkdown,
+    },
+  ];
+
+  const pageSizes = exportedPages.map((page) => {
+    const markdown = contentWithOrigin(page.text, "https://ratstack.sh");
+
+    return {
+      bytes: Buffer.byteLength(markdown),
+      routePath: page.routePath,
+      title:
+        markdown
+          .split("\n")
+          .find((line) => line.startsWith("# "))
+          ?.slice(2)
+          .trim() ?? page.routePath,
+    };
+  });
+
+  const sizeSamplePage = yield* Effect.fromNullishOr(
+    exportedPages.find((page) => page.routePath === "/lore/cartridges")
+  ).pipe(
+    Effect.mapError(() =>
+      violation(
+        "The llms.txt size sample route /lore/cartridges is not published",
+        "llms.txt states the Markdown and HTML sizes of one real page",
+        "point `sizeSamplePage` in `apps/site/scripts/generate-content.ts` at a published lore route"
+      )
+    )
+  );
 
   const contentData = [
     { path: skillBundlePath, value: skillBundle },
@@ -3806,16 +3804,26 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           dillonPosterRoutePath,
           ...avatarImages.map((image) => image.path),
         ],
-        llmsAllStarsLinks,
-        llmsTubeLinks,
-        llmsLoreLinks,
         loreIndexMarkdown: `${loreIndexMarkdown}${pageFooterMarkdown("/lore")}`,
         pageRoutes,
+        pages: pageSizes,
         resources: resources.map(
           ({ bodyMarkdown: _bodyMarkdown, text: _text, ...metadata }) =>
             metadata
         ),
+        sizeSample: {
+          htmlBytes: Buffer.byteLength(sizeSamplePage.documentHtml),
+          markdownBytes: Buffer.byteLength(
+            contentWithOrigin(sizeSamplePage.text, "https://ratstack.sh")
+          ),
+          routePath: sizeSamplePage.routePath,
+        },
         skillIndexMarkdown: `${skillIndexMarkdown}${pageFooterMarkdown("/skills")}`,
+        stackPins: stackPins(
+          peerInputs.root,
+          peerInputs.infra,
+          peerInputs.core
+        ),
         systemsIndexMarkdown: `${systemsIndexMarkdown}${pageFooterMarkdown("/systems")}`,
       },
     },
@@ -3891,67 +3899,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ...infrastructureImages,
     { base64: dillonPosterJpegBase64, path: dillonPosterRoutePath },
     ...avatarImages,
-  ];
-
-  const exportedPages = [
-    ...lawSources,
-    ...loreSources,
-    ...skillSources,
-    ...promptSources,
-    {
-      documentHtml: promptsIndexDocument,
-      routePath: "/prompts",
-      text: promptsIndexMarkdown,
-    },
-    ...cafeNewsDocuments,
-    {
-      documentHtml: cafeDirectoryDocument,
-      routePath: "/directory",
-      text: cafeDirectoryText,
-    },
-    {
-      documentHtml: allStarsIndexDocument,
-      routePath: "/all-stars",
-      text: allStarsIndexText,
-    },
-    ...allStarsSources,
-    ...tubeVideoSources,
-    {
-      documentHtml: tubeDocument,
-      routePath: tubeRoutePath,
-      text: tubeText,
-    },
-    ...workshopSources,
-    {
-      documentHtml: searchPageDocument,
-      routePath: "/search",
-      text: searchPageText,
-    },
-    {
-      documentHtml: homeDocumentHtml,
-      routePath: "/",
-      text: `${homeMarkdownTemplate}${pageFooterMarkdown("/")}`,
-    },
-    {
-      documentHtml: loreIndexDocumentHtml,
-      routePath: "/lore",
-      text: `${loreIndexMarkdown}${pageFooterMarkdown("/lore")}`,
-    },
-    {
-      documentHtml: systemsIndexDocumentHtml,
-      routePath: "/systems",
-      text: `${systemsIndexMarkdown}${pageFooterMarkdown("/systems")}`,
-    },
-    {
-      documentHtml: skillIndexDocumentHtml,
-      routePath: "/skills",
-      text: `${skillIndexMarkdown}${pageFooterMarkdown("/skills")}`,
-    },
-    {
-      documentHtml: glossaryIndexDocumentHtml,
-      routePath: "/glossary",
-      text: glossaryIndexMarkdown,
-    },
   ];
 
   const exportedByRoute = new Map<string, string>([

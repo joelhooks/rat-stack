@@ -102,6 +102,10 @@ export const execute = {
   contract: {
     ...generatedExecuteProjection.capability.contract,
     description: executeDescription,
+    guide: {
+      example: { code: "return 1 + 1" },
+      job: "Chain several calls in one program",
+    },
   },
 };
 

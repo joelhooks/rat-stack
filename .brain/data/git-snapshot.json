@@ -1,6 +1,6 @@
 {
   "files": {
-    ".brain/areas/agent-front-door.mdfx": "33ae3b8577f7510daca130a8f45a5c41639c6a25447c0b932a502c8518b36fc5",
+    ".brain/areas/agent-front-door.mdfx": "b5c77de8b3ff36eec72b59100b88caaacfd9defefd7b64ed25ca7a9ebaa82d8a",
     ".brain/areas/all-stars.mdfx": "6c6c2de1c88e11ce9fb8583544ffcdf9844bc67c2e05c93a53fe057cb5aa8fc3",
     ".brain/areas/analytics.mdfx": "056af0c87ec38ead3e471376745c122b541b591eac1c5732e9c0684ce9d983c1",
     ".brain/areas/auth.mdfx": "5bbaee5baa4d44fa573650fd85b7a97552155c5cf7b43ecc19582bf532bb1033",
@@ -197,7 +197,7 @@
     "packages/code-snippets/src/pipeline.ts": "e746b13e1ffd662ffa786b0b878f7a100087c89e8ce470d7ed7bd4054c487813",
     "packages/code-snippets/src/scanner.ts": "7c31b488f025d2cefe09acefb4f97b7607ab12fe153ea78ab1d6639a63ad1ff8",
     "packages/core/src/app-config.ts": "9da50a4d16cfb2ef1acc3d28c22dfd86633dbd9fda293273587b008e6e9fe893",
-    "packages/core/src/contracts.ts": "4b15a1ec18bccfd32d7466d62bb2aa3f7bdd0bca24a4bcd51859faa1d98f58e6",
+    "packages/core/src/contracts.ts": "867c0bc3b1ced7eaab20c783b9197c70eb45be689e0865f121f32a75b5d5da92",
     "packages/core/src/events-off.ts": "2ff9e4afefc3c0d9df19fce8a472779974495910f4088cc775d07817cf4326cc",
     "packages/core/src/file-inspector.ts": "81825ea07b0b71b34c3b541a4d7e8262e91591e57c72123c173750d56751b332",
     "packages/core/src/flag-journal.ts": "537af612a19da62b604d801581bb9a5070ea6c82b476d24f469ea8082985894a",

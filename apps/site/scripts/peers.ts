@@ -72,6 +72,19 @@ export const peerPins = (root: string, infra: string, core: string): Pins => ({
   xstateEffect: manifestPin(core, "@xstate/effect"),
 });
 
+export const stackPins = (root: string, infra: string, core: string) => {
+  const pins = peerPins(root, infra, core);
+
+  return [
+    { name: "effect", version: pins.effect },
+    { name: "alchemy", version: pins.alchemy },
+    { name: "xstate", version: pins.xstate },
+    { name: "@xstate/effect", version: pins.xstateEffect },
+    { name: "typescript", version: manifestPin(root, "typescript") },
+    { name: "vitest", version: manifestPin(root, "vitest") },
+  ];
+};
+
 const cell = (value: string) =>
   value.replaceAll("|", "&#124;").replaceAll("\n", " ");
 
