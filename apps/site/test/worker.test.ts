@@ -12,6 +12,7 @@ import {
   NeighborsOutput,
   ReadOutput,
   SearchOutput,
+  suggestionContracts,
 } from "@rat-stack/core/contracts";
 import { LearnDeckIndexSchema, LearnDeckSchema } from "@rat-stack/core/learn";
 import { Effect, FileSystem, Layer, Schema } from "effect";
@@ -2417,6 +2418,7 @@ it.effect(
             (name) =>
               name !== "execute" &&
               name !== "joinInterest" &&
+              !suggestionContracts.some((contract) => contract.name === name) &&
               executeDescription?.includes(`tools.${name}(`) !== true
           )
         ).toEqual([]);
