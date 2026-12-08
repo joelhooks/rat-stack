@@ -52,8 +52,14 @@ export {
   TICKET_TTL_MILLIS,
   TicketClaimsSchema,
   TicketSourceSchema,
+  ticketLifetime,
+  unexpectedTicket,
 } from "./intake-ticket.js";
 
-export type { TicketClaims, TicketSource } from "./intake-ticket.js";
+export type {
+  TicketClaims,
+  TicketExpectation,
+  TicketSource,
+} from "./intake-ticket.js";
 
 export { InvalidTicket } from "./invalid-ticket.js";

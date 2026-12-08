@@ -66,6 +66,7 @@ import { observeRequestLog } from "./request-log.js";
 import { layerWorkerLoader, sandboxLimits } from "./sandbox-loader.js";
 import type { WorkerLoaderBinding } from "./sandbox-worker-loader.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
+import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
 import {
   chromeWebMcpTrialToken,
   edgeWebMcpTrialToken,
@@ -273,6 +274,22 @@ export const makeMischief = (
       )
     );
 
+    const catalogBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
+      environment.CATALOG
+    );
+
+    const catalogToken = Schema.decodeUnknownOption(Schema.NonEmptyString)(
+      environment.CATALOG_OPERATOR_TOKEN
+    );
+
+    const suggestionQueue =
+      Option.isSome(catalogBinding) && Option.isSome(catalogToken)
+        ? catalogSuggestionQueue(
+            catalogBinding.value,
+            Redacted.make(catalogToken.value)
+          )
+        : undefined;
+
     const workerRoutes = mischiefRoutes({
       assets,
       contentStore,
@@ -286,6 +303,7 @@ export const makeMischief = (
       legacyMcp,
       rateLimits,
       staticCache: cloudflareStaticCache,
+      suggestions: { queue: suggestionQueue },
       webBotAuth: {
         enabled: webBotAuthEnabled,
         privateJwk: webBotAuthPrivateJwk.pipe(

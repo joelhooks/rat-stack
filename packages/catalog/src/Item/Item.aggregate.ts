@@ -10,11 +10,16 @@ import {
   RecordSighting,
   SightingRecorded,
 } from "./RecordSighting.command.ts";
-import { ItemKind } from "./Sighting.ts";
+import { RecordSuggestion } from "./RecordSuggestion.command.ts";
+import { ItemKind, suggestionItemKind, suggestionSource } from "./Sighting.ts";
 import { UnseenItem } from "./UnseenItem.rejection.ts";
+
+const sightingKeyOf = (source: string, observedAt: DateTime.Utc) =>
+  `${source.length}:${source}:${DateTime.formatIsoDateUtc(observedAt)}`;
 
 const ItemState = Schema.Struct({
   kind: Schema.NullOr(ItemKind),
+  kindSource: Schema.optionalKey(Schema.Literals(["sighting", "suggestion"])),
   sightingKeys: Schema.Array(Schema.String),
   decision: Schema.Literals(["undecided", "kept", "dropped"]),
 });
@@ -25,17 +30,21 @@ export class Item extends Domain.Aggregate(
     id: ItemId,
     state: ItemState,
     initial: { kind: null, sightingKeys: [], decision: "undecided" },
-    commands: [RecordSighting, Keep, Drop],
+    commands: [RecordSighting, RecordSuggestion, Keep, Drop],
     decide: {
       RecordSighting: (state, command) => {
-        if (state.kind !== null && state.kind !== command.kind) {
+        if (
+          state.kind !== null &&
+          state.kindSource !== "suggestion" &&
+          state.kind !== command.kind
+        ) {
           return new KindMismatch({
             recorded: state.kind,
             requested: command.kind,
           });
         }
 
-        const sightingKey = `${command.source.length}:${command.source}:${DateTime.formatIsoDateUtc(command.observedAt)}`;
+        const sightingKey = sightingKeyOf(command.source, command.observedAt);
 
         return state.sightingKeys.includes(sightingKey)
           ? []
@@ -46,6 +55,23 @@ export class Item extends Domain.Aggregate(
                 observedAt: command.observedAt,
                 metrics: command.metrics,
                 author: command.author?.toLowerCase(),
+                sightingKey,
+              }),
+            ];
+      },
+      RecordSuggestion: (state, command) => {
+        const source = suggestionSource(command.suggestion.kind);
+        const sightingKey = sightingKeyOf(source, command.observedAt);
+
+        return state.sightingKeys.includes(sightingKey)
+          ? []
+          : [
+              new SightingRecorded({
+                kind: state.kind ?? suggestionItemKind[command.suggestion.kind],
+                source,
+                observedAt: command.observedAt,
+                metrics: {},
+                suggestion: command.suggestion,
                 sightingKey,
               }),
             ];
@@ -70,11 +96,27 @@ export class Item extends Domain.Aggregate(
       },
     },
     evolve: {
-      SightingRecorded: (state, event) => ({
-        ...state,
-        kind: event.kind,
-        sightingKeys: [...state.sightingKeys, event.sightingKey],
-      }),
+      SightingRecorded: (state, event): typeof ItemState.Type => {
+        const sightingKeys = [...state.sightingKeys, event.sightingKey];
+
+        if (event.suggestion === undefined) {
+          return {
+            ...state,
+            kind: event.kind,
+            kindSource: "sighting",
+            sightingKeys,
+          };
+        }
+
+        return state.kind === null
+          ? {
+              ...state,
+              kind: event.kind,
+              kindSource: "suggestion",
+              sightingKeys,
+            }
+          : { ...state, sightingKeys };
+      },
       ItemKept: (state): typeof ItemState.Type => ({
         ...state,
         decision: "kept",
@@ -82,6 +124,14 @@ export class Item extends Domain.Aggregate(
       ItemDropped: (state): typeof ItemState.Type => ({
         ...state,
         decision: "dropped",
+      }),
+    },
+    reply: {
+      RecordSuggestion: (state, events) => ({
+        outcome:
+          events.length > 0 && state.sightingKeys.length === 1
+            ? "new"
+            : "merged",
       }),
     },
   },

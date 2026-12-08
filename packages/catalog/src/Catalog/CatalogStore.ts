@@ -9,6 +9,8 @@ import type {
   RepeatAuthorsInput,
   RisingEntry,
   RisingInput,
+  SuggestionEntry,
+  SuggestionsInput,
 } from "./CatalogValues.ts";
 import type { InvalidCatalogCursor } from "./InvalidCatalogCursor.rejection.ts";
 import type { InvalidCatalogInput } from "./InvalidCatalogInput.rejection.ts";
@@ -39,6 +41,13 @@ export class CatalogStore extends Context.Service<
       page: Domain.Query.PageRequest
     ) => Effect.Effect<
       Domain.Query.Page<typeof RepeatAuthorEntry.Type>,
+      ReadFailure
+    >;
+    readonly suggestions: (
+      input: typeof SuggestionsInput.Type,
+      page: Domain.Query.PageRequest
+    ) => Effect.Effect<
+      Domain.Query.Page<typeof SuggestionEntry.Type>,
       ReadFailure
     >;
   }

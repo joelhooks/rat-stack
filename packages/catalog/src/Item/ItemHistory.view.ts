@@ -8,11 +8,11 @@ import { ItemDropped } from "./Drop.command.ts";
 import { Item } from "./Item.aggregate.ts";
 import { ItemKept } from "./Keep.command.ts";
 import { SightingRecorded } from "./RecordSighting.command.ts";
-import { Sighting } from "./Sighting.ts";
+import { SuggestedSighting } from "./Sighting.ts";
 
 const HistoryState = Schema.Struct({
   sightings: Schema.Natural,
-  latestSighting: Schema.NullOr(Sighting),
+  latestSighting: Schema.NullOr(SuggestedSighting),
   decision: Schema.Literals(["undecided", "kept", "dropped"]),
   why: Schema.NullOr(Schema.String),
 });

@@ -9,6 +9,7 @@ import {
   TICKET_TTL_MILLIS,
   TicketSourceSchema,
 } from "../src/intake.js";
+import type { TicketExpectation } from "../src/intake.js";
 
 const sources = [
   PAGE_TICKET_SOURCE,
@@ -22,9 +23,14 @@ const Step = Schema.Union([
     source: Schema.Literals([0, 1, 2]),
   }),
   Schema.Struct({
+    expect: Schema.Literals(["any", 0, 1, 2, "refuse-1"]),
     kind: Schema.Literal("verify"),
     submission: Schema.Literals([0, 1]),
     ticket: Schema.Literals([0, 1, 2]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("tick"),
+    minutes: Schema.Literals([10, 29, 30]),
   }),
   Schema.Struct({ kind: Schema.Literal("forge") }),
   Schema.Struct({
@@ -59,12 +65,40 @@ interface ModelTicket {
   readonly value: string;
 }
 
+const EXPECTED_MAX_AGE_MILLIS = 30 * 60 * 1000;
+
+type Expected = "any" | 0 | 1 | 2 | "refuse-1";
+
+const expectations: Record<Expected, TicketExpectation | undefined> = {
+  0: { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[0] },
+  1: { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[1] },
+  2: { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[2] },
+  any: undefined,
+  "refuse-1": { refuse: [sources[1]] },
+};
+
+const expectationOf = (expected: Expected) => expectations[expected];
+
 const expectedReason = (
   ticket: ModelTicket,
   submission: number,
-  now: number
+  now: number,
+  expected: Expected
 ) => {
-  if (now >= ticket.mintedAt + TICKET_TTL_MILLIS) {
+  if (
+    expected === "refuse-1"
+      ? ticket.source === 1
+      : expected !== "any" && expected !== ticket.source
+  ) {
+    return "foreign";
+  }
+
+  const lifetime =
+    expected === "any" || expected === "refuse-1"
+      ? TICKET_TTL_MILLIS
+      : EXPECTED_MAX_AGE_MILLIS;
+
+  if (now >= ticket.mintedAt + lifetime) {
     return "expired";
   }
 
@@ -83,6 +117,12 @@ const runAgainstModel = (generated: readonly (typeof Step.Type)[]) =>
       if (step.kind === "wait") {
         now += step.hours * 60 * 60 * 1000;
         yield* TestClock.adjust(`${step.hours} hours`);
+        continue;
+      }
+
+      if (step.kind === "tick") {
+        now += step.minutes * 60 * 1000;
+        yield* TestClock.adjust(`${step.minutes} minutes`);
         continue;
       }
 
@@ -113,11 +153,12 @@ const runAgainstModel = (generated: readonly (typeof Step.Type)[]) =>
         continue;
       }
 
-      const reason = expectedReason(ticket, step.submission, now);
+      const reason = expectedReason(ticket, step.submission, now, step.expect);
 
       const verifying = tickets.verify(
         ticket.value,
-        `submission-${step.submission}`
+        `submission-${step.submission}`,
+        expectationOf(step.expect)
       );
 
       if (reason === undefined) {

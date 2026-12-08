@@ -109,6 +109,11 @@
       "import": "./dist/join-interest.js",
       "default": "./dist/join-interest.js"
     },
+    "./suggest": {
+      "types": "./src/suggest.ts",
+      "import": "./dist/suggest.js",
+      "default": "./dist/suggest.js"
+    },
     "./event-sink": {
       "types": "./src/event-sink.ts",
       "import": "./dist/event-sink.js",

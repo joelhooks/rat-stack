@@ -114,31 +114,44 @@ export const installReaderTools = () => {
       );
 
     Effect.runFork(
-      Effect.tryPromise(() => import("./web-mcp.js")).pipe(
-        Effect.flatMap(({ dispatchSeek, pageFacts, registerReaderTools }) =>
-          Effect.gen(function* registerOnce() {
-            if (!(yield* Deferred.isDone(facts))) {
-              const read = pageFacts(document);
+      Effect.all(
+        [
+          Effect.tryPromise(() => import("./web-mcp.js")).pipe(
+            Effect.flatMap(({ dispatchSeek, pageFacts, registerReaderTools }) =>
+              Effect.gen(function* registerOnce() {
+                if (!(yield* Deferred.isDone(facts))) {
+                  const read = pageFacts(document);
 
-              Deferred.doneUnsafe(
-                facts,
-                Effect.succeed(declarative ? read : { ...read, declared: [] })
-              );
-            }
+                  Deferred.doneUnsafe(
+                    facts,
+                    Effect.succeed(
+                      declarative ? read : { ...read, declared: [] }
+                    )
+                  );
+                }
 
-            return yield* registerReaderTools(
-              context,
-              signal,
-              yield* Deferred.await(facts),
-              {
-                answerForms: (answer) => {
-                  Deferred.doneUnsafe(answerer, Effect.succeed(answer));
-                },
-                seek: dispatchSeek(document),
-              }
-            );
-          })
-        ),
+                return yield* registerReaderTools(
+                  context,
+                  signal,
+                  yield* Deferred.await(facts),
+                  {
+                    answerForms: (answer) => {
+                      Deferred.doneUnsafe(answerer, Effect.succeed(answer));
+                    },
+                    seek: dispatchSeek(document),
+                  }
+                );
+              })
+            )
+          ),
+          Effect.tryPromise(() => import("./web-mcp-suggestions.js")).pipe(
+            Effect.flatMap(({ registerSuggestionTools }) =>
+              registerSuggestionTools(context, signal, window.location.origin)
+            )
+          ),
+        ],
+        { concurrency: "unbounded", discard: true }
+      ).pipe(
         Effect.andThen(Effect.never),
         Effect.scoped,
         Effect.tapError(onRegistrationError),

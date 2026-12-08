@@ -10,6 +10,7 @@ import {
   RepeatAuthorsLive,
 } from "./Catalog/RepeatAuthors.query.ts";
 import { Rising, RisingLive } from "./Catalog/Rising.query.ts";
+import { Suggestions, SuggestionsLive } from "./Catalog/Suggestions.query.ts";
 import { Item } from "./Item/Item.aggregate.ts";
 import { ItemHistory, ItemHistoryLive } from "./Item/ItemHistory.view.ts";
 
@@ -19,7 +20,7 @@ export class Catalog extends Domain.Model(
     aggregates: [Item],
     views: [ItemHistory],
     projections: [CatalogIndex],
-    queries: [Rising, RepeatAuthors],
+    queries: [Rising, RepeatAuthors, Suggestions],
   },
   {
     description:
@@ -31,5 +32,6 @@ export const CatalogHandlers = Layer.mergeAll(
   ItemHistoryLive,
   CatalogIndexLive,
   RisingLive,
-  RepeatAuthorsLive
+  RepeatAuthorsLive,
+  SuggestionsLive
 );

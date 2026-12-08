@@ -3,7 +3,7 @@ import { it, expect } from "@effect/vitest";
 import { CatalogEventRow } from "@rat-stack/catalog/Catalog/CatalogValues";
 import { ItemId } from "@rat-stack/catalog/Item/Item.id";
 import { SightingRecorded } from "@rat-stack/catalog/Item/RecordSighting.command";
-import { Sighting } from "@rat-stack/catalog/Item/Sighting";
+import { SuggestedSighting } from "@rat-stack/catalog/Item/Sighting";
 import * as Arbitrary from "effect/Arbitrary";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -14,7 +14,7 @@ import { sqliteCatalogFixture } from "./SqliteCatalog.ts";
 it.effect.prop(
   "every generated accepted Sighting persists under the real SQLite migration without narrowing its metrics",
   {
-    sighting: Arbitrary.schema(Sighting),
+    sighting: Arbitrary.schema(SuggestedSighting),
   },
   ({ sighting }) =>
     Effect.gen(function* persistAcceptedSighting() {

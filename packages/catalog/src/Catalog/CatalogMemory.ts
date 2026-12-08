@@ -11,6 +11,7 @@ import {
   catalogPage,
   risingScope,
   repeatAuthorsScope,
+  suggestionsScope,
   compareCatalogText,
   readCatalogCursor,
   validateCatalogPage,
@@ -23,12 +24,15 @@ import {
   validateCatalogRows,
   validateRepeatAuthorsInput,
   validateRisingInput,
+  validateSuggestionsInput,
 } from "./CatalogValues.ts";
 import type {
   EditorialDecision,
   RepeatAuthorsInput,
   RisingEntry,
   RisingInput,
+  SuggestionEntry,
+  SuggestionsInput,
 } from "./CatalogValues.ts";
 
 interface StoredCatalogRow {
@@ -45,7 +49,10 @@ interface Observation {
 
 const observationsIn = (
   rows: readonly (typeof CatalogEventRow.Type)[],
-  input: typeof RisingInput.Type | typeof RepeatAuthorsInput.Type
+  input:
+    | typeof RisingInput.Type
+    | typeof RepeatAuthorsInput.Type
+    | typeof SuggestionsInput.Type
 ) =>
   rows.flatMap((row) => {
     if (!Predicate.isTagged(row.event, "SightingRecorded")) {
@@ -163,6 +170,61 @@ const risingEntries = (
   );
 };
 
+const suggestionEntries = (
+  rows: readonly Observation[],
+  decisions: ReturnType<typeof currentDecisions>
+) => {
+  const groups = new Map<string, Observation[]>();
+
+  for (const row of rows) {
+    if (row.event.suggestion !== undefined) {
+      const group = groups.get(row.item) ?? [];
+      group.push(row);
+      groups.set(row.item, group);
+    }
+  }
+
+  return [...groups.values()]
+    .flatMap((group): (typeof SuggestionEntry.Type)[] => {
+      const ordered = group.toSorted(
+        (left, right) =>
+          DateTime.toEpochMillis(left.event.observedAt) -
+            DateTime.toEpochMillis(right.event.observedAt) ||
+          left.seq - right.seq ||
+          compareCatalogText(left.id, right.id)
+      );
+
+      const first = ordered.at(0);
+      const last = ordered.at(-1);
+
+      if (
+        first === undefined ||
+        last === undefined ||
+        last.event.suggestion === undefined
+      ) {
+        return [];
+      }
+
+      return [
+        {
+          item: last.item,
+          kind: last.event.kind,
+          latest: last.event.suggestion,
+          suggestions: ordered.length,
+          firstAt: first.event.observedAt,
+          lastAt: last.event.observedAt,
+          decision: decisions.get(last.item)?.decision ?? "none",
+        },
+      ];
+    })
+    .toSorted(
+      (left, right) =>
+        DateTime.toEpochMillis(right.lastAt) -
+          DateTime.toEpochMillis(left.lastAt) ||
+        compareCatalogText(left.item, right.item)
+    );
+};
+
 export const CatalogMemory = Layer.effect(
   CatalogStore,
   Effect.gen(function* makeCatalogMemory() {
@@ -252,6 +314,42 @@ export const CatalogMemory = Layer.effect(
           key: entry.item,
         }));
       }),
+      suggestions: Effect.fn("CatalogMemory.suggestions")(
+        function* suggestions(input, page) {
+          yield* validateSuggestionsInput(input);
+          yield* validateCatalogPage(page, "suggestions");
+          const scope = suggestionsScope(input);
+
+          const cursor = yield* readCatalogCursor(
+            "Suggestions",
+            scope,
+            page.after
+          );
+
+          const allRows = [...(yield* Ref.get(state)).values()].map(
+            (value) => value.row
+          );
+
+          const entries = suggestionEntries(
+            observationsIn(allRows, input),
+            currentDecisions(allRows)
+          ).filter((entry) => {
+            const lastAt = DateTime.toEpochMillis(entry.lastAt);
+
+            return (
+              cursor === null ||
+              lastAt < cursor.rank ||
+              (lastAt === cursor.rank &&
+                compareCatalogText(entry.item, cursor.key) > 0)
+            );
+          });
+
+          return catalogPage("Suggestions", scope, entries, page, (entry) => ({
+            rank: DateTime.toEpochMillis(entry.lastAt),
+            key: entry.item,
+          }));
+        }
+      ),
       repeatAuthors: Effect.fn("CatalogMemory.repeatAuthors")(
         function* repeatAuthors(input, page) {
           yield* validateRepeatAuthorsInput(input);

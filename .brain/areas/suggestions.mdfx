@@ -1,0 +1,60 @@
+---
+title: "Suggestions"
+description: "Outside agents and people suggest news, projects, people, lore, and videos; a person reviews every one before anything is published."
+group: system
+terms:
+  - "content suggestion"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/src/suggest-contracts.ts
+    title: "Suggestion contracts"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The five contracts, their schemas, and their named failures."
+    accessed: "2026-12-08"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/catalog/src/Item/RecordSuggestion.command.ts
+    title: "RecordSuggestion command"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "How a suggestion becomes a catalog sighting."
+    accessed: "2026-12-08"
+---
+
+## What it does
+
+Five [capabilities](/systems/capabilities) take suggestions: `suggestNews`, `suggestProject`, `suggestPerson`, `suggestLore`, and `suggestVideo`.
+They are on HTTP at `POST /api/<tool>`, on MCP, and on the site's WebMCP tools.
+Code mode cannot call them, because they write.
+Each tool's guide names its review job and an example call, so the five appear in the jobs table of the generated `llms.txt` router.
+
+Each call takes one to five public https `sources`, a plain-text `reason` of at most 500 characters, and a single-use `ticket` from `/suggest`.
+`suggestLore` also takes an optional `route` to correct an existing page.
+The receipt names the canonical URL and says whether the suggestion is new or merged with an earlier one.
+
+The site records each suggestion in the private [catalog](/systems/catalog) as a sighting from source `suggestion:<kind>`.
+Repeats of one canonical URL collapse onto one item.
+A correction collapses onto its route.
+A suggestion's kind stays on the suggestion.
+It gives an unseen item a provisional kind, and the first monitored sighting replaces that kind without a conflict.
+
+## The standard
+
+- Nothing a caller sends is published. The desk reads the `Suggestions` Query and decides each item with Keep or Drop.
+- A Keep does not touch the site. The desk turns kept suggestions into content pull requests through the normal gate.
+- Missing configuration fails closed before anything else runs. The tools return `SuggestionsOffline` without spending a ticket or fetching a source, `/suggest` shows the offline notice, and the rest of the site keeps serving.
+- A ticket lasts 30 minutes and covers one exact suggestion. The handler binds it to a SHA-256 digest of the kind, item, sources, reason, and route. A retry of the same suggestion passes. A changed source or reason is refused. A ticket from another channel is refused without being spent, and `joinInterest` refuses suggestion tickets.
+- Each address may make five suggestions a minute.
+- Every source must sit on a public hostname. The guard refuses IP addresses, `localhost`, special-use names such as `.local` and `.internal`, tailnet names under `ts.net`, ratstack.sh itself, ports, and credentials. It strips trailing dots before it checks.
+- The probe sends `HEAD`, or a one-byte ranged `GET` when an origin refuses `HEAD`. It cancels every response body.
+- The probe follows at most three redirects. It checks each hop against the same host rules before it requests the hop.
+- Each source has five seconds; a slow request is aborted. Two sources are probed at a time.
+- The site reaches the catalog over a private service binding. The catalog's operator Api stays off the public site.
+- The tools also appear on the legacy MCP endpoint, which has no ticket service. There they always return `SuggestionsOffline`, like `joinInterest`.
+- Every refusal names what failed, why, and what to do next.
+- People without an agent can use the [issue forms](https://github.com/joelhooks/rat-stack/issues/new/choose).
+
+## How to check
+
+Run `pnpm --filter @rat-stack/core test` for the guard: offline order, rate limit, ticket binding and expiry, unreachable sources, and canonical URLs. The same run checks generated hostnames against an independent model of host classes, and generated redirect chains against the hop rules and limit.
+Run `pnpm --filter @rat-stack/catalog test` for generated suggestion histories checked against an independent model of dedupe, kinds, and Keep/Drop.
+Run `pnpm --filter @rat-stack/catalog-server test` to compare the memory and D1 `Suggestions` Query on generated rows.
+Run `pnpm --filter @rat-stack/site test` for the HTTP and MCP path from `/suggest` to the queue. It also covers the probe's `HEAD` fallback, body cancellation, and timeout, and the queue adapter against the real operator Api.
+
+After a deploy, fetch a ticket from `https://ratstack.sh/suggest`, send one suggestion, and find it in the `Suggestions` Query.

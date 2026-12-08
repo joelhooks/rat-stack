@@ -6,6 +6,7 @@ import {
   catalogPage,
   risingScope,
   repeatAuthorsScope,
+  suggestionsScope,
   readCatalogCursor,
   validateCatalogPage,
 } from "@rat-stack/catalog/Catalog/CatalogPaging";
@@ -13,12 +14,14 @@ import { CatalogStore } from "@rat-stack/catalog/Catalog/CatalogStore";
 import { CatalogUnavailable } from "@rat-stack/catalog/Catalog/CatalogUnavailable.rejection";
 import {
   CatalogEventRow,
+  EditorialDecision,
   editorialDecisionOf,
   RepeatAuthorEntry,
   RisingEntry,
   validateCatalogRows,
   validateRepeatAuthorsInput,
   validateRisingInput,
+  validateSuggestionsInput,
 } from "@rat-stack/catalog/Catalog/CatalogValues";
 import type { InvalidCatalogInput } from "@rat-stack/catalog/Catalog/InvalidCatalogInput.rejection";
 import { Effect } from "effect";
@@ -43,7 +46,7 @@ export interface CatalogSqlStatement {
 
 export interface CatalogSql {
   readonly query: (
-    operation: "rising" | "repeatAuthors",
+    operation: "rising" | "repeatAuthors" | "suggestions",
     statement: CatalogSqlStatement
   ) => Effect.Effect<typeof CatalogSqlRows.Type, CatalogUnavailable>;
   readonly batch: (
@@ -89,6 +92,34 @@ WITH authors AS (
 SELECT source, author, items FROM identities
 WHERE (? IS NULL OR items < ? OR (items = ? AND identity > ?))
 ORDER BY items DESC, identity LIMIT ?`;
+
+export const suggestionsSql = `
+WITH suggested AS (
+  SELECT item_id, observed_at, event_json,
+    ROW_NUMBER() OVER (PARTITION BY item_id ORDER BY observed_at DESC, seq DESC, id DESC) AS position,
+    COUNT(*) OVER (PARTITION BY item_id) AS suggestions,
+    MIN(observed_at) OVER (PARTITION BY item_id) AS first_at
+  FROM catalog_events
+  WHERE observed_at >= ? AND observed_at < ?
+    AND source LIKE 'suggestion:%'
+    AND json_extract(event_json, '$.event.suggestion') IS NOT NULL
+)
+SELECT item_id AS item, event_json AS row, suggestions, first_at AS firstAt,
+  observed_at AS lastAt,
+  COALESCE((SELECT decision FROM catalog_events AS decisions
+    WHERE decisions.item_id = suggested.item_id AND decision IS NOT NULL
+    ORDER BY seq DESC LIMIT 1), 'none') AS decision
+FROM suggested
+WHERE position = 1 AND (? IS NULL OR observed_at < ? OR (observed_at = ? AND item_id > ?))
+ORDER BY observed_at DESC, item_id LIMIT ?`;
+
+const SqlSuggestionRow = Schema.Struct({
+  row: Schema.fromJsonString(CatalogEventRow),
+  suggestions: Schema.Int.check(Schema.isGreaterThan(0)),
+  firstAt: Schema.DateTimeUtcFromMillis,
+  lastAt: Schema.DateTimeUtcFromMillis,
+  decision: EditorialDecision,
+});
 
 const SqlRisingEntry = Schema.Struct({
   ...RisingEntry.fields,
@@ -201,6 +232,77 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
         key: entry.item,
       }));
     }),
+    suggestions: Effect.fn("CatalogSql.suggestions")(
+      function* suggestions(input, page) {
+        yield* validateSuggestionsInput(input);
+        yield* validateCatalogPage(page, "suggestions");
+        const scope = suggestionsScope(input);
+
+        const cursor = yield* readCatalogCursor(
+          "Suggestions",
+          scope,
+          page.after
+        );
+
+        const rank = cursor?.rank ?? null;
+
+        const rows = yield* sql.query("suggestions", {
+          sql: suggestionsSql,
+          parameters: [
+            DateTime.toEpochMillis(input.from),
+            DateTime.toEpochMillis(input.until),
+            rank,
+            rank,
+            rank,
+            cursor?.key ?? null,
+            page.take + 1,
+          ],
+        });
+
+        const decoded = yield* Schema.decodeUnknownEffect(
+          Schema.Array(SqlSuggestionRow)
+        )(rows).pipe(
+          Effect.mapError(
+            (cause) =>
+              new CatalogUnavailable({ operation: "suggestions", cause })
+          )
+        );
+
+        const entries = yield* Effect.forEach(
+          ({
+            row,
+            suggestions: count,
+            firstAt,
+            lastAt,
+            decision,
+          }: (typeof decoded)[number]) =>
+            Predicate.isTagged(row.event, "SightingRecorded") &&
+            row.event.suggestion !== undefined
+              ? Effect.succeed({
+                  item: row.item,
+                  kind: row.event.kind,
+                  latest: row.event.suggestion,
+                  suggestions: count,
+                  firstAt,
+                  lastAt,
+                  decision,
+                })
+              : Effect.fail(
+                  new CatalogUnavailable({
+                    operation: "suggestions",
+                    cause: new Error(
+                      `Indexed suggestion row for ${row.item} is not a suggested sighting`
+                    ),
+                  })
+                )
+        )(decoded);
+
+        return catalogPage("Suggestions", scope, entries, page, (entry) => ({
+          rank: DateTime.toEpochMillis(entry.lastAt),
+          key: entry.item,
+        }));
+      }
+    ),
     repeatAuthors: Effect.fn("CatalogSql.repeatAuthors")(
       function* repeatAuthors(input, page) {
         yield* validateRepeatAuthorsInput(input);

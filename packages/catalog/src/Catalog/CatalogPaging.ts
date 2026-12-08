@@ -5,13 +5,21 @@ import * as Schema from "effect/Schema";
 
 import { authorIdentityKey } from "./AuthorIdentity.ts";
 import { queryTake } from "./CatalogValues.ts";
-import type { RepeatAuthorsInput, RisingInput } from "./CatalogValues.ts";
+import type {
+  RepeatAuthorsInput,
+  RisingInput,
+  SuggestionsInput,
+} from "./CatalogValues.ts";
 import { InvalidCatalogCursor } from "./InvalidCatalogCursor.rejection.ts";
 import { InvalidCatalogInput } from "./InvalidCatalogInput.rejection.ts";
 
+type CatalogQueryName = "Rising" | "RepeatAuthors" | "Suggestions";
+
+type CatalogReadOperation = "rising" | "repeatAuthors" | "suggestions";
+
 const Cursor = Schema.fromJsonString(
   Schema.Struct({
-    query: Schema.Literals(["Rising", "RepeatAuthors"]),
+    query: Schema.Literals(["Rising", "RepeatAuthors", "Suggestions"]),
     scope: Schema.String,
     rank: Schema.Natural,
     key: Schema.NonEmptyString,
@@ -27,7 +35,7 @@ const Page = Schema.Struct({
 
 export const validateCatalogPage = (
   page: Domain.Query.PageRequest,
-  operation: "rising" | "repeatAuthors"
+  operation: CatalogReadOperation
 ) =>
   Schema.decodeEffect(Page)(page).pipe(
     Effect.mapError((cause) => new InvalidCatalogInput({ operation, cause }))
@@ -50,9 +58,15 @@ export const repeatAuthorsScope = (input: typeof RepeatAuthorsInput.Type) =>
     ].toSorted(compareCatalogText),
   });
 
+export const suggestionsScope = (input: typeof SuggestionsInput.Type) =>
+  JSON.stringify({
+    from: DateTime.toEpochMillis(input.from),
+    until: DateTime.toEpochMillis(input.until),
+  });
+
 export const readCatalogCursor = Effect.fn("readCatalogCursor")(
   function* readCatalogCursor(
-    query: "Rising" | "RepeatAuthors",
+    query: CatalogQueryName,
     scope: string,
     after: string | undefined
   ) {
@@ -74,7 +88,7 @@ export const readCatalogCursor = Effect.fn("readCatalogCursor")(
 );
 
 export const catalogPage = <Row>(
-  query: "Rising" | "RepeatAuthors",
+  query: CatalogQueryName,
   scope: string,
   rows: readonly Row[],
   page: Domain.Query.PageRequest,

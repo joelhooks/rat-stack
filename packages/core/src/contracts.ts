@@ -29,6 +29,15 @@ export {
   readFlagLedgerContract,
 } from "./flag-contracts.js";
 
+export {
+  suggestionContracts,
+  suggestLoreContract,
+  suggestNewsContract,
+  suggestPersonContract,
+  suggestProjectContract,
+  suggestVideoContract,
+} from "./suggest-contracts.js";
+
 export { UnknownPrompt } from "./unknown-prompt.js";
 
 export { UnknownPerson } from "./unknown-person.js";

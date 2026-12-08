@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { OperatorToken } from "../Operator.middleware.ts";
 import { ItemId } from "./Item.id.ts";
-import { ItemKind, Sighting } from "./Sighting.ts";
+import { ItemKind, Sighting, SuggestedSighting } from "./Sighting.ts";
 
 export class KindMismatch extends Domain.Rejection("KindMismatch", {
   recorded: ItemKind,
@@ -11,7 +11,7 @@ export class KindMismatch extends Domain.Rejection("KindMismatch", {
 }) {}
 
 export class SightingRecorded extends Domain.Event("SightingRecorded", {
-  ...Sighting.fields,
+  ...SuggestedSighting.fields,
   sightingKey: Schema.String,
 }) {}
 

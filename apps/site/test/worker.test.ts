@@ -12,6 +12,7 @@ import {
   NeighborsOutput,
   ReadOutput,
   SearchOutput,
+  suggestionContracts,
 } from "@rat-stack/core/contracts";
 import { LearnDeckIndexSchema, LearnDeckSchema } from "@rat-stack/core/learn";
 import { Effect, FileSystem, Layer, Schema } from "effect";
@@ -1773,6 +1774,11 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/readPerson",
         "/api/search",
         "/api/searchPeople",
+        "/api/suggestLore",
+        "/api/suggestNews",
+        "/api/suggestPerson",
+        "/api/suggestProject",
+        "/api/suggestVideo",
       ]);
     })
   )
@@ -2394,6 +2400,11 @@ it.effect(
           "readPerson",
           "search",
           "searchPeople",
+          "suggestLore",
+          "suggestNews",
+          "suggestPerson",
+          "suggestProject",
+          "suggestVideo",
         ]);
 
         const executeDescription = tools?.find(
@@ -2407,6 +2418,7 @@ it.effect(
             (name) =>
               name !== "execute" &&
               name !== "joinInterest" &&
+              !suggestionContracts.some((contract) => contract.name === name) &&
               executeDescription?.includes(`tools.${name}(`) !== true
           )
         ).toEqual([]);
