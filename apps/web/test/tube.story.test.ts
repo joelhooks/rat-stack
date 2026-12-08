@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { IsoDate } from "@rat-stack/core/contracts";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Match, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { HtmlCommand } from "effect/ui/html";
 import { Story } from "effect/ui/testing";
@@ -32,6 +32,60 @@ const props = TubeProps.cases.Index.make({
 const clicks = Arbitrary.array(
   Arbitrary.schema(Schema.Union([Schema.Literals(listed), YoutubeVideoId])),
   { maxLength: 30 }
+);
+
+const PlayerEvent = Schema.Union([
+  Schema.TaggedStruct("Click", {
+    id: Schema.Union([Schema.Literals(listed), YoutubeVideoId]),
+  }),
+  Schema.TaggedStruct("Seek", {
+    id: Schema.Union([Schema.Literals(listed), YoutubeVideoId]),
+    seconds: Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(0),
+      Schema.isLessThanOrEqualTo(100_000)
+    ),
+  }),
+]);
+
+const isListed = (id: string) => listed.some((candidate) => candidate === id);
+
+it.effect.prop(
+  "an agent seek plays that listed video from its time, and a later press starts from the top",
+  {
+    history: Arbitrary.array(Arbitrary.schema(PlayerEvent), { maxLength: 30 }),
+  },
+  ({ history }) =>
+    Effect.gen(function* verifySeeking() {
+      const story = yield* Story.make(Tube, props);
+      let playing = Option.none<string>();
+      let startAt = Option.none<number>();
+
+      for (const event of history) {
+        const step = Match.value(event).pipe(
+          Match.tagsExhaustive({
+            Click: ({ id }) => ({
+              message: TubeMessage.ClickedPlay({ id }),
+              start: Option.none<number>(),
+            }),
+            Seek: ({ id, seconds }) => ({
+              message: TubeMessage.RequestedSeek({ id, seconds }),
+              start: Option.some(seconds),
+            }),
+          })
+        );
+
+        story.send(step.message);
+
+        if (isListed(event.id)) {
+          story.resolve(HtmlCommand.Focus, { found: true });
+          playing = Option.some(event.id);
+          startAt = step.start;
+        }
+
+        expect(story.model.playing).toEqual(playing);
+        expect(story.model.startAt).toEqual(startAt);
+      }
+    })
 );
 
 it.effect.prop(

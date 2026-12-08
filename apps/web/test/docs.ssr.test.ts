@@ -32,6 +32,15 @@ const builtDocs = Effect.gen(function* builtDocs() {
   return new DOMParser().parseFromString(html, "text/html");
 });
 
+const declarativeTool = (
+  form: HTMLFormElement | null,
+  input: HTMLInputElement | null | undefined
+) => ({
+  autosubmit: form?.hasAttribute("toolautosubmit"),
+  described: input?.hasAttribute("toolparamdescription"),
+  name: form?.getAttribute("toolname"),
+});
+
 it.live(
   "the built search page has an accessible form, head and valid links",
   () =>
@@ -48,11 +57,16 @@ it.live(
       );
 
       const form = page.querySelector<HTMLFormElement>("form[role=search]");
-      const input = form?.querySelector<HTMLInputElement>("input[name=q]");
+      const input = form?.querySelector<HTMLInputElement>("input[name=query]");
       const status = page.querySelector('[aria-label="Matches"]');
 
       expect(form?.getAttribute("action")).toBe("/search");
       expect(form?.method).toBe("get");
+      expect(declarativeTool(form, input)).toEqual({
+        autosubmit: true,
+        described: true,
+        name: "search",
+      });
       expect(input?.labels?.[0]?.textContent?.trim()).toBe("Search the docs");
       expect(status?.getAttribute("aria-live")).toBe("polite");
       expect(status?.getAttribute("aria-busy")).toBe("false");
@@ -155,7 +169,7 @@ it.live(
       );
 
       const input = yield* Effect.fromNullishOr(
-        root.querySelector<HTMLInputElement>("input[name=q]")
+        root.querySelector<HTMLInputElement>("input[name=query]")
       );
 
       const button = yield* Effect.fromNullishOr(
@@ -202,7 +216,7 @@ it.live(
       yield* Effect.forkScoped(bootDocs(document));
       yield* Deferred.await(ready);
       yield* Deferred.await(tools);
-      expect(root.querySelector("input[name=q]")).toBe(input);
+      expect(root.querySelector("input[name=query]")).toBe(input);
       expect(input.value).toBe("typed before hydration");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 );

@@ -261,6 +261,7 @@ curl --request POST '${origin}/a2a' --header 'content-type: application/json' \\
   --data '${a2aBody}'
 \`\`\`
 
+- **Browser:** a browser agent on any ratstack.sh page already has the read-only tools through [WebMCP](${origin}/systems/webmcp), plus \`page.*\` tools for the page it is on; on \`/search\` the search form is itself a tool.
 - **Discovery cards:** ${discoveryCards(origin, catalog)
   .map(
     ([path, label, card]) =>
