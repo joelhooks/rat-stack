@@ -481,7 +481,24 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
       );
     }
 
-    for (const route of ["/news", "/directory", "/llms.txt"]) {
+    verdicts.push(
+      yield* measuredCheck(
+        "cafe-submission-pointer:/llms.txt",
+        Effect.gen(function* cafeSubmissionPointerCheck() {
+          const response = yield* client.get(`${url}/llms.txt`);
+          const text = yield* response.text;
+
+          return (
+            response.status === 200 &&
+            text.includes(
+              "/news.md#suggest-a-story-or-project-through-your-agent"
+            )
+          );
+        })
+      )
+    );
+
+    for (const route of ["/news", "/directory"]) {
       verdicts.push(
         yield* measuredCheck(
           `cafe-submission-guide:${route}`,

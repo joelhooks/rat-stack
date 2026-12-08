@@ -76,7 +76,10 @@ const readData = <A>(
     )
   );
 
-export const cacheCompletedData = <A, E>(effect: Effect.Effect<A, E>) =>
+export const cacheCompletedWhen = <A, E>(
+  effect: Effect.Effect<A, E>,
+  complete: (value: A) => boolean
+) =>
   Ref.make<Option.Option<A>>(Option.none()).pipe(
     Effect.map((completed) =>
       Effect.gen(function* readCompletedData() {
@@ -87,12 +90,18 @@ export const cacheCompletedData = <A, E>(effect: Effect.Effect<A, E>) =>
         }
 
         const value = yield* effect;
-        yield* Ref.set(completed, Option.some(value));
+
+        if (complete(value)) {
+          yield* Ref.set(completed, Option.some(value));
+        }
 
         return value;
       })
     )
   );
+
+export const cacheCompletedData = <A, E>(effect: Effect.Effect<A, E>) =>
+  cacheCompletedWhen(effect, () => true);
 
 const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
   generation: string

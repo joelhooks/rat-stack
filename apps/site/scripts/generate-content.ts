@@ -3386,8 +3386,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     contentVersion
   );
 
-  const staticContentVersion = contentVersion;
-
   const promptSources = yield* Effect.forEach(
     Effect.fn(function* renderPromptSource(
       prompt: (typeof promptTexts)[number]
@@ -3963,6 +3961,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     images: exportedImages,
     pages: exportedPages,
   });
+
+  const staticContentVersion = digest(
+    [contentVersion, assetManifest.generation].join("\u0000")
+  ).slice(0, 16);
 
   const readerSourcePath = path.join(root, "apps/site/dist/reader-source.json");
 

@@ -50,7 +50,7 @@ import {
 import { learnLayer } from "./capabilities/learn.js";
 import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { contentWithOrigin } from "./content-origin.js";
-import { cacheCompletedData, ContentStore } from "./content-store.js";
+import { cacheCompletedWhen, ContentStore } from "./content-store.js";
 import {
   a2aAgentCard,
   agentSkillPath,
@@ -652,10 +652,15 @@ const contentRoutes = Layer.unwrap(
       contentCapabilities.map((capability) => capability.contract.name)
     );
 
-    const toolBytes = yield* cacheCompletedData(
+    const measuredTools = toGuide(contentCapabilities).filter(
+      (entry) => entry.measurable && entry.example !== undefined
+    ).length;
+
+    const toolBytes = yield* cacheCompletedWhen(
       measureGuide(contentCapabilities).pipe(
         Effect.provideContext(capabilityServices)
-      )
+      ),
+      (sizes) => sizes.size === measuredTools
     );
 
     return Layer.mergeAll(

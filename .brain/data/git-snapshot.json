@@ -217,7 +217,7 @@
     "packages/core/test/vcs-command-policy.test.ts": "f44ee7afb718da51c3cd9300f5be50118ba85bbd0dc77308c979d944d5fc2bcc",
     "packages/database/src/d1.ts": "796ed5c3c3ccb10ce4347e673e4d58a66055378c3021424c461827c0ef7a5f4d",
     "packages/database/src/postgres-migrations.ts": "e510eea1a4866d7f34107000b6b22c1f7932426a67dee4322a249564edaeac6a",
-    "packages/deploy/src/checks.ts": "9cb055376f26f23c98de442220e1db06d8eb34af52e4bd154ba30b1454419977",
+    "packages/deploy/src/checks.ts": "d85448358834faafd9a4c6fcdd73a838fc74a70e00dd44145bc15fab21d0a155",
     "packages/deploy/src/poll-machine.ts": "ffff8910011169dd0a6c8e32e12d535a83d5d793b652e83334a3983f5aeaa3ee",
     "packages/deploy/test/fixtures/validated-http-response.ts": "4c979b68d980a34f424fd5ed9dd2e7001e9a0de26b79e8b4c03214ce4bfc4892",
     "packages/deploy/test/http-response.test.ts": "904a99c1ad1b49f11e8b2dd498fdf9ea2c5925d05da0491ac1d631c1fffc9e98",

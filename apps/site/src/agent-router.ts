@@ -321,7 +321,7 @@ export const llmsText = (
 
 ## How to read this site
 
-Every page is Markdown by default. A path ending in \`.md\`, \`/resources\` or \`/sitemap.md\` always returns Markdown; on other page paths, send \`Accept: text/html\` only when you need the human page. [${sample.routePath}](${origin}${sample.routePath}.md) is ${formatBytes(sample.markdownBytes)} as Markdown and at least ${formatBytes(sample.htmlBytes)} as HTML. Sizes below are UTF-8 bytes; divide by four for tokens.
+Every page is Markdown by default. A path ending in \`.md\`, and \`/resources\`, always returns Markdown; on other page paths, send \`Accept: text/html\` only when you need the human page. [${sample.routePath}](${origin}${sample.routePath}.md) is ${formatBytes(sample.markdownBytes)} as Markdown and at least ${formatBytes(sample.htmlBytes)} as HTML. Sizes below are UTF-8 bytes; divide by four for tokens.
 
 ## Choose the next action
 

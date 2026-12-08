@@ -34,6 +34,7 @@ import type {
   NativeRateLimitBinding,
   RateLimitBindings,
 } from "../src/rate-limits.js";
+import { AssetReadError } from "../src/static-assets-error.js";
 import {
   a2aAgentCard,
   agentSkillPath,
@@ -1506,27 +1507,47 @@ it.effect(
     )
 );
 
+const variesRows = (guide: string) =>
+  guide.split("\n").filter((line) => line.endsWith("| varies |")).length;
+
 it.effect(
-  "measures the agent guide once, so later GET /llms.txt requests run no capability",
+  "measures the agent guide once every measurable tool answers, so later GET /llms.txt requests run no capability",
   () =>
     Effect.gen(function* testGuideMeasuredOnce() {
       const store = yield* ContentStore.pipe(
         Effect.provide(ContentStore.layer.pipe(Layer.provide(FileAssets)))
       );
 
-      const calls = { count: 0 };
+      const calls = { count: 0, failingReads: 1 };
 
       const counted = <A, E>(effect: Effect.Effect<A, E>) =>
         Effect.sync(() => {
           calls.count += 1;
         }).pipe(Effect.andThen(effect));
 
+      const flakyRead = (id: string) =>
+        Effect.suspend(() => {
+          if (calls.failingReads > 0) {
+            calls.failingReads -= 1;
+
+            return Effect.fail(
+              new AssetReadError({
+                cause: "planted transient failure",
+                path: id,
+                reason: "provider",
+              })
+            );
+          }
+
+          return store.read(id);
+        });
+
       const countingStore: ContentStore["Service"] = {
         ...store,
         cafe: counted(store.cafe),
         graph: counted(store.graph),
         learnDeck: counted(store.learnDeck),
-        read: (id) => counted(store.read(id)),
+        read: (id) => counted(flakyRead(id)),
         search: (query, limit) => counted(store.search(query, limit)),
         skills: counted(store.skills),
       };
@@ -1541,6 +1562,13 @@ it.effect(
 
       yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
+      const partial = yield* responseText(
+        handler,
+        new Request("http://localhost/llms.txt")
+      );
+
+      const afterPartial = calls.count;
+
       const first = yield* responseText(
         handler,
         new Request("http://localhost/llms.txt")
@@ -1553,9 +1581,14 @@ it.effect(
         new Request("http://localhost/llms.txt")
       );
 
-      expect(afterFirst).toBeGreaterThan(0);
+      expect(variesRows(partial)).toBeGreaterThan(variesRows(first));
+      expect(afterPartial).toBeGreaterThan(0);
+      expect(afterFirst).toBeGreaterThan(afterPartial);
       expect(calls.count).toBe(afterFirst);
       expect(second).toBe(first);
+      expect(first).toMatch(
+        /^\| `POST \/api\/read` \|.*\| \d+(?:\.\d)? (?:B|KB|MB) \|$/mu
+      );
       expect(first).toMatch(
         /\| `POST \/api\/search` \|.*\| \d+(?:\.\d)? (?:B|KB|MB) \|$/mu
       );

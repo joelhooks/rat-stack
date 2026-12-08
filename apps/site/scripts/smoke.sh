@@ -95,7 +95,11 @@ for route in '/tokenmaxx/confirm?token=invalid' '/tokenmaxx/unsubscribe?token=in
   printf 'workshop noindex: %s\n' "$route"
 done
 
-for route in /news /directory /llms.txt; do
+curl --fail --silent --show-error --max-time 20 "${base_url}/llms.txt" >"$tmp_dir/llms.txt" || fail "GET ${base_url}/llms.txt did not complete"
+grep --fixed-strings --quiet '/news.md#suggest-a-story-or-project-through-your-agent' "$tmp_dir/llms.txt" || fail "/llms.txt lacks the pointer to the submission guide on /news.md"
+printf 'Ratstack submission pointer: /llms.txt\n'
+
+for route in /news /directory; do
   curl --fail --silent --show-error --max-time 20 --header 'accept: text/markdown' "${base_url}${route}" >"$tmp_dir/cafe-guide.md" || fail "GET ${route} agent view did not complete"
   for required in 'cafe-news.yml' 'cafe-project.yml' 'File only after the person approves that exact issue.' 'Listing is not guaranteed.'; do
     grep --fixed-strings --quiet "$required" "$tmp_dir/cafe-guide.md" || fail "${route} agent view lacks: ${required}"
