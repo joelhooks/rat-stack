@@ -1,6 +1,7 @@
 import { Effect, Option } from "effect";
 
 import { isPublicHttpsUrl } from "./public-host.js";
+import { SUGGESTION_SOURCE_MAX_LENGTH } from "./suggestion-source-unreachable.js";
 
 export const SOURCE_PROBE_MAX_REDIRECTS = 3;
 
@@ -37,7 +38,7 @@ export const judgeHop = (
 
     const next = new URL(response.location, current).href;
 
-    return isPublicHttpsUrl(next)
+    return isPublicHttpsUrl(next) && next.length <= SUGGESTION_SOURCE_MAX_LENGTH
       ? { kind: "redirect", url: next }
       : { kind: "refused" };
   }

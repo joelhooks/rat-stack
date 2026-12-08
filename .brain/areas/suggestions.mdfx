@@ -50,7 +50,8 @@ It gives an unseen item a provisional kind, and the first monitored sighting rep
 - Each source has five seconds; a slow request is aborted. Two sources are probed at a time.
 - The site reaches the catalog over a private service binding. The catalog's operator Api stays off the public site.
 - The tools also appear on the legacy MCP endpoint, which has no ticket service. There they always return `SuggestionsOffline`, like `joinInterest`.
-- Every refusal names what failed, why, and what to do next. That includes input the schema rejects before the handler runs: the HTTP API answers 400 with a plain-text refusal naming the rule and the field, such as a tailnet source at `["sources"][0]`.
+- Every refusal names what failed, why, and what to do next. That includes input the schema rejects before the handler runs: the HTTP API answers 400 with a plain-text refusal that pairs each failing rule with its field, such as a tailnet source at `["sources"][0]`. `/openapi.json` declares that text body on every 400.
+- A redirect that lands on a refused host or on an address longer than 2048 characters counts as an unreachable source, so nothing reaches the catalog that it would refuse to store.
 - People without an agent can use the [issue forms](https://github.com/joelhooks/rat-stack/issues/new/choose).
 
 ## How to check

@@ -286,13 +286,28 @@ export type CheckedHooks<Hooks extends readonly AnyHttpProvide[]> = {
   readonly [K in keyof Hooks]: CheckedHook<Hooks[K]>;
 };
 
+export type RenderRefusal = (
+  refusal: HttpApiError.HttpApiSchemaError
+) => Effect.Effect<HttpServerResponse.HttpServerResponse>;
+
+const refusalParts = (
+  decodeRefusal: HttpApiProjectionOptions["decodeRefusal"]
+) => {
+  if (decodeRefusal === undefined) {
+    return { badRequest: HttpApiError.BadRequestNoContent, render: undefined };
+  }
+
+  return Predicate.hasProperty(decodeRefusal, "render")
+    ? { badRequest: decodeRefusal.body, render: decodeRefusal.render }
+    : { badRequest: HttpApiError.BadRequestNoContent, render: decodeRefusal };
+};
+
 export interface HttpApiProjectionOptions<
   Hooks extends readonly AnyHttpProvide[] = readonly [],
 > {
   readonly decodeRefusal?:
-    | ((
-        refusal: HttpApiError.HttpApiSchemaError
-      ) => Effect.Effect<HttpServerResponse.HttpServerResponse>)
+    | RenderRefusal
+    | { readonly body: Schema.Top; readonly render: RenderRefusal }
     | undefined;
   readonly errors?: readonly Schema.Top[] | undefined;
   readonly prefix?: `/${string}` | undefined;
@@ -484,12 +499,10 @@ export const toHttpApi = <
 ): HttpApiProjection<Id, Caps, MiddlewareOf<Hooks>> => {
   const hostErrors = options?.errors ?? [];
 
+  const refusal = refusalParts(options?.decodeRefusal);
+
   const endpoints = capabilities.map(({ contract }) => {
-    const error = [
-      HttpApiError.BadRequestNoContent,
-      ...httpFailure(contract),
-      ...hostErrors,
-    ];
+    const error = [refusal.badRequest, ...httpFailure(contract), ...hostErrors];
 
     return contract.http === undefined
       ? post(contract.name, `/${contract.name}`, {
@@ -510,9 +523,9 @@ export const toHttpApi = <
     ...(options?.provide ?? []).map((hook, index) =>
       provideMiddleware(id, hook, index)
     ),
-    ...(options?.decodeRefusal === undefined
+    ...(refusal.render === undefined
       ? []
-      : [refusalMiddleware(id, options.decodeRefusal)]),
+      : [refusalMiddleware(id, refusal.render)]),
   ];
 
   const projectedApi = withPrefix(
