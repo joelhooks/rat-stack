@@ -432,7 +432,7 @@ export const searchContract = defineContract("search", {
   },
   annotations: { idempotent: true, readOnly: true, title: "Search Rat Stack" },
   description:
-    "Search rat-stack repository law and skills. Returns stable resource ids for read.",
+    "Search rat-stack repo files, lore, systems, skills, prompts and resources. Returns stable resource ids for read.",
   failure: AssetReadError,
   input: Schema.Struct({
     limit: Schema.optional(Schema.Finite),
@@ -452,7 +452,7 @@ export const readContract = defineContract("read", {
     title: "Read a Rat Stack document",
   },
   description:
-    "Read one exact rat-stack law or skill document by the resource id returned from search.",
+    "Read one rat-stack page (repo file, lore, system, skill, prompt or resource) by the id search returned.",
   failure: Schema.Union([ResourceNotFound, AssetReadError]),
   input: Schema.Struct({ id: Schema.String }),
   output: ReadOutput,

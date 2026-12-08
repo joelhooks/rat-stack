@@ -2,14 +2,9 @@ import type { GuideEntry } from "@rat-stack/capability/guide";
 import type { SearchOutput } from "@rat-stack/core/contracts";
 
 import { agentNextActions } from "./agent-guide.js";
-import {
-  agentPointerMarkdown,
-  originToken,
-} from "./bundled-content.generated.js";
-import type {
-  ContentCatalogData as ContentCatalog,
-  ContentResource,
-} from "./content-data.js";
+import { agentPointerMarkdown } from "./bundled-content.generated.js";
+import { approximateTokens, formatBytes, utf8Bytes } from "./byte-size.js";
+import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { sitemapPaths } from "./content-routes.js";
 import {
   a2aAgentCard,
@@ -20,39 +15,12 @@ import {
   mcpToolsListExample,
 } from "./content.js";
 import { tokenmaxxTitle } from "./house-ad-copy.js";
-import { canonicalMarkdownLinks } from "./markdown-links.js";
 
 export interface AgentGuideFacts {
   readonly tools: readonly GuideEntry[];
   readonly toolBytes: ReadonlyMap<string, number>;
-  readonly llmsFullBytes: number;
+  readonly codeModeTools: ReadonlySet<string>;
 }
-
-export const formatBytes = (bytes: number) => {
-  if (bytes < 1000) {
-    return `${bytes} B`;
-  }
-
-  if (bytes < 100_000) {
-    return `${(bytes / 1000).toFixed(1)} KB`;
-  }
-
-  if (bytes < 1_000_000) {
-    return `${Math.round(bytes / 1000)} KB`;
-  }
-
-  return `${(bytes / 1_000_000).toFixed(1)} MB`;
-};
-
-const approximateTokens = (bytes: number) => {
-  const tokens = bytes / 4;
-
-  return tokens < 1000
-    ? `about ${Math.round(tokens)} tokens`
-    : `about ${Math.round(tokens / 1000)}k tokens`;
-};
-
-const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
 
 const tableCell = (text: string) =>
   text.replaceAll("|", "\\|").replaceAll("\n", " ");
@@ -104,15 +72,18 @@ const childCount = (catalog: ContentCatalog, routePath: string) =>
     .length;
 
 const isSection = (routePath: string) =>
-  /^\/[a-z][a-z-]*$/u.test(routePath) && routePath !== "/log";
+  /^\/[a-z][a-z-]*$/u.test(routePath) &&
+  routePath !== "/log" &&
+  routePath !== "/tokenmaxx";
 
 const markdownPath = (routePath: string) =>
   routePath.endsWith(".md") ? routePath : `${routePath}.md`;
 
 const countLabel = (count: number, unit: string) =>
-  count === 0 ? "" : `${count} ${unit}${count === 1 ? "" : "s"}, `;
+  count < 2 ? "" : `${count} ${unit}s, `;
 
 const sectionLine = (
+  origin: string,
   catalog: ContentCatalog,
   routePath: string,
   title: string,
@@ -123,7 +94,7 @@ const sectionLine = (
       ? countLabel(catalog.glossaryTerms.length, "term")
       : countLabel(childCount(catalog, routePath), "page");
 
-  return `- [${title}](${markdownPath(routePath)}): ${count}${formatBytes(bytes)}`;
+  return `- [${title}](${origin}${markdownPath(routePath)}): ${count}${formatBytes(bytes)}`;
 };
 
 const repoFiles = (catalog: ContentCatalog) => {
@@ -132,9 +103,7 @@ const repoFiles = (catalog: ContentCatalog) => {
   return catalog.resources.filter(
     (resource) =>
       resource.kind === "law" &&
-      /^\/[^/]+$/u.test(resource.routePath) &&
-      resource.routePath !== "/log" &&
-      !isSection(resource.routePath) &&
+      resource.routePath.endsWith(".md") &&
       sizes.has(resource.routePath)
   );
 };
@@ -203,18 +172,14 @@ export const sitemapMarkdown = (catalog: ContentCatalog) => {
   ].join("\n");
 };
 
-const indexSection = (
-  origin: string,
-  catalog: ContentCatalog,
-  facts: AgentGuideFacts
-) => {
+const indexSection = (origin: string, catalog: ContentCatalog) => {
   const sizes = pageBytes(catalog);
 
   const sections = catalog.pages
     .filter((page) => isSection(page.routePath))
     .toSorted((left, right) => left.routePath.localeCompare(right.routePath))
     .map((page) =>
-      sectionLine(catalog, page.routePath, page.title, page.bytes)
+      sectionLine(origin, catalog, page.routePath, page.title, page.bytes)
     );
 
   const resourceCount = catalog.resources.filter((resource) =>
@@ -225,16 +190,16 @@ const indexSection = (
     "## Indexes",
     "",
     ...sections,
-    `- [Resources](/resources.md): ${resourceCount} pages, ${formatBytes(utf8Bytes(resourcesIndexMarkdown(catalog)))}`,
-    `- [Sitemap](/sitemap.md): every page with its size, ${formatBytes(utf8Bytes(sitemapMarkdown(catalog)))}`,
+    `- [Resources](${origin}/resources.md): ${resourceCount} pages, ${formatBytes(utf8Bytes(resourcesIndexMarkdown(catalog)))}`,
+    `- [Sitemap](${origin}/sitemap.md): every page with its size, ${formatBytes(utf8Bytes(sitemapMarkdown(catalog)))}`,
     "",
     "Repo files:",
     "",
     ...repoFiles(catalog).map(
       (resource) =>
-        `- [${resource.routePath.slice(1)}](${resource.routePath}): ${formatBytes(sizes.get(resource.routePath)?.bytes ?? 0)}. ${resource.description}`
+        `- [${resource.routePath.slice(1)}](${origin}${resource.routePath}): ${formatBytes(sizes.get(resource.routePath)?.bytes ?? 0)}. ${resource.description}`
     ),
-    `- [llms-full.txt](${origin}/llms-full.txt): ${formatBytes(facts.llmsFullBytes)}, ${approximateTokens(facts.llmsFullBytes)}. Every rule, lore page, skill, prompt and the glossary in one response. Too big to read for one question; search instead.`,
+    `- [llms-full.txt](${origin}/llms-full.txt): ${formatBytes(catalog.llmsFullBytes)}, ${approximateTokens(catalog.llmsFullBytes)}. Every rule, lore page, skill, prompt and the glossary in one response. Too big to read for one question; search instead.`,
   ].join("\n");
 };
 
@@ -322,10 +287,10 @@ curl --request POST '${origin}/api/execute' \\
 
 The response is \`{"logs":[],"result":2,"toolCalls":[],"truncated":false}\`. A failed program returns HTTP 422 with \`_tag: "ExecuteError"\`, \`kind\`, \`message\`, and the same logs, call history, and truncation fields.`;
 
-const pinsSection = (catalog: ContentCatalog) =>
+const pinsSection = (origin: string, catalog: ContentCatalog) =>
   `## Stack pins
 
-${catalog.stackPins.map((pin) => `\`${pin.name}\` ${pin.version}`).join(", ")}. Every workspace pin is in [pins.md](/pins.md).`;
+${catalog.stackPins.map((pin) => `\`${pin.name}\` ${pin.version}`).join(", ")}. Every workspace pin is in [pins.md](${origin}/pins.md).`;
 
 const floorSection = `## Smallest useful floor
 
@@ -356,7 +321,7 @@ export const llmsText = (
 
 ## How to read this site
 
-Every page is Markdown by default, and a \`.md\` suffix returns the same bytes. Send \`Accept: text/html\` only when you need the human page: [${sample.routePath}](${origin}${sample.routePath}.md) is ${formatBytes(sample.markdownBytes)} as Markdown and at least ${formatBytes(sample.htmlBytes)} as HTML. Sizes below are UTF-8 bytes; divide by four for tokens.
+Every page is Markdown by default. A path ending in \`.md\`, \`/resources\` or \`/sitemap.md\` always returns Markdown; on other page paths, send \`Accept: text/html\` only when you need the human page. [${sample.routePath}](${origin}${sample.routePath}.md) is ${formatBytes(sample.markdownBytes)} as Markdown and at least ${formatBytes(sample.htmlBytes)} as HTML. Sizes below are UTF-8 bytes; divide by four for tokens.
 
 ## Choose the next action
 
@@ -364,79 +329,40 @@ ${jobsTable(facts)}
 
 ## Tools
 
-${facts.tools.length} tools, generated from the capability catalog. Call each over HTTP, MCP or code mode. \`*\` marks a required input; sizes come from the example call above or a call with no input.
+${facts.tools.length} tools, generated from the capability catalog. Call any of them over HTTP or MCP; the ${facts.codeModeTools.size} read-only content tools also run inside code mode. \`*\` marks a required input; sizes come from the example call above or a call with no input.
 
 ${toolTable(facts)}
 
 ${connectSection(origin, catalog)}
 
-${indexSection(origin, catalog, facts)}
+${indexSection(origin, catalog)}
 
-${pinsSection(catalog)}
+${pinsSection(origin, catalog)}
 
 ${floorSection}
 
 ${agentNextActions(origin, tokenmaxxTitle)}`;
 };
 
-const chromeFreeResources = (resources: readonly ContentResource[]) => {
-  const seen = new Set<string>();
-
-  return resources.filter((resource) => {
-    if (seen.has(resource.bodyMarkdown)) {
-      return false;
-    }
-
-    seen.add(resource.bodyMarkdown);
-
-    return true;
-  });
-};
-
-export const llmsFullBody = (
-  origin: string,
-  catalog: ContentCatalog,
-  resources: readonly ContentResource[]
-) =>
-  [
-    ...chromeFreeResources(resources).map(
-      (resource) =>
-        `\n---\n\n# ${resource.routePath}\n\nSource: ${resource.sourcePath}\nSHA-256: ${resource.digest}\n\n${canonicalMarkdownLinks(resource.bodyMarkdown, resource.routePath, origin)}`
-    ),
-    `\n---\n\n# /glossary\n\n${canonicalMarkdownLinks(catalog.glossaryIndexMarkdown.replace(agentPointerMarkdown, ""), "/glossary", origin)}`,
-  ]
-    .join("\n")
-    .replaceAll(originToken, origin);
-
-const llmsFullHeader = (origin: string, bytes: number) =>
-  `# ratstack.sh full corpus
-
-${agentPointerMarkdown.trim()}
-
-> Every rule, lore page, skill, prompt and the glossary in one response: ${formatBytes(bytes)}, ${approximateTokens(bytes)}. To answer one question, start with the [agent guide](${origin}/llms.txt) and search instead.
-`;
-
-export const llmsFullText = (
-  origin: string,
-  catalog: ContentCatalog,
-  resources: readonly ContentResource[]
-) => {
-  const body = llmsFullBody(origin, catalog, resources);
-  const estimate = utf8Bytes(body) + utf8Bytes(llmsFullHeader(origin, 0)) + 8;
-
-  return `${llmsFullHeader(origin, estimate)}${body}`;
-};
-
 export const searchResultsMarkdown = (
+  origin: string,
   query: string,
+  limit: number,
   found: typeof SearchOutput.Type
-) =>
-  [
+) => {
+  const shown = found.matches.length;
+
+  const count =
+    shown >= limit
+      ? `The first ${shown} matches, best first; there may be more.`
+      : `${shown} ${shown === 1 ? "match" : "matches"}, best first.`;
+
+  return [
     `# Search: ${query}`,
     "",
     agentPointerMarkdown.trim(),
     "",
-    `${found.total} ${found.total === 1 ? "match" : "matches"}, best first. Read a match with \`read({ id })\`; \`POST /api/search\` returns the same results as JSON.`,
+    `${count} Read a match with \`read({ id })\`; \`POST ${origin}/api/search\` returns the same results as JSON.`,
     "",
     ...found.matches.flatMap((match, index) => [
       `${index + 1}. [${match.title}](${match.routePath}): ${match.kind}, id \`${match.id}\``,
@@ -444,3 +370,4 @@ export const searchResultsMarkdown = (
     ]),
     "",
   ].join("\n");
+};

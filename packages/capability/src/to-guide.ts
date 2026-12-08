@@ -25,7 +25,7 @@ export interface GuideOptions {
   readonly prefix?: `/${string}` | undefined;
 }
 
-const firstClause = (description: string) => {
+export const firstClause = (description: string) => {
   const line = description.split("\n")[0] ?? "";
   const end = line.search(/[.:;](?:\s|$)/u);
 
@@ -66,6 +66,7 @@ export const guideEntry = (
       .map((name) => ({ name, required: required.has(name) })),
     job: contract.guide.job,
     measurable:
+      contract.guide.measure !== false &&
       contract.annotations.readOnly &&
       !contract.annotations.openWorld &&
       !contract.needsApproval,

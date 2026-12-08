@@ -103,6 +103,7 @@ export const execute = {
     ...generatedExecuteProjection.capability.contract,
     description: executeDescription,
     guide: {
+      ...generatedExecuteProjection.capability.contract.guide,
       example: { code: "return 1 + 1" },
       job: "Chain several calls in one program",
     },

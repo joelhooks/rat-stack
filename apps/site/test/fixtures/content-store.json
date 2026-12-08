@@ -58,6 +58,7 @@
     "loreIndexMarkdown": "# Lore",
     "systemsIndexMarkdown": "# Systems",
     "pages": [],
+    "llmsFullBytes": 0,
     "sizeSample": {
       "htmlBytes": 0,
       "markdownBytes": 0,

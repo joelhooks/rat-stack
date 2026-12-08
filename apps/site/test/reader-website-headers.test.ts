@@ -69,7 +69,7 @@ const pathFrom = ({ family, slug }: typeof forwardedPath.Type) =>
 
 it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
   test.effect(
-    "every catalog page is a Website reader route, so Mischief never renders page HTML",
+    "every catalog page without a .md suffix is a Website reader route, so Mischief never renders page HTML",
     () =>
       Effect.gen(function* catalogPagesForward() {
         const store = yield* ContentStore;
@@ -77,7 +77,9 @@ it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
 
         expect(catalog.pageRoutes.length).toBeGreaterThan(0);
         expect(
-          catalog.pageRoutes.filter((route) => !isReaderWebsiteRoute(route))
+          catalog.pageRoutes.filter(
+            (route) => !route.endsWith(".md") && !isReaderWebsiteRoute(route)
+          )
         ).toEqual([]);
       })
   );

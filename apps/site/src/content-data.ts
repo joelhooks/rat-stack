@@ -125,6 +125,7 @@ export const ContentCatalog = Schema.Struct({
   pageRoutes: Schema.Array(Schema.String),
   pages: Schema.Array(PageSize),
   resources: Schema.Array(ContentMetadata),
+  llmsFullBytes: Schema.Int,
   sizeSample: Schema.Struct({
     htmlBytes: Schema.Int,
     markdownBytes: Schema.Int,

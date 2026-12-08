@@ -13,9 +13,7 @@ import * as AlchemyHttp from "alchemy/Http";
 import {
   Cause,
   Context,
-  Duration,
   Effect,
-  Exit,
   Layer,
   Option,
   Predicate,
@@ -31,7 +29,6 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { a2aError, decodeA2aRequest, handleA2aRequest } from "./a2a.js";
 import {
-  llmsFullText,
   llmsText,
   resourcesIndexMarkdown,
   searchResultsMarkdown,
@@ -53,7 +50,7 @@ import {
 import { learnLayer } from "./capabilities/learn.js";
 import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { contentWithOrigin } from "./content-origin.js";
-import { ContentStore } from "./content-store.js";
+import { cacheCompletedData, ContentStore } from "./content-store.js";
 import {
   a2aAgentCard,
   agentSkillPath,
@@ -340,9 +337,11 @@ const searchQueryOf = (request: HttpServerRequest.HttpServerRequest) => {
   const url = new URL(request.url, "https://ratstack.sh");
 
   return url.pathname === "/search" || url.pathname === "/search.md"
-    ? (url.searchParams.get("q")?.trim() ?? "")
+    ? (url.searchParams.get("q") ?? "").replaceAll(/\s+/gu, " ").trim()
     : "";
 };
+
+const searchPageLimit = 10;
 
 const isSearchQuery = (request: HttpServerRequest.HttpServerRequest) =>
   searchQueryOf(request) !== "";
@@ -647,39 +646,30 @@ const contentRoutes = Layer.unwrap(
     const capabilityServices =
       yield* Effect.context<RequirementsOf<typeof contentCapabilities>>();
 
-    const readAll = (catalog: ContentCatalog) =>
-      Effect.forEach((resource: (typeof catalog.resources)[number]) =>
-        store.read(resource.id)
-      )(catalog.resources);
+    const tools = toGuide(capabilities, { prefix: "/api" });
 
-    // oxlint-disable-next-line rat-stack-patterns/no-shared-pending-cache -- The content router's layer scope owns this cache for one content generation: static-asset reads and read-only capability calls over captured services, uninterruptible so a disconnecting first caller cannot fail its waiters, and failures expire at once.
-    const guideFacts = yield* Effect.cachedWithTTL(
-      Effect.gen(function* measureAgentGuide() {
-        const catalog = yield* store.catalog;
-        const resources = yield* readAll(catalog);
+    const codeModeTools = new Set<string>(
+      contentCapabilities.map((capability) => capability.contract.name)
+    );
 
-        const toolBytes = yield* measureGuide(contentCapabilities).pipe(
-          Effect.provideContext(capabilityServices)
-        );
-
-        return {
-          llmsFullBytes: new TextEncoder().encode(
-            llmsFullText("https://ratstack.sh", catalog, resources)
-          ).byteLength,
-          toolBytes,
-          tools: toGuide(capabilities, { prefix: "/api" }),
-        };
-      }).pipe(Effect.uninterruptible),
-      (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero)
+    const toolBytes = yield* cacheCompletedData(
+      measureGuide(contentCapabilities).pipe(
+        Effect.provideContext(capabilityServices)
+      )
     );
 
     return Layer.mergeAll(
       HttpRouter.add("GET", "/llms.txt", (request) =>
         Effect.gen(function* renderAgentGuide() {
           const catalog = yield* store.catalog;
-          const facts = yield* guideFacts;
 
-          return markdown(llmsText(originOf(request), catalog, facts));
+          return markdown(
+            llmsText(originOf(request), catalog, {
+              codeModeTools,
+              toolBytes: yield* toolBytes,
+              tools,
+            })
+          );
         })
       ),
       ...(["/tokenmaxx", "/tokenmaxx.md"] as const).map((path) =>
@@ -692,13 +682,9 @@ const contentRoutes = Layer.unwrap(
         )
       ),
       HttpRouter.add("GET", "/llms-full.txt", (request) =>
-        store.catalog.pipe(
-          Effect.flatMap((catalog) =>
-            readAll(catalog).pipe(
-              Effect.map((resources) =>
-                markdown(llmsFullText(originOf(request), catalog, resources))
-              )
-            )
+        store.llmsFull.pipe(
+          Effect.map((text) =>
+            markdown(contentWithOrigin(text, originOf(request)))
           )
         )
       ),
@@ -720,16 +706,36 @@ const contentRoutes = Layer.unwrap(
         HttpRouter.add("GET", path, (request) => {
           const query = searchQueryOf(request);
 
-          return search
-            .handler({ limit: 10, query })
-            .pipe(
-              Effect.map((found) =>
-                HttpServerResponse.setHeaders(
-                  markdown(searchResultsMarkdown(query, found)),
-                  { "cache-control": "no-store", vary: "Accept" }
+          return Schema.decodeUnknownEffect(search.contract.input)({
+            limit: searchPageLimit,
+            query,
+          }).pipe(
+            Effect.flatMap(search.handler),
+            Effect.map((found) =>
+              HttpServerResponse.setHeaders(
+                markdown(
+                  searchResultsMarkdown(
+                    originOf(request),
+                    query,
+                    searchPageLimit,
+                    found
+                  )
+                ),
+                { "cache-control": "no-store", vary: "Accept" }
+              )
+            ),
+            Effect.catchTag("SchemaError", (invalid) =>
+              Effect.succeed(
+                HttpServerResponse.text(
+                  `Search query is not valid. ${invalid.message}\nFix: send \`/search?q=<words>\`.\n`,
+                  {
+                    contentType: "text/markdown; charset=utf-8",
+                    status: 400,
+                  }
                 )
               )
-            );
+            )
+          );
         })
       ),
       HttpRouter.add("GET", "/news.xml", (request) =>
@@ -1049,6 +1055,10 @@ const discoveryPath = (pagePath: string, catalog: ContentCatalog) => {
     return page;
   }
 
+  if (pagePath === "/tokenmaxx.md") {
+    return "/tokenmaxx";
+  }
+
   return pagePath === "/tokenmaxx" || pagePath === "/--no-verify"
     ? pagePath
     : undefined;
@@ -1106,7 +1116,7 @@ export const readerResponseHeaders =
   ) =>
     discoveryLink(store, pagePath, response.status, origin).pipe(
       Effect.catchTag("AssetReadError", () =>
-        Effect.succeed(linkHeaderForPage("/", origin))
+        Effect.succeed(linkHeaderForPage(undefined, origin))
       ),
       Effect.map((link) =>
         secureResponse(

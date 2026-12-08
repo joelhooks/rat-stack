@@ -24,6 +24,7 @@ import { StaticAssets } from "./static-assets.js";
 interface ContentStoreService {
   readonly skills: Effect.Effect<typeof SkillBundle.Type, AssetReadError>;
   readonly tokenmaxx: Effect.Effect<string, AssetReadError>;
+  readonly llmsFull: Effect.Effect<string, AssetReadError>;
   readonly cafe: Effect.Effect<typeof CafeData.Type, AssetReadError>;
   readonly learnDeck: Effect.Effect<readonly Card[], AssetReadError>;
   readonly catalog: Effect.Effect<typeof ContentCatalog.Type, AssetReadError>;
@@ -75,7 +76,7 @@ const readData = <A>(
     )
   );
 
-const cacheCompletedData = <A, E>(effect: Effect.Effect<A, E>) =>
+export const cacheCompletedData = <A, E>(effect: Effect.Effect<A, E>) =>
   Ref.make<Option.Option<A>>(Option.none()).pipe(
     Effect.map((completed) =>
       Effect.gen(function* readCompletedData() {
@@ -194,6 +195,12 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
         Effect.map((resources) => searchContent(resources, query, limit))
       ),
     skills,
+    llmsFull: readData(
+      assets,
+      "/_content/llms-full.json",
+      Schema.String,
+      generation
+    ),
     tokenmaxx,
   } satisfies ContentStoreService;
 });

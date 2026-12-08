@@ -892,7 +892,9 @@ it.layer(contentServices)("generated content", (test) => {
           'href="/lore/hexagonal-architecture"'
         );
         expect(glossaryIndexMarkdown).toContain("# Glossary");
-        expect(llmsText("https://ratstack.sh")).toContain("](/glossary.md)");
+        expect(llmsText("https://ratstack.sh")).toContain(
+          "](https://ratstack.sh/glossary.md)"
+        );
       })
   );
 

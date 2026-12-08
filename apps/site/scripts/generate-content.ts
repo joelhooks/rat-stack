@@ -153,6 +153,7 @@ import {
 import { homeFeaturedMarkdown } from "./home-featured.ts";
 import { buildLearningDeck } from "./learn-deck.ts";
 import { collectLearnSnippets } from "./learn-snippets.ts";
+import { llmsFullText } from "./llms-full.ts";
 import { renderMarkdownHtml } from "./markdown-html.ts";
 import {
   hasNewsCallout,
@@ -2278,6 +2279,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/sitemap.md",
     "/resources",
     "/resources.md",
+    "/tokenmaxx.md",
     "/favicon.svg",
     "/favicon.ico",
     "/apple-touch-icon.png",
@@ -2857,7 +2859,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   const homeBodyHtml = homeBody.bodyHtml;
 
   const staticSourcePathGroups = yield* Effect.forEach(
-    ["apps/site/src", "packages/capability/src"],
+    [
+      "apps/site/src",
+      "packages/capability/src",
+      "packages/core/src",
+      "packages/learn/src",
+    ],
     (directory) =>
       fileSystem
         .readDirectory(path.join(root, directory), { recursive: true })
@@ -3747,7 +3754,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
   ];
 
-  const pageSizes = exportedPages.map((page) => {
+  const pageSizes = [
+    ...exportedPages,
+    { routePath: "/tokenmaxx", text: tokenmaxxAgentMarkdown },
+  ].map((page) => {
     const markdown = contentWithOrigin(page.text, "https://ratstack.sh");
 
     return {
@@ -3767,15 +3777,23 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   ).pipe(
     Effect.mapError(() =>
       violation(
-        "The llms.txt size sample route /lore/cartridges is not published",
-        "llms.txt states the Markdown and HTML sizes of one real page",
-        "point `sizeSamplePage` in `apps/site/scripts/generate-content.ts` at a published lore route"
+        "The llms.txt size sample route `/lore/cartridges` is not published.",
+        "`llms.txt` states the Markdown and HTML sizes of one real page.",
+        "Point `sizeSamplePage` in `apps/site/scripts/generate-content.ts` at a published lore route."
       )
     )
   );
 
+  const llmsFull = llmsFullText({
+    agentPointer: agentPointerMarkdown,
+    glossaryIndexMarkdown,
+    origin: originToken,
+    pages: resources,
+  });
+
   const contentData = [
     { path: skillBundlePath, value: skillBundle },
+    { path: "/_content/llms-full.json", value: llmsFull },
     {
       path: "/_content/learn.json",
       value: { cards: learnCards, version: 1 },
@@ -3804,6 +3822,9 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           dillonPosterRoutePath,
           ...avatarImages.map((image) => image.path),
         ],
+        llmsFullBytes: Buffer.byteLength(
+          contentWithOrigin(llmsFull, "https://ratstack.sh")
+        ),
         loreIndexMarkdown: `${loreIndexMarkdown}${pageFooterMarkdown("/lore")}`,
         pageRoutes,
         pages: pageSizes,

@@ -304,6 +304,7 @@ export const toExecuteCapability = <
     },
     description: executeDescription(discovery),
     failure: ExecuteFailure,
+    guide: { measure: false },
     input: ExecuteInput,
     needsApproval,
     output: ExecuteResult,

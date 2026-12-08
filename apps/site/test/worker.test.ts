@@ -874,7 +874,7 @@ it.effect(
         expect(pageHtml).toContain(
           '<li><a href="/lore/an-mcp-your-users-want">An MCP your users want</a>'
         );
-        expect(llms).toContain("[Rat Stack lore](/lore.md)");
+        expect(llms).toContain("[Rat Stack lore](https://ratstack.sh/lore.md)");
         expect(llmsFull).toContain(
           canonicalMarkdownLinks(
             page.bodyMarkdown,
@@ -1027,7 +1027,7 @@ it.effect(
         expect(page).not.toMatch(/<table\b/u);
         expect(fullText).toContain(`# ${debt.routePath}`);
         expect(llmsText("https://ratstack.sh")).toContain(
-          `[debt.md](${debt.routePath})`
+          `[debt.md](https://ratstack.sh${debt.routePath})`
         );
         expect(publicPaths).toContain(debt.routePath);
         expect(imageResponse.status).toBe(200);
@@ -1449,6 +1449,17 @@ it.effect(
         const body = yield* Effect.promise(() => results.text());
         expect(results.headers.get("content-type")).toContain("text/markdown");
         expect(body).toContain("(/lore/cartridges)");
+        expect(body).toContain("there may be more");
+
+        const injected = yield* responseText(
+          handler,
+          new Request("http://localhost/search?q=cart%0A%23%20Injected", {
+            headers: { accept: "text/markdown" },
+          })
+        );
+
+        expect(injected).toContain("# Search: cart # Injected");
+        expect(injected).not.toMatch(/^# Injected/mu);
 
         const empty = yield* responseText(
           handler,
@@ -1475,7 +1486,13 @@ it.effect(
           ).toBe(alternate);
         }
 
-        for (const route of ["/tokenmaxx.md", "/sitemap.md", "/resources"]) {
+        for (const route of [
+          "/tokenmaxx.md",
+          "/sitemap.md",
+          "/resources",
+          "/resources.md",
+          "/search.md?q=cartridge",
+        ]) {
           const response = yield* Effect.promise(() =>
             handler(new Request(`http://localhost${route}`))
           );

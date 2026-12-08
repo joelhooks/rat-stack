@@ -20,25 +20,16 @@ const full = llmsFullText(origin);
 
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
 
-const routerOnlyRoutes = new Set([
-  "/sitemap.md",
-  "/resources",
-  "/resources.md",
-  "/tokenmaxx",
-  "/tokenmaxx.md",
-  "/tokenmaxx/mcp",
-  "/mcp",
-  "/a2a",
-]);
+const protocolEndpoints = new Set(["/mcp", "/tokenmaxx/mcp", "/a2a"]);
 
 const servedRoute = (route: string) => {
   const canonical = route.endsWith(".md") ? route.slice(0, -3) : route;
 
   return (
-    routerOnlyRoutes.has(route) ||
+    protocolEndpoints.has(route) ||
     catalog.pageRoutes.includes(route) ||
     catalog.pageRoutes.includes(canonical) ||
-    publicPaths.some((path) => path === route)
+    publicPaths.some((path) => path === route || path === canonical)
   );
 };
 
@@ -63,14 +54,12 @@ it("puts every contract with a job phrase in the jobs table, and its example dec
     expect(guide).toContain(`| ${capability.contract.guide.job} |`);
   }
 
-  for (const capability of capabilities) {
+  for (const capability of withJob) {
     const entry = guideTools.find(
       (tool) => tool.name === capability.contract.name
     );
 
-    if (capability.contract.guide.example !== undefined) {
-      expect(entry?.example, capability.contract.name).toBeDefined();
-    }
+    expect(entry?.example, capability.contract.name).toBeDefined();
   }
 });
 
@@ -88,14 +77,17 @@ it("keeps the router small and the cheap path first", () => {
   );
 });
 
-it("links only routes the site serves", () => {
-  const links = [...guide.matchAll(/\]\((?<href>[^)\s]+)\)/gu)].flatMap(
-    (match) => {
-      const href = match.groups?.href ?? "";
-      const local = href.startsWith(origin) ? href.slice(origin.length) : href;
+it("links only routes the site serves, always as absolute URLs", () => {
+  const hrefs = [...guide.matchAll(/\]\((?<href>[^)\s]+)\)/gu)].map(
+    (match) => match.groups?.href ?? ""
+  );
 
-      return local.startsWith("/") ? [local.split("#")[0] ?? local] : [];
-    }
+  expect(hrefs.filter((href) => href.startsWith("/"))).toEqual([]);
+
+  const links = hrefs.flatMap((href) =>
+    href.startsWith(`${origin}/`)
+      ? [href.slice(origin.length).split("#")[0] ?? ""]
+      : []
   );
 
   expect(links.length).toBeGreaterThan(10);

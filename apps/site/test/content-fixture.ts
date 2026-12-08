@@ -1,10 +1,15 @@
 import { toGuide } from "@rat-stack/capability/guide";
+import { Schema } from "effect";
 
 import * as router from "../src/agent-router.js";
-import { capabilities } from "../src/capabilities/index.js";
+import {
+  capabilities,
+  contentCapabilities,
+} from "../src/capabilities/index.js";
+import { contentWithOrigin } from "../src/content-origin.js";
 import * as content from "../src/content.js";
 import { searchContent as searchResources } from "../src/search-content.js";
-import { catalog, contentResources } from "./generated-content.js";
+import { catalog, contentResources, dataFor } from "./generated-content.js";
 
 export {
   a2aAgentCard,
@@ -44,8 +49,10 @@ export const publicPaths = content.publicPaths(catalog);
 export const markdownDocument = (origin: string) =>
   content.markdownDocument(origin, catalog);
 
+const llmsFullTemplate = dataFor("/_content/llms-full.json", Schema.String);
+
 export const llmsFullText = (origin: string) =>
-  router.llmsFullText(origin, catalog, contentResources);
+  contentWithOrigin(llmsFullTemplate, origin);
 
 export const guideTools = toGuide(capabilities, { prefix: "/api" });
 
@@ -54,7 +61,9 @@ export const llmsText = (
   toolBytes: ReadonlyMap<string, number> = new Map()
 ) =>
   router.llmsText(origin, catalog, {
-    llmsFullBytes: new TextEncoder().encode(llmsFullText(origin)).byteLength,
+    codeModeTools: new Set(
+      contentCapabilities.map((capability) => capability.contract.name)
+    ),
     toolBytes,
     tools: guideTools,
   });

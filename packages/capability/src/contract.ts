@@ -54,10 +54,15 @@ export type RouteParamsCheck<
       >
   : unknown;
 
-export interface ContractGuide<Input extends InputSchema> {
-  readonly job?: string | undefined;
-  readonly example?: Input["Encoded"] | undefined;
-}
+export type ContractGuide<Input extends InputSchema> = {
+  readonly measure?: boolean | undefined;
+} & (
+  | { readonly job: string; readonly example: Input["Encoded"] }
+  | {
+      readonly job?: undefined;
+      readonly example?: Input["Encoded"] | undefined;
+    }
+);
 
 export type ApprovalRequirement<NeedsApproval extends boolean> =
   NeedsApproval extends false ? never : Approval;
