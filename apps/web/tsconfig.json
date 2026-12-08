@@ -50,6 +50,16 @@
             }
           },
           {
+            "include": ["src/client/web-mcp-suggestions.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/http/FetchHttpClient#layer",
+                "effect/http/HttpBody#text",
+                "effect/http/HttpClient#HttpClient"
+              ]
+            }
+          },
+          {
             "include": [
               "src/client/all-stars-effect-ui/component.ts",
               "src/client/docs/component.ts",

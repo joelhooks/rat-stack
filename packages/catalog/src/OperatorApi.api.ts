@@ -6,10 +6,10 @@ export class OperatorApi extends Domain.Api(
   "CatalogOperatorApi",
   {
     model: Catalog,
-    commands: ["RecordSighting", "Keep", "Drop"],
+    commands: ["RecordSighting", "RecordSuggestion", "Keep", "Drop"],
     views: ["ItemHistory"],
     streams: [],
-    queries: ["Rising", "RepeatAuthors"],
+    queries: ["Rising", "RepeatAuthors", "Suggestions"],
   },
   {
     description:

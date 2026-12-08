@@ -7,7 +7,7 @@ import { ItemDropped } from "../Item/Drop.command.ts";
 import { ItemId } from "../Item/Item.id.ts";
 import { ItemKept } from "../Item/Keep.command.ts";
 import { SightingRecorded } from "../Item/RecordSighting.command.ts";
-import { ItemKind } from "../Item/Sighting.ts";
+import { ItemKind, SuggestionDetail } from "../Item/Sighting.ts";
 import { AuthorIdentity } from "./AuthorIdentity.ts";
 import { InvalidCatalogInput } from "./InvalidCatalogInput.rejection.ts";
 import { InvalidWindow } from "./InvalidWindow.rejection.ts";
@@ -40,6 +40,8 @@ export const RepeatAuthorsInput = Schema.Struct({
   excludedAuthors: Schema.Array(AuthorIdentity).check(Schema.isMaxLength(500)),
 });
 
+export const SuggestionsInput = Schema.Struct(WindowFields);
+
 export const EditorialDecision = Schema.Literals(["kept", "dropped", "none"]);
 
 export const editorialDecisionOf = (event: typeof CatalogEventRow.Type.event) =>
@@ -66,13 +68,26 @@ export const RisingEntry = Schema.Struct({
   decision: EditorialDecision,
 });
 
+export const SuggestionEntry = Schema.Struct({
+  item: ItemId,
+  kind: ItemKind,
+  latest: SuggestionDetail,
+  suggestions: Schema.Int.check(Schema.isGreaterThan(0)),
+  firstAt: Schema.DateTimeUtcFromString,
+  lastAt: Schema.DateTimeUtcFromString,
+  decision: EditorialDecision,
+});
+
 export const RepeatAuthorEntry = Schema.Struct({
   ...AuthorIdentity.fields,
   items: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 
 export const validateWindow = (
-  input: typeof RisingInput.Type | typeof RepeatAuthorsInput.Type
+  input:
+    | typeof RisingInput.Type
+    | typeof RepeatAuthorsInput.Type
+    | typeof SuggestionsInput.Type
 ) => {
   const span =
     DateTime.toEpochMillis(input.until) - DateTime.toEpochMillis(input.from);
@@ -96,6 +111,14 @@ export const validateRepeatAuthorsInput = (
   Schema.decodeEffect(Schema.toType(RepeatAuthorsInput))(input).pipe(
     Effect.mapError(
       (cause) => new InvalidCatalogInput({ operation: "repeatAuthors", cause })
+    ),
+    Effect.tap(validateWindow)
+  );
+
+export const validateSuggestionsInput = (input: typeof SuggestionsInput.Type) =>
+  Schema.decodeEffect(Schema.toType(SuggestionsInput))(input).pipe(
+    Effect.mapError(
+      (cause) => new InvalidCatalogInput({ operation: "suggestions", cause })
     ),
     Effect.tap(validateWindow)
   );

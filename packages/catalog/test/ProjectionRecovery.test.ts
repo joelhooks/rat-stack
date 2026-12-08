@@ -40,6 +40,7 @@ it.live(
             quarantine: actual.quarantine,
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
+            suggestions: actual.suggestions,
             record: (rows) =>
               Ref.getAndUpdate(attempts, (count) => count + 1).pipe(
                 Effect.flatMap((count) =>
@@ -112,6 +113,7 @@ it.live(
                 ),
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
+            suggestions: actual.suggestions,
             record: () =>
               Effect.fail(
                 new InvalidCatalogInput({
@@ -163,6 +165,7 @@ it.live(
           return CatalogStore.of({
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
+            suggestions: actual.suggestions,
             record: () =>
               Effect.fail(
                 new InvalidCatalogInput({

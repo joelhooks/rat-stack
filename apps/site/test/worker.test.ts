@@ -1773,6 +1773,11 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/readPerson",
         "/api/search",
         "/api/searchPeople",
+        "/api/suggestLore",
+        "/api/suggestNews",
+        "/api/suggestPerson",
+        "/api/suggestProject",
+        "/api/suggestVideo",
       ]);
     })
   )
@@ -2394,6 +2399,11 @@ it.effect(
           "readPerson",
           "search",
           "searchPeople",
+          "suggestLore",
+          "suggestNews",
+          "suggestPerson",
+          "suggestProject",
+          "suggestVideo",
         ]);
 
         const executeDescription = tools?.find(

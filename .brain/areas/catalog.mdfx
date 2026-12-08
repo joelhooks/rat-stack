@@ -32,18 +32,21 @@ sources:
 
 An Item aggregate owns the observations and decisions for one canonical HTTP or HTTPS URL.
 It commits events and state together in one [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state).
-Operators send `RecordSighting`, `Keep`, and `Drop` through one authenticated Api.
+Operators send `RecordSighting`, `RecordSuggestion`, `Keep`, and `Drop` through one authenticated Api.
 Recording a decision never publishes content.
 
+The public site writes [outside suggestions](/systems/suggestions) through `RecordSuggestion` over a private service binding.
+
 `CatalogIndex` copies committed events into D1 through the `CatalogStore` [port](/lore/hexagonal-architecture).
-The `Rising` and `RepeatAuthors` Queries read that derived index.
+The `Rising`, `RepeatAuthors`, and `Suggestions` Queries read that derived index.
 The public site receives no catalog data.
 
 ## The standard
 
 - The Item event log is authoritative. D1 and `ItemHistory` are rebuildable copies.
 - The first sighting from each source on each UTC day wins. A retry with another command id adds no observation.
-- Item kinds are repo, post, video, and news. An observed item's kind cannot change.
+- Item kinds are repo, post, video, news, project, person, and page. An observed item's kind cannot change; a suggestion for an observed item adopts its recorded kind.
+- A suggestion is a sighting from source `suggestion:<kind>` carrying the suggestion kind, reason, sources, and an optional route. `RecordSuggestion` replies `new` for an item's first sighting and `merged` otherwise.
 - Keep and Drop require a sighting. An opposite decision can follow; repeating the current decision records nothing.
 - Unknown metrics stay absent. A missing measurement never becomes zero.
 - Author identity combines the source and lowercased handle. `RecordSighting` lowercases the handle before committing it.
@@ -78,6 +81,8 @@ Each row includes `from`, `to`, absolute `gain`, `relativeGain`, measurement tim
 Relative gain divides gain by `from`; a zero baseline returns null.
 The decision follows the latest indexed Keep/Drop event, even outside the observation window.
 Keep and Drop do not filter these results.
+
+`Suggestions` lists items with suggestion sightings in the window, newest first, with the latest suggestion, the suggestion count, and the latest indexed decision.
 
 `RepeatAuthors` counts N distinct canonical item URLs per source and lowercased author handle.
 Repeated sightings of the same item do not increase that count.

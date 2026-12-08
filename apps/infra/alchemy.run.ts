@@ -11,6 +11,7 @@ import { Stage } from "alchemy/Stage";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
@@ -19,6 +20,27 @@ import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop-worker.js";
 import { Website } from "../web/src/website.js";
 import { ratstackState } from "./src/state-store.js";
+
+const suggestionQueueBinding = Effect.fn("suggestionQueueBinding")(
+  function* suggestionQueueBinding(
+    site: Effect.Success<typeof Mischief>,
+    catalog: Effect.Success<typeof CatalogWorker>
+  ) {
+    const token = yield* Config.option(
+      Config.Redacted("CATALOG_OPERATOR_TOKEN")
+    );
+
+    yield* site.bind`${catalog}`({
+      bindings: [
+        { name: "CATALOG", service: catalog.workerName, type: "service" },
+      ],
+      env: Option.match(token, {
+        onNone: () => ({}),
+        onSome: (value) => ({ CATALOG_OPERATOR_TOKEN: value }),
+      }),
+    });
+  }
+);
 
 const gateway = Effect.gen(function* declareGateway() {
   const website = yield* Website;
@@ -30,7 +52,10 @@ const gateway = Effect.gen(function* declareGateway() {
     ],
   });
 
-  return { mischiefUrl: mischief.url, websiteUrl: website.url };
+  return {
+    mischief,
+    urls: { mischiefUrl: mischief.url, websiteUrl: website.url },
+  };
 });
 
 export default Alchemy.Stack(
@@ -189,12 +214,14 @@ export default Alchemy.Stack(
       );
     }
 
-    const gatewayUrls = yield* gateway;
+    const { mischief, urls: gatewayUrls } = yield* gateway;
 
     yield* Workshop;
     yield* turboCache;
 
     const catalog = yield* CatalogWorker.pipe(retain(stage === "prod"));
+
+    yield* suggestionQueueBinding(mischief, catalog);
 
     const memeImages = yield* MemeImages;
     const memes = yield* MemesWorker.pipe(retain(stage === "prod"));

@@ -4,7 +4,12 @@ import * as Schema from "effect/Schema";
 export class CatalogUnavailable extends Domain.Rejection(
   "CatalogUnavailable",
   {
-    operation: Schema.Literals(["record", "rising", "repeatAuthors"]),
+    operation: Schema.Literals([
+      "record",
+      "rising",
+      "repeatAuthors",
+      "suggestions",
+    ]),
     cause: Schema.Defect(),
   },
   {

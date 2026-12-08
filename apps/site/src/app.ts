@@ -100,6 +100,11 @@ import {
   secureResponse,
 } from "./security.js";
 import { StaticAssets } from "./static-assets.js";
+import {
+  suggestRequestMiddleware,
+  suggestRoutes,
+} from "./suggestions/suggest-request.js";
+import type { SuggestionOptions } from "./suggestions/suggest-request.js";
 import { decodeEd25519PrivateJwk, publicKeyDirectory } from "./web-bot-auth.js";
 
 export type { LegacyMcpRouter } from "./legacy-mcp/routing.js";
@@ -1243,6 +1248,7 @@ export interface MischiefRouteOptions {
   readonly legacyMcp?: LegacyMcpRouter;
   readonly rateLimits?: RateLimits;
   readonly staticCache?: StaticResponseCache | undefined;
+  readonly suggestions?: Omit<SuggestionOptions, "rateLimits"> | undefined;
   readonly webBotAuth?: WebBotAuthOptions;
 }
 
@@ -1337,6 +1343,11 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
         joinRequestMiddleware({
           rateLimits: options.rateLimits,
           tokens: options.joinTokens,
+        }),
+        suggestRoutes,
+        suggestRequestMiddleware({
+          ...options.suggestions,
+          rateLimits: options.rateLimits,
         }),
         options.feedback === undefined ? apiRoutes : authenticatedApiRoutes,
         options.feedback?.routes ?? Layer.empty,
