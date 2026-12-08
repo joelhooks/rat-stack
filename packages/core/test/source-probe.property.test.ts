@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Ref, Schema } from "effect";
+import { Effect, Option, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
 import {
@@ -253,14 +253,18 @@ describe("source redirect walk", () => {
                 } satisfies HopResponse);
           });
 
-        const resolves = yield* walkRedirects(
+        const landed = yield* walkRedirects(
           "https://start.example-site.com/p",
           hop
         );
 
         const urls = yield* Ref.get(requested);
 
-        expect(resolves).toBe(modelVerdict(chain));
+        expect(landed).toEqual(
+          modelVerdict(chain)
+            ? Option.fromUndefinedOr(urls.at(-1))
+            : Option.none()
+        );
         expect(urls.length).toBeLessThanOrEqual(SOURCE_PROBE_MAX_REDIRECTS + 1);
         expect(urls.every(isPublicHttpsUrl)).toBe(true);
       })
@@ -292,14 +296,24 @@ describe("source redirect walk", () => {
             )
           );
 
-        const resolves = yield* walkRedirects(
+        const landed = yield* walkRedirects(
           "https://start.example-site.com/p",
           hop
         );
 
         const urls = yield* Ref.get(requested);
 
-        expect(resolves).toBe(depth <= SOURCE_PROBE_MAX_REDIRECTS);
+        const last = relative
+          ? `https://start.example-site.com/step-${depth}`
+          : `https://hop${depth}.example-site.com/p`;
+
+        expect(landed).toEqual(
+          depth > SOURCE_PROBE_MAX_REDIRECTS
+            ? Option.none()
+            : Option.some(
+                depth === 0 ? "https://start.example-site.com/p" : last
+              )
+        );
         expect(urls).toHaveLength(
           Math.min(depth, SOURCE_PROBE_MAX_REDIRECTS) + 1
         );

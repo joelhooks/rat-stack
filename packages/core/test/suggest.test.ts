@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { guideEntry } from "@rat-stack/capability/guide";
-import { Effect, Ref, Schema } from "effect";
+import { Effect, Option, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 
@@ -35,6 +35,7 @@ const harness = (options: {
   readonly allow?: "allowed" | "limited" | "unavailable";
   readonly available?: boolean;
   readonly unreachable?: ReadonlySet<string>;
+  readonly landing?: ReadonlyMap<string, string>;
 }) =>
   Effect.gen(function* makeHarness() {
     const queued = yield* Ref.make<readonly QueuedSuggestion[]>([]);
@@ -48,9 +49,13 @@ const harness = (options: {
             Ref.update(gated, (count) => count + 1).pipe(
               Effect.as(options.allow ?? "allowed")
             ),
-          resolves: (source) =>
+          resolve: (source) =>
             Ref.update(probed, (all) => [...all, source]).pipe(
-              Effect.as(!(options.unreachable ?? new Set()).has(source))
+              Effect.as(
+                (options.unreachable ?? new Set()).has(source)
+                  ? Option.none()
+                  : Option.some(options.landing?.get(source) ?? source)
+              )
             ),
         }),
         Effect.provideService(SuggestionQueue, {
@@ -95,7 +100,7 @@ describe("suggestion guard", () => {
           suggestNews.handler({ ...input, ticket }).pipe(
             Effect.provideService(SuggestionGate, {
               allow: () => Effect.succeed("allowed"),
-              resolves: () => Effect.succeed(true),
+              resolve: (source) => Effect.succeed(Option.some(source)),
             })
           )
         );
@@ -303,6 +308,52 @@ describe("suggestion guard", () => {
             sources: ["https://effect.website/docs"],
           },
         ]);
+      }).pipe(Effect.provide(ticketLayer))
+  );
+
+  it.effect.prop(
+    "variants that redirect to one URL queue as one item; variants that each resolve stay apart",
+    {
+      path: Arbitrary.schema(
+        Schema.String.check(Schema.isPattern(/^[a-z0-9]{1,12}$/u))
+      ),
+      redirects: Arbitrary.schema(Schema.Boolean),
+    },
+    ({ path, redirects }) =>
+      Effect.gen(function* variants() {
+        const tickets = yield* IntakeTicket;
+        const bare = `https://Example.com/blog/${path}`;
+        const probedBare = `https://example.com/blog/${path}`;
+        const slashed = `${probedBare}/`;
+
+        const { provide, queued } = yield* harness({
+          landing: redirects
+            ? new Map([[probedBare, `${slashed}?utm_source=feed`]])
+            : new Map(),
+        });
+
+        const suggest = (source: string) =>
+          Effect.gen(function* oneSuggestion() {
+            return yield* provide(
+              suggestNews.handler({
+                reason: "worth a look",
+                sources: [source],
+                ticket: yield* tickets.mint(suggestTicket),
+              })
+            );
+          });
+
+        const first = yield* suggest(slashed);
+        const second = yield* suggest(bare);
+        const items = (yield* Ref.get(queued)).map(({ item }) => item);
+
+        expect(first).toMatchObject({ item: slashed, outcome: "new" });
+        expect(second).toMatchObject(
+          redirects
+            ? { item: slashed, outcome: "merged" }
+            : { item: probedBare, outcome: "new" }
+        );
+        expect(new Set(items).size).toBe(redirects ? 1 : 2);
       }).pipe(Effect.provide(ticketLayer))
   );
 

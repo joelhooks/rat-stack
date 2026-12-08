@@ -26,6 +26,7 @@
           "effect/crypto/SecureRandom",
           "effect/http-api/HttpApiBuilder",
           "effect/http-api/HttpApiClient",
+          "effect/http-api/HttpApiError",
           "effect/http-api/HttpApiSchema",
           "effect/http/FetchHttpClient",
           "effect/http/Headers",
