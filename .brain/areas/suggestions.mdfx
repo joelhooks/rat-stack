@@ -39,7 +39,7 @@ It gives an unseen item a provisional kind, and the first monitored sighting rep
 - Nothing a caller sends is published. The desk reads the `Suggestions` Query and decides each item with Keep or Drop.
 - A Keep does not touch the site. The desk turns kept suggestions into content pull requests through the normal gate.
 - Missing configuration fails closed before anything else runs. The tools return `SuggestionsOffline` without spending a ticket or fetching a source, `/suggest` shows the offline notice, and the rest of the site keeps serving.
-- A ticket lasts 30 minutes and covers one exact suggestion. The handler binds it to a SHA-256 digest of the kind, item, sources, reason, and route. A retry of the same suggestion passes. A changed source or reason is refused. A ticket from another channel is refused without being spent.
+- A ticket lasts 30 minutes and covers one exact suggestion. The handler binds it to a SHA-256 digest of the kind, item, sources, reason, and route. A retry of the same suggestion passes. A changed source or reason is refused. A ticket from another channel is refused without being spent, and `joinInterest` refuses suggestion tickets.
 - Each address may make five suggestions a minute.
 - Every source must sit on a public hostname. The guard refuses IP addresses, `localhost`, special-use names such as `.local` and `.internal`, tailnet names under `ts.net`, ratstack.sh itself, ports, and credentials. It strips trailing dots before it checks.
 - The probe sends `HEAD`, or a one-byte ranged `GET` when an origin refuses `HEAD`. It cancels every response body.

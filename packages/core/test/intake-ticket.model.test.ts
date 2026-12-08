@@ -9,6 +9,7 @@ import {
   TICKET_TTL_MILLIS,
   TicketSourceSchema,
 } from "../src/intake.js";
+import type { TicketExpectation } from "../src/intake.js";
 
 const sources = [
   PAGE_TICKET_SOURCE,
@@ -22,7 +23,7 @@ const Step = Schema.Union([
     source: Schema.Literals([0, 1, 2]),
   }),
   Schema.Struct({
-    expect: Schema.Literals(["any", 0, 1, 2]),
+    expect: Schema.Literals(["any", 0, 1, 2, "refuse-1"]),
     kind: Schema.Literal("verify"),
     submission: Schema.Literals([0, 1]),
     ticket: Schema.Literals([0, 1, 2]),
@@ -66,23 +67,36 @@ interface ModelTicket {
 
 const EXPECTED_MAX_AGE_MILLIS = 30 * 60 * 1000;
 
-const expectationOf = (expected: "any" | 0 | 1 | 2) =>
-  expected === "any"
-    ? undefined
-    : { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[expected] };
+type Expected = "any" | 0 | 1 | 2 | "refuse-1";
+
+const expectations: Record<Expected, TicketExpectation | undefined> = {
+  0: { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[0] },
+  1: { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[1] },
+  2: { maxAgeMillis: EXPECTED_MAX_AGE_MILLIS, source: sources[2] },
+  any: undefined,
+  "refuse-1": { refuse: [sources[1]] },
+};
+
+const expectationOf = (expected: Expected) => expectations[expected];
 
 const expectedReason = (
   ticket: ModelTicket,
   submission: number,
   now: number,
-  expected: "any" | 0 | 1 | 2
+  expected: Expected
 ) => {
-  if (expected !== "any" && expected !== ticket.source) {
+  if (
+    expected === "refuse-1"
+      ? ticket.source === 1
+      : expected !== "any" && expected !== ticket.source
+  ) {
     return "foreign";
   }
 
   const lifetime =
-    expected === "any" ? TICKET_TTL_MILLIS : EXPECTED_MAX_AGE_MILLIS;
+    expected === "any" || expected === "refuse-1"
+      ? TICKET_TTL_MILLIS
+      : EXPECTED_MAX_AGE_MILLIS;
 
   if (now >= ticket.mintedAt + lifetime) {
     return "expired";

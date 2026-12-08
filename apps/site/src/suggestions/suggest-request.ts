@@ -34,31 +34,30 @@ const cancelBody = (response: Response) => {
     : Effect.tryPromise(() => body.cancel()).pipe(Effect.ignore);
 };
 
+const hopRequest = (url: string, method: "GET" | "HEAD") =>
+  new Request(url, {
+    headers:
+      method === "GET"
+        ? {
+            range: "bytes=0-0",
+            "user-agent": "ratstack.sh suggestion check",
+          }
+        : { "user-agent": "ratstack.sh suggestion check" },
+    method,
+    redirect: "manual",
+  });
+
 const requestHop = (send: SourceFetch, url: string, method: "GET" | "HEAD") =>
-  Effect.tryPromise((signal) =>
-    send(
-      new Request(url, {
-        headers:
-          method === "GET"
-            ? {
-                range: "bytes=0-0",
-                "user-agent": "ratstack.sh suggestion check",
-              }
-            : { "user-agent": "ratstack.sh suggestion check" },
-        method,
-        redirect: "manual",
-      }),
-      signal
-    )
-  ).pipe(
-    Effect.flatMap((response) =>
-      cancelBody(response).pipe(
-        Effect.as({
-          location: response.headers.get("location") ?? undefined,
-          status: response.status,
-        } satisfies HopResponse)
-      )
-    )
+  Effect.acquireUseRelease(
+    Effect.interruptible(
+      Effect.tryPromise((signal) => send(hopRequest(url, method), signal))
+    ),
+    (response) =>
+      Effect.succeed({
+        location: response.headers.get("location") ?? undefined,
+        status: response.status,
+      } satisfies HopResponse),
+    cancelBody
   );
 
 export const probeSourceWith =

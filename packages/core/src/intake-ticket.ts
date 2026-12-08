@@ -21,14 +21,17 @@ export const TicketClaimsSchema = Schema.Struct({
 export type TicketClaims = typeof TicketClaimsSchema.Type;
 
 export interface TicketExpectation {
-  readonly source: TicketSource;
-  readonly maxAgeMillis: number;
+  readonly source?: TicketSource | undefined;
+  readonly refuse?: readonly TicketSource[] | undefined;
+  readonly maxAgeMillis?: number | undefined;
 }
 
 export const ticketLifetime = (expect?: TicketExpectation) =>
-  expect === undefined
-    ? TICKET_TTL_MILLIS
-    : Math.min(TICKET_TTL_MILLIS, expect.maxAgeMillis);
+  Math.min(TICKET_TTL_MILLIS, expect?.maxAgeMillis ?? TICKET_TTL_MILLIS);
+
+const isForeign = (claims: TicketClaims, expect?: TicketExpectation) =>
+  (expect?.source !== undefined && claims.source !== expect.source) ||
+  (expect?.refuse?.includes(claims.source) ?? false);
 
 export const isExpired = (
   claims: TicketClaims,
@@ -41,7 +44,7 @@ export const unexpectedTicket = (
   now: number,
   expect?: TicketExpectation
 ) => {
-  if (expect !== undefined && claims.source !== expect.source) {
+  if (isForeign(claims, expect)) {
     return new InvalidTicket({ reason: "foreign" });
   }
 

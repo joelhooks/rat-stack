@@ -27,6 +27,7 @@ import {
   joinInterest,
   joinInterestContract,
 } from "../src/join-interest.js";
+import { suggestionTicketSource } from "../src/suggest.js";
 import { scriptedIntakeEventsLayer } from "./fixtures/scripted-intake-events.js";
 import {
   makeScriptedIntake,
@@ -45,7 +46,7 @@ const Scenario = Schema.Struct({
   hold: Schema.Boolean,
   share: Schema.Boolean,
   validIp: Schema.Boolean,
-  validTicket: Schema.Boolean,
+  ticket: Schema.Literals(["page", "suggest", "forged"]),
 });
 
 const base = Layer.mergeAll(
@@ -127,9 +128,14 @@ it.effect.prop(
       const contacts = yield* JoinContactStore;
       const steps: string[] = [];
 
-      const ticket = scenario.validTicket
-        ? yield* tickets.mint(PAGE_TICKET_SOURCE)
-        : "forged";
+      const ticket =
+        scenario.ticket === "forged"
+          ? "forged"
+          : yield* tickets.mint(
+              scenario.ticket === "page"
+                ? PAGE_TICKET_SOURCE
+                : suggestionTicketSource
+            );
 
       const layer = joinIntakeLayer.pipe(
         Layer.provide(
@@ -158,9 +164,9 @@ it.effect.prop(
             }),
             Layer.succeed(IntakeTicket, {
               ...tickets,
-              verify: (value, id) =>
+              verify: (value, id, expectation) =>
                 Effect.sync(() => steps.push("ticket")).pipe(
-                  Effect.andThen(tickets.verify(value, id))
+                  Effect.andThen(tickets.verify(value, id, expectation))
                 ),
             }),
             scriptedIntakeEventsLayer({
@@ -211,7 +217,7 @@ it.effect.prop(
       const eligible =
         scenario.enabled &&
         scenario.gate === "allowed" &&
-        scenario.validTicket &&
+        scenario.ticket === "page" &&
         scenario.validIp;
 
       const messageForGate = {
