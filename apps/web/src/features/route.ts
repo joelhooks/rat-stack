@@ -22,7 +22,10 @@ export const parseRoute = (href: string) => {
 
     return id === undefined
       ? AppRoute.Search({
-          q: Option.fromNullishOr(searchParams.getAll("q").at(-1)),
+          q: Option.fromNullishOr(
+            searchParams.getAll("q").at(-1) ??
+              searchParams.getAll("query").at(-1)
+          ),
         })
       : AppRoute.Read({ id });
   } catch {

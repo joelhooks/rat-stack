@@ -21,7 +21,7 @@ export const searchFormSubmitted = ({
   fields,
 }: {
   readonly fields: Readonly<Record<string, string>>;
-}) => Message.SubmittedSearch({ value: fields.q ?? "" });
+}) => Message.SubmittedSearch({ value: fields.query ?? "" });
 
 export const searchQueryEdited = ({ value }: { readonly value: string }) =>
   Message.UpdatedQuery({ value });
