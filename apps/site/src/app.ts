@@ -34,6 +34,7 @@ import {
   searchResultsMarkdown,
   sitemapMarkdown,
 } from "./agent-router.js";
+import { renderApiRefusal } from "./api-refusal.js";
 import { feedbackRequests } from "./auth/feedback-access.js";
 import type { feedbackAccess } from "./auth/feedback-access.js";
 import { cafeDirectoryLayer } from "./cafe-directory.js";
@@ -528,6 +529,7 @@ const RateLimited = Schema.String.annotate({
 }).pipe(HttpApiSchema.asText({ contentType: "text/plain" }));
 
 export const apiProjection = toHttpApi("ratstack.sh", capabilities, {
+  decodeRefusal: renderApiRefusal,
   errors: [RateLimited],
   prefix: "/api",
 });
@@ -536,6 +538,7 @@ const authenticatedApiProjection = toHttpApi(
   "ratstack.sh",
   authenticatedCapabilities,
   {
+    decodeRefusal: renderApiRefusal,
     errors: [RateLimited],
     prefix: "/api",
   }

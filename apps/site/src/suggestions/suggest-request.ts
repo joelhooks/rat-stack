@@ -1,6 +1,7 @@
 import { IntakeTicket } from "@rat-stack/core/intake";
 import { normalizeClientIp } from "@rat-stack/core/interest";
 import {
+  SUGGESTION_TICKET_TTL_MINUTES,
   SuggestionGate,
   SuggestionQueue,
   suggestionTicketSource,
@@ -62,7 +63,7 @@ const requestHop = (send: SourceFetch, url: string, method: "GET" | "HEAD") =>
 
 export const probeSourceWith =
   (send: SourceFetch) =>
-  (source: string): Effect.Effect<boolean> =>
+  (source: string): Effect.Effect<Option.Option<string>> =>
     walkRedirects(source, (url) =>
       requestHop(send, url, "HEAD").pipe(
         Effect.filterOrElse(
@@ -72,7 +73,7 @@ export const probeSourceWith =
       )
     ).pipe(
       Effect.timeout(SOURCE_PROBE_TIMEOUT_MILLIS),
-      Effect.orElseSucceed(() => false)
+      Effect.orElseSucceed(() => Option.none<string>())
     );
 
 export const probeSource = (source: string) =>
@@ -85,7 +86,9 @@ export const probeSource = (source: string) =>
 export interface SuggestionOptions {
   readonly rateLimits?: RateLimits | undefined;
   readonly queue?: (typeof SuggestionQueue)["Service"] | undefined;
-  readonly probe?: ((source: string) => Effect.Effect<boolean>) | undefined;
+  readonly probe?:
+    | ((source: string) => Effect.Effect<Option.Option<string>>)
+    | undefined;
 }
 
 export const suggestRequestMiddleware = (options: SuggestionOptions) =>
@@ -108,7 +111,7 @@ export const suggestRequestMiddleware = (options: SuggestionOptions) =>
                         allowed ? ("allowed" as const) : ("limited" as const)
                       )
                     ),
-            resolves: options.probe ?? probeSource,
+            resolve: options.probe ?? probeSource,
           })
         );
 
@@ -127,7 +130,7 @@ export const suggestPage = (ticket: Option.Option<string>) =>
       onNone: () =>
         "Suggestions are offline right now. Use the issue forms at https://github.com/joelhooks/rat-stack/issues/new/choose instead.",
       onSome: (value) =>
-        `Your single-use suggestion ticket is: \`${value}\`\n\nIt lasts 30 minutes and covers one suggestion: the exact sources and reason you first send with it. Load this page again for another.`,
+        `Your single-use suggestion ticket is: \`${value}\`\n\nIt lasts ${SUGGESTION_TICKET_TTL_MINUTES} minutes and covers one suggestion: the exact sources and reason you first send with it. Load this page again for another.`,
     }),
     "",
     "Call one tool per suggestion, over MCP at https://ratstack.sh/mcp or HTTP at `POST https://ratstack.sh/api/<tool>` with a JSON body:",

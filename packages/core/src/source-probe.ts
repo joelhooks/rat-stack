@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
 import { isPublicHttpsUrl } from "./public-host.js";
 
@@ -53,23 +53,28 @@ export const walkRedirects = <E, R>(
   start: string,
   hop: (url: string) => Effect.Effect<HopResponse, E, R>,
   maxRedirects: number = SOURCE_PROBE_MAX_REDIRECTS
-): Effect.Effect<boolean, E, R> => {
-  const step = (url: string, redirects: number): Effect.Effect<boolean, E, R> =>
+): Effect.Effect<Option.Option<string>, E, R> => {
+  const step = (
+    url: string,
+    redirects: number
+  ): Effect.Effect<Option.Option<string>, E, R> =>
     isPublicHttpsUrl(url)
       ? hop(url).pipe(
           Effect.flatMap((response) => {
             const verdict = judgeHop(url, response);
 
             if (verdict.kind !== "redirect") {
-              return Effect.succeed(verdict.kind === "resolves");
+              return Effect.succeed(
+                verdict.kind === "resolves" ? Option.some(url) : Option.none()
+              );
             }
 
             return redirects >= maxRedirects
-              ? Effect.succeed(false)
+              ? Effect.succeed(Option.none())
               : step(verdict.url, redirects + 1);
           })
         )
-      : Effect.succeed(false);
+      : Effect.succeed(Option.none());
 
   return step(start, 0);
 };

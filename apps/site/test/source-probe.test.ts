@@ -1,7 +1,7 @@
 import { once } from "node:events";
 
 import { expect, it } from "@effect/vitest";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Option } from "effect";
 import { TestClock } from "effect/testing";
 
 import {
@@ -61,9 +61,9 @@ it.effect(
         status: request.method === "HEAD" ? 405 : 206,
       }));
 
-      expect(yield* probeSourceWith(send)("https://example.com/big.iso")).toBe(
-        true
-      );
+      expect(
+        yield* probeSourceWith(send)("https://example.com/big.iso")
+      ).toEqual(Option.some("https://example.com/big.iso"));
       expect(seen).toEqual([
         {
           method: "HEAD",
@@ -85,6 +85,20 @@ it.effect(
     })
 );
 
+it.effect("returns the URL a resolving redirect walk lands on", () =>
+  Effect.gen(function* landsOnTarget() {
+    const { send } = recorder((request) =>
+      request.url === "https://example.com/blog/post"
+        ? { location: "/blog/post/", status: 301 }
+        : { status: 200 }
+    );
+
+    expect(
+      yield* probeSourceWith(send)("https://example.com/blog/post")
+    ).toEqual(Option.some("https://example.com/blog/post/"));
+  })
+);
+
 it.effect(
   "follows a public redirect but never requests a private, tailnet or self target",
   () =>
@@ -102,9 +116,9 @@ it.effect(
             : { location: target, status: 302 }
         );
 
-        expect(yield* probeSourceWith(send)("https://example.com/start")).toBe(
-          false
-        );
+        expect(
+          yield* probeSourceWith(send)("https://example.com/start")
+        ).toEqual(Option.none());
         expect(seen.map(({ url }) => url)).toEqual([
           "https://example.com/start",
           "https://example.com/next",
@@ -131,7 +145,7 @@ it.effect("aborts a probe that outlives its timeout", () =>
 
     yield* TestClock.adjust(SOURCE_PROBE_TIMEOUT_MILLIS);
 
-    expect(yield* Fiber.join(probe)).toBe(false);
+    expect(yield* Fiber.join(probe)).toEqual(Option.none());
     expect(signals.map((signal) => signal.aborted)).toEqual([true]);
   })
 );
