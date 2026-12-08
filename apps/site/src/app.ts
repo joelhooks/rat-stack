@@ -337,7 +337,9 @@ const searchQueryOf = (request: HttpServerRequest.HttpServerRequest) => {
   const url = new URL(request.url, "https://ratstack.sh");
 
   return url.pathname === "/search" || url.pathname === "/search.md"
-    ? (url.searchParams.get("q") ?? "").replaceAll(/\s+/gu, " ").trim()
+    ? (url.searchParams.get("q") ?? url.searchParams.get("query") ?? "")
+        .replaceAll(/\s+/gu, " ")
+        .trim()
     : "";
 };
 

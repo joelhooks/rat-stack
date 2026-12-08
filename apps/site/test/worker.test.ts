@@ -1455,6 +1455,16 @@ it.effect(
         expect(body).toContain("(/lore/cartridges)");
         expect(body).toContain("there may be more");
 
+        const named = yield* responseText(
+          handler,
+          new Request("http://localhost/search?query=cartridge", {
+            headers: { accept: "text/markdown" },
+          })
+        );
+
+        expect(named).toContain("# Search: cartridge");
+        expect(named).toContain("(/lore/cartridges)");
+
         const injected = yield* responseText(
           handler,
           new Request("http://localhost/search?q=cart%0A%23%20Injected", {
