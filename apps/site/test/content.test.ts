@@ -39,6 +39,7 @@ import { buildWorkshop } from "../scripts/tokenmaxx-workshop.ts";
 import {
   contentResources,
   llmsText,
+  loreIndex,
   searchContent,
 } from "./content-fixture.js";
 import {
@@ -821,16 +822,15 @@ it.layer(contentServices)("generated content", (test) => {
     Effect.sync(() => {
       const cartridge = loreSources.find((lore) => lore.slug === "cartridges");
       const [match] = searchContent("cartridge test");
-      const llms = llmsText("https://ratstack.sh");
+      const lore = loreIndex();
 
       expect(cartridge?.group).toBe("idea");
       expect(cartridge?.terms).toContain("cartridge test");
       expect(match?.routePath).toBe("/lore/cartridges");
-      expect(llms).toContain("### Idea");
-      expect(llms).toContain("### Concept");
-      expect(llms).toContain("### Source");
-      expect(llms).toContain("### Person");
-      expect(llms).toContain("## Lore on this page");
+      expect(lore).toContain("## Idea");
+      expect(lore).toContain("## Concept");
+      expect(lore).toContain("## Source");
+      expect(lore).toContain("## Person");
     })
   );
 
@@ -893,7 +893,7 @@ it.layer(contentServices)("generated content", (test) => {
         );
         expect(glossaryIndexMarkdown).toContain("# Glossary");
         expect(llmsText("https://ratstack.sh")).toContain(
-          "https://ratstack.sh/glossary"
+          "](https://ratstack.sh/glossary.md)"
         );
       })
   );

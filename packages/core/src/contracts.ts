@@ -260,6 +260,7 @@ export const LorePathOutput = Schema.Struct({
 });
 
 export const backlinksContract = defineContract("backlinks", {
+  guide: { example: { slug: "cartridges" } },
   annotations: { idempotent: true, readOnly: true },
   description: "List pages that link to or mention one lore page",
   failure: Schema.Union([UnknownPage, AssetReadError]),
@@ -268,6 +269,7 @@ export const backlinksContract = defineContract("backlinks", {
 });
 
 export const neighborsContract = defineContract("neighbors", {
+  guide: { example: { depth: 1, slug: "cartridges" } },
   annotations: { idempotent: true, readOnly: true },
   description:
     "List lore pages within one or two incoming or outgoing graph hops",
@@ -280,6 +282,7 @@ export const neighborsContract = defineContract("neighbors", {
 });
 
 export const mentionsContract = defineContract("mentions", {
+  guide: { example: { slug: "cartridges" } },
   annotations: { idempotent: true, readOnly: true },
   description:
     "Find unlinked mentions of one lore page and show their excerpts",
@@ -289,6 +292,7 @@ export const mentionsContract = defineContract("mentions", {
 });
 
 export const pathContract = defineContract("path", {
+  guide: { example: { from: "cartridges", to: "effect-basics" } },
   annotations: { idempotent: true, readOnly: true },
   description: "Find the shortest undirected chain between two lore pages",
   failure: Schema.Union([UnknownPage, NoPath, AssetReadError]),
@@ -331,6 +335,10 @@ export const listPromptsContract = defineContract("listPrompts", {
 });
 
 export const getPromptContract = defineContract("getPrompt", {
+  guide: {
+    example: { slug: "hill-climb" },
+    job: "Get a copyable agent prompt",
+  },
   annotations: { idempotent: true, readOnly: true },
   description: "Read one complete rat-stack agent prompt by slug",
   failure: Schema.Union([UnknownPrompt, AssetReadError]),
@@ -339,6 +347,10 @@ export const getPromptContract = defineContract("getPrompt", {
 });
 
 export const listCafeNewsContract = defineContract("listCafeNews", {
+  guide: {
+    example: { limit: 5, sort: "newest" },
+    job: "Latest stack news",
+  },
   annotations: { idempotent: true, readOnly: true },
   description:
     "List Ratstack news: Cloudflare, Alchemy, Foldkit and Effect releases, posts, videos, launches and X threads. Sort by interest rank or newest, and filter by kind. Each reviewed entry includes its reason for appearing.",
@@ -348,6 +360,10 @@ export const listCafeNewsContract = defineContract("listCafeNews", {
 });
 
 export const listCafeProjectsContract = defineContract("listCafeProjects", {
+  guide: {
+    example: { limit: 5 },
+    job: "Projects built on the stack",
+  },
   annotations: { idempotent: true, readOnly: true },
   description:
     "List reviewed projects built with Cloudflare, Alchemy, Foldkit and Effect, with per-letter stack evidence. Filter to projects that use every given letter and sort by last update or stars.",
@@ -357,6 +373,7 @@ export const listCafeProjectsContract = defineContract("listCafeProjects", {
 });
 
 export const listPeopleContract = defineContract("listPeople", {
+  guide: { example: { limit: 5 } },
   annotations: { idempotent: true, readOnly: true },
   description:
     "List Ratstack all stars: people and channels with public work with Cloudflare, Alchemy, Foldkit or Effect, with stable ids for readPerson.",
@@ -366,6 +383,7 @@ export const listPeopleContract = defineContract("listPeople", {
 });
 
 export const listChannelsContract = defineContract("listChannels", {
+  guide: { example: { limit: 5 } },
   annotations: { idempotent: true, readOnly: true },
   description:
     "List Ratstack all-star channels: YouTube channels, GitHub orgs and blogs.",
@@ -375,6 +393,7 @@ export const listChannelsContract = defineContract("listChannels", {
 });
 
 export const readPersonContract = defineContract("readPerson", {
+  guide: { example: { id: "acoyfellow" } },
   annotations: { idempotent: true, readOnly: true },
   description:
     "Read one Ratstack all-star profile by id. Every fact has a source URL and a verified date; newsRows are newest first.",
@@ -384,6 +403,10 @@ export const readPersonContract = defineContract("readPerson", {
 });
 
 export const searchPeopleContract = defineContract("searchPeople", {
+  guide: {
+    example: { limit: 5, query: "durable objects" },
+    job: "Find a person by topic",
+  },
   annotations: { idempotent: true, readOnly: true },
   description:
     "Search Ratstack all stars by name, handle, topic, package, repo, bio or video words.",
@@ -393,6 +416,7 @@ export const searchPeopleContract = defineContract("searchPeople", {
 });
 
 export const peopleForContract = defineContract("peopleFor", {
+  guide: { example: { terms: ["effect"] } },
   annotations: { idempotent: true, readOnly: true },
   description:
     'Find Ratstack all stars whose topics or packages cover every term, such as ["foldkit", "d1"], with sourced evidence.',
@@ -402,9 +426,13 @@ export const peopleForContract = defineContract("peopleFor", {
 });
 
 export const searchContract = defineContract("search", {
+  guide: {
+    example: { limit: 5, query: "cartridges" },
+    job: "Find a page by topic",
+  },
   annotations: { idempotent: true, readOnly: true, title: "Search Rat Stack" },
   description:
-    "Search rat-stack repository law and skills. Returns stable resource ids for read.",
+    "Search rat-stack repo files, lore, systems, skills, prompts and resources. Returns stable resource ids for read.",
   failure: AssetReadError,
   input: Schema.Struct({
     limit: Schema.optional(Schema.Finite),
@@ -414,13 +442,17 @@ export const searchContract = defineContract("search", {
 });
 
 export const readContract = defineContract("read", {
+  guide: {
+    example: { id: "ratstack://lore/cartridges" },
+    job: "Read one page by search id",
+  },
   annotations: {
     idempotent: true,
     readOnly: true,
     title: "Read a Rat Stack document",
   },
   description:
-    "Read one exact rat-stack law or skill document by the resource id returned from search.",
+    "Read one rat-stack page (repo file, lore, system, skill, prompt or resource) by the id search returned.",
   failure: Schema.Union([ResourceNotFound, AssetReadError]),
   input: Schema.Struct({ id: Schema.String }),
   output: ReadOutput,

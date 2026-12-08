@@ -99,6 +99,12 @@ export const ContentResourceSchema = Schema.Union([
 
 export type ContentResource = typeof ContentResourceSchema.Type;
 
+export const PageSize = Schema.Struct({
+  bytes: Schema.Int,
+  routePath: Schema.String,
+  title: Schema.String,
+});
+
 export const GraphSnapshot = Schema.Struct({
   edges: Schema.Array(LoreEdge),
   nodes: Schema.Array(LoreNode),
@@ -115,13 +121,20 @@ export const ContentCatalog = Schema.Struct({
   ),
   homeMarkdownTemplate: Schema.String,
   imagePaths: Schema.Array(Schema.String),
-  llmsAllStarsLinks: Schema.String,
-  llmsTubeLinks: Schema.String,
-  llmsLoreLinks: Schema.String,
   loreIndexMarkdown: Schema.String,
   pageRoutes: Schema.Array(Schema.String),
+  pages: Schema.Array(PageSize),
   resources: Schema.Array(ContentMetadata),
+  llmsFullBytes: Schema.Int,
+  sizeSample: Schema.Struct({
+    htmlBytes: Schema.Int,
+    markdownBytes: Schema.Int,
+    routePath: Schema.String,
+  }),
   skillIndexMarkdown: Schema.String,
+  stackPins: Schema.Array(
+    Schema.Struct({ name: Schema.String, version: Schema.String })
+  ),
   systemsIndexMarkdown: Schema.String,
 });
 

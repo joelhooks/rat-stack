@@ -16,20 +16,14 @@ export const readerWebsiteRoutes: readonly string[] = [
   "/",
   "/assets/*",
   "/avatars/*",
-  "/AGENTS.md",
   "/all-stars",
   "/all-stars/*",
   "/directory",
   "/news",
   "/news/latest",
   "/search",
-  "/README.md",
-  "/VISION.md",
-  "/debt.md",
   "/glossary",
   "/log",
-  "/log.md",
-  "/pins.md",
   "/resources/bombadil-ui-property-tests",
   "/resources/effect-4-reference-projects",
   "/resources/lint-rule-limits",
@@ -42,7 +36,6 @@ export const readerWebsiteRoutes: readonly string[] = [
   "/tokenmaxx/links",
   "/tokenmaxx/exercises",
   "/tokenmaxx/exercises/*",
-  "/vendor/README.md",
   "/learn",
   "/lore",
   "/lore/*",
@@ -89,7 +82,7 @@ export const readerWebsiteTarget = (
     return "asset";
   }
 
-  return wantsHtml ? "page" : "mischief";
+  return wantsHtml && !pathname.endsWith(".md") ? "page" : "mischief";
 };
 
 export const forwardsToReaderWebsite = (

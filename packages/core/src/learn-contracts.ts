@@ -27,6 +27,9 @@ export const learnDeckContract = defineContract("learnDeck", {
 });
 
 export const learnCardContract = defineContract("learnCard", {
+  guide: {
+    example: { depth: "paragraph", id: "lore.context-and-requirements" },
+  },
   annotations: { idempotent: true, readOnly: true },
   description: "Read one concept card at the requested explanation depth.",
   failure: LearnError,
@@ -35,6 +38,7 @@ export const learnCardContract = defineContract("learnCard", {
 });
 
 export const learnNextContract = defineContract("learnNext", {
+  guide: { example: {}, job: "Start learning, one concept at a time" },
   annotations: { idempotent: true, readOnly: true },
   description:
     "Select concepts in play, resolving unintroduced prerequisites first. Without context, offer the next concept in deck order. Omitted progress means none yet. Selection records no presentation.",
@@ -47,6 +51,17 @@ export const learnNextContract = defineContract("learnNext", {
 });
 
 export const learnRecordContract = defineContract("learnRecord", {
+  guide: {
+    example: {
+      event: {
+        at: 0,
+        depth: "line",
+        id: "lore.context-and-requirements",
+        kind: "shown",
+        version: 1,
+      },
+    },
+  },
   annotations: { idempotent: false, readOnly: true },
   description:
     "Fold a presentation or learning event into supplied progress; omitted progress means none yet. The public server stores nothing.",

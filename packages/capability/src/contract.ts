@@ -54,6 +54,16 @@ export type RouteParamsCheck<
       >
   : unknown;
 
+export type ContractGuide<Input extends InputSchema> = {
+  readonly measure?: boolean | undefined;
+} & (
+  | { readonly job: string; readonly example: Input["Encoded"] }
+  | {
+      readonly job?: undefined;
+      readonly example?: Input["Encoded"] | undefined;
+    }
+);
+
 export type ApprovalRequirement<NeedsApproval extends boolean> =
   NeedsApproval extends false ? never : Approval;
 
@@ -82,6 +92,7 @@ export interface Contract<
   readonly annotations: Annotations;
   readonly needsApproval: NeedsApproval;
   readonly http: Http;
+  readonly guide: ContractGuide<Input>;
 }
 
 export type AnyContract = Contract<
@@ -191,6 +202,7 @@ export interface DefineContractOptions<
   readonly annotations?: Partial<Annotations> | undefined;
   readonly needsApproval?: NeedsApproval | undefined;
   readonly http?: Http;
+  readonly guide?: ContractGuide<Input> | undefined;
 }
 
 const defaultAnnotations: Annotations = {
@@ -254,6 +266,7 @@ export function defineContract(
     annotations: { ...defaultAnnotations, ...options.annotations },
     description: options.description,
     failure: options.failure,
+    guide: options.guide ?? {},
     http: options.http,
     input: options.input,
     name,

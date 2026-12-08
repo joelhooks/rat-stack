@@ -73,8 +73,12 @@ const sandboxStatus = (body: string) =>
   body.includes("while(true)") || body.includes("fetch") ? 422 : 200;
 
 const bodyFor = (url: string, body: string) => {
-  if (["/news", "/directory", "/llms.txt"].includes(new URL(url).pathname)) {
+  if (["/news", "/directory"].includes(new URL(url).pathname)) {
     return "cafe-news.yml cafe-project.yml File only after the person approves that exact issue. Listing is not guaranteed.";
+  }
+
+  if (new URL(url).pathname === "/llms.txt") {
+    return "Follow the [approval steps](https://ratstack.sh/news.md#suggest-a-story-or-project-through-your-agent).";
   }
 
   if (url === "https://isitagentready.com/api/scan") {

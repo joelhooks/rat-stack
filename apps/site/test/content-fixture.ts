@@ -1,6 +1,15 @@
+import { toGuide } from "@rat-stack/capability/guide";
+import { Schema } from "effect";
+
+import * as router from "../src/agent-router.js";
+import {
+  capabilities,
+  contentCapabilities,
+} from "../src/capabilities/index.js";
+import { contentWithOrigin } from "../src/content-origin.js";
 import * as content from "../src/content.js";
 import { searchContent as searchResources } from "../src/search-content.js";
-import { catalog, contentResources } from "./generated-content.js";
+import { catalog, contentResources, dataFor } from "./generated-content.js";
 
 export {
   a2aAgentCard,
@@ -40,10 +49,29 @@ export const publicPaths = content.publicPaths(catalog);
 export const markdownDocument = (origin: string) =>
   content.markdownDocument(origin, catalog);
 
-export const llmsText = (origin: string) => content.llmsText(origin, catalog);
+const llmsFullTemplate = dataFor("/_content/llms-full.json", Schema.String);
 
 export const llmsFullText = (origin: string) =>
-  content.llmsFullText(origin, catalog, contentResources);
+  contentWithOrigin(llmsFullTemplate, origin);
+
+export const guideTools = toGuide(capabilities, { prefix: "/api" });
+
+export const llmsText = (
+  origin: string,
+  toolBytes: ReadonlyMap<string, number> = new Map()
+) =>
+  router.llmsText(origin, catalog, {
+    codeModeTools: new Set(
+      contentCapabilities.map((capability) => capability.contract.name)
+    ),
+    toolBytes,
+    tools: guideTools,
+  });
+
+export const sitemapMarkdown = () => router.sitemapMarkdown(catalog);
+
+export const resourcesIndexMarkdown = () =>
+  router.resourcesIndexMarkdown(catalog);
 
 export const agentSkillsIndex = () => content.agentSkillsIndex(catalog);
 

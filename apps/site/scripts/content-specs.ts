@@ -54,7 +54,7 @@ export interface SourceSpec {
 export const lawSpecs: readonly SourceSpec[] = [
   {
     description:
-      "What you may change, which commands to run, and which changes need approval.",
+      "For changing the repo: what you may change, which commands to run, and which changes need approval.",
     routePath: "/AGENTS.md",
     sourcePath: "AGENTS.md",
     title: "Agent rules for rat-stack (AGENTS.md)",

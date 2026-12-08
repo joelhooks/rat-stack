@@ -92,7 +92,10 @@ export const loreIndexDocumentHtml = documentFor("/lore");
 
 export const systemsIndexDocumentHtml = documentFor("/systems");
 
-const dataFor = <A>(path: string, schema: Schema.Codec<A, unknown>): A => {
+export const dataFor = <A>(
+  path: string,
+  schema: Schema.Codec<A, unknown>
+): A => {
   const envelope = Schema.decodeSync(
     Schema.fromJsonString(
       Schema.Struct({ data: schema, generation: Schema.String })
@@ -129,8 +132,6 @@ export const { skillIndexMarkdown } = catalog;
 export const { loreIndexMarkdown } = catalog;
 
 export const { systemsIndexMarkdown } = catalog;
-
-export const { llmsLoreLinks } = catalog;
 
 const seedPeople = Schema.decodeSync(
   Schema.fromJsonString(

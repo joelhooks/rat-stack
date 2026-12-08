@@ -1,17 +1,7 @@
-import { agentNextActions } from "./agent-guide.js";
-import {
-  agentPointerMarkdown,
-  originToken,
-} from "./bundled-content.generated.js";
-import type {
-  ContentCatalogData as ContentCatalog,
-  ContentResource,
-  ContentMetadata,
-} from "./content-data.js";
+import { originToken } from "./bundled-content.generated.js";
+import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { markdownDiscoveryLinks } from "./content-links.js";
 import { agentSkillPath, sitemapPaths } from "./content-routes.js";
-import { tokenmaxxTitle } from "./house-ad-copy.js";
-import { canonicalMarkdownLinks } from "./markdown-links.js";
 
 export {
   authMarkdown,
@@ -22,14 +12,6 @@ export {
 } from "./bundled-content.generated.js";
 
 export { agentSkillPath, publicPaths } from "./content-routes.js";
-
-const entryList = (resources: readonly (typeof ContentMetadata.Type)[]) =>
-  resources
-    .map(
-      (resource) =>
-        `- [${resource.title}](${resource.routePath}) — ${resource.description}`
-    )
-    .join("\n");
 
 export const markdownDocument = (origin: string, catalog: ContentCatalog) =>
   catalog.homeMarkdownTemplate.replaceAll(originToken, origin);
@@ -70,136 +52,6 @@ export const mcpProtocolVersions = [
 
 export const mcpVersionText = (origin: string) =>
   `ratstack.sh MCP supports protocol versions ${mcpProtocolVersions.join(", ")} at ${origin}/mcp.\nProtocol 2026-07-28 is stateless and has no initialize handshake; send the version header, Mcp-Method header, and params._meta shown in the worked tools/list request.\nOlder clients (2025-11-25 back to 2024-11-05) send initialize as usual and get a session of their own.\nSee ${origin}/llms.txt for the complete curl example.\n`;
-
-export const llmsText = (
-  origin: string,
-  catalog: ContentCatalog
-) => `# ratstack.sh
-
-> Build an app and its cloud infrastructure in one TypeScript program.
-
-Effect describes work with typed failures and required services. A service is a named interface for one job. Alchemy declares cloud resources and plans changes before applying them.
-
-The fence is the compiler checks, lint rules, and hooks that reject prohibited code and shortcuts.
-
-## Smallest useful floor
-
-This repo is a reference, not a starting point. A new project needs five pieces before anything else. Copy these, not the whole stack:
-
-1. **Strict types.** [\`tsconfig.base.json\`](https://github.com/joelhooks/rat-stack/blob/main/tsconfig.base.json) turns on \`strict\`. Once the project uses Effect, add the Effect language service rules there too; \`pnpm typecheck\` then fails on a floating Effect or an Effect warning.
-2. **Type-aware lint.** [\`oxlint.config.ts\`](https://github.com/joelhooks/rat-stack/blob/main/oxlint.config.ts).
-3. **A format check.** [\`oxfmt.config.ts\`](https://github.com/joelhooks/rat-stack/blob/main/oxfmt.config.ts), run as \`oxfmt --check\`.
-4. **Behavior tests.** Vitest; prefer properties over examples. Effect code uses \`@effect/vitest\` with \`it.effect\`, as in [\`packages/events/test/\`](https://github.com/joelhooks/rat-stack/tree/main/packages/events/test).
-5. **A commit hook that runs all four, an agent guard, and CI.** [\`lefthook.yml\`](https://github.com/joelhooks/rat-stack/blob/main/lefthook.yml) runs \`pnpm check\`, then \`pnpm test\`. [\`scripts/vcs-command-policy.js\`](https://github.com/joelhooks/rat-stack/blob/main/scripts/vcs-command-policy.js) refuses \`--no-verify\`, \`git commit -n\`, \`LEFTHOOK=0\`, \`core.hooksPath\` and other hook bypasses. Agent harnesses apply it to shell commands: Pi through [\`.pi/extensions/git-interceptor/\`](https://github.com/joelhooks/rat-stack/tree/main/.pi/extensions/git-interceptor), Claude Code through [\`.claude/settings.json\`](https://github.com/joelhooks/rat-stack/blob/main/.claude/settings.json) and Cursor through [\`.cursor/hooks.json\`](https://github.com/joelhooks/rat-stack/blob/main/.cursor/hooks.json). The guard stops an agent in one of those harnesses, not a person or a script: from a plain terminal, git still honors every bypass. [CI](https://github.com/joelhooks/rat-stack/blob/main/.github/workflows/ci.yml) runs the same checks on every pull request, and that catches everyone else.
-
-The Effect pieces are for projects that use Effect. Don't add Effect only to satisfy this list.
-
-Prove the floor before building on it: commit a type error and watch the hook refuse it, then have the agent try \`git commit --no-verify\` and watch its harness refuse that too. "Hooks passed" with no refusal shown is not proof.
-
-Alchemy, Foldkit, the cartridges and the content build are optional. Add each one when the project needs it.
-
-[Effect UI](https://ui.effect.website/article.md) continues Foldkit 0.x and will be the frontend of the future full-stack Foldkit. It is usable today from a commit-pinned snapshot on Effect 4.1.4, with server rendering, hydration and test harnesses, but it is not on npm yet. A new project can start on it. Rat-stack itself stays on Foldkit 0.170.0 until Effect UI is on npm and has an upgrade guide. See the [web system](${origin}/systems/web#effect-ui) for how to install it.
-
-## Read this repo
-
-- [Home](${origin}/): short overview
-- [Glossary](${origin}/glossary): A–Z terms with definitions and teaching pages
-- [Public content corpus](${origin}/llms-full.txt): rules, lore, and skills in one response
-- [HTTP API](${origin}/openapi.json): routes, inputs, outputs, and errors
-- [MCP server](${origin}/mcp): Model Context Protocol tools for search, reading, and code in a restricted environment
-- [Code mode](${origin}/api/execute): run a program instead of several calls; POST JSON with a \`code\` string, or call the MCP \`execute\` tool
-- [Ratstack news](${origin}/news): Cloudflare, Alchemy, Foldkit and Effect news, ranked by interest; also [latest first](${origin}/news/latest), an [Atom feed](${origin}/news.xml) and the \`listCafeNews\` tool
-- [Ratstack directory](${origin}/directory): reviewed projects with per-letter stack evidence; also the \`listCafeProjects\` tool. Suggest entries through GitHub with the approval steps below.
-${catalog.llmsAllStarsLinks.replaceAll(originToken, origin)}
-- [RatTube](${origin}/tube): curated videos for learning Effect, Alchemy, XState, TypeScript, agents and MCP, Cloudflare, and systems thinking, ranked S to F with a short take on each
-${catalog.llmsTubeLinks.replaceAll(originToken, origin)}
-- [Docs search](${origin}/search): search the rules, lore, skills, and prompts in a browser; \`?q=\` opens a query; agents call the \`search\` and \`read\` tools
-
-## Connect with MCP
-
-MCP means Model Context Protocol. It lets an agent client discover and call tools.
-
-Point any MCP client at \`${origin}/mcp\`. Protocol 2026-07-28 is stateless and has no \`initialize\` handshake: every request sends \`MCP-Protocol-Version\`, \`Mcp-Method\`, and the \`params._meta\` block shown here.
-
-\`\`\`sh
-${mcpToolsListExample(origin)}
-\`\`\`
-
-Older clients (2025-11-25 back to 2024-11-05) send \`initialize\` as usual. Each one gets its own session, held between requests by a Durable Object, Cloudflare's persistent state and compute service.
-
-Each IP may make 120 API or MCP requests per 60 seconds. \`execute\` also allows 6 calls per IP and 300 total calls per 60 seconds. Cloudflare counts these limits separately in each location.
-
-## Run code: one program instead of several calls
-
-A capability is one named action with shared input and output definitions and a server-side implementation.
-
-Use \`POST /api/execute\` or the MCP \`execute\` tool to call content capabilities. The program can search, pass the result to read, and return only what you need. It cannot call \`joinInterest\`.
-
-\`execute\` runs the \`code\` value as the body of an async function. \`return\` sets \`result\`, and \`console.log\` output appears in \`logs\`; imports, exports, and \`fetch\` are unavailable.
-
-A successful program returns HTTP 200 with \`result\`, \`logs\`, \`toolCalls\`, and \`truncated\`. A failed program returns HTTP 422 with \`_tag: "ExecuteError"\`, \`kind\`, \`message\`, optional \`tag\`, and the same logs, call history, and truncation fields. Failures have no \`result\`. Timeouts use \`TimeoutExceeded\`. Blocked fetch calls use \`ExecutionFailure\` with a refusal message. MCP reports a tool error; CLI exits non-zero; RPC returns the typed failure. Consumers of the old \`diagnostic\` field must use the failure response instead.
-
-\`\`\`js
-const found = await tools.search({ query: "cartridges", limit: 1 });
-const page = await tools.read({ id: found.matches[0].id });
-return { title: page.title, id: page.id };
-\`\`\`
-
-\`\`\`sh
-curl --request POST '${origin}/api/execute' \\
-  --header 'content-type: application/json' \\
-  --data '{"code":"return 1 + 1"}'
-# {"logs":[],"result":2,"toolCalls":[],"truncated":false}
-\`\`\`
-
-${agentNextActions(origin, tokenmaxxTitle)}
-## Source files
-
-${entryList(catalog.resources.filter((resource) => resource.kind === "law"))}
-
-## Lore
-
-${(["idea", "concept", "source", "person"] as const)
-  .flatMap((group) => {
-    const pages = catalog.resources.filter(
-      (resource) => resource.kind === "lore" && resource.group === group
-    );
-
-    return pages.length === 0
-      ? []
-      : [
-          `### ${group[0]?.toUpperCase()}${group.slice(1)}`,
-          "",
-          entryList(pages),
-        ];
-  })
-  .join("\n\n")}
-
-## Systems
-
-${entryList(catalog.resources.filter((resource) => resource.kind === "lore" && resource.group === "system"))}
-
-## Skills
-
-${entryList(catalog.resources.filter((resource) => resource.kind === "skill"))}
-
-## Lore on this page
-
-${catalog.llmsLoreLinks.replaceAll(originToken, origin)}
-`;
-
-export const llmsFullText = (
-  origin: string,
-  catalog: ContentCatalog,
-  contentResources: readonly ContentResource[]
-) =>
-  [
-    llmsText(origin, catalog).replace("\n", `\n\n${agentPointerMarkdown}\n`),
-    ...contentResources.map(
-      (resource) =>
-        `\n---\n\n# ${resource.routePath}\n\nSource: ${resource.sourcePath}\nSHA-256: ${resource.digest}\n\n${canonicalMarkdownLinks(resource.bodyMarkdown, resource.routePath, origin)}`
-    ),
-  ].join("\n");
 
 export const glossaryIndex = (catalog: ContentCatalog) =>
   catalog.glossaryIndexMarkdown;
@@ -263,17 +115,21 @@ const serviceLinkHeaders = [
   `</.well-known/agent-skills/index.json>; rel="describedby"; type="application/json"`,
 ];
 
-export const linkHeaderForPage = (pagePath: string, origin: string) =>
+export const linkHeaderForPage = (
+  pagePath: string | undefined,
+  origin: string
+) =>
   [
     ...serviceLinkHeaders,
-    ...(pagePath.endsWith(".md") || pagePath === "/log"
+    ...(pagePath !== undefined &&
+    (pagePath.endsWith(".md") || pagePath === "/log")
       ? [
           `<${origin}${pagePath === "/log.md" ? "/log" : pagePath}>; rel="canonical"`,
         ]
       : []),
-    ...markdownDiscoveryLinks(pagePath).map(
-      (link) => `<${link.href}>; rel="${link.rel}"; type="${link.type}"`
-    ),
+    ...markdownDiscoveryLinks(pagePath ?? "/")
+      .filter((link) => pagePath !== undefined || link.rel !== "alternate")
+      .map((link) => `<${link.href}>; rel="${link.rel}"; type="${link.type}"`),
   ].join(", ");
 
 export const linkHeader = linkHeaderForPage("/", "https://ratstack.sh");

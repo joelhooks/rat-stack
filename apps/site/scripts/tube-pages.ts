@@ -314,6 +314,8 @@ export const tubeMarkdown = (data: TubeDataValue) =>
     "",
     tubeCopy.disclosure,
     "",
+    "Concepts these videos cover that the lore does not yet explain: [/tube/gaps.json](/tube/gaps.json).",
+    "",
     ...tubeThemes.flatMap((theme) => {
       const videos = data.videos.filter((video) => video.theme === theme);
 

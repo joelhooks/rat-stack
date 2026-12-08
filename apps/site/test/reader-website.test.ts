@@ -26,6 +26,9 @@ const pathSchema = Schema.Union([
     "/prompts",
     "/prompts/example",
     "/learn",
+    "/pins.md",
+    "/AGENTS.md",
+    "/lore/services-capture-dependencies.md",
     "/mcp",
     "/llms.txt",
     "/.well-known/mcp.json",
@@ -165,7 +168,9 @@ it.effect.prop(
       const expected =
         asset ||
         rpc ||
-        (readerPath && acceptsHtml(HttpServerRequest.fromWeb(request)));
+        (readerPath &&
+          !actualPath.endsWith(".md") &&
+          acceptsHtml(HttpServerRequest.fromWeb(request)));
 
       const response = yield* route.pipe(
         Effect.provideService(
@@ -209,6 +214,7 @@ it.effect("keeps the reader, asset, and agent seams separate", () =>
       ["/assets/x.js", "*/*", "", 201],
       ["/mcp", "text/html", "", 200],
       ["/llms.txt", "text/html", "", 200],
+      ["/pins.md", "text/html,application/xhtml+xml,*/*;q=0.8", "", 200],
     ] as const) {
       const response = yield* route.pipe(
         Effect.provideService(

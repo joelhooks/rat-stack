@@ -57,9 +57,14 @@
     "skillIndexMarkdown": "# Skills",
     "loreIndexMarkdown": "# Lore",
     "systemsIndexMarkdown": "# Systems",
-    "llmsAllStarsLinks": "",
-    "llmsTubeLinks": "",
-    "llmsLoreLinks": "",
+    "pages": [],
+    "llmsFullBytes": 0,
+    "sizeSample": {
+      "htmlBytes": 0,
+      "markdownBytes": 0,
+      "routePath": "/lore/a"
+    },
+    "stackPins": [],
     "glossaryTerms": []
   },
   "graph": {

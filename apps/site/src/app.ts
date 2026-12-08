@@ -1,3 +1,5 @@
+import type { RequirementsOf } from "@rat-stack/capability/contract";
+import { measureGuide, toGuide } from "@rat-stack/capability/guide";
 import { toHttpApi } from "@rat-stack/capability/http-api";
 import { CafeDirectory } from "@rat-stack/core/cafe-directory";
 import { AssetReadError } from "@rat-stack/core/contracts";
@@ -26,6 +28,12 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { a2aError, decodeA2aRequest, handleA2aRequest } from "./a2a.js";
+import {
+  llmsText,
+  resourcesIndexMarkdown,
+  searchResultsMarkdown,
+  sitemapMarkdown,
+} from "./agent-router.js";
 import { feedbackRequests } from "./auth/feedback-access.js";
 import type { feedbackAccess } from "./auth/feedback-access.js";
 import { cafeDirectoryLayer } from "./cafe-directory.js";
@@ -33,6 +41,7 @@ import { cafeAtomFeed } from "./cafe-feed.js";
 import {
   authenticatedCapabilities,
   capabilities,
+  contentCapabilities,
   listCafeNews,
   listPeople,
   readPerson,
@@ -41,7 +50,7 @@ import {
 import { learnLayer } from "./capabilities/learn.js";
 import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { contentWithOrigin } from "./content-origin.js";
-import { ContentStore } from "./content-store.js";
+import { cacheCompletedWhen, ContentStore } from "./content-store.js";
 import {
   a2aAgentCard,
   agentSkillPath,
@@ -50,8 +59,6 @@ import {
   ardManifest,
   authMarkdown,
   linkHeaderForPage,
-  llmsFullText,
-  llmsText,
   mcpServerCard,
   mcpVersionText,
   robotsText,
@@ -182,7 +189,10 @@ const staticPaths = new Set([
   "/llms.txt",
   "/llms-full.txt",
   "/openapi.json",
+  "/resources",
+  "/resources.md",
   "/robots.txt",
+  "/sitemap.md",
   "/sitemap.xml",
   "/.well-known/agent-card.json",
   "/.well-known/agent.json",
@@ -323,6 +333,19 @@ const assetPageResponse = (
   );
 };
 
+const searchQueryOf = (request: HttpServerRequest.HttpServerRequest) => {
+  const url = new URL(request.url, "https://ratstack.sh");
+
+  return url.pathname === "/search" || url.pathname === "/search.md"
+    ? (url.searchParams.get("q") ?? "").replaceAll(/\s+/gu, " ").trim()
+    : "";
+};
+
+const searchPageLimit = 10;
+
+const isSearchQuery = (request: HttpServerRequest.HttpServerRequest) =>
+  searchQueryOf(request) !== "";
+
 const unavailableResponse = (request: HttpServerRequest.HttpServerRequest) =>
   errorResponse(
     request,
@@ -356,7 +379,8 @@ const assetRoutes = (
         if (
           (request.method !== "GET" && request.method !== "HEAD") ||
           machinePath(path) ||
-          path === "/tokenmaxx"
+          path === "/tokenmaxx" ||
+          isSearchQuery(request)
         ) {
           return yield* httpEffect;
         }
@@ -619,33 +643,105 @@ const contentRoutes = Layer.unwrap(
     const store = yield* ContentStore;
     const cafe = yield* CafeDirectory;
 
-    return Layer.mergeAll(
-      HttpRouter.add("GET", "/tokenmaxx", () =>
-        Option.isSome(tickets)
-          ? tokenmaxxResponse.pipe(
-              Effect.provideService(IntakeTicket, tickets.value)
-            )
-          : tokenmaxxResponse
+    const capabilityServices =
+      yield* Effect.context<RequirementsOf<typeof contentCapabilities>>();
+
+    const tools = toGuide(capabilities, { prefix: "/api" });
+
+    const codeModeTools = new Set<string>(
+      contentCapabilities.map((capability) => capability.contract.name)
+    );
+
+    const measuredTools = toGuide(contentCapabilities).filter(
+      (entry) => entry.measurable && entry.example !== undefined
+    ).length;
+
+    const toolBytes = yield* cacheCompletedWhen(
+      measureGuide(contentCapabilities).pipe(
+        Effect.provideContext(capabilityServices)
       ),
+      (sizes) => sizes.size === measuredTools
+    );
+
+    return Layer.mergeAll(
       HttpRouter.add("GET", "/llms.txt", (request) =>
-        store.catalog.pipe(
-          Effect.map((catalog) =>
-            markdown(llmsText(originOf(request), catalog))
-          )
+        Effect.gen(function* renderAgentGuide() {
+          const catalog = yield* store.catalog;
+
+          return markdown(
+            llmsText(originOf(request), catalog, {
+              codeModeTools,
+              toolBytes: yield* toolBytes,
+              tools,
+            })
+          );
+        })
+      ),
+      ...(["/tokenmaxx", "/tokenmaxx.md"] as const).map((path) =>
+        HttpRouter.add("GET", path, () =>
+          Option.isSome(tickets)
+            ? tokenmaxxResponse.pipe(
+                Effect.provideService(IntakeTicket, tickets.value)
+              )
+            : tokenmaxxResponse
         )
       ),
       HttpRouter.add("GET", "/llms-full.txt", (request) =>
-        store.catalog.pipe(
-          Effect.flatMap((catalog) =>
-            Effect.forEach((resource: (typeof catalog.resources)[number]) =>
-              store.read(resource.id)
-            )(catalog.resources).pipe(
-              Effect.map((resources) =>
-                markdown(llmsFullText(originOf(request), catalog, resources))
-              )
-            )
+        store.llmsFull.pipe(
+          Effect.map((text) =>
+            markdown(contentWithOrigin(text, originOf(request)))
           )
         )
+      ),
+      ...(["/sitemap.md"] as const).map((path) =>
+        HttpRouter.add("GET", path, () =>
+          store.catalog.pipe(
+            Effect.map((catalog) => markdown(sitemapMarkdown(catalog)))
+          )
+        )
+      ),
+      ...(["/resources", "/resources.md"] as const).map((path) =>
+        HttpRouter.add("GET", path, () =>
+          store.catalog.pipe(
+            Effect.map((catalog) => markdown(resourcesIndexMarkdown(catalog)))
+          )
+        )
+      ),
+      ...(["/search", "/search.md"] as const).map((path) =>
+        HttpRouter.add("GET", path, (request) => {
+          const query = searchQueryOf(request);
+
+          return Schema.decodeUnknownEffect(search.contract.input)({
+            limit: searchPageLimit,
+            query,
+          }).pipe(
+            Effect.flatMap(search.handler),
+            Effect.map((found) =>
+              HttpServerResponse.setHeaders(
+                markdown(
+                  searchResultsMarkdown(
+                    originOf(request),
+                    query,
+                    searchPageLimit,
+                    found
+                  )
+                ),
+                { "cache-control": "no-store", vary: "Accept" }
+              )
+            ),
+            Effect.catchTag("SchemaError", (invalid) =>
+              Effect.succeed(
+                HttpServerResponse.text(
+                  `Search query is not valid. ${invalid.message}\nFix: send \`/search?q=<words>\`.\n`,
+                  {
+                    contentType: "text/markdown; charset=utf-8",
+                    status: 400,
+                  }
+                )
+              )
+            )
+          );
+        })
       ),
       HttpRouter.add("GET", "/news.xml", (request) =>
         listCafeNews.handler({ limit: 50, sort: "newest" }).pipe(
@@ -964,11 +1060,13 @@ const discoveryPath = (pagePath: string, catalog: ContentCatalog) => {
     return page;
   }
 
-  if (pagePath === "/tokenmaxx" || pagePath === "/--no-verify") {
-    return pagePath;
+  if (pagePath === "/tokenmaxx.md") {
+    return "/tokenmaxx";
   }
 
-  return "/";
+  return pagePath === "/tokenmaxx" || pagePath === "/--no-verify"
+    ? pagePath
+    : undefined;
 };
 
 const discoveryLink = (
@@ -979,12 +1077,12 @@ const discoveryLink = (
 ) => {
   if (pagePath === "/.well-known/agent-skills/index.json" && status === 200) {
     return Effect.succeed(
-      `${linkHeaderForPage("/", origin)}, <${executorSkillsIndexPath}>; rel="alternate"; type="application/json"`
+      `${linkHeaderForPage(undefined, origin)}, <${executorSkillsIndexPath}>; rel="alternate"; type="application/json"`
     );
   }
 
   return status >= 500 || machinePath(pagePath)
-    ? Effect.succeed(linkHeaderForPage("/", origin))
+    ? Effect.succeed(linkHeaderForPage(undefined, origin))
     : store.catalog.pipe(
         Effect.map((catalog) =>
           linkHeaderForPage(discoveryPath(pagePath, catalog), origin)
@@ -1023,7 +1121,7 @@ export const readerResponseHeaders =
   ) =>
     discoveryLink(store, pagePath, response.status, origin).pipe(
       Effect.catchTag("AssetReadError", () =>
-        Effect.succeed(linkHeaderForPage("/", origin))
+        Effect.succeed(linkHeaderForPage(undefined, origin))
       ),
       Effect.map((link) =>
         secureResponse(
