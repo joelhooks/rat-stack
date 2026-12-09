@@ -15,7 +15,3 @@ allowBuilds:
   msgpackr-extract: true
   protobufjs: true
   workerd: true
-
-# xstate@6.0.0-beta.12 published 2026-12-08T21:29Z, inside the 24-hour window. Remove after 2026-12-09T21:29Z; check:release-age-exclusions fails once it is stale.
-minimumReleaseAgeExclude:
-  - "xstate@6.0.0-beta.12"
