@@ -9,8 +9,8 @@ import { DocsHandoff, docsHandoffId, docsRootId } from "./model.js";
 
 const decodeHandoff = Schema.decodeEffect(Schema.fromJsonString(DocsHandoff));
 
-export const hydrateDocs = (page: Document) =>
-  Effect.gen(function* hydrateDocsPage() {
+export const hydrateDocs = Effect.fn("hydrateDocs")(
+  function* hydrateDocs(page: Document) {
     const container = page.querySelector<HTMLDivElement>(`#${docsRootId}`);
     const payload = page.querySelector(`#${docsHandoffId}`);
     const browser = page.defaultView;
@@ -48,12 +48,12 @@ export const hydrateDocs = (page: Document) =>
     container.dataset.hydrated = "true";
 
     return yield* Effect.never;
-  }).pipe(
-    Effect.provide(docsCommands),
-    Effect.scoped,
-    Effect.catchCause((cause) =>
-      Cause.hasInterruptsOnly(cause)
-        ? Effect.interrupt
-        : Effect.logError("Docs hydration failed", cause)
-    )
-  );
+  },
+  Effect.provide(docsCommands),
+  (_) => Effect.scoped(_),
+  Effect.catchCause((cause) =>
+    Cause.hasInterruptsOnly(cause)
+      ? Effect.interrupt
+      : Effect.logError("Docs hydration failed", cause)
+  )
+);

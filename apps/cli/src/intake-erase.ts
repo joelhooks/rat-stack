@@ -65,20 +65,22 @@ export const remoteIntakeErasureLayer = (baseUrl: string) =>
       const http = yield* HttpClient.HttpClient;
 
       return {
-        erase: (submissionIds: readonly string[]) =>
-          eraseRemoteApplications(baseUrl, token, http, submissionIds).pipe(
-            Effect.timeout("30 seconds"),
-            Effect.withTracerEnabled(false),
-            Effect.provideService(FetchHttpClient.RequestInit, {
-              cache: "no-store",
-              redirect: "error",
-            }),
-            Effect.provide(Logger.layer([])),
-            Effect.catchCause(() =>
-              // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator HTTP failures may contain bearer headers or private application details; the CLI error stays opaque.
-              Effect.fail(new IntakeApplicationsUnavailable({}))
+        erase: Effect.fn("IntakeErasure.erase")(
+          (submissionIds: readonly string[]) =>
+            eraseRemoteApplications(baseUrl, token, http, submissionIds).pipe(
+              Effect.timeout("30 seconds"),
+              Effect.withTracerEnabled(false),
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                cache: "no-store",
+                redirect: "error",
+              }),
+              Effect.provide(Logger.layer([])),
+              Effect.catchCause(() =>
+                // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator HTTP failures may contain bearer headers or private application details; the CLI error stays opaque.
+                Effect.fail(new IntakeApplicationsUnavailable({}))
+              )
             )
-          ),
+        ),
       };
     })
   );

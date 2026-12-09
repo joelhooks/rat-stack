@@ -26,8 +26,9 @@ const builtSite = () =>
   );
 
 const noSandbox = Layer.succeed(Sandbox, {
-  run: () =>
-    Effect.die(new Error("A public Markdown read must not use the sandbox")),
+  run: Effect.fn("Sandbox.run")(() =>
+    Effect.die(new Error("A public Markdown read must not use the sandbox"))
+  ),
 });
 
 const route = "/lore/services-capture-dependencies";

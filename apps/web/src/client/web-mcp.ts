@@ -49,13 +49,13 @@ export const readerPageToolList = (path: string) => [
   ...Option.toArray(learnCardId(path)).map((id) => learnCardPageTool(path, id)),
 ];
 
-export const registerReaderTools = (
-  context: WebMcpContext,
-  signal: AbortSignal,
-  page: ReaderPageFacts = noPageFacts,
-  hooks: ReaderToolHooks = noHooks
-) =>
-  Effect.gen(function* readerTools() {
+export const registerReaderTools = Effect.fn("registerReaderTools")(
+  function* registerReaderTools(
+    context: WebMcpContext,
+    signal: AbortSignal,
+    page: ReaderPageFacts = noPageFacts,
+    hooks: ReaderToolHooks = noHooks
+  ) {
     const call = yield* RpcClient.make(group).pipe(
       Effect.provide(readerRpcProtocol)
     );
@@ -84,4 +84,5 @@ export const registerReaderTools = (
         { signal }
       );
     }
-  });
+  }
+);

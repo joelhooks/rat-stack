@@ -28,8 +28,8 @@ export const remoteIntakeApplicationsLayer = (baseUrl: string) =>
       const http = yield* HttpClient.HttpClient;
 
       return {
-        list: (submissionId?: string) =>
-          Effect.gen(function* listRemoteApplications() {
+        list: Effect.fn("IntakeApplications.list")(
+          function* list(submissionId?: string) {
             const url = new URL("/operator/interest/applications", baseUrl);
 
             if (
@@ -68,19 +68,19 @@ export const remoteIntakeApplicationsLayer = (baseUrl: string) =>
                 Schema.decodeUnknownEffect(IntakeApplicationsSchema)
               )
             );
-          }).pipe(
-            Effect.timeout("30 seconds"),
-            Effect.withTracerEnabled(false),
-            Effect.provideService(FetchHttpClient.RequestInit, {
-              cache: "no-store",
-              redirect: "error",
-            }),
-            Effect.provide(Logger.layer([])),
-            Effect.catchCause(() =>
-              // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator transport errors may include bearer headers and private applications; never retain them in CLI errors.
-              Effect.fail(new IntakeApplicationsUnavailable({}))
-            )
-          ),
+          },
+          Effect.timeout("30 seconds"),
+          Effect.withTracerEnabled(false),
+          Effect.provideService(FetchHttpClient.RequestInit, {
+            cache: "no-store",
+            redirect: "error",
+          }),
+          Effect.provide(Logger.layer([])),
+          Effect.catchCause(() =>
+            // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator transport errors may include bearer headers and private applications; never retain them in CLI errors.
+            Effect.fail(new IntakeApplicationsUnavailable({}))
+          )
+        ),
       };
     })
   );

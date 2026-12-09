@@ -70,7 +70,7 @@ export const localPromptLibraryLayer = Layer.effect(
     );
 
     return PromptLibrary.of({
-      get: (slug) =>
+      get: Effect.fn("PromptLibrary.get")((slug) =>
         prompts.pipe(
           Effect.flatMap((all) => {
             const prompt = all.find((candidate) => candidate.slug === slug);
@@ -84,7 +84,8 @@ export const localPromptLibraryLayer = Layer.effect(
                 )
               : Effect.succeed(prompt);
           })
-        ),
+        )
+      ),
       list: prompts.pipe(
         Effect.map((all) => all.map(({ body: _body, ...summary }) => summary))
       ),

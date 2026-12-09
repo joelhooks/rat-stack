@@ -14,28 +14,31 @@ const prefixOf = (url: string) => {
 
 const unauthorized = () => HttpServerResponse.empty({ status: 401 });
 
-export const routeSwag = <A, E, R>(routes: {
+export const routeSwag = Effect.fn("routeSwag")(function* routeSwag<
+  A,
+  E,
+  R,
+>(routes: {
   readonly intake: Effect.Effect<A, E, R>;
   readonly operator: Effect.Effect<A, E, R>;
   readonly intakeToken: Option.Option<Redacted.Redacted>;
   readonly operatorToken: Option.Option<Redacted.Redacted>;
-}) =>
-  Effect.gen(function* swagRoute() {
-    const request = yield* HttpServerRequest;
-    const prefix = prefixOf(request.url);
-    const { authorization } = request.headers;
+}) {
+  const request = yield* HttpServerRequest;
+  const prefix = prefixOf(request.url);
+  const { authorization } = request.headers;
 
-    if (prefix === "intake") {
-      return bearerMatches(routes.intakeToken, authorization)
-        ? yield* routes.intake
-        : unauthorized();
-    }
+  if (prefix === "intake") {
+    return bearerMatches(routes.intakeToken, authorization)
+      ? yield* routes.intake
+      : unauthorized();
+  }
 
-    if (prefix === "operator") {
-      return bearerMatches(routes.operatorToken, authorization)
-        ? yield* routes.operator
-        : unauthorized();
-    }
+  if (prefix === "operator") {
+    return bearerMatches(routes.operatorToken, authorization)
+      ? yield* routes.operator
+      : unauthorized();
+  }
 
-    return HttpServerResponse.empty({ status: 404 });
-  });
+  return HttpServerResponse.empty({ status: 404 });
+});
