@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
+import { AddressBusy } from "./AddressBusy.rejection.ts";
 import { AlreadyRequested } from "./AlreadyRequested.rejection.ts";
 import { Approve, RequestApproved } from "./Approve.command.ts";
 import { ContactForgotten } from "./ContactForgotten.event.ts";
@@ -28,6 +29,7 @@ import {
   committedOf,
   emptyShelf,
   isActive,
+  openAtAddressOf,
   pendingOf,
   ShelfState,
   shippedOf,
@@ -38,6 +40,7 @@ import {
 import { SourceBusy } from "./SourceBusy.rejection.ts";
 import { RequestReceived, SubmitRequest } from "./SubmitRequest.command.ts";
 import {
+  ADDRESS_LIMIT,
   constantTimeEqual,
   DAY_MILLIS,
   PENDING_DAYS,
@@ -142,6 +145,12 @@ export class Shelf extends Domain.Aggregate(
           )
         ) {
           return new AlreadyRequested();
+        }
+
+        if (
+          openAtAddressOf(state, command.addressKey, nowMillis) >= ADDRESS_LIMIT
+        ) {
+          return new AddressBusy();
         }
 
         if (

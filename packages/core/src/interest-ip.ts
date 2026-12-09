@@ -162,3 +162,9 @@ export const normalizeClientIp = (raw: string | undefined) => {
 
   return Option.some(formatIpv6(hextets));
 };
+
+export const network64Of = (address: string) =>
+  Option.map(
+    parseIpv6(address),
+    (hextets) => `${formatIpv6([...hextets.slice(0, 4), 0, 0, 0, 0])}/64`
+  );

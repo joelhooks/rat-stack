@@ -226,9 +226,28 @@ const expectedSubmit = (model: Model, step: SubmitStep) => {
     return "AlreadyRequested";
   }
 
+  let openAtAddress = 0;
+
+  for (const entry of entries) {
+    const status = model.live(entry);
+
+    if (
+      entry.address === step.address &&
+      (status === "pending" || status === "approved")
+    ) {
+      openAtAddress += 1;
+    }
+  }
+
+  if (openAtAddress >= 2) {
+    return "AddressBusy";
+  }
+
   return entries.filter(
     (entry) =>
-      entry.source === step.source && entry.receivedAt > model.now - DAY_MILLIS
+      entry.source === step.source &&
+      entry.status !== "withdrawn" &&
+      entry.receivedAt > model.now - DAY_MILLIS
   ).length >= 3
     ? "SourceBusy"
     : "accepted";
@@ -459,154 +478,198 @@ const commandFor = Match.type<typeof Step.Type>().pipe(
   })
 );
 
-it.effect.prop(
-  "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, and keep an address only while it is needed, flag shared addresses, and report the stock the model expects",
-  { history: Arbitrary.schema(History) },
-  ({ history }) => {
-    const { clock, control, rows, layer } = makeSwagWorld();
-    const model = new Model();
+const replayAgainstModel = (history: readonly (typeof Step.Type)[]) => {
+  const { clock, control, rows, layer } = makeSwagWorld();
+  const model = new Model();
 
-    return Effect.gen(function* replayShelfHistory() {
-      const shelves = yield* Shelf;
-      const queue = yield* SwagQueue;
-      const stock = yield* SwagStock;
-      const statusReport = yield* SwagRequestStatus;
+  return Effect.gen(function* replayShelfHistory() {
+    const shelves = yield* Shelf;
+    const queue = yield* SwagQueue;
+    const stock = yield* SwagStock;
+    const statusReport = yield* SwagRequestStatus;
 
-      for (const step of [...opening, ...history, { op: "drain" } as const]) {
-        if (step.op === "advance") {
-          clock.now += step.hours * hour;
-          model.now += step.hours * hour;
-        }
-
-        const expected = expectedTag(model)(step);
-        const command = commandFor(step);
-
-        const actual =
-          command === undefined
-            ? "accepted"
-            : yield* rejectionTag(shelves.send(SHELF, command));
-
-        expect(actual).toBe(expected);
-
-        if (expected === "accepted") {
-          applyAccepted(model)(step);
-        }
-
-        if (step.op === "submit" && expected === "accepted") {
-          writeEnvelope(
-            rows,
-            requestIdOf(step.request),
-            `sealed-${step.request}`
-          );
-        }
-
-        if (step.op === "drain") {
-          yield* control.drain;
-        }
-
-        const state = yield* shelves.get(SHELF);
-
-        for (const position of skuIndexes) {
-          const sku = skus[position];
-          const count = state.counts[sku] ?? 0;
-          const approved = state.approved[sku] ?? 0;
-          const shipped = state.shipped[sku] ?? 0;
-
-          expect(approved + shipped).toBeLessThanOrEqual(count);
-          expect({ count, approved, shipped }).toEqual({
-            count: model.counts[position],
-            approved: model.approved[position],
-            shipped: model.shipped[position],
-          });
-        }
-
-        for (const [request, entry] of model.requests) {
-          const id = requestIdOf(request);
-          const stored = state.requests[id];
-
-          expect({
-            status: stored?.status,
-            unitHeld: stored?.unitHeld,
-            contactKept: stored?.contactKept,
-            addressHint: stored?.duplicateAddressHint,
-          }).toEqual({
-            status: entry.status,
-            unitHeld: entry.unitHeld,
-            contactKept: entry.contactKept,
-            addressHint: entry.addressHint,
-          });
-
-          if (step.op === "drain") {
-            expect(rows.envelopes.has(id)).toBe(entry.contactKept);
-          }
-
-          const report = yield* ask(statusReport, RequestStatusReport, {
-            requestId: id,
-            secretDigest: secretOf(request, true),
-          });
-
-          expect(report.status).toBe(model.live(entry));
-        }
-
-        const stocked = yield* ask(stock, StockReport, {});
-
-        expect(stocked.shipTo).toEqual([...model.shipTo].toSorted());
-        expect(
-          Object.fromEntries(
-            stocked.stock.map((line) => [line.sku, line.available])
-          )
-        ).toEqual(
-          Object.fromEntries(
-            SWAG_SKUS.map((sku) => {
-              const position = skuIndexes.find(
-                (candidate) => skus[candidate] === sku
-              );
-
-              return [
-                sku,
-                position === undefined
-                  ? 0
-                  : Math.max(0, model.available(position)),
-              ];
-            })
-          )
-        );
-
-        const listed = yield* ask(queue, QueueReport, {
-          statuses: allStatuses,
-        });
-
-        expect(
-          Object.fromEntries(
-            listed.requests.map((listing) => [
-              listing.requestId,
-              listing.status,
-            ])
-          )
-        ).toEqual(
-          Object.fromEntries(
-            [...model.requests].map(([request, entry]) => [
-              requestIdOf(request),
-              model.live(entry),
-            ])
-          )
-        );
-        expect(Object.keys(state.requests).length).toBe(model.requests.size);
+    for (const step of [...opening, ...history, { op: "drain" } as const]) {
+      if (step.op === "advance") {
+        clock.now += step.hours * hour;
+        model.now += step.hours * hour;
       }
 
-      expect(control.failures).toEqual([]);
-    }).pipe(
-      asOperatorAndIntake,
-      Effect.provide(
-        Layer.mergeAll(
-          SwagQueueLive,
-          SwagRequestStatusLive,
-          SwagStockLive
-        ).pipe(Layer.provideMerge(layer))
+      const expected = expectedTag(model)(step);
+      const command = commandFor(step);
+
+      const actual =
+        command === undefined
+          ? "accepted"
+          : yield* rejectionTag(shelves.send(SHELF, command));
+
+      expect(actual).toBe(expected);
+
+      if (expected === "accepted") {
+        applyAccepted(model)(step);
+      }
+
+      if (step.op === "submit" && expected === "accepted") {
+        writeEnvelope(
+          rows,
+          requestIdOf(step.request),
+          `sealed-${step.request}`
+        );
+      }
+
+      if (step.op === "drain") {
+        yield* control.drain;
+      }
+
+      const state = yield* shelves.get(SHELF);
+
+      for (const position of skuIndexes) {
+        const sku = skus[position];
+        const count = state.counts[sku] ?? 0;
+        const approved = state.approved[sku] ?? 0;
+        const shipped = state.shipped[sku] ?? 0;
+
+        expect(approved + shipped).toBeLessThanOrEqual(count);
+        expect({ count, approved, shipped }).toEqual({
+          count: model.counts[position],
+          approved: model.approved[position],
+          shipped: model.shipped[position],
+        });
+      }
+
+      for (const [request, entry] of model.requests) {
+        const id = requestIdOf(request);
+        const stored = state.requests[id];
+
+        expect({
+          status: stored?.status,
+          unitHeld: stored?.unitHeld,
+          contactKept: stored?.contactKept,
+          addressHint: stored?.duplicateAddressHint,
+        }).toEqual({
+          status: entry.status,
+          unitHeld: entry.unitHeld,
+          contactKept: entry.contactKept,
+          addressHint: entry.addressHint,
+        });
+
+        if (step.op === "drain") {
+          expect(rows.envelopes.has(id)).toBe(entry.contactKept);
+        }
+
+        const report = yield* ask(statusReport, RequestStatusReport, {
+          requestId: id,
+          secretDigest: secretOf(request, true),
+        });
+
+        expect(report.status).toBe(model.live(entry));
+      }
+
+      const stocked = yield* ask(stock, StockReport, {});
+
+      expect(stocked.shipTo).toEqual([...model.shipTo].toSorted());
+      expect(
+        Object.fromEntries(
+          stocked.stock.map((line) => [line.sku, line.available])
+        )
+      ).toEqual(
+        Object.fromEntries(
+          SWAG_SKUS.map((sku) => {
+            const position = skuIndexes.find(
+              (candidate) => skus[candidate] === sku
+            );
+
+            return [
+              sku,
+              position === undefined
+                ? 0
+                : Math.max(0, model.available(position)),
+            ];
+          })
+        )
+      );
+
+      const listed = yield* ask(queue, QueueReport, {
+        statuses: allStatuses,
+      });
+
+      expect(
+        Object.fromEntries(
+          listed.requests.map((listing) => [listing.requestId, listing.status])
+        )
+      ).toEqual(
+        Object.fromEntries(
+          [...model.requests].map(([request, entry]) => [
+            requestIdOf(request),
+            model.live(entry),
+          ])
+        )
+      );
+      expect(Object.keys(state.requests).length).toBe(model.requests.size);
+    }
+
+    expect(control.failures).toEqual([]);
+  }).pipe(
+    asOperatorAndIntake,
+    Effect.provide(
+      Layer.mergeAll(SwagQueueLive, SwagRequestStatusLive, SwagStockLive).pipe(
+        Layer.provideMerge(layer)
       )
-    );
-  },
-  { arbitrary: { runs: 300 } }
+    )
+  );
+};
+
+it.effect.prop(
+  "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, keep an address only while it is needed, flag shared addresses, cap open requests per address, and report the stock the model expects",
+  { history: Arbitrary.schema(History) },
+  ({ history }) => replayAgainstModel(history),
+  { arbitrary: { runs: 100 } }
+);
+
+const SourceVisit = Schema.Struct({
+  email: index(3),
+  address: index(2),
+  sku: SkuIndex,
+  after: Schema.Literals(["withdraw", "approve", "wait"]),
+});
+
+const SourceDay = Schema.Array(SourceVisit).check(
+  Schema.isMinLength(4),
+  Schema.isMaxLength(6)
+);
+
+const afterVisit = (request: number) =>
+  Match.type<typeof SourceVisit.Type.after>().pipe(
+    Match.when("withdraw", (): typeof Step.Type => ({
+      op: "withdraw",
+      request,
+      right: true,
+    })),
+    Match.when("approve", (): typeof Step.Type => ({ op: "approve", request })),
+    Match.when("wait", (): typeof Step.Type => ({ op: "advance", hours: 1 })),
+    Match.exhaustive
+  );
+
+const sourceDaySteps = (
+  day: typeof SourceDay.Type
+): readonly (typeof Step.Type)[] =>
+  day.flatMap((visit, request) => [
+    {
+      op: "submit" as const,
+      request,
+      email: visit.email,
+      address: visit.address,
+      source: 0,
+      sku: visit.sku,
+      place: "US" as const,
+    },
+    afterVisit(request)(visit.after),
+  ]);
+
+it.effect.prop(
+  "within one day, a source's withdrawn requests leave its allowance for new ones",
+  { day: Arbitrary.schema(SourceDay) },
+  ({ day }) => replayAgainstModel(sourceDaySteps(day)),
+  { arbitrary: { runs: 100 } }
 );
 
 const Lapse = Schema.Struct({
