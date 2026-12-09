@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
-import { assetDirectoryForBuild } from "./asset-deployment.js";
+import { assetDirectoryForBuild } from "./asset-directory.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
 import { contentLayer } from "./capabilities/index.js";
 import { AssetReadError } from "./static-assets-error.js";

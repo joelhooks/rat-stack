@@ -42,33 +42,35 @@ export interface IcebergSinkOptions {
   readonly table: string;
 }
 
-export const icebergSink = Effect.fn("icebergSink")(function* icebergSink({
+// @effect-diagnostics-next-line effectFnOpportunity:off -- a module-level Effect.fn call cannot tree-shake, and Mischief imports this module for basinStream
+export const icebergSink = ({
   bucketName,
   maintenance = {},
   name,
   streamName,
   table,
-}: IcebergSinkOptions) {
-  const token = yield* sinkToken;
+}: IcebergSinkOptions) =>
+  Effect.gen(function* declareIcebergSink() {
+    const token = yield* sinkToken;
 
-  const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
-    ...maintenance,
-    bucketName,
-    token,
-  }).pipe(retainInProd);
-
-  const sink = yield* Cloudflare.Pipelines.Sink(`${name}Sink`, {
-    config: {
-      bucket: catalog.bucketName,
-      namespace: "default",
-      tableName: table,
+    const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
+      ...maintenance,
+      bucketName,
       token,
-    },
-    format: { compression: "zstd", type: "parquet" },
-    type: "r2_data_catalog",
-  }).pipe(retainInProd);
+    }).pipe(retainInProd);
 
-  return yield* Cloudflare.Pipelines.Pipeline(`${name}Pipeline`, {
-    sql: Output.interpolate`INSERT INTO ${sink.name} SELECT * FROM ${streamName}`,
-  }).pipe(retainInProd);
-});
+    const sink = yield* Cloudflare.Pipelines.Sink(`${name}Sink`, {
+      config: {
+        bucket: catalog.bucketName,
+        namespace: "default",
+        tableName: table,
+        token,
+      },
+      format: { compression: "zstd", type: "parquet" },
+      type: "r2_data_catalog",
+    }).pipe(retainInProd);
+
+    return yield* Cloudflare.Pipelines.Pipeline(`${name}Pipeline`, {
+      sql: Output.interpolate`INSERT INTO ${sink.name} SELECT * FROM ${streamName}`,
+    }).pipe(retainInProd);
+  });

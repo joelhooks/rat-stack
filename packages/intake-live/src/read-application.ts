@@ -18,7 +18,7 @@ const decodeRow = Schema.decodeUnknownEffect(
   Schema.fromJsonString(SealedStatementSchema)
 );
 
-export const unsealApplication = Effect.fn("unsealApplication")(
+export const unsealApplication = Effect.fnUntraced(
   function* unsealApplication(rows: readonly SealedRow[], key: string) {
     // oxlint-disable-next-line unicorn/no-array-method-this-argument -- Effect.forEach is the Effect combinator, not an Array method with a thisArg.
     const statements = yield* Effect.forEach(rows, (row) =>

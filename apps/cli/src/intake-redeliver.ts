@@ -66,21 +66,27 @@ export const remoteIntakeRedeliveryLayer = (baseUrl: string) =>
       const http = yield* HttpClient.HttpClient;
 
       return {
-        redeliver: Effect.fn("IntakeRedeliver.redeliver")(
-          (input: IntakeRedeliveryInput) =>
-            redeliverRemoteApplications(baseUrl, token, http, input).pipe(
-              Effect.withTracerEnabled(false),
-              Effect.provideService(FetchHttpClient.RequestInit, {
-                cache: "no-store",
-                redirect: "error",
-              }),
-              Effect.provide(Logger.layer([])),
-              Effect.catchCause(() =>
-                // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator HTTP failures may contain bearer headers or private applications; the CLI error stays opaque.
-                Effect.fail(new IntakeApplicationsUnavailable({}))
-              )
+        redeliver: Effect.fnUntraced(function* redeliver(
+          input: IntakeRedeliveryInput
+        ) {
+          return yield* redeliverRemoteApplications(
+            baseUrl,
+            token,
+            http,
+            input
+          ).pipe(
+            Effect.withTracerEnabled(false),
+            Effect.provideService(FetchHttpClient.RequestInit, {
+              cache: "no-store",
+              redirect: "error",
+            }),
+            Effect.provide(Logger.layer([])),
+            Effect.catchCause(() =>
+              // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator HTTP failures may contain bearer headers or private applications; the CLI error stays opaque.
+              Effect.fail(new IntakeApplicationsUnavailable({}))
             )
-        ),
+          );
+        }),
       };
     })
   );

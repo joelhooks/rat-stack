@@ -94,7 +94,7 @@ const parameterizedReadBoundaries = new Map(
       ...contentRoots,
       ...temporary(),
     ],
-    "apps/site/src/asset-deployment.ts": [
+    "apps/site/src/asset-directory.ts": [
       ...hashed("apps/site/dist/content/**"),
       ...temporary(),
     ],

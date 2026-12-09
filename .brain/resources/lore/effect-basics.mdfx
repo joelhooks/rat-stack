@@ -117,7 +117,7 @@ Use a generator when the next step needs values from earlier steps.
 - Combinators are functions that combine or transform Effects.
 
 Generators and combinators both compose descriptions without running a nested runtime.
-- In rat-stack, prefer `Effect.gen` for inline sequences. A reusable function that returns an Effect uses `Effect.fn("Owner.operation")`, so every call gets a span named for its service and method, such as `FileInspector.inspect`. Use `Effect.fnUntraced` where a span would be noise. [Make a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint) covers the rule that reports a plain function returning an Effect.
+- In rat-stack, prefer `Effect.gen` for inline sequences. A reusable function that returns an Effect uses `Effect.fn("Owner.operation")`, so every call gets a span named for its service and method, such as `FileInspector.inspect`. Use `Effect.fnUntraced` where a span would be noise. [Make a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint) covers the rule that reports a plain function returning `Effect.gen`.
 - Do not write long combinator chains merely to avoid a clear generator.
 
 ## Expected failures and defects are different

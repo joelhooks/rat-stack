@@ -73,6 +73,41 @@ export const parse = Effect.fn("Canary.parse")(function* (text: string) {
 `,
 };
 
+const warningRules = ["inferredSpan", "untracedMethod"] as const;
+
+type WarningRule = (typeof warningRules)[number];
+
+const warningPlants: Record<WarningRule, string> = {
+  inferredSpan: `import { Context, Effect, Layer } from "effect";
+
+class Ledger extends Context.Service<
+  Ledger,
+  { readonly total: (amount: number) => Effect.Effect<number> }
+>()("Canary/Ledger") {}
+
+export const layer = Layer.effect(
+  Ledger,
+  Effect.gen(function* makeLedger() {
+    yield* Effect.void;
+
+    return { total: (amount: number) => Effect.succeed(amount * 2) };
+  })
+);
+`,
+  untracedMethod: `import { Effect } from "effect";
+
+export const helpers = {
+  doubled: (amount: number) =>
+    Effect.gen(function* () {
+      const doubled = yield* Effect.succeed(amount * 2);
+      return doubled + 1;
+    }),
+};
+`,
+};
+
+const workspacesWithoutTypecheck = new Set(["packages/og"]);
+
 const ChildOptions = Schema.Struct({
   allowedExperimentalApis: Schema.optional(Schema.Array(Schema.String)),
   allowedUnstableApis: Schema.optional(Schema.Array(Schema.String)),
@@ -137,16 +172,9 @@ const read = (file: string) => readFileSync(path.join(repoRoot, file), "utf-8");
 
 const workspaces = globSync(
   ["apps/*/package.json", "packages/*/package.json"],
-  {
-    cwd: repoRoot,
-  }
+  { cwd: repoRoot }
 )
   .map((file) => path.dirname(file))
-  .filter(
-    (workspace) =>
-      decodeManifest(read(`${workspace}/package.json`)).scripts?.typecheck !==
-      undefined
-  )
   .toSorted();
 
 const failuresByFile = (output: string) => {
@@ -173,57 +201,96 @@ const failuresByFile = (output: string) => {
   return Object.fromEntries(failures);
 };
 
-describe("Effect diagnostic fence canary", () => {
-  it("fails the strict checker on every planted Effect bug and passes the clean control", () => {
-    mkdirSync(path.join(repoRoot, ".rat"), { recursive: true });
+const runStrict = (sources: Readonly<Record<string, string>>) => {
+  mkdirSync(path.join(repoRoot, ".rat"), { recursive: true });
 
-    const directory = mkdtempSync(
-      path.join(repoRoot, ".rat/effect-fence-canary-")
+  const directory = mkdtempSync(
+    path.join(repoRoot, ".rat/effect-fence-canary-")
+  );
+
+  try {
+    writeFileSync(
+      path.join(directory, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { types: [] },
+        extends: "../../tsconfig.base.json",
+        files: Object.keys(sources).map((name) => `${name}.ts`),
+      })
     );
 
-    const names = ["clean", ...rules] as const;
-
-    try {
-      writeFileSync(
-        path.join(directory, "tsconfig.json"),
-        JSON.stringify({
-          compilerOptions: { types: [] },
-          extends: "../../tsconfig.base.json",
-          files: names.map((name) => `${name}.ts`),
-        })
-      );
-
-      for (const name of names) {
-        writeFileSync(path.join(directory, `${name}.ts`), plants[name]);
-      }
-
-      const result = spawnSync(
-        path.join(repoRoot, "node_modules/.bin/effect-tsrs"),
-        strictCheck.split(" ").slice(1),
-        { cwd: directory, encoding: "utf-8" }
-      );
-
-      if (result.error !== undefined) {
-        throw result.error;
-      }
-
-      const output = `${result.stdout}${result.stderr}`;
-
-      expect(result.status, output).toBe(1);
-      expect(failuresByFile(output), output).toEqual(
-        Object.fromEntries(rules.map((rule) => [rule, [rule]]))
-      );
-    } finally {
-      rmSync(directory, { force: true, recursive: true });
+    for (const [name, source] of Object.entries(sources)) {
+      writeFileSync(path.join(directory, `${name}.ts`), source);
     }
+
+    const result = spawnSync(
+      path.join(repoRoot, "node_modules/.bin/effect-tsrs"),
+      strictCheck.split(" ").slice(1),
+      { cwd: directory, encoding: "utf-8" }
+    );
+
+    if (result.error !== undefined) {
+      throw result.error;
+    }
+
+    const output = `${result.stdout}${result.stderr}`;
+
+    return { failures: failuresByFile(output), output, status: result.status };
+  } finally {
+    rmSync(directory, { force: true, recursive: true });
+  }
+};
+
+const checkChildConfig = (file: string, base: string) => {
+  const config = decodeChildConfig(read(file));
+  const plugins = config.compilerOptions?.plugins;
+
+  expect(path.join(path.dirname(file), config.extends), file).toBe(base);
+
+  if (plugins === undefined) {
+    return;
+  }
+
+  expect(plugins.length, `${file} replaces the base plugins`).toBeGreaterThan(
+    0
+  );
+
+  for (const plugin of plugins) {
+    expect(() => decodeChildPlugin(plugin), file).not.toThrow();
+  }
+};
+
+describe("Effect diagnostic fence canary", () => {
+  it("fails the strict checker on every planted Effect bug and passes the clean control", () => {
+    const { failures, output, status } = runStrict(plants);
+
+    expect(status, output).toBe(1);
+    expect(failures, output).toEqual(
+      Object.fromEntries(rules.map((rule) => [rule, [rule]]))
+    );
   });
 
-  it("keeps warnings failing and inferred spans on in the base config", () => {
+  it("fails the strict checker on missing-span warnings alone", () => {
+    const { failures, output, status } = runStrict({
+      clean: plants.clean,
+      ...warningPlants,
+    });
+
+    expect(status, output).toBe(1);
+    expect(failures, output).toEqual(
+      Object.fromEntries(
+        warningRules.map((rule) => [rule, ["effectFnOpportunity"]])
+      )
+    );
+  });
+
+  it("keeps warnings failing and both missing-span modes on in the base config", () => {
     const [plugin] = decodeBaseConfig(read("tsconfig.base.json"))
       .compilerOptions.plugins;
 
     expect(plugin?.ignoreEffectWarningsInTscExitCode).toBe(false);
-    expect(plugin?.effectFn).toContain("inferred-span");
+    expect(plugin?.effectFn).toEqual(
+      expect.arrayContaining(["inferred-span", "untraced"])
+    );
   });
 
   it("runs every workspace through the strict checker on a config that inherits the base map", () => {
@@ -231,26 +298,19 @@ describe("Effect diagnostic fence canary", () => {
     expect(
       decodeManifest(read("package.json")).scripts?.["typecheck-scripts"]
     ).toBe(strictCheck);
+    checkChildConfig("tsconfig.json", "tsconfig.base.json");
 
     for (const workspace of workspaces) {
-      expect(
-        decodeManifest(read(`${workspace}/package.json`)).scripts?.typecheck,
-        workspace
-      ).toContain(strictCheck);
+      const typecheck = decodeManifest(read(`${workspace}/package.json`))
+        .scripts?.typecheck;
 
-      const config = decodeChildConfig(read(`${workspace}/tsconfig.json`));
-
-      for (const plugin of config.compilerOptions?.plugins ?? []) {
-        expect(() => decodeChildPlugin(plugin), workspace).not.toThrow();
+      if (workspacesWithoutTypecheck.has(workspace)) {
+        expect(typecheck, workspace).toBeUndefined();
+        continue;
       }
 
-      expect(path.join(workspace, config.extends), workspace).toBe(
-        "tsconfig.base.json"
-      );
+      expect(typecheck, workspace).toContain(strictCheck);
+      checkChildConfig(`${workspace}/tsconfig.json`, "tsconfig.base.json");
     }
-
-    expect(decodeChildConfig(read("tsconfig.json")).extends).toBe(
-      "./tsconfig.base.json"
-    );
   });
 });

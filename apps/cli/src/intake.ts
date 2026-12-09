@@ -28,7 +28,7 @@ export const remoteIntakeApplicationsLayer = (baseUrl: string) =>
       const http = yield* HttpClient.HttpClient;
 
       return {
-        list: Effect.fn("IntakeApplications.list")(
+        list: Effect.fnUntraced(
           function* list(submissionId?: string) {
             const url = new URL("/operator/interest/applications", baseUrl);
 

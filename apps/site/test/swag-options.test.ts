@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { toBase64Url } from "@rat-stack/swag/Contact/ContactEnvelope";
-import { generateDropKeys } from "@rat-stack/swag/Contact/ContactSeal";
+import { generateDropKeys } from "@rat-stack/swag/Contact/ContactOperator";
 import { ConfigProvider, Effect, Option, Schema } from "effect";
 
 import { swagOptionsFrom } from "../src/swag/swag-options.js";

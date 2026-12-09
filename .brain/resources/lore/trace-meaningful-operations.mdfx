@@ -87,7 +87,7 @@ The [Effect Days 2026 workshop naming table](https://github.com/Effect-TS/effect
 
 ## Make a missing span a lint error {#missing-span-lint}
 
-`effectFnOpportunity` reports a plain function that returns an Effect.
+`effectFnOpportunity` reports a plain function that returns `Effect.gen`.
 The fix makes it `Effect.fn("Owner.operation")` or `Effect.fnUntraced`.
 
 The rule fires only with `effectFn: ["inferred-span", "untraced"]` in the language-service options.

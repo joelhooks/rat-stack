@@ -10,18 +10,17 @@ export class EventSinkMemory extends Context.Service<
   { readonly events: Effect.Effect<readonly RawEvent[]> }
 >()("@rat-stack/events/EventSinkMemory") {}
 
-const memoryServices = Effect.fn("memoryServices")(function* memoryServices(
-  salt: string
-) {
-  const recorded = yield* Ref.make<readonly RawEvent[]>([]);
-
-  return Context.make(EventSink, {
-    send: (events) => Ref.update(recorded, (all) => [...all, ...events]),
-  }).pipe(
-    Context.add(EventSinkMemory, { events: Ref.get(recorded) }),
-    Context.add(VisitorSalt, { salt: Effect.succeed(salt) })
+const memoryServices = (salt: string) =>
+  Ref.make<readonly RawEvent[]>([]).pipe(
+    Effect.map((recorded) =>
+      Context.make(EventSink, {
+        send: (events) => Ref.update(recorded, (all) => [...all, ...events]),
+      }).pipe(
+        Context.add(EventSinkMemory, { events: Ref.get(recorded) }),
+        Context.add(VisitorSalt, { salt: Effect.succeed(salt) })
+      )
+    )
   );
-});
 
 export const memoryEventsLayer = (salt: string) =>
   Layer.effectContext(memoryServices(salt));

@@ -73,9 +73,9 @@ export class StaticAssets extends Context.Service<
     Layer.succeed(
       StaticAssets,
       StaticAssets.of({
-        read: Effect.fn("StaticAssets.read")((path) =>
-          readAsset(binding, path)
-        ),
+        read: Effect.fnUntraced(function* readBound(path) {
+          return yield* readAsset(binding, path);
+        }),
       })
     );
 }

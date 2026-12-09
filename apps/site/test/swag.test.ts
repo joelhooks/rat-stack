@@ -7,7 +7,7 @@ import {
   SwagReceipt,
   SwagRequestOutput,
 } from "@rat-stack/core/swag";
-import { generateDropKeys } from "@rat-stack/swag/Contact/ContactSeal";
+import { generateDropKeys } from "@rat-stack/swag/Contact/ContactOperator";
 import { Intake } from "@rat-stack/swag/Intake.context";
 import { IntakeToken } from "@rat-stack/swag/Intake.middleware";
 import { Operator } from "@rat-stack/swag/Operator.context";

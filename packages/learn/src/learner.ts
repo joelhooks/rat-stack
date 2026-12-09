@@ -50,20 +50,22 @@ export class Learner extends Context.Service<
         });
 
         return Learner.of({
-          card: Effect.fn("Learner.card")((id) =>
-            service.pipe(Effect.flatMap((learner) => learner.card(id)))
-          ),
+          card: Effect.fnUntraced(function* card(id) {
+            return yield* service.pipe(
+              Effect.flatMap((learner) => learner.card(id))
+            );
+          }),
           deck: service.pipe(Effect.flatMap((learner) => learner.deck)),
-          next: Effect.fn("Learner.next")((progress, context) =>
-            service.pipe(
+          next: Effect.fnUntraced(function* next(progress, context) {
+            return yield* service.pipe(
               Effect.flatMap((learner) => learner.next(progress, context))
-            )
-          ),
-          record: Effect.fn("Learner.record")((progress, event) =>
-            service.pipe(
+            );
+          }),
+          record: Effect.fnUntraced(function* record(progress, event) {
+            return yield* service.pipe(
               Effect.flatMap((learner) => learner.record(progress, event))
-            )
-          ),
+            );
+          }),
         });
       })
     );

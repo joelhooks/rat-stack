@@ -11,6 +11,7 @@ import { GitSnapshotError } from "../scripts/git-snapshot.ts";
 import { glossaryFirstUseWarningText } from "../scripts/glossary-first-use.ts";
 import { PublicAuthBundleLeak } from "../scripts/startup-auth-dependency.ts";
 import { StartupBuildDependency } from "../scripts/startup-build-dependency.ts";
+import { StartupDeadDefinition } from "../scripts/startup-dead-definitions.ts";
 import { StartupGraphInvalid } from "../scripts/startup-set.ts";
 import { StartupWorkerEntryMissing } from "../scripts/startup-worker-entry-missing.ts";
 import { wikiProseWarningText } from "../scripts/wiki-prose.ts";
@@ -167,6 +168,7 @@ describe("startup fence messages", () => {
         new StartupWorkerEntryMissing({ entry: module, worker: "TurboCache" }),
         new PublicAuthBundleLeak({ modules: [module] }),
         new StartupBuildDependency({ modules: [module] }),
+        new StartupDeadDefinition({ names: [module], worker }),
         new StartupGraphInvalid({ detail: module, entry: worker }),
         new GitSnapshotError({ entry: module, reason: worker }),
       ];

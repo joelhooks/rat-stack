@@ -963,7 +963,7 @@ interface McpRequestRouting {
   readonly modernMcp: boolean;
 }
 
-const routingOf = Effect.fn("routingOf")(function* routingOf(
+const routingOf = Effect.fnUntraced(function* routingOf(
   request: HttpServerRequest.HttpServerRequest
 ) {
   const path = new URL(request.url, "https://ratstack.sh").pathname;

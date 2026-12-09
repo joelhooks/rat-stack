@@ -70,7 +70,7 @@ const readApplication = Effect.fnUntraced(function* readApplication(
   );
 });
 
-const listApplications = Effect.fn("listApplications")(
+const listApplications = Effect.fnUntraced(
   function* listApplications(
     ids: () => Effect.Effect<readonly string[]>,
     contacts: JoinContactStore["Service"],
@@ -112,9 +112,9 @@ export const intakeApplicationsLayer = (
       const contacts = yield* JoinContactStore;
 
       return {
-        list: Effect.fn("IntakeApplications.list")((submissionId?: string) =>
-          listApplications(ids, contacts, vault, submissionId)
-        ),
+        list: Effect.fnUntraced(function* list(submissionId?: string) {
+          return yield* listApplications(ids, contacts, vault, submissionId);
+        }),
       };
     })
   );

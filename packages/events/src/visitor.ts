@@ -49,34 +49,34 @@ export interface Visitor {
 
 const anonymousIdOf = Schema.decodeUnknownEffect(AnonymousIdSchema);
 
-export const resolveVisitor = Effect.fn("resolveVisitor")(
-  function* resolveVisitor(input: VisitorInput) {
-    if (input.mode === "daily") {
-      const hashed = yield* saltedHash(input.salt, [
-        "daily",
-        input.day,
-        input.ip ?? "",
-        input.userAgent ?? "",
-      ]);
-
-      return {
-        anonymousId: yield* anonymousIdOf(hashed),
-        issueCookie: false,
-      } satisfies Visitor;
-    }
-
-    if (input.cookie !== undefined && isUuid(input.cookie)) {
-      return {
-        anonymousId: yield* anonymousIdOf(input.cookie),
-        issueCookie: false,
-      } satisfies Visitor;
-    }
-
-    const crypto = yield* SecureRandom.SecureRandom;
+export const resolveVisitor = Effect.fnUntraced(function* resolveVisitor(
+  input: VisitorInput
+) {
+  if (input.mode === "daily") {
+    const hashed = yield* saltedHash(input.salt, [
+      "daily",
+      input.day,
+      input.ip ?? "",
+      input.userAgent ?? "",
+    ]);
 
     return {
-      anonymousId: yield* anonymousIdOf(yield* crypto.uuidV7()),
-      issueCookie: true,
+      anonymousId: yield* anonymousIdOf(hashed),
+      issueCookie: false,
     } satisfies Visitor;
   }
-);
+
+  if (input.cookie !== undefined && isUuid(input.cookie)) {
+    return {
+      anonymousId: yield* anonymousIdOf(input.cookie),
+      issueCookie: false,
+    } satisfies Visitor;
+  }
+
+  const crypto = yield* SecureRandom.SecureRandom;
+
+  return {
+    anonymousId: yield* anonymousIdOf(yield* crypto.uuidV7()),
+    issueCookie: true,
+  } satisfies Visitor;
+});

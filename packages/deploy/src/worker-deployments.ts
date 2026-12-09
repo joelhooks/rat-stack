@@ -178,8 +178,8 @@ export class WorkerDeployments extends Context.Service<
           >();
 
         return WorkerDeployments.of({
-          forProfile: Effect.fn("WorkerDeployments.forProfile")((profile) =>
-            forProfile(profile).pipe(
+          forProfile: Effect.fnUntraced(function* forProfileOrAbsent(profile) {
+            return yield* forProfile(profile).pipe(
               Effect.catchTag(
                 "ConfigError",
                 () =>
@@ -190,8 +190,8 @@ export class WorkerDeployments extends Context.Service<
                   })
               ),
               Effect.provideContext(services)
-            )
-          ),
+            );
+          }),
         });
       })
     );
