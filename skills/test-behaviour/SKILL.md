@@ -71,7 +71,18 @@ An example test fits one interface between parts, such as a service over the rea
 
 ```
 
-## 5. Always: plant a bug
+## 5. A diagnostic someone relies on: a recording tracer
+
+A span name, a failed span or a refusal reason that an agent or operator reads during an incident is part of the interface. Provide a `Tracer` that records every span it makes, run the behaviour, then assert on what it recorded:
+
+- Span names use route templates and `Owner.operation`, never a raw id.
+- A refused operation fails its span.
+- A sequence of diagnostic reasons appears in the exact order you expect, for example missing, malformed, invalid, ok.
+- No secret or personal value appears in any attribute value. Plant a canary value and search every attribute for it.
+
+`apps/site/test/http-privacy.test.ts` and `apps/web/test/tracing.test.ts` show the recording tracer in rat-stack. Today they mostly assert what must be absent. Add the positive assertions when a diagnostic matters. Drop the diagnostic once to watch the test fail, then restore it. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L26-L56) tests its spans the same way, with a [recording tracer in its test app](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288).
+
+## 6. Always: plant a bug
 
 1. Break the behaviour the test protects.
 2. Run the test. It must fail.

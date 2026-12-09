@@ -133,10 +133,10 @@ The model generates action sequences and checks each step:
 
 A span or diagnostic that an agent reads from traces is behavior. Supply a recording Tracer and assert it.
 
-- Span names use route templates, never raw ids.
+- Span names use route templates, such as `PUT /polls/:pollId/response`, never raw ids.
 - Diagnostic reasons arrive in the exact expected sequence, such as missing, malformed, invalid, ok, expired.
 - A refused operation fails its span.
-- No secret or personal value appears in any attribute value.
+- No secret or personal value appears in any attribute value. State the forbidden values independently, as the sensitive-key property above does.
 
 When someone drops the diagnostic, a test fails. Otherwise the gap shows up during an incident.
 The [Effect Days 2026 workshop tests](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L175-L291) assert each of these with one [recording tracer](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288).
@@ -155,6 +155,7 @@ Keep the counterexample or missing assertion that explains the behavior gap.
 
 - Effect-aware tests supply runtime services, own scopes, and support controlled time.
 - In rat-stack, no manual Effect runtime in tests. Prefer properties and models; prove new properties with planted violations.
+- Assert the spans an operator relies on.
 - Live-provider behavior needs separate proof for each cartridge.
 
 See also: [properties](/lore/property-based-testing), [models](/lore/model-based-testing), [scenes](/lore/ui-behaviour-is-a-scene), [exploration](/lore/agents-explore-tests-remember), and [the fence](/lore/the-fence).

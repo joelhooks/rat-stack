@@ -50,7 +50,7 @@ sources:
   - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
     title: "Effect contributors. 2026. Effect Days 2026 workshop."
     publisher: "Effect-TS"
-    note: "The effectFn setting that makes effectFnOpportunity report a plain function that returns an Effect."
+    note: "Planted bugs: a plain function returning Effect.gen gets no span, try/catch in a generator never catches an Effect failure, and an UPDATE without yield* never runs; the effectFn setting that makes effectFnOpportunity report the first."
     accessed: "2026-12-09"
 ---
 
@@ -100,13 +100,24 @@ Keep external work inside the Effect constructor's callback.
 `Effect.gen` composes Effects in generator syntax. `yield*` obtains a success value or propagates the failure.
 The generator describes work for the Effect runtime.
 
+An Effect created inside a generator without `yield*` never runs, and it still type-checks.
+A write written that way is silently skipped, which leaves the data quietly wrong.
+In rat-stack, `floatingEffect` is an error, so `pnpm check` fails on it.
+
+A `try`/`catch` around `yield*` does not catch that Effect's expected failure.
+The failure travels in `E`, not as a thrown exception.
+Handle it with `Effect.catchTag`, as the [error model](/lore/error-model) shows.
+`tryCatchInEffectGen` is an error here too.
+
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30) plants both bugs in one demo file.
+
 Use `pipe` for short transforms, such as mapping a value, translating a failure, or providing a service.
 Use a generator when the next step needs values from earlier steps.
 
 - Combinators are functions that combine or transform Effects.
 
 Generators and combinators both compose descriptions without running a nested runtime.
-- In rat-stack, prefer `Effect.gen` for inline sequences. Use `Effect.fn("Owner.operation")` for reusable functions with useful tracing names. `effectFnOpportunity` fails a plain function that returns an Effect; see [make a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint).
+- In rat-stack, prefer `Effect.gen` for inline sequences. A reusable function that returns an Effect uses `Effect.fn("Owner.operation")`, so every call gets a span named for its service and method, such as `FileInspector.inspect`. Use `Effect.fnUntraced` where a span would be noise. [Make a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint) covers the rule that reports a plain function returning an Effect.
 - Do not write long combinator chains merely to avoid a clear generator.
 
 ## Expected failures and defects are different

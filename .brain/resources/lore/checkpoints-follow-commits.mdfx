@@ -22,6 +22,11 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L105-L109
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "A duplicate webhook passes the tests and shows up only as delivered exceeding closed."
+    accessed: "2026-12-09"
 ---
 
 A consumer position and its materialized state must agree. Acknowledge processing only after the promised processing completes.
@@ -43,6 +48,10 @@ Source: `packages/effect/src/sql/SqlClient.ts`, `packages/effect/src/Stream.ts`.
 ## How to check
 
 Crash before and after state commit and acknowledgement. Redeliver and compare state with the expected checkpoint. This check is our proposal. The books do not prescribe it.
+
+In production, state the same agreement as a balance: acknowledged = committed.
+Count both and alarm on the difference.
+In the [Effect Days 2026 workshop exercise](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L105-L109), a duplicate webhook passes every test and shows up only as delivered exceeding closed.
 
 Continue with [Retry needs idempotent effects](/lore/retry-needs-idempotency), [Dead letters need a return path](/lore/dead-letters-need-a-return-path).
 

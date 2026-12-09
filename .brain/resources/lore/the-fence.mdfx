@@ -61,10 +61,14 @@ When lint misses a case, improve the rule or boundary. These rules cannot establ
 Deleting one config line can silently turn every catch off. The gate stays green, and nothing says the fence is gone.
 A floating write is the cost: it compiles, never runs, and leaves the data quietly wrong.
 
-So a test in the gate plants the bugs the Effect rules exist for. It plants a floating Effect, try/catch in a generator, an Effect run inside an Effect, and a missing span.
-It asserts that the checker fails and names each one. In rat-stack that test is `packages/core/test/effect-fence-canary.test.ts`.
+So a test in the gate should plant the bugs the Effect rules exist for. It plants a floating Effect, try/catch in a generator, an Effect run inside an Effect, and a missing span.
+It asserts that the checker fails and names each one.
 
-The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30) teaches this as a demo. It [removes one config line](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L79-L83) and every catch goes quiet. rat-stack turns the demo into a test.
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30) teaches this as a demo. Its five planted bugs are all valid TypeScript, so the plain type check passes.
+It [removes one config line](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L79-L83) and every catch goes quiet.
+A missing span needs the `effectFn` setting that [makes a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint).
+
+rat-stack's checker already fails the first three bugs. On main it does not yet flag a missing span, and the gate does not yet plant these bugs.
 
 ## Where to enforce a correction
 

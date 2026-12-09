@@ -29,6 +29,11 @@ sources:
     publisher: "IRTF"
     note: "The sealing scheme for shipping addresses."
     accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/HttpTracing.ts#L17-L87
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/HttpTracing.ts"
+    publisher: "Effect-TS"
+    note: "Server spans named by route template with sensitive values redacted."
+    accessed: "2026-12-09"
 ---
 
 ## What it does
@@ -179,7 +184,7 @@ Tickets name their channel. `requestSwag` accepts only swag tickets, and `joinIn
 - Contact fields decode with `Schema.RedactedFromValue`, so a stray log prints `<redacted>`.
 - Refusals on HTTP and MCP name the failing field and rule, never the value. They carry no received value, no unexpected key's value, and no snippet of malformed JSON.
 - Any unexpected failure in a swag tool returns `SwagOffline` with nothing else, and the incident log records only the route and the error class.
-- Request tracing and analytics capture skip `/swag`, `/api/requestSwag` and `/api/swagRequest`. `SwagWorker` keeps its logs and traces private.
+- Request tracing and analytics capture skip `/swag`, `/api/requestSwag` and `/api/swagRequest`. `SwagWorker` keeps its logs and traces private. The cost is that these routes show no latency or failure in traces; the refusal warnings and the incident log are the only signals. A redacted span named by its route template would add timing without the address. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/HttpTracing.ts#L17-L87) takes that path; rat-stack keeps these routes untraced.
 - Missing configuration fails closed before anything else runs. Without tickets, the vault, the keys or the intake token, every swag tool returns `SwagOffline` and spends no ticket.
 - Every refusal names the rule, why, and what to do: `SwagOffline`, `SwagBusy`, `SwagTicketRefused`, `SwagOutOfStock`, `SwagNotShippingThere`, `SwagAlreadyRequested`, `SwagRequestNotFound`.
 - A wrong id and a wrong secret get the same `SwagRequestNotFound`, checked before anything about the request's state. `Shelf` compares secret digests in constant time.
