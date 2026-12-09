@@ -6,6 +6,7 @@ import { ExecuteResult } from "@rat-stack/capability/code-mode";
 import { parseCodeRequest } from "@rat-stack/code-snippets";
 import {
   CafeNewsList,
+  ContentKind,
   CafePeopleList,
   CafeProfile,
   LorePathOutput,
@@ -21,6 +22,7 @@ import * as Arbitrary from "effect/Arbitrary";
 import { forEach as forEachEffect } from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 
+import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.ts";
 import { parseContentMarkdown } from "../scripts/svx-ast.js";
 import { mischiefRoutes } from "../src/app.js";
 import type { StaticResponseCache } from "../src/app.js";
@@ -1524,6 +1526,93 @@ it.effect(
             "text/markdown"
           );
         }
+      })
+    )
+);
+
+const markdownMatchIds = (body: string) =>
+  [
+    ...body.matchAll(
+      /^\d+\. \[.*\]\(.*\): (?<kind>[a-z]+), id `(?<id>[^`]+)`$/gmu
+    ),
+  ].map((match) => ({ id: match.groups?.id, kind: match.groups?.kind }));
+
+it.effect.prop(
+  "Markdown search with kind= lists exactly what POST /api/search returns for that kind",
+  {
+    kind: Arbitrary.schema(ContentKind),
+    query: Arbitrary.schema(
+      Schema.Literals(["", "foldkit", "effect", "cartridge", "machine", "joel"])
+    ),
+    path: Arbitrary.schema(Schema.Literals(["/search", "/search.md"])),
+  },
+  ({ kind, query, path }) =>
+    withHandler((handler) =>
+      Effect.gen(function* markdownSearchByKind() {
+        const response = yield* Effect.promise(() =>
+          handler(
+            new Request(
+              `http://localhost${path}?${new URLSearchParams({ kind, q: query }).toString()}`,
+              { headers: { accept: "text/markdown" } }
+            )
+          )
+        );
+
+        const body = yield* Effect.promise(() => response.text());
+
+        const api = yield* Schema.decodeUnknownEffect(SearchOutput)(
+          yield* readJson(
+            yield* postJson(handler, "/api/search", { kind, limit: 10, query })
+          )
+        );
+
+        expect(response.status, body).toBe(200);
+        expect(body).toContain(`(\`kind=${kind}\`)`);
+        expect(markdownMatchIds(body)).toStrictEqual(
+          api.matches.map((match) => ({ id: match.id, kind: match.kind }))
+        );
+      })
+    )
+);
+
+it.effect(
+  "refuses an unknown or second search kind with the valid kinds and one Fix step",
+  () =>
+    withHandler((handler) =>
+      Effect.gen(function* refuseSearchKind() {
+        for (const kinds of ["people", "person,term", "lore&kind=skill"]) {
+          const response = yield* Effect.promise(() =>
+            handler(
+              new Request(`http://localhost/search.md?q=effect&kind=${kinds}`)
+            )
+          );
+
+          const body = (yield* Effect.promise(() => response.text())).trim();
+
+          expect(response.status, kinds).toBe(400);
+          expect(fenceMessage(body), body).toBeDefined();
+        }
+
+        const unknown = yield* responseText(
+          handler,
+          new Request("http://localhost/search?q=effect&kind=people", {
+            headers: { accept: "text/markdown" },
+          })
+        );
+
+        for (const kind of ContentKind.literals) {
+          expect(unknown).toContain(`\`${kind}\``);
+        }
+
+        const repeated = yield* Effect.promise(() =>
+          handler(
+            new Request(
+              "http://localhost/search.md?q=effect&kind=person,%20person&kind=person"
+            )
+          )
+        );
+
+        expect(repeated.status).toBe(200);
       })
     )
 );
