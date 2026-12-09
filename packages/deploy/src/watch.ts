@@ -419,20 +419,19 @@ const observe = createEffectLogic({
 });
 
 const wait = createEffectLogic({
-  effect: ({ input }) =>
-    Effect.gen(function* waitForCycle() {
-      const remaining = Math.max(
-        0,
-        input.deadline - (yield* Clock.currentTimeMillis)
-      );
+  effect: Effect.fnUntraced(function* effect({ input }) {
+    const remaining = Math.max(
+      0,
+      input.deadline - (yield* Clock.currentTimeMillis)
+    );
 
-      yield* Effect.void.pipe(
-        Effect.repeat({
-          schedule: Schedule.spaced(Math.min(input.intervalMs, remaining)),
-          times: 1,
-        })
-      );
-    }),
+    yield* Effect.void.pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(Math.min(input.intervalMs, remaining)),
+        times: 1,
+      })
+    );
+  }),
   schemas: { input: WatchInputSchema },
 });
 

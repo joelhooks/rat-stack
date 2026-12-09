@@ -256,9 +256,13 @@ const replay = Effect.fn("replayDeployModel")(function* replay(
 
   const runner = DeployRunner.of({
     ...passingWatch,
-    apply: () => settle("apply", scenario.apply, receipt(scenario.apply)),
-    checks: () => settle("checks", scenario.checks, [check(scenario.checks)]),
-    plan: () =>
+    apply: Effect.fn("DeployRunner.apply")(() =>
+      settle("apply", scenario.apply, receipt(scenario.apply))
+    ),
+    checks: Effect.fn("DeployRunner.checks")(() =>
+      settle("checks", scenario.checks, [check(scenario.checks)])
+    ),
+    plan: Effect.fn("DeployRunner.plan")(() =>
       settle("plan", scenario.plan, {
         receipt: {
           ...receipt("fail"),
@@ -266,17 +270,20 @@ const replay = Effect.fn("replayDeployModel")(function* replay(
           outcome: "prepared" as const,
         },
         rows: generatedPlan(scenario.plan),
-      }),
-    preflight: () =>
-      settle("preflight", scenario.preflight, ["EXAMPLE_REQUIRED"]),
-    source: () =>
+      })
+    ),
+    preflight: Effect.fn("DeployRunner.preflight")(() =>
+      settle("preflight", scenario.preflight, ["EXAMPLE_REQUIRED"])
+    ),
+    source: Effect.fn("DeployRunner.source")(() =>
       settle(
         "source",
         scenario.source === "crash" || scenario.source === "refused"
           ? scenario.source
           : "pass",
         checkout
-      ),
+      )
+    ),
   });
 
   yield* TestClock.setTime(dayMs - 10 * 60_000);
@@ -395,20 +402,28 @@ describe("plan guard", () => {
 
         const runner = DeployRunner.of({
           ...passingWatch,
-          apply: () =>
+          apply: Effect.fn("DeployRunner.apply")(() =>
             Effect.sync(() => {
               calls.push("apply");
 
               return receipt("pass");
-            }),
-          checks: () => Effect.succeed([check("pass")]),
-          plan: () =>
+            })
+          ),
+          checks: Effect.fn("DeployRunner.checks")(() =>
+            Effect.succeed([check("pass")])
+          ),
+          plan: Effect.fn("DeployRunner.plan")(() =>
             Effect.succeed({
               receipt: { ...receipt("fail"), outcome: "prepared" as const },
               rows,
-            }),
-          preflight: () => Effect.succeed([]),
-          source: () => Effect.succeed({ changed: [], head: expectedSha }),
+            })
+          ),
+          preflight: Effect.fn("DeployRunner.preflight")(() =>
+            Effect.succeed([])
+          ),
+          source: Effect.fn("DeployRunner.source")(() =>
+            Effect.succeed({ changed: [], head: expectedSha })
+          ),
         });
 
         const actor = yield* createEffectActor(deployMachine, {

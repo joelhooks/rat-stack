@@ -32,22 +32,33 @@ it.effect.prop(
       } satisfies Parameters<RollbackRunner["Service"]["restore"]>[0];
 
       const stores = ReceiptStore.of({
-        readApply: () => Effect.succeed(source),
-        saveApply: () => Effect.die("rollback-must-not-overwrite-apply"),
-        saveRollback: () => Effect.succeed("rollback.json"),
-        saveVerdict: () => Effect.die("rollback-must-not-write-a-verdict"),
-        saveWatch: () => Effect.die("rollback-must-not-write-a-watch"),
+        readApply: Effect.fn("ReceiptStore.readApply")(() =>
+          Effect.succeed(source)
+        ),
+        saveApply: Effect.fn("ReceiptStore.saveApply")(() =>
+          Effect.die("rollback-must-not-overwrite-apply")
+        ),
+        saveRollback: Effect.fn("ReceiptStore.saveRollback")(() =>
+          Effect.succeed("rollback.json")
+        ),
+        saveVerdict: Effect.fn("ReceiptStore.saveVerdict")(() =>
+          Effect.die("rollback-must-not-write-a-verdict")
+        ),
+        saveWatch: Effect.fn("ReceiptStore.saveWatch")(() =>
+          Effect.die("rollback-must-not-write-a-watch")
+        ),
       });
 
       const provider = WorkerDeployments.of({
-        forProfile: () =>
+        forProfile: Effect.fn("WorkerDeployments.forProfile")(() =>
           Effect.succeed({
             current: () => Ref.get(current).pipe(Effect.asSome),
             restore: (_worker, version) =>
               Effect.sync(() => deployments.push(version)).pipe(
                 Effect.andThen(Ref.set(current, version))
               ),
-          }),
+          })
+        ),
       });
 
       const runner = yield* RollbackRunner.pipe(

@@ -802,7 +802,7 @@ export const localLayer = (
         >();
 
       return DeployRunner.of({
-        apply: (input) =>
+        apply: Effect.fn("DeployRunner.apply")((input) =>
           Approval.pipe(
             Effect.flatMap((approval) =>
               apply(input).pipe(
@@ -861,16 +861,24 @@ export const localLayer = (
                 Effect.provideContext(callApprovalContext(services, approval))
               )
             )
-          ),
-        checks: (receipt) =>
-          checks(receipt).pipe(Effect.provideContext(services)),
-        plan: (input) => plan(input).pipe(Effect.provideContext(services)),
-        preflight: (input) =>
-          preflight(input).pipe(Effect.provideContext(services)),
-        recordWatch: (receipt) => receipts.saveWatch(receipt),
+          )
+        ),
+        checks: Effect.fn("DeployRunner.checks")((receipt) =>
+          checks(receipt).pipe(Effect.provideContext(services))
+        ),
+        plan: Effect.fn("DeployRunner.plan")((input) =>
+          plan(input).pipe(Effect.provideContext(services))
+        ),
+        preflight: Effect.fn("DeployRunner.preflight")((input) =>
+          preflight(input).pipe(Effect.provideContext(services))
+        ),
+        recordWatch: Effect.fn("DeployRunner.recordWatch")((receipt) =>
+          receipts.saveWatch(receipt)
+        ),
         source,
-        watch: () =>
-          watchVerdict(baseUrl).pipe(Effect.provideContext(services)),
+        watch: Effect.fn("DeployRunner.watch")(() =>
+          watchVerdict(baseUrl).pipe(Effect.provideContext(services))
+        ),
       });
     })
   ).pipe(

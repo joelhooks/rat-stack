@@ -178,7 +178,7 @@ export class WorkerDeployments extends Context.Service<
           >();
 
         return WorkerDeployments.of({
-          forProfile: (profile) =>
+          forProfile: Effect.fn("WorkerDeployments.forProfile")((profile) =>
             forProfile(profile).pipe(
               Effect.catchTag(
                 "ConfigError",
@@ -190,7 +190,8 @@ export class WorkerDeployments extends Context.Service<
                   })
               ),
               Effect.provideContext(services)
-            ),
+            )
+          ),
         });
       })
     );

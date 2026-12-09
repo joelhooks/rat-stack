@@ -17,23 +17,24 @@ const ProvisioningLabel = Schema.Union([
   Schema.String,
 ]).check(Schema.makeFilter((label) => label !== credentialRefreshTask));
 
-const taskUnderFence = (label: string) =>
-  Effect.gen(function* runTask() {
-    const ran: string[] = [];
+const taskUnderFence = Effect.fnUntraced(function* taskUnderFence(
+  label: string
+) {
+  const ran: string[] = [];
 
-    const result = yield* Interaction.pipe(
-      Effect.flatMap((interaction) =>
-        interaction.task(
-          { label },
-          Effect.sync(() => ran.push(label))
-        )
-      ),
-      withProvisioningFence,
-      Effect.result
-    );
+  const result = yield* Interaction.pipe(
+    Effect.flatMap((interaction) =>
+      interaction.task(
+        { label },
+        Effect.sync(() => ran.push(label))
+      )
+    ),
+    withProvisioningFence,
+    Effect.result
+  );
 
-    return { ran, result };
-  });
+  return { ran, result };
+});
 
 it.effect.prop(
   "every task other than the credential refresh is refused before its effect runs",
