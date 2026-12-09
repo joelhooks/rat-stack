@@ -10,7 +10,7 @@ export const promptLibraryLayer = Layer.effect(
     const store = yield* ContentStore;
 
     return PromptLibrary.of({
-      get: (slug) =>
+      get: Effect.fn("PromptLibrary.get")((slug) =>
         store.read(`/prompts/${slug}`).pipe(
           Effect.flatMap((resource) =>
             resource.kind === "prompt"
@@ -36,7 +36,8 @@ export const promptLibraryLayer = Layer.effect(
               })
             )
           )
-        ),
+        )
+      ),
       list: store.catalog.pipe(
         Effect.map((catalog) =>
           catalog.resources.flatMap((resource) =>

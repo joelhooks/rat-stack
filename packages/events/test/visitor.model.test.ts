@@ -23,68 +23,67 @@ const devices = [
 const dayOf = (offset: number) =>
   `2026-10-${String(1 + offset).padStart(2, "0")}`;
 
-const runSession = (
+const runSession = Effect.fnUntraced(function* runSession(
   mode: IdentityMode,
   steps: readonly (typeof Visit.Type)[]
-) =>
-  Effect.gen(function* replaySession() {
-    let day = 0;
-    const cookies = new Map<number, string>();
-    const seen = new Map<string, string>();
-    const idsByDay = new Map<number, Set<string>>();
+) {
+  let day = 0;
+  const cookies = new Map<number, string>();
+  const seen = new Map<string, string>();
+  const idsByDay = new Map<number, Set<string>>();
 
-    for (const step of steps) {
-      if (step.startsNewDay) {
-        day += 1;
-      }
-
-      const device = devices[step.device];
-      const cookie = step.keepsCookie ? cookies.get(step.device) : undefined;
-
-      const visitor = yield* resolveVisitor({
-        cookie,
-        day: dayOf(day),
-        ip: device.ip,
-        mode,
-        salt: "model-salt",
-        userAgent: device.userAgent,
-      });
-
-      if (mode === "persistent") {
-        expect(visitor.issueCookie).toBe(cookie === undefined);
-
-        if (cookie !== undefined) {
-          expect(visitor.anonymousId).toBe(cookie);
-        }
-
-        cookies.set(step.device, visitor.anonymousId);
-        continue;
-      }
-
-      expect(visitor.issueCookie).toBe(false);
-      const key = `${day}|${device.ip}|${device.userAgent}`;
-      const previous = seen.get(key);
-
-      if (previous !== undefined) {
-        expect(visitor.anonymousId).toBe(previous);
-      }
-
-      seen.set(key, visitor.anonymousId);
-      const today = idsByDay.get(day) ?? new Set<string>();
-      today.add(visitor.anonymousId);
-      idsByDay.set(day, today);
+  for (const step of steps) {
+    if (step.startsNewDay) {
+      day += 1;
     }
 
-    const days = [...idsByDay.values()];
+    const device = devices[step.device];
+    const cookie = step.keepsCookie ? cookies.get(step.device) : undefined;
 
-    const repeated = days.flatMap((ids, index) =>
-      days
-        .slice(index + 1)
-        .flatMap((later) => [...ids].filter((id) => later.has(id)))
-    );
+    const visitor = yield* resolveVisitor({
+      cookie,
+      day: dayOf(day),
+      ip: device.ip,
+      mode,
+      salt: "model-salt",
+      userAgent: device.userAgent,
+    });
 
-    expect(repeated).toStrictEqual([]);
-  }).pipe(Effect.provide(webCryptoLayer));
+    if (mode === "persistent") {
+      expect(visitor.issueCookie).toBe(cookie === undefined);
+
+      if (cookie !== undefined) {
+        expect(visitor.anonymousId).toBe(cookie);
+      }
+
+      cookies.set(step.device, visitor.anonymousId);
+      continue;
+    }
+
+    expect(visitor.issueCookie).toBe(false);
+    const key = `${day}|${device.ip}|${device.userAgent}`;
+    const previous = seen.get(key);
+
+    if (previous !== undefined) {
+      expect(visitor.anonymousId).toBe(previous);
+    }
+
+    seen.set(key, visitor.anonymousId);
+    const today = idsByDay.get(day) ?? new Set<string>();
+    today.add(visitor.anonymousId);
+    idsByDay.set(day, today);
+  }
+
+  const days = [...idsByDay.values()];
+
+  const repeated = days.flatMap((ids, index) =>
+    days
+      .slice(index + 1)
+      .flatMap((later) => [...ids].filter((id) => later.has(id)))
+  );
+
+  expect(repeated).toStrictEqual([]);
+}, Effect.provide(webCryptoLayer));
 
 describe("visitor identity model", () => {
   it.effect.prop(

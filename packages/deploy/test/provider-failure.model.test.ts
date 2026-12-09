@@ -112,111 +112,115 @@ it.effect.prop(
       const updated = yield* Ref.make<readonly string[]>([]);
       const calls = yield* Ref.make<readonly string[]>([]);
 
-      const apply = (observed: HttpClient.HttpClient) =>
-        Effect.gen(function* fakeApply() {
-          for (const resource of completed) {
-            yield* emit({
-              fqn: resource,
-              id: resource,
-              resourceType: "Cloudflare.Worker",
-              status: "updated",
-              type: "apply.resource.status",
-            });
+      const apply = Effect.fnUntraced(function* applyBody(
+        observed: HttpClient.HttpClient
+      ) {
+        for (const resource of completed) {
+          yield* emit({
+            fqn: resource,
+            id: resource,
+            resourceType: "Cloudflare.Worker",
+            status: "updated",
+            type: "apply.resource.status",
+          });
+        }
+
+        const exits = yield* Effect.forEach(
+          failing,
+          (resource) =>
+            Effect.gen(function* fakeUpload() {
+              const response = yield* observed.execute(
+                HttpClientRequest.put(
+                  `https://api.cloudflare.com/client/v4/accounts/test/workers/scripts/${resource}`
+                )
+              );
+
+              const envelope =
+                yield* HttpClientResponse.schemaBodyJson(ApiEnvelope)(response);
+
+              const primary =
+                envelope.errors[0]?.message ?? "Missing diagnostic";
+
+              yield* emit({
+                fqn: resource,
+                id: resource,
+                message: `BadRequest: ${primary}`,
+                resourceType: "Cloudflare.Worker",
+                status: "fail",
+                type: "apply.resource.status",
+              });
+
+              return yield* new BadRequest({ message: primary });
+            }).pipe(
+              Effect.withSpan("Cloudflare.workers.putScript"),
+              Effect.withSpan("apply.resource", {
+                attributes: { "alchemy.resource.fqn": resource },
+              }),
+              Effect.exit
+            ),
+          { concurrency: "unbounded" }
+        );
+
+        const causes = exits.filter(Exit.isFailure).map((exit) => exit.cause);
+
+        if (causes.length > 0) {
+          let combined = causes[0] ?? Cause.empty;
+
+          for (const cause of causes.slice(1)) {
+            combined = Cause.combine(combined, cause);
           }
 
-          const exits = yield* Effect.forEach(
-            failing,
-            (resource) =>
-              Effect.gen(function* fakeUpload() {
-                const response = yield* observed.execute(
-                  HttpClientRequest.put(
-                    `https://api.cloudflare.com/client/v4/accounts/test/workers/scripts/${resource}`
-                  )
-                );
+          return yield* Effect.failCause(combined);
+        }
 
-                const envelope =
-                  yield* HttpClientResponse.schemaBodyJson(ApiEnvelope)(
-                    response
-                  );
-
-                const primary =
-                  envelope.errors[0]?.message ?? "Missing diagnostic";
-
-                yield* emit({
-                  fqn: resource,
-                  id: resource,
-                  message: `BadRequest: ${primary}`,
-                  resourceType: "Cloudflare.Worker",
-                  status: "fail",
-                  type: "apply.resource.status",
-                });
-
-                return yield* new BadRequest({ message: primary });
-              }).pipe(
-                Effect.withSpan("Cloudflare.workers.putScript"),
-                Effect.withSpan("apply.resource", {
-                  attributes: { "alchemy.resource.fqn": resource },
-                }),
-                Effect.exit
-              ),
-            { concurrency: "unbounded" }
-          );
-
-          const causes = exits.filter(Exit.isFailure).map((exit) => exit.cause);
-
-          if (causes.length > 0) {
-            let combined = causes[0] ?? Cause.empty;
-
-            for (const cause of causes.slice(1)) {
-              combined = Cause.combine(combined, cause);
-            }
-
-            return yield* Effect.failCause(combined);
-          }
-
-          return yield* Effect.void;
-        });
+        return yield* Effect.void;
+      });
 
       const runner = DeployRunner.of({
         ...passingWatch,
-        apply: () =>
-          Effect.gen(function* applyFakeProvider() {
-            const captured = yield* applyWithProviderEvidence(
-              apply,
-              client,
-              (event) =>
-                event.type === "apply.resource.status" &&
-                event.status === "updated"
-                  ? Ref.update(updated, (rows) => [...rows, event.fqn])
-                  : Effect.void,
-              [secret]
-            );
+        apply: Effect.fnUntraced(function* applyBody() {
+          const captured = yield* applyWithProviderEvidence(
+            apply,
+            client,
+            (event) =>
+              event.type === "apply.resource.status" &&
+              event.status === "updated"
+                ? Ref.update(updated, (rows) => [...rows, event.fqn])
+                : Effect.void,
+            [secret]
+          );
 
-            const receipt = {
-              ...summarizeApply(intended, yield* Ref.get(updated), "failed"),
-              previousVersions: Object.fromEntries(
-                intended.map((resource) => [resource, "previous-version"])
-              ),
-              profile: "test",
-              providerErrors: captured.providerErrors,
-            };
+          const receipt = {
+            ...summarizeApply(intended, yield* Ref.get(updated), "failed"),
+            previousVersions: Object.fromEntries(
+              intended.map((resource) => [resource, "previous-version"])
+            ),
+            profile: "test",
+            providerErrors: captured.providerErrors,
+          };
 
-            yield* store.saveApply("test", receipt);
+          yield* store.saveApply("test", receipt);
 
-            return receipt;
-          }),
-        checks: () =>
-          Ref.update(calls, (rows) => [...rows, "checks"]).pipe(Effect.as([])),
-        plan: () =>
+          return receipt;
+        }),
+        checks: Effect.fn("DeployRunner.checks")(() =>
+          Ref.update(calls, (rows) => [...rows, "checks"]).pipe(Effect.as([]))
+        ),
+        plan: Effect.fn("DeployRunner.plan")(() =>
           Effect.succeed({
             receipt: summarizeApply(intended, [], "failed"),
             rows: intended.map((resource) => ({
               action: "update" as const,
               resource,
             })),
-          }),
-        preflight: () => Effect.succeed([]),
-        source: () => Effect.succeed({ changed: [], head: "a".repeat(40) }),
+          })
+        ),
+        preflight: Effect.fn("DeployRunner.preflight")(() =>
+          Effect.succeed([])
+        ),
+        source: Effect.fn("DeployRunner.source")(() =>
+          Effect.succeed({ changed: [], head: "a".repeat(40) })
+        ),
       });
 
       const verdict = yield* runDeploy({

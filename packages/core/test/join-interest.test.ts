@@ -158,19 +158,29 @@ it.effect.prop(
             }),
             Layer.succeed(JoinContactStore, {
               ...contacts,
-              save: (contact) => {
-                saved.push(contact.submissionId);
-                savedRefs.push(contact.contactRef);
+              save: Effect.fn("JoinContactStore.save")(
+                (
+                  ...[contact]: Parameters<JoinContactStore["Service"]["save"]>
+                ) => {
+                  saved.push(contact.submissionId);
+                  savedRefs.push(contact.contactRef);
 
-                return contacts.save(contact);
-              },
+                  return contacts.save(contact);
+                }
+              ),
             }),
             Layer.succeed(IntakeTicket, {
               ...tickets,
-              verify: (value, id, expectation) =>
-                Effect.sync(() => steps.push("ticket")).pipe(
-                  Effect.andThen(tickets.verify(value, id, expectation))
-                ),
+              verify: Effect.fn("IntakeTicket.verify")(
+                (
+                  ...[value, id, expectation]: Parameters<
+                    IntakeTicket["Service"]["verify"]
+                  >
+                ) =>
+                  Effect.sync(() => steps.push("ticket")).pipe(
+                    Effect.andThen(tickets.verify(value, id, expectation))
+                  )
+              ),
             }),
             scriptedIntakeEventsLayer({
               erase: events.erase,
@@ -411,16 +421,26 @@ it.effect.prop(
             Layer.succeed(IntakeTicket, tickets),
             Layer.succeed(JoinContactStore, {
               ...contacts,
-              save: (contact) => {
-                submissionIds.push(contact.submissionId);
+              save: Effect.fn("JoinContactStore.save")(
+                (
+                  ...[contact]: Parameters<JoinContactStore["Service"]["save"]>
+                ) => {
+                  submissionIds.push(contact.submissionId);
 
-                return contacts.save(contact);
-              },
-              setState: (id, state) => {
-                states.push(state);
+                  return contacts.save(contact);
+                }
+              ),
+              setState: Effect.fn("JoinContactStore.setState")(
+                (
+                  ...[id, state]: Parameters<
+                    JoinContactStore["Service"]["setState"]
+                  >
+                ) => {
+                  states.push(state);
 
-                return contacts.setState(id, state);
-              },
+                  return contacts.setState(id, state);
+                }
+              ),
             }),
             AbuseScore.testLayer(verdict),
             scriptedIntakeLayer({
@@ -535,10 +555,16 @@ it.effect.prop(
             Layer.succeed(IntakeTicket, tickets),
             Layer.succeed(JoinContactStore, {
               ...contacts,
-              setState: (id, state) =>
-                Effect.sync(() => states.push(state)).pipe(
-                  Effect.andThen(contacts.setState(id, state))
-                ),
+              setState: Effect.fn("JoinContactStore.setState")(
+                (
+                  ...[id, state]: Parameters<
+                    JoinContactStore["Service"]["setState"]
+                  >
+                ) =>
+                  Effect.sync(() => states.push(state)).pipe(
+                    Effect.andThen(contacts.setState(id, state))
+                  )
+              ),
             }),
             AbuseScore.testLayer(),
             scriptedIntakeLayer({

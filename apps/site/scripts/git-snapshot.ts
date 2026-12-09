@@ -243,12 +243,14 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
       SourceRepository,
       SourceRepository.of({
         repositories,
-        resolve: (repo, commit, sourcePath) =>
-          resolve(repo, commit, sourcePath).pipe(
-            Effect.mapError(
-              (cause) => new SourceFault({ cause, kind: "unavailable" })
+        resolve: Effect.fn("SourceRepository.resolve")(
+          (repo, commit, sourcePath) =>
+            resolve(repo, commit, sourcePath).pipe(
+              Effect.mapError(
+                (cause) => new SourceFault({ cause, kind: "unavailable" })
+              )
             )
-          ),
+        ),
       })
     );
 

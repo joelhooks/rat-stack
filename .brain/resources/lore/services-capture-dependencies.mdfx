@@ -75,7 +75,10 @@ Use `Effect.fnUntraced` when tracing is not useful.
 Do not create a function that only returns another `Effect.gen` wrapper.
 
 A service method is the boundary a trace reader cares about. Name it `Owner.operation`, such as `FileInspector.inspect`.
-`effectFnOpportunity` makes a plain function that returns `Effect.gen` fail the typecheck, so an untraced method cannot ship by accident.
+
+`effectFnOpportunity` fails the typecheck on a function or object method that returns `Effect.gen`.
+It also fails a service implementation's method that returns any Effect, even a plain `Effect.succeed`.
+An untraced method cannot ship by accident.
 
 The rule fires only with `effectFn: ["inferred-span", "untraced"]`, as the [Effect Days 2026 workshop config](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/tsconfig.base.json#L29-L32) shows.
 See [make a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint).

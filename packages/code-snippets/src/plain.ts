@@ -19,13 +19,17 @@ export const plainLayer = (
       fingerprint: "plain@1:none",
       languages: () => languages,
       themes: () => ["none"],
-      tokens: (source, language) =>
-        languages.includes(language)
-          ? Effect.succeed(
-              sourceLines(source).map((text): Token[] => [
-                { fontStyle: 0, role: "ink", text },
-              ])
-            )
-          : Effect.fail(new HighlightFault({ kind: "language" })),
+      tokens: Effect.fn("Highlighter.tokens")(function* tokens(
+        source: string,
+        language: string
+      ) {
+        if (!languages.includes(language)) {
+          return yield* new HighlightFault({ kind: "language" });
+        }
+
+        return sourceLines(source).map((text): Token[] => [
+          { fontStyle: 0, role: "ink", text },
+        ]);
+      }),
     })
   );

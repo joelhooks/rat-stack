@@ -41,7 +41,7 @@ it.live(
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
             suggestions: actual.suggestions,
-            record: (rows) =>
+            record: Effect.fn("CatalogStore.record")((rows) =>
               Ref.getAndUpdate(attempts, (count) => count + 1).pipe(
                 Effect.flatMap((count) =>
                   count === 0
@@ -55,7 +55,8 @@ it.live(
                       )
                     : actual.record(rows)
                 )
-              ),
+              )
+            ),
           });
         })
       ).pipe(Layer.provide(CatalogMemory));
@@ -103,24 +104,26 @@ it.live(
           const actual = yield* CatalogStore;
 
           return CatalogStore.of({
-            quarantine: (row, reason) =>
+            quarantine: Effect.fn("CatalogStore.quarantine")((row, reason) =>
               actual
                 .quarantine(row, reason)
                 .pipe(
                   Effect.tap(() =>
                     Ref.update(reasons, (all) => [...all, reason])
                   )
-                ),
+                )
+            ),
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
             suggestions: actual.suggestions,
-            record: () =>
+            record: Effect.fn("CatalogStore.record")(() =>
               Effect.fail(
                 new InvalidCatalogInput({
                   operation: "record",
                   cause: new Error("Synthetic permanent row refusal"),
                 })
-              ),
+              )
+            ),
           });
         })
       ).pipe(Layer.provide(CatalogMemory));
@@ -166,14 +169,15 @@ it.live(
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
             suggestions: actual.suggestions,
-            record: () =>
+            record: Effect.fn("CatalogStore.record")(() =>
               Effect.fail(
                 new InvalidCatalogInput({
                   operation: "record",
                   cause: new Error("Synthetic permanent row refusal"),
                 })
-              ),
-            quarantine: (row, reason) =>
+              )
+            ),
+            quarantine: Effect.fn("CatalogStore.quarantine")((row, reason) =>
               Ref.getAndUpdate(attempts, (count) => count + 1).pipe(
                 Effect.flatMap((count) =>
                   count === 0
@@ -185,7 +189,8 @@ it.live(
                       )
                     : actual.quarantine(row, reason)
                 )
-              ),
+              )
+            ),
           });
         })
       ).pipe(Layer.provide(CatalogMemory));

@@ -59,65 +59,73 @@ const fixture = (mode: Mode) =>
 
     const service = ChildProcessSpawner.ChildProcessSpawner.of({
       ...base,
-      exitCode: (command) => {
-        record(command);
-        const present = mode === "present" || fetched;
+      exitCode: Effect.fn("ChildProcessSpawner.ChildProcessSpawner.exitCode")(
+        (command) => {
+          record(command);
+          const present = mode === "present" || fetched;
 
-        return Effect.succeed(ChildProcessSpawner.ExitCode(present ? 0 : 128));
-      },
-      spawn: (command) => {
-        record(command);
-
-        if (mode === "success") {
-          fetched = true;
-        }
-
-        const message =
-          mode === "missing"
-            ? "fatal: remote error: upload-pack: not our ref"
-            : "Could not resolve host";
-
-        const stderr = Stream.make(new TextEncoder().encode(message));
-        const code = ChildProcessSpawner.ExitCode(mode === "success" ? 0 : 1);
-
-        const handle: ChildProcessSpawner.ChildProcessHandle = {
-          all: stderr,
-          exitCode: Effect.succeed(code),
-          exitStatus: Effect.succeed(Exited({ code })),
-          getInputFd: () => Sink.drain,
-          getOutputFd: () => Stream.empty,
-          isRunning: Effect.succeed(false),
-          kill: () => Effect.void,
-          pid: ChildProcessSpawner.ProcessId(42),
-          stderr,
-          stdin: Sink.drain,
-          stdout: Stream.empty,
-          unref: Effect.succeed(Effect.void),
-          "~effect/process/ChildProcessSpawner/ChildProcessHandle":
-            "~effect/process/ChildProcessSpawner/ChildProcessHandle",
-        };
-
-        return Effect.succeed(handle);
-      },
-      string: (command) => {
-        record(command);
-
-        if (!Predicate.isTagged(command, "StandardCommand")) {
-          return Effect.die(new Error("Unexpected pipeline in Git fixture"));
-        }
-
-        if (command.args.includes("-t")) {
-          return Effect.succeed("blob\n");
-        }
-
-        if (command.args.includes("show")) {
           return Effect.succeed(
-            command.args.includes("HEAD:example.ts") ? head : "one\ntwo\n"
+            ChildProcessSpawner.ExitCode(present ? 0 : 128)
           );
         }
+      ),
+      spawn: Effect.fn("ChildProcessSpawner.ChildProcessSpawner.spawn")(
+        (command) => {
+          record(command);
 
-        return Effect.succeed("false\n");
-      },
+          if (mode === "success") {
+            fetched = true;
+          }
+
+          const message =
+            mode === "missing"
+              ? "fatal: remote error: upload-pack: not our ref"
+              : "Could not resolve host";
+
+          const stderr = Stream.make(new TextEncoder().encode(message));
+          const code = ChildProcessSpawner.ExitCode(mode === "success" ? 0 : 1);
+
+          const handle: ChildProcessSpawner.ChildProcessHandle = {
+            all: stderr,
+            exitCode: Effect.succeed(code),
+            exitStatus: Effect.succeed(Exited({ code })),
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            pid: ChildProcessSpawner.ProcessId(42),
+            stderr,
+            stdin: Sink.drain,
+            stdout: Stream.empty,
+            unref: Effect.succeed(Effect.void),
+            "~effect/process/ChildProcessSpawner/ChildProcessHandle":
+              "~effect/process/ChildProcessSpawner/ChildProcessHandle",
+          };
+
+          return Effect.succeed(handle);
+        }
+      ),
+      string: Effect.fn("ChildProcessSpawner.ChildProcessSpawner.string")(
+        (command) => {
+          record(command);
+
+          if (!Predicate.isTagged(command, "StandardCommand")) {
+            return Effect.die(new Error("Unexpected pipeline in Git fixture"));
+          }
+
+          if (command.args.includes("-t")) {
+            return Effect.succeed("blob\n");
+          }
+
+          if (command.args.includes("show")) {
+            return Effect.succeed(
+              command.args.includes("HEAD:example.ts") ? head : "one\ntwo\n"
+            );
+          }
+
+          return Effect.succeed("false\n");
+        }
+      ),
     });
 
     const changeHead = (text: string) => {

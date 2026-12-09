@@ -43,11 +43,11 @@ const devToolsContext = Layer.build(devTools).pipe(
   Effect.catchCause((cause) => Effect.as(logFailure(cause), Context.empty()))
 );
 
-export const withPageDevTools = <A, E>(
-  hydration: Effect.Effect<A, E>,
-  rootId: string
-) =>
-  Effect.gen(function* devToolsPage() {
+export const withPageDevTools = Effect.fnUntraced(
+  function* withPageDevTools<A, E>(
+    hydration: Effect.Effect<A, E>,
+    rootId: string
+  ) {
     const context = yield* devToolsContext;
 
     yield* awaitPageHydration(document, rootId).pipe(
@@ -56,7 +56,9 @@ export const withPageDevTools = <A, E>(
     );
 
     return yield* hydration.pipe(Effect.provide(context));
-  }).pipe(Effect.scoped);
+  },
+  (_) => Effect.scoped(_)
+);
 
 export const mountDevOverlay = devToolsContext.pipe(
   Effect.flatMap((context) => mountOverlay.pipe(Effect.provide(context))),

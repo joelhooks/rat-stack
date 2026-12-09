@@ -66,88 +66,87 @@ const statementsFor = (index: number): readonly IntakeStatement[] => {
   ];
 };
 
-const build = (
+const build = Effect.fnUntraced(function* build(
   mix: readonly Kind[],
   gate: (stage: "contact" | "vault") => Effect.Effect<void>
-) =>
-  Effect.gen(function* buildFixture() {
-    const vault = yield* makeMemoryIntakeVault;
+) {
+  const vault = yield* makeMemoryIntakeVault;
 
-    const base = yield* Layer.build(
-      Layer.mergeAll(
-        JoinContactStore.testLayer,
-        sealedIntakeEventsLayer.pipe(Layer.provide(vault.layer))
-      )
-    );
+  const base = yield* Layer.build(
+    Layer.mergeAll(
+      JoinContactStore.testLayer,
+      sealedIntakeEventsLayer.pipe(Layer.provide(vault.layer))
+    )
+  );
 
-    const contacts = yield* JoinContactStore.pipe(Effect.provideContext(base));
-    const events = yield* IntakeEvents.pipe(Effect.provideContext(base));
-    const indexed = yield* Ref.make<readonly string[]>([]);
-    const idCalls = yield* Ref.make(0);
+  const contacts = yield* JoinContactStore.pipe(Effect.provideContext(base));
+  const events = yield* IntakeEvents.pipe(Effect.provideContext(base));
+  const indexed = yield* Ref.make<readonly string[]>([]);
+  const idCalls = yield* Ref.make(0);
 
-    for (const [index, kind] of mix.entries()) {
-      const submissionId = submissionFor(index);
+  for (const [index, kind] of mix.entries()) {
+    const submissionId = submissionFor(index);
 
-      if (kind === "live" || kind === "vault-erased") {
-        yield* contacts.save({
-          agentRef: "synthetic-agent",
-          clientBucket: { ipHash: "synthetic-ip", uaHash: "synthetic-ua" },
-          contactRef: contactRef(index),
-          email: `synthetic-${index}@example.test`,
-          hold: false,
-          score: 0,
-          signals: [],
-          state: "held",
-          submissionId,
-          ticket: "synthetic-ticket",
-        });
-      }
-
-      if (kind === "live") {
-        yield* events.record(statementsFor(index));
-      }
-
-      if (kind !== "legacy") {
-        yield* Ref.update(indexed, (all) => [...all, submissionId]);
-      }
+    if (kind === "live" || kind === "vault-erased") {
+      yield* contacts.save({
+        agentRef: "synthetic-agent",
+        clientBucket: { ipHash: "synthetic-ip", uaHash: "synthetic-ua" },
+        contactRef: contactRef(index),
+        email: `synthetic-${index}@example.test`,
+        hold: false,
+        score: 0,
+        signals: [],
+        state: "held",
+        submissionId,
+        ticket: "synthetic-ticket",
+      });
     }
 
-    const slowContacts: JoinContactStore["Service"] = {
-      ...contacts,
-      read: (submissionId) =>
-        gate("contact").pipe(Effect.andThen(contacts.read(submissionId))),
-    };
+    if (kind === "live") {
+      yield* events.record(statementsFor(index));
+    }
 
-    const reader = yield* IntakeApplications.pipe(
-      Effect.provide(
-        intakeApplicationsLayer(
-          () =>
-            Ref.update(idCalls, (n) => n + 1).pipe(
-              Effect.andThen(Ref.get(indexed))
+    if (kind !== "legacy") {
+      yield* Ref.update(indexed, (all) => [...all, submissionId]);
+    }
+  }
+
+  const slowContacts: JoinContactStore["Service"] = {
+    ...contacts,
+    read: (submissionId) =>
+      gate("contact").pipe(Effect.andThen(contacts.read(submissionId))),
+  };
+
+  const reader = yield* IntakeApplications.pipe(
+    Effect.provide(
+      intakeApplicationsLayer(
+        () =>
+          Ref.update(idCalls, (n) => n + 1).pipe(
+            Effect.andThen(Ref.get(indexed))
+          ),
+        (actor) => ({
+          intakeRead: () =>
+            gate("vault").pipe(
+              Effect.andThen(vault.contents),
+              Effect.map((all) => {
+                const held = all.get(actor);
+
+                return {
+                  key: held?.key,
+                  rows: [...(held?.rows ?? [])].map(([id, sealed]) => ({
+                    id,
+                    sealed,
+                  })),
+                };
+              })
             ),
-          (actor) => ({
-            intakeRead: () =>
-              gate("vault").pipe(
-                Effect.andThen(vault.contents),
-                Effect.map((all) => {
-                  const held = all.get(actor);
+        })
+      ).pipe(Layer.provide(Layer.succeed(JoinContactStore, slowContacts)))
+    )
+  );
 
-                  return {
-                    key: held?.key,
-                    rows: [...(held?.rows ?? [])].map(([id, sealed]) => ({
-                      id,
-                      sealed,
-                    })),
-                  };
-                })
-              ),
-          })
-        ).pipe(Layer.provide(Layer.succeed(JoinContactStore, slowContacts)))
-      )
-    );
-
-    return { idCalls, reader };
-  });
+  return { idCalls, reader };
+});
 
 const expectedFor = (kind: Kind): string => {
   if (kind === "live" || kind === "vault-erased") {

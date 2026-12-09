@@ -99,8 +99,8 @@ const disposeQuietly = (stub: ReleasableStub): Effect.Effect<void> =>
 
 const decodeCallInput = Schema.decodeUnknownOption(Schema.Json);
 
-const makeRpcDispatcher = (invoke: Invoke) =>
-  Effect.gen(function* makeBoundedDispatcher() {
+const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
+  function* makeRpcDispatcher(invoke: Invoke) {
     const scope = yield* Effect.scope;
     const context = yield* Effect.context();
     const runPromise = Effect.runPromiseWith(context);
@@ -148,7 +148,8 @@ const makeRpcDispatcher = (invoke: Invoke) =>
         return new InvokeDispatcher();
       })
     );
-  });
+  }
+);
 
 const moduleSource = (
   code: string,

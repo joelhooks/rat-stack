@@ -13,8 +13,8 @@ import {
   generateDropKeys,
   openCommittedContact,
   openContact,
-  sealContact,
-} from "../src/Contact/ContactSeal.ts";
+} from "../src/Contact/ContactOperator.ts";
+import { sealContact } from "../src/Contact/ContactSeal.ts";
 
 const Field = Schema.String.check(Schema.isMaxLength(40));
 

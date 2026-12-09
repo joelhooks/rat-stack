@@ -94,14 +94,13 @@ const replay = Effect.fnUntraced(function* replay(
       Effect.provide(
         scriptedIntakeLayer({
           agent: {
-            submit: (request) =>
-              Effect.gen(function* submit() {
-                requests.push(request);
+            submit: Effect.fnUntraced(function* submit(request) {
+              requests.push(request);
 
-                return yield* step.outcome === "timeout"
-                  ? Effect.never
-                  : Effect.succeed(outcome);
-              }),
+              return yield* step.outcome === "timeout"
+                ? Effect.never
+                : Effect.succeed(outcome);
+            }),
           },
         })
       ),

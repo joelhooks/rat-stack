@@ -53,40 +53,44 @@ const randomContactKey = Effect.sync(() =>
   Base64Url.encode(crypto.getRandomValues(new Uint8Array(32)))
 );
 
-const seal = (key: ContactKey, plaintext: string) =>
-  Effect.gen(function* sealText() {
-    const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+const seal = Effect.fnUntraced(function* seal(
+  key: ContactKey,
+  plaintext: string
+) {
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
 
-    const cipher = yield* Effect.promise(() =>
-      crypto.subtle.encrypt(
-        { iv, name: "AES-GCM" },
-        key,
-        new TextEncoder().encode(plaintext)
-      )
-    );
+  const cipher = yield* Effect.promise(() =>
+    crypto.subtle.encrypt(
+      { iv, name: "AES-GCM" },
+      key,
+      new TextEncoder().encode(plaintext)
+    )
+  );
 
-    const sealed = new Uint8Array(IV_BYTES + cipher.byteLength);
-    sealed.set(iv);
-    sealed.set(new Uint8Array(cipher), IV_BYTES);
+  const sealed = new Uint8Array(IV_BYTES + cipher.byteLength);
+  sealed.set(iv);
+  sealed.set(new Uint8Array(cipher), IV_BYTES);
 
-    return Base64Url.encode(sealed);
-  });
+  return Base64Url.encode(sealed);
+});
 
-export const unsealResult = (encodedKey: string, sealedResult: string) =>
-  Effect.gen(function* unseal() {
-    const key = yield* importContactKey(encodedKey);
-    const sealed = Result.getOrThrow(Base64Url.decode(sealedResult));
+export const unsealResult = Effect.fnUntraced(function* unsealResult(
+  encodedKey: string,
+  sealedResult: string
+) {
+  const key = yield* importContactKey(encodedKey);
+  const sealed = Result.getOrThrow(Base64Url.decode(sealedResult));
 
-    const plain = yield* Effect.promise(() =>
-      crypto.subtle.decrypt(
-        { iv: sealed.slice(0, IV_BYTES), name: "AES-GCM" },
-        key,
-        sealed.slice(IV_BYTES)
-      )
-    );
+  const plain = yield* Effect.promise(() =>
+    crypto.subtle.decrypt(
+      { iv: sealed.slice(0, IV_BYTES), name: "AES-GCM" },
+      key,
+      sealed.slice(IV_BYTES)
+    )
+  );
 
-    return yield* decodeJson(new TextDecoder().decode(plain));
-  });
+  return yield* decodeJson(new TextDecoder().decode(plain));
+});
 
 const byActor = (statements: readonly IntakeStatement[]) => {
   const grouped = new Map<ContactRef, IntakeStatement[]>();
@@ -101,39 +105,41 @@ const byActor = (statements: readonly IntakeStatement[]) => {
   return grouped;
 };
 
-const sealStatement = (key: ContactKey, statement: IntakeStatement) =>
-  Effect.gen(function* sealOne() {
-    const sealedResult =
-      statement.result === undefined
-        ? undefined
-        : yield* seal(key, yield* encodeJson(statement.result));
+const sealStatement = Effect.fnUntraced(function* sealStatement(
+  key: ContactKey,
+  statement: IntakeStatement
+) {
+  const sealedResult =
+    statement.result === undefined
+      ? undefined
+      : yield* seal(key, yield* encodeJson(statement.result));
 
-    const plain = {
-      actor: statement.actor,
-      id: statement.id,
-      object: statement.object,
-      submissionId: statement.context.submissionId,
-      timestamp: statement.timestamp,
-      v: 1,
-      verb: statement.verb,
-    } as const;
+  const plain = {
+    actor: statement.actor,
+    id: statement.id,
+    object: statement.object,
+    submissionId: statement.context.submissionId,
+    timestamp: statement.timestamp,
+    v: 1,
+    verb: statement.verb,
+  } as const;
 
-    const row: SealedStatement =
-      sealedResult === undefined ? plain : { ...plain, sealedResult };
+  const row: SealedStatement =
+    sealedResult === undefined ? plain : { ...plain, sealedResult };
 
-    return { id: statement.id, sealed: yield* encodeSealedStatement(row) };
-  });
+  return { id: statement.id, sealed: yield* encodeSealedStatement(row) };
+});
 
 export const sealedIntakeEventsLayer = Layer.effect(
   IntakeEvents,
   Effect.gen(function* makeSealedIntakeEvents() {
     const vault = yield* IntakeVault;
 
-    const recordContact = (
-      actor: ContactRef,
-      statements: readonly IntakeStatement[]
-    ) =>
-      Effect.gen(function* recordForContact() {
+    const recordContact = Effect.fn("SealedIntakeEvents.recordContact")(
+      function* recordContact(
+        actor: ContactRef,
+        statements: readonly IntakeStatement[]
+      ) {
         const encodedKey = yield* vault.key(actor, yield* randomContactKey);
         const key = yield* importContactKey(encodedKey);
 
@@ -143,18 +149,25 @@ export const sealedIntakeEventsLayer = Layer.effect(
         );
 
         yield* vault.store(actor, rows);
-      });
+      }
+    );
 
     return {
-      erase: (actor: ContactRef) => vault.erase(actor),
-      record: (statements: readonly IntakeStatement[]) =>
-        Effect.forEach(byActor(statements), ([actor, grouped]) =>
-          recordContact(actor, grouped)
-        ).pipe(
-          Effect.asVoid,
-          // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Sealing failures may contain plaintext contacts; the public intake failure carries no cause.
-          Effect.catchCause(() => Effect.fail(new IntakeEventsUnavailable({})))
-        ),
+      erase: Effect.fn("IntakeEvents.erase")((actor: ContactRef) =>
+        vault.erase(actor)
+      ),
+      record: Effect.fn("IntakeEvents.record")(
+        (statements: readonly IntakeStatement[]) =>
+          Effect.forEach(byActor(statements), ([actor, grouped]) =>
+            recordContact(actor, grouped)
+          ).pipe(
+            Effect.asVoid,
+            Effect.catchCause(() =>
+              // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Sealing failures may contain plaintext contacts; the public intake failure carries no cause.
+              Effect.fail(new IntakeEventsUnavailable({}))
+            )
+          )
+      ),
     };
   })
 );

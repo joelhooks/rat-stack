@@ -167,11 +167,11 @@ const replayActor = Effect.fn("replayActor")(function* replayActor(
   const requested: string[] = [];
 
   const inspector = FileInspector.of({
-    inspect: (path) => {
+    inspect: Effect.fn("FileInspector.inspect")((path) => {
       requested.push(path);
 
       return Deferred.await(result);
-    },
+    }),
   });
 
   const actor = yield* createEffectActor(inspectMachine, {
@@ -254,7 +254,9 @@ describe("inspection lifecycle contract", () => {
         );
 
         const inspector = FileInspector.of({
-          inspect: () => Effect.failCause(cause),
+          inspect: Effect.fn("FileInspector.inspect")(() =>
+            Effect.failCause(cause)
+          ),
         });
 
         const exit = yield* runInspectMachine(error.path).pipe(

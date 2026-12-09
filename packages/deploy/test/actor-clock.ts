@@ -2,11 +2,11 @@ import { expect, vi } from "@effect/vitest";
 import { Effect, Fiber, Scheduler } from "effect";
 import { TestClock } from "effect/testing";
 
-export const runOnActorClock = <A, E, R>(
-  work: Effect.Effect<A, E, R>,
-  advanceMs: number
-) =>
-  Effect.gen(function* driveActorTimers() {
+export const runOnActorClock = Effect.fnUntraced(
+  function* runOnActorClock<A, E, R>(
+    work: Effect.Effect<A, E, R>,
+    advanceMs: number
+  ) {
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         vi.useFakeTimers({
@@ -28,11 +28,11 @@ export const runOnActorClock = <A, E, R>(
     ).toBeDefined();
 
     return yield* Fiber.join(fiber);
-  }).pipe(
-    Effect.scoped,
-    Effect.provideService(
-      Scheduler.Scheduler,
-      new Scheduler.MixedScheduler("sync")
-    ),
-    TestClock.withLive
-  );
+  },
+  (_) => Effect.scoped(_),
+  Effect.provideService(
+    Scheduler.Scheduler,
+    new Scheduler.MixedScheduler("sync")
+  ),
+  (_) => TestClock.withLive(_)
+);

@@ -37,20 +37,21 @@ export const rpcWorkerProps = (main: string) => ({
   workersDev: false,
 });
 
-export const rpcRuntime = <R>(selectedFlags: Layer.Layer<Flags, never, R>) =>
-  Effect.gen(function* makeFlagAwareRpc() {
-    const flags = yield* Flags.pipe(Effect.provide(selectedFlags));
+export const rpcRuntime = Effect.fn("rpcRuntime")(function* rpcRuntime<R>(
+  selectedFlags: Layer.Layer<Flags, never, R>
+) {
+  const flags = yield* Flags.pipe(Effect.provide(selectedFlags));
 
-    // @effect-diagnostics-next-line returnEffectInGen:off -- Alchemy's RPC Worker initialization returns its request Effect.
-    return RpcServer.toHttpEffect(rpcProjection.group).pipe(
-      Effect.provide(
-        Layer.mergeAll(rpcProjection.layer, RpcSerialization.layerJson).pipe(
-          Layer.provide(
-            contentLayerWithFlags(Layer.succeed(Flags, flags)).pipe(
-              Layer.provide(workerAssetsLayer)
-            )
+  // @effect-diagnostics-next-line returnEffectInGen:off -- Alchemy's RPC Worker initialization returns its request Effect.
+  return RpcServer.toHttpEffect(rpcProjection.group).pipe(
+    Effect.provide(
+      Layer.mergeAll(rpcProjection.layer, RpcSerialization.layerJson).pipe(
+        Layer.provide(
+          contentLayerWithFlags(Layer.succeed(Flags, flags)).pipe(
+            Layer.provide(workerAssetsLayer)
           )
         )
       )
-    );
-  }).pipe(Effect.provide(privateTelemetry));
+    )
+  );
+}, Effect.provide(privateTelemetry));

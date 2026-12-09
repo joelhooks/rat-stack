@@ -230,113 +230,113 @@ const expectedApplications = (
   return expected;
 };
 
-const runAgainstModel = (generated: readonly GeneratedStep[]) =>
-  Effect.gen(function* replay() {
-    const sent = yield* Ref.make<readonly UnstructuredIntakeRow[]>([]);
-    const failuresLeft = yield* Ref.make(0);
+const runAgainstModel = Effect.fnUntraced(function* runAgainstModel(
+  generated: readonly GeneratedStep[]
+) {
+  const sent = yield* Ref.make<readonly UnstructuredIntakeRow[]>([]);
+  const failuresLeft = yield* Ref.make(0);
 
-    const { events } = basinIntakeEvents({
-      send: (rows) =>
-        Effect.gen(function* send() {
-          const left = yield* Ref.get(failuresLeft);
+  const { events } = basinIntakeEvents({
+    send: Effect.fnUntraced(function* send(rows) {
+      const left = yield* Ref.get(failuresLeft);
 
-          if (left > 0) {
-            yield* Ref.set(failuresLeft, left - 1);
+      if (left > 0) {
+        yield* Ref.set(failuresLeft, left - 1);
 
-            return yield* new IntakeEventsUnavailable({});
-          }
-
-          return yield* Ref.update(sent, (all) => [...all, ...rows]);
-        }),
-    });
-
-    const model = new Map<Submission, ModelSubmission>();
-    const erased = new Set<Submission>();
-    let outage = 0;
-
-    for (const step of generated) {
-      if (step.kind === "outage") {
-        outage = step.failures;
-        yield* Ref.set(failuresLeft, step.failures);
-        continue;
+        return yield* new IntakeEventsUnavailable({});
       }
 
-      if (step.kind === "erase") {
-        const exit = yield* Effect.exit(events.erase(actorOf(step.submission)));
-        const survives = outage === 0;
-        outage = survives ? 0 : outage - 1;
-
-        expect(Exit.isSuccess(exit)).toBe(survives);
-
-        if (survives) {
-          erased.add(step.submission);
-        }
-
-        continue;
-      }
-
-      const exit = yield* Effect.exit(
-        events.record(
-          statementsFor(step.submission, step.answered),
-          contactFor(step.submission, step.contact)
-        )
-      );
-
-      if (outage > 0) {
-        outage -= 1;
-        expect(Exit.isFailure(exit)).toBe(true);
-        continue;
-      }
-
-      expect(Exit.isSuccess(exit)).toBe(true);
-
-      const recorded = model.get(step.submission) ?? {
-        answered: new Set<QuestionId>(),
-        contact: "none",
-      };
-
-      for (const [slot, question] of questions.entries()) {
-        if (step.answered[slot] === true) {
-          recorded.answered.add(question);
-        }
-      }
-
-      if (recorded.contact === "none") {
-        recorded.contact = step.contact;
-      }
-
-      model.set(step.submission, recorded);
-    }
-
-    const rows = yield* Ref.get(sent);
-    const { applications, contacts } = readApplications(rows);
-
-    expect(applications).toStrictEqual(expectedApplications(model, erased));
-
-    for (const count of contacts.values()) {
-      expect(count).toBe(1);
-    }
-
-    for (const { value } of rows) {
-      const row = decodeRow(value);
-      const serialized = JSON.stringify(value);
-
-      expect(row.source).toBe("live");
-      expect(serialized.includes("@example.com")).toBe(row.kind === "contact");
-
-      for (const identifying of [
-        "Applicant Name",
-        "x.com/",
-        "Applicant Network",
-        "Mazovia",
-        "Warszawa",
-      ]) {
-        expect(
-          row.kind === "contact" || !serialized.includes(identifying)
-        ).toBe(true);
-      }
-    }
+      return yield* Ref.update(sent, (all) => [...all, ...rows]);
+    }),
   });
+
+  const model = new Map<Submission, ModelSubmission>();
+  const erased = new Set<Submission>();
+  let outage = 0;
+
+  for (const step of generated) {
+    if (step.kind === "outage") {
+      outage = step.failures;
+      yield* Ref.set(failuresLeft, step.failures);
+      continue;
+    }
+
+    if (step.kind === "erase") {
+      const exit = yield* Effect.exit(events.erase(actorOf(step.submission)));
+      const survives = outage === 0;
+      outage = survives ? 0 : outage - 1;
+
+      expect(Exit.isSuccess(exit)).toBe(survives);
+
+      if (survives) {
+        erased.add(step.submission);
+      }
+
+      continue;
+    }
+
+    const exit = yield* Effect.exit(
+      events.record(
+        statementsFor(step.submission, step.answered),
+        contactFor(step.submission, step.contact)
+      )
+    );
+
+    if (outage > 0) {
+      outage -= 1;
+      expect(Exit.isFailure(exit)).toBe(true);
+      continue;
+    }
+
+    expect(Exit.isSuccess(exit)).toBe(true);
+
+    const recorded = model.get(step.submission) ?? {
+      answered: new Set<QuestionId>(),
+      contact: "none",
+    };
+
+    for (const [slot, question] of questions.entries()) {
+      if (step.answered[slot] === true) {
+        recorded.answered.add(question);
+      }
+    }
+
+    if (recorded.contact === "none") {
+      recorded.contact = step.contact;
+    }
+
+    model.set(step.submission, recorded);
+  }
+
+  const rows = yield* Ref.get(sent);
+  const { applications, contacts } = readApplications(rows);
+
+  expect(applications).toStrictEqual(expectedApplications(model, erased));
+
+  for (const count of contacts.values()) {
+    expect(count).toBe(1);
+  }
+
+  for (const { value } of rows) {
+    const row = decodeRow(value);
+    const serialized = JSON.stringify(value);
+
+    expect(row.source).toBe("live");
+    expect(serialized.includes("@example.com")).toBe(row.kind === "contact");
+
+    for (const identifying of [
+      "Applicant Name",
+      "x.com/",
+      "Applicant Network",
+      "Mazovia",
+      "Warszawa",
+    ]) {
+      expect(row.kind === "contact" || !serialized.includes(identifying)).toBe(
+        true
+      );
+    }
+  }
+});
 
 describe("basin intake events", () => {
   it.effect.prop(

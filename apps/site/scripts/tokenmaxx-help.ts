@@ -38,39 +38,40 @@ export const joinDetailViolation = (rows: readonly number[]) =>
     `remove the Zoom link, meeting ID or passcode from those rows in \`${helpGuidePath}\`, then run \`pnpm --filter @rat-stack/site generate\`.`
   );
 
-export const decodeHelpGuide = (json: Schema.Json) =>
-  Effect.gen(function* decodeGuideTable() {
-    const leaking = joinDetailRows(json);
+export const decodeHelpGuide = Effect.fnUntraced(function* decodeHelpGuide(
+  json: Schema.Json
+) {
+  const leaking = joinDetailRows(json);
 
-    if (leaking.length > 0) {
-      return yield* buildError(
+  if (leaking.length > 0) {
+    return yield* buildError(
+      "help guide validation",
+      helpGuidePath,
+      joinDetailViolation(leaking)
+    );
+  }
+
+  return yield* Schema.decodeUnknownEffect(GuideTable)(json, {
+    errors: "all",
+  }).pipe(
+    Effect.mapError((cause) =>
+      buildError(
         "help guide validation",
         helpGuidePath,
-        joinDetailViolation(leaking)
-      );
-    }
-
-    return yield* Schema.decodeUnknownEffect(GuideTable)(json, {
-      errors: "all",
-    }).pipe(
-      Effect.mapError((cause) =>
-        buildError(
-          "help guide validation",
-          helpGuidePath,
-          violation(
-            "The help guide table is invalid.",
-            SchemaIssue.makeFormatterStandardSchemaV1()(cause.issue)
-              .issues.map(
-                (issue) =>
-                  `${issue.path?.map(String).join(".") ?? "(file)"}: ${issue.message}`
-              )
-              .join("; "),
-            `correct the named fields in \`${helpGuidePath}\`, then run \`pnpm --filter @rat-stack/site generate\`.`
-          )
+        violation(
+          "The help guide table is invalid.",
+          SchemaIssue.makeFormatterStandardSchemaV1()(cause.issue)
+            .issues.map(
+              (issue) =>
+                `${issue.path?.map(String).join(".") ?? "(file)"}: ${issue.message}`
+            )
+            .join("; "),
+          `correct the named fields in \`${helpGuidePath}\`, then run \`pnpm --filter @rat-stack/site generate\`.`
         )
       )
-    );
-  });
+    )
+  );
+});
 
 export const buildHelpGuide = Effect.fn("buildHelpGuide")(
   function* buildHelpGuide(root: string) {

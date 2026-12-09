@@ -904,8 +904,8 @@ const program = Effect.gen(function* generateContent() {
 
   const sourceFilesIn: (
     directory: string
-  ) => Effect.Effect<readonly string[], ContentBuildError> = (directory) =>
-    Effect.gen(function* findSourceFiles() {
+  ) => Effect.Effect<readonly string[], ContentBuildError> = Effect.fnUntraced(
+    function* run(directory) {
       const entries = yield* fileSystem
         .readDirectory(path.join(root, directory))
         .pipe(
@@ -934,7 +934,8 @@ const program = Effect.gen(function* generateContent() {
       );
 
       return [...files, ...children.flat()];
-    });
+    }
+  );
 
   const stylesheet = yield* readText("apps/site/src/rat.css");
 
@@ -1417,46 +1418,43 @@ const program = Effect.gen(function* generateContent() {
 
   const loreDirectory = ".brain/resources/lore";
 
-  const readLoreDirectory = (directory: string) =>
-    Effect.gen(function* readLoreDirectoryPages() {
-      const entries = yield* fileSystem
-        .readDirectory(path.join(root, directory))
-        .pipe(
-          Effect.mapError((cause) =>
-            buildError("read directory", directory, cause)
-          )
-        );
-
-      const files = yield* listBrainSources(entries, directory);
-
-      return yield* Effect.forEach(
-        files,
-        (filename) =>
-          Effect.gen(function* readLorePage() {
-            const sourcePath = `${directory}/${filename}`;
-            const rawText = yield* readText(sourcePath);
-
-            const metadata = yield* Effect.try({
-              catch: (cause) =>
-                Schema.is(ContentBuildError)(cause)
-                  ? cause
-                  : buildError("frontmatter", sourcePath, cause),
-              try: () => parseLorePage(sourcePath, rawText),
-            });
-
-            return {
-              ...metadata,
-              rawText,
-              text: deriveAgentMarkdown(
-                rawText,
-                sourcePath,
-                blockIndexRegistry
-              ),
-            };
-          }),
-        { concurrency: "unbounded" }
+  const readLoreDirectory = Effect.fnUntraced(function* readLoreDirectory(
+    directory: string
+  ) {
+    const entries = yield* fileSystem
+      .readDirectory(path.join(root, directory))
+      .pipe(
+        Effect.mapError((cause) =>
+          buildError("read directory", directory, cause)
+        )
       );
-    });
+
+    const files = yield* listBrainSources(entries, directory);
+
+    return yield* Effect.forEach(
+      files,
+      (filename) =>
+        Effect.gen(function* readLorePage() {
+          const sourcePath = `${directory}/${filename}`;
+          const rawText = yield* readText(sourcePath);
+
+          const metadata = yield* Effect.try({
+            catch: (cause) =>
+              Schema.is(ContentBuildError)(cause)
+                ? cause
+                : buildError("frontmatter", sourcePath, cause),
+            try: () => parseLorePage(sourcePath, rawText),
+          });
+
+          return {
+            ...metadata,
+            rawText,
+            text: deriveAgentMarkdown(rawText, sourcePath, blockIndexRegistry),
+          };
+        }),
+      { concurrency: "unbounded" }
+    );
+  });
 
   const loreTexts = (yield* Effect.forEach(
     [loreDirectory, SYSTEMS_DIRECTORY],

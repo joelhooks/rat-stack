@@ -23,15 +23,14 @@ import {
 } from "./generated-content.js";
 import { TestSandbox } from "./test-sandbox.js";
 
-const manifestAt = (directory: string) =>
-  Effect.gen(function* readAssetManifest() {
-    const fs = yield* FileSystem.FileSystem;
-    const text = yield* fs.readFileString(`${directory}/manifest.json`);
+const manifestAt = Effect.fnUntraced(function* manifestAt(directory: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs.readFileString(`${directory}/manifest.json`);
 
-    return yield* Schema.decodeEffect(
-      Schema.fromJsonString(ContentAssetManifest)
-    )(text);
-  });
+  return yield* Schema.decodeEffect(
+    Schema.fromJsonString(ContentAssetManifest)
+  )(text);
+});
 
 it.effect(
   "emits every page and image, deploys no page HTML, and serves the Markdown and image bytes unchanged",

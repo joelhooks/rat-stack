@@ -112,18 +112,19 @@ it.effect("signs up, signs in, reads a session, and protects an RPC call", () =>
       onFromClient: ({ message }) => server.write(1, message),
     });
 
-    const callCurrentPerson = (headers: Headers.Input = {}) =>
-      Effect.gen(function* performCurrentPersonRequest() {
-        const pending = yield* client
-          .currentPerson({}, { headers })
-          .pipe(Effect.forkChild);
+    const callCurrentPerson = Effect.fnUntraced(function* callCurrentPerson(
+      headers: Headers.Input = {}
+    ) {
+      const pending = yield* client
+        .currentPerson({}, { headers })
+        .pipe(Effect.forkChild);
 
-        const response = yield* Queue.take(responses);
+      const response = yield* Queue.take(responses);
 
-        yield* write(response);
+      yield* write(response);
 
-        return yield* pending.pipe(Fiber.join);
-      });
+      return yield* pending.pipe(Fiber.join);
+    });
 
     const authenticatedPerson = yield* callCurrentPerson({ cookie });
 

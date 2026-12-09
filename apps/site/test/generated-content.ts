@@ -219,7 +219,7 @@ export const FileAssets = Layer.effect(
     const paths = yield* Path.Path;
 
     return StaticAssets.of({
-      read: (path) =>
+      read: Effect.fn("StaticAssets.read")((path) =>
         fs.readFile(paths.join(assetsRoot.pathname, path.slice(1))).pipe(
           Effect.mapError(
             (cause) => new AssetReadError({ cause, path, reason: "provider" })
@@ -233,7 +233,8 @@ export const FileAssets = Layer.effect(
                 reason: "empty",
               })
           )
-        ),
+        )
+      ),
     });
   })
 ).pipe(Layer.provide(NodeServices.layer));

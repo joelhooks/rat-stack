@@ -103,114 +103,116 @@ const services = Layer.mergeAll(
 const surfaces = [
   {
     name: "HTTP",
-    response: (required: boolean) =>
-      Effect.gen(function* httpResponse() {
-        const projection = toHttpApi("PrivateFailureApi", [capability]);
+    response: Effect.fnUntraced(function* responseBody(required: boolean) {
+      const projection = toHttpApi("PrivateFailureApi", [capability]);
 
-        const client = yield* HttpApiTest.groups(projection.api, [
-          "capabilities",
-        ]).pipe(
-          Effect.provide(projection.layer.pipe(Layer.provideMerge(services)))
-        );
+      const client = yield* HttpApiTest.groups(projection.api, [
+        "capabilities",
+      ]).pipe(
+        Effect.provide(projection.layer.pipe(Layer.provideMerge(services)))
+      );
 
-        const response = yield* client.capabilities.privateFailure({
-          payload: { required },
-          responseMode: "response-only",
-        });
+      const response = yield* client.capabilities.privateFailure({
+        payload: { required },
+        responseMode: "response-only",
+      });
 
-        expect(response.status).toBe(422);
+      expect(response.status).toBe(422);
 
-        return yield* response.text;
-      }),
+      return yield* response.text;
+    }),
   },
   {
     name: "RPC",
-    response: (required: boolean, messages: unknown[]) =>
-      Effect.gen(function* rpcResponse() {
-        const projection = toRpc([capability]);
+    response: Effect.fnUntraced(function* responseBody(
+      required: boolean,
+      messages: unknown[]
+    ) {
+      const projection = toRpc([capability]);
 
-        const server = RpcServer.layerHttp({
-          group: projection.group,
-          path: "/rpc",
-          protocol: "http",
-        }).pipe(
-          Layer.provideMerge(projection.layer),
-          Layer.provide(RpcSerialization.layerJson),
-          Layer.provideMerge(
-            Logger.layer([
-              Logger.make(({ message }) => {
-                messages.push(message);
-              }),
-            ])
-          )
-        );
+      const server = RpcServer.layerHttp({
+        group: projection.group,
+        path: "/rpc",
+        protocol: "http",
+      }).pipe(
+        Layer.provideMerge(projection.layer),
+        Layer.provide(RpcSerialization.layerJson),
+        Layer.provideMerge(
+          Logger.layer([
+            Logger.make(({ message }) => {
+              messages.push(message);
+            }),
+          ])
+        )
+      );
 
-        const { dispose, handler } = HttpRouter.toWebHandler(server, {
-          disableLogger: true,
-        });
+      const { dispose, handler } = HttpRouter.toWebHandler(server, {
+        disableLogger: true,
+      });
 
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+      yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const response = yield* Effect.promise(() =>
-          handler(
-            new Request("http://localhost/rpc", {
-              body: JSON.stringify(
-                RpcRequest.make({
-                  headers: [],
-                  id: "privacy",
-                  payload: { required },
-                  tag: "privateFailure",
-                })
-              ),
-              headers: { "content-type": "application/json" },
-              method: "POST",
-            })
-          )
-        );
+      const response = yield* Effect.promise(() =>
+        handler(
+          new Request("http://localhost/rpc", {
+            body: JSON.stringify(
+              RpcRequest.make({
+                headers: [],
+                id: "privacy",
+                payload: { required },
+                tag: "privateFailure",
+              })
+            ),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          })
+        )
+      );
 
-        return yield* Effect.promise(() => response.text());
-      }),
+      return yield* Effect.promise(() => response.text());
+    }),
   },
   {
     name: "MCP toolkit",
-    response: (required: boolean, messages: unknown[]) =>
-      Effect.gen(function* mcpResponse() {
-        const projection = toToolkit([capability]);
+    response: Effect.fnUntraced(function* responseBody(
+      required: boolean,
+      messages: unknown[]
+    ) {
+      const projection = toToolkit([capability]);
 
-        const server = McpServer.toolkit(projection.toolkit).pipe(
-          Layer.provideMerge(projection.layer),
-          Layer.provide(serverLayer),
-          Layer.provideMerge(
-            Logger.layer([
-              Logger.make(({ message }) => {
-                messages.push(message);
-              }),
-            ])
-          )
-        );
+      const server = McpServer.toolkit(projection.toolkit).pipe(
+        Layer.provideMerge(projection.layer),
+        Layer.provide(serverLayer),
+        Layer.provideMerge(
+          Logger.layer([
+            Logger.make(({ message }) => {
+              messages.push(message);
+            }),
+          ])
+        )
+      );
 
-        const client = yield* makeMcpClient(server);
+      const client = yield* makeMcpClient(server);
 
-        const response = yield* client["tools/call"]({
-          arguments: { required },
-          name: "privateFailure",
-        });
+      const response = yield* client["tools/call"]({
+        arguments: { required },
+        name: "privateFailure",
+      });
 
-        expect(response.isError).toBe(true);
+      expect(response.isError).toBe(true);
 
-        return JSON.stringify(response);
-      }),
+      return JSON.stringify(response);
+    }),
   },
   {
     name: "code mode",
-    response: (required: boolean) =>
-      Effect.gen(function* codeModeResponse() {
-        const invoke = yield* invokerFor([capability]);
-        const response = yield* invoke("privateFailure", { required });
-        expect(response.ok).toBe(false);
+    response: Effect.fnUntraced(function* responseBody(required: boolean) {
+      const invoke = yield* invokerFor([capability]);
+      const response = yield* invoke("privateFailure", { required });
+      expect(response.ok).toBe(false);
 
-        return JSON.stringify(response);
-      }),
+      return JSON.stringify(response);
+    }),
   },
 ];
 

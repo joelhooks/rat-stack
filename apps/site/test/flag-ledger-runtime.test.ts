@@ -225,39 +225,38 @@ const quiesce = (storage: LocalLedger) =>
     ([dirty, alarm]) => dirty.length === 0 && !alarm
   );
 
-const checkOutcome = (
+const checkOutcome = Effect.fnUntraced(function* checkOutcome(
   outcome: Effect.Success<ReturnType<FlagLedgerClient["read"]>>,
   expectation: Expectation,
   step: typeof Step.Type
-) =>
-  Effect.gen(function* checkStepOutcome() {
-    if (expectation.kind === "accepted") {
-      const revision = yield* Step.match(step, {
-        Evidence: () =>
-          succeeded(Schema.Null)(outcome).pipe(
-            Effect.as(expectation.next.revision)
-          ),
-        Flip: () =>
-          receipt(outcome).pipe(Effect.map((committed) => committed.revision)),
-      });
+) {
+  if (expectation.kind === "accepted") {
+    const revision = yield* Step.match(step, {
+      Evidence: () =>
+        succeeded(Schema.Null)(outcome).pipe(
+          Effect.as(expectation.next.revision)
+        ),
+      Flip: () =>
+        receipt(outcome).pipe(Effect.map((committed) => committed.revision)),
+    });
 
-      expect(revision).toBe(expectation.next.revision);
+    expect(revision).toBe(expectation.next.revision);
 
-      return;
-    }
+    return;
+  }
 
-    const error = yield* failed(outcome);
+  const error = yield* failed(outcome);
 
-    if (expectation.kind === "refused") {
-      expect(Schema.is(FlagFlipRefused)(error)).toBe(true);
-      expect(error).toMatchObject({ reason: expectation.reason });
+  if (expectation.kind === "refused") {
+    expect(Schema.is(FlagFlipRefused)(error)).toBe(true);
+    expect(error).toMatchObject({ reason: expectation.reason });
 
-      return;
-    }
+    return;
+  }
 
-    expect(Schema.is(FlagStorageError)(error)).toBe(true);
-    expect(error).toMatchObject({ flag: ladderFlag.name, operation: "write" });
-  });
+  expect(Schema.is(FlagStorageError)(error)).toBe(true);
+  expect(error).toMatchObject({ flag: ladderFlag.name, operation: "write" });
+});
 
 const step =
   (
@@ -314,11 +313,11 @@ const step =
       return after;
     });
 
-const runHistory = (
-  client: FlagLedgerClient,
-  steps: readonly (typeof Step.Type)[]
-) =>
-  Effect.gen(function* checkLedgerHistory() {
+const runHistory = Effect.fnUntraced(
+  function* runHistory(
+    client: FlagLedgerClient,
+    steps: readonly (typeof Step.Type)[]
+  ) {
     const scope = yield* tenantScope;
     const partition = flagPartition(ladderFlag.name, scope);
 
@@ -347,7 +346,10 @@ const runHistory = (
     );
 
     return true;
-  }).pipe(Effect.scoped, Effect.orDie);
+  },
+  (_) => Effect.scoped(_),
+  (_) => Effect.orDie(_)
+);
 
 test.provider(
   "committed positions follow an independent ladder model, and failed commits never manufacture receipts",

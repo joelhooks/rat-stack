@@ -70,13 +70,13 @@ const readApplication = Effect.fnUntraced(function* readApplication(
   );
 });
 
-const listApplications = (
-  ids: () => Effect.Effect<readonly string[]>,
-  contacts: JoinContactStore["Service"],
-  vault: (actor: ContactRef) => IntakeReadStub,
-  submissionId?: string
-) =>
-  Effect.gen(function* enumerateApplications() {
+const listApplications = Effect.fnUntraced(
+  function* listApplications(
+    ids: () => Effect.Effect<readonly string[]>,
+    contacts: JoinContactStore["Service"],
+    vault: (actor: ContactRef) => IntakeReadStub,
+    submissionId?: string
+  ) {
     const listed = submissionId === undefined ? yield* ids() : undefined;
     const submissions = listed ?? [submissionId ?? ""];
     const knownIds = listed === undefined ? ids : () => Effect.succeed(listed);
@@ -95,12 +95,12 @@ const listApplications = (
         ),
       { concurrency: applicationReadConcurrency }
     );
-  }).pipe(
-    Effect.withTracerEnabled(false),
-    Effect.provide(Logger.layer([])),
-    // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Application reads must not expose contact data or storage failures in operator responses.
-    Effect.catchCause(() => Effect.fail(new IntakeApplicationsUnavailable({})))
-  );
+  },
+  Effect.withTracerEnabled(false),
+  Effect.provide(Logger.layer([])),
+  // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Application reads must not expose contact data or storage failures in operator responses.
+  Effect.catchCause(() => Effect.fail(new IntakeApplicationsUnavailable({})))
+);
 
 export const intakeApplicationsLayer = (
   ids: () => Effect.Effect<readonly string[]>,
@@ -112,8 +112,9 @@ export const intakeApplicationsLayer = (
       const contacts = yield* JoinContactStore;
 
       return {
-        list: (submissionId?: string) =>
-          listApplications(ids, contacts, vault, submissionId),
+        list: Effect.fnUntraced(function* list(submissionId?: string) {
+          return yield* listApplications(ids, contacts, vault, submissionId);
+        }),
       };
     })
   );

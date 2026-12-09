@@ -9,7 +9,7 @@ import {
   flagLedgerEngine,
 } from "@rat-stack/core/flag-ledger-engine";
 import { Flags, decodeFlag, InvalidFlagValue } from "@rat-stack/core/flags";
-import type { Flag } from "@rat-stack/core/flags";
+import type { Flag, FlagContext } from "@rat-stack/core/flags";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
 
 import { evaluateFlag, FlagRule } from "./evaluate.js";
@@ -33,51 +33,54 @@ export const memoryFlagsLayer = (
       >(new Map());
 
       const state = Layer.succeed(FlagStateStore, {
-        load: (key) =>
+        load: Effect.fn("FlagStateStore.load")((key: string) =>
           Ref.get(positions).pipe(
             Effect.map((current) => Option.fromUndefinedOr(current.get(key)))
-          ),
-        save: (key, position) =>
-          Ref.update(
-            positions,
-            (current) => new Map([...current, [key, position]])
-          ),
+          )
+        ),
+        save: Effect.fn("FlagStateStore.save")(
+          (key: string, position: typeof FlagPosition.Type) =>
+            Ref.update(
+              positions,
+              (current) => new Map([...current, [key, position]])
+            )
+        ),
       });
 
       const readers = Layer.succeed(Flags, {
-        get: (flag, context) =>
-          Effect.gen(function* evaluateMemoryFlag() {
-            const scope = yield* validateFlagScope(flag, context.scope);
-            const current = yield* Ref.get(positions);
-            const position = current.get(flagPartition(flag.name, scope));
+        get: Effect.fn("Flags.get")(function* get<A>(
+          flag: Flag<A>,
+          context: FlagContext
+        ) {
+          const scope = yield* validateFlagScope(flag, context.scope);
+          const current = yield* Ref.get(positions);
+          const position = current.get(flagPartition(flag.name, scope));
 
-            if (position !== undefined) {
-              return yield* Schema.decodeEffect(flag.schema)(
-                position.value
-              ).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new InvalidFlagValue({
-                      cause,
-                      flag: flag.name,
-                      repair:
-                        "Repair the stored value using the flag's declared JSON encoding.",
-                    })
-                )
-              );
-            }
-
-            const decodedRules = yield* Effect.forEach(
-              (rule: typeof FlagRule.Type) =>
-                decodeFlag(flag)(rule.value).pipe(
-                  Effect.map((value) => ({ ...rule, value }))
-                )
-            )(snapshot.get(flag.name) ?? []);
-
-            return yield* decodeFlag(flag)(
-              evaluateFlag(flag, context, decodedRules)
+          if (position !== undefined) {
+            return yield* Schema.decodeEffect(flag.schema)(position.value).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new InvalidFlagValue({
+                    cause,
+                    flag: flag.name,
+                    repair:
+                      "Repair the stored value using the flag's declared JSON encoding.",
+                  })
+              )
             );
-          }),
+          }
+
+          const decodedRules = yield* Effect.forEach(
+            (rule: typeof FlagRule.Type) =>
+              decodeFlag(flag)(rule.value).pipe(
+                Effect.map((value) => ({ ...rule, value }))
+              )
+          )(snapshot.get(flag.name) ?? []);
+
+          return yield* decodeFlag(flag)(
+            evaluateFlag(flag, context, decodedRules)
+          );
+        }),
         registry,
       });
 

@@ -23,31 +23,33 @@ export class SourceRepository extends Context.Service<
       SourceRepository,
       SourceRepository.of({
         repositories: entries,
-        resolve: (repo, commit, path) => {
+        resolve: Effect.fn("SourceRepository.resolve")(function* resolve(
+          repo: string,
+          commit: string,
+          path: string
+        ) {
           if (!entries.some((entry) => entry.id === repo)) {
-            return Effect.fail(new SourceFault({ kind: "repo" }));
+            return yield* new SourceFault({ kind: "repo" });
           }
 
           if (unavailable) {
-            return Effect.fail(new SourceFault({ kind: "unavailable" }));
+            return yield* new SourceFault({ kind: "unavailable" });
           }
 
           const text = blobs.get(`${repo}:${commit}:${path}`);
 
           if (text !== undefined) {
-            return Effect.succeed(text);
+            return text;
           }
 
-          return Effect.fail(
-            new SourceFault({
-              kind: [...blobs.keys()].some((key) =>
-                key.startsWith(`${repo}:${commit}:`)
-              )
-                ? "path"
-                : "commit",
-            })
-          );
-        },
+          return yield* new SourceFault({
+            kind: [...blobs.keys()].some((key) =>
+              key.startsWith(`${repo}:${commit}:`)
+            )
+              ? "path"
+              : "commit",
+          });
+        }),
       })
     );
 }

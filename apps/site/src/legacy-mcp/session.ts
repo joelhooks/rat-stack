@@ -86,60 +86,61 @@ const initializedNotification = JSON.stringify({
   method: "notifications/initialized",
 });
 
-export const openLegacySession = <R = never>(
-  options: LegacySessionOptions<R>
-) =>
-  Effect.gen(function* buildSession() {
+export const openLegacySession = Effect.fn("openLegacySession")(
+  function* openLegacySession<R = never>(options: LegacySessionOptions<R>) {
     const { forward, storage } = options;
     const runtimeId = yield* Ref.make(Option.none<string>());
 
-    const open = (request: Request, body: string) =>
-      Effect.gen(function* openSession() {
-        const response = yield* forward(
-          withSessionId(request, body, Option.none())
+    const open = Effect.fn("LegacySession.open")(function* open(
+      request: Request,
+      body: string
+    ) {
+      const response = yield* forward(
+        withSessionId(request, body, Option.none())
+      );
+
+      const id = response.headers.get(SESSION_HEADER);
+
+      if (response.ok && id !== null) {
+        yield* Ref.set(runtimeId, Option.some(id));
+      }
+
+      return response;
+    });
+
+    const restore = Effect.fn("LegacySession.restore")(function* restore(
+      request: Request
+    ) {
+      const stored = yield* storage.load;
+
+      if (stored === undefined) {
+        return Option.none<string>();
+      }
+
+      const replay = new Request(request.url, {
+        body: stored.body,
+        headers: stored.headers,
+        method: "POST",
+      });
+
+      yield* open(replay, stored.body);
+      const id = yield* Ref.get(runtimeId);
+
+      if (Option.isSome(id)) {
+        yield* forward(
+          withSessionId(
+            new Request(request.url, {
+              headers: stored.headers,
+              method: "POST",
+            }),
+            initializedNotification,
+            id
+          )
         );
+      }
 
-        const id = response.headers.get(SESSION_HEADER);
-
-        if (response.ok && id !== null) {
-          yield* Ref.set(runtimeId, Option.some(id));
-        }
-
-        return response;
-      });
-
-    const restore = (request: Request) =>
-      Effect.gen(function* restoreSession() {
-        const stored = yield* storage.load;
-
-        if (stored === undefined) {
-          return Option.none<string>();
-        }
-
-        const replay = new Request(request.url, {
-          body: stored.body,
-          headers: stored.headers,
-          method: "POST",
-        });
-
-        yield* open(replay, stored.body);
-        const id = yield* Ref.get(runtimeId);
-
-        if (Option.isSome(id)) {
-          yield* forward(
-            withSessionId(
-              new Request(request.url, {
-                headers: stored.headers,
-                method: "POST",
-              }),
-              initializedNotification,
-              id
-            )
-          );
-        }
-
-        return id;
-      });
+      return id;
+    });
 
     const remember = (request: Request, body: string) => {
       const headers: Record<string, string> = {};
@@ -155,53 +156,56 @@ export const openLegacySession = <R = never>(
       return storage.save({ body, headers });
     };
 
-    const handle = (request: Request, externalId: string) =>
-      Effect.gen(function* handleRequest() {
-        const body =
-          request.method === "POST"
-            ? yield* Effect.promise(request.text.bind(request))
-            : "";
+    const handle = Effect.fn("LegacySession.handle")(function* handle(
+      request: Request,
+      externalId: string
+    ) {
+      const body =
+        request.method === "POST"
+          ? yield* Effect.promise(request.text.bind(request))
+          : "";
 
-        const envelope = Option.getOrUndefined(yield* envelopeOf(body));
+      const envelope = Option.getOrUndefined(yield* envelopeOf(body));
 
-        if (envelope?.method === "initialize") {
-          const response = yield* open(request, body);
+      if (envelope?.method === "initialize") {
+        const response = yield* open(request, body);
 
-          if (response.ok) {
-            yield* remember(request, body);
-          }
-
-          return presentAs(response, externalId);
+        if (response.ok) {
+          yield* remember(request, body);
         }
 
-        const known = yield* Ref.get(runtimeId);
-        const id = Option.isSome(known) ? known : yield* restore(request);
+        return presentAs(response, externalId);
+      }
 
-        if (Option.isNone(id)) {
-          return legacySessionNotFound(envelope?.id);
-        }
+      const known = yield* Ref.get(runtimeId);
+      const id = Option.isSome(known) ? known : yield* restore(request);
 
-        const response = yield* forward(withSessionId(request, body, id));
+      if (Option.isNone(id)) {
+        return legacySessionNotFound(envelope?.id);
+      }
 
-        if (response.status !== 404 || Option.isNone(known)) {
-          return presentAs(response, externalId);
-        }
+      const response = yield* forward(withSessionId(request, body, id));
 
-        yield* Ref.set(runtimeId, Option.none());
-        const rebuilt = yield* restore(request);
+      if (response.status !== 404 || Option.isNone(known)) {
+        return presentAs(response, externalId);
+      }
 
-        if (Option.isNone(rebuilt)) {
-          return legacySessionNotFound(envelope?.id);
-        }
+      yield* Ref.set(runtimeId, Option.none());
+      const rebuilt = yield* restore(request);
 
-        return presentAs(
-          yield* forward(withSessionId(request, body, rebuilt)),
-          externalId
-        );
-      });
+      if (Option.isNone(rebuilt)) {
+        return legacySessionNotFound(envelope?.id);
+      }
+
+      return presentAs(
+        yield* forward(withSessionId(request, body, rebuilt)),
+        externalId
+      );
+    });
 
     return { handle };
-  });
+  }
+);
 
 export const legacySessionFetch = <R = never>(
   options: LegacySessionOptions<R>

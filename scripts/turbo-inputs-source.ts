@@ -94,7 +94,7 @@ const parameterizedReadBoundaries = new Map(
       ...contentRoots,
       ...temporary(),
     ],
-    "apps/site/src/asset-deployment.ts": [
+    "apps/site/src/asset-directory.ts": [
       ...hashed("apps/site/dist/content/**"),
       ...temporary(),
     ],
@@ -191,6 +191,15 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
+    "packages/core/test/effect-fence-canary.test.ts": hashed(
+      "package.json",
+      "tsconfig.json",
+      "tsconfig.base.json",
+      "apps/*/package.json",
+      "apps/*/tsconfig.json",
+      "packages/*/package.json",
+      "packages/*/tsconfig.json"
+    ),
     "packages/core/test/fence-messages.test.ts": hashed(
       "oxlint.config.ts",
       "scripts/**/*.{ts,js,mjs,cjs}",

@@ -299,6 +299,38 @@ it.effect.prop(
     }).pipe(Effect.scoped)
 );
 
+it.effect.prop(
+  "the reader service unseals applications without opening a span under a live tracer",
+  {
+    answers: Arbitrary.schema(IntakeAnswersSchema),
+    share: Arbitrary.schema(Schema.Boolean),
+  },
+  ({ answers, share }) =>
+    Effect.gen(function* directRead() {
+      const { contacts, events, reader } = yield* makeReaderFixture;
+      const spans: string[] = [];
+
+      yield* seedContact(contacts, "held");
+      yield* events.record(fixtureStatements(answers, share, {}));
+
+      const listed = yield* reader.list().pipe(
+        Effect.provideService(
+          Tracer.Tracer,
+          Tracer.make({
+            span: (options) => {
+              spans.push(options.name);
+
+              return new Tracer.NativeSpan(options);
+            },
+          })
+        )
+      );
+
+      expect(listed.map(({ state }) => state)).toEqual(["held"]);
+      expect(spans).toEqual([]);
+    }).pipe(Effect.scoped)
+);
+
 it.effect(
   "guards the operator reader and emits neither plaintext nor operator metadata to observers",
   () =>
@@ -352,6 +384,7 @@ it.effect(
           Logger.layer([Logger.make(({ message }) => logs.push(message))]),
           Layer.succeed(Tracer.Tracer, tracer),
           Layer.succeed(CallWatch, {
+            // @effect-diagnostics-next-line effectFnOpportunity:off -- Around is generic over the wrapped Effect; Effect.fn would erase A, E and R.
             around: (_contract, input, run) => {
               calls.push(input);
 

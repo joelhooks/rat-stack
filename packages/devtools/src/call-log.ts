@@ -27,15 +27,14 @@ export type NewCall = Omit<CallEntry, "index">;
 
 export type CallLogSnapshot = RingSnapshot<CallEntry>;
 
-const makeCallLog = (capacity: number) =>
-  Effect.gen(function* buildCallLog() {
-    const ring = yield* boundedLog<CallEntry>(capacity);
+const makeCallLog = Effect.fnUntraced(function* makeCallLog(capacity: number) {
+  const ring = yield* boundedLog<CallEntry>(capacity);
 
-    return {
-      append: (call: NewCall) => ring.append((index) => ({ ...call, index })),
-      snapshot: ring.snapshot,
-    } as const;
-  });
+  return {
+    append: (call: NewCall) => ring.append((index) => ({ ...call, index })),
+    snapshot: ring.snapshot,
+  } as const;
+});
 
 export class CallLog extends Context.Service<
   CallLog,

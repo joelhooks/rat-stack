@@ -63,7 +63,10 @@ export const contactVaultOf = (driver: VaultSqlDriver) =>
 
 export const contactVaultWriterOf = (driver: Pick<VaultSqlDriver, "batch">) =>
   ContactVaultWriter.of({
-    write: (requestId, envelope) =>
-      driver.batch([writeStatement(requestId, envelope)]),
-    forget: (requestId) => driver.batch(forgetStatements(requestId)),
+    write: Effect.fn("ContactVaultWriter.write")((requestId, envelope) =>
+      driver.batch([writeStatement(requestId, envelope)])
+    ),
+    forget: Effect.fn("ContactVaultWriter.forget")((requestId) =>
+      driver.batch(forgetStatements(requestId))
+    ),
   });

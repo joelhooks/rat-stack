@@ -18,6 +18,7 @@ import type {
 } from "@rat-stack/capability/actor-watch";
 import { CallWatch } from "@rat-stack/capability/call-watch";
 import type { CallWatchService } from "@rat-stack/capability/call-watch";
+import type { Invoke } from "@rat-stack/capability/sandbox-port";
 import { Clock, Effect, Layer, Schema, Stream } from "effect";
 import { Tool } from "effect/ai";
 import { RpcTest } from "effect/rpc";
@@ -282,22 +283,21 @@ describe("devtools", () => {
       });
 
       const sandbox = Layer.succeed(Sandbox, {
-        run: (_code, invoke) =>
-          Effect.gen(function* dispatchObservedProgram() {
-            yield* invoke("timed", {});
-            const failed = yield* invoke("lookup", { id: "missing" });
+        run: Effect.fnUntraced(function* run(_code: string, invoke: Invoke) {
+          yield* invoke("timed", {});
+          const failed = yield* invoke("lookup", { id: "missing" });
 
-            if (failed.ok) {
-              return { logs: [], result: failed.value };
-            }
+          if (failed.ok) {
+            return { logs: [], result: failed.value };
+          }
 
-            return yield* new SandboxError({
-              diagnostic: failed.diagnostic,
-              logs: [],
-              message: "tool failed",
-              reason: "threw",
-            });
-          }),
+          return yield* new SandboxError({
+            diagnostic: failed.diagnostic,
+            logs: [],
+            message: "tool failed",
+            reason: "threw",
+          });
+        }),
       });
 
       return Effect.gen(function* recordsCodeModeDuration() {

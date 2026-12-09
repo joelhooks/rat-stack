@@ -8,6 +8,7 @@ import {
 } from "../src/auth/build-options.ts";
 import { PublicAuthBundleLeak } from "./startup-auth-dependency.ts";
 import { assertBuildOnlyModules } from "./startup-build-dependency.ts";
+import { assertNoDeadDefinitions } from "./startup-dead-definitions.ts";
 import {
   measureStartupSet,
   StartupGraph,
@@ -122,6 +123,19 @@ const measureWorker = Effect.fn("measureWorker")(function* measureWorker(
 
   const modules = graph.modules.map((module) => module.path);
   yield* assertBuildOnlyModules(modules);
+
+  if (worker === "Mischief" || worker === "Workshop") {
+    const javascript = new Blob(
+      bundle.files
+        .filter((file) => file.path.endsWith(".js"))
+        .map((file) => file.content)
+    );
+
+    yield* assertNoDeadDefinitions(
+      worker,
+      yield* Effect.promise(javascript.text.bind(javascript))
+    );
+  }
 
   if (worker === "Mischief") {
     yield* assertWorkshopIsolation(modules);

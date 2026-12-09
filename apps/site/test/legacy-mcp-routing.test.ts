@@ -40,28 +40,27 @@ const fakeNamespace = Effect.gen(function* makeFakeNamespace() {
   >();
 
   const router: LegacyMcpRouter = {
-    forward: (name, request) =>
-      Effect.gen(function* forwardToObject() {
-        let object = objects.get(name);
+    forward: Effect.fnUntraced(function* forwardBody(name, request) {
+      let object = objects.get(name);
 
-        if (object === undefined) {
-          const forward = yield* legacyMcpRuntime(TestSandbox).pipe(
-            Scope.provide(scope)
-          );
+      if (object === undefined) {
+        const forward = yield* legacyMcpRuntime(TestSandbox).pipe(
+          Scope.provide(scope)
+        );
 
-          const stored = yield* Ref.make(Option.none<StoredSession>());
-          object = yield* openLegacySession({
-            forward,
-            storage: {
-              load: Ref.get(stored).pipe(Effect.map(Option.getOrUndefined)),
-              save: (session) => Ref.set(stored, Option.some(session)),
-            },
-          });
-          objects.set(name, object);
-        }
+        const stored = yield* Ref.make(Option.none<StoredSession>());
+        object = yield* openLegacySession({
+          forward,
+          storage: {
+            load: Ref.get(stored).pipe(Effect.map(Option.getOrUndefined)),
+            save: (session) => Ref.set(stored, Option.some(session)),
+          },
+        });
+        objects.set(name, object);
+      }
 
-        return yield* object.handle(request, name);
-      }),
+      return yield* object.handle(request, name);
+    }),
   };
 
   return { objects, router };

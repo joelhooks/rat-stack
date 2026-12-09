@@ -13,11 +13,17 @@ const unavailable = new LearnUnauthenticated({
 });
 
 const unavailableAuthor = FeedbackAuthor.of({
-  inspectCredential: () => Effect.succeed({ state: "unauthenticated" }),
-  inspectDevice: () => Effect.fail(unavailable),
-  issue: () => Effect.fail(unavailable),
+  inspectCredential: Effect.fn("FeedbackAuthor.inspectCredential")(() =>
+    Effect.succeed({ state: "unauthenticated" })
+  ),
+  inspectDevice: Effect.fn("FeedbackAuthor.inspectDevice")(() =>
+    Effect.fail(unavailable)
+  ),
+  issue: Effect.fn("FeedbackAuthor.issue")(() => Effect.fail(unavailable)),
   request: Effect.fail(unavailable),
-  save: () => Effect.die(new Error("Disabled feedback writer was invoked")),
+  save: Effect.fn("FeedbackAuthor.save")(() =>
+    Effect.die(new Error("Disabled feedback writer was invoked"))
+  ),
 });
 
 type InRequest<Value> =
@@ -54,19 +60,24 @@ export const feedbackRequests = (identity?: FeedbackBackend) =>
         const runtime = Context.make(RuntimeContext, requestRuntime.value);
 
         const author = FeedbackAuthor.of({
-          inspectCredential: (token, capability) =>
-            identity
-              .inspectCredential(token, capability)
-              .pipe(Effect.provideContext(runtime)),
-          inspectDevice: (code) =>
-            identity.inspectDevice(code).pipe(Effect.provideContext(runtime)),
-          issue: (grant) =>
-            identity.issue(grant).pipe(Effect.provideContext(runtime)),
+          inspectCredential: Effect.fn("FeedbackAuthor.inspectCredential")(
+            (token, capability) =>
+              identity
+                .inspectCredential(token, capability)
+                .pipe(Effect.provideContext(runtime))
+          ),
+          inspectDevice: Effect.fn("FeedbackAuthor.inspectDevice")((code) =>
+            identity.inspectDevice(code).pipe(Effect.provideContext(runtime))
+          ),
+          issue: Effect.fn("FeedbackAuthor.issue")((grant) =>
+            identity.issue(grant).pipe(Effect.provideContext(runtime))
+          ),
           request: identity.request.pipe(Effect.provideContext(runtime)),
-          save: (personId, cardId, feedback) =>
+          save: Effect.fn("FeedbackAuthor.save")((personId, cardId, feedback) =>
             identity
               .save(personId, cardId, feedback)
-              .pipe(Effect.provideContext(runtime)),
+              .pipe(Effect.provideContext(runtime))
+          ),
         });
 
         return yield* httpEffect.pipe(

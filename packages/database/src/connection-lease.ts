@@ -40,8 +40,8 @@ export const connectionLease = Effect.fnUntraced(function* connectionLease<
       })
     );
 
-  const use: ConnectionLease<C, E>["use"] = (query) =>
-    Effect.gen(function* useLeasedConnection() {
+  const use: ConnectionLease<C, E>["use"] = Effect.fnUntraced(
+    function* use(query) {
       const execution = yield* Effect.serviceOption(Scope.Scope);
 
       const connection = Option.isNone(execution)
@@ -49,7 +49,8 @@ export const connectionLease = Effect.fnUntraced(function* connectionLease<
         : leaseFor(execution.value).pipe(Effect.flatMap(RcRef.get));
 
       return yield* connection.pipe(Effect.flatMap(query), Effect.scoped);
-    });
+    }
+  );
 
   return { use } satisfies ConnectionLease<C, E>;
 });

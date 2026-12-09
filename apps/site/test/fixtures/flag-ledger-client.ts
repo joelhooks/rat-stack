@@ -137,13 +137,15 @@ export const localServices = Layer.merge(
   NodeCrypto.layerSecureRandom
 );
 
-export const deployFlagLedger = (stack: Test.ScratchStack) =>
-  Effect.gen(function* deployFlagLedgerWorker() {
+export const deployFlagLedger = Effect.fnUntraced(
+  function* deployFlagLedger(stack: Test.ScratchStack) {
     const worker = yield* deployScratch(stack, FlagLedgerWorker);
     const url = yield* Effect.fromNullishOr(worker.url);
 
     return flagLedgerClient(url);
-  }).pipe(Effect.orDie);
+  },
+  (_) => Effect.orDie(_)
+);
 
 export const tenantScope = SecureRandom.SecureRandom.use((random) =>
   random.uuidV4()

@@ -141,7 +141,7 @@ export class ReceiptStore extends Context.Service<
 
         return ReceiptStore.of({
           readApply,
-          saveApply: (profile, receipt) =>
+          saveApply: Effect.fn("ReceiptStore.saveApply")((profile, receipt) =>
             Schema.encodeEffect(Schema.fromJsonString(ApplyReceiptSchema))({
               ...receipt,
               profile,
@@ -160,9 +160,10 @@ export class ReceiptStore extends Context.Service<
               Effect.flatMap((text) =>
                 write(`${folderIn(directory, profile)}/last-apply.json`, text)
               )
-            ),
-          saveRollback: (receipt) =>
-            Effect.gen(function* saveRollback() {
+            )
+          ),
+          saveRollback: Effect.fn("ReceiptStore.saveRollback")(
+            function* saveRollback(receipt) {
               const time = yield* Clock.currentTimeMillis;
 
               const text = yield* Schema.encodeEffect(
@@ -194,9 +195,10 @@ export class ReceiptStore extends Context.Service<
                 `${folderIn(directory, receipt.profile)}/last-rollback.json`,
                 text
               );
-            }),
-          saveVerdict: (profile, verdict) =>
-            Effect.gen(function* saveVerdict() {
+            }
+          ),
+          saveVerdict: Effect.fn("ReceiptStore.saveVerdict")(
+            function* saveVerdict(profile, verdict) {
               const time = yield* Clock.currentTimeMillis;
 
               const text = yield* Schema.encodeEffect(
@@ -230,9 +232,10 @@ export class ReceiptStore extends Context.Service<
               );
 
               return paths.resolve(path);
-            }),
-          saveWatch: (receipt) =>
-            Effect.gen(function* saveWatch() {
+            }
+          ),
+          saveWatch: Effect.fn("ReceiptStore.saveWatch")(
+            function* saveWatch(receipt) {
               const time = yield* Clock.currentTimeMillis;
 
               const text = yield* Schema.encodeEffect(
@@ -266,7 +269,8 @@ export class ReceiptStore extends Context.Service<
               );
 
               return paths.resolve(path);
-            }),
+            }
+          ),
         });
       })
     );

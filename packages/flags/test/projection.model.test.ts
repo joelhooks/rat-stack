@@ -75,25 +75,28 @@ it.effect.prop(
       }>({ dirty: new Map() });
 
       const store = Layer.succeed(FlagStateStore, {
-        load: () =>
+        load: Effect.fn("FlagStateStore.load")(() =>
           Ref.get(durable).pipe(
             Effect.map((current) => Option.fromUndefinedOr(current.position))
-          ),
-        save: (key, position) =>
-          Schema.encodeEffect(Schema.fromJsonString(FlagPosition))(
-            position
-          ).pipe(
-            Effect.orDie,
-            Effect.flatMap((text) =>
-              Ref.update(durable, (current) => ({
-                dirty:
-                  position.receipt === undefined
-                    ? current.dirty
-                    : new Map([[key, text]]),
-                position,
-              }))
+          )
+        ),
+        save: Effect.fn("FlagStateStore.save")(
+          (...[key, position]: Parameters<FlagStateStore["Service"]["save"]>) =>
+            Schema.encodeEffect(Schema.fromJsonString(FlagPosition))(
+              position
+            ).pipe(
+              Effect.orDie,
+              Effect.flatMap((text) =>
+                Ref.update(durable, (current) => ({
+                  dirty:
+                    position.receipt === undefined
+                      ? current.dirty
+                      : new Map([[key, text]]),
+                  position,
+                }))
+              )
             )
-          ),
+        ),
       });
 
       const engine = flagLedgerEngine.pipe(

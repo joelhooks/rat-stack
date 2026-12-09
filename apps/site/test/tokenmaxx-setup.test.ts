@@ -11,33 +11,33 @@ import { TestSandbox } from "./test-sandbox.js";
 
 const setupPath = "/tokenmaxx/setup.md";
 
-const withSetupHandler = <A, E, R>(
+const withSetupHandler = Effect.fnUntraced(function* withSetupHandler<A, E, R>(
   use: (
     handler: (request: Request) => Promise<Response>
   ) => Effect.Effect<A, E, R>,
   raw?: Uint8Array
-) =>
-  Effect.gen(function* serveSetup() {
-    const files = yield* StaticAssets;
+) {
+  const files = yield* StaticAssets;
 
-    const assets = StaticAssets.of({
-      read: (path) =>
-        path === setupPath && raw !== undefined
-          ? Effect.succeed(raw)
-          : files.read(path),
-    });
+  const assets = StaticAssets.of({
+    read: Effect.fn("StaticAssets.read")((path) =>
+      path === setupPath && raw !== undefined
+        ? Effect.succeed(raw)
+        : files.read(path)
+    ),
+  });
 
-    return yield* Effect.acquireUseRelease(
-      Effect.sync(() =>
-        HttpRouter.toWebHandler(
-          mischiefRoutes({ assets }).pipe(Layer.provide(TestSandbox)),
-          { disableLogger: true }
-        )
-      ),
-      ({ handler }) => use(handler),
-      ({ dispose }) => Effect.promise(dispose)
-    );
-  }).pipe(Effect.provide(TestSandbox));
+  return yield* Effect.acquireUseRelease(
+    Effect.sync(() =>
+      HttpRouter.toWebHandler(
+        mischiefRoutes({ assets }).pipe(Layer.provide(TestSandbox)),
+        { disableLogger: true }
+      )
+    ),
+    ({ handler }) => use(handler),
+    ({ dispose }) => Effect.promise(dispose)
+  );
+}, Effect.provide(TestSandbox));
 
 it.effect(
   "serves authored setup bytes on GET and headers on HEAD without publishing it in the sitemap",

@@ -85,14 +85,18 @@ const fetchThrough = (capture?: RequestCapture) =>
               Effect.die(new Error("The events request must not purge")),
           },
           exports: {},
-          passThroughOnException: () => Effect.void,
+          passThroughOnException: Effect.fn(
+            "Cloudflare.WorkerExecutionContext.passThroughOnException"
+          )(() => Effect.void),
           props: Effect.succeed({}),
           raw: untouchedRawExecutionContext,
-          waitUntil: (effect) =>
-            Effect.andThen(
-              Ref.update(backgroundRuns, (runs) => runs + 1),
-              effect
-            ).pipe(Effect.ignore),
+          waitUntil: Effect.fn("Cloudflare.WorkerExecutionContext.waitUntil")(
+            (effect) =>
+              Effect.andThen(
+                Ref.update(backgroundRuns, (runs) => runs + 1),
+                effect
+              ).pipe(Effect.ignore)
+          ),
         });
 
         const erasedWorkerInit: unknown = makeMischief(

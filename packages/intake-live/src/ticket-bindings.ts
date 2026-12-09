@@ -25,16 +25,21 @@ export class TicketBindings extends Context.Service<
       const held = yield* Ref.make(new Map<string, string>());
 
       return {
-        bind: (nonce: string, submissionId: string) =>
-          Ref.modify(held, (bindings): [TicketBinding, Map<string, string>] => {
-            const bound = bindings.get(nonce);
+        bind: Effect.fn("TicketBindings.bind")(
+          (nonce: string, submissionId: string) =>
+            Ref.modify(
+              held,
+              (bindings): [TicketBinding, Map<string, string>] => {
+                const bound = bindings.get(nonce);
 
-            if (bound === undefined) {
-              return ["first", new Map(bindings).set(nonce, submissionId)];
-            }
+                if (bound === undefined) {
+                  return ["first", new Map(bindings).set(nonce, submissionId)];
+                }
 
-            return [bound === submissionId ? "same" : "other", bindings];
-          }),
+                return [bound === submissionId ? "same" : "other", bindings];
+              }
+            )
+        ),
       };
     })
   );
@@ -42,6 +47,11 @@ export class TicketBindings extends Context.Service<
 
 export const doTicketBindings = (stub: (nonce: string) => TicketBindingStub) =>
   Layer.succeed(TicketBindings, {
-    bind: (nonce, submissionId, expiresAt) =>
-      stub(nonce).bindTicket(submissionId, expiresAt),
+    bind: Effect.fn("TicketBindings.bind")(
+      (
+        ...[nonce, submissionId, expiresAt]: Parameters<
+          TicketBindings["Service"]["bind"]
+        >
+      ) => stub(nonce).bindTicket(submissionId, expiresAt)
+    ),
   });

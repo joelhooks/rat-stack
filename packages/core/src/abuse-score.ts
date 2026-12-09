@@ -42,9 +42,11 @@ export class AbuseScore extends Context.Service<
     verdict: AbuseVerdict | ((input: AbuseInput) => AbuseVerdict) = cleanVerdict
   ) =>
     Layer.succeed(this, {
-      score: (input) =>
-        Effect.succeed(
-          Predicate.isFunction(verdict) ? verdict(input) : verdict
-        ),
+      score: Effect.fn("AbuseScore.score")(
+        (...[input]: Parameters<AbuseScore["Service"]["score"]>) =>
+          Effect.succeed(
+            Predicate.isFunction(verdict) ? verdict(input) : verdict
+          )
+      ),
     });
 }

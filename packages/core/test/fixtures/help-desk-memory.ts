@@ -21,58 +21,68 @@ export const memoryHelpDesk = Effect.gen(function* memoryHelpDesk() {
     );
 
   const layer = Layer.succeed(SetupHelpDesk, {
-    answer: (reportId, answer) =>
-      Ref.modify(
-        reports,
-        (all): readonly [typeof HelpLookup.Type, readonly Report[]] => {
-          const index = all.findIndex(
-            (candidate) => candidate.reportId === reportId
-          );
+    answer: Effect.fn("SetupHelpDesk.answer")(
+      (...[reportId, answer]: Parameters<SetupHelpDesk["Service"]["answer"]>) =>
+        Ref.modify(
+          reports,
+          (all): readonly [typeof HelpLookup.Type, readonly Report[]] => {
+            const index = all.findIndex(
+              (candidate) => candidate.reportId === reportId
+            );
 
-          const found = all[index];
+            const found = all[index];
 
-          if (found === undefined) {
-            return [HelpLookup.cases.Missing.make({}), all];
+            if (found === undefined) {
+              return [HelpLookup.cases.Missing.make({}), all];
+            }
+
+            const report = {
+              ...found,
+              answer,
+              answeredAt: found.createdAt + 1,
+            };
+
+            return [
+              HelpLookup.cases.Found.make({ report }),
+              all.with(index, report),
+            ];
           }
-
-          const report = { ...found, answer, answeredAt: found.createdAt + 1 };
+        )
+    ),
+    file: Effect.fn("SetupHelpDesk.file")(
+      (...[report]: Parameters<SetupHelpDesk["Service"]["file"]>) =>
+        Ref.modify(reports, (all) => {
+          const stored = {
+            ...report,
+            answer: null,
+            answeredAt: null,
+            createdAt: all.length,
+          };
 
           return [
-            HelpLookup.cases.Found.make({ report }),
-            all.with(index, report),
+            HelpFileOutcome.cases.Filed.make({ report: stored }),
+            [...all, stored],
           ];
-        }
-      ),
-    file: (report) =>
-      Ref.modify(reports, (all) => {
-        const stored = {
-          ...report,
-          answer: null,
-          answeredAt: null,
-          createdAt: all.length,
-        };
-
-        return [
-          HelpFileOutcome.cases.Filed.make({ report: stored }),
-          [...all, stored],
-        ];
-      }),
+        })
+    ),
     find: lookup,
-    list: (query) =>
-      Ref.get(reports).pipe(
-        Effect.map((all) => ({
-          cursor: null,
-          reports: all
-            .filter(
-              (report) =>
-                (!query.unansweredOnly || report.answer === null) &&
-                (query.tests === "include" ||
-                  report.test === (query.tests === "only"))
-            )
-            .toReversed()
-            .slice(0, query.limit),
-        }))
-      ),
+    list: Effect.fn("SetupHelpDesk.list")(
+      (...[query]: Parameters<SetupHelpDesk["Service"]["list"]>) =>
+        Ref.get(reports).pipe(
+          Effect.map((all) => ({
+            cursor: null,
+            reports: all
+              .filter(
+                (report) =>
+                  (!query.unansweredOnly || report.answer === null) &&
+                  (query.tests === "include" ||
+                    report.test === (query.tests === "only"))
+              )
+              .toReversed()
+              .slice(0, query.limit),
+          }))
+        )
+    ),
   });
 
   return { layer, stored: Ref.get(reports) };

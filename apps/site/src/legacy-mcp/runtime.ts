@@ -11,11 +11,11 @@ import type { StaticAssets } from "../static-assets.js";
 
 type WebHandler = (request: Request) => Promise<Response>;
 
-export const legacyMcpRuntime = <R>(
-  sandbox: Layer.Layer<Sandbox | StaticAssets, never, R>,
-  flags?: Flags["Service"]
-) =>
-  Effect.gen(function* makeLegacyMcpRuntime() {
+export const legacyMcpRuntime = Effect.fn("legacyMcpRuntime")(
+  function* legacyMcpRuntime<R>(
+    sandbox: Layer.Layer<Sandbox | StaticAssets, never, R>,
+    flags?: Flags["Service"]
+  ) {
     const scope = yield* Effect.scope;
     const memoMap = yield* Layer.makeMemoMap;
 
@@ -44,4 +44,5 @@ export const legacyMcpRuntime = <R>(
 
     return (request: Request) =>
       Effect.promise(handler.bind(undefined, request));
-  });
+  }
+);
