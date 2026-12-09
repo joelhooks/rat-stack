@@ -9,6 +9,8 @@ export const SHIPPED_RETENTION_DAYS = 30;
 
 export const SOURCE_LIMIT = 3;
 
+export const ADDRESS_LIMIT = 2;
+
 export const QUEUE_FACTOR = 3;
 
 export const SWAG_SIZES = {

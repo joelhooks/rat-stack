@@ -96,6 +96,20 @@ const Step = Schema.Union([
     sku: SkuIndex,
     place: Schema.Literal("US"),
   }),
+  Schema.Struct({
+    op: Schema.Literal("submit"),
+    request: index(5),
+    email: index(3),
+    address: index(2),
+    source: Schema.Literal(0),
+    sku: SkuIndex,
+    place: Schema.Literal("US"),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("withdraw"),
+    request: index(5),
+    right: Schema.Literal(true),
+  }),
   Schema.Struct({ op: Schema.Literal("approve"), request: index(5) }),
   Schema.Struct({ op: Schema.Literal("decline"), request: index(5) }),
   Schema.Struct({ op: Schema.Literal("ship"), request: index(5) }),
@@ -226,9 +240,28 @@ const expectedSubmit = (model: Model, step: SubmitStep) => {
     return "AlreadyRequested";
   }
 
+  let openAtAddress = 0;
+
+  for (const entry of entries) {
+    const status = model.live(entry);
+
+    if (
+      entry.address === step.address &&
+      (status === "pending" || status === "approved")
+    ) {
+      openAtAddress += 1;
+    }
+  }
+
+  if (openAtAddress >= 2) {
+    return "AddressBusy";
+  }
+
   return entries.filter(
     (entry) =>
-      entry.source === step.source && entry.receivedAt > model.now - DAY_MILLIS
+      entry.source === step.source &&
+      entry.status !== "withdrawn" &&
+      entry.receivedAt > model.now - DAY_MILLIS
   ).length >= 3
     ? "SourceBusy"
     : "accepted";
@@ -460,7 +493,7 @@ const commandFor = Match.type<typeof Step.Type>().pipe(
 );
 
 it.effect.prop(
-  "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, and keep an address only while it is needed, flag shared addresses, and report the stock the model expects",
+  "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, keep an address only while it is needed, flag shared addresses, cap open requests per address, spare a source's allowance for withdrawn requests, and report the stock the model expects",
   { history: Arbitrary.schema(History) },
   ({ history }) => {
     const { clock, control, rows, layer } = makeSwagWorld();

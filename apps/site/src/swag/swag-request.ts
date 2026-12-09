@@ -1,9 +1,9 @@
 import { IntakeTicket } from "@rat-stack/core/intake";
-import { normalizeClientIp } from "@rat-stack/core/interest";
 import {
   SWAG_TICKET_TTL_MINUTES,
   SwagDesk,
   SwagGate,
+  swagSourceOf,
   swagTicketSource,
 } from "@rat-stack/core/swag";
 import type { ContactVaultWriter } from "@rat-stack/swag/Vault/ContactVaultWriter";
@@ -23,9 +23,7 @@ export interface SwagOptions {
 }
 
 const clientIp = HttpServerRequest.HttpServerRequest.pipe(
-  Effect.map((request) =>
-    normalizeClientIp(request.headers["cf-connecting-ip"])
-  )
+  Effect.map((request) => swagSourceOf(request.headers["cf-connecting-ip"]))
 );
 
 export const swagRequestMiddleware = (options: SwagOptions | undefined) =>

@@ -279,6 +279,7 @@ export const swagDesk = (
               OutOfStock: () => Effect.fail(swagOutOfStock()),
               NotShippingThere: () => Effect.fail(swagNotShippingThere()),
               AlreadyRequested: () => Effect.fail(swagAlreadyRequested()),
+              AddressBusy: () => Effect.fail(swagAlreadyRequested()),
               SourceBusy: () => Effect.fail(swagBusy()),
             }),
             Effect.mapError((failure) =>

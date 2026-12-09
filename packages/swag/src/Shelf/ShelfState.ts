@@ -95,7 +95,18 @@ export const sourceCountOf = (
   Object.values(state.requests).filter(
     (request) =>
       request.sourceKey === sourceKey &&
+      request.status !== "withdrawn" &&
       request.receivedAt > nowMillis - DAY_MILLIS
+  ).length;
+
+export const openAtAddressOf = (
+  state: typeof ShelfState.Type,
+  addressKey: string,
+  nowMillis: number
+) =>
+  Object.values(state.requests).filter(
+    (request) =>
+      request.addressKey === addressKey && isActive(request, nowMillis)
   ).length;
 
 export const withRequest = (

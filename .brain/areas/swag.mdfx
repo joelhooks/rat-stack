@@ -149,13 +149,17 @@ The site lowercases it, drops a `+tag`, and for Gmail drops the dots and treats 
 It takes an HMAC-SHA-256 of the result under the drop's pepper.
 A request is refused `SwagAlreadyRequested` while that person has a request that is pending or approved. The refusal never says which field matched.
 
-The address only raises a hint.
-The site normalizes it (common street abbreviations, a five-digit US ZIP code), and its keyed HMAC marks `duplicateAddressHint` on requests that share an address.
-The operator sees the hint and decides; a household is never blocked.
+An address holds at most two open requests.
+The site normalizes it: address lines 1 and 2 read as one street, so moving "Apt 4" between them changes nothing; unit words (`apt`, `unit`, `#`, `suite`, `fl`, `c/o`) drop out; common street abbreviations match; and a US ZIP code keeps five digits.
+`Shelf` keeps a keyed HMAC of the result.
+A third pending or approved request at one address is refused `AddressBusy`, which reaches the agent as `SwagAlreadyRequested`, so the refusal still never says whether the email or the address matched.
+Without the cap, one person with a few dozen throwaway emails could fill an item's queue for 14 days. Two still lets a couple both ask, and a harmless collision between two neighbours' keys is better than a gap that lets one person around the cap.
+A second request at an address marks `duplicateAddressHint` on both, and the operator decides.
 
-Each source address may make three accepted requests a day.
-`Shelf` counts them by a keyed HMAC of the IP address, under the same drop pepper.
-A global limit caps bursts, and `/swag` and `swagRequest` have their own per-address limits.
+Each source may make three accepted requests a day. A withdrawn request doesn't count, so fixing a typo costs nothing.
+A source is the IP address for IPv4, and its /64 network for IPv6, because one home gets a whole /64 and could otherwise pick a new address for every request.
+`Shelf` counts requests by a keyed HMAC of the source, under the same drop pepper.
+A global limit caps bursts, and `/swag` and `swagRequest` have their own per-source limits.
 
 The ticket lasts 30 minutes and binds to an HMAC of the exact request, so a changed size or address is refused.
 
@@ -191,6 +195,7 @@ Tickets name their channel. `requestSwag` accepts only swag tickets, and `joinIn
 
 The histories mix counts, countries, requests from overlapping people and sources, approvals, declines, shipping, withdrawals, releases, contact reads and jumps of the clock past 14 days.
 Alarms fire only on their own steps, so commands also land between a deadline and its alarm.
+The model counts open requests per address and recent requests per source on its own, without the aggregate's helpers.
 After every step they check every status, the shared-address flags, the stock, queue and status reads, and that approved plus shipped never exceeds the count.
 A concurrency property sends many approvals for one size at once, and checks that exactly the free number succeed.
 Each property must fail against a planted bug before it counts.

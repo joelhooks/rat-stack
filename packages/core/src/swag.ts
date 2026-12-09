@@ -94,7 +94,7 @@ export {
   swagTicketRefused,
 } from "./swag-ticket-refused.js";
 
-export { addressHintKey, personEmail } from "./swag-normalize.js";
+export { addressHintKey, personEmail, swagSourceOf } from "./swag-normalize.js";
 
 export const SWAG_TICKET_TTL_MILLIS = SWAG_TICKET_TTL_MINUTES * 60 * 1000;
 
