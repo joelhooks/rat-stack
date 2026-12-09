@@ -42,14 +42,22 @@ const through =
 
 export const helpDeskLayer = (desk: () => HelpDeskStub) =>
   Layer.succeed(SetupHelpDesk, {
-    answer: (reportId, answer) =>
-      through(HelpLookup)(
-        Effect.suspend(() => desk().answer(reportId, answer))
-      ),
-    file: (report) =>
-      through(HelpFileOutcome)(Effect.suspend(() => desk().file(report))),
-    find: (reportId) =>
-      through(HelpLookup)(Effect.suspend(() => desk().find(reportId))),
-    list: (query) =>
-      through(HelpPage)(Effect.suspend(() => desk().list(query))),
+    answer: Effect.fn("SetupHelpDesk.answer")(
+      (...[reportId, answer]: Parameters<SetupHelpDesk["Service"]["answer"]>) =>
+        through(HelpLookup)(
+          Effect.suspend(() => desk().answer(reportId, answer))
+        )
+    ),
+    file: Effect.fn("SetupHelpDesk.file")(
+      (...[report]: Parameters<SetupHelpDesk["Service"]["file"]>) =>
+        through(HelpFileOutcome)(Effect.suspend(() => desk().file(report)))
+    ),
+    find: Effect.fn("SetupHelpDesk.find")(
+      (...[reportId]: Parameters<SetupHelpDesk["Service"]["find"]>) =>
+        through(HelpLookup)(Effect.suspend(() => desk().find(reportId)))
+    ),
+    list: Effect.fn("SetupHelpDesk.list")(
+      (...[query]: Parameters<SetupHelpDesk["Service"]["list"]>) =>
+        through(HelpPage)(Effect.suspend(() => desk().list(query)))
+    ),
   });

@@ -37,37 +37,38 @@ const stubWith = (fault: typeof Fault.Type): HelpDeskStub => ({
   list: faulty(fault),
 });
 
-const call = (operation: typeof Operation.Type) =>
-  Effect.gen(function* callDesk() {
-    const desk = yield* SetupHelpDesk;
+const call = Effect.fnUntraced(function* call(
+  operation: typeof Operation.Type
+) {
+  const desk = yield* SetupHelpDesk;
 
-    const calls: Record<
-      typeof Operation.Type,
-      Effect.Effect<unknown, HelpUnavailable>
-    > = {
-      answer: desk.answer("report", "answer"),
-      file: desk.file({
-        emailHash: "a".repeat(64),
-        errorText: null,
-        matched: 0,
-        os: null,
-        redacted: false,
-        reportId: "report",
-        step: 1,
-        symptom: "stuck",
-        test: false,
-      }),
-      find: desk.find("report"),
-      list: desk.list({
-        cursor: null,
-        limit: 10,
-        tests: "exclude",
-        unansweredOnly: false,
-      }),
-    };
+  const calls: Record<
+    typeof Operation.Type,
+    Effect.Effect<unknown, HelpUnavailable>
+  > = {
+    answer: desk.answer("report", "answer"),
+    file: desk.file({
+      emailHash: "a".repeat(64),
+      errorText: null,
+      matched: 0,
+      os: null,
+      redacted: false,
+      reportId: "report",
+      step: 1,
+      symptom: "stuck",
+      test: false,
+    }),
+    find: desk.find("report"),
+    list: desk.list({
+      cursor: null,
+      limit: 10,
+      tests: "exclude",
+      unansweredOnly: false,
+    }),
+  };
 
-    yield* Effect.asVoid(calls[operation]);
-  });
+  yield* Effect.asVoid(calls[operation]);
+});
 
 it.effect.prop(
   "every storage fault, including a Durable Object defect, reaches the caller as the documented 503 storage failure",

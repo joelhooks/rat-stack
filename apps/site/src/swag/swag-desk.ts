@@ -62,8 +62,8 @@ const encoder = new TextEncoder();
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-const hmacHex = (secret: Redacted.Redacted, label: string, parts: string[]) =>
-  Effect.gen(function* keyedDigest() {
+const hmacHex = Effect.fnUntraced(
+  function* hmacHex(secret: Redacted.Redacted, label: string, parts: string[]) {
     const key = yield* Mac.key(
       Mac.hmacSha256,
       encoder.encode(Redacted.value(secret))
@@ -74,12 +74,12 @@ const hmacHex = (secret: Redacted.Redacted, label: string, parts: string[]) =>
     return hex(
       yield* mac.sign(key, encoder.encode(JSON.stringify([label, ...parts])))
     );
-  }).pipe(
-    Effect.provide(
-      Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))
-    ),
-    Effect.orDie
-  );
+  },
+  Effect.provide(
+    Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))
+  ),
+  (_) => Effect.orDie(_)
+);
 
 const skuOf = (request: Pick<PreparedSwagRequest, "item" | "size">) =>
   Schema.decodeUnknownEffect(Sku)(`${request.item}-${request.size}`);
@@ -169,29 +169,28 @@ export const swagDesk = (
       })
     );
 
-  const derived = (request: PreparedSwagRequest) =>
-    Effect.gen(function* deriveIds() {
-      const binding = yield* hmacHex(keys.idKey, "bind", bindingParts(request));
+  const derived = Effect.fn("SwagDesk.derive")(function* derive(
+    request: PreparedSwagRequest
+  ) {
+    const binding = yield* hmacHex(keys.idKey, "bind", bindingParts(request));
 
-      const requestHex = yield* hmacHex(keys.idKey, "request", [
-        request.ticket,
-        binding,
-      ]);
+    const requestHex = yield* hmacHex(keys.idKey, "request", [
+      request.ticket,
+      binding,
+    ]);
 
-      const secret = yield* hmacHex(keys.idKey, "secret", [
-        request.ticket,
-        binding,
-      ]);
+    const secret = yield* hmacHex(keys.idKey, "secret", [
+      request.ticket,
+      binding,
+    ]);
 
-      return {
-        binding,
-        requestId: RequestId.make(`swag_${requestHex.slice(0, 32)}`),
-        secret,
-        secretDigest: SecretDigest.make(
-          yield* sha256Hex(encoder.encode(secret))
-        ),
-      };
-    });
+    return {
+      binding,
+      requestId: RequestId.make(`swag_${requestHex.slice(0, 32)}`),
+      secret,
+      secretDigest: SecretDigest.make(yield* sha256Hex(encoder.encode(secret))),
+    };
+  });
 
   return {
     available: true,

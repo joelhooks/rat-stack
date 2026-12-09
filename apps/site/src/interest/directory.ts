@@ -52,12 +52,17 @@ export const interestDirectoryLayer = (
     captures: records.pipe(
       Effect.map((all) => all.filter((record) => record.status === "captured"))
     ),
-    confirm: (address: string) => run((stub) => stub.confirm(address), address),
-    mailFailed: (address: string) =>
-      interests(address).mailFailed(address).pipe(Effect.asVoid),
-    register: (address: string, capture?: CaptureRequest) =>
-      run((stub) => stub.register(address, capture), address),
-    remove: (selector: RemoveSelector) =>
+    confirm: Effect.fn("InterestDirectory.confirm")((address: string) =>
+      run((stub) => stub.confirm(address), address)
+    ),
+    mailFailed: Effect.fn("InterestDirectory.mailFailed")((address: string) =>
+      interests(address).mailFailed(address).pipe(Effect.asVoid)
+    ),
+    register: Effect.fn("InterestDirectory.register")(
+      (address: string, capture?: CaptureRequest) =>
+        run((stub) => stub.register(address, capture), address)
+    ),
+    remove: Effect.fn("InterestDirectory.remove")((selector: RemoveSelector) =>
       removeRecords(selector, {
         forget: (address) =>
           Effect.all([
@@ -65,7 +70,8 @@ export const interestDirectoryLayer = (
             index().forget(address),
           ]).pipe(Effect.map(([held, listed]) => held || listed)),
         records,
-      }),
+      })
+    ),
     summary: Effect.gen(function* currentSummary() {
       const now = yield* Clock.currentTimeMillis;
 

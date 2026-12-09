@@ -31,7 +31,7 @@ export const nodeAssetsForGeneration = (
       );
 
       return StaticAssets.of({
-        read: (path) =>
+        read: Effect.fn("StaticAssets.read")((path) =>
           fs.readFile(paths.join(assetsDirectory, path.slice(1))).pipe(
             Effect.mapError(
               (cause) => new AssetReadError({ cause, path, reason: "provider" })
@@ -45,7 +45,8 @@ export const nodeAssetsForGeneration = (
                   reason: "empty",
                 })
             )
-          ),
+          )
+        ),
       });
     })
   ).pipe(Layer.provide(NodeServices.layer));

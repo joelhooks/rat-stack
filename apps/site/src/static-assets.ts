@@ -58,19 +58,24 @@ export class StaticAssets extends Context.Service<
   }
 >()("mischief/StaticAssets") {
   static readonly unavailable = StaticAssets.of({
-    read: (path) =>
+    read: Effect.fn("StaticAssets.read")((path) =>
       Effect.fail(
         new AssetReadError({
           cause: "ASSETS binding is missing",
           path,
           reason: "binding",
         })
-      ),
+      )
+    ),
   });
 
   static readonly layer = (binding: AssetBinding) =>
     Layer.succeed(
       StaticAssets,
-      StaticAssets.of({ read: (path) => readAsset(binding, path) })
+      StaticAssets.of({
+        read: Effect.fn("StaticAssets.read")((path) =>
+          readAsset(binding, path)
+        ),
+      })
     );
 }

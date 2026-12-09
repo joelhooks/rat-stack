@@ -27,10 +27,8 @@ export const JsonRpcEnvelope = Schema.Struct({
   ),
 });
 
-export const inspectMcpRequest = (
-  request: HttpServerRequest.HttpServerRequest
-) =>
-  Effect.gen(function* inspectRequest() {
+export const inspectMcpRequest = Effect.fn("inspectMcpRequest")(
+  function* inspectMcpRequest(request: HttpServerRequest.HttpServerRequest) {
     const { source } = request;
 
     const body: unknown =
@@ -39,7 +37,9 @@ export const inspectMcpRequest = (
         : yield* request.json;
 
     return yield* Schema.decodeUnknownEffect(JsonRpcEnvelope)(body);
-  }).pipe(Effect.orElseSucceed(() => null));
+  },
+  Effect.orElseSucceed(() => null)
+);
 
 interface LegacyRouting {
   readonly envelope: typeof JsonRpcEnvelope.Type | null;
@@ -70,13 +70,13 @@ export const legacySessionOf = Effect.fnUntraced(function* legacySessionOf(
   return yield* crypto.uuidV4();
 });
 
-export const routeLegacyMcp = (
-  router: LegacyMcpRouter,
-  request: HttpServerRequest.HttpServerRequest,
-  session: string,
-  routing: Pick<LegacyRouting, "envelope">
-) =>
-  Effect.gen(function* routeLegacy() {
+export const routeLegacyMcp = Effect.fn("routeLegacyMcp")(
+  function* routeLegacyMcp(
+    router: LegacyMcpRouter,
+    request: HttpServerRequest.HttpServerRequest,
+    session: string,
+    routing: Pick<LegacyRouting, "envelope">
+  ) {
     if (!sessionIdPattern.test(session)) {
       return HttpServerResponse.fromWeb(
         legacySessionNotFound(routing.envelope?.id)
@@ -86,4 +86,5 @@ export const routeLegacyMcp = (
     const web = yield* HttpServerRequest.toWeb(request).pipe(Effect.orDie);
 
     return HttpServerResponse.fromWeb(yield* router.forward(session, web));
-  });
+  }
+);

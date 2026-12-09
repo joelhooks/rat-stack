@@ -27,11 +27,11 @@ export interface RuntimeAssets {
   readonly data?: readonly string[];
 }
 
-export const assetDirectoryForBuild = (
-  directory: string,
-  runtime: RuntimeAssets & { readonly generation: string }
-) =>
-  Effect.gen(function* selectAssetDirectory() {
+export const assetDirectoryForBuild = Effect.fn("assetDirectoryForBuild")(
+  function* assetDirectoryForBuild(
+    directory: string,
+    runtime: RuntimeAssets & { readonly generation: string }
+  ) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const manifestPath = path.join(directory, "manifest.json");
@@ -156,18 +156,18 @@ export const assetDirectoryForBuild = (
     }).pipe(Effect.mapError((cause) => failure("directory", selected, cause)));
 
     return selected;
-  }).pipe(
-    Effect.withSpan("assetDirectoryForBuild"),
-    Effect.provide(Digest.layerWebCrypto),
-    Effect.scoped
-  );
+  },
+  Effect.withSpan("assetDirectoryForBuild"),
+  Effect.provide(Digest.layerWebCrypto),
+  (_) => Effect.scoped(_)
+);
 
-export const contentAssetsForBuild = (
-  directory: string,
-  generation: string,
-  runtime: RuntimeAssets = {}
-) =>
-  Effect.gen(function* selectContentAssets() {
+export const contentAssetsForBuild = Effect.fn("contentAssetsForBuild")(
+  function* contentAssetsForBuild(
+    directory: string,
+    generation: string,
+    runtime: RuntimeAssets = {}
+  ) {
     const assets =
       globalThis.__ALCHEMY_RUNTIME__ === true
         ? undefined
@@ -180,4 +180,5 @@ export const contentAssetsForBuild = (
           htmlHandling: "none" as const,
           runWorkerFirst: true,
         };
-  });
+  }
+);

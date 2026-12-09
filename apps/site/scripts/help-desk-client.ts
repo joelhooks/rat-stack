@@ -28,40 +28,41 @@ const Refusal = Schema.fromJsonString(
   })
 );
 
-export const operatorCall = <S extends Schema.Decoder<unknown>>(
+export const operatorCall = Effect.fnUntraced(function* operatorCall<
+  S extends Schema.Decoder<unknown>,
+>(
   origin: string,
   capability: "answerSetupProblem" | "listSetupProblems" | "setupHelpStatus",
   body: Schema.Json,
   output: S
-) =>
-  Effect.gen(function* callHelpDesk() {
-    const token = yield* Config.Redacted("TOKENMAXX_HELP_OPERATOR_TOKEN");
+) {
+  const token = yield* Config.Redacted("TOKENMAXX_HELP_OPERATOR_TOKEN");
 
-    const response = yield* HttpClient.execute(
-      HttpClientRequest.post(`${origin}/tokenmaxx/api/${capability}`).pipe(
-        HttpClientRequest.setHeader(
-          "authorization",
-          `Bearer ${Redacted.value(token)}`
-        ),
-        HttpClientRequest.bodyText(JSON.stringify(body), "application/json")
-      )
-    );
+  const response = yield* HttpClient.execute(
+    HttpClientRequest.post(`${origin}/tokenmaxx/api/${capability}`).pipe(
+      HttpClientRequest.setHeader(
+        "authorization",
+        `Bearer ${Redacted.value(token)}`
+      ),
+      HttpClientRequest.bodyText(JSON.stringify(body), "application/json")
+    )
+  );
 
-    const text = yield* response.text;
+  const text = yield* response.text;
 
-    if (response.status !== 200) {
-      const refusal = Schema.decodeOption(Refusal)(text);
+  if (response.status !== 200) {
+    const refusal = Schema.decodeOption(Refusal)(text);
 
-      return yield* new HelpDeskCallFailed({
-        capability,
-        detail: Option.match(refusal, {
-          onNone: () => "no readable error body",
-          onSome: (parsed) =>
-            `${parsed._tag ?? "error"}: ${parsed.message ?? "no message"}`,
-        }),
-        status: response.status,
-      });
-    }
+    return yield* new HelpDeskCallFailed({
+      capability,
+      detail: Option.match(refusal, {
+        onNone: () => "no readable error body",
+        onSome: (parsed) =>
+          `${parsed._tag ?? "error"}: ${parsed.message ?? "no message"}`,
+      }),
+      status: response.status,
+    });
+  }
 
-    return yield* Schema.decodeEffect(Schema.fromJsonString(output))(text);
-  });
+  return yield* Schema.decodeEffect(Schema.fromJsonString(output))(text);
+});

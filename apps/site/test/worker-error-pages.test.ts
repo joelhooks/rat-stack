@@ -71,84 +71,87 @@ const unavailableLegacyMcp = {
   forward: () => Effect.die(new Error("Unexpected legacy MCP request")),
 } satisfies NonNullable<MischiefRouteOptions["legacyMcp"]>;
 
-const requestThroughWorker = (
+const requestThroughWorker = Effect.fnUntraced(function* requestThroughWorker(
   mode: WebsiteMode,
   path: string,
   accept: string
-) =>
-  Effect.gen(function* throughWorker() {
-    const calls: string[] = [];
+) {
+  const calls: string[] = [];
 
-    const workerEnvironment = {
-      API_PER_IP: rateLimit,
-      ASSETS: { fetch: fetchFixtureAsset },
-      CODE_SANDBOX: {
-        load: () => {
-          throw new Error("An error page must not invoke the sandbox");
-        },
-      } satisfies WorkerLoaderBinding,
-      EXECUTE_GLOBAL: rateLimit,
-      EXECUTE_PER_IP: rateLimit,
-      INTEREST_PER_IP: rateLimit,
-      WEBSITE: website(mode, calls),
-    };
+  const workerEnvironment = {
+    API_PER_IP: rateLimit,
+    ASSETS: { fetch: fetchFixtureAsset },
+    CODE_SANDBOX: {
+      load: () => {
+        throw new Error("An error page must not invoke the sandbox");
+      },
+    } satisfies WorkerLoaderBinding,
+    EXECUTE_GLOBAL: rateLimit,
+    EXECUTE_PER_IP: rateLimit,
+    INTEREST_PER_IP: rateLimit,
+    WEBSITE: website(mode, calls),
+  };
 
-    const erasedWorkerInit: unknown = makeMischief(
-      unavailableLegacyMcp,
-      InterestDirectory.memory
-    ).pipe(
-      Effect.provide(
-        Layer.provideMerge(
-          Cloudflare.Workers.RateLimitBinding,
-          Layer.mergeAll(
-            Layer.succeed(
-              Cloudflare.Workers.WorkerEnvironment,
-              workerEnvironment
-            ),
-            ConfigProvider.layer(ConfigProvider.fromUnknown({}))
-          )
+  const erasedWorkerInit: unknown = makeMischief(
+    unavailableLegacyMcp,
+    InterestDirectory.memory
+  ).pipe(
+    Effect.provide(
+      Layer.provideMerge(
+        Cloudflare.Workers.RateLimitBinding,
+        Layer.mergeAll(
+          Layer.succeed(
+            Cloudflare.Workers.WorkerEnvironment,
+            workerEnvironment
+          ),
+          ConfigProvider.layer(ConfigProvider.fromUnknown({}))
         )
       )
-    );
+    )
+  );
 
-    // SAFETY: the layer above provides the bindings Alchemy erases from the init effect type.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the layer above provides the Worker init bindings.
-    const worker = yield* erasedWorkerInit as InitializedMischief;
-    const handler = Cloudflare.Workers.makeRequestHandler(worker.fetch);
+  // SAFETY: the layer above provides the bindings Alchemy erases from the init effect type.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the layer above provides the Worker init bindings.
+  const worker = yield* erasedWorkerInit as InitializedMischief;
+  const handler = Cloudflare.Workers.makeRequestHandler(worker.fetch);
 
-    const responseEffect: unknown = handler({
-      context: {},
-      env: workerEnvironment,
-      input: new Request(`https://ratstack.sh${path}`, {
-        headers: { accept, host: "ratstack.sh" },
-      }),
-      kind: "Cloudflare.Workers.WorkerEvent",
-      type: "fetch",
-    });
-
-    // SAFETY: Alchemy's handler provides request services before casting its response effect to any.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeRequestHandler erases its response effect type.
-    const response = yield* (responseEffect as Effect.Effect<Response>).pipe(
-      Effect.provideService(
-        Cloudflare.WorkerExecutionContext,
-        Cloudflare.WorkerExecutionContext.of({
-          access: Effect.succeedNone.pipe(Effect.map(Option.getOrUndefined)),
-          cache: {
-            purge: () => Effect.die(new Error("An error page must not purge")),
-          },
-          exports: {},
-          passThroughOnException: () => Effect.void,
-          props: Effect.succeed({}),
-          raw: untouchedRawExecutionContext,
-          waitUntil: () => Effect.void,
-        })
-      )
-    );
-
-    const body = yield* Effect.promise(response.text.bind(response));
-
-    return { body, calls, response };
+  const responseEffect: unknown = handler({
+    context: {},
+    env: workerEnvironment,
+    input: new Request(`https://ratstack.sh${path}`, {
+      headers: { accept, host: "ratstack.sh" },
+    }),
+    kind: "Cloudflare.Workers.WorkerEvent",
+    type: "fetch",
   });
+
+  // SAFETY: Alchemy's handler provides request services before casting its response effect to any.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeRequestHandler erases its response effect type.
+  const response = yield* (responseEffect as Effect.Effect<Response>).pipe(
+    Effect.provideService(
+      Cloudflare.WorkerExecutionContext,
+      Cloudflare.WorkerExecutionContext.of({
+        access: Effect.succeedNone.pipe(Effect.map(Option.getOrUndefined)),
+        cache: {
+          purge: () => Effect.die(new Error("An error page must not purge")),
+        },
+        exports: {},
+        passThroughOnException: Effect.fn(
+          "Cloudflare.WorkerExecutionContext.passThroughOnException"
+        )(() => Effect.void),
+        props: Effect.succeed({}),
+        raw: untouchedRawExecutionContext,
+        waitUntil: Effect.fn("Cloudflare.WorkerExecutionContext.waitUntil")(
+          () => Effect.void
+        ),
+      })
+    )
+  );
+
+  const body = yield* Effect.promise(response.text.bind(response));
+
+  return { body, calls, response };
+});
 
 const withAlchemyRuntime = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(

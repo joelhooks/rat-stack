@@ -205,22 +205,23 @@ test.provider(
   { timeout: 300_000 }
 );
 
-const corruptPartition = (client: FlagLedgerClient) =>
-  Effect.gen(function* corruptOnePartition() {
-    const scope = yield* tenantScope;
-    const partition = flagPartition(ladderFlag.name, scope);
+const corruptPartition = Effect.fnUntraced(function* corruptPartition(
+  client: FlagLedgerClient
+) {
+  const scope = yield* tenantScope;
+  const partition = flagPartition(ladderFlag.name, scope);
 
-    yield* client.evidence(evidence("seed", scope));
+  yield* client.evidence(evidence("seed", scope));
 
-    const storage = yield* durableObjectStorage(
-      "FlagLedger",
-      `state/${partition}`
-    );
+  const storage = yield* durableObjectStorage(
+    "FlagLedger",
+    `state/${partition}`
+  );
 
-    yield* storage.write(`state/${partition}`, "not a position");
+  yield* storage.write(`state/${partition}`, "not a position");
 
-    return { partition, scope };
-  });
+  return { partition, scope };
+});
 
 test.provider(
   "every declared failure the object raises reaches the operator with its own tag, flag, repair, and message",

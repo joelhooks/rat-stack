@@ -963,40 +963,41 @@ interface McpRequestRouting {
   readonly modernMcp: boolean;
 }
 
-const routingOf = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* routeRequest() {
-    const path = new URL(request.url, "https://ratstack.sh").pathname;
-    const isMcp = path === "/mcp";
+const routingOf = Effect.fn("routingOf")(function* routingOf(
+  request: HttpServerRequest.HttpServerRequest
+) {
+  const path = new URL(request.url, "https://ratstack.sh").pathname;
+  const isMcp = path === "/mcp";
 
-    const modernMcp =
-      request.headers["mcp-protocol-version"] === MODERN_MCP_VERSION;
+  const modernMcp =
+    request.headers["mcp-protocol-version"] === MODERN_MCP_VERSION;
 
-    const envelope =
-      isMcp && !modernMcp && request.method === "POST"
-        ? yield* inspectMcpRequest(request)
-        : null;
+  const envelope =
+    isMcp && !modernMcp && request.method === "POST"
+      ? yield* inspectMcpRequest(request)
+      : null;
 
-    const mcpMethod = request.headers["mcp-method"] ?? envelope?.method;
-    const mcpToolName = request.headers["mcp-name"] ?? envelope?.params?.name;
-    const mcpToolCall = isMcp && mcpMethod === "tools/call";
+  const mcpMethod = request.headers["mcp-method"] ?? envelope?.method;
+  const mcpToolName = request.headers["mcp-name"] ?? envelope?.params?.name;
+  const mcpToolCall = isMcp && mcpMethod === "tools/call";
 
-    return {
-      envelope,
-      isApi: path === "/api" || path.startsWith("/api/"),
-      isExecute:
-        path === "/api/execute" || (mcpToolCall && mcpToolName === "execute"),
-      isMcp,
-      mcpToolCall,
-      modernMcp,
-    } satisfies McpRequestRouting;
-  });
+  return {
+    envelope,
+    isApi: path === "/api" || path.startsWith("/api/"),
+    isExecute:
+      path === "/api/execute" || (mcpToolCall && mcpToolName === "execute"),
+    isMcp,
+    mcpToolCall,
+    modernMcp,
+  } satisfies McpRequestRouting;
+});
 
-const firstExceededLimit = (
-  rateLimits: RateLimits,
-  request: HttpServerRequest.HttpServerRequest,
-  routing: McpRequestRouting
-) =>
-  Effect.gen(function* checkLimits() {
+const firstExceededLimit = Effect.fn("firstExceededLimit")(
+  function* firstExceededLimit(
+    rateLimits: RateLimits,
+    request: HttpServerRequest.HttpServerRequest,
+    routing: McpRequestRouting
+  ) {
     const clientIp = request.headers["cf-connecting-ip"] ?? "unknown";
 
     const checks: readonly (readonly [RateLimitName, string])[] = [
@@ -1016,7 +1017,8 @@ const firstExceededLimit = (
     }
 
     return null;
-  });
+  }
+);
 
 const needsVersionHelp = (
   request: HttpServerRequest.HttpServerRequest,

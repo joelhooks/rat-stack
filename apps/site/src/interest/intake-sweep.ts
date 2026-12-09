@@ -12,13 +12,13 @@ import type { AgentSignupOptions } from "./join-layer.js";
 
 export const SWEEP_PENDING_INTAKE_CRON = "*/5 * * * *";
 
-export const sweepPendingIntake = (
-  ids: () => Effect.Effect<readonly string[]>,
-  sweeper: IntakeSweep["Service"],
-  contacts: JoinContactStore["Service"],
-  markPending: (submissionId: string, pending: boolean) => Effect.Effect<void>
-) =>
-  Effect.gen(function* sweepPending() {
+export const sweepPendingIntake = Effect.fn("sweepPendingIntake")(
+  function* sweepPendingIntake(
+    ids: () => Effect.Effect<readonly string[]>,
+    sweeper: IntakeSweep["Service"],
+    contacts: JoinContactStore["Service"],
+    markPending: (submissionId: string, pending: boolean) => Effect.Effect<void>
+  ) {
     const pending = yield* ids();
 
     if (pending.length === 0) {
@@ -54,11 +54,11 @@ export const sweepPendingIntake = (
     );
 
     yield* Effect.logInfo("intake sweep", counts);
-  }).pipe(
-    Effect.catchCause(() =>
-      Effect.logWarning("intake sweep stopped; the next run retries it")
-    )
-  );
+  },
+  Effect.catchCause(() =>
+    Effect.logWarning("intake sweep stopped; the next run retries it")
+  )
+);
 
 export const deliveryDeadlineLayer = (seconds: Option.Option<number>) =>
   Option.match(seconds, {

@@ -85,12 +85,13 @@ const cloudflareStaticCache = {
     caches.default.put(request, response),
 };
 
-const inBackground = (effect: Effect.Effect<void>) =>
-  Effect.gen(function* registerBackgroundWork() {
-    const execution = yield* Cloudflare.WorkerExecutionContext;
+const inBackground = Effect.fnUntraced(function* inBackground(
+  effect: Effect.Effect<void>
+) {
+  const execution = yield* Cloudflare.WorkerExecutionContext;
 
-    yield* execution.waitUntil(effect);
-  });
+  yield* execution.waitUntil(effect);
+});
 
 export type RequestCapture = <RB>(
   settings: RequestCaptureSettings<RB>
@@ -102,295 +103,290 @@ export type RequestCapture = <RB>(
   R | RB | HttpServerRequest.HttpServerRequest
 >;
 
-export const makeMischief = (
+export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
   legacyMcp: NonNullable<MischiefRouteOptions["legacyMcp"]>,
   interestDirectory: Layer.Layer<InterestDirectory>,
   capture?: RequestCapture,
   agentSignup?: AgentSignupOptions,
   feedback?: ReturnType<typeof feedbackAccess>,
   liveFlags?: Flags["Service"]
-) =>
-  Effect.gen(function* makeMischiefInit() {
-    if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
-      const stageRateLimits = rateLimitDeclarations(yield* Stage);
-      yield* Cloudflare.RateLimit("API_PER_IP", stageRateLimits.API_PER_IP);
-      yield* Cloudflare.RateLimit(
-        "EXECUTE_GLOBAL",
-        stageRateLimits.EXECUTE_GLOBAL
-      );
-      yield* Cloudflare.RateLimit(
-        "EXECUTE_PER_IP",
-        stageRateLimits.EXECUTE_PER_IP
-      );
-      yield* Cloudflare.RateLimit(
-        "INTEREST_PER_IP",
-        stageRateLimits.INTEREST_PER_IP
-      );
-      yield* Cloudflare.RateLimit(
-        SWAG_SUBMIT_GLOBAL,
-        swagSubmitDeclaration(yield* Stage)
-      );
-    }
-
-    const webBotAuthEnabled = yield* Config.Boolean(
-      "WEB_BOT_AUTH_ENABLED"
-    ).pipe(Config.withDefault(false));
-
-    const webBotAuthPrivateJwk = yield* Config.option(
-      Config.Redacted("WEB_BOT_AUTH_PRIVATE_JWK")
+) {
+  if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
+    const stageRateLimits = rateLimitDeclarations(yield* Stage);
+    yield* Cloudflare.RateLimit("API_PER_IP", stageRateLimits.API_PER_IP);
+    yield* Cloudflare.RateLimit(
+      "EXECUTE_GLOBAL",
+      stageRateLimits.EXECUTE_GLOBAL
     );
-
-    const interestMode = yield* Config.schema(
-      Schema.Literals(["capture", "doi", "drovr"]),
-      "INTEREST_MODE"
-    ).pipe(Config.withDefault("doi" as const));
-
-    const interestTokenSecret = yield* Config.option(
-      Config.Redacted("INTEREST_TOKEN_SECRET")
+    yield* Cloudflare.RateLimit(
+      "EXECUTE_PER_IP",
+      stageRateLimits.EXECUTE_PER_IP
     );
-
-    const interestOperatorToken = yield* Config.option(
-      Config.Redacted("INTEREST_OPERATOR_TOKEN")
+    yield* Cloudflare.RateLimit(
+      "INTEREST_PER_IP",
+      stageRateLimits.INTEREST_PER_IP
     );
-
-    const drovrIntakeUrl = yield* Config.option(
-      Config.String("DROVR_INTAKE_URL")
+    yield* Cloudflare.RateLimit(
+      SWAG_SUBMIT_GLOBAL,
+      swagSubmitDeclaration(yield* Stage)
     );
+  }
 
-    const drovrIntakeTimeoutSeconds = yield* Config.option(
-      Config.schema(
-        Schema.Int.check(Schema.isBetween({ maximum: 60, minimum: 1 })),
-        "DROVR_INTAKE_TIMEOUT_SECONDS"
-      )
-    );
+  const webBotAuthEnabled = yield* Config.Boolean("WEB_BOT_AUTH_ENABLED").pipe(
+    Config.withDefault(false)
+  );
 
-    const joinDeliveryDeadlineSeconds = yield* Config.option(
-      Config.schema(
-        Schema.Int.check(Schema.isBetween({ maximum: 28, minimum: 5 })),
-        "JOIN_DELIVERY_DEADLINE_SECONDS"
-      )
-    );
+  const webBotAuthPrivateJwk = yield* Config.option(
+    Config.Redacted("WEB_BOT_AUTH_PRIVATE_JWK")
+  );
 
-    const drovrApiBase = yield* Config.option(Config.String("DROVR_API_BASE"));
+  const interestMode = yield* Config.schema(
+    Schema.Literals(["capture", "doi", "drovr"]),
+    "INTEREST_MODE"
+  ).pipe(Config.withDefault("doi" as const));
 
-    const drovrAgentIntakeCredential = yield* Config.option(
-      Config.Redacted("DROVR_AGENT_INTAKE_CREDENTIAL")
-    );
+  const interestTokenSecret = yield* Config.option(
+    Config.Redacted("INTEREST_TOKEN_SECRET")
+  );
 
-    const drovrIntakeCredential = yield* Config.option(
-      Config.Redacted("DROVR_INTAKE_CREDENTIAL")
-    );
+  const interestOperatorToken = yield* Config.option(
+    Config.Redacted("INTEREST_OPERATOR_TOKEN")
+  );
 
-    const identityMode = yield* Flags.use((flags) =>
-      flags.get(eventsIdentityMode, {}).pipe(Effect.orDie)
-    ).pipe(Effect.provide(flagsLayer));
+  const drovrIntakeUrl = yield* Config.option(
+    Config.String("DROVR_INTAKE_URL")
+  );
 
-    const environment = yield* Cloudflare.WorkerEnvironment;
+  const drovrIntakeTimeoutSeconds = yield* Config.option(
+    Config.schema(
+      Schema.Int.check(Schema.isBetween({ maximum: 60, minimum: 1 })),
+      "DROVR_INTAKE_TIMEOUT_SECONDS"
+    )
+  );
 
-    // SAFETY: these are the native runtime bindings declared above. Alchemy types the environment as a dictionary it fills in at runtime, so this is the one boundary cast.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Alchemy types the Worker environment as a dictionary, so the declared bindings need one boundary cast.
-    const bindings = environment as RateLimitBindings & {
-      readonly CODE_SANDBOX: WorkerLoaderBinding;
-    };
+  const joinDeliveryDeadlineSeconds = yield* Config.option(
+    Config.schema(
+      Schema.Int.check(Schema.isBetween({ maximum: 28, minimum: 5 })),
+      "JOIN_DELIVERY_DEADLINE_SECONDS"
+    )
+  );
 
-    const loader = bindings.CODE_SANDBOX;
+  const drovrApiBase = yield* Config.option(Config.String("DROVR_API_BASE"));
 
-    const rateLimits = rateLimitsFrom({
-      API_PER_IP: bindings.API_PER_IP,
-      EXECUTE_GLOBAL: bindings.EXECUTE_GLOBAL,
-      EXECUTE_PER_IP: bindings.EXECUTE_PER_IP,
-      INTEREST_PER_IP: bindings.INTEREST_PER_IP,
-    });
+  const drovrAgentIntakeCredential = yield* Config.option(
+    Config.Redacted("DROVR_AGENT_INTAKE_CREDENTIAL")
+  );
 
-    const interestServices = Option.isNone(interestTokenSecret)
-      ? undefined
-      : yield* Layer.build(
-          Layer.mergeAll(
-            interestDirectory,
-            InterestTokens.layer(interestTokenSecret.value),
-            InterestMode.layer(interestMode),
-            subscriberDeliveryLayer({
-              agentIntake: {
-                credential: drovrAgentIntakeCredential,
-                url: drovrIntakeUrl,
-              },
-              confirm: {
-                base: drovrApiBase,
-                credential: drovrIntakeCredential,
-              },
-              intake: {
-                credential: drovrIntakeCredential,
-                url: drovrIntakeUrl,
-              },
-              intakeTimeout: drovrIntakeTimeoutSeconds.pipe(
-                Option.map(Duration.seconds),
-                Option.getOrUndefined
-              ),
-            })
-          )
-        );
+  const drovrIntakeCredential = yield* Config.option(
+    Config.Redacted("DROVR_INTAKE_CREDENTIAL")
+  );
 
-    const interest =
-      interestServices === undefined
-        ? undefined
-        : {
-            operatorToken: interestOperatorToken.pipe(
-              Option.map(Redacted.value),
+  const identityMode = yield* Flags.use((flags) =>
+    flags.get(eventsIdentityMode, {}).pipe(Effect.orDie)
+  ).pipe(Effect.provide(flagsLayer));
+
+  const environment = yield* Cloudflare.WorkerEnvironment;
+
+  // SAFETY: these are the native runtime bindings declared above. Alchemy types the environment as a dictionary it fills in at runtime, so this is the one boundary cast.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Alchemy types the Worker environment as a dictionary, so the declared bindings need one boundary cast.
+  const bindings = environment as RateLimitBindings & {
+    readonly CODE_SANDBOX: WorkerLoaderBinding;
+  };
+
+  const loader = bindings.CODE_SANDBOX;
+
+  const rateLimits = rateLimitsFrom({
+    API_PER_IP: bindings.API_PER_IP,
+    EXECUTE_GLOBAL: bindings.EXECUTE_GLOBAL,
+    EXECUTE_PER_IP: bindings.EXECUTE_PER_IP,
+    INTEREST_PER_IP: bindings.INTEREST_PER_IP,
+  });
+
+  const interestServices = Option.isNone(interestTokenSecret)
+    ? undefined
+    : yield* Layer.build(
+        Layer.mergeAll(
+          interestDirectory,
+          InterestTokens.layer(interestTokenSecret.value),
+          InterestMode.layer(interestMode),
+          subscriberDeliveryLayer({
+            agentIntake: {
+              credential: drovrAgentIntakeCredential,
+              url: drovrIntakeUrl,
+            },
+            confirm: {
+              base: drovrApiBase,
+              credential: drovrIntakeCredential,
+            },
+            intake: {
+              credential: drovrIntakeCredential,
+              url: drovrIntakeUrl,
+            },
+            intakeTimeout: drovrIntakeTimeoutSeconds.pipe(
+              Option.map(Duration.seconds),
               Option.getOrUndefined
             ),
-            services: interestServices,
-          };
+          })
+        )
+      );
 
-    const joinServices =
-      agentSignup !== undefined && interestServices !== undefined
-        ? yield* Layer.build(
-            agentSignupLayer(agentSignup, interestServices).pipe(
-              Layer.provide(deliveryDeadlineLayer(joinDeliveryDeadlineSeconds))
-            )
-          )
-        : undefined;
-
-    yield* scheduleIntakeSweep(agentSignup, joinServices);
-
-    const operatorOptions = yield* interestOperatorOptions(
-      agentSignup,
-      joinServices
-    );
-
-    const assetBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
-      environment.ASSETS
-    );
-
-    const assets = Option.isNone(assetBinding)
+  const interest =
+    interestServices === undefined
       ? undefined
-      : yield* StaticAssets.pipe(
-          Effect.provide(StaticAssets.layer(assetBinding.value))
-        );
+      : {
+          operatorToken: interestOperatorToken.pipe(
+            Option.map(Redacted.value),
+            Option.getOrUndefined
+          ),
+          services: interestServices,
+        };
 
-    const contentStore = yield* ContentStore.pipe(
-      Effect.provide(
-        ContentStore.layer.pipe(
-          Layer.provide(
-            Layer.succeed(
-              StaticAssets,
-              assets ??
-                Option.getOrElse(
-                  yield* Effect.serviceOption(StaticAssets),
-                  () => StaticAssets.unavailable
-                )
-            )
+  const joinServices =
+    agentSignup !== undefined && interestServices !== undefined
+      ? yield* Layer.build(
+          agentSignupLayer(agentSignup, interestServices).pipe(
+            Layer.provide(deliveryDeadlineLayer(joinDeliveryDeadlineSeconds))
+          )
+        )
+      : undefined;
+
+  yield* scheduleIntakeSweep(agentSignup, joinServices);
+
+  const operatorOptions = yield* interestOperatorOptions(
+    agentSignup,
+    joinServices
+  );
+
+  const assetBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
+    environment.ASSETS
+  );
+
+  const assets = Option.isNone(assetBinding)
+    ? undefined
+    : yield* StaticAssets.pipe(
+        Effect.provide(StaticAssets.layer(assetBinding.value))
+      );
+
+  const contentStore = yield* ContentStore.pipe(
+    Effect.provide(
+      ContentStore.layer.pipe(
+        Layer.provide(
+          Layer.succeed(
+            StaticAssets,
+            assets ??
+              Option.getOrElse(
+                yield* Effect.serviceOption(StaticAssets),
+                () => StaticAssets.unavailable
+              )
           )
         )
       )
-    );
+    )
+  );
 
-    const catalogBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
-      environment.CATALOG
-    );
+  const catalogBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
+    environment.CATALOG
+  );
 
-    const catalogToken = Schema.decodeUnknownOption(Schema.NonEmptyString)(
-      environment.CATALOG_OPERATOR_TOKEN
-    );
+  const catalogToken = Schema.decodeUnknownOption(Schema.NonEmptyString)(
+    environment.CATALOG_OPERATOR_TOKEN
+  );
 
-    const suggestionQueue =
-      Option.isSome(catalogBinding) && Option.isSome(catalogToken)
-        ? catalogSuggestionQueue(
-            catalogBinding.value,
-            Redacted.make(catalogToken.value)
-          )
-        : undefined;
+  const suggestionQueue =
+    Option.isSome(catalogBinding) && Option.isSome(catalogToken)
+      ? catalogSuggestionQueue(
+          catalogBinding.value,
+          Redacted.make(catalogToken.value)
+        )
+      : undefined;
 
-    const swag = yield* swagOptionsFrom(
-      {
-        service: environment.SWAG,
-        vault: environment[SWAG_VAULT_BINDING],
-        submitLimit: environment[SWAG_SUBMIT_GLOBAL],
-      },
-      rateLimits
-    );
+  const swag = yield* swagOptionsFrom(
+    {
+      service: environment.SWAG,
+      vault: environment[SWAG_VAULT_BINDING],
+      submitLimit: environment[SWAG_SUBMIT_GLOBAL],
+    },
+    rateLimits
+  );
 
-    const workerRoutes = mischiefRoutes({
-      assets,
-      contentStore,
-      feedback,
-      flags: liveFlags,
-      interest:
-        interest === undefined
-          ? undefined
-          : { ...interest, ...operatorOptions },
-      joinTokens: interestServices,
-      legacyMcp,
-      rateLimits,
-      staticCache: cloudflareStaticCache,
-      suggestions: { queue: suggestionQueue },
-      swag: Option.getOrUndefined(swag),
-      webBotAuth: {
-        enabled: webBotAuthEnabled,
-        privateJwk: webBotAuthPrivateJwk.pipe(
-          Option.map(Redacted.value),
-          Option.getOrUndefined
-        ),
-      },
-    }).pipe(
-      Layer.provide(layerWorkerLoader(loader, sandboxLimits)),
-      Layer.provide(
-        joinServices === undefined
-          ? Layer.empty
-          : Layer.succeedContext(joinServices)
-      )
-    );
-
-    const website = Schema.decodeUnknownEffect(AssetBindingSchema)(
-      environment.WEBSITE
-    );
-
-    const app = (yield* HttpRouter.toHttpEffect(workerRoutes).pipe(
-      Effect.orDie
-    )).pipe(
-      Effect.provideService(ErrorPageRenderer, websiteErrorPages(website))
-    );
-
-    const chromeToken = yield* chromeWebMcpTrialToken;
-    const edgeToken = yield* edgeWebMcpTrialToken;
-
-    const readerApp = withReaderWebsite(
-      website.pipe(Effect.orDie),
-      withWebMcpOriginTrials(
-        [chromeToken, edgeToken],
-        readerResponseHeaders(contentStore)
-      )
-    )(app);
-
-    return {
-      fetch: observeRequestLog(
-        observeRequestIncidents(
-          capture === undefined
-            ? readerApp
-            : Effect.gen(function* captureWithLiveIdentity() {
-                const currentIdentity =
-                  liveFlags === undefined
-                    ? identityMode
-                    : yield* liveFlags
-                        .get(eventsIdentityMode, {})
-                        .pipe(
-                          Effect.catch((error) =>
-                            Effect.logError(
-                              "Flag read failed; using Config fallback.",
-                              error
-                            ).pipe(Effect.andThen(Effect.succeed(identityMode)))
-                          )
-                        );
-
-                return yield* capture({
-                  captureCity: true,
-                  identityMode: currentIdentity,
-                  runInBackground: inBackground,
-                })(readerApp);
-              })
-        ).pipe(Effect.provide(webCryptoLayer))
+  const workerRoutes = mischiefRoutes({
+    assets,
+    contentStore,
+    feedback,
+    flags: liveFlags,
+    interest:
+      interest === undefined ? undefined : { ...interest, ...operatorOptions },
+    joinTokens: interestServices,
+    legacyMcp,
+    rateLimits,
+    staticCache: cloudflareStaticCache,
+    suggestions: { queue: suggestionQueue },
+    swag: Option.getOrUndefined(swag),
+    webBotAuth: {
+      enabled: webBotAuthEnabled,
+      privateJwk: webBotAuthPrivateJwk.pipe(
+        Option.map(Redacted.value),
+        Option.getOrUndefined
       ),
-    };
-  });
+    },
+  }).pipe(
+    Layer.provide(layerWorkerLoader(loader, sandboxLimits)),
+    Layer.provide(
+      joinServices === undefined
+        ? Layer.empty
+        : Layer.succeedContext(joinServices)
+    )
+  );
+
+  const website = Schema.decodeUnknownEffect(AssetBindingSchema)(
+    environment.WEBSITE
+  );
+
+  const app = (yield* HttpRouter.toHttpEffect(workerRoutes).pipe(
+    Effect.orDie
+  )).pipe(Effect.provideService(ErrorPageRenderer, websiteErrorPages(website)));
+
+  const chromeToken = yield* chromeWebMcpTrialToken;
+  const edgeToken = yield* edgeWebMcpTrialToken;
+
+  const readerApp = withReaderWebsite(
+    website.pipe(Effect.orDie),
+    withWebMcpOriginTrials(
+      [chromeToken, edgeToken],
+      readerResponseHeaders(contentStore)
+    )
+  )(app);
+
+  return {
+    fetch: observeRequestLog(
+      observeRequestIncidents(
+        capture === undefined
+          ? readerApp
+          : Effect.gen(function* captureWithLiveIdentity() {
+              const currentIdentity =
+                liveFlags === undefined
+                  ? identityMode
+                  : yield* liveFlags
+                      .get(eventsIdentityMode, {})
+                      .pipe(
+                        Effect.catch((error) =>
+                          Effect.logError(
+                            "Flag read failed; using Config fallback.",
+                            error
+                          ).pipe(Effect.andThen(Effect.succeed(identityMode)))
+                        )
+                      );
+
+              return yield* capture({
+                captureCity: true,
+                identityMode: currentIdentity,
+                runInBackground: inBackground,
+              })(readerApp);
+            })
+      ).pipe(Effect.provide(webCryptoLayer))
+    ),
+  };
+});
 
 const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
   if (globalThis.__ALCHEMY_RUNTIME__ !== true) {

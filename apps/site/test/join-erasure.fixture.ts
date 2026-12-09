@@ -16,8 +16,8 @@ const wrapStub = (stub: SealedStub): JoinContactStub => {
 
   return {
     ...stub,
-    joinSave: (sealed, erase, deadline, contactRef) =>
-      Effect.gen(function* save() {
+    joinSave: Effect.fnUntraced(
+      function* joinSave(sealed, erase, deadline, contactRef) {
         const candidate =
           deadline ??
           (yield* Clock.currentTimeMillis) + JOIN_CONTACT_RETENTION_MILLIS;
@@ -38,7 +38,8 @@ const wrapStub = (stub: SealedStub): JoinContactStub => {
         }
 
         yield* stub.joinSave(sealed, erase, deadline, contactRef);
-      }),
+      }
+    ),
     joinReadSnapshot: () =>
       stub.joinRead().pipe(
         Effect.map((sealed) => {
@@ -54,32 +55,32 @@ const wrapStub = (stub: SealedStub): JoinContactStub => {
     joinReadErasure: () => Effect.sync(() => marker),
     joinReadRetentionDeadline: () => Effect.sync(() => retentionDeadline),
     joinReadHandoff: () => Effect.sync(() => metadata),
-    joinRequestErase: () =>
-      Effect.gen(function* requestErase() {
-        marker = metadata;
-        yield* stub.joinErase();
+    joinRequestErase: Effect.fnUntraced(function* joinRequestErase() {
+      marker = metadata;
+      yield* stub.joinErase();
 
-        return marker;
-      }),
+      return marker;
+    }),
     joinCompleteErasure: () =>
       Effect.sync(() => {
         marker = undefined;
       }),
-    joinMarkHandedToDrovr: (legacy = false) =>
-      Effect.gen(function* rememberHandoff() {
-        if (metadata !== undefined) {
-          const handedToDrovrAt =
-            legacy || metadata.handedToDrovr
-              ? metadata.handedToDrovrAt
-              : DateTime.formatIso(yield* DateTime.now);
+    joinMarkHandedToDrovr: Effect.fnUntraced(function* joinMarkHandedToDrovr(
+      legacy = false
+    ) {
+      if (metadata !== undefined) {
+        const handedToDrovrAt =
+          legacy || metadata.handedToDrovr
+            ? metadata.handedToDrovrAt
+            : DateTime.formatIso(yield* DateTime.now);
 
-          metadata = { ...metadata, handedToDrovr: true, handedToDrovrAt };
+        metadata = { ...metadata, handedToDrovr: true, handedToDrovrAt };
 
-          if (marker !== undefined) {
-            marker = metadata;
-          }
+        if (marker !== undefined) {
+          marker = metadata;
         }
-      }),
+      }
+    }),
   };
 };
 

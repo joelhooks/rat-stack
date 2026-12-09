@@ -131,8 +131,8 @@ export const joinContactCell = (storage: JoinCellStorage) => {
       ),
     joinReadErasure: readErasure,
     joinReadHandoff: () => metadata.pipe(Effect.map(Option.getOrUndefined)),
-    joinRequestErase: () =>
-      Effect.gen(function* requestErase() {
+    joinRequestErase: Effect.fn("JoinContactCell.joinRequestErase")(
+      function* joinRequestErase() {
         const marker = yield* metadata;
 
         if (Option.isSome(marker)) {
@@ -142,11 +142,12 @@ export const joinContactCell = (storage: JoinCellStorage) => {
         yield* joinErase();
 
         return Option.getOrUndefined(marker);
-      }),
+      }
+    ),
     joinCompleteErasure: () =>
       storage.delete(ERASE_REQUEST_KEY).pipe(Effect.asVoid),
-    joinMarkHandedToDrovr: (legacy = false) =>
-      Effect.gen(function* markHandedToDrovr() {
+    joinMarkHandedToDrovr: Effect.fn("JoinContactCell.joinMarkHandedToDrovr")(
+      function* joinMarkHandedToDrovr(legacy?: boolean) {
         const marker = yield* metadata;
 
         if (Option.isNone(marker)) {
@@ -158,7 +159,7 @@ export const joinContactCell = (storage: JoinCellStorage) => {
         }
 
         const handedToDrovrAt =
-          legacy || marker.value.handedToDrovr
+          legacy === true || marker.value.handedToDrovr
             ? marker.value.handedToDrovrAt
             : DateTime.formatIso(yield* DateTime.now);
 
@@ -175,72 +176,72 @@ export const joinContactCell = (storage: JoinCellStorage) => {
         }
 
         return yield* Effect.void;
-      }),
+      }
+    ),
     joinRead: () =>
       readLive.pipe(
         Effect.map(Option.map(({ sealed }) => sealed)),
         Effect.map(Option.getOrUndefined)
       ),
-    joinSave: (
+    joinSave: Effect.fn("JoinContactCell.joinSave")(function* joinSave(
       sealed: string,
       erase: boolean,
       deadlineAt?: number,
       contactRef?: string
-    ) =>
-      Effect.gen(function* saveUnlessErased() {
-        if (contactRef !== undefined && Option.isNone(yield* metadata)) {
-          const marker = yield* Schema.decodeEffect(JoinErasureSchema)({
-            contactRef,
-            handedToDrovr: false,
-            handedToDrovrAt: null,
-            pending: "erase",
-          }).pipe(Effect.orDie);
+    ) {
+      if (contactRef !== undefined && Option.isNone(yield* metadata)) {
+        const marker = yield* Schema.decodeEffect(JoinErasureSchema)({
+          contactRef,
+          handedToDrovr: false,
+          handedToDrovrAt: null,
+          pending: "erase",
+        }).pipe(Effect.orDie);
 
-          yield* storage.put(CONTACT_META_KEY, marker);
+        yield* storage.put(CONTACT_META_KEY, marker);
+      }
+
+      if (erase) {
+        const marker = yield* metadata;
+
+        if (Option.isSome(marker)) {
+          yield* storage.put(ERASE_REQUEST_KEY, marker.value);
         }
+      }
 
-        if (erase) {
-          const marker = yield* metadata;
+      const erased = yield* storage.get(JOIN_ERASED_KEY);
 
-          if (Option.isSome(marker)) {
-            yield* storage.put(ERASE_REQUEST_KEY, marker.value);
-          }
-        }
+      if (erased === true) {
+        return;
+      }
 
-        const erased = yield* storage.get(JOIN_ERASED_KEY);
+      const held = yield* current;
 
-        if (erased === true) {
-          return;
-        }
+      if (Option.isSome(held) && held.value.erase && !erase) {
+        return;
+      }
 
-        const held = yield* current;
+      const now = yield* Clock.currentTimeMillis;
 
-        if (Option.isSome(held) && held.value.erase && !erase) {
-          return;
-        }
+      const retentionDeadlineAt = Math.min(
+        Option.isSome(held)
+          ? (held.value.retentionDeadlineAt ??
+              now + JOIN_CONTACT_RETENTION_MILLIS)
+          : now + JOIN_CONTACT_RETENTION_MILLIS,
+        deadlineAt ?? now + JOIN_CONTACT_RETENTION_MILLIS
+      );
 
-        const now = yield* Clock.currentTimeMillis;
+      if (now >= retentionDeadlineAt) {
+        yield* expire;
 
-        const retentionDeadlineAt = Math.min(
-          Option.isSome(held)
-            ? (held.value.retentionDeadlineAt ??
-                now + JOIN_CONTACT_RETENTION_MILLIS)
-            : now + JOIN_CONTACT_RETENTION_MILLIS,
-          deadlineAt ?? now + JOIN_CONTACT_RETENTION_MILLIS
-        );
+        return;
+      }
 
-        if (now >= retentionDeadlineAt) {
-          yield* expire;
-
-          return;
-        }
-
-        yield* storage.setAlarm(retentionDeadlineAt);
-        yield* storage.put(JOIN_CONTACT_KEY, {
-          erase,
-          retentionDeadlineAt,
-          sealed,
-        });
-      }),
+      yield* storage.setAlarm(retentionDeadlineAt);
+      yield* storage.put(JOIN_CONTACT_KEY, {
+        erase,
+        retentionDeadlineAt,
+        sealed,
+      });
+    }),
   };
 };

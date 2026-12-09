@@ -23,11 +23,8 @@ const SealPublicKey = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9_-]{87}$/u)
 );
 
-export const swagOptionsFrom = (
-  bindings: SwagBindings,
-  rateLimits: RateLimits
-) =>
-  Effect.gen(function* readSwagOptions() {
+export const swagOptionsFrom = Effect.fn("swagOptionsFrom")(
+  function* swagOptionsFrom(bindings: SwagBindings, rateLimits: RateLimits) {
     const intakeToken = yield* secret("SWAG_INTAKE_TOKEN");
 
     const pepper = yield* secret("SWAG_PEPPER");
@@ -78,4 +75,5 @@ export const swagOptionsFrom = (
       vault: swagVaultWriter(vault.value),
       limits: swagLimitsFrom(rateLimits, submitLimit),
     });
-  });
+  }
+);

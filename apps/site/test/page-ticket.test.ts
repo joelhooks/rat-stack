@@ -112,10 +112,12 @@ it.effect(
       const mints = yield* Ref.make(0);
 
       const counted = Layer.succeed(IntakeTicket, {
-        mint: (source) =>
-          tickets
-            .mint(source)
-            .pipe(Effect.tap(() => Ref.update(mints, (count) => count + 1))),
+        mint: Effect.fn("IntakeTicket.mint")(
+          (...[source]: Parameters<IntakeTicket["Service"]["mint"]>) =>
+            tickets
+              .mint(source)
+              .pipe(Effect.tap(() => Ref.update(mints, (count) => count + 1)))
+        ),
         verify: tickets.verify,
       });
 
@@ -205,10 +207,11 @@ it.effect(
           mode === "absent"
             ? Layer.empty
             : Layer.succeed(IntakeTicket, {
-                mint: () =>
+                mint: Effect.fn("IntakeTicket.mint")(() =>
                   mode === "empty"
                     ? Effect.succeed("")
-                    : Effect.die("ticket mint unavailable"),
+                    : Effect.die("ticket mint unavailable")
+                ),
                 verify: tickets.verify,
               })
         );
