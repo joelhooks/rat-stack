@@ -1,4 +1,9 @@
-export { UNCAPTURED_PATHS, captureWith, withEventCapture } from "./capture.js";
+export {
+  UNCAPTURED_MCP_TOOLS,
+  UNCAPTURED_PATHS,
+  captureWith,
+  withEventCapture,
+} from "./capture.js";
 
 export type { CaptureOptions } from "./capture.js";
 

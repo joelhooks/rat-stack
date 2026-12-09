@@ -49,8 +49,21 @@ export default class SwagWorker extends Cloudflare.Worker<SwagWorker>()(
     const intake = yield* SwagIntakeApi;
     const operator = yield* SwagOperatorApi;
 
+    const intakeToken = yield* Config.option(
+      Config.Redacted(SWAG_INTAKE_TOKEN)
+    );
+
+    const operatorToken = yield* Config.option(
+      Config.Redacted(SWAG_OPERATOR_TOKEN)
+    );
+
     return {
-      fetch: routeSwag({ intake: intake.fetch, operator: operator.fetch }),
+      fetch: routeSwag({
+        intake: intake.fetch,
+        operator: operator.fetch,
+        intakeToken,
+        operatorToken,
+      }),
     };
   }).pipe(Effect.provide(SwagLive))
 ) {}

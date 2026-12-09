@@ -130,18 +130,31 @@ export const UNCAPTURED_PATHS: ReadonlySet<string> = new Set([
   "/api/swagRequest",
 ]);
 
+export const UNCAPTURED_MCP_TOOLS: ReadonlySet<string> = new Set([
+  "requestSwag",
+  "swagRequest",
+]);
+
+const isUncaptured = (request: HttpServerRequest.HttpServerRequest) => {
+  const { pathname } = new URL(request.url, "https://localhost");
+  const tool = request.headers["mcp-name"];
+
+  return (
+    pathname.startsWith("/operator/interest") ||
+    UNCAPTURED_PATHS.has(pathname) ||
+    (pathname === "/mcp" &&
+      tool !== undefined &&
+      UNCAPTURED_MCP_TOOLS.has(tool))
+  );
+};
+
 export const withEventCapture =
   <RB>(options: CaptureOptions<RB>) =>
   <E, R>(app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
     Effect.gen(function* captureRequest() {
       const request = yield* HttpServerRequest.HttpServerRequest;
 
-      const { pathname } = new URL(request.url, "https://localhost");
-
-      if (
-        pathname.startsWith("/operator/interest") ||
-        UNCAPTURED_PATHS.has(pathname)
-      ) {
+      if (isUncaptured(request)) {
         return yield* app;
       }
 

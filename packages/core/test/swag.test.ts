@@ -24,6 +24,8 @@ import {
   swagOffline,
   swagOutOfStock,
   swagRequest,
+  swagRequestNotFound,
+  swagStock,
   swagTicketSource,
 } from "../src/swag.js";
 import type { PreparedSwagRequest } from "../src/swag.js";
@@ -190,6 +192,58 @@ it.effect("swagRequest with the desk offline answers SwagOffline", () =>
 
     expect(outcome._tag).toBe("SwagOffline");
   })
+);
+
+it.effect.prop(
+  "without tickets, swagStock and swagRequest answer offline before touching an available desk",
+  {
+    tickets: Schema.Boolean,
+    tool: Schema.Literals(["stock", "status"]),
+  },
+  ({ tickets, tool }) =>
+    Effect.gen(function* ticketsGateEveryTool() {
+      const reached: string[] = [];
+
+      const desk = {
+        available: true,
+        stock: () =>
+          Effect.sync(() => reached.push("stock")).pipe(
+            Effect.as({ items: [], shipsTo: [] })
+          ),
+        bindingOf: () => Effect.die("unused"),
+        submit: () => Effect.die("unused"),
+        status: () =>
+          Effect.sync(() => reached.push("status")).pipe(
+            Effect.andThen(Effect.fail(swagRequestNotFound()))
+          ),
+      };
+
+      const call =
+        tool === "stock"
+          ? swagStock.handler({}).pipe(Effect.asVoid)
+          : swagRequest
+              .handler({
+                requestId: "swag_0123456789abcdef0123456789abcdef",
+                secret: Redacted.make("c".repeat(64)),
+              })
+              .pipe(Effect.asVoid);
+
+      const outcome = yield* call.pipe(
+        Effect.provideService(SwagDesk, desk),
+        Effect.provideService(SwagGate, {
+          allow: () => Effect.succeed("allowed" as const),
+        }),
+        (effect) =>
+          tickets ? Effect.provide(effect, IntakeTicket.testLayer) : effect,
+        Effect.match({
+          onFailure: (failure) => failure._tag,
+          onSuccess: () => "ok",
+        })
+      );
+
+      expect(reached).toEqual(tickets ? [tool] : []);
+      expect(outcome === "SwagOffline").toBe(!tickets);
+    })
 );
 
 const Local = Schema.String.check(

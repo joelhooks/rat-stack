@@ -9,7 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { expect } from "vitest";
 
 import { errorPages } from "../src/app.js";
-import { SWAG_PRIVATE_PATHS } from "../src/http-privacy.js";
+import { PRIVATE_INCIDENT_PATHS } from "../src/http-privacy.js";
 import {
   logRequestIncident,
   observeRequestIncidents,
@@ -557,9 +557,9 @@ it.effect("draws incident ids from the SecureRandom service as v4 UUIDs", () =>
 );
 
 it.effect.prop(
-  "a swag request incident keeps the error class and drops every message",
+  "a swag or MCP request incident keeps the error class and drops every message",
   {
-    path: Arbitrary.schema(Schema.Literals([...SWAG_PRIVATE_PATHS])),
+    path: Arbitrary.schema(Schema.Literals([...PRIVATE_INCIDENT_PATHS])),
     word: generatedWord,
     failed: Arbitrary.schema(Schema.Boolean),
   },

@@ -5,6 +5,7 @@ import {
   swagAlreadyRequested,
   swagNotShippingThere,
   swagOutOfStock,
+  swagTicketRefused,
 } from "@rat-stack/core/swag";
 import type {
   PreparedSwagRequest,
@@ -139,7 +140,7 @@ const splitSku = (sku: typeof Sku.Type) => itemAndSize[sku];
 
 const offlineOnDefect = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
-    Effect.tapCause(() => Effect.logWarning("swag desk call failed")),
+    Effect.tapDefect(() => Effect.logWarning("swag desk call failed")),
     Effect.catchDefect(() => Effect.fail(swagOffline()))
   );
 
@@ -148,9 +149,7 @@ export const swagDesk = (
 ): (typeof SwagDesk)["Service"] => {
   const { keys } = options;
 
-  const bearer = {
-    headers: { authorization: `Bearer ${Redacted.value(keys.intakeToken)}` },
-  };
+  const authorization = `Bearer ${Redacted.value(keys.intakeToken)}`;
 
   const intake = <A, E, R>(
     use: (
@@ -161,9 +160,13 @@ export const swagDesk = (
       Effect.scoped,
       Effect.timeout("10 seconds"),
       Effect.provide(FetchHttpClient.layer),
-      Effect.provideService(FetchHttpClient.Fetch, (input, init) =>
-        options.fetcher.fetch(new Request(input, init))
-      )
+      Effect.provideService(FetchHttpClient.Fetch, (input, init) => {
+        const request = new Request(input, init);
+
+        request.headers.set("authorization", authorization);
+
+        return options.fetcher.fetch(request);
+      })
     );
 
   const derived = (request: PreparedSwagRequest) =>
@@ -193,7 +196,7 @@ export const swagDesk = (
   return {
     available: true,
     stock: () =>
-      intake((api) => api.SwagStock({}, bearer)).pipe(
+      intake((api) => api.SwagStock({})).pipe(
         Effect.map((report) => ({
           items: report.stock.map(({ sku, available }) => ({
             ...splitSku(sku),
@@ -223,18 +226,22 @@ export const swagDesk = (
           const sku = yield* skuOf(request).pipe(Effect.orDie);
 
           const existing = yield* intake((api) =>
-            api.SwagRequestStatus(
-              { requestId: ids.requestId, secretDigest: ids.secretDigest },
-              bearer
-            )
+            api.SwagRequestStatus({
+              requestId: ids.requestId,
+              secretDigest: ids.secretDigest,
+            })
           ).pipe(
-            Effect.map(() => true),
-            Effect.catchTag("RequestNotFound", () => Effect.succeed(false)),
+            Effect.map((report) => Option.some(report.status)),
+            Effect.catchTag("RequestNotFound", () =>
+              Effect.succeed(Option.none<string>())
+            ),
             Effect.mapError(() => swagOffline())
           );
 
-          if (existing) {
-            return { requestId: ids.requestId, secret: ids.secret };
+          if (Option.isSome(existing)) {
+            return existing.value === "pending"
+              ? { requestId: ids.requestId, secret: ids.secret }
+              : yield* swagTicketRefused();
           }
 
           const envelope = yield* sealContact(
@@ -265,8 +272,8 @@ export const swagDesk = (
             kid: Kid.make(envelope.kid),
           };
 
-          yield* intake((api) =>
-            api.SubmitRequest(SHELF, submitted, bearer)
+          const receipt = yield* intake((api) =>
+            api.SubmitRequest(SHELF, submitted)
           ).pipe(
             Effect.catchTags({
               OutOfStock: () => Effect.fail(swagOutOfStock()),
@@ -284,9 +291,11 @@ export const swagDesk = (
             )
           );
 
-          yield* options.vault
-            .write(ids.requestId, canonicalEnvelope(envelope))
-            .pipe(Effect.catchCause(() => Effect.fail(swagOffline())));
+          if (receipt.reply.outcome === "received") {
+            yield* options.vault
+              .write(ids.requestId, canonicalEnvelope(envelope))
+              .pipe(Effect.catchCause(() => Effect.fail(swagOffline())));
+          }
 
           return { requestId: ids.requestId, secret: ids.secret };
         })
@@ -303,7 +312,7 @@ export const swagDesk = (
           );
 
           const read = intake((api) =>
-            api.SwagRequestStatus({ requestId, secretDigest }, bearer)
+            api.SwagRequestStatus({ requestId, secretDigest })
           ).pipe(
             Effect.catchTag("RequestNotFound", () =>
               Effect.fail(swagRequestNotFound())
@@ -315,18 +324,27 @@ export const swagDesk = (
             )
           );
 
-          yield* read;
+          const initial = yield* read;
 
           if (lookup.withdraw) {
             yield* intake((api) =>
-              api.WithdrawRequest(SHELF, { requestId, secretDigest }, bearer)
-            ).pipe(Effect.mapError(() => swagOffline()));
+              api.WithdrawRequest(SHELF, { requestId, secretDigest })
+            ).pipe(
+              Effect.catchTag("RequestNotFound", () =>
+                Effect.fail(swagRequestNotFound())
+              ),
+              Effect.mapError((failure) =>
+                Predicate.isTagged(failure, "SwagRequestNotFound")
+                  ? failure
+                  : swagOffline()
+              )
+            );
             yield* options.vault
               .forget(requestId)
               .pipe(Effect.catchCause(() => Effect.fail(swagOffline())));
           }
 
-          const report = yield* read;
+          const report = lookup.withdraw ? yield* read : initial;
 
           return {
             requestId: report.requestId,

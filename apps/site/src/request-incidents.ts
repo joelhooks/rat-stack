@@ -14,7 +14,7 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { SWAG_PRIVATE_PATHS } from "./http-privacy.js";
+import { PRIVATE_INCIDENT_PATHS } from "./http-privacy.js";
 
 const ErrorIdentity = Schema.Struct({
   _tag: Schema.optional(Schema.String),
@@ -179,7 +179,7 @@ export const logRequestIncident = Effect.fnUntraced(
 
     const withheld =
       Option.isSome(request) &&
-      SWAG_PRIVATE_PATHS.has(
+      PRIVATE_INCIDENT_PATHS.has(
         new URL(request.value.url, "https://ratstack.sh").pathname
       );
 

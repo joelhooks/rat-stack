@@ -1,3 +1,5 @@
+import { fromBase64Url } from "@rat-stack/swag/Contact/ContactEnvelope";
+import { isSealKey } from "@rat-stack/swag/Contact/ContactSeal";
 import { Config, Effect, Option, Redacted, Schema } from "effect";
 
 import type { RateLimits } from "../rate-limits.js";
@@ -33,8 +35,14 @@ export const swagOptionsFrom = (
     const idKey = yield* secret("SWAG_ID_KEY");
 
     const sealPublicKey = yield* Config.option(
-      Config.schema(SealPublicKey, "SWAG_SEAL_PUBLIC_KEY")
+      Config.String("SWAG_SEAL_PUBLIC_KEY")
+    ).pipe(
+      Effect.map(Option.flatMap(Schema.decodeUnknownOption(SealPublicKey)))
     );
+
+    const sealKeyImports =
+      Option.isSome(sealPublicKey) &&
+      (yield* isSealKey(fromBase64Url(sealPublicKey.value)));
 
     const fetcher = Schema.decodeUnknownOption(AssetBindingSchema)(
       bindings.service
@@ -51,8 +59,10 @@ export const swagOptionsFrom = (
       Option.isNone(pepper) ||
       Option.isNone(idKey) ||
       Option.isNone(sealPublicKey) ||
+      !sealKeyImports ||
       Option.isNone(fetcher) ||
-      Option.isNone(vault)
+      Option.isNone(vault) ||
+      Option.isNone(submitLimit)
     ) {
       return Option.none<SwagOptions>();
     }

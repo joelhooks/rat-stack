@@ -9,6 +9,11 @@ export const SWAG_PRIVATE_PATHS: ReadonlySet<string> = new Set([
   "/api/swagRequest",
 ]);
 
+export const PRIVATE_INCIDENT_PATHS: ReadonlySet<string> = new Set([
+  ...SWAG_PRIVATE_PATHS,
+  "/mcp",
+]);
+
 export const privateMcpTracingLayer = HttpRouter.middleware((httpEffect) =>
   httpEffect.pipe(Effect.withTracerEnabled(false))
 ).layer;

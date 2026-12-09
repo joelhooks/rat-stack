@@ -14,6 +14,7 @@ import { TestClock } from "effect/testing";
 
 import {
   RequestBodySchema,
+  UNCAPTURED_MCP_TOOLS,
   UNCAPTURED_PATHS,
   VISITOR_COOKIE,
   VisitorSalt,
@@ -184,6 +185,45 @@ describe("request capture", () => {
         expect(response.headers["set-cookie"]).toBeUndefined();
         expect(yield* (yield* EventSinkMemory).events).toEqual([]);
       }).pipe(Effect.provide(memoryEventsLayer("property-salt")))
+  );
+
+  it.effect.prop(
+    "an MCP call to a swag tool records nothing, and any other MCP tool still records one event",
+    {
+      generated: exchange,
+      swag: Arbitrary.schema(Schema.Literals([...UNCAPTURED_MCP_TOOLS])),
+      other: Arbitrary.schema(
+        Schema.Literals(["search", "read", "joinInterest"])
+      ),
+    },
+    ({ generated, other, swag }) => {
+      const call = (tool: string) =>
+        capture(generated.scenario.mode)(appFor(generated)).pipe(
+          Effect.provideService(
+            HttpServerRequest.HttpServerRequest,
+            HttpServerRequest.fromWeb(
+              new Request("https://ratstack.sh/mcp", {
+                body: "{}",
+                headers: {
+                  "cf-connecting-ip": "203.0.113.7",
+                  "content-type": "application/json",
+                  "mcp-method": "tools/call",
+                  "mcp-name": tool,
+                },
+                method: "POST",
+              })
+            )
+          )
+        );
+
+      return Effect.gen(function* skipSwagMcp() {
+        yield* call(swag);
+        expect(yield* (yield* EventSinkMemory).events).toEqual([]);
+
+        yield* call(other);
+        expect(yield* (yield* EventSinkMemory).events).toHaveLength(1);
+      }).pipe(Effect.provide(memoryEventsLayer("property-salt")));
+    }
   );
 
   it.effect.prop(

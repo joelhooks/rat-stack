@@ -14,6 +14,7 @@ import {
 import { SwagIntakeApi } from "@rat-stack/swag/SwagIntakeApi.api";
 import { SwagOperatorApi } from "@rat-stack/swag/SwagOperatorApi.api";
 import { ConfigProvider, Effect, Exit, Layer } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as Predicate from "effect/Predicate";
 
 import SwagWorker from "../src/SwagWorker.ts";
@@ -32,10 +33,6 @@ const intakeToken = "synthetic-swag-intake-token";
 
 const operatorToken = "synthetic-swag-operator-token";
 
-const bearer = (token: string) => ({
-  headers: { authorization: `Bearer ${token}` },
-});
-
 const tagOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.match(effect, {
     onFailure: (error) =>
@@ -45,7 +42,31 @@ const tagOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     onSuccess: () => "accepted",
   });
 
+const refusedAtBoundary = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.exit(effect).pipe(
+    Effect.map((exit) =>
+      Exit.isSuccess(exit) ? "accepted" : "refused at the route boundary"
+    )
+  );
+
 const fill = (character: string, length: number) => character.repeat(length);
+
+const withBearer = <A, E, R>(client: Effect.Effect<A, E, R>, token: string) =>
+  client.pipe(
+    Effect.provide(
+      Layer.effect(
+        HttpClient.HttpClient,
+        HttpClient.HttpClient.pipe(
+          Effect.map((http) =>
+            HttpClient.mapRequest(
+              http,
+              HttpClientRequest.setHeader("authorization", `Bearer ${token}`)
+            )
+          )
+        )
+      ).pipe(Layer.provide(FetchHttpClient.layer))
+    )
+  );
 
 test.provider(
   "the bundled SwagWorker serves each Api only to its own token and reads the D1 vault",
@@ -54,34 +75,67 @@ test.provider(
       // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors; this local bundled-runtime boundary closes them with orDie.
       const worker = yield* stack.deploy(SwagWorker).pipe(Effect.orDie);
       const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
-      const intake = yield* SwagIntakeApi.clientHttp(`${url}/intake`);
-      const operator = yield* SwagOperatorApi.clientHttp(`${url}/operator`);
-      const crossed = yield* SwagOperatorApi.clientHttp(`${url}/intake`);
+
+      const intake = yield* withBearer(
+        SwagIntakeApi.clientHttp(`${url}/intake`),
+        intakeToken
+      );
+
+      const operator = yield* withBearer(
+        SwagOperatorApi.clientHttp(`${url}/operator`),
+        operatorToken
+      );
+
+      const operatorWithIntakeToken = yield* withBearer(
+        SwagOperatorApi.clientHttp(`${url}/operator`),
+        intakeToken
+      );
+
+      const intakeWithOperatorToken = yield* withBearer(
+        SwagIntakeApi.clientHttp(`${url}/intake`),
+        operatorToken
+      );
+
+      const crossed = yield* withBearer(
+        SwagOperatorApi.clientHttp(`${url}/intake`),
+        operatorToken
+      );
+
       const requestId = RequestId.make(`swag_${fill("a", 32)}`);
       const us = Country.make("US");
 
+      for (const [path, authorization] of [
+        ["intake", undefined],
+        ["operator", undefined],
+        ["intake", `Bearer ${operatorToken}`],
+        ["operator", `Bearer ${intakeToken}`],
+      ] as const) {
+        const raw = yield* HttpClient.execute(
+          HttpClientRequest.post(`${url}/${path}`).pipe(
+            HttpClientRequest.bodyText("{}"),
+            HttpClientRequest.setHeaders(
+              authorization === undefined ? {} : { authorization }
+            )
+          )
+        ).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie);
+
+        expect(raw.status, `${path} ${authorization ?? "none"}`).toBe(401);
+      }
+
       expect(
-        yield* tagOf(
-          operator.SetShipTo(SHELF, { countries: [us] }, bearer(intakeToken))
+        yield* refusedAtBoundary(
+          operatorWithIntakeToken.SetShipTo(SHELF, { countries: [us] })
         )
-      ).toBe("Unauthorized");
+      ).toBe("refused at the route boundary");
 
       const crossedExit = yield* Effect.exit(
-        crossed.SetShipTo(SHELF, { countries: [us] }, bearer(operatorToken))
+        crossed.SetShipTo(SHELF, { countries: [us] })
       );
 
       expect(Exit.isSuccess(crossedExit)).toBe(false);
 
-      yield* operator.SetShipTo(
-        SHELF,
-        { countries: [us] },
-        bearer(operatorToken)
-      );
-      yield* operator.SetCount(
-        SHELF,
-        { sku: "shirt-l", count: 1 },
-        bearer(operatorToken)
-      );
+      yield* operator.SetShipTo(SHELF, { countries: [us] });
+      yield* operator.SetCount(SHELF, { sku: "shirt-l", count: 1 });
 
       const submit = {
         requestId,
@@ -96,38 +150,35 @@ test.provider(
       };
 
       expect(
-        yield* tagOf(intake.SubmitRequest(SHELF, submit, bearer(operatorToken)))
-      ).toBe("Unauthorized");
-
-      yield* intake.SubmitRequest(SHELF, submit, bearer(intakeToken));
-
-      expect(
-        yield* intake.SwagRequestStatus(
-          { requestId, secretDigest: submit.secretDigest },
-          bearer(intakeToken)
+        yield* refusedAtBoundary(
+          intakeWithOperatorToken.SubmitRequest(SHELF, submit)
         )
-      ).toMatchObject({ status: "pending" });
-      expect(
-        yield* tagOf(operator.SwagContact({ requestId }, bearer(operatorToken)))
-      ).toBe("ContactMissing");
+      ).toBe("refused at the route boundary");
 
-      const queue = yield* operator.SwagQueue(
-        { statuses: ["pending"] },
-        bearer(operatorToken)
+      yield* intake.SubmitRequest(SHELF, submit);
+
+      expect(
+        yield* intake.SwagRequestStatus({
+          requestId,
+          secretDigest: submit.secretDigest,
+        })
+      ).toMatchObject({ status: "pending" });
+      expect(yield* tagOf(operator.SwagContact({ requestId }))).toBe(
+        "ContactMissing"
       );
+
+      const queue = yield* operator.SwagQueue({ statuses: ["pending"] });
 
       expect(JSON.stringify(queue)).not.toContain(fill("e", 64));
       expect(
-        yield* tagOf(
-          operator.SwagQueue({ statuses: ["pending"] }, bearer(intakeToken))
+        yield* refusedAtBoundary(
+          operatorWithIntakeToken.SwagQueue({ statuses: ["pending"] })
         )
-      ).toBe("Unauthorized");
+      ).toBe("refused at the route boundary");
 
       const elsewhere = yield* SwagIntakeApi.clientHttp(`${url}/elsewhere`);
 
-      const elsewhereExit = yield* Effect.exit(
-        elsewhere.SwagStock({}, bearer(intakeToken))
-      );
+      const elsewhereExit = yield* Effect.exit(elsewhere.SwagStock({}));
 
       expect(Exit.isSuccess(elsewhereExit)).toBe(false);
     }).pipe(

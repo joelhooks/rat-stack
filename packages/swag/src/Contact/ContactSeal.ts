@@ -75,6 +75,22 @@ const sealFailed = () => new ContactSealFailed();
 
 const openRejected = () => new ContactOpenFailed({ reason: "rejected" });
 
+export const isSealKey = (rawPublicKey: Uint8Array) =>
+  attempt(
+    () =>
+      crypto.subtle.importKey(
+        "raw",
+        arrayBufferOf(rawPublicKey),
+        P256,
+        true,
+        []
+      ),
+    sealFailed
+  ).pipe(
+    Effect.as(rawPublicKey.length === 65),
+    Effect.orElseSucceed(() => false)
+  );
+
 export const sealContact = (
   rawPublicKey: Uint8Array,
   contact: typeof Contact.Type,

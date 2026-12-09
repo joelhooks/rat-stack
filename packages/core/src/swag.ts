@@ -23,6 +23,7 @@ import { swagOffline } from "./swag-offline.js";
 import type { SwagOffline } from "./swag-offline.js";
 import type { SwagOutOfStock } from "./swag-out-of-stock.js";
 import type { SwagRequestNotFound } from "./swag-request-not-found.js";
+import type { SwagTicketRefused } from "./swag-ticket-refused.js";
 import {
   SWAG_TICKET_TTL_MINUTES,
   swagTicketRefused,
@@ -127,7 +128,8 @@ export type SwagSubmitFailure =
   | SwagBusy
   | SwagOutOfStock
   | SwagNotShippingThere
-  | SwagAlreadyRequested;
+  | SwagAlreadyRequested
+  | SwagTicketRefused;
 
 export const SwagDesk = Context.Reference<{
   readonly available: boolean;
@@ -232,7 +234,9 @@ export const swagStock = implement(swagStockContract, () =>
     Effect.gen(function* readSwagStock() {
       const desk = yield* SwagDesk;
 
-      if (!desk.available) {
+      const tickets = yield* Effect.serviceOption(IntakeTicket);
+
+      if (Option.isNone(tickets) || !desk.available) {
         return yield* swagOffline();
       }
 
@@ -288,7 +292,9 @@ export const swagRequest = implement(swagRequestContract, (input) =>
     Effect.gen(function* lookUpSwagRequest() {
       const desk = yield* SwagDesk;
 
-      if (!desk.available) {
+      const tickets = yield* Effect.serviceOption(IntakeTicket);
+
+      if (Option.isNone(tickets) || !desk.available) {
         return yield* swagOffline();
       }
 

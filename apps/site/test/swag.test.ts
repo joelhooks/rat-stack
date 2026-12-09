@@ -19,6 +19,7 @@ import { Country } from "@rat-stack/swag/Shelf/SwagValues";
 import { SwagIntakeApi } from "@rat-stack/swag/SwagIntakeApi.api";
 import { Unauthorized } from "@rat-stack/swag/Unauthorized.rejection";
 import {
+  Deferred,
   Effect,
   Layer,
   Logger,
@@ -28,7 +29,7 @@ import {
   Schema,
   Tracer,
 } from "effect";
-import { HttpRouter } from "effect/http";
+import { HttpRouter, HttpServerRequest } from "effect/http";
 
 import { makeSwagWorld } from "../../../packages/swag/test/swag-world.ts";
 import { mischiefRoutes } from "../src/app.js";
@@ -61,7 +62,15 @@ interface VaultLog {
   readonly forgotten: string[];
 }
 
-const swagService = Effect.gen(function* serveSwag() {
+const intakeTags = ["SubmitRequest", "SwagRequestStatus", "WithdrawRequest"];
+
+const swagServiceHolding = Effect.fn("swagServiceHolding")(function* serveSwag(
+  holdSubmits: number
+) {
+  const calls: string[] = [];
+  const authorizations = new Set<string | undefined>();
+  const allSubmitted = yield* Deferred.make<boolean>();
+  let submits = 0;
   const world = makeSwagWorld();
   const context = yield* Layer.build(world.layer);
 
@@ -82,7 +91,39 @@ const swagService = Effect.gen(function* serveSwag() {
     Effect.gen(function* hostIntake() {
       const api = yield* SwagIntakeApi;
 
-      return HttpRouter.add("*", "/*", api.fetch);
+      const tapIntake = Effect.gen(function* tapIntake() {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const body = yield* request.text.pipe(Effect.orDie);
+        const tag = intakeTags.find((name) => body.includes(name)) ?? "other";
+
+        calls.push(tag);
+        authorizations.add(request.headers.authorization);
+
+        if (tag === "SubmitRequest" && holdSubmits > 0) {
+          submits += 1;
+
+          if (submits >= holdSubmits) {
+            yield* Deferred.succeed(allSubmitted, true);
+          }
+
+          yield* Deferred.await(allSubmitted);
+        }
+
+        return yield* api.fetch.pipe(
+          Effect.provideService(
+            HttpServerRequest.HttpServerRequest,
+            HttpServerRequest.fromWeb(
+              new Request(request.originalUrl, {
+                body,
+                headers: { ...request.headers },
+                method: request.method,
+              })
+            )
+          )
+        );
+      });
+
+      return HttpRouter.add("*", "/*", tapIntake);
     })
   ).pipe(
     Layer.provide(bearerOnly),
@@ -97,8 +138,14 @@ const swagService = Effect.gen(function* serveSwag() {
 
   const respond: (request: Request) => Promise<Response> = handler;
 
-  return { fetch: respond } satisfies ServiceFetcher;
+  const fetcher: ServiceFetcher = { fetch: respond };
+
+  return { authorizations, calls, fetcher };
 });
+
+const swagService = swagServiceHolding(0).pipe(
+  Effect.map(({ fetcher }) => fetcher)
+);
 
 const swagOptions = (fetcher: ServiceFetcher, vault: VaultLog) =>
   Effect.gen(function* buildSwagOptions() {
@@ -173,6 +220,7 @@ const serve = (options: MischiefRouteOptions) =>
       Layer.provideMerge(router, Layer.succeedContext(services)),
       {
         middleware: captured.capture({
+          captureCity: true,
           identityMode: "daily",
           runInBackground: (effect) => effect,
         }),
@@ -208,7 +256,7 @@ const serve = (options: MischiefRouteOptions) =>
       );
     });
 
-    return { observed, send };
+    return { observed, recorded: captured.recorded, send };
   });
 
 const mcpHeaders = (tool: string) => ({
@@ -289,9 +337,9 @@ it.effect(
   () =>
     Effect.gen(function* requestAndWithdraw() {
       const vault: VaultLog = { written: new Map(), writes: [], forgotten: [] };
-      const fetcher = yield* swagService;
-      const swag = yield* swagOptions(fetcher, vault);
-      const { send } = yield* serve({ swag });
+      const service = yield* swagServiceHolding(0);
+      const swag = yield* swagOptions(service.fetcher, vault);
+      const { recorded, send } = yield* serve({ swag });
 
       const ticket = yield* pageTicket(send);
       expect(ticket).toMatch(/^test-ticket-/u);
@@ -313,6 +361,8 @@ it.effect(
       const swapped = yield* send(api("requestSwag", shirt(ticket, "m")));
       expect(swapped.body).toContain(SWAG_TICKET_REFUSED);
 
+      service.calls.length = 0;
+
       const status = yield* send(
         mcp("swagRequest", {
           requestId: receipt.requestId,
@@ -325,6 +375,7 @@ it.effect(
         )
       );
 
+      expect(service.calls).toEqual(["SwagRequestStatus"]);
       expect(status).toEqual({
         requestId: receipt.requestId,
         item: "shirt",
@@ -359,6 +410,41 @@ it.effect(
       expect(withdrawn.status).toBe("withdrawn");
       expect(withdrawn.addressKept).toBe(false);
       expect(vault.forgotten).toEqual([receipt.requestId]);
+
+      const replay = yield* send(api("requestSwag", shirt(ticket)));
+      expect(replay.body).toContain(SWAG_TICKET_REFUSED);
+      expect(replay.body).not.toContain("pending");
+      expect(vault.writes).toEqual([receipt.requestId]);
+      expect([...service.authorizations]).toEqual([`Bearer ${intakeToken}`]);
+      expect(yield* recorded).toEqual([]);
+    })
+);
+
+it.effect(
+  "two racing copies of one request share a receipt and write the vault once",
+  () =>
+    Effect.gen(function* racingRetries() {
+      const vault: VaultLog = { written: new Map(), writes: [], forgotten: [] };
+      const service = yield* swagServiceHolding(2);
+      const swag = yield* swagOptions(service.fetcher, vault);
+      const { send } = yield* serve({ swag });
+
+      const ticket = yield* pageTicket(send);
+
+      const [first, second] = yield* Effect.all(
+        [
+          send(api("requestSwag", shirt(ticket))),
+          send(api("requestSwag", shirt(ticket))),
+        ],
+        { concurrency: 2 }
+      );
+
+      expect(first.status).toBe(200);
+      expect(second.body).toBe(first.body);
+      expect(
+        service.calls.filter((tag) => tag === "SubmitRequest")
+      ).toHaveLength(2);
+      expect(vault.writes).toHaveLength(1);
     })
 );
 
@@ -460,7 +546,7 @@ it.effect(
       };
 
       const swag = yield* swagOptions(exploding, vault);
-      const { observed, send } = yield* serve({ swag });
+      const { observed, recorded, send } = yield* serve({ swag });
 
       const ticket = yield* pageTicket(send);
 
@@ -491,6 +577,8 @@ it.effect(
       );
 
       expect(crashed.body).toContain(SWAG_OFFLINE);
+
+      expect(yield* recorded).toEqual([]);
 
       const telemetry = yield* observed;
       expect(telemetry).not.toContain(canary);
