@@ -2,7 +2,7 @@
 
 Keep pinned dependencies here until npm publishes them. Each entry records its build source and removal condition. Nothing is vendored or patched right now.
 
-The current `xstate@6.0.0-beta.8` and `@xstate/effect@1.0.0-beta.4` pins come from npm. The bridge accepts Effect `^4.0.0`, XState `^6.0.0-beta.6`, and optional `@oxlint/plugins` `^1.76.0`. Its compiled `@xstate/effect/oxlint` export supplies `xstate-effect/no-inline-effect` at error severity.
+The current `xstate@6.0.0-beta.12` and `@xstate/effect@1.0.0-beta.5` pins come from npm. The bridge accepts Effect `^4.0.0`, XState `^6.0.0-beta.11`, and optional `@oxlint/plugins` `^1.76.0`. Its compiled `@xstate/effect/oxlint` export supplies `xstate-effect/no-inline-effect` at error severity.
 
 - **Vendored packages**: none.
 - **Preview snapshots**: none. Effect UI and its kit come from `effect/ui`, `effect/ui/html`, and `effect/ui/kit` in the exact `effect` pin. The website keeps `@effect/ui-devtools` at the matching npm version as a dev dependency. Motion's optional UI adapter needs only its `effect` peer.
