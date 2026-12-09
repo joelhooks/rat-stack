@@ -26,15 +26,10 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L13-L25
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/04-background-own-root.md"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
     publisher: "Effect-TS"
-    note: "A detached run left under its request misreports the trace; start a root with a link."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/Telemetry.ts#L123-L131
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/Telemetry.ts"
-    publisher: "Effect-TS"
-    note: "Background runs clear inherited span annotations, links and log annotations."
+    note: "A detached run left under its request misreports the trace; start a root with a link; Background runs clear inherited span annotations, links and log annotations."
     accessed: "2026-12-09"
 ---
 

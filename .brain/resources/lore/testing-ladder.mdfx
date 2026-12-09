@@ -77,7 +77,7 @@ That property exercises decisions over generated input. It complements the liste
 
 A passing check proves only that its configured rules found nothing.
 A gate test that plants a floating Effect would prove the rules are still on, because the checker must fail on it.
-rat-stack has no such test yet. See [the fence](/lore/the-fence#prove-the-fence-still-catches).
+rat-stack has no such test yet. See [the fence](/lore/the-fence#prove-it-catches).
 
 Lefthook runs checks and tests on the staged tree before a commit. CI still checks and tests the whole repo.
 A failed hook needs a fix; disabling it bypasses the fence.

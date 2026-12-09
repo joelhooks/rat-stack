@@ -65,7 +65,7 @@ A property earns its place only if breaking the code breaks it. When first writt
 A second property with an independent list of sensitive keys closed the gap. The failure shrank to a single input, `"secret": "token"`. See [tests that earn their place](/lore/tests-that-earn-their-place).
 
 The same independent list belongs in telemetry tests: assert that no secret or personal value appears in any span attribute value.
-See [assert the telemetry too](/lore/tests-that-earn-their-place#assert-the-telemetry-too).
+See [test telemetry as a contract](/lore/tests-that-earn-their-place#telemetry-contract).
 
 For sequences of actions, use [model-based testing](/lore/model-based-testing).
 

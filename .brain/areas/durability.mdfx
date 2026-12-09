@@ -44,15 +44,10 @@ sources:
     publisher: "Cloudflare"
     note: "Work after the response keeps the Worker alive until it settles."
     accessed: "2026-10-23"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/06-parent-or-link.md#L13-L25
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/06-parent-or-link.md"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
     publisher: "Effect-TS"
-    note: "Parent when the caller waits; link on push or fan-out."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
-    publisher: "Effect-TS"
-    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    note: "Parent when the caller waits; link on push or fan-out; Lifecycle balance rules: started = closed + failed, delivered = closed."
     accessed: "2026-12-09"
 ---
 

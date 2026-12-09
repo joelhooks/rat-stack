@@ -64,6 +64,13 @@ Leaves live in the repo; read them from a checkout.
 
 - [durability](/skills/durability): any I/O boundary, pool, provider call, waiter, fan-out, flag, or gate. The hub lists seven patterns, each with its principle, example, and fence.
 
+**Observability**
+
+- `skills/rat-stack-mode/principles/parent-when-waiting-link-on-fan-out.md`: starting background, batch, or fan-out work.
+- `skills/rat-stack-mode/principles/labels-filter-ids-trace.md`: adding metrics, labels, span names, or attributes.
+- `skills/rat-stack-mode/principles/telemetry-is-a-tested-contract.md`: adding spans or diagnostics that someone reads from traces.
+- `skills/rat-stack-mode/principles/alarm-on-what-must-balance.md`: choosing what to monitor for a lifecycle.
+
 **Verification**
 
 - `skills/rat-stack-mode/principles/check-the-actual-artifact.md`: finishing work or reviewing another agent's result.
@@ -72,6 +79,7 @@ Leaves live in the repo; read them from a checkout.
 - `skills/rat-stack-mode/principles/find-the-cause-first.md`: fixing failures or slow runs.
 - `skills/rat-stack-mode/principles/rebuild-what-you-run.md`: running or debugging an artifact someone else built.
 - `skills/rat-stack-mode/principles/measure-real-limits.md`: setting budgets or diagnosing contention.
+- `skills/rat-stack-mode/principles/prove-the-fence-catches.md`: changing lint config, diagnostics, checker pins, or the gate.
 
 **Agents**
 

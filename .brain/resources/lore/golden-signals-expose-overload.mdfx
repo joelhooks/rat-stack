@@ -17,20 +17,10 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/10-labels-vs-attributes.md#L13-L26
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/10-labels-vs-attributes.md"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
     publisher: "Effect-TS"
-    note: "Metric labels come from small closed sets; one item's id goes on a span attribute; the isolate label is the one accepted exception."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/Telemetry.ts#L133-L160
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/Telemetry.ts"
-    publisher: "Effect-TS"
-    note: "Counters exported from each isolate carry an isolate label."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
-    publisher: "Effect-TS"
-    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    note: "Metric labels come from small closed sets; one item's id goes on a span attribute; the isolate label is the one accepted exception; Counters exported from each isolate carry an isolate label; Lifecycle balance rules: started = closed + failed, delivered = closed."
     accessed: "2026-12-09"
 ---
 

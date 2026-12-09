@@ -57,15 +57,10 @@ sources:
     publisher: "Kit Langton"
     note: "Topic framing for expected failures and defects; older TaggedErrorClass and catchAllDefect names are not used here."
     accessed: "2026-10-06"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
     publisher: "Effect-TS"
-    note: "Bug 2: try/catch in a generator never catches an Effect failure."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L138-L142
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
-    publisher: "Effect-TS"
-    note: "A refused operation fails its span, asserted with a recording tracer."
+    note: "Bug 2: try/catch in a generator never catches an Effect failure; A refused operation fails its span, asserted with a recording tracer."
     accessed: "2026-12-09"
 ---
 

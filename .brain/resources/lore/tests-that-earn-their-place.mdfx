@@ -52,25 +52,10 @@ sources:
     publisher: "Kit Langton"
     note: "Topic framing for Effect-aware tests and replaceable services; the property/model standard is rat-stack's policy."
     accessed: "2026-10-06"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/TestApp.ts"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
     publisher: "Effect-TS"
-    note: "Tests supply a recording tracer."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L26-L56
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
-    publisher: "Effect-TS"
-    note: "Span names use route templates, never raw ids."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L166-L172
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
-    publisher: "Effect-TS"
-    note: "No secret appears in any span attribute value."
-    accessed: "2026-12-09"
-  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L175-L291
-    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
-    publisher: "Effect-TS"
-    note: "Exact diagnostic reason sequences are asserted."
+    note: "A recording tracer in the test harness; tests that pin span names, diagnostic reason sequences, failed refusal spans, and the absence of secrets in attribute values."
     accessed: "2026-12-09"
 ---
 
@@ -133,21 +118,6 @@ When the sensitive-query test was first written, deleting `token` from the filte
 An independent sensitive-key property closed the gap.
 [Property-based testing](/lore/property-based-testing) records that planted violation and the smaller counterexample.
 
-## Assert the telemetry too
-
-A span an operator or agent relies on is part of the behavior.
-If someone drops it, a test should fail. Otherwise the gap shows up during an incident.
-
-Supply a recording Tracer through a Layer, the same way the test supplies any other service. Then assert:
-
-- Span names use the route template, such as `PUT /polls/:pollId/response`. A raw id never appears in a span name.
-- A refused operation ends its span as a failure.
-- A diagnostic that explains a refusal records the exact sequence of reasons, so a dropped or reordered reason fails the test.
-- No secret or personal value appears in any span attribute value. State the forbidden values independently, as the sensitive-key property above does.
-
-The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L26-L56) tests its spans this way, with a [recording tracer in its test app](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288).
-[Trace operations where they mean something](/lore/trace-meaningful-operations) covers which spans to keep.
-
 ## Generate histories when order matters
 
 The inspection lifecycle keeps its first terminal outcome after later commands.
@@ -158,6 +128,21 @@ The model generates action sequences and checks each step:
 
 [Model-based testing](/lore/model-based-testing) explains how to check the system against a model after each step.
 [Agents explore, tests remember](/lore/agents-explore-tests-remember) explains how exploration can expose a behavior gap worth making repeatable.
+
+## Test telemetry as a contract {#telemetry-contract}
+
+A span or diagnostic that an agent reads from traces is behavior. Supply a recording Tracer and assert it.
+
+- Span names use route templates, such as `PUT /polls/:pollId/response`, never raw ids.
+- Diagnostic reasons arrive in the exact expected sequence, such as missing, malformed, invalid, ok, expired.
+- A refused operation fails its span.
+- No secret or personal value appears in any attribute value. State the forbidden values independently, as the sensitive-key property above does.
+
+When someone drops the diagnostic, a test fails. Otherwise the gap shows up during an incident.
+The [Effect Days 2026 workshop tests](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L175-L291) assert each of these with one [recording tracer](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288).
+In rat-stack, `apps/web/test/tracing.test.ts` records spans and checks the private tracer.
+
+[Trace operations where they mean something](/lore/trace-meaningful-operations#telemetry-contract) covers the span shapes.
 
 ## Common wrong approach
 
