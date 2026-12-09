@@ -1,5 +1,6 @@
 import type { GuideEntry } from "@rat-stack/capability/guide";
-import type { SearchOutput } from "@rat-stack/core/contracts";
+import { contentKindLabels } from "@rat-stack/core/contracts";
+import type { ContentKindValue, SearchOutput } from "@rat-stack/core/contracts";
 
 import { agentNextActions } from "./agent-guide.js";
 import { agentPointerMarkdown } from "./bundled-content.generated.js";
@@ -348,7 +349,8 @@ ${agentNextActions(origin, tokenmaxxTitle)}`;
 export const searchResultsMarkdown = (
   origin: string,
   query: string,
-  found: typeof SearchOutput.Type
+  found: typeof SearchOutput.Type,
+  kind?: ContentKindValue
 ) => {
   const shown = found.matches.length;
 
@@ -358,7 +360,9 @@ export const searchResultsMarkdown = (
       : `${shown} ${shown === 1 ? "match" : "matches"}, best first.`;
 
   return [
-    `# Search: ${query}`,
+    kind === undefined
+      ? `# Search: ${query}`
+      : `# Search: ${query === "" ? "everything" : query} in ${contentKindLabels[kind]} (\`kind=${kind}\`)`,
     "",
     agentPointerMarkdown.trim(),
     "",

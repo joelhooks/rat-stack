@@ -96,6 +96,11 @@ import type { RateLimitName, RateLimits } from "./rate-limits.js";
 import { IncidentDetails, NoVerifyDetails } from "./reader-error-page.js";
 import { logRequestIncident } from "./request-incidents.js";
 import {
+  hasSearchInput,
+  searchKindOf,
+  searchQueryOf,
+} from "./search-request.js";
+import {
   contentSecurityPolicy,
   readerPagePolicy,
   secureResponse,
@@ -339,20 +344,20 @@ const assetPageResponse = (
   );
 };
 
-const searchQueryOf = (request: HttpServerRequest.HttpServerRequest) => {
-  const url = new URL(request.url, "https://ratstack.sh");
-
-  return url.pathname === "/search" || url.pathname === "/search.md"
-    ? (url.searchParams.get("q") ?? url.searchParams.get("query") ?? "")
-        .replaceAll(/\s+/gu, " ")
-        .trim()
-    : "";
-};
-
 const searchPageLimit = 10;
 
+const requestUrl = (request: HttpServerRequest.HttpServerRequest) =>
+  new URL(request.url, "https://ratstack.sh");
+
 const isSearchQuery = (request: HttpServerRequest.HttpServerRequest) =>
-  searchQueryOf(request) !== "";
+  hasSearchInput(requestUrl(request));
+
+const searchRefusal = (message: string) =>
+  HttpServerResponse.text(`${message}\n`, {
+    contentType: "text/markdown; charset=utf-8",
+    headers: { "cache-control": "no-store", vary: "Accept" },
+    status: 400,
+  });
 
 const unavailableResponse = (request: HttpServerRequest.HttpServerRequest) =>
   errorResponse(
@@ -719,32 +724,42 @@ const contentRoutes = Layer.unwrap(
       ),
       ...(["/search", "/search.md"] as const).map((path) =>
         HttpRouter.add("GET", path, (request) => {
-          const query = searchQueryOf(request);
+          const url = requestUrl(request);
+          const query = searchQueryOf(url);
 
-          return Schema.decodeUnknownEffect(search.contract.input)({
-            limit: searchPageLimit,
-            query,
-          }).pipe(
-            Effect.flatMap(search.handler),
-            Effect.map((found) =>
-              HttpServerResponse.setHeaders(
-                markdown(
-                  searchResultsMarkdown(originOf(request), query, found)
-                ),
-                { "cache-control": "no-store", vary: "Accept" }
-              )
-            ),
-            Effect.catchTag("SchemaError", (invalid) =>
-              Effect.succeed(
-                HttpServerResponse.text(
-                  `Search query is not valid. ${invalid.message}\nFix: send \`/search?q=<words>\`.\n`,
-                  {
-                    contentType: "text/markdown; charset=utf-8",
-                    status: 400,
-                  }
+          return searchKindOf(url).pipe(
+            Effect.flatMap((kind) =>
+              Schema.decodeUnknownEffect(search.contract.input)({
+                kind,
+                limit: searchPageLimit,
+                query,
+              }).pipe(
+                Effect.flatMap(search.handler),
+                Effect.map((found) =>
+                  HttpServerResponse.setHeaders(
+                    markdown(
+                      searchResultsMarkdown(
+                        originOf(request),
+                        query,
+                        found,
+                        kind
+                      )
+                    ),
+                    { "cache-control": "no-store", vary: "Accept" }
+                  )
                 )
               )
-            )
+            ),
+            Effect.catchTags({
+              SchemaError: (invalid) =>
+                Effect.succeed(
+                  searchRefusal(
+                    `Search query is not valid. ${invalid.message} Fix: send \`/search?q=<words>\`.`
+                  )
+                ),
+              SearchKindRefused: (refused) =>
+                Effect.succeed(searchRefusal(refused.message)),
+            })
           );
         })
       ),
