@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Layer, Predicate, Redacted, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
 import type { JsonSchema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
@@ -30,6 +30,7 @@ import {
   swagOutOfStock,
   swagRequest,
   swagRequestNotFound,
+  swagSourceOf,
   swagStock,
   swagTicketSource,
 } from "../src/swag.js";
@@ -312,6 +313,116 @@ it("an address hint ignores case, punctuation, street-word spelling and a ZIP+4"
       postalCode: "97201",
       country: "US",
     })
+  );
+});
+
+const StreetWord = Schema.String.check(Schema.isPattern(/^[a-z0-9]{1,8}$/u));
+
+const UnitMarker = Schema.Literals([
+  "Apt",
+  "apt.",
+  "Apartment",
+  "#",
+  "Unit",
+  "Suite",
+  "STE",
+  "Fl",
+  "floor",
+  "c/o",
+]);
+
+const portlandKeyOf = (line1: string, line2?: string) =>
+  addressHintKey({
+    line1,
+    line2,
+    city: "Portland",
+    postalCode: "97201",
+    country: "US",
+  });
+
+it.prop(
+  "an address key ignores where the street splits across lines and how its unit is marked",
+  {
+    street: Arbitrary.schema(
+      Schema.Array(StreetWord).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(6)
+      )
+    ),
+    unit: Arbitrary.schema(StreetWord),
+    marker: Arbitrary.schema(UnitMarker),
+    split: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })).pipe(
+      Arbitrary.schema
+    ),
+  },
+  ({ street, unit, marker, split }) => {
+    const all = [...street, `${marker} ${unit}`];
+    const at = Math.min(split, all.length);
+
+    expect(
+      portlandKeyOf(all.slice(0, at).join(" "), all.slice(at).join(" "))
+    ).toBe(portlandKeyOf([...street, unit].join(" ")));
+  }
+);
+
+it("an address key still tells two house numbers apart", () => {
+  expect(portlandKeyOf("12 Main St", "Apt 4")).not.toBe(
+    portlandKeyOf("14 Main St", "Apt 4")
+  );
+});
+
+const Hextet = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 0xff_ff })
+);
+
+const Prefix = Schema.Tuple([
+  Schema.Int.check(Schema.isBetween({ minimum: 0x20_00, maximum: 0x3f_ff })),
+  Hextet,
+  Hextet,
+  Hextet,
+]);
+
+const Interface = Schema.Tuple([Hextet, Hextet, Hextet, Hextet]);
+
+it.prop(
+  "a swag source is one IPv6 /64: hosts in a /64 share it and other /64s differ",
+  {
+    prefix: Arbitrary.schema(Prefix),
+    other: Arbitrary.schema(Prefix),
+    host: Arbitrary.schema(Interface),
+    neighbour: Arbitrary.schema(Interface),
+    upper: Schema.Boolean.pipe(Arbitrary.schema),
+  },
+  ({ prefix, other, host, neighbour, upper }) => {
+    const written = (hextets: readonly number[]) => {
+      const text = hextets.map((hextet) => hextet.toString(16)).join(":");
+
+      return upper ? text.toUpperCase() : text;
+    };
+
+    const sourceOf = (hextets: readonly number[]) =>
+      Option.getOrUndefined(swagSourceOf(written(hextets)));
+
+    const home = sourceOf([...prefix, ...host]);
+
+    expect(home).toBeDefined();
+    expect(sourceOf([...prefix, ...neighbour])).toBe(home);
+
+    if (prefix.some((hextet, position) => hextet !== other[position])) {
+      expect(sourceOf([...other, ...host])).not.toBe(home);
+    }
+  }
+);
+
+it("a swag source keeps IPv4 whole", () => {
+  expect(Option.getOrUndefined(swagSourceOf("203.0.113.7"))).toBe(
+    "203.0.113.7"
+  );
+  expect(Option.getOrUndefined(swagSourceOf("::ffff:203.0.113.7"))).toBe(
+    "203.0.113.7"
+  );
+  expect(Option.getOrUndefined(swagSourceOf("203.0.113.8"))).toBe(
+    "203.0.113.8"
   );
 });
 

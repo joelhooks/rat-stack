@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 
 import { IntakeToken } from "../Intake.middleware.ts";
+import { AddressBusy } from "./AddressBusy.rejection.ts";
 import { AlreadyRequested } from "./AlreadyRequested.rejection.ts";
 import { NotShippingThere } from "./NotShippingThere.rejection.ts";
 import { OutOfStock } from "./OutOfStock.rejection.ts";
@@ -43,7 +44,13 @@ export class SubmitRequest extends Domain.Command(
     middleware: [IntakeToken],
     input: SubmittedRequest,
     events: [RequestReceived],
-    rejects: [NotShippingThere, OutOfStock, AlreadyRequested, SourceBusy],
+    rejects: [
+      NotShippingThere,
+      OutOfStock,
+      AlreadyRequested,
+      AddressBusy,
+      SourceBusy,
+    ],
     reply: { outcome: Schema.Literals(["received", "exists"]) },
   },
   {

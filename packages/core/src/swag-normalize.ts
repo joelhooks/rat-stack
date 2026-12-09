@@ -1,3 +1,7 @@
+import { Option } from "effect";
+
+import { network64Of, normalizeClientIp } from "./interest-ip.js";
+
 const gmailDomains: ReadonlySet<string> = new Set([
   "gmail.com",
   "googlemail.com",
@@ -54,14 +58,32 @@ export interface AddressParts {
   readonly country: string;
 }
 
+const unitWords: ReadonlySet<string> = new Set([
+  "apt",
+  "unit",
+  "ste",
+  "fl",
+  "floor",
+]);
+
+const streetOf = (line1: string, line2: string) =>
+  words(`${line1} ${line2}`.replaceAll(/c\/o/giu, " "))
+    .filter((word) => !unitWords.has(word))
+    .join("");
+
 export const addressHintKey = (address: AddressParts) =>
   [
-    ...words(address.line1),
-    "|",
-    ...words(address.line2 ?? ""),
+    streetOf(address.line1, address.line2 ?? ""),
     "|",
     ...words(address.city),
     "|",
     postalOf(address.postalCode, address.country),
     address.country,
   ].join(" ");
+
+export const swagSourceOf = (raw: string | undefined) =>
+  Option.map(normalizeClientIp(raw), (address) =>
+    address.includes(":")
+      ? Option.getOrElse(network64Of(address), () => address)
+      : address
+  );
