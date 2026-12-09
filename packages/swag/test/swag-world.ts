@@ -18,6 +18,8 @@ import {
   SecretDigest,
 } from "../src/Shelf/SwagValues.ts";
 import { Swag, SwagHandlers } from "../src/Swag.model.ts";
+import { swagWallMemory } from "../src/Wall/SwagWallMemory.ts";
+import type { StoredWallRow } from "../src/Wall/SwagWallStore.ts";
 
 export const epoch = 1_767_225_600_000;
 
@@ -44,15 +46,22 @@ const followingClock = (clock: { readonly now: number }) =>
 export const makeSwagWorld = () => {
   const clock = { now: epoch };
   const rows = emptyVaultRows();
+  const wall = new Map<string, StoredWallRow>();
   const { control, layer } = make({ manual: true, now: () => clock.now });
 
   return {
     clock,
     control,
     rows,
+    wall,
     layer: Swag.layer(SwagHandlers).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(layer, contactVaultMemory(rows), followingClock(clock))
+        Layer.mergeAll(
+          layer,
+          contactVaultMemory(rows),
+          swagWallMemory(wall),
+          followingClock(clock)
+        )
       )
     ),
   };

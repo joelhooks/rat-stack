@@ -1871,6 +1871,7 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/suggestVideo",
         "/api/swagRequest",
         "/api/swagStock",
+        "/api/swagWall",
       ]);
     })
   )
@@ -2500,6 +2501,7 @@ it.effect(
           "suggestVideo",
           "swagRequest",
           "swagStock",
+          "swagWall",
         ]);
 
         const executeDescription = tools?.find(
@@ -2587,7 +2589,7 @@ it.effect(
         const discoveryNames = original.skills.map(({ name }) => name);
         const portableNames = index.skills.map(({ name }) => name);
         expect(portableNames.toSorted()).toEqual(discoveryNames.toSorted());
-        expect(portableNames).toHaveLength(23);
+        expect(portableNames).toHaveLength(24);
         expect(
           index.skills.find(({ name }) => name === "security-audit")?.files
         ).toEqual([

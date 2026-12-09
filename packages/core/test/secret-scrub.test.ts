@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { scrubSecrets } from "../src/tokenmaxx-help-scrub.js";
+import { scrubSecrets } from "../src/secret-scrub.js";
 import { noise, plantedSecret, windowsOf } from "./fixtures/help-secrets.js";
 
 describe("setup report scrubbing", () => {

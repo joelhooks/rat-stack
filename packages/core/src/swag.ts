@@ -1,5 +1,6 @@
 import { implement } from "@rat-stack/capability/implement";
 import { Context, Effect, Option, Predicate, Redacted, Schema } from "effect";
+import * as Struct from "effect/Struct";
 
 import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
 import type { SwagAlreadyRequested } from "./swag-already-requested.js";
@@ -11,17 +12,46 @@ import {
   SWAG_TICKET_SOURCE,
   swagRequestContract,
   swagStockContract,
+  swagWallContract,
 } from "./swag-contracts.js";
 import type {
   RequestSwagInputType,
   SwagRequestOutputType,
   SwagStockOutputType,
+  SwagWallOutputType,
 } from "./swag-contracts.js";
 import { addressHintKey, personEmail } from "./swag-normalize.js";
 import type { SwagNotShippingThere } from "./swag-not-shipping-there.js";
 import { swagOffline } from "./swag-offline.js";
 import type { SwagOffline } from "./swag-offline.js";
 import type { SwagOutOfStock } from "./swag-out-of-stock.js";
+import { swagProofDoesNotCoverItem } from "./swag-proof-does-not-cover-item.js";
+import type { SwagProofDoesNotCoverItem } from "./swag-proof-does-not-cover-item.js";
+import { swagProofRefused } from "./swag-proof-refused.js";
+import type { SwagProofRefused } from "./swag-proof-refused.js";
+import {
+  CITATIONS_MIN,
+  citedRouteOf,
+  evidenceFits,
+  FIT_MIN,
+  looksLikeSecret,
+  markdownTwinOf,
+  normalizeQuoteText,
+  QUOTE_MIN,
+  quoteIsOnPage,
+} from "./swag-qualify.js";
+import type {
+  MUTANT_GENRES,
+  SIN_CATEGORIES,
+  SIN_LANGUAGES,
+  SIZE_BANDS,
+  STACK_TAGS,
+  SWAG_AGENTS,
+  ADOPTION_KINDS,
+  WALL_CHOICES,
+} from "./swag-qualify.js";
+import { swagReceiptRefused } from "./swag-receipt-refused.js";
+import type { SwagReceiptRefused } from "./swag-receipt-refused.js";
 import type { SwagRequestNotFound } from "./swag-request-not-found.js";
 import type { SwagTicketRefused } from "./swag-ticket-refused.js";
 import {
@@ -31,6 +61,25 @@ import {
 
 export {
   RequestSwagInput,
+  SwagAbout,
+  SwagAdoption,
+  SwagAdoptionKind,
+  SwagAgent,
+  SwagCitation,
+  SwagMutantGenre,
+  SwagMutantProof,
+  SwagProof,
+  SwagReceiptProof,
+  SwagSeverity,
+  SwagSinCategory,
+  SwagSinLanguage,
+  SwagSinProof,
+  SwagSizeBand,
+  SwagStackTag,
+  SwagWallChoice,
+  SwagWallEntry,
+  SwagWallOutput,
+  swagWallContract,
   requestSwagContract,
   SWAG_REVIEW,
   SWAG_TICKET_SOURCE,
@@ -57,7 +106,66 @@ export type {
   RequestSwagInputType,
   SwagRequestOutputType,
   SwagStockOutputType,
+  SwagWallOutputType,
 } from "./swag-contracts.js";
+
+export {
+  ADOPTION_KINDS,
+  ADOPTION_KINDS_MAX,
+  CITATIONS_MAX,
+  CITATIONS_MIN,
+  EVIDENCE_MAX_BYTES,
+  EVIDENCE_MAX_LINES,
+  EVIDENCE_OUTER_MAX,
+  FIT_MAX,
+  FIT_MIN,
+  MUTANT_GENRES,
+  NOTE_MAX,
+  QUOTE_MAX,
+  QUOTE_MIN,
+  SEVERITIES,
+  SIN_CATEGORIES,
+  SIN_CAUGHT_BY,
+  SIN_LANGUAGES,
+  SIZE_BANDS,
+  SPOT_CHECK_POOL,
+  STACK_TAGS,
+  SWAG_AGENTS,
+  SWAG_AGENT_NAMES,
+  WALL_CHOICES,
+  WALL_MAX_ENTRIES,
+  citedRouteOf,
+  evidenceFits,
+  looksLikeSecret,
+  markdownTwinOf,
+  normalizeQuoteText,
+  quoteIsOnPage,
+  spotCheckOf,
+} from "./swag-qualify.js";
+
+export type { SinCategoryValue } from "./swag-qualify.js";
+
+export {
+  SWAG_RECEIPT_MESSAGES,
+  SwagReceiptRefused,
+  swagReceiptRefused,
+} from "./swag-receipt-refused.js";
+
+export type { SwagReceiptReason } from "./swag-receipt-refused.js";
+
+export {
+  SWAG_PROOF_MESSAGES,
+  SwagProofRefused,
+  swagProofRefused,
+} from "./swag-proof-refused.js";
+
+export type { SwagProofReason } from "./swag-proof-refused.js";
+
+export {
+  SWAG_PROOF_DOES_NOT_COVER_ITEM,
+  SwagProofDoesNotCoverItem,
+  swagProofDoesNotCoverItem,
+} from "./swag-proof-does-not-cover-item.js";
 
 export {
   SWAG_ALREADY_REQUESTED,
@@ -113,6 +221,35 @@ export interface SwagContactFields {
   readonly phone: Redacted.Redacted | undefined;
 }
 
+export type PreparedProof =
+  | {
+      readonly kind: "sin";
+      readonly sinCategory: (typeof SIN_CATEGORIES)[number];
+      readonly language: (typeof SIN_LANGUAGES)[number];
+    }
+  | {
+      readonly kind: "mutant";
+      readonly mutantGenre: (typeof MUTANT_GENRES)[number];
+      readonly mutantClaim: Redacted.Redacted;
+    };
+
+export interface PreparedQualification {
+  readonly proof: PreparedProof;
+  readonly citedRoutes: readonly string[];
+  readonly spotCheckRoute: string;
+  readonly fits: readonly Redacted.Redacted[];
+  readonly adoptionKinds: readonly (typeof ADOPTION_KINDS)[number][];
+  readonly about: {
+    readonly agent?: (typeof SWAG_AGENTS)[number];
+    readonly model?: string;
+    readonly sizeBand?: (typeof SIZE_BANDS)[number];
+  };
+  readonly stack: readonly (typeof STACK_TAGS)[number][];
+  readonly wall: (typeof WALL_CHOICES)[number];
+  readonly evidence: Redacted.Redacted;
+  readonly binding: Redacted.Redacted;
+}
+
 export interface PreparedSwagRequest {
   readonly ticket: string;
   readonly item: RequestSwagInputType["item"];
@@ -121,6 +258,7 @@ export interface PreparedSwagRequest {
   readonly person: Redacted.Redacted;
   readonly addressHint: Redacted.Redacted;
   readonly contact: SwagContactFields;
+  readonly qualification: PreparedQualification;
 }
 
 export type SwagSubmitFailure =
@@ -129,11 +267,31 @@ export type SwagSubmitFailure =
   | SwagOutOfStock
   | SwagNotShippingThere
   | SwagAlreadyRequested
-  | SwagTicketRefused;
+  | SwagTicketRefused
+  | SwagReceiptRefused
+  | SwagProofRefused
+  | SwagProofDoesNotCoverItem;
+
+export interface SwagPage {
+  readonly routePath: string;
+  readonly text: string;
+}
+
+export const SwagPages = Context.Reference<{
+  readonly read: (
+    route: string
+  ) => Effect.Effect<Option.Option<SwagPage>, SwagOffline>;
+}>("@rat-stack/core/SwagPages", {
+  defaultValue: () => ({
+    read: () => Effect.fail(swagOffline()),
+  }),
+});
 
 export const SwagDesk = Context.Reference<{
   readonly available: boolean;
   readonly stock: () => Effect.Effect<SwagStockOutputType, SwagOffline>;
+  readonly wall: () => Effect.Effect<SwagWallOutputType, SwagOffline>;
+  readonly spotCheck: (ticket: string) => Effect.Effect<string, SwagOffline>;
   readonly bindingOf: (
     request: PreparedSwagRequest
   ) => Effect.Effect<string, SwagOffline>;
@@ -147,11 +305,14 @@ export const SwagDesk = Context.Reference<{
     readonly requestId: string;
     readonly secret: Redacted.Redacted;
     readonly withdraw: boolean;
+    readonly hideFromWall: boolean;
   }) => Effect.Effect<SwagRequestOutputType, SwagOffline | SwagRequestNotFound>;
 }>("@rat-stack/core/SwagDesk", {
   defaultValue: () => ({
     available: false,
     stock: () => Effect.fail(swagOffline()),
+    wall: () => Effect.fail(swagOffline()),
+    spotCheck: () => Effect.fail(swagOffline()),
     bindingOf: () => Effect.fail(swagOffline()),
     submit: () => Effect.fail(swagOffline()),
     status: () => Effect.fail(swagOffline()),
@@ -171,10 +332,59 @@ export const SwagGate = Context.Reference<{
 const reveal = (value: Redacted.Redacted | undefined) =>
   value === undefined ? undefined : Redacted.value(value);
 
+type Proof = RequestSwagInputType["proof"];
+
+const evidenceOf = (proof: Proof) =>
+  proof.kind === "sin"
+    ? {
+        kind: proof.kind,
+        category: proof.category,
+        language: proof.language,
+        snippet: Redacted.value(proof.snippet),
+        confession: reveal(proof.confession) ?? null,
+      }
+    : {
+        kind: proof.kind,
+        mutantId: proof.mutantId,
+        idEpoch: proof.idEpoch,
+        toolVersion: proof.toolVersion,
+        genre: proof.genre,
+        functionName: proof.functionName,
+        before: proof.before,
+        after: proof.after,
+        function: Redacted.value(proof.function),
+        test: Redacted.value(proof.test),
+      };
+
+const freeTextOf = (input: RequestSwagInputType) => [
+  ...(input.proof.kind === "sin"
+    ? [input.proof.snippet, input.proof.confession]
+    : [input.proof.function, input.proof.test]),
+  ...input.receipt.citations.flatMap((citation) => [
+    citation.quote,
+    citation.fit,
+  ]),
+  input.adoption?.note,
+];
+
+const unique = <A>(values: readonly A[]) => [...new Set(values)];
+
+const noAbout: NonNullable<RequestSwagInputType["about"]> = {};
+
 export const prepareSwagRequest = (
-  input: RequestSwagInputType
+  input: RequestSwagInputType,
+  receipt: {
+    readonly citedRoutes: readonly string[];
+    readonly spotCheck: string;
+  }
 ): PreparedSwagRequest => {
-  const { shipTo } = input;
+  const { shipTo, proof } = input;
+
+  const citations = input.receipt.citations.map((citation, index) => ({
+    route: receipt.citedRoutes[index] ?? citedRouteOf(citation.route),
+    quote: Redacted.value(citation.quote),
+    fit: Redacted.value(citation.fit),
+  }));
 
   return {
     ticket: input.ticket,
@@ -202,6 +412,48 @@ export const prepareSwagRequest = (
       country: shipTo.country,
       phone: shipTo.phone,
     },
+    qualification: {
+      proof:
+        proof.kind === "sin"
+          ? {
+              kind: proof.kind,
+              sinCategory: proof.category,
+              language: proof.language,
+            }
+          : {
+              kind: proof.kind,
+              mutantGenre: proof.genre,
+              mutantClaim: Redacted.make(`${proof.idEpoch}:${proof.mutantId}`),
+            },
+      citedRoutes: unique(citations.map(({ route }) => route)),
+      spotCheckRoute: receipt.spotCheck,
+      fits: citations.map(({ fit }) => Redacted.make(normalizeQuoteText(fit))),
+      adoptionKinds: unique(input.adoption?.kinds ?? []).toSorted(),
+      about: Struct.pick(input.about ?? noAbout, [
+        "agent",
+        "model",
+        "sizeBand",
+      ]),
+      stack: unique(input.about?.stack ?? []).toSorted(),
+      wall: input.wall,
+      evidence: Redacted.make(
+        JSON.stringify({
+          proof: evidenceOf(proof),
+          citations,
+          adoptionNote: reveal(input.adoption?.note) ?? null,
+        })
+      ),
+      binding: Redacted.make(
+        JSON.stringify([
+          evidenceOf(proof),
+          citations,
+          input.about ?? null,
+          input.adoption?.kinds ?? [],
+          reveal(input.adoption?.note) ?? null,
+          input.wall,
+        ])
+      ),
+    },
   };
 };
 
@@ -214,6 +466,11 @@ const refusalLogged = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
           Predicate.isString(refusal._tag)
             ? refusal._tag
             : "unknown",
+        reason:
+          Predicate.hasProperty(refusal, "reason") &&
+          Predicate.isString(refusal.reason)
+            ? refusal.reason
+            : "none",
       })
     ),
     Effect.catchDefect(() => Effect.fail(swagOffline()))
@@ -228,6 +485,93 @@ const passGate = (scope: "stock" | "request" | "status") =>
       verdict === "allowed" ? Effect.void : Effect.fail(verdictFailure(verdict))
     )
   );
+
+export const checkSwagProof = (
+  input: RequestSwagInputType
+): Effect.Effect<
+  void,
+  SwagProofDoesNotCoverItem | SwagProofRefused | SwagReceiptRefused
+> =>
+  Effect.gen(function* checkProof() {
+    const { proof } = input;
+
+    if (input.item === "shirt" && proof.kind !== "mutant") {
+      return yield* swagProofDoesNotCoverItem();
+    }
+
+    const evidence =
+      proof.kind === "sin" ? [proof.snippet] : [proof.function, proof.test];
+
+    if (!evidence.every((text) => evidenceFits(Redacted.value(text)))) {
+      return yield* swagProofRefused("too-big");
+    }
+
+    if (
+      freeTextOf(input).some(
+        (text) => text !== undefined && looksLikeSecret(Redacted.value(text))
+      ) ||
+      looksLikeSecret(input.about?.model ?? "")
+    ) {
+      return yield* swagProofRefused("looks-like-a-secret");
+    }
+
+    const fits = input.receipt.citations.map((citation) =>
+      normalizeQuoteText(Redacted.value(citation.fit))
+    );
+
+    return yield* new Set(fits).size === fits.length
+      ? Effect.void
+      : Effect.fail(swagReceiptRefused("fit-reused"));
+  });
+
+export const checkSwagReceipt = (
+  input: RequestSwagInputType,
+  spotCheck: string
+): Effect.Effect<readonly string[], SwagReceiptRefused | SwagOffline> =>
+  Effect.gen(function* checkReceipt() {
+    const pages = yield* SwagPages;
+    const routes: string[] = [];
+
+    for (const [index, citation] of input.receipt.citations.entries()) {
+      const cited = citedRouteOf(citation.route);
+      const exact = yield* pages.read(cited);
+      const twin = markdownTwinOf(cited);
+
+      const page =
+        Option.isNone(exact) && twin !== undefined
+          ? yield* pages.read(twin)
+          : exact;
+
+      if (Option.isNone(page)) {
+        return yield* swagReceiptRefused("page-not-found", index);
+      }
+
+      const quote = Redacted.value(citation.quote);
+
+      if (
+        normalizeQuoteText(quote).length < QUOTE_MIN ||
+        normalizeQuoteText(Redacted.value(citation.fit)).length < FIT_MIN
+      ) {
+        return yield* swagReceiptRefused("too-thin", index);
+      }
+
+      if (!quoteIsOnPage(quote, page.value.text)) {
+        return yield* swagReceiptRefused("quote-not-found", index);
+      }
+
+      routes.push(page.value.routePath);
+    }
+
+    if (new Set(routes).size < CITATIONS_MIN) {
+      return yield* swagReceiptRefused("pages-repeat");
+    }
+
+    if (!routes.includes(spotCheck)) {
+      return yield* swagReceiptRefused("spot-check-missing");
+    }
+
+    return routes;
+  });
 
 export const swagStock = implement(swagStockContract, () =>
   refusalLogged(
@@ -247,6 +591,22 @@ export const swagStock = implement(swagStockContract, () =>
   )
 );
 
+export const swagWall = implement(swagWallContract, () =>
+  refusalLogged(
+    Effect.gen(function* readSwagWall() {
+      const desk = yield* SwagDesk;
+
+      if (!desk.available) {
+        return yield* swagOffline();
+      }
+
+      yield* passGate("stock").pipe(Effect.mapError(() => swagOffline()));
+
+      return yield* desk.wall();
+    })
+  )
+);
+
 export const requestSwag = implement(requestSwagContract, (input) =>
   refusalLogged(
     Effect.gen(function* requestSwagForPerson() {
@@ -259,7 +619,12 @@ export const requestSwag = implement(requestSwagContract, (input) =>
 
       yield* passGate("request");
 
-      const prepared = prepareSwagRequest(input);
+      yield* checkSwagProof(input);
+
+      const spotCheck = yield* desk.spotCheck(input.ticket);
+      const citedRoutes = yield* checkSwagReceipt(input, spotCheck);
+
+      const prepared = prepareSwagRequest(input, { citedRoutes, spotCheck });
 
       yield* tickets.value
         .verify(input.ticket, yield* desk.bindingOf(prepared), {
@@ -281,6 +646,7 @@ export const requestSwag = implement(requestSwagContract, (input) =>
         requestId: receipt.requestId,
         secret: receipt.secret,
         status: "pending" as const,
+        wall: input.wall,
         message: SWAG_REVIEW,
       };
     })
@@ -304,12 +670,13 @@ export const swagRequest = implement(swagRequestContract, (input) =>
         requestId: input.requestId,
         secret: input.secret,
         withdraw: input.withdraw ?? false,
+        hideFromWall: input.hideFromWall ?? false,
       });
     })
   )
 );
 
-export const swagReadCapabilities = [swagStock] as const;
+export const swagReadCapabilities = [swagStock, swagWall] as const;
 
 export const swagWriteCapabilities = [requestSwag, swagRequest] as const;
 

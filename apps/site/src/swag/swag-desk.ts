@@ -1,17 +1,31 @@
 import {
+  SWAG_AGENT_NAMES,
+  spotCheckOf,
   swagBusy,
   swagOffline,
+  swagProofDoesNotCoverItem,
+  swagProofRefused,
+  swagReceiptRefused,
   swagRequestNotFound,
   swagAlreadyRequested,
   swagNotShippingThere,
   swagOutOfStock,
   swagTicketRefused,
+  SwagAlreadyRequested,
+  SwagBusy,
+  SwagNotShippingThere,
+  SwagOutOfStock,
+  SwagProofDoesNotCoverItem,
+  SwagProofRefused,
+  SwagReceiptRefused,
+  SwagRequestNotFound,
 } from "@rat-stack/core/swag";
 import type {
   PreparedSwagRequest,
   SwagDesk,
   SwagItem,
   SwagSize,
+  SwagSubmitFailure,
 } from "@rat-stack/core/swag";
 import {
   canonicalEnvelope,
@@ -20,6 +34,9 @@ import {
   sha256Hex,
 } from "@rat-stack/swag/Contact/ContactEnvelope";
 import { sealContact } from "@rat-stack/swag/Contact/ContactSeal";
+import { sealEvidence } from "@rat-stack/swag/Contact/EvidenceSeal";
+import { EvidenceDigest, ModelSlug } from "@rat-stack/swag/Shelf/Qualification";
+import type { WallEntry } from "@rat-stack/swag/Shelf/Qualification";
 import { SHELF } from "@rat-stack/swag/Shelf/Shelf.id";
 import {
   ContactDigest,
@@ -36,6 +53,7 @@ import { Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
 import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { FetchHttpClient } from "effect/http";
+import * as Struct from "effect/Struct";
 
 import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
 import type { SwagLimits } from "./swag-limits.js";
@@ -81,6 +99,9 @@ const hmacHex = Effect.fnUntraced(
   (_) => Effect.orDie(_)
 );
 
+export const spotCheckFor = (pepper: Redacted.Redacted, ticket: string) =>
+  hmacHex(pepper, "spot", [ticket]).pipe(Effect.map(spotCheckOf));
+
 const skuOf = (request: Pick<PreparedSwagRequest, "item" | "size">) =>
   Schema.decodeUnknownEffect(Sku)(`${request.item}-${request.size}`);
 
@@ -107,6 +128,7 @@ const plainContact = (request: PreparedSwagRequest) => {
 };
 
 const bindingParts = (request: PreparedSwagRequest) => [
+  Redacted.value(request.qualification.binding),
   request.item,
   request.size,
   request.country,
@@ -137,6 +159,14 @@ const itemAndSize = {
 >;
 
 const splitSku = (sku: typeof Sku.Type) => itemAndSize[sku];
+
+const publicWallEntry = (entry: typeof WallEntry.Type) => {
+  const shown = Struct.omit(entry, ["agent"]);
+
+  return entry.agent === undefined
+    ? shown
+    : { ...shown, agent: SWAG_AGENT_NAMES[entry.agent] };
+};
 
 const offlineOnDefect = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
@@ -192,8 +222,72 @@ export const swagDesk = (
     };
   });
 
+  const qualifiedOf = Effect.fnUntraced(function* keyQualification(
+    request: PreparedSwagRequest
+  ) {
+    const { qualification } = request;
+    const fitKeys: (typeof PersonKey.Type)[] = [];
+
+    for (const fit of qualification.fits) {
+      fitKeys.push(
+        PersonKey.make(
+          yield* hmacHex(keys.pepper, "fit", [Redacted.value(fit)])
+        )
+      );
+    }
+
+    const { proof } = qualification;
+
+    const proofFields =
+      proof.kind === "sin"
+        ? {
+            proofKind: proof.kind,
+            sinCategory: proof.sinCategory,
+            language: proof.language,
+          }
+        : {
+            proofKind: proof.kind,
+            mutantGenre: proof.mutantGenre,
+            mutantKey: PersonKey.make(
+              yield* hmacHex(keys.pepper, "mutant", [
+                Redacted.value(proof.mutantClaim),
+              ])
+            ),
+          };
+
+    const fields = {
+      ...proofFields,
+      fitKeys,
+      citedRoutes: qualification.citedRoutes,
+      spotCheckRoute: qualification.spotCheckRoute,
+      adoptionKinds: qualification.adoptionKinds,
+      ...Struct.pick(qualification.about, ["agent", "sizeBand"]),
+      stack: qualification.stack,
+      wall: qualification.wall,
+    };
+
+    return Option.match(
+      Schema.decodeUnknownOption(ModelSlug)(
+        qualification.about.model?.toLowerCase()
+      ),
+      {
+        onNone: () => fields,
+        onSome: (modelSlug) => ({ ...fields, modelSlug }),
+      }
+    );
+  });
+
   return {
     available: true,
+    spotCheck: (ticket) => spotCheckFor(keys.pepper, ticket),
+    wall: () =>
+      intake((api) => api.SwagWallEntries({})).pipe(
+        Effect.map((report) => ({
+          entries: report.entries.map(publicWallEntry),
+          mutantsKilled: report.mutantsKilled,
+        })),
+        Effect.catchCause(() => Effect.fail(swagOffline()))
+      ),
     stock: () =>
       intake((api) => api.SwagStock({})).pipe(
         Effect.map((report) => ({
@@ -243,10 +337,21 @@ export const swagDesk = (
               : yield* swagTicketRefused();
           }
 
+          const binding = {
+            requestId: ids.requestId,
+            country: request.country,
+          };
+
           const envelope = yield* sealContact(
             fromBase64Url(keys.sealPublicKey),
             plainContact(request),
-            { requestId: ids.requestId, country: request.country }
+            binding
+          ).pipe(Effect.orDie);
+
+          const evidence = yield* sealEvidence(
+            fromBase64Url(keys.sealPublicKey),
+            Redacted.value(request.qualification.evidence),
+            binding
           ).pipe(Effect.orDie);
 
           const submitted = {
@@ -269,10 +374,14 @@ export const swagDesk = (
             secretDigest: ids.secretDigest,
             contactDigest: ContactDigest.make(yield* envelopeDigest(envelope)),
             kid: Kid.make(envelope.kid),
+            ...(yield* qualifiedOf(request)),
+            evidenceDigest: EvidenceDigest.make(
+              yield* envelopeDigest(evidence)
+            ),
           };
 
           const receipt = yield* intake((api) =>
-            api.SubmitRequest(SHELF, submitted)
+            api.SubmitQualifiedRequest(SHELF, submitted)
           ).pipe(
             Effect.catchTags({
               OutOfStock: () => Effect.fail(swagOutOfStock()),
@@ -280,12 +389,20 @@ export const swagDesk = (
               AlreadyRequested: () => Effect.fail(swagAlreadyRequested()),
               AddressBusy: () => Effect.fail(swagAlreadyRequested()),
               SourceBusy: () => Effect.fail(swagBusy()),
+              FitReused: () => Effect.fail(swagReceiptRefused("fit-reused")),
+              MutantClaimed: () =>
+                Effect.fail(swagProofRefused("mutant-claimed")),
+              ProofDoesNotCoverItem: () =>
+                Effect.fail(swagProofDoesNotCoverItem()),
             }),
-            Effect.mapError((failure) =>
-              Predicate.isTagged(failure, "SwagOutOfStock") ||
-              Predicate.isTagged(failure, "SwagNotShippingThere") ||
-              Predicate.isTagged(failure, "SwagAlreadyRequested") ||
-              Predicate.isTagged(failure, "SwagBusy")
+            Effect.mapError((failure): SwagSubmitFailure =>
+              Schema.is(SwagOutOfStock)(failure) ||
+              Schema.is(SwagNotShippingThere)(failure) ||
+              Schema.is(SwagAlreadyRequested)(failure) ||
+              Schema.is(SwagBusy)(failure) ||
+              Schema.is(SwagReceiptRefused)(failure) ||
+              Schema.is(SwagProofRefused)(failure) ||
+              Schema.is(SwagProofDoesNotCoverItem)(failure)
                 ? failure
                 : swagOffline()
             )
@@ -293,7 +410,10 @@ export const swagDesk = (
 
           if (receipt.reply.outcome === "received") {
             yield* options.vault
-              .write(ids.requestId, canonicalEnvelope(envelope))
+              .writeQualified(ids.requestId, {
+                contact: canonicalEnvelope(envelope),
+                evidence: canonicalEnvelope(evidence),
+              })
               .pipe(Effect.catchCause(() => Effect.fail(swagOffline())));
           }
 
@@ -342,15 +462,33 @@ export const swagDesk = (
             yield* options.vault
               .forget(requestId)
               .pipe(Effect.catchCause(() => Effect.fail(swagOffline())));
+          } else if (lookup.hideFromWall) {
+            yield* intake((api) =>
+              api.HideFromWall(SHELF, { requestId, secretDigest })
+            ).pipe(
+              Effect.catchTag("RequestNotFound", () =>
+                Effect.fail(swagRequestNotFound())
+              ),
+              Effect.mapError((failure) =>
+                Schema.is(SwagRequestNotFound)(failure)
+                  ? failure
+                  : swagOffline()
+              )
+            );
+            yield* options.vault
+              .hide(requestId)
+              .pipe(Effect.catchCause(() => Effect.fail(swagOffline())));
           }
 
-          const report = lookup.withdraw ? yield* read : initial;
+          const report =
+            lookup.withdraw || lookup.hideFromWall ? yield* read : initial;
 
           return {
             requestId: report.requestId,
             ...splitSku(report.sku),
             status: report.status,
             addressKept: report.contactKept,
+            wallShown: report.wallShown,
           };
         })
       ),

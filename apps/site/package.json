@@ -48,6 +48,7 @@
     "help:check-hashes": "node scripts/help-check-hashes.ts",
     "help:proof": "node scripts/help-proof.ts",
     "help:reports": "node scripts/help-reports.ts",
+    "swag:operator": "node scripts/swag-operator.ts",
     "tube:draft": "node scripts/tube-draft.ts",
     "retention:backfill": "node scripts/retention-backfill.ts",
     "typecheck": "node scripts/prepare-content.ts && effect-tsrs diagnostics --project tsconfig.json --strict --type-check && pnpm run --silent typecheck:doc-fences && pnpm run --silent startup:check",

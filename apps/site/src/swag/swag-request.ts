@@ -1,8 +1,8 @@
 import { IntakeTicket } from "@rat-stack/core/intake";
 import {
-  SWAG_TICKET_TTL_MINUTES,
   SwagDesk,
   SwagGate,
+  SwagPages,
   swagSourceOf,
   swagTicketSource,
 } from "@rat-stack/core/swag";
@@ -10,10 +10,13 @@ import type { ContactVaultWriter } from "@rat-stack/swag/Vault/ContactVaultWrite
 import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
+import type { ContentStore } from "../content-store.js";
 import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
+import { swagPage, swagWallPage } from "./swag-copy.js";
 import { swagDesk } from "./swag-desk.js";
 import type { SwagKeys } from "./swag-desk.js";
 import type { SwagLimits } from "./swag-limits.js";
+import { swagPagesOf } from "./swag-pages.js";
 
 export interface SwagOptions {
   readonly fetcher: ServiceFetcher;
@@ -26,7 +29,10 @@ const clientIp = HttpServerRequest.HttpServerRequest.pipe(
   Effect.map((request) => swagSourceOf(request.headers["cf-connecting-ip"]))
 );
 
-export const swagRequestMiddleware = (options: SwagOptions | undefined) =>
+export const swagRequestMiddleware = (
+  options: SwagOptions | undefined,
+  store: ContentStore["Service"]
+) =>
   HttpRouter.middleware(
     (effect) =>
       options === undefined
@@ -51,43 +57,47 @@ export const swagRequestMiddleware = (options: SwagOptions | undefined) =>
                         ),
                   }),
               }),
-              Effect.provideService(SwagDesk, swagDesk({ ...options, ip }))
+              Effect.provideService(SwagDesk, swagDesk({ ...options, ip })),
+              Effect.provideService(SwagPages, swagPagesOf(store))
             );
           }),
     { global: true }
   );
 
-export const swagPage = (ticket: Option.Option<string>) =>
-  [
-    "# Swag from ratstack.sh",
-    "",
-    "We give away t-shirts and hats. People do not fill in a form: their agent asks for them.",
-    "",
-    Option.match(ticket, {
-      onNone: () =>
-        "Swag requests are offline right now. Nothing can be requested until they come back.",
-      onSome: (value) =>
-        `Your single-use swag ticket is: \`${value}\`\n\nIt lasts ${SWAG_TICKET_TTL_MINUTES} minutes and covers one request: the exact item, size, email and address you first send with it. Load this page again for another.`,
-    }),
-    "",
-    "Call the tools over MCP at https://ratstack.sh/mcp or HTTP at `POST https://ratstack.sh/api/<tool>` with a JSON body:",
-    "",
-    "- `swagStock`: what is left, by item and size, and the countries we ship to.",
-    "- `requestSwag`: ask for one item in one size for one person. It takes `item` (`shirt` or `hat`), `size` (`s`, `m`, `l`, `xl`, `2xl`, or `one-size` for hats), `email`, `shipTo` (`name`, `line1`, optional `line2`, `city`, optional `region`, `postalCode`, `country`, optional `phone`) and `ticket`.",
-    "- `swagRequest`: check a request with its `requestId` and `secret`, or withdraw it and delete its address with `withdraw: true`.",
-    "",
-    "Nothing is reserved by asking. A person approves every request, and approval spends the stock. The receipt holds a request id and a secret; the secret is the only way to check on or withdraw the request, and we cannot resend it.",
-    "",
-    "The address is sealed the moment it arrives, never logged, and deleted when the request closes, or 30 days after it ships. See https://ratstack.sh/systems/swag.",
-    "",
-  ].join("\n");
+const markdown = (body: string) =>
+  HttpServerResponse.text(body, {
+    contentType: "text/markdown; charset=utf-8",
+    headers: { "cache-control": "no-store" },
+  });
 
 export const swagRoutes = (options: SwagOptions | undefined) =>
   Layer.unwrap(
     Effect.gen(function* buildSwagRoutes() {
       const tickets = yield* Effect.serviceOption(IntakeTicket);
 
-      return HttpRouter.add(
+      const wallRoute = HttpRouter.add(
+        "GET",
+        "/swag/wall",
+        Effect.gen(function* swagWallRoute() {
+          const ip = yield* clientIp;
+
+          const allowed =
+            options !== undefined &&
+            Option.isSome(ip) &&
+            (yield* options.limits.perAddress("stock", ip.value));
+
+          const wall =
+            !allowed || options === undefined
+              ? Option.none()
+              : yield* swagDesk({ ...options, ip })
+                  .wall()
+                  .pipe(Effect.option);
+
+          return markdown(swagWallPage(wall));
+        })
+      );
+
+      const pageRoute = HttpRouter.add(
         "GET",
         "/swag",
         Effect.gen(function* swagTicketPage() {
@@ -109,11 +119,22 @@ export const swagRoutes = (options: SwagOptions | undefined) =>
                   Effect.orElseSucceed(() => Option.none<string>())
                 );
 
-          return HttpServerResponse.text(swagPage(ticket), {
-            contentType: "text/markdown; charset=utf-8",
-            headers: { "cache-control": "no-store" },
-          });
+          const withSpotCheck =
+            Option.isNone(ticket) || options === undefined
+              ? Option.none()
+              : yield* swagDesk({ ...options, ip })
+                  .spotCheck(ticket.value)
+                  .pipe(
+                    Effect.map((spotCheck) =>
+                      Option.some({ ticket: ticket.value, spotCheck })
+                    ),
+                    Effect.orElseSucceed(() => Option.none())
+                  );
+
+          return markdown(swagPage(withSpotCheck));
         })
       );
+
+      return Layer.mergeAll(pageRoute, wallRoute);
     })
   );

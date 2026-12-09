@@ -2,6 +2,12 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import { expect } from "@effect/vitest";
+import { sha256Hex } from "@rat-stack/swag/Contact/ContactEnvelope";
+import {
+  canonicalWallEntry,
+  EntryDigest,
+  EvidenceDigest,
+} from "@rat-stack/swag/Shelf/Qualification";
 import { SHELF } from "@rat-stack/swag/Shelf/Shelf.id";
 import {
   ContactDigest,
@@ -175,6 +181,77 @@ test.provider(
           operatorWithIntakeToken.SwagQueue({ statuses: ["pending"] })
         )
       ).toBe("refused at the route boundary");
+
+      const sinner = RequestId.make(`swag_${fill("b", 32)}`);
+
+      yield* operator.SetCount(SHELF, { sku: "hat-one-size", count: 1 });
+      yield* intake.SubmitQualifiedRequest(SHELF, {
+        requestId: sinner,
+        sku: "hat-one-size",
+        country: us,
+        emailKey: PersonKey.make(fill("1", 64)),
+        addressKey: PersonKey.make(fill("2", 64)),
+        sourceKey: PersonKey.make(fill("3", 64)),
+        secretDigest: SecretDigest.make(fill("4", 64)),
+        contactDigest: ContactDigest.make(fill("5", 64)),
+        kid: Kid.make(fill("0", 32)),
+        proofKind: "sin",
+        sinCategory: "swallowed-error",
+        language: "ts",
+        fitKeys: [PersonKey.make(fill("6", 64)), PersonKey.make(fill("7", 64))],
+        citedRoutes: ["/lore/the-fence", "/systems/fence"],
+        spotCheckRoute: "/lore/the-fence",
+        adoptionKinds: [],
+        agent: "codex",
+        stack: [],
+        wall: "show",
+        evidenceDigest: EvidenceDigest.make(fill("8", 64)),
+      });
+      yield* operator.Approve(SHELF, { requestId: sinner });
+      yield* operator.RateSin(SHELF, {
+        requestId: sinner,
+        severity: "felony",
+        category: "swallowed-error",
+      });
+
+      const entry = {
+        excerpt: "try {\n  await charge(order)\n} catch {}",
+        roast: "An empty catch around money.",
+        category: "swallowed-error" as const,
+        severity: "felony" as const,
+        language: "ts" as const,
+        month: "2026-12",
+        agent: "codex" as const,
+        badge: false,
+        caughtBy: "/lore/errors-are-part-of-the-interface",
+      };
+
+      const entryDigest = EntryDigest.make(
+        yield* sha256Hex(new TextEncoder().encode(canonicalWallEntry(entry)))
+      );
+
+      const mismatched = yield* Effect.exit(
+        operator.PublishConfession(SHELF, {
+          requestId: sinner,
+          entry: { ...entry, roast: "Not the text that was hashed." },
+          entryDigest,
+        })
+      );
+
+      expect(Exit.isSuccess(mismatched)).toBe(false);
+      expect((yield* intake.SwagWallEntries({})).entries).toEqual([]);
+
+      yield* operator.PublishConfession(SHELF, {
+        requestId: sinner,
+        entry,
+        entryDigest,
+      });
+
+      expect((yield* intake.SwagWallEntries({})).entries).toEqual([entry]);
+
+      yield* operator.UnpublishConfession(SHELF, { requestId: sinner });
+
+      expect((yield* intake.SwagWallEntries({})).entries).toEqual([]);
 
       const elsewhere = yield* SwagIntakeApi.clientHttp(`${url}/elsewhere`);
 

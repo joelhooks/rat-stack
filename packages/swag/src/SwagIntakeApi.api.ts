@@ -6,13 +6,18 @@ export class SwagIntakeApi extends Domain.Api(
   "SwagIntakeApi",
   {
     model: Swag,
-    commands: ["SubmitRequest", "WithdrawRequest"],
+    commands: [
+      "SubmitRequest",
+      "SubmitQualifiedRequest",
+      "WithdrawRequest",
+      "HideFromWall",
+    ],
     views: [],
     streams: [],
-    queries: ["SwagStock", "SwagRequestStatus"],
+    queries: ["SwagStock", "SwagRequestStatus", "SwagWallEntries"],
   },
   {
     description:
-      "The site's access: queue a request, withdraw one by its secret, and read stock and status. Never an address.",
+      "The site's access: queue a request, withdraw or hide one by its secret, and read stock, status and the published wall. Never an address or evidence text.",
   }
 ) {}

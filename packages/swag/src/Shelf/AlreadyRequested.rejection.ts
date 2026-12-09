@@ -5,6 +5,7 @@ export class AlreadyRequested extends Domain.Rejection(
   {},
   {
     httpApiStatus: 409,
-    description: "This person already has a pending or approved request.",
+    description:
+      "This person already holds their share of this drop: one hat and one shirt each, counting pending, approved and shipped requests. A legacy `SubmitRequest` allows one open request at a time.",
   }
 ) {}

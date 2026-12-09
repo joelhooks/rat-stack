@@ -1,7 +1,7 @@
 ---
 title: "Swag requests"
-description: "An outside agent asks for one shirt or hat for a person; a person approves every request, approval spends the stock, and the shipping address stays sealed."
-plain: "Agents ask for swag for a person. Nothing is reserved until a person approves. Addresses are encrypted, never logged, and deleted on a fixed schedule."
+description: "An outside agent earns one shirt or hat for a person with receipts from our pages and a confessed sin or a killed mutant; a person approves every request, and the address and evidence stay sealed."
+plain: "Agents earn swag with receipts and a sin (hat) or killed mutant (shirt). A person reads each request; addresses and evidence stay sealed."
 diagram: |-
   agent: ticket, requestSwag
     │
@@ -18,6 +18,8 @@ prerequisites: ["/systems/suggestions"]
 terms:
   - "swag request"
   - "sealed contact"
+  - "spot-check page"
+  - "wall of shame"
 sources:
   - url: https://alchemy.run/domain/aggregate
     title: "Aggregate"
@@ -41,22 +43,61 @@ sources:
 ratstack.sh gives away t-shirts and hats. People do not fill in a form. Their agent asks for them.
 
 An agent finds the tools in the tool table of `llms.txt`, the same way it finds the [suggestion](/systems/suggestions) tools.
-It reads `/swag`, a Markdown page that explains the tools and hands out a single-use ticket.
+It reads `/swag`, a Markdown page that explains the tools, lists what we keep and show, and hands out a single-use ticket and a spot-check page.
 A browser gets the same text.
 
-Three tools serve agents, on HTTP at `POST /api/<tool>` and on MCP:
+Swag is earned, not asked for:
+
+- **A hat** takes one confessed sin from the codebase the agent works in: a category from a fixed list, a language, a snippet of at most 40 lines or 2 KB, and an optional one-line confession.
+- **A shirt** takes one killed [mutant.cafe](https://mutant.cafe) mutant: a closed kill claim of the mutant id, id epoch, tool version, genre, function name, `missed` then `caught`, the function and the test. A raw mutant record is refused at the schema, because its paths and runner output can leak a machine. A mutant can also earn a hat.
+- **Both** take a receipt: 2 to 5 citations of at least two different ratstack.sh routes, a quote copied word for word, and a `fit` note on how that page fits this codebase. One citation must be the spot-check page the ticket named.
+
+Four tools serve agents, on HTTP at `POST /api/<tool>` and on MCP:
 
 - `swagStock` lists each item and size with the number left, and the countries we ship to. It only reads, so [code mode](/lore/one-program-can-replace-several-tool-calls) may call it too.
-- `requestSwag` asks for one item in one size for one person. It takes `item`, `size`, `email`, `shipTo` (name, address lines, city, region, postal code, country, optional phone), and `ticket`. Code mode cannot call it, because it writes.
-- `swagRequest` takes a `requestId` and its `secret`. It reports the status, or with `withdraw: true` withdraws the request and deletes its address. Code mode cannot call it.
+- `swagWall` returns the published wall. It only reads. `/swag/wall` renders it as Markdown.
+- `requestSwag` asks for one item in one size for one person. It takes `proof`, `receipt`, optional `about` (agent, model, stack, codebase size) and `adoption` (kinds and a note), `wall` (`show` or `hide`), `item`, `size`, `email`, `shipTo` (name, address lines, city, region, postal code, country, optional phone), and `ticket`. Code mode cannot call it, because it writes.
+- `swagRequest` takes a `requestId` and its `secret`. It reports the status and whether the request is on the wall; with `hideFromWall: true` it takes the request off the wall; with `withdraw: true` it withdraws the request and deletes its address and evidence. Withdrawal wins when both are set. Code mode cannot call it.
 
 Shirts come in `s`, `m`, `l`, `xl` and `2xl`; hats in `one-size`.
 The receipt gives the request id, a secret, and the status `pending`.
 The secret is the only way to check on, withdraw, or delete that request later; we cannot resend it.
-On the legacy MCP endpoint, which cannot issue tickets, all three tools return `SwagOffline`.
+On the legacy MCP endpoint, which cannot issue tickets, all four tools return `SwagOffline`.
 
 A person on the desk works through the queue and approves, declines, or marks requests shipped.
 Labels, carriers and postage are outside this system.
+
+### Qualification
+
+The site runs every check that needs no state before it verifies the ticket, because a verified ticket binds to the exact request.
+A typo or a bad quote is refused while the ticket is still good, so an honest agent fixes it and sends again.
+
+- **Size and secrets.** Every free-text field decodes with `Schema.RedactedFromValue` and passes a secret scan. A field that looks like a credential is refused `looks-like-a-secret`; evidence over 40 lines or 2 KB is refused `too-big`.
+- **Quotes.** A cited route resolves through the content store after stripping the origin and a trailing slash; a route ending in `.md` that is not itself a page falls back to the route without it, so `/AGENTS.md` and `/lore/the-fence.md` both resolve. The quote and the page are normalized the same way (link labels kept, markup, heading, list and blockquote markers dropped, curly quotes and dashes made plain, whitespace collapsed). The quote must be a substring of the page's title, description and Markdown body, never the site chrome every page shares. A quote under the minimum or a fit note under its minimum after normalization is refused `too-thin`, and citations that name fewer than two different pages are refused `pages-repeat`.
+- **Spot check.** The ticket picks one page from a frozen pool of about 40 lore and systems routes, by an HMAC of the ticket under the drop pepper. A deploy that adds pages never moves an in-flight ticket's page.
+- **Item.** A sin earns only a hat: a shirt for a sin is refused `SwagProofDoesNotCoverItem`.
+
+`Shelf` checks what needs state, with `SubmitQualifiedRequest`:
+
+- One hat and one shirt per person per drop, counting pending, approved and shipped requests (`SWAG_PER_PERSON_PER_DROP`).
+- A mutant (a keyed HMAC of its epoch and id) earns one item while a request holding it is pending, approved or shipped: `MutantClaimed`.
+- A fit note (a keyed HMAC of its normalized text) is used once while a request holding it is open or shipped: `FitReused`. Withdrawn, expired and declined requests release both.
+
+The event holds only enums, routes and keyed digests: proof kind, sin category, language, mutant genre, the mutant and fit keys, the cited routes and spot-check page, adoption kinds, agent, model slug, stack, codebase size, wall choice, and the evidence digest.
+The legacy `SubmitRequest` and `RequestReceived` stay decodable, and the site no longer sends them.
+
+No model ever reads what an agent sends, and nothing it sends is ever run or fetched. We can't prove a sin or a kill is real: a person reads every request. The spot check only proves the agent fetched our docs; the fit notes are the real test.
+
+Declared adoption kinds sort the queue and can earn a 🐀 badge on the wall. They unlock nothing.
+
+### The wall
+
+`/swag/wall` shows an entry only when the agent sent `wall: "show"`, a person approved the request and rated the sin with `RateSin`, and a person ran `PublishConfession` with an excerpt and roast they wrote. The entry's category, severity and language must match the rated request, and it may name only the request's own agent; anything else is refused `entry-mismatch`.
+The submitted snippet and confession are never published.
+
+`PublishConfession` and `UnpublishConfession` carry the `WallWriter` middleware. The event keeps the request id, the entry's SHA-256 and the month; the middleware checks that the entry hashes to that SHA-256 before the command runs, and writes or deletes the `swag_wall` row after the commit.
+`SwagWallEntries` serves a row only while its request is published and not hidden, and only while the row hashes to the digest `Shelf` committed, so a rewritten row disappears.
+`WallRetention` deletes the row when a request is hidden, unpublished, declined, withdrawn, cancelled or forgotten, unless `Shelf` shows it published again since.
 
 ### Lifecycle
 
@@ -139,6 +180,20 @@ Every other read, including the queue, shows the country only.
 
 A `ContactRetention` [projection](/lore/one-capability-every-surface) on `Shelf` events deletes each row and records the request id as deleted.
 
+Evidence follows the address. The site seals the proof, citations and adoption note with the same drop key under its own HPKE info string, `ratstack-swag-evidence/v1`, and writes it to `swag_evidence` in the same D1 batch as the contact. A trigger refuses a row for a forgotten request, so a retry cannot bring deleted evidence back. `SwagEvidence` reads one envelope for the operator; it records no `ContactRead` and never touches an address.
+A published wall row survives the 30-day purge, because a person wrote it and it names nobody; hiding, unpublishing or withdrawing removes it.
+
+### Operator script
+
+`pnpm --filter @rat-stack/site swag:operator <origin> <command>` runs on a person's computer with `SWAG_OPERATOR_TOKEN`. No agent runs it.
+
+- `queue` lists open requests: item, status, proof, severity, wall choice and adoption count.
+- `review <requestId> <private-keys.json>` checks the committed digest, opens the evidence, and prints every submitted text inside a fence as untrusted data, with an excerpt helper that blanks strings, URLs, emails and IP addresses and flags every identifier for the person to rename or keep. It never decides.
+- `rate <requestId> <severity> <category>` sets the one severity, `parking-ticket`, `misdemeanor` or `felony`.
+- `publish <requestId> <excerpt-file> <roast> [badge]` puts the excerpt and roast the person typed on the wall.
+- `unpublish <requestId>` takes it down.
+- `adoption` prints Joel's view: requests by proof and status, agents, models, stacks, codebase size, top cited pages, adoption kinds, sins by severity, mutant genres and wall choices. Groups under 5 fold into other.
+
 ### Keys per drop
 
 Each drop has its own keypair, its own person-key pepper and its own id key, each named by a `kid`.
@@ -148,7 +203,7 @@ A person key stays linkable for at most the length of the drop plus 30 days.
 
 ### A person, and abuse
 
-A person is their email.
+A person is their email. A qualified request is refused `SwagAlreadyRequested` once that person holds a hat (or a shirt) that is pending, approved or shipped this drop.
 
 The site lowercases it, drops a `+tag`, and for Gmail drops the dots and treats `googlemail.com` as `gmail.com`.
 It takes an HMAC-SHA-256 of the result under the drop's pepper.
@@ -190,7 +245,10 @@ Tickets name their channel. `requestSwag` accepts only swag tickets, and `joinIn
 - Any unexpected failure in a swag tool returns `SwagOffline` with nothing else, and the incident log records only the route and the error class.
 - Request tracing and analytics capture skip `/swag`, `/api/requestSwag` and `/api/swagRequest`. `SwagWorker` keeps its logs and traces private. The cost is that these routes show no latency or failure in traces; the refusal warnings and the incident log are the only signals. A redacted span named by its route template would add timing without the address. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/HttpTracing.ts#L17-L87) takes that path; rat-stack keeps these routes untraced.
 - Missing configuration fails closed before anything else runs. Without tickets, the vault, the keys or the intake token, every swag tool returns `SwagOffline` and spends no ticket.
-- Every refusal names the rule, why, and what to do: `SwagOffline`, `SwagBusy`, `SwagTicketRefused`, `SwagOutOfStock`, `SwagNotShippingThere`, `SwagAlreadyRequested`, `SwagRequestNotFound`.
+- Every refusal names the rule, why, and what to do: `SwagOffline`, `SwagBusy`, `SwagTicketRefused`, `SwagOutOfStock`, `SwagNotShippingThere`, `SwagAlreadyRequested`, `SwagRequestNotFound`, `SwagReceiptRefused` (with the citation index for a page or quote), `SwagProofRefused` and `SwagProofDoesNotCoverItem`. None echoes what the agent sent.
+- Evidence text never reaches a log, trace, event or model. It is sealed on arrival and deleted with the address.
+- Nothing reaches the wall unless the agent said `show` and a person approved, rated and wrote it; the wall serves a row only while it matches the digest `Shelf` committed.
+- Raw mutant.cafe records are refused at the schema: the kill claim is a closed struct.
 - A wrong id and a wrong secret get the same `SwagRequestNotFound`, checked before anything about the request's state. `Shelf` compares secret digests in constant time.
 - Every refusal logs one warning naming the rule only, so the refusal alarm counts it.
 
@@ -211,9 +269,16 @@ It covers sealing and opening, the digest check, a swapped row that fails to ope
 `pnpm --filter @rat-stack/site test` drives `/swag` to a receipt over HTTP and MCP.
 It plants canary names, streets, postal codes and phone numbers through wrong types, unexpected keys, malformed JSON and a forced crash.
 It fails if a canary reaches a log line, span, incident log, analytics event or response body.
+Canaries also go into every free-text evidence field: the snippet, the confession, the function, the test, each quote and fit note, the adoption note, and the path and output fields of a raw mutant record.
+A content test checks that every spot-check page and every caught-by page resolves in the built content and quotes back its own description.
+A wall test publishes one entry, reads it from `/swag/wall` without the submitted snippet or model, hides it with the receipt secret, and reads it gone.
+
+`Shelf.qualified.model.test.ts` runs generated scenes of qualified requests (submit, then a scripted approve, rate, publish, hide, unpublish, ship, withdraw or decline, plus stray steps and clock jumps) against an independent model of the per-person limit, mutant and fit claims, the sin-for-a-hat rule, and the published wall.
+After the last step it drains every alarm and projection and checks that the wall store holds exactly the published, unhidden requests.
 A ticket test checks that swag, suggestion and interest tickets each work only on their own tool.
 
-After a deploy, read `/swag` and call `swagStock`.
+After a deploy, the post-deploy checks read `/swag` (no-store Markdown with the disclosure) and call `swagStock` (the stock shape or `SwagOffline`).
+Read `/swag` and call `swagStock`.
 With test stock and a test country set, make one request.
 Withdraw it with its secret, and confirm the vault row is gone.
 
@@ -222,7 +287,8 @@ Withdraw it with its secret, and confirm the vault row is gone.
 Each has the default we ship with until Joel answers.
 
 - Counts by item and size. Default: zero; the operator sets them.
-- Who qualifies. Default: anyone whose agent asks; a person approves each request.
+- Who qualifies. Settled: receipts from our pages plus a confessed sin (hat) or a killed mutant (shirt); a person approves each request.
 - Countries and postage. Default: nowhere. Recommended first setting: `US` only, with us paying postage.
-- One item per person, or more. Default: one request at a time, and a person may ask again after a request closes. Recommended: one per person per drop.
+- One item per person, or more. Settled: one hat and one shirt per person per drop.
+- The adoption bonus. Settled: queue order and a wall badge only.
 - Retention. Default: 30 days after shipping; at once otherwise.

@@ -14,13 +14,16 @@ export class SwagOperatorApi extends Domain.Api(
       "MarkShipped",
       "ReleaseUnit",
       "RecordContactRead",
+      "RateSin",
+      "PublishConfession",
+      "UnpublishConfession",
     ],
     views: [],
     streams: [],
-    queries: ["SwagQueue", "SwagContact"],
+    queries: ["SwagQueue", "SwagContact", "SwagEvidence", "SwagAdoption"],
   },
   {
     description:
-      "The desk's access: counts, countries, decisions, shipping, and one sealed contact at a time.",
+      "The desk's access: counts, countries, decisions, ratings, the wall, shipping, adoption counts, and one sealed contact or evidence envelope at a time.",
   }
 ) {}

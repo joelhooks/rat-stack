@@ -8,16 +8,33 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { contactVaultOf, contactVaultWriterOf } from "../src/Vault/VaultSql.ts";
+import {
+  contactVaultOf,
+  contactVaultWriterOf,
+  swagWallStoreOf,
+} from "../src/Vault/VaultSql.ts";
 import type { VaultSqlDriver } from "../src/Vault/VaultSql.ts";
 
-const migration = new URL("../migrations/0001_swag_vault.sql", import.meta.url)
-  .pathname;
+const vaultMigration = new URL(
+  "../migrations/0001_swag_vault.sql",
+  import.meta.url
+).pathname;
+
+const wallMigration = new URL(
+  "../migrations/0002_swag_evidence_and_wall.sql",
+  import.meta.url
+).pathname;
+
+const readMigrations = Effect.gen(function* readAllMigrations() {
+  const fs = yield* FileSystem.FileSystem;
+  const vault = yield* fs.readFileString(vaultMigration);
+  const wall = yield* fs.readFileString(wallMigration);
+
+  return `${vault}\n${wall}`;
+});
 
 const sqliteVault = Effect.gen(function* openSqliteVault() {
-  const schema = yield* (yield* FileSystem.FileSystem).readFileString(
-    migration
-  );
+  const schema = yield* readMigrations;
 
   return yield* Effect.acquireRelease(
     Effect.sync(() => {
@@ -54,6 +71,7 @@ const sqliteVault = Effect.gen(function* openSqliteVault() {
     return {
       reader: contactVaultOf(driver),
       writer: contactVaultWriterOf(driver),
+      wall: swagWallStoreOf(driver),
     };
   })
 );
@@ -61,12 +79,21 @@ const sqliteVault = Effect.gen(function* openSqliteVault() {
 const requestId = (index: number) =>
   `swag_${index.toString(16).padStart(32, "0")}`;
 
+const VaultId = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 }));
+
 const Op = Schema.Union([
   Schema.Struct({
     op: Schema.Literal("write"),
     id: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
     body: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
   }),
+  Schema.Struct({
+    op: Schema.Literal("writeQualified"),
+    id: VaultId,
+    body: VaultId,
+  }),
+  Schema.Struct({ op: Schema.Literal("publish"), id: VaultId, body: VaultId }),
+  Schema.Struct({ op: Schema.Literal("hide"), id: VaultId }),
   Schema.Struct({
     op: Schema.Literal("forget"),
     id: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
@@ -80,16 +107,54 @@ const Op = Schema.Union([
 ]);
 
 it.effect.prop(
-  "the vault keeps the first envelope written for an id and never takes one back after the id is forgotten",
+  "the vault keeps the first contact and evidence written for an id, never takes either back after the id is forgotten, keeps a wall row through a purge, and drops it when hidden or withdrawn",
   { ops: Arbitrary.schema(Schema.Array(Op)) },
   ({ ops }) =>
     Effect.scoped(
       Effect.gen(function* replayVault() {
-        const { reader, writer } = yield* sqliteVault;
+        const { reader, writer, wall } = yield* sqliteVault;
         const kept = new Map<number, string>();
+        const evidence = new Map<number, string>();
+        const shown = new Map<number, string>();
         const forgotten = new Set<number>();
 
         for (const step of ops) {
+          if (step.op === "writeQualified") {
+            const contact = JSON.stringify({ body: step.body });
+            const sealed = JSON.stringify({ evidence: step.body });
+
+            yield* writer.writeQualified(requestId(step.id), {
+              contact,
+              evidence: sealed,
+            });
+
+            if (!forgotten.has(step.id)) {
+              if (!kept.has(step.id)) {
+                kept.set(step.id, contact);
+              }
+
+              if (!evidence.has(step.id)) {
+                evidence.set(step.id, sealed);
+              }
+            }
+          }
+
+          if (step.op === "publish") {
+            const entry = JSON.stringify({ excerpt: step.body });
+
+            yield* wall.put({
+              requestId: requestId(step.id),
+              entry,
+              digest: "a".repeat(64),
+            });
+            shown.set(step.id, entry);
+          }
+
+          if (step.op === "hide") {
+            yield* writer.hide(requestId(step.id));
+            shown.delete(step.id);
+          }
+
           if (step.op === "write") {
             const envelope = JSON.stringify({ body: step.body });
 
@@ -103,6 +168,8 @@ it.effect.prop(
           if (step.op === "forget") {
             yield* writer.forget(requestId(step.id));
             kept.delete(step.id);
+            evidence.delete(step.id);
+            shown.delete(step.id);
             forgotten.add(step.id);
           }
 
@@ -111,6 +178,7 @@ it.effect.prop(
 
             for (const id of step.ids) {
               kept.delete(id);
+              evidence.delete(id);
               forgotten.add(id);
             }
           }
@@ -119,7 +187,20 @@ it.effect.prop(
             expect(
               Option.getOrUndefined(yield* reader.read(requestId(id)))
             ).toBe(kept.get(id));
+            expect(
+              Option.getOrUndefined(yield* reader.readEvidence(requestId(id)))
+            ).toBe(evidence.get(id));
           }
+
+          expect(
+            Object.fromEntries(
+              (yield* wall.list()).map((row) => [row.requestId, row.entry])
+            )
+          ).toEqual(
+            Object.fromEntries(
+              [...shown].map(([id, entry]) => [requestId(id), entry])
+            )
+          );
         }
       })
     ).pipe(Effect.provide(NodeServices.layer)),
@@ -163,17 +244,17 @@ const IdTail = Schema.Union([
 const insertions = [
   "INSERT INTO swag_contacts (request_id, envelope) VALUES (?, '{}')",
   "INSERT INTO swag_forgotten (request_id) VALUES (?)",
+  "INSERT INTO swag_evidence (request_id, envelope) VALUES (?, '{}')",
+  `INSERT INTO swag_wall (request_id, entry, digest) VALUES (?, '{}', '${"a".repeat(64)}')`,
 ];
 
 it.effect.prop(
-  "both vault tables take an id only when it is swag_ and 32 lowercase hex characters",
+  "every vault table takes an id only when it is swag_ and 32 lowercase hex characters",
   { tail: Arbitrary.schema(IdTail) },
   ({ tail }) =>
     Effect.scoped(
       Effect.gen(function* checkIds() {
-        const schema = yield* (yield* FileSystem.FileSystem).readFileString(
-          migration
-        );
+        const schema = yield* readMigrations;
 
         const database = yield* Effect.acquireRelease(
           Effect.sync(() => new DatabaseSync(":memory:")),
@@ -198,7 +279,7 @@ it.effect.prop(
 
         const wellFormed = /^swag_[0-9a-f]{32}$/u.test(id);
 
-        expect(accepted).toEqual([wellFormed, wellFormed]);
+        expect(accepted).toEqual(insertions.map(() => wellFormed));
       })
     ).pipe(Effect.provide(NodeServices.layer)),
   { arbitrary: { runs: 300 } }

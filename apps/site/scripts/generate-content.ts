@@ -610,7 +610,7 @@ const PackageJson = Schema.Struct({
 
 const skillGroups = [
   {
-    names: ["rat-stack-mode", "use-a-prompt", "durability"],
+    names: ["rat-stack-mode", "use-a-prompt", "durability", "rat-swag"],
     title: "Start here",
   },
   {

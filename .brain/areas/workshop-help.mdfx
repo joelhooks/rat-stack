@@ -30,7 +30,7 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Attendee sign-in, the operator token check, and guide matching."
     accessed: "2026-11-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/src/tokenmaxx-help-scrub.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/src/secret-scrub.ts
     title: "Secret scrubbing"
     publisher: "GitHub joelhooks/rat-stack"
     note: "Rules that remove keys, tokens, private key blocks, and email addresses before storage."

@@ -24,6 +24,7 @@ export const RequestStatusReport = Schema.Struct({
   sku: Sku,
   status: RequestStatus,
   contactKept: Schema.Boolean,
+  wallShown: Schema.Boolean,
 });
 
 export class SwagRequestStatus extends Domain.Query(
@@ -64,6 +65,8 @@ export const SwagRequestStatusLive = SwagRequestStatus.toLayer(
         sku: request.sku,
         status: statusAt(request, yield* Clock.currentTimeMillis),
         contactKept: request.contactKept,
+        wallShown:
+          request.published !== undefined && request.wallHidden !== true,
       };
     });
   })

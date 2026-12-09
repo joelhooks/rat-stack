@@ -8,8 +8,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { ContactVault } from "../Contact/ContactVault.ts";
+import { SwagWallStore } from "../Wall/SwagWallStore.ts";
 import { ContactVaultWriter } from "./ContactVaultWriter.ts";
-import { contactVaultOf, contactVaultWriterOf } from "./VaultSql.ts";
+import {
+  contactVaultOf,
+  contactVaultWriterOf,
+  swagWallStoreOf,
+} from "./VaultSql.ts";
 import type { VaultSqlDriver } from "./VaultSql.ts";
 
 export const swagVaultMigrationDirectory = (): string =>
@@ -57,6 +62,11 @@ const d1Driver = Effect.gen(function* makeSwagVaultDriver() {
 export const SwagVaultReaderD1 = Layer.effect(
   ContactVault,
   d1Driver.pipe(Effect.map(contactVaultOf))
+).pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding));
+
+export const SwagWallStoreD1 = Layer.effect(
+  SwagWallStore,
+  d1Driver.pipe(Effect.map(swagWallStoreOf))
 ).pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding));
 
 export const SwagVaultWriterD1 = Layer.effect(

@@ -21,6 +21,7 @@ import {
   searchContract,
   searchPeopleContract,
   swagStockContract,
+  swagWallContract,
 } from "@rat-stack/core/contracts";
 
 export const webMcpContracts = [
@@ -42,6 +43,7 @@ export const webMcpContracts = [
   searchPeopleContract,
   peopleForContract,
   swagStockContract,
+  swagWallContract,
   learnDeckContract,
   learnCardContract,
   learnNextContract,

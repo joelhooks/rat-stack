@@ -69,10 +69,11 @@ export const isSealKey = (rawPublicKey: Uint8Array) =>
     Effect.orElseSucceed(() => false)
   );
 
-export const sealContact = Effect.fn("sealContact")(function* sealContact(
+export const sealPlaintext = Effect.fn("sealPlaintext")(function* sealPlaintext(
   rawPublicKey: Uint8Array,
-  contact: typeof Contact.Type,
-  binding: Omit<ContactBinding, "kid">
+  plaintext: string,
+  binding: Omit<ContactBinding, "kid">,
+  sealInfo: Uint8Array
 ) {
   const kid = yield* kidOf(rawPublicKey);
   const suite = hpkeSuite();
@@ -92,8 +93,8 @@ export const sealContact = Effect.fn("sealContact")(function* sealContact(
   const sealed = yield* attempt(
     () =>
       suite.seal(
-        { recipientPublicKey, info },
-        encoder.encode(canonicalContact(contact)),
+        { recipientPublicKey, info: sealInfo },
+        encoder.encode(plaintext),
         associatedData({ ...binding, kid })
       ),
     sealFailed
@@ -105,4 +106,17 @@ export const sealContact = Effect.fn("sealContact")(function* sealContact(
     enc: toBase64Url(new Uint8Array(sealed.enc)),
     ct: toBase64Url(new Uint8Array(sealed.ct)),
   } satisfies typeof ContactEnvelope.Type;
+});
+
+export const sealContact = Effect.fn("sealContact")(function* sealContact(
+  rawPublicKey: Uint8Array,
+  contact: typeof Contact.Type,
+  binding: Omit<ContactBinding, "kid">
+) {
+  return yield* sealPlaintext(
+    rawPublicKey,
+    canonicalContact(contact),
+    binding,
+    info
+  );
 });

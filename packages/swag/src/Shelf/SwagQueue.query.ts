@@ -3,10 +3,21 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { Operator } from "../Operator.context.ts";
 import { OperatorToken } from "../Operator.middleware.ts";
 import { Unauthorized } from "../Unauthorized.rejection.ts";
+import {
+  AdoptionKind,
+  MutantGenre,
+  ProofKind,
+  Severity,
+  SinCategory,
+  SinLanguage,
+  SwagAgent,
+  WallChoice,
+} from "./Qualification.ts";
 import { Shelf } from "./Shelf.aggregate.ts";
 import { SHELF } from "./Shelf.id.ts";
 import { approvedOf, countOf, shippedOf, statusAt } from "./ShelfState.ts";
@@ -29,6 +40,15 @@ export const QueueEntry = Schema.Struct({
   unitHeld: Schema.Boolean,
   contactKept: Schema.Boolean,
   duplicateAddressHint: Schema.Boolean,
+  proofKind: Schema.optionalKey(ProofKind),
+  sinCategory: Schema.optionalKey(SinCategory),
+  mutantGenre: Schema.optionalKey(MutantGenre),
+  severity: Schema.optionalKey(Severity),
+  language: Schema.optionalKey(SinLanguage),
+  agent: Schema.optionalKey(SwagAgent),
+  adoptionKinds: Schema.Array(AdoptionKind),
+  wall: Schema.optionalKey(WallChoice),
+  published: Schema.Boolean,
 });
 
 export const QueueReport = Schema.Struct({
@@ -54,7 +74,7 @@ export class SwagQueue extends Domain.Query(
   },
   {
     description:
-      "The requests in the given statuses, oldest first, with counts and stock. Shows the country only, never an address.",
+      "The requests in the given statuses, with counts and stock: most declared adoption kinds first, then oldest first. Shows enums and the country only, never an address or any evidence text.",
   }
 ) {}
 
@@ -94,8 +114,23 @@ export const SwagQueueLive = SwagQueue.toLayer(
             unitHeld: request.unitHeld,
             contactKept: request.contactKept,
             duplicateAddressHint: request.duplicateAddressHint,
+            ...Struct.pick(request, [
+              "proofKind",
+              "sinCategory",
+              "mutantGenre",
+              "severity",
+              "language",
+              "agent",
+              "wall",
+            ]),
+            adoptionKinds: request.adoptionKinds ?? [],
+            published: request.published !== undefined,
           }))
-          .toSorted((left, right) => left.receivedAt - right.receivedAt),
+          .toSorted(
+            (left, right) =>
+              right.adoptionKinds.length - left.adoptionKinds.length ||
+              left.receivedAt - right.receivedAt
+          ),
       };
     });
   })

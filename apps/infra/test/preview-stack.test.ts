@@ -109,6 +109,7 @@ it.effect.prop(
                 "searchPeople",
                 "peopleFor",
                 "swagStock",
+                "swagWall",
                 "learnDeck",
                 "learnCard",
                 "learnNext",

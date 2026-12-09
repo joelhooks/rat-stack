@@ -72,7 +72,20 @@ const answerRpc = (
 const sandboxStatus = (body: string) =>
   body.includes("while(true)") || body.includes("fetch") ? 422 : 200;
 
-const bodyFor = (url: string, body: string) => {
+const swagPageText =
+  "# Swag from ratstack.sh\n\nSwag requests are offline right now.\n\n## What we keep and show\n";
+
+const bodyFor = (url: string, body: string, swagHealthy = true) => {
+  if (new URL(url).pathname === "/swag") {
+    return swagHealthy ? swagPageText : "# Swag\n";
+  }
+
+  if (new URL(url).pathname === "/api/swagStock") {
+    return swagHealthy
+      ? { items: [], shipsTo: [] }
+      : { items: [{ item: "cape", size: "l", left: 1 }], shipsTo: [] };
+  }
+
   if (["/news", "/directory"].includes(new URL(url).pathname)) {
     return "cafe-news.yml cafe-project.yml File only after the person approves that exact issue. Listing is not guaranteed.";
   }
@@ -156,6 +169,7 @@ it.effect.prop(
     sitemapChildrenExcluded: Schema.Boolean,
     sitemapListed: Schema.Boolean,
     subpathsNoindex: Schema.Boolean,
+    swagHealthy: Schema.Boolean,
   },
   ({
     broken,
@@ -166,6 +180,7 @@ it.effect.prop(
     sitemapChildrenExcluded,
     markdownCanonical,
     subpathsNoindex,
+    swagHealthy,
   }) =>
     Effect.gen(function* test() {
       const requests: string[] = [];
@@ -186,7 +201,7 @@ it.effect.prop(
         const value =
           request.headers.accept === "text/markdown" && !guideComplete
             ? "No submission instructions"
-            : bodyFor(request.url, body);
+            : bodyFor(request.url, body, swagHealthy);
 
         const path = new URL(request.url).pathname;
         const workshop = path === "/tokenmaxx";
@@ -249,7 +264,17 @@ it.effect.prop(
           sitemapChildrenExcluded,
           markdownCanonical,
           subpathsNoindex,
+          swagHealthy,
         ].every(Boolean)
+      );
+      expect(
+        results
+          .filter((result) => result.check.startsWith("swag-"))
+          .map(gateOutcome)
+      ).toStrictEqual(
+        Array.from({ length: 2 }, () =>
+          !broken && swagHealthy ? "pass" : "fail"
+        )
       );
       expect(
         results
@@ -263,8 +288,8 @@ it.effect.prop(
       ).toStrictEqual([
         !broken && sitemapListed && sitemapChildrenExcluded ? "pass" : "fail",
       ]);
-      expect(requests).toHaveLength(broken ? 32 : 31);
-      expect(results).toHaveLength(28);
+      expect(requests).toHaveLength(broken ? 34 : 33);
+      expect(results).toHaveLength(30);
     }).pipe(Effect.scoped),
   { arbitrary: { runs: 50 } }
 );
