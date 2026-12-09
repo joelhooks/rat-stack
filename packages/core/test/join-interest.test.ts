@@ -28,6 +28,7 @@ import {
   joinInterestContract,
 } from "../src/join-interest.js";
 import { suggestionTicketSource } from "../src/suggest.js";
+import { swagTicketSource } from "../src/swag.js";
 import { scriptedIntakeEventsLayer } from "./fixtures/scripted-intake-events.js";
 import {
   makeScriptedIntake,
@@ -46,7 +47,7 @@ const Scenario = Schema.Struct({
   hold: Schema.Boolean,
   share: Schema.Boolean,
   validIp: Schema.Boolean,
-  ticket: Schema.Literals(["page", "suggest", "forged"]),
+  ticket: Schema.Literals(["page", "suggest", "swag", "forged"]),
 });
 
 const base = Layer.mergeAll(
@@ -132,9 +133,11 @@ it.effect.prop(
         scenario.ticket === "forged"
           ? "forged"
           : yield* tickets.mint(
-              scenario.ticket === "page"
-                ? PAGE_TICKET_SOURCE
-                : suggestionTicketSource
+              {
+                page: PAGE_TICKET_SOURCE,
+                suggest: suggestionTicketSource,
+                swag: swagTicketSource,
+              }[scenario.ticket]
             );
 
       const layer = joinIntakeLayer.pipe(

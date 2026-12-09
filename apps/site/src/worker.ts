@@ -68,6 +68,12 @@ import type { WorkerLoaderBinding } from "./sandbox-worker-loader.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
 import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
 import {
+  SWAG_SUBMIT_GLOBAL,
+  swagSubmitDeclaration,
+} from "./swag/swag-limits.js";
+import { swagOptionsFrom } from "./swag/swag-options.js";
+import { SWAG_VAULT_BINDING } from "./swag/swag-vault-d1.js";
+import {
   chromeWebMcpTrialToken,
   edgeWebMcpTrialToken,
   withWebMcpOriginTrials,
@@ -119,6 +125,10 @@ export const makeMischief = (
       yield* Cloudflare.RateLimit(
         "INTEREST_PER_IP",
         stageRateLimits.INTEREST_PER_IP
+      );
+      yield* Cloudflare.RateLimit(
+        SWAG_SUBMIT_GLOBAL,
+        swagSubmitDeclaration(yield* Stage)
       );
     }
 
@@ -290,6 +300,15 @@ export const makeMischief = (
           )
         : undefined;
 
+    const swag = yield* swagOptionsFrom(
+      {
+        service: environment.SWAG,
+        vault: environment[SWAG_VAULT_BINDING],
+        submitLimit: environment[SWAG_SUBMIT_GLOBAL],
+      },
+      rateLimits
+    );
+
     const workerRoutes = mischiefRoutes({
       assets,
       contentStore,
@@ -304,6 +323,7 @@ export const makeMischief = (
       rateLimits,
       staticCache: cloudflareStaticCache,
       suggestions: { queue: suggestionQueue },
+      swag: Option.getOrUndefined(swag),
       webBotAuth: {
         enabled: webBotAuthEnabled,
         privateJwk: webBotAuthPrivateJwk.pipe(

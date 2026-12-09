@@ -1861,6 +1861,7 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/peopleFor",
         "/api/read",
         "/api/readPerson",
+        "/api/requestSwag",
         "/api/search",
         "/api/searchPeople",
         "/api/suggestLore",
@@ -1868,6 +1869,8 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/suggestPerson",
         "/api/suggestProject",
         "/api/suggestVideo",
+        "/api/swagRequest",
+        "/api/swagStock",
       ]);
     })
   )
@@ -2487,6 +2490,7 @@ it.effect(
           "peopleFor",
           "read",
           "readPerson",
+          "requestSwag",
           "search",
           "searchPeople",
           "suggestLore",
@@ -2494,6 +2498,8 @@ it.effect(
           "suggestPerson",
           "suggestProject",
           "suggestVideo",
+          "swagRequest",
+          "swagStock",
         ]);
 
         const executeDescription = tools?.find(
@@ -2507,6 +2513,8 @@ it.effect(
             (name) =>
               name !== "execute" &&
               name !== "joinInterest" &&
+              name !== "requestSwag" &&
+              name !== "swagRequest" &&
               !suggestionContracts.some((contract) => contract.name === name) &&
               executeDescription?.includes(`tools.${name}(`) !== true
           )

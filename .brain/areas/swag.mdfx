@@ -1,0 +1,218 @@
+---
+title: "Swag requests"
+description: "An outside agent asks for one shirt or hat for a person; a person approves every request, approval spends the stock, and the shipping address stays sealed."
+plain: "Agents ask for swag for a person. Nothing is reserved until a person approves. Addresses are encrypted, never logged, and deleted on a fixed schedule."
+diagram: |-
+  agent: ticket, requestSwag
+    │
+    ▼
+  pending ─▶ declined, expired
+    │        withdrawn
+    ▼ Approve spends a unit
+  approved ─▶ cancelled
+    │         (unit waits)
+    ▼
+  shipped
+group: system
+prerequisites: ["/systems/suggestions"]
+terms:
+  - "swag request"
+  - "sealed contact"
+sources:
+  - url: https://alchemy.run/domain/aggregate
+    title: "Aggregate"
+    publisher: "Alchemy"
+    note: "One instance is one writer, and there are no transactions across instances."
+    accessed: "2026-12-09"
+  - url: https://www.rfc-editor.org/rfc/rfc9180
+    title: "RFC 9180: Hybrid Public Key Encryption"
+    publisher: "IRTF"
+    note: "The sealing scheme for shipping addresses."
+    accessed: "2026-12-09"
+---
+
+## What it does
+
+ratstack.sh gives away t-shirts and hats. People do not fill in a form. Their agent asks for them.
+
+An agent finds the tools in the tool table of `llms.txt`, the same way it finds the [suggestion](/systems/suggestions) tools.
+It reads `/swag`, a Markdown page that explains the tools and hands out a single-use ticket.
+A browser gets the same text.
+
+Three tools serve agents, on HTTP at `POST /api/<tool>` and on MCP:
+
+- `swagStock` lists each item and size with the number left, and the countries we ship to. It only reads, so [code mode](/lore/one-program-can-replace-several-tool-calls) may call it too.
+- `requestSwag` asks for one item in one size for one person. It takes `item`, `size`, `email`, `shipTo` (name, address lines, city, region, postal code, country, optional phone), and `ticket`. Code mode cannot call it, because it writes.
+- `swagRequest` takes a `requestId` and its `secret`. It reports the status, or with `withdraw: true` withdraws the request and deletes its address. Code mode cannot call it.
+
+Shirts come in `s`, `m`, `l`, `xl` and `2xl`; hats in `one-size`.
+The receipt gives the request id, a secret, and the status `pending`.
+The secret is the only way to check on, withdraw, or delete that request later; we cannot resend it.
+On the legacy MCP endpoint, which cannot issue tickets, all three tools return `SwagOffline`.
+
+A person on the desk works through the queue and approves, declines, or marks requests shipped.
+Labels, carriers and postage are outside this system.
+
+### Lifecycle
+
+- `pending`: accepted and waiting for a person. Nothing is reserved.
+- `approved`: a person said yes, and one unit is spent. Only approval spends stock.
+- `shipped`: the parcel left.
+- `declined`: a person said no, from `pending` or `approved`. An approved unit goes back.
+- `expired`: nobody decided within 14 days.
+- `withdrawn`: the person's agent withdrew a pending request.
+- `cancelled`: the person's agent withdrew an approved request. The address goes at once. The unit stays spent until an operator confirms the parcel did not leave and runs `ReleaseUnit`, so a parcel already handed over is never sold twice.
+
+A request arrives only if a unit of its size is free and that size's queue is short.
+The queue is short while pending requests for the size number fewer than three times the free units.
+Two people can both be pending for the last large; the first approval takes it, and the second approval is refused `SwagOutOfStock`.
+Nothing is held, so nobody can lock up stock by asking.
+
+### Model
+
+All of this lives in one [Alchemy Domain](/lore/alchemy-domain) model, `Swag`, in `packages/swag`, hosted by `SwagWorker` in `apps/swag`.
+
+One aggregate, `Shelf`, has a single instance and owns stock, requests and countries.
+Pinned Alchemy `2.0.0-beta.87` has no transaction across instances, and approval must check stock and the request together.
+A single writer runs commands one after the other, so two approvals can never spend the same unit.
+Volume is a few hundred units, so one writer is plenty.
+
+For each item and size, `Shelf` keeps the count an operator set, the units approved but not shipped, and the units shipped.
+It also keeps every request's status, the digest of its sealed contact, and the digest of its receipt secret.
+
+Reads come from `Shelf` itself, through queries that read its latest state, so a status read straight after a request never misses it.
+
+The site's `SwagIntakeApi` serves `SubmitRequest`, `WithdrawRequest`, `SwagStock` and `SwagRequestStatus`.
+The desk's `SwagOperatorApi` serves the operator commands, the queue, and the sealed contact.
+`SwagWorker` mounts them at `/intake` and `/operator` and checks a separate bearer token for each before any call runs. Each command also checks its own token.
+
+Commands read the time only from the time Domain stamps them with, never from their input.
+A policy schedules each pending request's expiry with `Aggregate.schedule`, which fires the [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) alarm 14 days later.
+Expiry does nothing to a request that has moved on.
+A pending request past its deadline already counts as expired before the alarm lands: it frees its queue slot and its requester, the queue and status reads report it expired, and withdrawing it records the expiry.
+
+### Where the address lives
+
+The address and email never enter the Domain model. An event log is permanent, and an address has to be deletable.
+
+The site seals the contact with [HPKE](https://www.rfc-editor.org/rfc/rfc9180) in base mode: a P-256 key encapsulation, HKDF with SHA-256, and AES-256-GCM.
+It uses `@hpke/core`, pinned exactly, which runs on WebCrypto.
+The sealed envelope is `{v, kid, enc, ct}`.
+The associated data is `{v, kid, requestId, country}`, so an envelope cannot move to another request or claim another country.
+
+`SubmitRequest` commits the envelope's SHA-256 digest to `Shelf`.
+The operator script recomputes the digest before it opens an envelope, and refuses on a mismatch.
+Anyone who swaps or rewrites a vault row after the commit gets a contact the desk will not open.
+
+The site holds only the public key.
+The private key is held outside Cloudflare in the fleet's secret store, with an escrow copy in the `shitrat` 1Password vault.
+Only the operator script uses it.
+
+The vault is the `SwagVaultDatabase` D1 database. `SwagWorker` reads it, and the site writes to it through a plain D1 binding of the same database.
+A row holds the request id, the envelope, and nothing else in plain text: no country, item, email domain or key.
+
+The site sends `SubmitRequest` first and writes the vault row only after `Shelf` accepts the request, so a refused request leaves nothing behind.
+The write is `INSERT OR IGNORE`, and it is skipped for any request id already deleted, so a retry never brings a deleted address back.
+If the vault write fails after the commit, the operator declines the request as `unrecoverable_contact`.
+
+D1 is private to our Cloudflare account, but that alone is not enough.
+Anyone with account access can open the console or dump the database, and D1 Time Travel can restore a deleted row for 30 days.
+Sealing means none of those copies can be read without the private key.
+A Durable Object restores for 30 days as well, so the vault stays in D1.
+
+`SwagContact` is the only read of a sealed envelope. It takes one request id and needs the operator token.
+
+The operator script records a `ContactRead` event with the request id and the time, then opens the envelope on the operator's computer.
+The script is for people. No agent runs it, because a decrypted address in an agent's transcript could be pasted anywhere.
+Every other read, including the queue, shows the country only.
+
+### Retention
+
+- `declined`, `expired`, `withdrawn` and `cancelled`: the address is deleted as soon as the event lands.
+- `shipped`: the address is deleted 30 days later, to cover a lost or returned parcel. A scheduled command marks it due, and the deletion follows.
+- On request: `swagRequest` with `withdraw: true` deletes the address at once, whatever the status. A shipped request stays shipped; only its address goes.
+
+A `ContactRetention` [projection](/lore/one-capability-every-surface) on `Shelf` events deletes each row and records the request id as deleted.
+
+### Keys per drop
+
+Each drop has its own keypair, its own person-key pepper and its own id key, each named by a `kid`.
+Once a drop's last request is closed and its 30 days after shipping have passed, those keys are destroyed.
+After that, nobody can open a restored envelope, and nobody can link the person keys in the event log to anyone.
+A person key stays linkable for at most the length of the drop plus 30 days.
+
+### A person, and abuse
+
+A person is their email.
+
+The site lowercases it, drops a `+tag`, and for Gmail drops the dots and treats `googlemail.com` as `gmail.com`.
+It takes an HMAC-SHA-256 of the result under the drop's pepper.
+A request is refused `SwagAlreadyRequested` while that person has a request that is pending or approved. The refusal never says which field matched.
+
+The address only raises a hint.
+The site normalizes it (common street abbreviations, a five-digit US ZIP code), and its keyed HMAC marks `duplicateAddressHint` on requests that share an address.
+The operator sees the hint and decides; a household is never blocked.
+
+Each source address may make three accepted requests a day.
+`Shelf` counts them by a keyed HMAC of the IP address, under the same drop pepper.
+A global limit caps bursts, and `/swag` and `swagRequest` have their own per-address limits.
+
+The ticket lasts 30 minutes and binds to an HMAC of the exact request, so a changed size or address is refused.
+
+The request id and the receipt secret derive from an HMAC of the ticket and the request's binding.
+That HMAC uses the drop's id key.
+A retry with the same ticket gets the same receipt and changes nothing.
+A new ticket makes a new request.
+
+Request ids carry 128 bits and secrets 256 bits.
+
+Tickets name their channel. `requestSwag` accepts only swag tickets, and `joinInterest` accepts only its own, so no ticket crosses from one tool to another.
+
+## The standard
+
+- Stock never goes negative. For every item and size, approved plus shipped never exceeds the count an operator set.
+- Two approvals can never spend the same unit.
+- `SetCount` below the units approved and shipped is refused `CountBelowCommitted`, with the requested count, the committed count, and the approved and shipped counts.
+- Only `Approve` spends stock. `Decline` from approved returns the unit, and `ReleaseUnit` returns a cancelled request's unit.
+- Safe defaults ship: no item has stock until an operator sets a count, and we ship nowhere until an operator sets countries.
+- An address or email never reaches a log line, trace, alarm, error message, analytics event, tool output, page, catalog or news view, or desk report.
+- Contact fields decode with `Schema.RedactedFromValue`, so a stray log prints `<redacted>`.
+- Refusals on HTTP and MCP name the failing field and rule, never the value. They carry no received value, no unexpected key's value, and no snippet of malformed JSON.
+- Any unexpected failure in a swag tool returns `SwagOffline` with nothing else, and the incident log records only the route and the error class.
+- Request tracing and analytics capture skip `/swag`, `/api/requestSwag` and `/api/swagRequest`. `SwagWorker` keeps its logs and traces private.
+- Missing configuration fails closed before anything else runs. Without tickets, the vault, the keys or the intake token, every swag tool returns `SwagOffline` and spends no ticket.
+- Every refusal names the rule, why, and what to do: `SwagOffline`, `SwagBusy`, `SwagTicketRefused`, `SwagOutOfStock`, `SwagNotShippingThere`, `SwagAlreadyRequested`, `SwagRequestNotFound`.
+- A wrong id and a wrong secret get the same `SwagRequestNotFound`, checked before anything about the request's state. `Shelf` compares secret digests in constant time.
+- Every refusal logs one warning naming the rule only, so the refusal alarm counts it.
+
+## How to check
+
+`pnpm --filter @rat-stack/swag test` runs generated `Shelf` histories against an independent model of stock and requests.
+
+The histories mix counts, countries, requests from overlapping people and sources, approvals, declines, shipping, withdrawals, releases, contact reads and jumps of the clock past 14 days.
+Alarms fire only on their own steps, so commands also land between a deadline and its alarm.
+After every step they check every status, the shared-address flags, the stock, queue and status reads, and that approved plus shipped never exceeds the count.
+A concurrency property sends many approvals for one size at once, and checks that exactly the free number succeed.
+Each property must fail against a planted bug before it counts.
+
+The same command runs the vault against SQLite and the HPKE envelope.
+It covers sealing and opening, the digest check, a swapped row that fails to open, deletion on each terminal event, and a retry after deletion.
+
+`pnpm --filter @rat-stack/site test` drives `/swag` to a receipt over HTTP and MCP.
+It plants canary names, streets, postal codes and phone numbers through wrong types, unexpected keys, malformed JSON and a forced crash.
+It fails if a canary reaches a log line, span, incident log, analytics event or response body.
+A ticket test checks that swag, suggestion and interest tickets each work only on their own tool.
+
+After a deploy, read `/swag` and call `swagStock`.
+With test stock and a test country set, make one request.
+Withdraw it with its secret, and confirm the vault row is gone.
+
+## Open questions for Joel
+
+Each has the default we ship with until Joel answers.
+
+- Counts by item and size. Default: zero; the operator sets them.
+- Who qualifies. Default: anyone whose agent asks; a person approves each request.
+- Countries and postage. Default: nowhere. Recommended first setting: `US` only, with us paying postage.
+- One item per person, or more. Default: one request at a time, and a person may ask again after a request closes. Recommended: one per person per drop.
+- Retention. Default: 30 days after shipping; at once otherwise.

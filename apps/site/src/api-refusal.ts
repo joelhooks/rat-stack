@@ -1,4 +1,4 @@
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Match, Predicate, Schema } from "effect";
 import type * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -16,6 +16,26 @@ const partNames: Record<HttpApiError.HttpApiSchemaError["kind"], string> = {
 };
 
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
+
+const INPUT_FREE_REASON = "Invalid value";
+
+const carriesInput = (issue: SchemaIssue.Issue): boolean =>
+  SchemaIssue.hasInput(issue) ||
+  Match.value(issue).pipe(
+    Match.tagsExhaustive({
+      AnyOf: (group) => group.issues.some(carriesInput),
+      Composite: (group) => group.issues.some(carriesInput),
+      Encoding: (wrapped) => carriesInput(wrapped.issue),
+      Filter: (wrapped) => carriesInput(wrapped.issue),
+      Forbidden: () => false,
+      InvalidType: () => false,
+      InvalidValue: () => false,
+      MissingKey: () => false,
+      OneOf: () => false,
+      Pointer: (wrapped) => carriesInput(wrapped.issue),
+      UnexpectedKey: () => false,
+    })
+  );
 
 const pathText = (
   path: readonly (PropertyKey | { readonly key: PropertyKey })[]
@@ -36,10 +56,14 @@ const withoutFixStep = (text: string) =>
     .trim();
 
 const issueDetail = (issue: SchemaIssue.Issue) => {
+  const echoesInput = carriesInput(issue);
+
   const detail = withoutFixStep(
     formatIssues(issue)
       .issues.map(({ message, path }) => {
-        const reason = message.trim().replace(/[.!?]$/u, "");
+        const reason = echoesInput
+          ? INPUT_FREE_REASON
+          : message.trim().replace(/[.!?]$/u, "");
 
         return path === undefined || path.length === 0
           ? reason

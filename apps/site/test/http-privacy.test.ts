@@ -118,6 +118,9 @@ it.effect(
         "/api/learnFeedbackStart",
         "/api/learnFeedbackPoll",
         "/api/learnFeedback",
+        "/swag",
+        "/api/requestSwag",
+        "/api/swagRequest",
         "/learn/approve?user_code=ABCD1234",
         "/normal?user_code=ABCD1234",
       ]) {

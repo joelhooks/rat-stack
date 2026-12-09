@@ -1,14 +1,20 @@
 import { expect, it } from "@effect/vitest";
 import { learnRecordContract } from "@rat-stack/core/contracts";
 import { Effect, Schema } from "effect";
+import * as Arbitrary from "effect/Arbitrary";
 import * as HttpApiError from "effect/http-api/HttpApiError";
+import type * as SchemaAST from "effect/SchemaAST";
 
 import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.ts";
 import { apiRefusalMessage } from "../src/api-refusal.js";
 import { apiProjection } from "../src/app.js";
 
-const refusalFor = (schema: Schema.Decoder<unknown>, input: Schema.Json) =>
-  Schema.decodeUnknownEffect(schema)(input).pipe(
+const refusalFor = (
+  schema: Schema.Decoder<unknown>,
+  input: Schema.Json,
+  options?: SchemaAST.ParseOptions
+) =>
+  Schema.decodeUnknownEffect(schema)(input, options).pipe(
     Effect.matchEffect({
       onFailure: (cause) =>
         Effect.succeed(
@@ -69,4 +75,50 @@ it.effect("keeps one Fix step when a schema message itself says Fix", () =>
     expect(message.split(" Fix: ")).toHaveLength(2);
     expect(fenceMessage(message), message).toBeDefined();
   })
+);
+
+const Canary = Schema.String.check(Schema.isPattern(/^[a-z]{12}$/u));
+
+const Fault = Schema.Literals(["type", "filter", "literal", "excess", "union"]);
+
+const leaky = Schema.Struct({
+  count: Schema.Number,
+  name: Schema.String.check(Schema.isMaxLength(3)),
+  size: Schema.Literals(["s", "m"]),
+  pick: Schema.Union([Schema.Number, Schema.Boolean]),
+});
+
+const valid = { count: 1, name: "ok", pick: 1, size: "s" };
+
+const faultyField: Record<typeof Fault.Type, string> = {
+  excess: "extra",
+  filter: "name",
+  literal: "size",
+  type: "count",
+  union: "pick",
+};
+
+const inputFor = (fault: typeof Fault.Type, canary: string) => ({
+  ...valid,
+  [faultyField[fault]]: canary,
+});
+
+it.effect.prop(
+  "never echoes the rejected input, even when the decoder reports it",
+  {
+    canary: Arbitrary.schema(Canary),
+    fault: Arbitrary.schema(Fault),
+  },
+  ({ canary, fault }) =>
+    Effect.gen(function* quietRefusal() {
+      const message = apiRefusalMessage(
+        yield* refusalFor(leaky, inputFor(fault, canary), {
+          onExcessProperty: "error",
+          reportInput: true,
+        })
+      );
+
+      expect(message).not.toContain(canary);
+      expect(fenceMessage(message), message).toBeDefined();
+    })
 );

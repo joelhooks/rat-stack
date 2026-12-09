@@ -38,6 +38,12 @@ export {
   suggestVideoContract,
 } from "./suggest-contracts.js";
 
+export {
+  requestSwagContract,
+  swagRequestContract,
+  swagStockContract,
+} from "./swag-contracts.js";
+
 export { UnknownPrompt } from "./unknown-prompt.js";
 
 export { UnknownPerson } from "./unknown-person.js";

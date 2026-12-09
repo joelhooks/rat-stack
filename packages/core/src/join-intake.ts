@@ -17,7 +17,7 @@ import type {
   IntakeVerb,
 } from "./intake-events.js";
 import { QuestionIdSchema } from "./intake-questions.js";
-import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
+import { IntakeTicket, PAGE_TICKET_SOURCE } from "./intake-ticket.js";
 import { normalizeAddress } from "./interest-address.js";
 import { SubscriberIntake } from "./interest-intake.js";
 import { normalizeClientIp } from "./interest-ip.js";
@@ -41,7 +41,6 @@ import {
 } from "./join-interest-contract.js";
 import type { JoinInput, JoinOutput } from "./join-interest-contract.js";
 import { JoinInterest, newStatusRef } from "./join-interest-port.js";
-import { SUGGESTION_TICKET_SOURCE } from "./suggest-contracts.js";
 
 type IdentityStatement = {
   -readonly [Key in "name" | "x"]?: Exclude<JoinInput[Key], undefined>;
@@ -64,10 +63,6 @@ export const JoinRequest = Context.Reference<{
     userAgent: "",
   }),
 });
-
-const suggestionTicketSource = Schema.decodeSync(TicketSourceSchema)(
-  SUGGESTION_TICKET_SOURCE
-);
 
 export const joinIntakeLayer = Layer.effect(
   JoinInterest,
@@ -112,7 +107,7 @@ export const joinIntakeLayer = Layer.effect(
         }
 
         const ticket = yield* tickets.verify(input.ticket, statusRef, {
-          refuse: [suggestionTicketSource],
+          source: PAGE_TICKET_SOURCE,
         });
 
         const clientBucket = {

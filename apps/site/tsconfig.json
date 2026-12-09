@@ -23,6 +23,7 @@
           "effect/cli/Command",
           "effect/cli/Flag",
           "effect/crypto/Digest",
+          "effect/crypto/Mac",
           "effect/crypto/SecureRandom",
           "effect/http-api/HttpApiBuilder",
           "effect/http-api/HttpApiClient",

@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "@effect/platform-node/NodeServices",
+          "effect/FileSystem",
+          "effect/rpc/RpcMiddleware",
+          "effect/Arbitrary",
+          "effect/crypto/Digest",
+          "effect/crypto/Mac"
+        ]
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

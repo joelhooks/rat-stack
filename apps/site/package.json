@@ -78,6 +78,7 @@
     "@rat-stack/learn": "workspace:*",
     "@rat-stack/lore": "workspace:*",
     "@rat-stack/subscriber-delivery": "workspace:*",
+    "@rat-stack/swag": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"
   },

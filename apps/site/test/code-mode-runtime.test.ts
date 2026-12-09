@@ -209,6 +209,7 @@ test.provider(
             "readPerson",
             "searchPeople",
             "peopleFor",
+            "swagStock",
             "learnDeck",
             "learnCard",
             "learnNext",

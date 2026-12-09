@@ -1,0 +1,55 @@
+import { Effect, Option, Predicate, Schema } from "effect";
+
+import type { NativeRateLimitBinding, RateLimits } from "../rate-limits.js";
+
+export const SWAG_SUBMIT_GLOBAL = "SWAG_SUBMIT_GLOBAL";
+
+const stageHash = (stage: string) => {
+  let hash = 5381;
+
+  for (const character of stage) {
+    hash = (hash * 33 + (character.codePointAt(0) ?? 0)) % 2 ** 32;
+  }
+
+  return hash % 100_000_000;
+};
+
+export const swagSubmitNamespaceId = (stage: string) =>
+  stage === "prod" ? 1005 : 1_500_000_000 + stageHash(stage);
+
+export const swagSubmitDeclaration = (stage: string) => ({
+  namespaceId: swagSubmitNamespaceId(stage),
+  simple: { limit: 20, period: 60 } as const,
+});
+
+export const NativeRateLimitSchema = Schema.declare<NativeRateLimitBinding>(
+  (value): value is NativeRateLimitBinding =>
+    Predicate.isObject(value) &&
+    "limit" in value &&
+    Predicate.isFunction(value.limit)
+);
+
+export interface SwagLimits {
+  readonly perAddress: (
+    scope: "page" | "stock" | "request" | "status",
+    ip: string
+  ) => Effect.Effect<boolean>;
+  readonly global: () => Effect.Effect<boolean>;
+}
+
+export const swagLimitsFrom = (
+  rateLimits: RateLimits,
+  global: Option.Option<NativeRateLimitBinding>
+): SwagLimits => ({
+  perAddress: (scope, ip) =>
+    rateLimits.limit("INTEREST_PER_IP", `swag-${scope}:${ip}`),
+  global: () =>
+    Option.match(global, {
+      onNone: () => Effect.succeed(false),
+      onSome: (binding) =>
+        Effect.tryPromise(() => binding.limit({ key: "swag-submit" })).pipe(
+          Effect.map(({ success }) => success),
+          Effect.orElseSucceed(() => false)
+        ),
+    }),
+});
