@@ -10,7 +10,7 @@ import { ContactOpenFailed, openPlaintext } from "./ContactOperator.ts";
 import type { PrivateJwk } from "./ContactSeal.ts";
 import { evidenceInfo } from "./EvidenceSeal.ts";
 
-export const openCommittedEvidence = Effect.fn("openCommittedEvidence")(
+export const openCommittedEvidence = Effect.fnUntraced(
   function* openCommittedEvidence(
     privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
     sealed: {

@@ -251,11 +251,14 @@ const plainPunctuation = new Map([
 const fancyPunctuation =
   /[\u2018\u2019\u201A\u201B\u2032\u201C\u201D\u201E\u201F\u2033\u2010-\u2015\u2212\u2026\u00A0\u202F]/gu;
 
+const markdownLink = /!?\[(?<label>[^\][]*)\]\([^)\n]*\)/gu;
+
 export const normalizeQuoteText = (text: string) =>
   text
-    .replaceAll(/!?\[(?<label>[^\]]*)\]\([^)]*\)/gu, "$<label>")
-    .replaceAll(/^[ \t]*#{1,6}[ \t]+/gmu, "")
+    .replaceAll(markdownLink, "$<label>")
+    .replaceAll(markdownLink, "$<label>")
     .replaceAll(/^[ \t]*(?:>[ \t]*)+/gmu, "")
+    .replaceAll(/^[ \t]*#{1,6}[ \t]+/gmu, "")
     .replaceAll(/^[ \t]*(?:[-+]|\d{1,9}[.)])[ \t]+/gmu, "")
     .replaceAll(/[`*_~]/gu, "")
     .replaceAll(

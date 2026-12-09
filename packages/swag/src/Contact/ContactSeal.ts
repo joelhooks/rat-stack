@@ -69,7 +69,7 @@ export const isSealKey = (rawPublicKey: Uint8Array) =>
     Effect.orElseSucceed(() => false)
   );
 
-export const sealPlaintext = Effect.fn("sealPlaintext")(function* sealPlaintext(
+export const sealPlaintext = Effect.fnUntraced(function* sealPlaintext(
   rawPublicKey: Uint8Array,
   plaintext: string,
   binding: Omit<ContactBinding, "kid">,
@@ -108,7 +108,7 @@ export const sealPlaintext = Effect.fn("sealPlaintext")(function* sealPlaintext(
   } satisfies typeof ContactEnvelope.Type;
 });
 
-export const sealContact = Effect.fn("sealContact")(function* sealContact(
+export const sealContact = Effect.fnUntraced(function* sealContact(
   rawPublicKey: Uint8Array,
   contact: typeof Contact.Type,
   binding: Omit<ContactBinding, "kid">

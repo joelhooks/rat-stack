@@ -9,6 +9,7 @@ import {
 import { PublicAuthBundleLeak } from "./startup-auth-dependency.ts";
 import { assertBuildOnlyModules } from "./startup-build-dependency.ts";
 import { assertNoDeadDefinitions } from "./startup-dead-definitions.ts";
+import { assertNoOperatorModules } from "./startup-operator-modules.ts";
 import {
   measureStartupSet,
   StartupGraph,
@@ -130,6 +131,8 @@ const measureWorker = Effect.fn("measureWorker")(function* measureWorker(
         .filter((file) => file.path.endsWith(".js"))
         .map((file) => file.content)
     );
+
+    yield* assertNoOperatorModules(worker, modules);
 
     yield* assertNoDeadDefinitions(
       worker,

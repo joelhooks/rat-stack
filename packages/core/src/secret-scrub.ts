@@ -12,7 +12,13 @@ const quoted = String.raw`"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
 
 const placeholder = String.raw`(?:\[redacted\]|<redacted>)`;
 
-const placeholderValue = String.raw`(?:(?:[Bb]earer|[Bb]asic|[Tt]oken)\s+)?(?:"${placeholder}"|'${placeholder}'|${placeholder})(?=$|[\s,;&})\]"'])`;
+const tick = "`";
+
+const scheme = String.raw`(?:[Bb]earer|[Bb]asic|[Tt]oken)\s+`;
+
+const placeholderEnd = String.raw`(?=$|[\s,;&})\]"'${tick}])`;
+
+const placeholderValue = String.raw`(?:"(?:${scheme})?${placeholder}"|'(?:${scheme})?${placeholder}'|${tick}(?:${scheme})?${placeholder}${tick}|(?:${scheme})?${placeholder})${placeholderEnd}`;
 
 const pemBlock = new RegExp(
   String.raw`-----BEGIN [A-Z0-9 ]{1,40}-----(?!\s*${placeholder}\s*-----END )[\s\S]*?(?:-----END [A-Z0-9 ]{1,40}-----|$)`,
@@ -33,7 +39,7 @@ const jwt =
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?/gu;
 
 const bearer = new RegExp(
-  String.raw`(?<scheme>(?<![A-Za-z0-9])bearer\s+)(?!${placeholder}(?=$|[\s"',;]))[^\s"',;]{8,}`,
+  String.raw`(?<scheme>(?<![A-Za-z0-9])bearer\s+)(?!${placeholder}${placeholderEnd})[^\s"',;]{8,}`,
   "giu"
 );
 

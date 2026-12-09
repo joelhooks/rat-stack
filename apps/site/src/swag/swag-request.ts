@@ -11,6 +11,7 @@ import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import type { ContentStore } from "../content-store.js";
+import { SWAG_PRIVATE_PATHS } from "../http-privacy.js";
 import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
 import { swagPage, swagWallPage } from "./swag-copy.js";
 import { swagDesk } from "./swag-desk.js";
@@ -25,6 +26,17 @@ export interface SwagOptions {
   readonly limits: SwagLimits;
 }
 
+const untracedWhenPrivate = Effect.fnUntraced(function* swagTracing<A, E, R>(
+  effect: Effect.Effect<A, E, R>
+) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const { pathname } = new URL(request.url, "https://ratstack.sh");
+
+  return yield* SWAG_PRIVATE_PATHS.has(pathname)
+    ? effect.pipe(Effect.withTracerEnabled(false))
+    : effect;
+});
+
 const clientIp = HttpServerRequest.HttpServerRequest.pipe(
   Effect.map((request) => swagSourceOf(request.headers["cf-connecting-ip"]))
 );
@@ -35,32 +47,34 @@ export const swagRequestMiddleware = (
 ) =>
   HttpRouter.middleware(
     (effect) =>
-      options === undefined
-        ? effect
-        : Effect.gen(function* provideSwagDesk() {
-            const ip = yield* clientIp;
+      untracedWhenPrivate(
+        options === undefined
+          ? effect
+          : Effect.gen(function* provideSwagDesk() {
+              const ip = yield* clientIp;
 
-            return yield* effect.pipe(
-              Effect.provideService(SwagGate, {
-                allow: (scope) =>
-                  Option.match(ip, {
-                    onNone: () => Effect.succeed("unavailable" as const),
-                    onSome: (address) =>
-                      options.limits
-                        .perAddress(scope, address)
-                        .pipe(
-                          Effect.map((allowed) =>
-                            allowed
-                              ? ("allowed" as const)
-                              : ("limited" as const)
-                          )
-                        ),
-                  }),
-              }),
-              Effect.provideService(SwagDesk, swagDesk({ ...options, ip })),
-              Effect.provideService(SwagPages, swagPagesOf(store))
-            );
-          }),
+              return yield* effect.pipe(
+                Effect.provideService(SwagGate, {
+                  allow: (scope) =>
+                    Option.match(ip, {
+                      onNone: () => Effect.succeed("unavailable" as const),
+                      onSome: (address) =>
+                        options.limits
+                          .perAddress(scope, address)
+                          .pipe(
+                            Effect.map((allowed) =>
+                              allowed
+                                ? ("allowed" as const)
+                                : ("limited" as const)
+                            )
+                          ),
+                    }),
+                }),
+                Effect.provideService(SwagDesk, swagDesk({ ...options, ip })),
+                Effect.provideService(SwagPages, swagPagesOf(store))
+              );
+            })
+      ),
     { global: true }
   );
 

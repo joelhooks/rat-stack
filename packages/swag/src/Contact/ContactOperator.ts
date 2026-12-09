@@ -39,7 +39,7 @@ const decoder = new TextDecoder();
 
 const openRejected = () => new ContactOpenFailed({ reason: "rejected" });
 
-export const openPlaintext = Effect.fn("openPlaintext")(function* openPlaintext(
+export const openPlaintext = Effect.fnUntraced(function* openPlaintext(
   privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
   envelope: typeof ContactEnvelope.Type,
   binding: Omit<ContactBinding, "kid">,
@@ -76,7 +76,7 @@ export const openPlaintext = Effect.fn("openPlaintext")(function* openPlaintext(
   return decoder.decode(plaintext);
 });
 
-export const openContact = Effect.fn("openContact")(function* openContact(
+export const openContact = Effect.fnUntraced(function* openContact(
   privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
   envelope: typeof ContactEnvelope.Type,
   binding: Omit<ContactBinding, "kid">
@@ -89,7 +89,7 @@ export const openContact = Effect.fn("openContact")(function* openContact(
   );
 });
 
-export const openCommittedContact = Effect.fn("openCommittedContact")(
+export const openCommittedContact = Effect.fnUntraced(
   function* openCommittedContact(
     privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
     sealed: {

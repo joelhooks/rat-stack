@@ -352,7 +352,7 @@ const serve = Effect.fnUntraced(function* serve(options: MischiefRouteOptions) {
     );
   });
 
-  return { observed, recorded: captured.recorded, send };
+  return { observed, recorded: captured.recorded, send, spans };
 });
 
 const mcpHeaders = (tool: string) => ({
@@ -440,6 +440,45 @@ const pageTicket = (
       spotCheck: spotCheckFrom(body),
     }))
   );
+
+it.effect(
+  "the private swag routes record no span from ticket to withdrawal, while a public page still does",
+  () =>
+    Effect.gen(function* untracedSwag() {
+      const vault = emptyVault();
+      const service = yield* swagServiceHolding(0);
+      const swag = yield* swagOptions(service.fetcher, vault);
+      const { send, spans } = yield* serve({ swag });
+
+      yield* send(new Request("https://ratstack.sh/swag/wall"));
+      expect(spans.length).toBeGreaterThan(0);
+      spans.length = 0;
+
+      const ticket = yield* pageTicket(send);
+      const first = yield* send(api("requestSwag", shirt(ticket)));
+
+      expect(first.status).toBe(200);
+
+      const receipt = yield* Schema.decodeEffect(
+        Schema.fromJsonString(SwagReceipt)
+      )(first.body);
+
+      for (const input of [
+        { requestId: receipt.requestId, secret: receipt.secret },
+        { requestId: receipt.requestId, secret: "0".repeat(64) },
+        {
+          requestId: receipt.requestId,
+          secret: receipt.secret,
+          withdraw: true,
+        },
+      ]) {
+        yield* send(api("swagRequest", input));
+      }
+
+      expect(service.calls).toContain("WithdrawRequest");
+      expect(spans.map(({ name }) => name)).toEqual([]);
+    })
+);
 
 it.effect(
   "an agent takes a ticket, requests a shirt, retries, checks over MCP and withdraws",
@@ -850,6 +889,42 @@ it.effect(
       expect(telemetry).not.toContain(canary);
       expect(telemetry).not.toContain("4242424242");
       expect(telemetry).not.toContain("Canary Street");
+    })
+);
+
+it.effect(
+  "an honest copy of any line long enough to quote, from any spot-check page, is found on that page",
+  () =>
+    Effect.gen(function* honestLines() {
+      const store = yield* ContentStore.pipe(
+        Effect.provide(ContentStore.layer.pipe(Layer.provide(FileAssets)))
+      );
+
+      const refused: string[] = [];
+      let checked = 0;
+
+      for (const route of SPOT_CHECK_POOL) {
+        const resource = yield* store.read(route);
+
+        const ownWords = [
+          resource.title,
+          resource.description,
+          resource.bodyMarkdown,
+        ].join("\n");
+
+        for (const line of resource.bodyMarkdown.split("\n")) {
+          if (normalizeQuoteText(line).length >= QUOTE_MIN) {
+            checked += 1;
+
+            if (!quoteIsOnPage(line, ownWords)) {
+              refused.push(`${route}: ${line}`);
+            }
+          }
+        }
+      }
+
+      expect(checked).toBeGreaterThan(SPOT_CHECK_POOL.length);
+      expect(refused).toEqual([]);
     })
 );
 

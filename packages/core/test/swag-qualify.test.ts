@@ -61,6 +61,7 @@ const Lead = Schema.Literals([
   "numbered",
   "quote",
   "quoted-item",
+  "quoted-heading",
 ]);
 
 const leadOf = {
@@ -71,12 +72,16 @@ const leadOf = {
   numbered: "12. ",
   quote: "> ",
   "quoted-item": "> > 3) ",
+  "quoted-heading": "> ## ",
 } as const satisfies Record<typeof Lead.Type, string>;
 
 const Line = Schema.Struct({
   lead: Lead,
   runs: Schema.Array(Run).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
+  opensBracket: Schema.Boolean,
 });
+
+const closeOf = (line: typeof Line.Type) => (line.opensBracket ? " [" : "");
 
 const Page = Schema.Array(Line).check(
   Schema.isMinLength(1),
@@ -97,13 +102,17 @@ const markdownRun = (run: typeof Run.Type) =>
 const markdownOf = (page: typeof Page.Type) =>
   page
     .map(
-      (line) => `${leadOf[line.lead]}${line.runs.map(markdownRun).join(" ")}`
+      (line) =>
+        `${leadOf[line.lead]}${line.runs.map(markdownRun).join(" ")}${closeOf(line)}`
     )
     .join("\n\n");
 
 const plainOf = (page: typeof Page.Type) =>
   page
-    .map((line) => line.runs.map((run) => run.words.join(" ")).join(" "))
+    .map(
+      (line) =>
+        `${line.runs.map((run) => run.words.join(" ")).join(" ")}${closeOf(line)}`
+    )
     .join("\n");
 
 const typographic = (text: string) =>
@@ -286,6 +295,52 @@ it.prop(
     const fixed = secret.text.replaceAll(secret.secret, spelled[spelling]);
 
     expect(looksLikeSecret(`${before}${fixed}\n${after}`)).toBe(false);
+  }
+);
+
+const Quote = Schema.Literals(["", '"', "'", "`"]);
+
+const AuthScheme = Schema.Literals(["", "Bearer ", "Basic ", "Token "]);
+
+const Frame = Schema.Literals([
+  "assign",
+  "object",
+  "template",
+  "flag",
+  "paren",
+]);
+
+const framed = {
+  assign: (value: string) => `const token = ${value};`,
+  object: (value: string) => `headers: { auth: ${value} }`,
+  template: (value: string) =>
+    `fetch(url, { headers: { authorization: ${value} } })`,
+  flag: (value: string) => `cli --auth ${value} --verbose`,
+  paren: (value: string) => `send(${value})`,
+} as const satisfies Record<typeof Frame.Type, (value: string) => string>;
+
+const prefixedKinds = plantedSecret.pipe(
+  Arbitrary.filter((planted) =>
+    ["openai", "anthropic", "githubClassic", "aws", "slack"].includes(
+      planted.kind
+    )
+  )
+);
+
+it.prop(
+  "a header value written in any quote, with or without its scheme, passes once replaced by the placeholder and is caught while it still holds the credential",
+  {
+    quote: Arbitrary.schema(Quote),
+    scheme: Arbitrary.schema(AuthScheme),
+    frame: Arbitrary.schema(Frame),
+    secret: prefixedKinds,
+  },
+  ({ quote, scheme, frame, secret }) => {
+    const written = (value: string) =>
+      framed[frame](`${quote}${scheme}${value}${quote}`);
+
+    expect(looksLikeSecret(written(fixPlaceholder))).toBe(false);
+    expect(looksLikeSecret(written(secret.secret))).toBe(true);
   }
 );
 

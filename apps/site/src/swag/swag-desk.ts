@@ -52,7 +52,7 @@ import type { ContactVaultWriter } from "@rat-stack/swag/Vault/ContactVaultWrite
 import { Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
 import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import * as Struct from "effect/Struct";
 
 import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
@@ -190,6 +190,7 @@ export const swagDesk = (
       Effect.scoped,
       Effect.timeout("10 seconds"),
       Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
       Effect.provideService(FetchHttpClient.Fetch, (input, init) => {
         const request = new Request(input, init);
 
@@ -199,7 +200,7 @@ export const swagDesk = (
       })
     );
 
-  const derived = Effect.fn("SwagDesk.derive")(function* derive(
+  const derived = Effect.fnUntraced(function* derive(
     request: PreparedSwagRequest
   ) {
     const binding = yield* hmacHex(keys.idKey, "bind", bindingParts(request));
