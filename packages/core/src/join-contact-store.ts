@@ -139,54 +139,65 @@ export class JoinContactStore extends Context.Service<
         );
 
       return {
-        migrateRetention: (submissionId: string) =>
-          Ref.get(contacts).pipe(
-            Effect.map((all): JoinRetentionGroup =>
-              all.has(submissionId) ? "current" : "gone"
+        migrateRetention: Effect.fn("JoinContactStore.migrateRetention")(
+          (submissionId: string) =>
+            Ref.get(contacts).pipe(
+              Effect.map((all): JoinRetentionGroup =>
+                all.has(submissionId) ? "current" : "gone"
+              )
             )
-          ),
+        ),
         requestErase,
-        readHandoff: (submissionId: string) =>
-          Ref.get(metadata).pipe(Effect.map((all) => all.get(submissionId))),
-        readErasure: (submissionId: string) =>
-          Ref.get(erasures).pipe(
-            Effect.flatMap((pending) =>
-              pending.has(submissionId)
-                ? Ref.get(metadata).pipe(
-                    Effect.map((all) => all.get(submissionId))
-                  )
-                : Effect.undefined
+        readHandoff: Effect.fn("JoinContactStore.readHandoff")(
+          (submissionId: string) =>
+            Ref.get(metadata).pipe(Effect.map((all) => all.get(submissionId)))
+        ),
+        readErasure: Effect.fn("JoinContactStore.readErasure")(
+          (submissionId: string) =>
+            Ref.get(erasures).pipe(
+              Effect.flatMap((pending) =>
+                pending.has(submissionId)
+                  ? Ref.get(metadata).pipe(
+                      Effect.map((all) => all.get(submissionId))
+                    )
+                  : Effect.undefined
+              )
             )
-          ),
-        completeErasure: (submissionId: string) =>
-          Ref.update(erasures, (pending) => {
-            const next = new Set(pending);
-            next.delete(submissionId);
+        ),
+        completeErasure: Effect.fn("JoinContactStore.completeErasure")(
+          (submissionId: string) =>
+            Ref.update(erasures, (pending) => {
+              const next = new Set(pending);
+              next.delete(submissionId);
 
-            return next;
-          }),
-        markHandedToDrovr: (submissionId: string) =>
-          DateTime.now.pipe(
-            Effect.flatMap((now) =>
-              Ref.update(metadata, (all) => {
-                const marker = all.get(submissionId);
+              return next;
+            })
+        ),
+        markHandedToDrovr: Effect.fn("JoinContactStore.markHandedToDrovr")(
+          (submissionId: string) =>
+            DateTime.now.pipe(
+              Effect.flatMap((now) =>
+                Ref.update(metadata, (all) => {
+                  const marker = all.get(submissionId);
 
-                return marker === undefined
-                  ? all
-                  : new Map(all).set(submissionId, {
-                      ...marker,
-                      handedToDrovr: true,
-                      handedToDrovrAt: marker.handedToDrovr
-                        ? marker.handedToDrovrAt
-                        : DateTime.formatIso(now),
-                    });
-              })
+                  return marker === undefined
+                    ? all
+                    : new Map(all).set(submissionId, {
+                        ...marker,
+                        handedToDrovr: true,
+                        handedToDrovrAt: marker.handedToDrovr
+                          ? marker.handedToDrovrAt
+                          : DateTime.formatIso(now),
+                      });
+                })
+              )
             )
-          ),
+        ),
         erase,
-        read: (submissionId: string) =>
-          Ref.get(contacts).pipe(Effect.map((all) => all.get(submissionId))),
-        save: (contact: JoinContact) =>
+        read: Effect.fn("JoinContactStore.read")((submissionId: string) =>
+          Ref.get(contacts).pipe(Effect.map((all) => all.get(submissionId)))
+        ),
+        save: Effect.fn("JoinContactStore.save")((contact: JoinContact) =>
           Ref.update(metadata, (all) =>
             all.has(contact.submissionId)
               ? all
@@ -211,15 +222,18 @@ export class JoinContactStore extends Context.Service<
                     )
               )
             )
-          ),
-        setState: (submissionId: string, state: JoinContactState) =>
-          Ref.update(contacts, (all) => {
-            const contact = all.get(submissionId);
+          )
+        ),
+        setState: Effect.fn("JoinContactStore.setState")(
+          (submissionId: string, state: JoinContactState) =>
+            Ref.update(contacts, (all) => {
+              const contact = all.get(submissionId);
 
-            return contact === undefined
-              ? all
-              : new Map(all).set(submissionId, withState(contact, state));
-          }),
+              return contact === undefined
+                ? all
+                : new Map(all).set(submissionId, withState(contact, state));
+            })
+        ),
       };
     })
   );

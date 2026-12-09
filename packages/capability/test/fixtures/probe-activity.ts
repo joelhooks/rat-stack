@@ -17,7 +17,7 @@ export class ProbeActivity extends Context.Service<
       const state = yield* Ref.make({ active: 0, peak: 0 });
 
       return ProbeActivity.of({
-        around: (run) =>
+        around: Effect.fn("ProbeActivity.around")((run) =>
           Ref.update(state, ({ active, peak }) => ({
             active: active + 1,
             peak: Math.max(peak, active + 1),
@@ -29,8 +29,9 @@ export class ProbeActivity extends Context.Service<
                 peak,
               }))
             )
-          ),
-        read: (reset) =>
+          )
+        ),
+        read: Effect.fn("ProbeActivity.read")((reset) =>
           Ref.modify(
             state,
             (current) =>
@@ -40,7 +41,8 @@ export class ProbeActivity extends Context.Service<
                   ? { active: current.active, peak: current.active }
                   : current,
               ] as const
-          ),
+          )
+        ),
       });
     })
   );

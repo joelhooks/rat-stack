@@ -156,8 +156,10 @@ export class IntakeErasure extends Context.Service<
       const events = yield* IntakeEvents;
 
       return {
-        erase: (submissionIds: readonly string[]) =>
-          eraseContacts(contacts, events, submissionIds),
+        erase: Effect.fn("IntakeErasure.erase")(
+          (submissionIds: readonly string[]) =>
+            eraseContacts(contacts, events, submissionIds)
+        ),
       };
     })
   );

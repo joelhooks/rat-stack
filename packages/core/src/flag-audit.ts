@@ -96,19 +96,24 @@ interface AttemptContext<A, E> {
   readonly result: Exit.Exit<A, E | FlagStorageError> | undefined;
 }
 
-const observeRun = <A, E, R>(input: FlagAttempt, run: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* runFlagAttemptMachine() {
+const observeRun = Effect.fn("observeRun")(
+  function* observeRun<A, E, R>(
+    input: FlagAttempt,
+    run: Effect.Effect<A, E, R>
+  ) {
     const prepare = createEffectLogic(prepareAttempt(input).pipe(Effect.exit));
     const execute = createEffectLogic(run.pipe(Effect.exit));
 
     const complete = createEffectLogic({
-      effect: ({ input: change }) =>
-        Effect.gen(function* completeAttempt() {
+      effect: Effect.fnUntraced(
+        function* effect({ input: change }) {
           const journal = yield* FlagJournal;
           const recordedAt = yield* Clock.currentTimeMillis;
 
           yield* journal.record({ ...change, recordedAt });
-        }).pipe(Effect.exit),
+        },
+        (_) => Effect.exit(_)
+      ),
       schemas: { input: CompletedFlagChangeSchema },
     });
 
@@ -188,7 +193,9 @@ const observeRun = <A, E, R>(input: FlagAttempt, run: Effect.Effect<A, E, R>) =>
     }
 
     return yield* result;
-  }).pipe(Effect.scoped);
+  },
+  (_) => Effect.scoped(_)
+);
 
 export const auditFlagRun: Around<
   FlagStorageError | InvalidFlagValue,

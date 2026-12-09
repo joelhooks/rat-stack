@@ -65,8 +65,14 @@ const noLedger = (name: string) =>
 export const flagControlDefaults = Layer.mergeAll(
   FlagJournal.memory,
   Layer.succeed(FlagLedger, {
-    flip: (input) => noLedger(input.name),
+    flip: Effect.fn("FlagLedger.flip")(
+      (...[input]: Parameters<FlagLedger["Service"]["flip"]>) =>
+        noLedger(input.name)
+    ),
     read: noLedger,
-    recordEvidence: (input) => noLedger(input.name),
+    recordEvidence: Effect.fn("FlagLedger.recordEvidence")(
+      (...[input]: Parameters<FlagLedger["Service"]["recordEvidence"]>) =>
+        noLedger(input.name)
+    ),
   })
 );

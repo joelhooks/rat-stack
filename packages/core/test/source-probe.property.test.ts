@@ -245,29 +245,28 @@ describe("source redirect walk", () => {
       Effect.gen(function* walk() {
         const requested = yield* Ref.make<readonly string[]>([]);
 
-        const hop = (url: string) =>
-          Effect.gen(function* answer() {
-            const seen = yield* Ref.updateAndGet(requested, (all) => [
-              ...all,
-              url,
-            ]);
+        const hop = Effect.fnUntraced(function* hop(url: string) {
+          const seen = yield* Ref.updateAndGet(requested, (all) => [
+            ...all,
+            url,
+          ]);
 
-            const step = chain[seen.length - 1];
+          const step = chain[seen.length - 1];
 
-            if (step === undefined) {
-              return { location: undefined, status: 200 } satisfies HopResponse;
-            }
+          if (step === undefined) {
+            return { location: undefined, status: 200 } satisfies HopResponse;
+          }
 
-            return step.kind === "answer"
-              ? ({
-                  location: undefined,
-                  status: step.status,
-                } satisfies HopResponse)
-              : ({
-                  location: locationFor(step.target, seen.length),
-                  status: step.status,
-                } satisfies HopResponse);
-          });
+          return step.kind === "answer"
+            ? ({
+                location: undefined,
+                status: step.status,
+              } satisfies HopResponse)
+            : ({
+                location: locationFor(step.target, seen.length),
+                status: step.status,
+              } satisfies HopResponse);
+        });
 
         const landed = yield* walkRedirects(
           "https://start.example-site.com/p",

@@ -67,13 +67,14 @@ interface Tracker {
   readonly sent: AgentIntakeRequest[];
 }
 
-const settle = <A, E>(effect: Effect.Effect<A, E>) =>
-  Effect.gen(function* settleStep() {
-    const fiber = yield* Effect.forkChild(effect);
-    yield* TestClock.adjust("2 minutes");
+const settle = Effect.fnUntraced(function* settle<A, E>(
+  effect: Effect.Effect<A, E>
+) {
+  const fiber = yield* Effect.forkChild(effect);
+  yield* TestClock.adjust("2 minutes");
 
-    return yield* Fiber.join(fiber);
-  });
+  return yield* Fiber.join(fiber);
+});
 
 const makeWorld = Effect.fnUntraced(function* makeWorld(
   answers: readonly Answer[],
@@ -120,18 +121,17 @@ const makeWorld = Effect.fnUntraced(function* makeWorld(
 
   const guardedContacts = Layer.succeed(JoinContactStore, {
     ...stored,
-    completeErasure: (id) =>
-      Effect.gen(function* guardExplicitErase() {
-        const written = yield* Ref.get(tombstones);
+    completeErasure: Effect.fnUntraced(function* completeErasure(id: string) {
+      const written = yield* Ref.get(tombstones);
 
-        if (written === 0) {
-          return yield* Effect.die(
-            "erase marker removed before its event tombstone"
-          );
-        }
+      if (written === 0) {
+        return yield* Effect.die(
+          "erase marker removed before its event tombstone"
+        );
+      }
 
-        return yield* stored.completeErasure(id);
-      }),
+      return yield* stored.completeErasure(id);
+    }),
   });
 
   const services = yield* Layer.build(

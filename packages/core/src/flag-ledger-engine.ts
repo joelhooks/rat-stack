@@ -266,8 +266,9 @@ export const flagLedgerEngine = Layer.effect(
 
     return FlagLedger.of({
       flip,
-      read: (name, scope) =>
-        locate(name, scope).pipe(Effect.map(({ position }) => position)),
+      read: Effect.fn("FlagLedger.read")((name, scope) =>
+        locate(name, scope).pipe(Effect.map(({ position }) => position))
+      ),
       recordEvidence,
     });
   })

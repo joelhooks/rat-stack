@@ -35,10 +35,16 @@ const scopedRun = Effect.fn("scopedSandboxRun")(function* scopedRun(
 
   const observed = Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, {
     ...spawner,
-    spawn: (command) =>
-      spawner
-        .spawn(command)
-        .pipe(Effect.tap((handle) => Deferred.succeed(started, handle))),
+    spawn: Effect.fn("ChildProcessSpawner.ChildProcessSpawner.spawn")(
+      (
+        ...[command]: Parameters<
+          ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]
+        >
+      ) =>
+        spawner
+          .spawn(command)
+          .pipe(Effect.tap((handle) => Deferred.succeed(started, handle)))
+    ),
   });
 
   const handle = yield* Effect.scoped(

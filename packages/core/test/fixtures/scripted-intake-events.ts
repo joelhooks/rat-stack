@@ -14,20 +14,23 @@ export const makeScriptedIntakeEvents = Effect.fnUntraced(
     );
 
     const layer = Layer.succeed(IntakeEvents, {
-      erase: (actor) =>
+      erase: Effect.fn("IntakeEvents.erase")((actor: ContactRef) =>
         Ref.update(erased, (all) => [...all, actor]).pipe(
           Effect.flatMap(
             () => erase?.(actor) ?? Effect.die("Unexpected intake erasure")
           )
-        ),
-      record: (...args) =>
-        Ref.update(recorded, (all) => [...all, args]).pipe(
-          Effect.flatMap(
-            () =>
-              record?.(...args) ??
-              Effect.die("Unexpected intake event recording")
+        )
+      ),
+      record: Effect.fn("IntakeEvents.record")(
+        (...args: Parameters<Events["record"]>) =>
+          Ref.update(recorded, (all) => [...all, args]).pipe(
+            Effect.flatMap(
+              () =>
+                record?.(...args) ??
+                Effect.die("Unexpected intake event recording")
+            )
           )
-        ),
+      ),
     });
 
     return {

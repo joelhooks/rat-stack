@@ -149,13 +149,13 @@ const offline = () => new SuggestionsOffline({ message: SUGGESTIONS_OFFLINE });
 
 const encoder = new TextEncoder();
 
-export const suggestionSubmissionId = (
-  suggestion: Pick<
-    QueuedSuggestion,
-    "item" | "kind" | "reason" | "route" | "sources"
-  >
-) =>
-  Effect.gen(function* digestSuggestion() {
+export const suggestionSubmissionId = Effect.fn("suggestionSubmissionId")(
+  function* suggestionSubmissionId(
+    suggestion: Pick<
+      QueuedSuggestion,
+      "item" | "kind" | "reason" | "route" | "sources"
+    >
+  ) {
     const digest = yield* Digest.Digest;
 
     const hex = yield* digest.digestHex(
@@ -172,7 +172,9 @@ export const suggestionSubmissionId = (
     );
 
     return `suggest:${hex}`;
-  }).pipe(Effect.provide(Digest.layerWebCrypto));
+  },
+  Effect.provide(Digest.layerWebCrypto)
+);
 
 const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
   Effect.fn(`suggest.${kind}`)(function* suggest(input: SuggestionInput) {

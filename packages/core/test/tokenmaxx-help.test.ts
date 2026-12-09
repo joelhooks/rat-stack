@@ -59,37 +59,36 @@ const rosterIndex = Arbitrary.schema(
 const hashesOf = (emails: readonly string[]) =>
   Effect.forEach((email: string) => emailHashOf(email))(emails);
 
-const helpFor = (settings: {
+const helpFor = Effect.fnUntraced(function* helpFor(settings: {
   readonly attendees: Option.Option<readonly string[]>;
   readonly code: Option.Option<string>;
   readonly operatorToken?: Option.Option<string>;
   readonly tests?: readonly string[];
   readonly authorization?: Option.Option<string>;
-}) =>
-  Effect.gen(function* makeHelp() {
-    const desk = yield* memoryHelpDesk;
+}) {
+  const desk = yield* memoryHelpDesk;
 
-    const layer = Layer.mergeAll(
-      desk.layer,
-      SetupHelpAccess.configLayer({
-        attendees: settings.attendees,
-        code: settings.code.pipe(Option.map((value) => Redacted.make(value))),
-        operatorToken: (
-          settings.operatorToken ?? Option.some(operatorToken)
-        ).pipe(Option.map((value) => Redacted.make(value))),
-        tests: settings.tests ?? [],
-      }),
-      SetupHelpGuide.layer([]),
-      SecureRandom.layerWebCrypto,
-      Layer.succeed(HelpCaller, {
-        authorization: (
-          settings.authorization ?? Option.some(`Bearer ${operatorToken}`)
-        ).pipe(Option.map((value) => Redacted.make(value))),
-      })
-    );
+  const layer = Layer.mergeAll(
+    desk.layer,
+    SetupHelpAccess.configLayer({
+      attendees: settings.attendees,
+      code: settings.code.pipe(Option.map((value) => Redacted.make(value))),
+      operatorToken: (
+        settings.operatorToken ?? Option.some(operatorToken)
+      ).pipe(Option.map((value) => Redacted.make(value))),
+      tests: settings.tests ?? [],
+    }),
+    SetupHelpGuide.layer([]),
+    SecureRandom.layerWebCrypto,
+    Layer.succeed(HelpCaller, {
+      authorization: (
+        settings.authorization ?? Option.some(`Bearer ${operatorToken}`)
+      ).pipe(Option.map((value) => Redacted.make(value))),
+    })
+  );
 
-    return { layer, stored: desk.stored };
-  });
+  return { layer, stored: desk.stored };
+});
 
 const hexHash = Arbitrary.schema(
   Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))

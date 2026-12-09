@@ -85,7 +85,7 @@ export class IntakeEvents extends Context.Service<
 
       return Layer.mergeAll(
         Layer.succeed(IntakeEvents, {
-          erase: (actor) =>
+          erase: Effect.fn("IntakeEvents.erase")((actor: ContactRef) =>
             Effect.all([
               Ref.update(stored, (all) =>
                 all.filter((statement) => statement.actor !== actor)
@@ -94,31 +94,39 @@ export class IntakeEvents extends Context.Service<
                 all.filter((contact) => contact.actor !== actor)
               ),
               Ref.update(erased, (all) => [...all, actor]),
-            ]),
-          record: (statements, contact) =>
-            Effect.andThen(
-              Ref.update(stored, (all) => {
-                const known = new Set(all.map((statement) => statement.id));
+            ])
+          ),
+          record: Effect.fn("IntakeEvents.record")(
+            (statements: readonly IntakeStatement[], contact?: IntakeContact) =>
+              Effect.andThen(
+                Ref.update(stored, (all) => {
+                  const known = new Set(all.map((statement) => statement.id));
 
-                return [
-                  ...all,
-                  ...statements.filter((statement) => !known.has(statement.id)),
-                ];
-              }),
-              Ref.update(contacts, (all) => {
-                const [first] = statements;
+                  return [
+                    ...all,
+                    ...statements.filter(
+                      (statement) => !known.has(statement.id)
+                    ),
+                  ];
+                }),
+                Ref.update(contacts, (all) => {
+                  const [first] = statements;
 
-                if (contact === undefined || first === undefined) {
-                  return all;
-                }
+                  if (contact === undefined || first === undefined) {
+                    return all;
+                  }
 
-                const { submissionId } = first.context;
+                  const { submissionId } = first.context;
 
-                return all.some((held) => held.submissionId === submissionId)
-                  ? all
-                  : [...all, { ...contact, actor: first.actor, submissionId }];
-              })
-            ),
+                  return all.some((held) => held.submissionId === submissionId)
+                    ? all
+                    : [
+                        ...all,
+                        { ...contact, actor: first.actor, submissionId },
+                      ];
+                })
+              )
+          ),
         }),
         Layer.succeed(IntakeEventsTest, {
           contacts: Ref.get(contacts),
@@ -130,7 +138,9 @@ export class IntakeEvents extends Context.Service<
   );
 
   static readonly unavailableTestLayer = Layer.succeed(this, {
-    erase: () => Effect.void,
-    record: () => Effect.fail(new IntakeEventsUnavailable({})),
+    erase: Effect.fn("IntakeEvents.erase")(() => Effect.void),
+    record: Effect.fn("IntakeEvents.record")(() =>
+      Effect.fail(new IntakeEventsUnavailable({}))
+    ),
   });
 }

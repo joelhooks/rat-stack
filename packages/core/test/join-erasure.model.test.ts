@@ -200,10 +200,14 @@ it.effect.prop(
       const services = Layer.mergeAll(
         Layer.succeed(JoinContactStore, {
           ...contacts,
-          requestErase: (id) =>
-            unreadable
-              ? Effect.die("synthetic unreadable contact")
-              : contacts.requestErase(id),
+          requestErase: Effect.fn("JoinContactStore.requestErase")(
+            (
+              ...[id]: Parameters<JoinContactStore["Service"]["requestErase"]>
+            ) =>
+              unreadable
+                ? Effect.die("synthetic unreadable contact")
+                : contacts.requestErase(id)
+          ),
         }),
         scriptedIntakeEventsLayer({
           erase: () => Effect.void,
