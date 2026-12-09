@@ -194,6 +194,7 @@ export interface SubprocessOptions extends SandboxLimits {
   readonly nodePath?: string | undefined;
 }
 
+// @effect-diagnostics-next-line effectFnOpportunity:off -- A module-level Effect.fn call is not tree-shakeable, and the published ratstack bundle must drop this module.
 const makeSubprocess = (options?: SubprocessOptions) =>
   Effect.gen(function* makeSubprocessSandbox() {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

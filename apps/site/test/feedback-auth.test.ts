@@ -143,9 +143,10 @@ const listTools = Effect.fn("listFeedbackTools")(function* listTools(
 const requestRuntime = RuntimeContext.of({
   Type: "worker",
   env: {},
+  // @effect-diagnostics-next-line effectFnOpportunity:off -- RuntimeContext.get is generic over the stored value; Effect.fn would erase it.
   get: <Value>() => Effect.succeed(Option.getOrUndefined(Option.none<Value>())),
   id: "feedback-http-test",
-  set: (id) => Effect.succeed(id),
+  set: Effect.fn("RuntimeContext.set")((id: string) => Effect.succeed(id)),
   telemetry: Layer.empty,
 });
 

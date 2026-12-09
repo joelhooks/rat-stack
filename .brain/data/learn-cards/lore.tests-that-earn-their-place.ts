@@ -7,7 +7,11 @@ export class Prices extends Context.Service<
 >()("myapp/Prices") {
   static readonly layer = Layer.succeed(
     Prices,
-    Prices.of({ withTax: (cents) => Effect.succeed(Math.round(cents * 1.1)) })
+    Prices.of({
+      withTax: Effect.fn("Prices.withTax")((cents) =>
+        Effect.succeed(Math.round(cents * 1.1))
+      ),
+    })
   );
 }
 

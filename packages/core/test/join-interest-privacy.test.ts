@@ -33,17 +33,19 @@ it.effect(
 
       const layers = Layer.mergeAll(
         Layer.succeed(JoinInterest, {
-          submit: () =>
+          submit: Effect.fn("JoinInterest.submit")(() =>
             Effect.sync(() => {
               calls += 1;
 
               return {
                 message: JOIN_ANSWER,
                 statusRef: "planted-private-status",
-              };
-            }),
+              } as const;
+            })
+          ),
         }),
         Layer.succeed(CallWatch, {
+          // @effect-diagnostics-next-line effectFnOpportunity:off -- Around is generic over the wrapped Effect; Effect.fn would erase A, E and R.
           around: (contract, input, run) =>
             run.pipe(
               Effect.tap((result) =>

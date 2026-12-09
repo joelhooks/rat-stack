@@ -352,6 +352,7 @@ it.effect(
           Logger.layer([Logger.make(({ message }) => logs.push(message))]),
           Layer.succeed(Tracer.Tracer, tracer),
           Layer.succeed(CallWatch, {
+            // @effect-diagnostics-next-line effectFnOpportunity:off -- Around is generic over the wrapped Effect; Effect.fn would erase A, E and R.
             around: (_contract, input, run) => {
               calls.push(input);
 

@@ -22,6 +22,7 @@
         "name": "@effect/language-service",
         "ignoreEffectWarningsInTscExitCode": false,
         "namespaceImportPackages": ["effect", "@effect/platform-node"],
+        "effectFn": ["inferred-span", "untraced"],
         "diagnosticSeverity": {
           "anyUnknownInErrorContext": "error",
           "unsafeEffectTypeAssertion": "error",
@@ -54,6 +55,7 @@
           "cryptoRandomUUID": "error",
           "cryptoRandomUUIDInEffect": "error",
           "nodeBuiltinImport": "error",
+          "effectFnOpportunity": "warning",
           "strictEffectProvide": "off",
           "lazyEffect": "off",
           "strictBooleanExpressions": "off"
