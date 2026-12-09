@@ -71,8 +71,9 @@ export class FlagJournal extends Context.Service<
             cursor,
           };
         }),
-        record: (change) =>
-          Ref.update(entries, (current) => [...current, change]),
+        record: Effect.fn("FlagJournal.record")((change) =>
+          Ref.update(entries, (current) => [...current, change])
+        ),
       });
     })
   );

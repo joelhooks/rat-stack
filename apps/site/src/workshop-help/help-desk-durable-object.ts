@@ -146,20 +146,21 @@ export const defineHelpDesk = (
           Effect.map((now) => now - limits.retentionMillis)
         );
 
-        const lookup = (reportId: string) =>
-          Effect.gen(function* lookupReport() {
-            const since = yield* freshSince;
+        const lookup = Effect.fn("HelpDesk.lookup")(function* lookup(
+          reportId: string
+        ) {
+          const since = yield* freshSince;
 
-            const [report] = yield* rows(
-              `select ${columns} from help_reports where id = ? and created_at > ?`,
-              reportId,
-              since
-            );
+          const [report] = yield* rows(
+            `select ${columns} from help_reports where id = ? and created_at > ?`,
+            reportId,
+            since
+          );
 
-            return report === undefined
-              ? HelpLookup.cases.Missing.make({})
-              : HelpLookup.cases.Found.make({ report });
-          });
+          return report === undefined
+            ? HelpLookup.cases.Missing.make({})
+            : HelpLookup.cases.Found.make({ report });
+        });
 
         const armExpiry = Effect.gen(function* armExpiry() {
           const { oldest } = yield* exec(
@@ -175,8 +176,8 @@ export const defineHelpDesk = (
             : state.storage.setAlarm(oldest + limits.retentionMillis);
         });
 
-        const fileReport = (report: typeof NewHelpReport.Type) =>
-          Effect.gen(function* fileHelpReport() {
+        const fileReport = Effect.fn("HelpDesk.fileReport")(
+          function* fileReport(report: typeof NewHelpReport.Type) {
             const existing = yield* lookup(report.reportId);
 
             if (HelpLookup.guards.Found(existing)) {
@@ -237,10 +238,11 @@ export const defineHelpDesk = (
                 createdAt: now,
               },
             });
-          });
+          }
+        );
 
-        const answerReport = (reportId: string, text: string) =>
-          Effect.gen(function* answerHelpReport() {
+        const answerReport = Effect.fn("HelpDesk.answerReport")(
+          function* answerReport(reportId: string, text: string) {
             const found = yield* lookup(reportId);
 
             if (HelpLookup.guards.Missing(found)) {
@@ -259,10 +261,11 @@ export const defineHelpDesk = (
             return HelpLookup.cases.Found.make({
               report: { ...found.report, answer: text, answeredAt: now },
             });
-          });
+          }
+        );
 
-        const listReports = (query: typeof HelpListQuery.Type) =>
-          Effect.gen(function* listHelpReports() {
+        const listReports = Effect.fn("HelpDesk.listReports")(
+          function* listReports(query: typeof HelpListQuery.Type) {
             const since = yield* freshSince;
 
             const after =
@@ -303,7 +306,8 @@ export const defineHelpDesk = (
                   : null,
               reports,
             };
-          });
+          }
+        );
 
         const expireReports = Effect.gen(function* expireReports() {
           const since = yield* freshSince;

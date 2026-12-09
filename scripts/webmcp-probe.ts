@@ -324,63 +324,62 @@ const searchFailure = (
     : Option.none();
 };
 
-const probePage = (
+const probePage = Effect.fnUntraced(function* probePage(
   send: (
     method: string,
     params?: ProtocolParams,
     settledBy?: string
   ) => Effect.Effect<unknown, ProbeFailed>,
   expectation: PageExpectation
-) =>
-  Effect.gen(function* probeOnePage() {
-    const url = `${origin}${expectation.path}`;
-    yield* send("Page.navigate", { url }, "Page.loadEventFired");
+) {
+  const url = `${origin}${expectation.path}`;
+  yield* send("Page.navigate", { url }, "Page.loadEventFired");
 
-    const evaluated = yield* send("Runtime.evaluate", {
-      awaitPromise: true,
-      expression: pageScript(expectation),
-      returnByValue: true,
-    });
-
-    const outcome = decodeEvaluation(evaluated);
-
-    if (Option.isNone(outcome)) {
-      return yield* new ProbeFailed({
-        message: probeMessages.pageThrew(url, JSON.stringify(evaluated)),
-      });
-    }
-
-    const { value } = outcome.value.result;
-
-    if (!value.api) {
-      return yield* new ProbeFailed({ message: probeMessages.noApi(url) });
-    }
-
-    const missing = expectation.tools.filter(
-      (name) => !value.names.includes(name)
-    );
-
-    if (missing.length > 0) {
-      return yield* new ProbeFailed({
-        message: probeMessages.missingTools(url, value.names.length, missing),
-      });
-    }
-
-    const failed =
-      expectation.search === undefined
-        ? Option.none()
-        : searchFailure(url, expectation.search, value);
-
-    if (Option.isSome(failed)) {
-      return yield* new ProbeFailed({ message: failed.value });
-    }
-
-    process.stdout.write(
-      `${JSON.stringify({ declarative: value.declarative, matches: value.matches, path: expectation.path, tools: value.names.length })}\n`
-    );
-
-    return value.names.length;
+  const evaluated = yield* send("Runtime.evaluate", {
+    awaitPromise: true,
+    expression: pageScript(expectation),
+    returnByValue: true,
   });
+
+  const outcome = decodeEvaluation(evaluated);
+
+  if (Option.isNone(outcome)) {
+    return yield* new ProbeFailed({
+      message: probeMessages.pageThrew(url, JSON.stringify(evaluated)),
+    });
+  }
+
+  const { value } = outcome.value.result;
+
+  if (!value.api) {
+    return yield* new ProbeFailed({ message: probeMessages.noApi(url) });
+  }
+
+  const missing = expectation.tools.filter(
+    (name) => !value.names.includes(name)
+  );
+
+  if (missing.length > 0) {
+    return yield* new ProbeFailed({
+      message: probeMessages.missingTools(url, value.names.length, missing),
+    });
+  }
+
+  const failed =
+    expectation.search === undefined
+      ? Option.none()
+      : searchFailure(url, expectation.search, value);
+
+  if (Option.isSome(failed)) {
+    return yield* new ProbeFailed({ message: failed.value });
+  }
+
+  process.stdout.write(
+    `${JSON.stringify({ declarative: value.declarative, matches: value.matches, path: expectation.path, tools: value.names.length })}\n`
+  );
+
+  return value.names.length;
+});
 
 const pageTarget = (port: string) =>
   fetchText(`http://127.0.0.1:${port}/json/list`).pipe(

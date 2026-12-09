@@ -182,8 +182,9 @@ export class RollbackRunner extends Context.Service<
           yield* Effect.context<Effect.Services<ReturnType<typeof check>>>();
 
         return RollbackRunner.of({
-          check: (receipt) =>
-            check(receipt).pipe(Effect.provideContext(services)),
+          check: Effect.fnUntraced(function* checkWithServices(receipt) {
+            return yield* check(receipt).pipe(Effect.provideContext(services));
+          }),
           load,
           record,
           restore,

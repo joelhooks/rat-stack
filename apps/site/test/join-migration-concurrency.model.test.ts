@@ -45,25 +45,24 @@ it.effect.prop(
 
       const stub = {
         ...cell,
-        joinReadSnapshot: () =>
-          Effect.gen(function* snapshot() {
-            const value = yield* cell.joinReadSnapshot();
+        joinReadSnapshot: Effect.fnUntraced(function* joinReadSnapshot() {
+          const value = yield* cell.joinReadSnapshot();
 
-            if (armed) {
-              reads += 1;
-              const ordinal = reads;
+          if (armed) {
+            reads += 1;
+            const ordinal = reads;
 
-              if (ordinal === 2) {
-                yield* Deferred.succeed(captured, true);
-              }
-
-              if (ordinal <= 2) {
-                yield* Deferred.await(release);
-              }
+            if (ordinal === 2) {
+              yield* Deferred.succeed(captured, true);
             }
 
-            return value;
-          }),
+            if (ordinal <= 2) {
+              yield* Deferred.await(release);
+            }
+          }
+
+          return value;
+        }),
       };
 
       const markPending = (submissionId: string, value: boolean) =>

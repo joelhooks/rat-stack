@@ -51,8 +51,8 @@ export default class Interest extends Cloudflare.DurableObject<Interest>()(
       const storage = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>) =>
         effect.pipe(Effect.provideContext(runtime));
 
-      const bindTicket = (submissionId: string, expiresAt: number) =>
-        Effect.gen(function* bind() {
+      const bindTicket = Effect.fn("InterestDurableObject.bindTicket")(
+        function* bindTicket(submissionId: string, expiresAt: number) {
           const held = yield* storage(
             state.storage.get<TicketHold>(TICKET_KEY)
           );
@@ -66,10 +66,11 @@ export default class Interest extends Cloudflare.DurableObject<Interest>()(
           }
 
           return held.submissionId === submissionId ? "same" : "other";
-        });
+        }
+      );
 
-      const intakeKey = (candidate: string) =>
-        Effect.gen(function* key() {
+      const intakeKey = Effect.fn("InterestDurableObject.intakeKey")(
+        function* intakeKey(candidate: string) {
           const held = yield* storage(state.storage.get<string>(INTAKE_KEY));
 
           if (held !== undefined) {
@@ -79,10 +80,11 @@ export default class Interest extends Cloudflare.DurableObject<Interest>()(
           yield* storage(state.storage.put(INTAKE_KEY, candidate));
 
           return candidate;
-        });
+        }
+      );
 
-      const intakeStore = (rows: readonly SealedRow[]) =>
-        Effect.gen(function* storeRows() {
+      const intakeStore = Effect.fn("InterestDurableObject.intakeStore")(
+        function* intakeStore(rows: readonly SealedRow[]) {
           for (const row of rows) {
             const key = `${INTAKE_STATEMENT_PREFIX}${row.id}`;
             const held = yield* storage(state.storage.get<string>(key));
@@ -91,7 +93,8 @@ export default class Interest extends Cloudflare.DurableObject<Interest>()(
               yield* storage(state.storage.put(key, row.sealed));
             }
           }
-        });
+        }
+      );
 
       return {
         bindTicket,

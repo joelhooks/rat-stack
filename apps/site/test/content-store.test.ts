@@ -73,10 +73,11 @@ const countedAssets = (
   calls: Ref.Ref<readonly string[]>
 ) =>
   StaticAssets.of({
-    read: (target) =>
+    read: Effect.fn("StaticAssets.read")((target) =>
       Ref.update(calls, (paths) => [...paths, target]).pipe(
         Effect.andThen(assets.read(target))
-      ),
+      )
+    ),
   });
 
 const makeFixture = Effect.fn("makeContentFixture")(function* makeFixture() {

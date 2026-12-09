@@ -73,63 +73,60 @@ const joinOutcomes = {
 
 export const joinInterest = {
   ...implementedJoinInterest,
-  handler: (input: JoinInput) =>
-    Effect.gen(function* privateInterestCall() {
-      const watch = yield* CallWatch;
+  handler: Effect.fnUntraced(function* handler(input: JoinInput) {
+    const watch = yield* CallWatch;
 
-      const around: Around = (contract, _input, run) => {
-        let result: Option.Option<Effect.Success<typeof run>> = Option.none();
+    const around: Around = (contract, _input, run) => {
+      let result: Option.Option<Effect.Success<typeof run>> = Option.none();
 
-        return watch
-          .around(
-            contract,
-            {
-              agentRef: MASKED_INTEREST_VALUE,
-              answers: MASKED_INTEREST_VALUE,
-              consent: {
-                contact: input.consent.contact,
-                share: input.consent.share ?? false,
-              },
-              email: MASKED_INTEREST_VALUE,
-              name: MASKED_INTEREST_VALUE,
-              ticket: MASKED_INTEREST_VALUE,
-              x: MASKED_INTEREST_VALUE,
+      return watch
+        .around(
+          contract,
+          {
+            agentRef: MASKED_INTEREST_VALUE,
+            answers: MASKED_INTEREST_VALUE,
+            consent: {
+              contact: input.consent.contact,
+              share: input.consent.share ?? false,
             },
-            run.pipe(
-              Effect.tap((output) =>
-                Effect.sync(() => {
-                  result = Option.some(output);
-                })
-              ),
-              Effect.as({
-                message: JOIN_ANSWER,
-                statusRef: MASKED_INTEREST_VALUE,
+            email: MASKED_INTEREST_VALUE,
+            name: MASKED_INTEREST_VALUE,
+            ticket: MASKED_INTEREST_VALUE,
+            x: MASKED_INTEREST_VALUE,
+          },
+          run.pipe(
+            Effect.tap((output) =>
+              Effect.sync(() => {
+                result = Option.some(output);
               })
-            )
+            ),
+            Effect.as({
+              message: JOIN_ANSWER,
+              statusRef: MASKED_INTEREST_VALUE,
+            })
           )
-          .pipe(
-            Effect.flatMap(() =>
-              Option.isSome(result)
-                ? Effect.succeed(result.value)
-                : Effect.die(
-                    new Error("interest observer did not run the call")
-                  )
-            )
-          );
-      };
-
-      return yield* implementedJoinInterest.handler(input).pipe(
-        Effect.provideService(CallWatch, { around }),
-        Effect.tap((output) =>
-          Effect.logInfo("joinInterest outcome", {
-            outcome: joinOutcomes[output.message],
-          })
-        ),
-        Effect.tapCause(() =>
-          Effect.logWarning("joinInterest outcome", { outcome: "failed" })
         )
-      );
-    }),
+        .pipe(
+          Effect.flatMap(() =>
+            Option.isSome(result)
+              ? Effect.succeed(result.value)
+              : Effect.die(new Error("interest observer did not run the call"))
+          )
+        );
+    };
+
+    return yield* implementedJoinInterest.handler(input).pipe(
+      Effect.provideService(CallWatch, { around }),
+      Effect.tap((output) =>
+        Effect.logInfo("joinInterest outcome", {
+          outcome: joinOutcomes[output.message],
+        })
+      ),
+      Effect.tapCause(() =>
+        Effect.logWarning("joinInterest outcome", { outcome: "failed" })
+      )
+    );
+  }),
 };
 
 export {

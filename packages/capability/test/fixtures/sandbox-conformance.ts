@@ -8,8 +8,8 @@ type Execute<R, E> = (
   code: string
 ) => Effect.Effect<typeof ExecuteResult.Type, E, R>;
 
-export const checkSandboxConformance = <R, E>(execute: Execute<R, E>) =>
-  Effect.gen(function* sandboxConformance() {
+export const checkSandboxConformance = Effect.fnUntraced(
+  function* checkSandboxConformance<R, E>(execute: Execute<R, E>) {
     const success = yield* execute(
       'console.log("start"); return await tools.probe({ value: 7 });'
     );
@@ -72,10 +72,11 @@ export const checkSandboxConformance = <R, E>(execute: Execute<R, E>) =>
       kind: "ExecutionFailure",
       toolCalls: [],
     });
-  });
+  }
+);
 
-export const checkSandboxLimits = <R, E>(execute: Execute<R, E>) =>
-  Effect.gen(function* sandboxLimitConformance() {
+export const checkSandboxLimits = Effect.fnUntraced(
+  function* checkSandboxLimits<R, E>(execute: Execute<R, E>) {
     const calls = yield* execute(
       "await tools.probe({ value: 1 }); await tools.probe({ value: 2 }); return await tools.probe({ value: 3 });"
     ).pipe(Effect.flip);
@@ -113,10 +114,11 @@ export const checkSandboxLimits = <R, E>(execute: Execute<R, E>) =>
       toolCalls: ["probe"],
       truncated: true,
     });
-  });
+  }
+);
 
-export const checkSandboxConcurrency = <R, E>(execute: Execute<R, E>) =>
-  Effect.gen(function* sandboxConcurrencyConformance() {
+export const checkSandboxConcurrency = Effect.fnUntraced(
+  function* checkSandboxConcurrency<R, E>(execute: Execute<R, E>) {
     yield* execute("return await tools.probeMetrics({ reset: true });");
 
     const parallel = yield* execute(
@@ -130,4 +132,5 @@ export const checkSandboxConcurrency = <R, E>(execute: Execute<R, E>) =>
 
     const metrics = yield* execute("return await tools.probeMetrics({});");
     expect(metrics.result).toEqual({ active: 0, peak: 8 });
-  });
+  }
+);

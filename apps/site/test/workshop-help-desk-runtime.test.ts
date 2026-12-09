@@ -70,12 +70,14 @@ const deskClient = (
 
 type DeskClient = ReturnType<typeof deskClient>;
 
-const deploy = (stack: Test.ScratchStack) =>
-  Effect.gen(function* deployHelpDesk() {
+const deploy = Effect.fnUntraced(
+  function* deploy(stack: Test.ScratchStack) {
     const worker = yield* deployScratch(stack, HelpDeskWorker);
 
     return yield* Effect.fromNullishOr(worker.url);
-  }).pipe(Effect.orDie);
+  },
+  (_) => Effect.orDie(_)
+);
 
 const freshInstance = SecureRandom.SecureRandom.use((random) =>
   random.uuidV4()
@@ -181,127 +183,121 @@ const apply =
   (client: DeskClient, run: string) =>
   (model: Modelled, step: typeof Step.Type) =>
     Step.match(step, {
-      Answer: ({ target }) =>
-        Effect.gen(function* answerStep() {
-          const known = model.reports[target];
+      Answer: Effect.fnUntraced(function* Answer({ target }) {
+        const known = model.reports[target];
 
-          const reportId =
-            known?.report.reportId ?? `missing-${String(target)}`;
+        const reportId = known?.report.reportId ?? `missing-${String(target)}`;
 
-          const answer = `answer ${String(model.attempts)}`;
-          const outcome = yield* client.answer(reportId, answer);
+        const answer = `answer ${String(model.attempts)}`;
+        const outcome = yield* client.answer(reportId, answer);
 
-          if (known === undefined) {
-            expect(HelpLookup.guards.Missing(outcome)).toBe(true);
+        if (known === undefined) {
+          expect(HelpLookup.guards.Missing(outcome)).toBe(true);
 
-            return { ...model, attempts: model.attempts + 1 };
-          }
+          return { ...model, attempts: model.attempts + 1 };
+        }
 
+        expect(foundReport(outcome)).toMatchObject({
+          ...known.report,
+          answer,
+        });
+
+        return {
+          attempts: model.attempts + 1,
+          reports: model.reports.with(target, { ...known, answer }),
+        };
+      }),
+      File: Effect.fnUntraced(function* File({
+        attendee,
+        step: setupStep,
+        test: isTest,
+      }) {
+        const report = newReport(
+          run,
+          model.attempts,
+          attendee,
+          setupStep,
+          isTest
+        );
+
+        const outcome = yield* client.file(report);
+
+        const mine = model.reports.filter(
+          (entry) => entry.report.emailHash === report.emailHash
+        ).length;
+
+        const next = { ...model, attempts: model.attempts + 1 };
+
+        if (mine >= fixtureLimits.perAttendeePerDay) {
+          expect(outcome).toStrictEqual(
+            HelpFileOutcome.cases.LimitReached.make({ limit: "per-attendee" })
+          );
+
+          return next;
+        }
+
+        if (model.reports.length >= fixtureLimits.total) {
+          expect(outcome).toStrictEqual(
+            HelpFileOutcome.cases.LimitReached.make({ limit: "total" })
+          );
+
+          return next;
+        }
+
+        expect(filedReport(outcome)).toMatchObject({
+          ...report,
+          answer: null,
+          answeredAt: null,
+        });
+
+        return {
+          ...next,
+          reports: [...model.reports, { answer: null, report }],
+        };
+      }),
+      Find: Effect.fnUntraced(function* Find({ target }) {
+        const known = model.reports[target];
+
+        const outcome = yield* client.find(
+          known?.report.reportId ?? `missing-${String(target)}`
+        );
+
+        if (known === undefined) {
+          expect(HelpLookup.guards.Missing(outcome)).toBe(true);
+        } else {
           expect(foundReport(outcome)).toMatchObject({
             ...known.report,
-            answer,
+            answer: known.answer,
           });
+        }
 
-          return {
-            attempts: model.attempts + 1,
-            reports: model.reports.with(target, { ...known, answer }),
-          };
-        }),
-      File: ({ attendee, step: setupStep, test: isTest }) =>
-        Effect.gen(function* fileStep() {
-          const report = newReport(
-            run,
-            model.attempts,
-            attendee,
-            setupStep,
-            isTest
-          );
+        return model;
+      }),
+      List: Effect.fnUntraced(function* List({ limit, tests, unansweredOnly }) {
+        const expected = model.reports
+          .filter(
+            (entry) =>
+              (!unansweredOnly || entry.answer === null) &&
+              (tests === "include" || entry.report.test === (tests === "only"))
+          )
+          .map((entry) => entry.report.reportId)
+          .toReversed();
 
-          const outcome = yield* client.file(report);
+        const bound = Math.floor(expected.length / limit) + 1;
 
-          const mine = model.reports.filter(
-            (entry) => entry.report.emailHash === report.emailHash
-          ).length;
+        const pages = yield* pagesOf(
+          client,
+          { limit, tests, unansweredOnly },
+          bound
+        );
 
-          const next = { ...model, attempts: model.attempts + 1 };
+        expect(pages.every((page) => page.reports.length <= limit)).toBe(true);
+        expect(
+          pages.flatMap((page) => page.reports.map((report) => report.reportId))
+        ).toStrictEqual(expected);
 
-          if (mine >= fixtureLimits.perAttendeePerDay) {
-            expect(outcome).toStrictEqual(
-              HelpFileOutcome.cases.LimitReached.make({ limit: "per-attendee" })
-            );
-
-            return next;
-          }
-
-          if (model.reports.length >= fixtureLimits.total) {
-            expect(outcome).toStrictEqual(
-              HelpFileOutcome.cases.LimitReached.make({ limit: "total" })
-            );
-
-            return next;
-          }
-
-          expect(filedReport(outcome)).toMatchObject({
-            ...report,
-            answer: null,
-            answeredAt: null,
-          });
-
-          return {
-            ...next,
-            reports: [...model.reports, { answer: null, report }],
-          };
-        }),
-      Find: ({ target }) =>
-        Effect.gen(function* findStep() {
-          const known = model.reports[target];
-
-          const outcome = yield* client.find(
-            known?.report.reportId ?? `missing-${String(target)}`
-          );
-
-          if (known === undefined) {
-            expect(HelpLookup.guards.Missing(outcome)).toBe(true);
-          } else {
-            expect(foundReport(outcome)).toMatchObject({
-              ...known.report,
-              answer: known.answer,
-            });
-          }
-
-          return model;
-        }),
-      List: ({ limit, tests, unansweredOnly }) =>
-        Effect.gen(function* listStep() {
-          const expected = model.reports
-            .filter(
-              (entry) =>
-                (!unansweredOnly || entry.answer === null) &&
-                (tests === "include" ||
-                  entry.report.test === (tests === "only"))
-            )
-            .map((entry) => entry.report.reportId)
-            .toReversed();
-
-          const bound = Math.floor(expected.length / limit) + 1;
-
-          const pages = yield* pagesOf(
-            client,
-            { limit, tests, unansweredOnly },
-            bound
-          );
-
-          expect(pages.every((page) => page.reports.length <= limit)).toBe(
-            true
-          );
-          expect(
-            pages.flatMap((page) =>
-              page.reports.map((report) => report.reportId)
-            )
-          ).toStrictEqual(expected);
-
-          return model;
-        }),
+        return model;
+      }),
     });
 
 const syntheticHash = (digit: string) => digit.repeat(64);
@@ -379,17 +375,19 @@ const listEverything = [1, 2, 3].flatMap((limit) =>
   )
 );
 
-const replay = (url: string, steps: readonly (typeof Step.Type)[]) =>
-  Effect.gen(function* replayHistory() {
-    const run = yield* freshInstance;
-    const client = deskClient(url, "limited", run);
+const replay = Effect.fnUntraced(function* replay(
+  url: string,
+  steps: readonly (typeof Step.Type)[]
+) {
+  const run = yield* freshInstance;
+  const client = deskClient(url, "limited", run);
 
-    return yield* Effect.reduce(
-      steps,
-      (): Modelled => ({ attempts: 0, reports: [] }),
-      apply(client, run)
-    );
-  });
+  return yield* Effect.reduce(
+    steps,
+    (): Modelled => ({ attempts: 0, reports: [] }),
+    apply(client, run)
+  );
+});
 
 test.provider(
   "every page and filter returns each matching report exactly once, newest first, and the caps refuse the rest",

@@ -78,10 +78,11 @@ const userAgentOf = (request: HttpServerRequest.HttpServerRequest) =>
 
 const gateFor = (rateLimits: RateLimits | undefined) =>
   Layer.succeed(InterestGate, {
-    allow: (ip: string | undefined) =>
+    allow: Effect.fn("InterestGate.allow")((ip: string | undefined) =>
       rateLimits === undefined
         ? Effect.succeed(true)
-        : rateLimits.limit("INTEREST_PER_IP", ip ?? "unknown"),
+        : rateLimits.limit("INTEREST_PER_IP", ip ?? "unknown")
+    ),
   });
 
 const requestFor = (request: HttpServerRequest.HttpServerRequest) =>
@@ -197,11 +198,11 @@ const operatorHeaders = {
 export const interestRoutes = (options: InterestOptions) => {
   const gate = gateFor(options.rateLimits);
 
-  const guarded = <E, R>(
-    request: HttpServerRequest.HttpServerRequest,
-    respond: () => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
-  ) =>
-    Effect.gen(function* guard() {
+  const guarded = Effect.fnUntraced(
+    function* guarded<E, R>(
+      request: HttpServerRequest.HttpServerRequest,
+      respond: () => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
+    ) {
       const { operatorToken } = options;
 
       if (operatorToken === undefined) {
@@ -217,7 +218,10 @@ export const interestRoutes = (options: InterestOptions) => {
       }
 
       return yield* respond();
-    }).pipe(Effect.provideContext(options.services), Effect.orDie);
+    },
+    Effect.provideContext(options.services),
+    (_) => Effect.orDie(_)
+  );
 
   const apiRoutes = HttpApiBuilder.layer(interestApi.api).pipe(
     Layer.provide(interestApi.layer),

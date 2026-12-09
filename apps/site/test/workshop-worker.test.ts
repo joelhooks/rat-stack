@@ -80,7 +80,7 @@ it.effect(
       const assets = Layer.succeed(
         StaticAssets,
         StaticAssets.of({
-          read: (target) =>
+          read: Effect.fn("StaticAssets.read")((target) =>
             fs
               .readFile(
                 path.join(
@@ -97,7 +97,8 @@ it.effect(
                       reason: "provider",
                     })
                 )
-              ),
+              )
+          ),
         })
       );
 

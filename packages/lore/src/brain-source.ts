@@ -10,8 +10,8 @@ export const isBrainSource = (file: string) =>
 export const brainSourceStem = (file: string) =>
   isBrainSource(file) ? file.slice(0, file.lastIndexOf(".")) : file;
 
-export const listBrainSources = (entries: readonly string[], directory = "") =>
-  Effect.gen(function* checkBrainSources() {
+export const listBrainSources = Effect.fn("listBrainSources")(
+  function* listBrainSources(entries: readonly string[], directory = "") {
     const files = entries.filter(isBrainSource).toSorted();
     const names = new Set(files);
 
@@ -36,7 +36,8 @@ export const listBrainSources = (entries: readonly string[], directory = "") =>
     }
 
     return files;
-  });
+  }
+);
 
 const options = (sourcePath: string) => ({
   registry: ratStackMdfxRegistry,

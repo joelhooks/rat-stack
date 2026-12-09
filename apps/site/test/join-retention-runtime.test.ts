@@ -60,25 +60,27 @@ test.provider(
 
       const client = yield* HttpClient.HttpClient;
 
-      const preview = (fault = false, secret = false) =>
-        Effect.gen(function* previewPage() {
-          const request = yield* HttpClientRequest.post(
-            new URL(
-              `/operator/interest/applications/retention-backfill?prefix=${prefix}${fault ? "&fault=1" : ""}${secret ? "&secret=1" : ""}`,
-              url
-            )
-          ).pipe(
-            HttpClientRequest.setHeader(
-              "authorization",
-              "Bearer synthetic-operator"
-            ),
-            HttpClientRequest.bodyJson({ apply: false, limit: 25 })
-          );
+      const preview = Effect.fnUntraced(function* preview(
+        fault?: boolean,
+        secret?: boolean
+      ) {
+        const request = yield* HttpClientRequest.post(
+          new URL(
+            `/operator/interest/applications/retention-backfill?prefix=${prefix}${fault === true ? "&fault=1" : ""}${secret === true ? "&secret=1" : ""}`,
+            url
+          )
+        ).pipe(
+          HttpClientRequest.setHeader(
+            "authorization",
+            "Bearer synthetic-operator"
+          ),
+          HttpClientRequest.bodyJson({ apply: false, limit: 25 })
+        );
 
-          const result = yield* client.execute(request);
+        const result = yield* client.execute(request);
 
-          return { status: result.status, text: yield* result.text };
-        });
+        return { status: result.status, text: yield* result.text };
+      });
 
       const healthy = yield* preview();
       expect(healthy.status, healthy.text).toBe(200);

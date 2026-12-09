@@ -40,15 +40,13 @@ const propsFor = (document: Document) =>
   decodeHandoff(document.querySelector(`#${readerHandoffId}`)?.textContent)
     .props;
 
-const pageHtml = (route: string) =>
-  Effect.gen(function* readPrerenderedPage() {
-    const fs = yield* FileSystem.FileSystem;
+const pageHtml = Effect.fnUntraced(function* pageHtml(route: string) {
+  const fs = yield* FileSystem.FileSystem;
 
-    const prefix =
-      route === "/" ? "" : `${decodeURIComponent(route).slice(1)}/`;
+  const prefix = route === "/" ? "" : `${decodeURIComponent(route).slice(1)}/`;
 
-    return yield* fs.readFileString(`${dist}/client/${prefix}index.html`);
-  });
+  return yield* fs.readFileString(`${dist}/client/${prefix}index.html`);
+});
 
 const parseHtml = (html: string) =>
   new DOMParser().parseFromString(html, "text/html");

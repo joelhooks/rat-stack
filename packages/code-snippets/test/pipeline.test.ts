@@ -163,7 +163,9 @@ const brokenEngine = Layer.succeed(
     fingerprint: "broken",
     languages: () => ["typescript"],
     themes: () => ["none"],
-    tokens: () => Effect.fail(new HighlightFault({ kind: "render" })),
+    tokens: Effect.fn("Highlighter.tokens")(() =>
+      Effect.fail(new HighlightFault({ kind: "render" }))
+    ),
   })
 );
 
@@ -394,7 +396,7 @@ it.effect("engine port rejects missing and changed source tokens", () =>
         fingerprint: "broken@1",
         languages: () => ["typescript"],
         themes: () => ["none"],
-        tokens: () => Effect.succeed(tokens),
+        tokens: Effect.fn("Highlighter.tokens")(() => Effect.succeed(tokens)),
       });
 
       const error = yield* renderCode(request).pipe(

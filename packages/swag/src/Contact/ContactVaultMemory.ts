@@ -26,13 +26,17 @@ export const writeEnvelope = (
 
 export const contactVaultMemory = (rows: VaultRows) =>
   Layer.succeed(ContactVault, {
-    read: (requestId) =>
-      Effect.sync(() => Option.fromNullishOr(rows.envelopes.get(requestId))),
-    forget: (requestIds) =>
-      Effect.sync(() => {
-        for (const requestId of requestIds) {
-          rows.envelopes.delete(requestId);
-          rows.forgotten.add(requestId);
-        }
-      }),
+    read: Effect.fn("ContactVault.read")(
+      (...[requestId]: Parameters<ContactVault["Service"]["read"]>) =>
+        Effect.sync(() => Option.fromNullishOr(rows.envelopes.get(requestId)))
+    ),
+    forget: Effect.fn("ContactVault.forget")(
+      (...[requestIds]: Parameters<ContactVault["Service"]["forget"]>) =>
+        Effect.sync(() => {
+          for (const requestId of requestIds) {
+            rows.envelopes.delete(requestId);
+            rows.forgotten.add(requestId);
+          }
+        })
+    ),
   });

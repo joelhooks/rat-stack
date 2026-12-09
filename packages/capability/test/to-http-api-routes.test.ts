@@ -80,7 +80,7 @@ const lenient = implement(lenientContract, ({ minutes }) => {
 
 const routes = toHttpApi("RoutesApi", [lookup, rename, lenient, echo]);
 
-const serve = (
+const serve = Effect.fnUntraced(function* serve(
   app: Layer.Layer<
     never,
     never,
@@ -90,50 +90,47 @@ const serve = (
     | HttpRouter.HttpRouter
     | Path.Path
   >
-) =>
-  Effect.gen(function* served() {
-    const { dispose, handler } = HttpRouter.toWebHandler(
-      app.pipe(Layer.provide(TestServices)),
-      { disableLogger: true }
-    );
+) {
+  const { dispose, handler } = HttpRouter.toWebHandler(
+    app.pipe(Layer.provide(TestServices)),
+    { disableLogger: true }
+  );
 
-    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+  yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    return handler;
-  });
+  return handler;
+});
 
 const decodeJsonText = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Json)
 );
 
-const fetchJson = (
+const fetchJson = Effect.fnUntraced(function* fetchJson(
   handler: (request: Request) => Promise<Response>,
   request: Request
-) =>
-  Effect.gen(function* fetched() {
-    const response = yield* Effect.promise(() => handler(request));
+) {
+  const response = yield* Effect.promise(() => handler(request));
 
-    const text = yield* Effect.promise(() => response.text());
+  const text = yield* Effect.promise(() => response.text());
 
-    return {
-      body: text === "" ? undefined : yield* Effect.orDie(decodeJsonText(text)),
-      challenge: response.headers.get("www-authenticate"),
-      contentType: response.headers.get("content-type"),
-      status: response.status,
-    };
-  });
+  return {
+    body: text === "" ? undefined : yield* Effect.orDie(decodeJsonText(text)),
+    challenge: response.headers.get("www-authenticate"),
+    contentType: response.headers.get("content-type"),
+    status: response.status,
+  };
+});
 
-const fetchText = (
+const fetchText = Effect.fnUntraced(function* fetchText(
   handler: (request: Request) => Promise<Response>,
   request: Request
-) =>
-  Effect.gen(function* fetchedText() {
-    const response = yield* Effect.promise(() => handler(request));
+) {
+  const response = yield* Effect.promise(() => handler(request));
 
-    const text = yield* Effect.promise(() => response.text());
+  const text = yield* Effect.promise(() => response.text());
 
-    return [response.status, response.headers.get("content-type"), text];
-  });
+  return [response.status, response.headers.get("content-type"), text];
+});
 
 const at = (path: string, init?: RequestInit): Request =>
   new Request(`http://localhost${path}`, init);
@@ -605,21 +602,22 @@ describe("toHttpApi provide hooks", () => {
           )
         );
 
-        const refusal = (headers: Record<string, string>) =>
-          Effect.gen(function* refused() {
-            const response = yield* Effect.promise(() =>
-              handler(at("/me", { headers }))
-            );
+        const refusal = Effect.fnUntraced(function* refusal(
+          headers: Record<string, string>
+        ) {
+          const response = yield* Effect.promise(() =>
+            handler(at("/me", { headers }))
+          );
 
-            const text = yield* Effect.promise(() => response.text());
+          const text = yield* Effect.promise(() => response.text());
 
-            return [
-              response.status,
-              response.headers.get("www-authenticate"),
-              response.headers.get("retry-after"),
-              yield* Effect.orDie(decodeJsonText(text)),
-            ];
-          });
+          return [
+            response.status,
+            response.headers.get("www-authenticate"),
+            response.headers.get("retry-after"),
+            yield* Effect.orDie(decodeJsonText(text)),
+          ];
+        });
 
         const responses = listedApi.openApi().paths["/me"]?.get?.responses;
 

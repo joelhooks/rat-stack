@@ -12,7 +12,11 @@ export class SubscriberConfirm extends Context.Service<
   }
 >()("@rat-stack/core/SubscriberConfirm") {
   static readonly unconfigured = Layer.succeed(this, {
-    confirm: () => Effect.succeed("invalid" as const),
-    state: () => Effect.succeed("invalid" as const),
+    confirm: Effect.fn("SubscriberConfirm.confirm")(() =>
+      Effect.succeed("invalid" as const)
+    ),
+    state: Effect.fn("SubscriberConfirm.state")(() =>
+      Effect.succeed("invalid" as const)
+    ),
   });
 }

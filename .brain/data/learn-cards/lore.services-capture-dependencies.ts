@@ -14,7 +14,9 @@ export class Notes extends Context.Service<
     Effect.gen(function* makeNotes() {
       const fs = yield* FileSystem.FileSystem;
 
-      return Notes.of({ read: (path) => fs.readFileString(path) });
+      return Notes.of({
+        read: Effect.fn("Notes.read")((path) => fs.readFileString(path)),
+      });
     })
   );
 }

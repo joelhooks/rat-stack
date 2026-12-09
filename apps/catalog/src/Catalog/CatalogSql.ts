@@ -134,7 +134,7 @@ ON CONFLICT(id) DO NOTHING`;
 
 const makeCatalogSqlStore = (sql: CatalogSql) =>
   CatalogStore.of({
-    quarantine: (row, reason) =>
+    quarantine: Effect.fn("CatalogStore.quarantine")((row, reason) =>
       sql
         .batch([
           {
@@ -152,7 +152,8 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
           Effect.mapError(
             (cause) => new CatalogUnavailable({ operation: "record", cause })
           )
-        ),
+        )
+    ),
     record: Effect.fn("CatalogSql.record")(function* record(rows) {
       const parsed = yield* validateCatalogRows(rows);
 

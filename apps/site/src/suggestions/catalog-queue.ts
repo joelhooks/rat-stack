@@ -24,8 +24,8 @@ export const catalogSuggestionQueue = (
   token: Redacted.Redacted
 ): (typeof SuggestionQueue)["Service"] => ({
   available: true,
-  record: (suggestion: QueuedSuggestion) =>
-    Effect.gen(function* recordSuggestion() {
+  record: Effect.fn("SuggestionQueue.record")(
+    function* record(suggestion: QueuedSuggestion) {
       const item = yield* Schema.decodeEffect(ItemId)(suggestion.item);
       const api = yield* OperatorApi.clientHttp(CATALOG_SERVICE_ORIGIN);
 
@@ -48,14 +48,14 @@ export const catalogSuggestionQueue = (
       );
 
       return { outcome: receipt.reply.outcome };
-    }).pipe(
-      Effect.scoped,
-      Effect.timeout("10 seconds"),
-      Effect.provide(FetchHttpClient.layer),
-      Effect.provideService(FetchHttpClient.Fetch, (input, init) =>
-        fetcher.fetch(new Request(input, init))
-      ),
-      Effect.tapCause(() => Effect.logWarning("suggestion queue write failed")),
-      Effect.catchCause(() => Effect.fail(offline()))
+    },
+    (_) => Effect.scoped(_),
+    Effect.timeout("10 seconds"),
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.Fetch, (input, init) =>
+      fetcher.fetch(new Request(input, init))
     ),
+    Effect.tapCause(() => Effect.logWarning("suggestion queue write failed")),
+    Effect.catchCause(() => Effect.fail(offline()))
+  ),
 });

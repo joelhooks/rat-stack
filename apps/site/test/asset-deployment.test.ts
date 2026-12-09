@@ -4,7 +4,7 @@ import { Context, Effect, FileSystem, Layer, Path, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
 import { contentAssetGeneration, emitAssets } from "../scripts/emit-assets.ts";
-import { assetDirectoryForBuild } from "../src/asset-deployment.js";
+import { assetDirectoryForBuild } from "../src/asset-directory.js";
 import type { ContentAssetManifest } from "../src/asset-manifest.js";
 
 const buildIdBytes = Schema.Uint8Array.check(

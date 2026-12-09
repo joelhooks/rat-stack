@@ -65,23 +65,21 @@ export const pollMachine = <A, R>(
   >
 ) => {
   const attempt = createEffectLogic({
-    effect: ({ input }) =>
-      Effect.gen(function* observeOnce() {
-        const remainingMs = Math.max(
-          0,
-          input.deadlineMs -
-            ((yield* Clock.currentTimeMillis) - input.startedAt)
-        );
+    effect: Effect.fnUntraced(function* effect({ input }) {
+      const remainingMs = Math.max(
+        0,
+        input.deadlineMs - ((yield* Clock.currentTimeMillis) - input.startedAt)
+      );
 
-        const result = yield* observe(remainingMs);
-        const observedAt = yield* Clock.currentTimeMillis;
+      const result = yield* observe(remainingMs);
+      const observedAt = yield* Clock.currentTimeMillis;
 
-        return {
-          ...result,
-          elapsedMs: observedAt - input.startedAt,
-          observedAt,
-        };
-      }),
+      return {
+        ...result,
+        elapsedMs: observedAt - input.startedAt,
+        observedAt,
+      };
+    }),
     schemas: { input: PollInput },
   });
 

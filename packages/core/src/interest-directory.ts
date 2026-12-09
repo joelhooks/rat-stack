@@ -133,21 +133,28 @@ export class InterestDirectory extends Context.Service<
             entries.filter((record) => record.status === "captured")
           )
         ),
-        confirm: (address: string) => run(address, "confirm"),
-        mailFailed: (address: string) =>
-          run(address, "mailFailed").pipe(Effect.asVoid),
-        register: (address: string, capture?: CaptureRequest) =>
-          run(address, "register", capture),
-        remove: (selector: RemoveSelector) =>
-          removeRecords(selector, {
-            forget: (address) =>
-              Ref.modify(records, (entries) => {
-                const next = new Map(entries);
+        confirm: Effect.fn("InterestDirectory.confirm")((address: string) =>
+          run(address, "confirm")
+        ),
+        mailFailed: Effect.fn("InterestDirectory.mailFailed")(
+          (address: string) => run(address, "mailFailed").pipe(Effect.asVoid)
+        ),
+        register: Effect.fn("InterestDirectory.register")(
+          (address: string, capture?: CaptureRequest) =>
+            run(address, "register", capture)
+        ),
+        remove: Effect.fn("InterestDirectory.remove")(
+          (selector: RemoveSelector) =>
+            removeRecords(selector, {
+              forget: (address) =>
+                Ref.modify(records, (entries) => {
+                  const next = new Map(entries);
 
-                return [next.delete(address), next];
-              }),
-            records: all,
-          }),
+                  return [next.delete(address), next];
+                }),
+              records: all,
+            })
+        ),
         summary: Effect.gen(function* currentSummary() {
           const now = yield* Clock.currentTimeMillis;
 

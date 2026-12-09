@@ -34,31 +34,32 @@ const Arguments = Schema.Struct({
   origin: Origin,
 });
 
-const attendeeCall = <S extends Schema.Decoder<unknown>>(
+const attendeeCall = Effect.fnUntraced(function* attendeeCall<
+  S extends Schema.Decoder<unknown>,
+>(
   origin: string,
   capability: "reportSetupProblem" | "setupProblemStatus",
   body: Schema.Json,
   output: S
-) =>
-  Effect.gen(function* callAsAttendee() {
-    const response = yield* HttpClient.execute(
-      HttpClientRequest.post(`${origin}/tokenmaxx/api/${capability}`).pipe(
-        HttpClientRequest.bodyText(JSON.stringify(body), "application/json")
-      )
-    );
+) {
+  const response = yield* HttpClient.execute(
+    HttpClientRequest.post(`${origin}/tokenmaxx/api/${capability}`).pipe(
+      HttpClientRequest.bodyText(JSON.stringify(body), "application/json")
+    )
+  );
 
-    const text = yield* response.text;
+  const text = yield* response.text;
 
-    if (response.status !== 200) {
-      return yield* new HelpDeskCallFailed({
-        capability,
-        detail: text.slice(0, 300),
-        status: response.status,
-      });
-    }
+  if (response.status !== 200) {
+    return yield* new HelpDeskCallFailed({
+      capability,
+      detail: text.slice(0, 300),
+      status: response.status,
+    });
+  }
 
-    return yield* Schema.decodeEffect(Schema.fromJsonString(output))(text);
-  });
+  return yield* Schema.decodeEffect(Schema.fromJsonString(output))(text);
+});
 
 const McpReply = Schema.fromJsonString(
   Schema.Struct({
@@ -99,40 +100,39 @@ const mcpPost = (origin: string, body: Schema.Json, session?: string) =>
     )
   );
 
-const mcpSession = (origin: string) =>
-  Effect.gen(function* openMcpSession() {
-    const opened = yield* mcpPost(origin, {
-      id: 0,
-      jsonrpc: "2.0",
-      method: "initialize",
-      params: {
-        capabilities: {},
-        clientInfo: { name: "help-proof", version: "1" },
-        protocolVersion: "2025-11-25",
-      },
-    });
-
-    yield* opened.text;
-    const session = opened.headers["mcp-session-id"] ?? "";
-
-    yield* check(
-      "mcp: initialize returns a session",
-      opened.status === 200 && session.length > 0,
-      `status ${String(opened.status)}`
-    );
-
-    yield* mcpPost(
-      origin,
-      { jsonrpc: "2.0", method: "notifications/initialized" },
-      session
-    );
-
-    return (id: number, method: string, params: Schema.Json) =>
-      mcpPost(origin, { id, jsonrpc: "2.0", method, params }, session).pipe(
-        Effect.flatMap((response) => response.text),
-        Effect.flatMap((text) => Schema.decodeEffect(McpReply)(lastEvent(text)))
-      );
+const mcpSession = Effect.fnUntraced(function* mcpSession(origin: string) {
+  const opened = yield* mcpPost(origin, {
+    id: 0,
+    jsonrpc: "2.0",
+    method: "initialize",
+    params: {
+      capabilities: {},
+      clientInfo: { name: "help-proof", version: "1" },
+      protocolVersion: "2025-11-25",
+    },
   });
+
+  yield* opened.text;
+  const session = opened.headers["mcp-session-id"] ?? "";
+
+  yield* check(
+    "mcp: initialize returns a session",
+    opened.status === 200 && session.length > 0,
+    `status ${String(opened.status)}`
+  );
+
+  yield* mcpPost(
+    origin,
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    session
+  );
+
+  return (id: number, method: string, params: Schema.Json) =>
+    mcpPost(origin, { id, jsonrpc: "2.0", method, params }, session).pipe(
+      Effect.flatMap((response) => response.text),
+      Effect.flatMap((text) => Schema.decodeEffect(McpReply)(lastEvent(text)))
+    );
+});
 
 const check = (name: string, ok: boolean, saw: string) =>
   ok

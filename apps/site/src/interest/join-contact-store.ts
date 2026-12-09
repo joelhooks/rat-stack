@@ -261,16 +261,17 @@ export const joinContactStoreLayer = (
 
       return {
         migrateRetention,
-        erase: (submissionId: string) =>
-          Effect.gen(function* eraseContact() {
-            yield* stub(submissionId).joinErase();
-            yield* markPending(
-              submissionId,
-              (yield* stub(submissionId).joinReadErasure()) !== undefined
-            );
-          }),
-        requestErase: (submissionId: string) =>
-          Effect.gen(function* requestErase() {
+        erase: Effect.fn("JoinContactStore.erase")(function* erase(
+          submissionId: string
+        ) {
+          yield* stub(submissionId).joinErase();
+          yield* markPending(
+            submissionId,
+            (yield* stub(submissionId).joinReadErasure()) !== undefined
+          );
+        }),
+        requestErase: Effect.fn("JoinContactStore.requestErase")(
+          function* requestErase(submissionId: string) {
             yield* read(submissionId).pipe(
               Effect.catchTag("JoinContactUnreadable", () => Effect.undefined)
             );
@@ -295,17 +296,23 @@ export const joinContactStoreLayer = (
             yield* markPending(submissionId, marker !== undefined);
 
             return marker;
-          }),
-        readHandoff: (submissionId: string) =>
-          stub(submissionId).joinReadHandoff(),
-        readErasure: (submissionId: string) =>
-          stub(submissionId).joinReadErasure(),
-        completeErasure: (submissionId: string) =>
-          stub(submissionId)
-            .joinCompleteErasure()
-            .pipe(Effect.andThen(markPending(submissionId, false))),
-        markHandedToDrovr: (submissionId: string) =>
-          stub(submissionId).joinMarkHandedToDrovr(),
+          }
+        ),
+        readHandoff: Effect.fn("JoinContactStore.readHandoff")(
+          (submissionId: string) => stub(submissionId).joinReadHandoff()
+        ),
+        readErasure: Effect.fn("JoinContactStore.readErasure")(
+          (submissionId: string) => stub(submissionId).joinReadErasure()
+        ),
+        completeErasure: Effect.fn("JoinContactStore.completeErasure")(
+          (submissionId: string) =>
+            stub(submissionId)
+              .joinCompleteErasure()
+              .pipe(Effect.andThen(markPending(submissionId, false)))
+        ),
+        markHandedToDrovr: Effect.fn("JoinContactStore.markHandedToDrovr")(
+          (submissionId: string) => stub(submissionId).joinMarkHandedToDrovr()
+        ),
         read,
         save,
         setState: Effect.fn("JoinContactStore.setState")(function* setState(

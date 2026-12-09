@@ -44,7 +44,9 @@ it.layer(snapshotServices)("snapshot source boundary", (test) => {
             ChildProcessSpawner.ChildProcessSpawner,
             ChildProcessSpawner.ChildProcessSpawner.of({
               ...base,
-              exitCode: (command) => {
+              exitCode: Effect.fn(
+                "ChildProcessSpawner.ChildProcessSpawner.exitCode"
+              )((command) => {
                 if (!Predicate.isTagged(command, "StandardCommand")) {
                   return Effect.die(new Error("Unexpected pipeline"));
                 }
@@ -54,8 +56,10 @@ it.layer(snapshotServices)("snapshot source boundary", (test) => {
                 return Effect.succeed(
                   ChildProcessSpawner.ExitCode(checkout ? 0 : 128)
                 );
-              },
-              string: (command) => {
+              }),
+              string: Effect.fn(
+                "ChildProcessSpawner.ChildProcessSpawner.string"
+              )((command) => {
                 if (!Predicate.isTagged(command, "StandardCommand")) {
                   return Effect.die(new Error("Unexpected pipeline"));
                 }
@@ -73,7 +77,7 @@ it.layer(snapshotServices)("snapshot source boundary", (test) => {
                 return Effect.succeed(
                   command.args[0] === "show" ? text : `${blob}\n`
                 );
-              },
+              }),
             })
           );
 

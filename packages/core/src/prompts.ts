@@ -22,18 +22,18 @@ export class PromptLibrary extends Context.Service<
 >()("rat-stack/PromptLibrary") {
   static readonly layer = (prompts: readonly (typeof Prompt.Type)[]) =>
     Layer.succeed(PromptLibrary, {
-      get: (slug) => {
+      get: Effect.fn("PromptLibrary.get")(function* get(slug: string) {
         const prompt = prompts.find((candidate) => candidate.slug === slug);
 
-        return prompt === undefined
-          ? Effect.fail(
-              new UnknownPrompt({
-                message: "Choose a slug returned by listPrompts.",
-                slug,
-              })
-            )
-          : Effect.succeed(prompt);
-      },
+        if (prompt === undefined) {
+          return yield* new UnknownPrompt({
+            message: "Choose a slug returned by listPrompts.",
+            slug,
+          });
+        }
+
+        return prompt;
+      }),
       list: Effect.succeed(
         prompts.map(({ body: _body, ...summary }) => summary)
       ),

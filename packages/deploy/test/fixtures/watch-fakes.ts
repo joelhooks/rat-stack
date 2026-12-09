@@ -23,9 +23,17 @@ export const passingWatch = {
 export const unusedRollback = Layer.succeed(
   RollbackRunner,
   RollbackRunner.of({
-    check: () => Effect.die("rollback-must-not-run"),
-    load: () => Effect.die("rollback-must-not-run"),
-    record: () => Effect.die("rollback-must-not-run"),
-    restore: () => Effect.die("rollback-must-not-run"),
+    check: Effect.fn("RollbackRunner.check")(() =>
+      Effect.die("rollback-must-not-run")
+    ),
+    load: Effect.fn("RollbackRunner.load")(() =>
+      Effect.die("rollback-must-not-run")
+    ),
+    record: Effect.fn("RollbackRunner.record")(() =>
+      Effect.die("rollback-must-not-run")
+    ),
+    restore: Effect.fn("RollbackRunner.restore")(() =>
+      Effect.die("rollback-must-not-run")
+    ),
   })
 );

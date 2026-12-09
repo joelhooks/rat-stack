@@ -62,100 +62,104 @@ export const defineFlagLedger = (
         const projectionGate = yield* Semaphore.make(1);
 
         const store = Layer.succeed(FlagStateStore, {
-          load: (key) =>
-            storage(state.storage.get<string>(`state/${key}`)).pipe(
-              Effect.flatMap((text) =>
-                text === undefined
-                  ? Effect.succeedNone
-                  : Schema.decodeEffect(Schema.fromJsonString(FlagPosition))(
-                      text
-                    ).pipe(Effect.asSome)
-              ),
+          load: Effect.fn("FlagStateStore.load")(
+            (...[key]: Parameters<FlagStateStore["Service"]["load"]>) =>
+              storage(state.storage.get<string>(`state/${key}`)).pipe(
+                Effect.flatMap((text) =>
+                  text === undefined
+                    ? Effect.succeedNone
+                    : Schema.decodeEffect(Schema.fromJsonString(FlagPosition))(
+                        text
+                      ).pipe(Effect.asSome)
+                ),
+                Effect.mapError(
+                  (cause) =>
+                    new FlagStorageError({
+                      cause,
+                      fallback: null,
+                      flag: key,
+                      operation: "read",
+                      repair:
+                        "Repair the authoritative ledger position before retrying.",
+                    })
+                )
+              )
+          ),
+          save: Effect.fn("FlagStateStore.save")(function* save(
+            key: string,
+            position: typeof FlagPosition.Type
+          ) {
+            const name = decodeURIComponent(key.split("/")[0] ?? "");
+
+            if (deployOnly.includes(name)) {
+              return yield* new FlagStorageError({
+                cause: "Deployment-only flag",
+                fallback: null,
+                flag: name,
+                operation: "write",
+                repair:
+                  "Change deployment Config and review the infrastructure plan.",
+              });
+            }
+
+            const text = yield* Schema.encodeEffect(
+              Schema.fromJsonString(FlagPosition)
+            )(position).pipe(
               Effect.mapError(
                 (cause) =>
                   new FlagStorageError({
                     cause,
                     fallback: null,
-                    flag: key,
-                    operation: "read",
-                    repair:
-                      "Repair the authoritative ledger position before retrying.",
+                    flag: name,
+                    operation: "write",
+                    repair: "Declare valid JSON ledger positions.",
                   })
               )
-            ),
-          save: (key, position) =>
-            Effect.gen(function* save() {
-              const name = decodeURIComponent(key.split("/")[0] ?? "");
+            );
 
-              if (deployOnly.includes(name)) {
-                return yield* new FlagStorageError({
-                  cause: "Deployment-only flag",
-                  fallback: null,
-                  flag: name,
-                  operation: "write",
-                  repair:
-                    "Change deployment Config and review the infrastructure plan.",
-                });
-              }
+            const now = yield* Clock.currentTimeMillis;
 
-              const text = yield* Schema.encodeEffect(
-                Schema.fromJsonString(FlagPosition)
-              )(position).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new FlagStorageError({
-                      cause,
-                      fallback: null,
-                      flag: name,
-                      operation: "write",
-                      repair: "Declare valid JSON ledger positions.",
-                    })
-                )
-              );
+            yield* storage(
+              state.storage.transaction(
+                Effect.gen(function* commitPosition() {
+                  const previous = yield* state.storage.get<string>(
+                    `state/${key}`
+                  );
 
-              const now = yield* Clock.currentTimeMillis;
+                  const prior =
+                    previous === undefined
+                      ? undefined
+                      : yield* Schema.decodeEffect(
+                          Schema.fromJsonString(FlagPosition)
+                        )(previous);
 
-              yield* storage(
-                state.storage.transaction(
-                  Effect.gen(function* commitPosition() {
-                    const previous = yield* state.storage.get<string>(
-                      `state/${key}`
-                    );
+                  yield* state.storage.put(`state/${key}`, text);
 
-                    const prior =
-                      previous === undefined
-                        ? undefined
-                        : yield* Schema.decodeEffect(
-                            Schema.fromJsonString(FlagPosition)
-                          )(previous);
-
-                    yield* state.storage.put(`state/${key}`, text);
-
-                    if (
-                      position.receipt !== undefined &&
-                      prior?.revision !== position.revision
-                    ) {
-                      yield* state.storage.put(`dirty/${key}`, text);
-                      yield* state.storage.setAlarm(now);
-                    }
+                  if (
+                    position.receipt !== undefined &&
+                    prior?.revision !== position.revision
+                  ) {
+                    yield* state.storage.put(`dirty/${key}`, text);
+                    yield* state.storage.setAlarm(now);
+                  }
+                })
+              )
+            ).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new FlagStorageError({
+                    cause,
+                    fallback: null,
+                    flag: name,
+                    operation: "write",
+                    repair:
+                      "Restore the ledger transaction; inspect its pending attempt before retrying.",
                   })
-                )
-              ).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new FlagStorageError({
-                      cause,
-                      fallback: null,
-                      flag: name,
-                      operation: "write",
-                      repair:
-                        "Restore the ledger transaction; inspect its pending attempt before retrying.",
-                    })
-                )
-              );
+              )
+            );
 
-              return yield* Effect.void;
-            }),
+            return yield* Effect.void;
+          }),
         });
 
         const ledger = yield* LedgerPort.pipe(

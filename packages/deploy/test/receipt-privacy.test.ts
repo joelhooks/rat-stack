@@ -77,7 +77,9 @@ it.layer(NodeServices.layer)("receipt privacy", (test) => {
                   Layer.succeed(
                     WorkerDeployments,
                     WorkerDeployments.of({
-                      forProfile: () => Effect.fail(upstream),
+                      forProfile: Effect.fn("WorkerDeployments.forProfile")(
+                        () => Effect.fail(upstream)
+                      ),
                     })
                   ),
                   Layer.succeed(

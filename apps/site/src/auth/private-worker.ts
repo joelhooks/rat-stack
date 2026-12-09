@@ -27,8 +27,8 @@ export const privateFeedbackRoutes = (
     feedbackRequests(identity)
   );
 
-const makePrivateAuth = () =>
-  Effect.gen(function* buildPrivateAuth() {
+const makePrivateAuth = Effect.fn("makePrivateAuth")(
+  function* makePrivateAuth() {
     const runtime = yield* CurrentRuntimeContext;
 
     if (runtime !== undefined) {
@@ -66,7 +66,8 @@ const makePrivateAuth = () =>
     const fetch = yield* HttpRouter.toHttpEffect(routes).pipe(Effect.orDie);
 
     return { fetch };
-  });
+  }
+);
 
 export default LearnFeedbackAuth.make(
   {

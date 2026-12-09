@@ -170,22 +170,26 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
   let rollbackLoads = 0;
 
   const runner = DeployRunner.of({
-    apply: () => Effect.succeed(applied),
-    checks: () => Effect.succeed([passed]),
-    plan: () =>
+    apply: Effect.fn("DeployRunner.apply")(() => Effect.succeed(applied)),
+    checks: Effect.fn("DeployRunner.checks")(() => Effect.succeed([passed])),
+    plan: Effect.fn("DeployRunner.plan")(() =>
       Effect.succeed({
         receipt: { ...applied, outcome: "prepared" as const },
         rows: [{ action: "update" as const, resource: "Mischief" }],
-      }),
-    preflight: () => Effect.succeed([]),
-    recordWatch: (receipt) =>
+      })
+    ),
+    preflight: Effect.fn("DeployRunner.preflight")(() => Effect.succeed([])),
+    recordWatch: Effect.fn("DeployRunner.recordWatch")((receipt) =>
       Effect.sync(() => {
         recorded.push(receipt);
 
         return "watch.json";
-      }),
-    source: () => Effect.succeed({ changed: [], head: "a".repeat(40) }),
-    watch: () =>
+      })
+    ),
+    source: Effect.fn("DeployRunner.source")(() =>
+      Effect.succeed({ changed: [], head: "a".repeat(40) })
+    ),
+    watch: Effect.fn("DeployRunner.watch")(() =>
       Effect.sync(() => calls.push("watch")).pipe(
         Effect.andThen(Effect.sleep(scenario.watchMs)),
         Effect.andThen(
@@ -207,12 +211,15 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
             return Effect.succeed(watchCheck(scenario.watch));
           })
         )
-      ),
+      )
+    ),
   });
 
   const rollbacks = RollbackRunner.of({
-    check: (receipt) => Effect.succeed({ ...receipt, outcome: "healthy" }),
-    load: () =>
+    check: Effect.fn("RollbackRunner.check")((receipt) =>
+      Effect.succeed({ ...receipt, outcome: "healthy" })
+    ),
+    load: Effect.fn("RollbackRunner.load")(() =>
       Effect.suspend(() => {
         rollbackLoads += 1;
 
@@ -231,14 +238,20 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
               profile: "fixture",
               receipt: applied,
             });
-      }),
-    record: (receipt) => Effect.succeed(receipt),
-    restore: () =>
-      scenario.rollback === "failed"
-        ? Effect.fail(
-            new RollbackFailed({ receipt: rollbackReceipt("failed") })
-          )
-        : Effect.succeed(rollbackReceipt("restored")),
+      })
+    ),
+    record: Effect.fn("RollbackRunner.record")((receipt) =>
+      Effect.succeed(receipt)
+    ),
+    restore: Effect.fn("RollbackRunner.restore")(function* restore() {
+      if (scenario.rollback === "failed") {
+        return yield* new RollbackFailed({
+          receipt: rollbackReceipt("failed"),
+        });
+      }
+
+      return rollbackReceipt("restored");
+    }),
   });
 
   const scope = yield* Scope.make();

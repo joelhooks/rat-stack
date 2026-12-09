@@ -29,8 +29,8 @@ export const implement = <
     Requirements
   >
 ): Capability<ContractType, Requirements> => {
-  const implementationHandler = (input: never) =>
-    Effect.gen(function* callWithWatch() {
+  const implementationHandler = Effect.fnUntraced(
+    function* implementationHandler(input: never) {
       const watch = yield* CallWatch;
 
       const run = contract.needsApproval
@@ -43,7 +43,8 @@ export const implement = <
         : handler(input);
 
       return yield* watch.around(contract, input, run);
-    });
+    }
+  );
 
   const capability = new CapabilityRecord({
     contract,

@@ -128,8 +128,9 @@ const onlyEvent = (events: readonly RawEvent[]) =>
 
 const failingSink = Layer.mergeAll(
   Layer.succeed(EventSink, {
-    send: () =>
-      Effect.fail(new EventSinkError({ cause: new Error("stream down") })),
+    send: Effect.fn("EventSink.send")(() =>
+      Effect.fail(new EventSinkError({ cause: new Error("stream down") }))
+    ),
   }),
   Layer.succeed(VisitorSalt, { salt: Effect.succeed("property-salt") })
 );
@@ -335,16 +336,19 @@ describe("request capture", () => {
 
   const dayMillis = 86_400_000;
 
-  const ipHashOnDay = (generated: Generated, dayNumber: number, hour: number) =>
-    Effect.gen(function* hashOnDay() {
-      yield* TestClock.setTime(dayNumber * dayMillis + hour * 3_600_000);
-      yield* respond(generated);
+  const ipHashOnDay = Effect.fnUntraced(function* ipHashOnDay(
+    generated: Generated,
+    dayNumber: number,
+    hour: number
+  ) {
+    yield* TestClock.setTime(dayNumber * dayMillis + hour * 3_600_000);
+    yield* respond(generated);
 
-      const events = yield* (yield* EventSinkMemory).events;
-      const event = events.at(-1);
+    const events = yield* (yield* EventSinkMemory).events;
+    const event = events.at(-1);
 
-      return event?.server.ipHash;
-    });
+    return event?.server.ipHash;
+  });
 
   it.effect.prop(
     "daily mode rotates the IP hash with the day and persistent mode keeps it",

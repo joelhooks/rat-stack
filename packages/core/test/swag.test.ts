@@ -139,10 +139,16 @@ it.effect.prop(
 
       const watchedTickets = Layer.succeed(IntakeTicket, {
         ...tickets,
-        verify: (value, id, expectation) =>
-          Effect.sync(() => verified.push(id)).pipe(
-            Effect.andThen(tickets.verify(value, id, expectation))
-          ),
+        verify: Effect.fn("IntakeTicket.verify")(
+          (
+            ...[value, id, expectation]: Parameters<
+              IntakeTicket["Service"]["verify"]
+            >
+          ) =>
+            Effect.sync(() => verified.push(id)).pipe(
+              Effect.andThen(tickets.verify(value, id, expectation))
+            )
+        ),
       });
 
       const outcome = yield* requestSwag.handler(input(ticket)).pipe(

@@ -65,8 +65,15 @@ export const remoteIntakeErasureLayer = (baseUrl: string) =>
       const http = yield* HttpClient.HttpClient;
 
       return {
-        erase: (submissionIds: readonly string[]) =>
-          eraseRemoteApplications(baseUrl, token, http, submissionIds).pipe(
+        erase: Effect.fnUntraced(function* erase(
+          submissionIds: readonly string[]
+        ) {
+          return yield* eraseRemoteApplications(
+            baseUrl,
+            token,
+            http,
+            submissionIds
+          ).pipe(
             Effect.timeout("30 seconds"),
             Effect.withTracerEnabled(false),
             Effect.provideService(FetchHttpClient.RequestInit, {
@@ -78,7 +85,8 @@ export const remoteIntakeErasureLayer = (baseUrl: string) =>
               // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Operator HTTP failures may contain bearer headers or private application details; the CLI error stays opaque.
               Effect.fail(new IntakeApplicationsUnavailable({}))
             )
-          ),
+          );
+        }),
       };
     })
   );

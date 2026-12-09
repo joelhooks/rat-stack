@@ -41,11 +41,11 @@ import { TestSandbox } from "./test-sandbox.js";
 
 type WebHandler = (request: Request) => Promise<Response>;
 
-const withInterest = <A, E, R>(
-  use: (handler: WebHandler) => Effect.Effect<A, E, R>,
-  confirmation: Layer.Layer<SubscriberConfirm> = SubscriberConfirm.unconfigured
-) =>
-  Effect.gen(function* routeFixture() {
+const withInterest = Effect.fnUntraced(
+  function* withInterest<A, E, R>(
+    use: (handler: WebHandler) => Effect.Effect<A, E, R>,
+    confirmation: Layer.Layer<SubscriberConfirm> = SubscriberConfirm.unconfigured
+  ) {
     const intake = yield* makeScriptedIntake();
 
     const services = yield* Layer.build(
@@ -80,7 +80,9 @@ const withInterest = <A, E, R>(
     });
 
     return result;
-  }).pipe(Effect.scoped);
+  },
+  (_) => Effect.scoped(_)
+);
 
 const call = (handler: WebHandler, request: Request) =>
   Effect.promise(handler.bind(undefined, request));
@@ -328,11 +330,14 @@ it.effect(
       const confirms = yield* Ref.make(0);
 
       const confirmation = Layer.succeed(SubscriberConfirm, {
-        confirm: () =>
+        confirm: Effect.fn("SubscriberConfirm.confirm")(() =>
           Ref.update(confirms, (count) => count + 1).pipe(
             Effect.as("confirmed" as const)
-          ),
-        state: () => Effect.succeed("pending" as const),
+          )
+        ),
+        state: Effect.fn("SubscriberConfirm.state")(() =>
+          Effect.succeed("pending" as const)
+        ),
       });
 
       yield* withInterest(
@@ -408,7 +413,9 @@ const tokenSecret = Redacted.make("route-test-secret");
 const operatorToken = "operator-test-token";
 
 const requestFixture = Layer.mergeAll(
-  Layer.succeed(InterestGate, { allow: () => Effect.succeed(true) }),
+  Layer.succeed(InterestGate, {
+    allow: Effect.fn("InterestGate.allow")(() => Effect.succeed(true)),
+  }),
   Layer.succeed(InterestRequest, {
     ip: "203.0.113.7",
     origin: "https://ratstack.sh",
@@ -556,8 +563,10 @@ const confirmFake = (
   outcome: Exclude<ConfirmState, "pending">
 ) =>
   Layer.succeed(SubscriberConfirm, {
-    confirm: () => Effect.succeed(outcome),
-    state: () => Effect.succeed(state),
+    confirm: Effect.fn("SubscriberConfirm.confirm")(() =>
+      Effect.succeed(outcome)
+    ),
+    state: Effect.fn("SubscriberConfirm.state")(() => Effect.succeed(state)),
   });
 
 const pageStates = [
@@ -1170,18 +1179,20 @@ it.effect("GET reads the token state and never confirms; POST confirms", () =>
     const confirms: string[] = [];
 
     const spy = Layer.succeed(SubscriberConfirm, {
-      confirm: (token: string) =>
+      confirm: Effect.fn("SubscriberConfirm.confirm")((token: string) =>
         Effect.sync(() => {
           confirms.push(token);
 
           return "confirmed" as const;
-        }),
-      state: (token: string) =>
+        })
+      ),
+      state: Effect.fn("SubscriberConfirm.state")((token: string) =>
         Effect.sync(() => {
           reads.push(token);
 
           return "pending" as const;
-        }),
+        })
+      ),
     });
 
     yield* withLiveInterest(

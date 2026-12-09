@@ -58,121 +58,122 @@ const kindOf = {
 } as const;
 
 const makeWatcher = (log: ActorLog["Service"]): ActorWatchService => ({
-  watch: (machine: string, actor: WatchableActor) =>
-    Effect.gen(function* watchActor() {
-      const names = new Map<string, string>();
-      const queue = yield* Queue.unbounded<ActorEvent>();
+  watch: Effect.fnUntraced(function* watch(
+    machine: string,
+    actor: WatchableActor
+  ) {
+    const names = new Map<string, string>();
+    const queue = yield* Queue.unbounded<ActorEvent>();
 
-      const learnChildren = (
-        snapshot: typeof SnapshotSchema.Type | undefined
-      ) => {
-        for (const [key, child] of Object.entries(snapshot?.children ?? {})) {
-          if (child.sessionId !== undefined) {
-            names.set(
-              child.sessionId,
-              Schema.is(Schema.String)(child.src) ? child.src : key
-            );
-          }
-        }
-      };
-
-      const entryOf = Effect.fnUntraced(function* entryOf(
-        raw: ActorEvent,
-        at: number
-      ) {
-        const inspection = decodeInspection(raw);
-
-        if (Option.isNone(inspection)) {
-          return Option.none<NewActorEntry>();
-        }
-
-        const {
-          actorRef,
-          event,
-          eventType,
-          id,
-          reason,
-          rootId,
-          snapshot,
-          src,
-          type,
-        } = inspection.value;
-
-        const actorId = actorRef.sessionId ?? rootId;
-
-        learnChildren(snapshot);
-
-        if (type === "@xstate.actor" && actorId !== rootId) {
+    const learnChildren = (
+      snapshot: typeof SnapshotSchema.Type | undefined
+    ) => {
+      for (const [key, child] of Object.entries(snapshot?.children ?? {})) {
+        if (child.sessionId !== undefined) {
           names.set(
-            actorId,
-            Schema.is(Schema.String)(src) ? src : (id ?? "child")
+            child.sessionId,
+            Schema.is(Schema.String)(child.src) ? child.src : key
           );
         }
+      }
+    };
 
-        return Option.some<NewActorEntry>({
-          actorId,
-          at,
-          context: yield* jsonOf(snapshot?.context),
-          event: yield* jsonOf(event),
-          eventType: eventType ?? reason ?? type,
-          kind: kindOf[type],
-          machine:
-            actorId === rootId ? machine : (names.get(actorId) ?? machine),
-          rootId,
-          state: yield* jsonOf(snapshot?.value),
-          status: snapshot?.status ?? "active",
-        });
-      });
+    const entryOf = Effect.fnUntraced(function* entryOf(
+      raw: ActorEvent,
+      at: number
+    ) {
+      const inspection = decodeInspection(raw);
 
-      const record = Effect.fnUntraced(function* record(raw: ActorEvent) {
-        const at = yield* Clock.currentTimeMillis;
-        const entry = yield* entryOf(raw, at);
+      if (Option.isNone(inspection)) {
+        return Option.none<NewActorEntry>();
+      }
 
-        if (Option.isSome(entry)) {
-          yield* log.append(entry.value);
-        }
-      });
-
-      const drain = Queue.clear(queue).pipe(
-        Effect.flatMap(Effect.forEach(record)),
-        Effect.ignore
-      );
-
-      yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          actor.inspect((event) => {
-            Queue.offerUnsafe(queue, event);
-          })
-        ),
-        (subscription) =>
-          Effect.sync(() => {
-            subscription.unsubscribe();
-          }).pipe(Effect.andThen(drain))
-      );
-
-      const initial = decodeSnapshot(actor.getSnapshot());
-
-      learnChildren(Option.getOrUndefined(initial));
-      const rootId = actor.sessionId ?? machine;
-      const startedAt = yield* Clock.currentTimeMillis;
-
-      yield* log.append({
-        actorId: rootId,
-        at: startedAt,
-        context: yield* jsonOf(Option.getOrUndefined(initial)?.context),
-        event: null,
-        eventType: "@rat.watch",
-        kind: "started",
-        machine,
+      const {
+        actorRef,
+        event,
+        eventType,
+        id,
+        reason,
         rootId,
-        state: yield* jsonOf(Option.getOrUndefined(initial)?.value),
-        status: Option.getOrUndefined(initial)?.status ?? "active",
-      });
+        snapshot,
+        src,
+        type,
+      } = inspection.value;
 
-      yield* Effect.forkScoped(
-        Effect.forever(Queue.take(queue).pipe(Effect.flatMap(record)))
-      );
-    }),
+      const actorId = actorRef.sessionId ?? rootId;
+
+      learnChildren(snapshot);
+
+      if (type === "@xstate.actor" && actorId !== rootId) {
+        names.set(
+          actorId,
+          Schema.is(Schema.String)(src) ? src : (id ?? "child")
+        );
+      }
+
+      return Option.some<NewActorEntry>({
+        actorId,
+        at,
+        context: yield* jsonOf(snapshot?.context),
+        event: yield* jsonOf(event),
+        eventType: eventType ?? reason ?? type,
+        kind: kindOf[type],
+        machine: actorId === rootId ? machine : (names.get(actorId) ?? machine),
+        rootId,
+        state: yield* jsonOf(snapshot?.value),
+        status: snapshot?.status ?? "active",
+      });
+    });
+
+    const record = Effect.fnUntraced(function* record(raw: ActorEvent) {
+      const at = yield* Clock.currentTimeMillis;
+      const entry = yield* entryOf(raw, at);
+
+      if (Option.isSome(entry)) {
+        yield* log.append(entry.value);
+      }
+    });
+
+    const drain = Queue.clear(queue).pipe(
+      Effect.flatMap(Effect.forEach(record)),
+      Effect.ignore
+    );
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        actor.inspect((event) => {
+          Queue.offerUnsafe(queue, event);
+        })
+      ),
+      (subscription) =>
+        Effect.sync(() => {
+          subscription.unsubscribe();
+        }).pipe(Effect.andThen(drain))
+    );
+
+    const initial = decodeSnapshot(actor.getSnapshot());
+
+    learnChildren(Option.getOrUndefined(initial));
+    const rootId = actor.sessionId ?? machine;
+    const startedAt = yield* Clock.currentTimeMillis;
+
+    yield* log.append({
+      actorId: rootId,
+      at: startedAt,
+      context: yield* jsonOf(Option.getOrUndefined(initial)?.context),
+      event: null,
+      eventType: "@rat.watch",
+      kind: "started",
+      machine,
+      rootId,
+      state: yield* jsonOf(Option.getOrUndefined(initial)?.value),
+      status: Option.getOrUndefined(initial)?.status ?? "active",
+    });
+
+    yield* Effect.forkScoped(
+      Effect.forever(Queue.take(queue).pipe(Effect.flatMap(record)))
+    );
+  }),
 });
 
 export const actorWatcher = Effect.gen(function* actorWatcher() {

@@ -34,7 +34,9 @@ export default class ColdContentWorker extends Cloudflare.Worker<ColdContentWork
     );
 
     const assets = StaticAssets.of({
-      read: (path) => nativeAssets.read(path).pipe(Effect.delay("50 millis")),
+      read: Effect.fn("StaticAssets.read")((path) =>
+        nativeAssets.read(path).pipe(Effect.delay("50 millis"))
+      ),
     });
 
     const store = yield* ContentStore.pipe(

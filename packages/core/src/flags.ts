@@ -142,10 +142,11 @@ export class Flags extends Context.Service<
   static defaults = (registry: readonly Flag<unknown>[]) =>
     Layer.merge(
       Layer.succeed(Flags, {
-        get: (flag, context) =>
+        get: Effect.fn("Flags.get")(<A>(flag: Flag<A>, context: FlagContext) =>
           validateFlagScope(flag, context.scope).pipe(
             Effect.andThen(decodeFlag(flag)(flag.default))
-          ),
+          )
+        ),
         registry,
       }),
       flagControlDefaults

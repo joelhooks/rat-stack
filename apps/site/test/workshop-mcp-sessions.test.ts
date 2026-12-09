@@ -50,19 +50,20 @@ const directory = Layer.effect(
   })
 );
 
-const freshRuntime = (routes: typeof workshopRoutes) =>
-  Effect.gen(function* makeFreshRuntime() {
-    const runtime = HttpRouter.toWebHandler(
-      routes.pipe(
-        Layer.provide(Layer.merge(directory, workshopHelpWithoutAssets))
-      ),
-      { disableLogger: true }
-    );
+const freshRuntime = Effect.fnUntraced(function* freshRuntime(
+  routes: typeof workshopRoutes
+) {
+  const runtime = HttpRouter.toWebHandler(
+    routes.pipe(
+      Layer.provide(Layer.merge(directory, workshopHelpWithoutAssets))
+    ),
+    { disableLogger: true }
+  );
 
-    yield* Effect.addFinalizer(() => Effect.promise(runtime.dispose));
+  yield* Effect.addFinalizer(() => Effect.promise(runtime.dispose));
 
-    return (request: Request) => Effect.promise(() => runtime.handler(request));
-  });
+  return (request: Request) => Effect.promise(() => runtime.handler(request));
+});
 
 const request = (
   body: Readonly<Record<string, Schema.Json>>,
@@ -126,26 +127,28 @@ it.effect.prop(
       const stored = new Map<string, StoredSession>();
 
       const router = {
-        forward: (id: string, incoming: Request) =>
-          Effect.gen(function* forwardToFreshObject() {
-            const forward = yield* workshopMcpForward.pipe(
-              Effect.provide(Layer.merge(directory, workshopHelpWithoutAssets)),
-              Effect.orDie
-            );
+        forward: Effect.fnUntraced(function* forwardBody(
+          id: string,
+          incoming: Request
+        ) {
+          const forward = yield* workshopMcpForward.pipe(
+            Effect.provide(Layer.merge(directory, workshopHelpWithoutAssets)),
+            Effect.orDie
+          );
 
-            const object = yield* openLegacySession({
-              forward,
-              storage: {
-                load: Effect.sync(() => stored.get(id)),
-                save: (value) =>
-                  Effect.sync(() => {
-                    stored.set(id, value);
-                  }),
-              },
-            });
+          const object = yield* openLegacySession({
+            forward,
+            storage: {
+              load: Effect.sync(() => stored.get(id)),
+              save: (value) =>
+                Effect.sync(() => {
+                  stored.set(id, value);
+                }),
+            },
+          });
 
-            return yield* object.handle(incoming, id);
-          }).pipe(Scope.provide(scope)),
+          return yield* object.handle(incoming, id);
+        }, Scope.provide(scope)),
       };
 
       const routes = workshopRoutesFor(router);

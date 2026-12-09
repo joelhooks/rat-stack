@@ -27,8 +27,8 @@ class NpmMetadataUnavailable extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("NpmMetadataUnavailable", { status: Schema.Finite }) {}
 
-const publishedVersions = (name: string, request: RequestPackument) =>
-  Effect.gen(function* readPublishTimes() {
+const publishedVersions = Effect.fnUntraced(
+  function* publishedVersions(name: string, request: RequestPackument) {
     const signal = yield* Effect.abortSignal;
 
     const response = yield* Effect.tryPromise(() =>
@@ -48,7 +48,11 @@ const publishedVersions = (name: string, request: RequestPackument) =>
     const body: unknown = yield* Effect.tryPromise(() => response.json());
 
     return yield* Schema.decodeUnknownEffect(Packument)(body);
-  }).pipe(Effect.scoped, Effect.timeout("30 seconds"), Effect.option);
+  },
+  (_) => Effect.scoped(_),
+  Effect.timeout("30 seconds"),
+  (_) => Effect.option(_)
+);
 
 export const checkReleaseAgeExclusions = Effect.fnUntraced(
   function* checkReleaseAgeExclusions(

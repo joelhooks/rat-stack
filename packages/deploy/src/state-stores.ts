@@ -57,14 +57,15 @@ export const stateStoresLayer = () =>
         >();
 
       return {
-        open: (address) =>
+        open: Effect.fn("StateStores.open")((address) =>
           Alchemist.State.store(providerSource(address)).pipe(
             Effect.mapError((failure) =>
               refuse("store-unavailable", [], failure.message)
             ),
             withProvisioningFence,
             Effect.provideContext(context)
-          ),
+          )
+        ),
       };
     })
   ).pipe(Layer.provide(NodeSocket.layerWebSocketConstructor));

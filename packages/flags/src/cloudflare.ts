@@ -42,53 +42,67 @@ export const cloudflareFlagControlLayer = (
 
       return Layer.merge(
         Layer.succeed(LedgerPort, {
-          flip: (input, actor) =>
-            flagRemoteCall(
-              input.name,
-              "write",
-              ledgerFailure,
-              at(input.name, input.scope).flip(input, actor)
-            ),
-          read: (name, scope) =>
-            flagRemoteCall(
-              name,
-              "read",
-              ledgerFailure,
-              at(name, scope).read(name, scope)
-            ),
-          recordEvidence: (input, actor) =>
-            flagRemoteCall(
-              input.name,
-              "write",
-              ledgerFailure,
-              at(input.name, input.scope).recordEvidence(input, actor)
-            ),
+          flip: Effect.fn("LedgerPort.flip")(
+            (...[input, actor]: Parameters<LedgerPort["Service"]["flip"]>) =>
+              flagRemoteCall(
+                input.name,
+                "write",
+                ledgerFailure,
+                at(input.name, input.scope).flip(input, actor)
+              )
+          ),
+          read: Effect.fn("LedgerPort.read")(
+            (...[name, scope]: Parameters<LedgerPort["Service"]["read"]>) =>
+              flagRemoteCall(
+                name,
+                "read",
+                ledgerFailure,
+                at(name, scope).read(name, scope)
+              )
+          ),
+          recordEvidence: Effect.fn("LedgerPort.recordEvidence")(
+            (
+              ...[input, actor]: Parameters<
+                LedgerPort["Service"]["recordEvidence"]
+              >
+            ) =>
+              flagRemoteCall(
+                input.name,
+                "write",
+                ledgerFailure,
+                at(input.name, input.scope).recordEvidence(input, actor)
+              )
+          ),
         }),
         Layer.succeed(FlagJournal, {
-          list: (input) =>
-            input.name === undefined
-              ? Effect.fail(
-                  new FlagStorageError({
-                    cause: "Missing ledger partition",
-                    fallback: null,
-                    flag: "",
-                    operation: "listChanges",
-                    repair: "Supply the declared flag name and read scope.",
-                  })
-                )
-              : flagRemoteCall(
-                  input.name,
-                  "listChanges",
-                  FlagStorageError,
-                  at(input.name, input.scope).list(input)
-                ),
-          record: (change) =>
-            flagRemoteCall(
-              change.name,
-              "audit",
-              FlagStorageError,
-              at(change.name, change.scope).record(change)
-            ),
+          list: Effect.fn("FlagJournal.list")(
+            (...[input]: Parameters<FlagJournal["Service"]["list"]>) =>
+              input.name === undefined
+                ? Effect.fail(
+                    new FlagStorageError({
+                      cause: "Missing ledger partition",
+                      fallback: null,
+                      flag: "",
+                      operation: "listChanges",
+                      repair: "Supply the declared flag name and read scope.",
+                    })
+                  )
+                : flagRemoteCall(
+                    input.name,
+                    "listChanges",
+                    FlagStorageError,
+                    at(input.name, input.scope).list(input)
+                  )
+          ),
+          record: Effect.fn("FlagJournal.record")(
+            (...[change]: Parameters<FlagJournal["Service"]["record"]>) =>
+              flagRemoteCall(
+                change.name,
+                "audit",
+                FlagStorageError,
+                at(change.name, change.scope).record(change)
+              )
+          ),
         })
       );
     })

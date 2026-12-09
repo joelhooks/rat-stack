@@ -23,27 +23,26 @@ const metadata = {
 const ticketFrom = (page: string) =>
   /ticket is: `(?<ticket>[^`]+)`/u.exec(page)?.groups?.ticket ?? "";
 
-const serve = (options: MischiefRouteOptions) =>
-  Effect.gen(function* serveRoutes() {
-    const services = yield* Layer.build(IntakeTicket.testLayer);
+const serve = Effect.fnUntraced(function* serve(options: MischiefRouteOptions) {
+  const services = yield* Layer.build(IntakeTicket.testLayer);
 
-    const router = mischiefRoutes(options).pipe(
-      Layer.provide(Layer.mergeAll(Layer.succeedContext(services), TestSandbox))
-    );
+  const router = mischiefRoutes(options).pipe(
+    Layer.provide(Layer.mergeAll(Layer.succeedContext(services), TestSandbox))
+  );
 
-    const { dispose, handler } = HttpRouter.toWebHandler(router);
+  const { dispose, handler } = HttpRouter.toWebHandler(router);
 
-    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+  yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    return (request: Request) =>
-      Effect.promise(() => handler(request, services)).pipe(
-        Effect.flatMap((response) =>
-          Effect.promise(() => response.text()).pipe(
-            Effect.map((body) => ({ body, status: response.status }))
-          )
+  return (request: Request) =>
+    Effect.promise(() => handler(request, services)).pipe(
+      Effect.flatMap((response) =>
+        Effect.promise(() => response.text()).pipe(
+          Effect.map((body) => ({ body, status: response.status }))
         )
-      );
-  });
+      )
+    );
+});
 
 const post = (
   url: string,

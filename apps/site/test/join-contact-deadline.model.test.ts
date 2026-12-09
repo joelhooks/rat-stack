@@ -46,18 +46,17 @@ it.effect.prop(
 
       const stub = {
         ...cell,
-        joinReadSnapshot: () =>
-          Effect.gen(function* deadlineRead() {
-            if (expireAtDeadlineRead) {
-              expireAtDeadlineRead = false;
-              yield* TestClock.adjust(
-                Math.max(0, alarm - (yield* Clock.currentTimeMillis))
-              );
-              yield* cell.alarm();
-            }
+        joinReadSnapshot: Effect.fnUntraced(function* joinReadSnapshot() {
+          if (expireAtDeadlineRead) {
+            expireAtDeadlineRead = false;
+            yield* TestClock.adjust(
+              Math.max(0, alarm - (yield* Clock.currentTimeMillis))
+            );
+            yield* cell.alarm();
+          }
 
-            return yield* cell.joinReadSnapshot();
-          }),
+          return yield* cell.joinReadSnapshot();
+        }),
       };
 
       const contacts = yield* JoinContactStore.pipe(

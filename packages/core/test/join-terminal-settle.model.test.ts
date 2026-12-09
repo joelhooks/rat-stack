@@ -35,10 +35,16 @@ it.effect.prop(
           Layer.mergeAll(
             Layer.succeed(JoinContactStore, {
               ...contacts,
-              read: (submissionId) =>
-                answered
-                  ? Effect.die("synthetic terminal read trap")
-                  : contacts.read(submissionId),
+              read: Effect.fn("JoinContactStore.read")(
+                (
+                  ...[submissionId]: Parameters<
+                    JoinContactStore["Service"]["read"]
+                  >
+                ) =>
+                  answered
+                    ? Effect.die("synthetic terminal read trap")
+                    : contacts.read(submissionId)
+              ),
             }),
             scriptedIntakeLayer({
               agent: {

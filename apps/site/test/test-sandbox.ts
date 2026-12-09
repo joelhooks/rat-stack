@@ -1,4 +1,5 @@
 import { Sandbox, SandboxError } from "@rat-stack/capability/sandbox";
+import type { Invoke } from "@rat-stack/capability/sandbox-port";
 import { Effect, Layer, Schema } from "effect";
 
 import { FileAssets } from "./generated-content.js";
@@ -26,46 +27,45 @@ const unwrap = (outcome: {
     : Effect.fail(protocolError(`Capability failed: ${String(outcome.error)}`));
 
 const sandboxLayer = Layer.succeed(Sandbox, {
-  run: (code, invoke) =>
-    Effect.gen(function* runTestProgram() {
-      if (!(code.includes("tools.search") && code.includes("tools.read"))) {
-        return yield* protocolError(
-          "Test program must call search and then read"
-        );
-      }
-
-      const searched = yield* invoke("search", {
-        limit: 1,
-        query: "capability",
-      }).pipe(Effect.flatMap(unwrap));
-
-      const searchResult = yield* Schema.decodeUnknownEffect(SearchWire)(
-        searched
-      ).pipe(Effect.mapError((error) => protocolError(error.message)));
-
-      const id = searchResult.matches[0]?.id;
-
-      if (id === undefined) {
-        return yield* protocolError("Search returned no matches");
-      }
-
-      const read = yield* invoke("read", { id }).pipe(Effect.flatMap(unwrap));
-
-      const resource = yield* Schema.decodeUnknownEffect(ReadWire)(read).pipe(
-        Effect.mapError((error) => protocolError(error.message))
+  run: Effect.fnUntraced(function* run(code: string, invoke: Invoke) {
+    if (!(code.includes("tools.search") && code.includes("tools.read"))) {
+      return yield* protocolError(
+        "Test program must call search and then read"
       );
+    }
 
-      const result = code.includes("tools.neighbors")
-        ? yield* invoke("neighbors", { depth: 1, slug: "cartridges" }).pipe(
-            Effect.flatMap(unwrap)
-          )
-        : resource;
+    const searched = yield* invoke("search", {
+      limit: 1,
+      query: "capability",
+    }).pipe(Effect.flatMap(unwrap));
 
-      return {
-        logs: ["test: search then read"],
-        result,
-      };
-    }),
+    const searchResult = yield* Schema.decodeUnknownEffect(SearchWire)(
+      searched
+    ).pipe(Effect.mapError((error) => protocolError(error.message)));
+
+    const id = searchResult.matches[0]?.id;
+
+    if (id === undefined) {
+      return yield* protocolError("Search returned no matches");
+    }
+
+    const read = yield* invoke("read", { id }).pipe(Effect.flatMap(unwrap));
+
+    const resource = yield* Schema.decodeUnknownEffect(ReadWire)(read).pipe(
+      Effect.mapError((error) => protocolError(error.message))
+    );
+
+    const result = code.includes("tools.neighbors")
+      ? yield* invoke("neighbors", { depth: 1, slug: "cartridges" }).pipe(
+          Effect.flatMap(unwrap)
+        )
+      : resource;
+
+    return {
+      logs: ["test: search then read"],
+      result,
+    };
+  }),
 });
 
 export const TestSandbox = Layer.merge(sandboxLayer, FileAssets);

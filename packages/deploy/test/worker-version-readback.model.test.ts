@@ -152,19 +152,25 @@ it.effect.prop(
 
       const runner = DeployRunner.of({
         ...passingWatch,
-        apply: () => Effect.succeed(receipt),
-        checks: (applied) =>
-          Effect.succeed([...(applied.versionReadbacks ?? [])]),
-        plan: () =>
+        apply: Effect.fn("DeployRunner.apply")(() => Effect.succeed(receipt)),
+        checks: Effect.fn("DeployRunner.checks")((applied) =>
+          Effect.succeed([...(applied.versionReadbacks ?? [])])
+        ),
+        plan: Effect.fn("DeployRunner.plan")(() =>
           Effect.succeed({
             receipt: { ...receipt, outcome: "prepared" as const },
             rows: resources.map((resource) => ({
               action: "update" as const,
               resource,
             })),
-          }),
-        preflight: () => Effect.succeed([]),
-        source: () => Effect.succeed({ changed: [], head: "" }),
+          })
+        ),
+        preflight: Effect.fn("DeployRunner.preflight")(() =>
+          Effect.succeed([])
+        ),
+        source: Effect.fn("DeployRunner.source")(() =>
+          Effect.succeed({ changed: [], head: "" })
+        ),
       });
 
       const actor = yield* createEffectActor(deployMachine, {

@@ -139,27 +139,39 @@ export const remoteJoinRetentionBackfillLayer = (
       const http = yield* HttpClient.HttpClient;
 
       return {
-        run: (
+        run: Effect.fnUntraced(function* run(
           dryRun: boolean,
           after?: string,
           limit = JOIN_RETENTION_DEFAULT_LIMIT
-        ) =>
-          !dryRun &&
-          (url.origin !== "https://ratstack.sh" ||
-            options.previewOriginOverride === true)
-            ? Effect.fail(unavailable())
-            : requestPage(url, token, http, dryRun, after, limit).pipe(
-                Effect.timeout("30 seconds"),
-                Effect.withTracerEnabled(false),
-                Effect.provideService(FetchHttpClient.RequestInit, {
-                  cache: "no-store",
-                  redirect: "error",
-                }),
-                Effect.provide(Logger.layer([])),
-                Effect.catchCause((cause) =>
-                  Effect.fail(retentionBackfillFailure(cause))
-                )
-              ),
+        ) {
+          if (
+            !dryRun &&
+            (url.origin !== "https://ratstack.sh" ||
+              options.previewOriginOverride === true)
+          ) {
+            return yield* unavailable();
+          }
+
+          return yield* requestPage(
+            url,
+            token,
+            http,
+            dryRun,
+            after,
+            limit
+          ).pipe(
+            Effect.timeout("30 seconds"),
+            Effect.withTracerEnabled(false),
+            Effect.provideService(FetchHttpClient.RequestInit, {
+              cache: "no-store",
+              redirect: "error",
+            }),
+            Effect.provide(Logger.layer([])),
+            Effect.catchCause((cause) =>
+              Effect.fail(retentionBackfillFailure(cause))
+            )
+          );
+        }),
       };
     })
   );

@@ -7,7 +7,7 @@ import {
   SwagReceipt,
   SwagRequestOutput,
 } from "@rat-stack/core/swag";
-import { generateDropKeys } from "@rat-stack/swag/Contact/ContactSeal";
+import { generateDropKeys } from "@rat-stack/swag/Contact/ContactOperator";
 import { Intake } from "@rat-stack/swag/Intake.context";
 import { IntakeToken } from "@rat-stack/swag/Intake.middleware";
 import { Operator } from "@rat-stack/swag/Operator.context";
@@ -147,35 +147,37 @@ const swagService = swagServiceHolding(0).pipe(
   Effect.map(({ fetcher }) => fetcher)
 );
 
-const swagOptions = (fetcher: ServiceFetcher, vault: VaultLog) =>
-  Effect.gen(function* buildSwagOptions() {
-    const drop = yield* generateDropKeys.pipe(Effect.orDie);
+const swagOptions = Effect.fnUntraced(function* swagOptions(
+  fetcher: ServiceFetcher,
+  vault: VaultLog
+) {
+  const drop = yield* generateDropKeys.pipe(Effect.orDie);
 
-    return {
-      fetcher,
-      keys: {
-        intakeToken: Redacted.make(intakeToken),
-        pepper: Redacted.make("synthetic-swag-pepper"),
-        idKey: Redacted.make("synthetic-swag-id-key"),
-        sealPublicKey: drop.publicKey,
-      },
-      vault: {
-        write: (requestId, envelope) =>
-          Effect.sync(() => {
-            vault.writes.push(requestId);
-            vault.written.set(requestId, envelope);
-          }),
-        forget: (requestId) =>
-          Effect.sync(() => {
-            vault.forgotten.push(requestId);
-          }),
-      },
-      limits: {
-        perAddress: () => Effect.succeed(true),
-        global: () => Effect.succeed(true),
-      },
-    } satisfies SwagOptions;
-  });
+  return {
+    fetcher,
+    keys: {
+      intakeToken: Redacted.make(intakeToken),
+      pepper: Redacted.make("synthetic-swag-pepper"),
+      idKey: Redacted.make("synthetic-swag-id-key"),
+      sealPublicKey: drop.publicKey,
+    },
+    vault: {
+      write: (requestId, envelope) =>
+        Effect.sync(() => {
+          vault.writes.push(requestId);
+          vault.written.set(requestId, envelope);
+        }),
+      forget: (requestId) =>
+        Effect.sync(() => {
+          vault.forgotten.push(requestId);
+        }),
+    },
+    limits: {
+      perAddress: () => Effect.succeed(true),
+      global: () => Effect.succeed(true),
+    },
+  } satisfies SwagOptions;
+});
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- JSON.stringify hands its replacer every value in the tree, so it is unknown by contract
 const withErrorText = (_key: string, value: unknown) =>
@@ -188,76 +190,75 @@ const withErrorText = (_key: string, value: unknown) =>
       }
     : value;
 
-const serve = (options: MischiefRouteOptions) =>
-  Effect.gen(function* serveRoutes() {
-    const spans: Tracer.NativeSpan[] = [];
-    const logs: unknown[] = [];
-    const captured = yield* memoryEvents("synthetic-salt");
+const serve = Effect.fnUntraced(function* serve(options: MischiefRouteOptions) {
+  const spans: Tracer.NativeSpan[] = [];
+  const logs: unknown[] = [];
+  const captured = yield* memoryEvents("synthetic-salt");
 
-    const services = yield* Layer.build(
-      Layer.mergeAll(
-        IntakeTicket.testLayer,
-        Logger.layer([Logger.make(({ message }) => logs.push(message))]),
-        Layer.succeed(
-          Tracer.Tracer,
-          Tracer.make({
-            span: (spanOptions) => {
-              const span = new Tracer.NativeSpan(spanOptions);
-              spans.push(span);
+  const services = yield* Layer.build(
+    Layer.mergeAll(
+      IntakeTicket.testLayer,
+      Logger.layer([Logger.make(({ message }) => logs.push(message))]),
+      Layer.succeed(
+        Tracer.Tracer,
+        Tracer.make({
+          span: (spanOptions) => {
+            const span = new Tracer.NativeSpan(spanOptions);
+            spans.push(span);
 
-              return span;
-            },
-          })
+            return span;
+          },
+        })
+      )
+    )
+  );
+
+  const router = mischiefRoutes(options).pipe(
+    Layer.provide(Layer.mergeAll(Layer.succeedContext(services), TestSandbox))
+  );
+
+  const { dispose, handler } = HttpRouter.toWebHandler(
+    Layer.provideMerge(router, Layer.succeedContext(services)),
+    {
+      middleware: captured.capture({
+        captureCity: true,
+        identityMode: "daily",
+        runInBackground: (effect) => effect,
+      }),
+    }
+  );
+
+  yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+  const send = (request: Request) =>
+    Effect.promise(() => handler(request, services)).pipe(
+      Effect.flatMap((response) =>
+        Effect.promise(() => response.text()).pipe(
+          Effect.map((body) => ({ body, status: response.status }))
         )
       )
     );
 
-    const router = mischiefRoutes(options).pipe(
-      Layer.provide(Layer.mergeAll(Layer.succeedContext(services), TestSandbox))
-    );
-
-    const { dispose, handler } = HttpRouter.toWebHandler(
-      Layer.provideMerge(router, Layer.succeedContext(services)),
+  const observed = Effect.gen(function* observedTelemetry() {
+    return JSON.stringify(
       {
-        middleware: captured.capture({
-          captureCity: true,
-          identityMode: "daily",
-          runInBackground: (effect) => effect,
-        }),
-      }
-    );
-
-    yield* Effect.addFinalizer(() => Effect.promise(dispose));
-
-    const send = (request: Request) =>
-      Effect.promise(() => handler(request, services)).pipe(
-        Effect.flatMap((response) =>
-          Effect.promise(() => response.text()).pipe(
-            Effect.map((body) => ({ body, status: response.status }))
-          )
-        )
-      );
-
-    const observed = Effect.gen(function* observedTelemetry() {
-      return JSON.stringify(
-        {
-          events: yield* captured.recorded,
-          logs,
-          spans: spans.map((span) => ({
-            attributes: [...span.attributes],
-            events: (span._events ?? []).map(([name, _time, attributes]) => ({
-              attributes,
-              name,
-            })),
-            name: span.name,
+        events: yield* captured.recorded,
+        logs,
+        spans: spans.map((span) => ({
+          attributes: [...span.attributes],
+          events: (span._events ?? []).map(([name, _time, attributes]) => ({
+            attributes,
+            name,
           })),
-        },
-        withErrorText
-      );
-    });
-
-    return { observed, recorded: captured.recorded, send };
+          name: span.name,
+        })),
+      },
+      withErrorText
+    );
   });
+
+  return { observed, recorded: captured.recorded, send };
+});
 
 const mcpHeaders = (tool: string) => ({
   accept: "application/json, text/event-stream",

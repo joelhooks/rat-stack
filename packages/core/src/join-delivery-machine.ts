@@ -135,49 +135,48 @@ const SettlementInputSchema = Schema.Struct({
 });
 
 const settle = createEffectLogic({
-  effect: ({ input }) =>
-    Effect.gen(function* settleDelivery() {
-      const contacts = yield* JoinContactStore;
+  effect: Effect.fnUntraced(function* effect({ input }) {
+    const contacts = yield* JoinContactStore;
 
-      if (input.result.kind !== "retry") {
-        yield* contacts.erase(input.submissionId);
+    if (input.result.kind !== "retry") {
+      yield* contacts.erase(input.submissionId);
 
-        return;
-      }
+      return;
+    }
 
-      const contact = yield* contacts.read(input.submissionId);
+    const contact = yield* contacts.read(input.submissionId);
 
-      if (contact === undefined || contact.hold || contact.state === "held") {
-        return;
-      }
+    if (contact === undefined || contact.hold || contact.state === "held") {
+      return;
+    }
 
-      const erasure = yield* contacts.readErasure(input.submissionId);
+    const erasure = yield* contacts.readErasure(input.submissionId);
 
-      if (contact.pending === "erase" || erasure !== undefined) {
-        yield* contacts.erase(input.submissionId);
+    if (contact.pending === "erase" || erasure !== undefined) {
+      yield* contacts.erase(input.submissionId);
 
-        return;
-      }
+      return;
+    }
 
-      const now = yield* Clock.currentTimeMillis;
+    const now = yield* Clock.currentTimeMillis;
 
-      const retentionDeadlineAt =
-        contact.retentionDeadlineAt ?? now + JOIN_CONTACT_RETENTION_MILLIS;
+    const retentionDeadlineAt =
+      contact.retentionDeadlineAt ?? now + JOIN_CONTACT_RETENTION_MILLIS;
 
-      const retryAt = now + input.result.afterSeconds * 1000;
+    const retryAt = now + input.result.afterSeconds * 1000;
 
-      if (now >= retentionDeadlineAt || retryAt >= retentionDeadlineAt) {
-        yield* contacts.erase(input.submissionId);
+    if (now >= retentionDeadlineAt || retryAt >= retentionDeadlineAt) {
+      yield* contacts.erase(input.submissionId);
 
-        yield* Effect.logWarning(
-          "join delivery retention exhausted before retry"
-        );
+      yield* Effect.logWarning(
+        "join delivery retention exhausted before retry"
+      );
 
-        return;
-      }
+      return;
+    }
 
-      yield* contacts.save({ ...contact, retentionDeadlineAt, retryAt });
-    }),
+    yield* contacts.save({ ...contact, retentionDeadlineAt, retryAt });
+  }),
   schemas: { input: SettlementInputSchema },
 });
 

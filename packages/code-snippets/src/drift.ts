@@ -23,7 +23,9 @@ export class Drift extends Context.Service<
 >()("code-snippets/Drift") {
   static readonly silent = Layer.succeed(
     Drift,
-    Drift.of({ check: () => Effect.succeed([]) })
+    Drift.of({
+      check: Effect.fn("Drift.check")(() => Effect.succeed([])),
+    })
   );
   static readonly layer = Layer.effect(
     Drift,

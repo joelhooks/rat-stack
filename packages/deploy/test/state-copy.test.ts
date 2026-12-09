@@ -66,50 +66,51 @@ interface Recorded {
   readonly writes: string[];
 }
 
-const recordedStore = (contents: Contents) =>
-  Effect.gen(function* buildRecordedStore() {
-    const state: Recorded["state"] = {};
-    const outputs: Recorded["outputs"] = {};
+const recordedStore = Effect.fnUntraced(function* recordedStore(
+  contents: Contents
+) {
+  const state: Recorded["state"] = {};
+  const outputs: Recorded["outputs"] = {};
 
-    for (const [stack, stages] of Object.entries(contents)) {
-      state[stack] = {};
+  for (const [stack, stages] of Object.entries(contents)) {
+    state[stack] = {};
 
-      for (const [stage, { fqns, output }] of Object.entries(stages)) {
-        state[stack][stage] = Object.fromEntries(
-          fqns.map((fqn) => [fqn, resource(fqn)])
-        );
+    for (const [stage, { fqns, output }] of Object.entries(stages)) {
+      state[stack][stage] = Object.fromEntries(
+        fqns.map((fqn) => [fqn, resource(fqn)])
+      );
 
-        if (output) {
-          outputs[stack] = { ...outputs[stack], [stage]: { stage } };
-        }
+      if (output) {
+        outputs[stack] = { ...outputs[stack], [stage]: { stage } };
       }
     }
+  }
 
-    const inner = yield* InMemoryService(state, outputs);
-    const writes: string[] = [];
+  const inner = yield* InMemoryService(state, outputs);
+  const writes: string[] = [];
 
-    const store: StateService = {
-      ...inner,
-      delete: (request) =>
-        Effect.sync(() => writes.push(`delete ${request.stack}`)).pipe(
-          Effect.andThen(inner.delete(request))
-        ),
-      deleteStack: (request) =>
-        Effect.sync(() => writes.push(`deleteStack ${request.stack}`)).pipe(
-          Effect.andThen(inner.deleteStack(request))
-        ),
-      set: (request) =>
-        Effect.sync(() => writes.push(`set ${request.stack}`)).pipe(
-          Effect.andThen(inner.set(request))
-        ),
-      setOutput: (request) =>
-        Effect.sync(() => writes.push(`setOutput ${request.stack}`)).pipe(
-          Effect.andThen(inner.setOutput(request))
-        ),
-    };
+  const store: StateService = {
+    ...inner,
+    delete: (request) =>
+      Effect.sync(() => writes.push(`delete ${request.stack}`)).pipe(
+        Effect.andThen(inner.delete(request))
+      ),
+    deleteStack: (request) =>
+      Effect.sync(() => writes.push(`deleteStack ${request.stack}`)).pipe(
+        Effect.andThen(inner.deleteStack(request))
+      ),
+    set: (request) =>
+      Effect.sync(() => writes.push(`set ${request.stack}`)).pipe(
+        Effect.andThen(inner.set(request))
+      ),
+    setOutput: (request) =>
+      Effect.sync(() => writes.push(`setOutput ${request.stack}`)).pipe(
+        Effect.andThen(inner.setOutput(request))
+      ),
+  };
 
-    return { outputs, state, store, writes } satisfies Recorded;
-  });
+  return { outputs, state, store, writes } satisfies Recorded;
+});
 
 const snapshot = (recorded: Recorded) =>
   JSON.stringify({ outputs: recorded.outputs, state: recorded.state });
@@ -144,11 +145,11 @@ const flakyStore = (store: StateService, flips: readonly boolean[]) => {
     peak: 0,
   };
 
-  const write = <A>(
-    key: string,
-    operation: Effect.Effect<A, StateStoreError>
-  ) =>
-    Effect.gen(function* flakyWrite() {
+  const write = Effect.fnUntraced(
+    function* write<A>(
+      key: string,
+      operation: Effect.Effect<A, StateStoreError>
+    ) {
       watch.inFlight += 1;
       watch.peak = Math.max(watch.peak, watch.inFlight);
       yield* Effect.yieldNow;
@@ -168,13 +169,13 @@ const flakyStore = (store: StateService, flips: readonly boolean[]) => {
       }
 
       return yield* operation;
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          watch.inFlight -= 1;
-        })
-      )
-    );
+    },
+    Effect.ensuring(
+      Effect.sync(() => {
+        watch.inFlight -= 1;
+      })
+    )
+  );
 
   const flaky: StateService = {
     ...store,
@@ -193,17 +194,18 @@ const flakyStore = (store: StateService, flips: readonly boolean[]) => {
   return { store: flaky, watch };
 };
 
-const withAdvancingClock = <A, E>(effect: Effect.Effect<A, E>) =>
-  Effect.gen(function* advanceUntilDone() {
-    const fiber = yield* Effect.forkChild(effect);
+const withAdvancingClock = Effect.fnUntraced(function* withAdvancingClock<A, E>(
+  effect: Effect.Effect<A, E>
+) {
+  const fiber = yield* Effect.forkChild(effect);
 
-    while (fiber.pollUnsafe() === undefined) {
-      yield* TestClock.adjust("1 minute");
-      yield* Effect.yieldNow;
-    }
+  while (fiber.pollUnsafe() === undefined) {
+    yield* TestClock.adjust("1 minute");
+    yield* Effect.yieldNow;
+  }
 
-    return yield* Fiber.join(fiber);
-  });
+  return yield* Fiber.join(fiber);
+});
 
 const NonEmptyEntries = StoreEntries.check(Schema.isMinLength(1));
 

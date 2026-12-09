@@ -35,12 +35,12 @@ const replayWorld = (
       const backing = yield* Domain.Platform;
 
       return Domain.Platform.of({
-        model: (model) =>
+        model: Effect.fn("Domain.Platform.model")((model) =>
           backing.model(model).pipe(
             Effect.map((host) => ({
               ...host,
-              aggregate: (aggregate, kit) =>
-                Effect.gen(function* replayAggregate() {
+              aggregate: Effect.fnUntraced(
+                function* aggregateBody(aggregate, kit) {
                   const store = yield* host.aggregate(aggregate, kit);
 
                   const seed = yield* Effect.fromNullishOr(store.seed).pipe(
@@ -54,9 +54,11 @@ const replayWorld = (
                   }
 
                   return store;
-                }),
+                }
+              ),
             }))
-          ),
+          )
+        ),
       });
     })
   ).pipe(Layer.provideMerge(Domain.InMemory));

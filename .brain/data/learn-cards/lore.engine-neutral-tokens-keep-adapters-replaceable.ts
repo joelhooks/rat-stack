@@ -13,12 +13,13 @@ export class Highlighter extends Context.Service<
   static readonly layer = Layer.succeed(
     Highlighter,
     Highlighter.of({
-      tokens: (source) =>
+      tokens: Effect.fn("Highlighter.tokens")((source) =>
         Effect.succeed(
           source
             .split("\n")
             .map((text) => [{ fontStyle: 0, role: "ink", text }])
-        ),
+        )
+      ),
     })
   );
 }

@@ -61,11 +61,14 @@ export const drovrConfirmLayer = (settings: ConfirmSettings) =>
       });
 
       return {
-        confirm: (token: string) =>
+        confirm: Effect.fn("SubscriberConfirm.confirm")((token: string) =>
           call(CONFIRM_PATH, token).pipe(
             Effect.map((state) => (state === "pending" ? "invalid" : state))
-          ),
-        state: (token: string) => call(TOKEN_STATE_PATH, token),
+          )
+        ),
+        state: Effect.fn("SubscriberConfirm.state")((token: string) =>
+          call(TOKEN_STATE_PATH, token)
+        ),
       };
     })
   );

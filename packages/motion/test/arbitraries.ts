@@ -34,12 +34,11 @@ export const oneOf = <const Value>(values: readonly [Value, ...Value[]]) =>
     Arbitrary.map((index) => values[index] ?? values[0])
   );
 
-export const falsifies = <Value>(
+export const falsifies = Effect.fnUntraced(function* falsifies<Value>(
   arbitrary: Arbitrary.Arbitrary<Value>,
   property: (value: Value) => boolean
-) =>
-  Effect.gen(function* checkPlantedBug() {
-    const result = yield* Arbitrary.checkEffect(arbitrary, property);
+) {
+  const result = yield* Arbitrary.checkEffect(arbitrary, property);
 
-    expect(result).toHaveProperty("shrunkInput");
-  });
+  expect(result).toHaveProperty("shrunkInput");
+});

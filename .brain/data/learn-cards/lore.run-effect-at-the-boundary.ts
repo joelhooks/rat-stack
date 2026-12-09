@@ -6,7 +6,9 @@ export class Greeter extends Context.Service<
 >()("myapp/Greeter") {
   static readonly layer = Layer.succeed(
     Greeter,
-    Greeter.of({ greet: (name) => Effect.succeed(`hi ${name}`) })
+    Greeter.of({
+      greet: Effect.fn("Greeter.greet")((name) => Effect.succeed(`hi ${name}`)),
+    })
   );
 }
 

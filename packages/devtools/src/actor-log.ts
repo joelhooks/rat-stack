@@ -23,16 +23,17 @@ export type NewActorEntry = Omit<ActorEntry, "index">;
 
 export type ActorLogSnapshot = RingSnapshot<ActorEntry>;
 
-const makeActorLog = (capacity: number) =>
-  Effect.gen(function* buildActorLog() {
-    const ring = yield* boundedLog<ActorEntry>(capacity);
+const makeActorLog = Effect.fnUntraced(function* makeActorLog(
+  capacity: number
+) {
+  const ring = yield* boundedLog<ActorEntry>(capacity);
 
-    return {
-      append: (entry: NewActorEntry) =>
-        ring.append((index) => ({ ...entry, index })),
-      snapshot: ring.snapshot,
-    } as const;
-  });
+  return {
+    append: (entry: NewActorEntry) =>
+      ring.append((index) => ({ ...entry, index })),
+    snapshot: ring.snapshot,
+  } as const;
+});
 
 export class ActorLog extends Context.Service<
   ActorLog,

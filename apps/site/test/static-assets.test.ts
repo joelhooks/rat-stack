@@ -86,44 +86,43 @@ it.effect.prop(
     })
 );
 
-const withAssetHandler = <A, E, R>(
+const withAssetHandler = Effect.fnUntraced(function* withAssetHandler<A, E, R>(
   use: (
     handler: (request: Request) => Promise<Response>,
     calls: string[]
   ) => Effect.Effect<A, E, R>,
   missing = false
-) =>
-  Effect.gen(function* runAssetAdapter() {
-    const calls: string[] = [];
+) {
+  const calls: string[] = [];
 
-    const assets = yield* StaticAssets.pipe(
-      Effect.provide(
-        StaticAssets.layer({
-          fetch: missing ? fetchMissing : fetchFixture.bind(undefined, calls),
-        })
+  const assets = yield* StaticAssets.pipe(
+    Effect.provide(
+      StaticAssets.layer({
+        fetch: missing ? fetchMissing : fetchFixture.bind(undefined, calls),
+      })
+    )
+  );
+
+  return yield* Effect.acquireUseRelease(
+    Effect.sync(() =>
+      HttpRouter.toWebHandler(
+        mischiefRoutes({
+          assets,
+          staticCache: {
+            match: missing ? cacheHit : cacheMiss,
+            put: cachePut,
+          },
+        }).pipe(
+          Layer.provide(TestSandbox),
+          Layer.provide(IntakeTicket.testLayer)
+        ),
+        { disableLogger: true }
       )
-    );
-
-    return yield* Effect.acquireUseRelease(
-      Effect.sync(() =>
-        HttpRouter.toWebHandler(
-          mischiefRoutes({
-            assets,
-            staticCache: {
-              match: missing ? cacheHit : cacheMiss,
-              put: cachePut,
-            },
-          }).pipe(
-            Layer.provide(TestSandbox),
-            Layer.provide(IntakeTicket.testLayer)
-          ),
-          { disableLogger: true }
-        )
-      ),
-      ({ handler }) => use(handler, calls),
-      ({ dispose }) => Effect.promise(dispose)
-    );
-  });
+    ),
+    ({ handler }) => use(handler, calls),
+    ({ dispose }) => Effect.promise(dispose)
+  );
+});
 
 it.effect(
   "serves page assets as Markdown for every client and never reads page HTML or leaks native asset headers",

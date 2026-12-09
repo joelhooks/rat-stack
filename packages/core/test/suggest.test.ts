@@ -33,49 +33,48 @@ const suggestTicket = Schema.decodeSync(TicketSourceSchema)("suggest");
 
 const pageTicket = Schema.decodeSync(TicketSourceSchema)("page");
 
-const harness = (options: {
+const harness = Effect.fnUntraced(function* harness(options: {
   readonly allow?: "allowed" | "limited" | "unavailable";
   readonly available?: boolean;
   readonly unreachable?: ReadonlySet<string>;
   readonly landing?: ReadonlyMap<string, string>;
-}) =>
-  Effect.gen(function* makeHarness() {
-    const queued = yield* Ref.make<readonly QueuedSuggestion[]>([]);
-    const probed = yield* Ref.make<readonly string[]>([]);
-    const gated = yield* Ref.make(0);
+}) {
+  const queued = yield* Ref.make<readonly QueuedSuggestion[]>([]);
+  const probed = yield* Ref.make<readonly string[]>([]);
+  const gated = yield* Ref.make(0);
 
-    const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      effect.pipe(
-        Effect.provideService(SuggestionGate, {
-          allow: () =>
-            Ref.update(gated, (count) => count + 1).pipe(
-              Effect.as(options.allow ?? "allowed")
-            ),
-          resolve: (source) =>
-            Ref.update(probed, (all) => [...all, source]).pipe(
-              Effect.as(
-                (options.unreachable ?? new Set()).has(source)
-                  ? Option.none()
-                  : Option.some(options.landing?.get(source) ?? source)
-              )
-            ),
-        }),
-        Effect.provideService(SuggestionQueue, {
-          available: options.available ?? true,
-          record: (suggestion) =>
-            Ref.modify(queued, (all) => [
-              {
-                outcome: all.some((entry) => entry.item === suggestion.item)
-                  ? ("merged" as const)
-                  : ("new" as const),
-              },
-              [...all, suggestion],
-            ]),
-        })
-      );
+  const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(SuggestionGate, {
+        allow: () =>
+          Ref.update(gated, (count) => count + 1).pipe(
+            Effect.as(options.allow ?? "allowed")
+          ),
+        resolve: (source) =>
+          Ref.update(probed, (all) => [...all, source]).pipe(
+            Effect.as(
+              (options.unreachable ?? new Set()).has(source)
+                ? Option.none()
+                : Option.some(options.landing?.get(source) ?? source)
+            )
+          ),
+      }),
+      Effect.provideService(SuggestionQueue, {
+        available: options.available ?? true,
+        record: (suggestion) =>
+          Ref.modify(queued, (all) => [
+            {
+              outcome: all.some((entry) => entry.item === suggestion.item)
+                ? ("merged" as const)
+                : ("new" as const),
+            },
+            [...all, suggestion],
+          ]),
+      })
+    );
 
-    return { gated, probed, provide, queued };
-  });
+  return { gated, probed, provide, queued };
+});
 
 const ticketLayer = IntakeTicket.testLayer;
 
@@ -379,16 +378,15 @@ describe("suggestion guard", () => {
             : new Map(),
         });
 
-        const suggest = (source: string) =>
-          Effect.gen(function* oneSuggestion() {
-            return yield* provide(
-              suggestNews.handler({
-                reason: "worth a look",
-                sources: [source],
-                ticket: yield* tickets.mint(suggestTicket),
-              })
-            );
-          });
+        const suggest = Effect.fnUntraced(function* suggest(source: string) {
+          return yield* provide(
+            suggestNews.handler({
+              reason: "worth a look",
+              sources: [source],
+              ticket: yield* tickets.mint(suggestTicket),
+            })
+          );
+        });
 
         const first = yield* suggest(slashed);
         const second = yield* suggest(bare);

@@ -19,7 +19,7 @@ it.effect.prop(
         Effect.provideService(
           Approval,
           Approval.of({
-            approve: (capability, input) =>
+            approve: Effect.fn("Approval.approve")((capability, input) =>
               Effect.suspend(() => {
                 calls.push({ capability, input });
 
@@ -31,7 +31,8 @@ it.effect.prop(
                         reason: "owner-refused",
                       })
                     );
-              }),
+              })
+            ),
           })
         )
       );
@@ -70,7 +71,7 @@ it.effect.prop(
 
       const gate = (name: string, granted: boolean) =>
         Approval.of({
-          approve: (capabilityName) =>
+          approve: Effect.fn("Approval.approve")((capabilityName) =>
             Effect.suspend(() => {
               calls.push(name);
 
@@ -82,7 +83,8 @@ it.effect.prop(
                       reason: "owner-refused",
                     })
                   );
-            }),
+            })
+          ),
         });
 
       const captured = Context.make(

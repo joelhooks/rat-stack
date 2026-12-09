@@ -250,10 +250,10 @@ export const logRequestIncident = Effect.fnUntraced(
   }
 );
 
-export const observeRequestIncidents = <E, R>(
-  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
-) =>
-  Effect.gen(function* observeRequest() {
+export const observeRequestIncidents = Effect.fnUntraced(
+  function* observeRequestIncidents<E, R>(
+    app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
+  ) {
     let response = yield* app.pipe(
       Effect.catchCauseIf(
         (cause) => !Cause.hasInterrupts(cause),
@@ -318,4 +318,5 @@ export const observeRequestIncidents = <E, R>(
       HttpServerResponse.setHeaders(response.headers),
       HttpServerResponse.setHeader("X-Incident-Id", incidentId)
     );
-  });
+  }
+);

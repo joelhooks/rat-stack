@@ -22,14 +22,15 @@ export const configFlagsLayer = (registry: readonly Flag<unknown>[]) =>
         const values = new Map(entries);
 
         return Flags.of({
-          get: (flag, context) =>
+          get: Effect.fn("Flags.get")((flag, context) =>
             validateFlagScope(flag, context.scope).pipe(
               Effect.andThen(
                 decodeFlag(flag)(
                   values.has(flag.name) ? values.get(flag.name) : flag.default
                 )
               )
-            ),
+            )
+          ),
           registry,
         });
       })
