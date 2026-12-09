@@ -37,6 +37,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Rule-limit note; used for the limits of syntax-based enforcement."
     accessed: "2026-10-01"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "A demo that plants five compiling Effect bugs, shows the rules catching them, and turns every catch off by removing one config line."
+    accessed: "2026-12-09"
 ---
 
 The fence is the compiler checks, lint rules, tests, and hooks that enforce project rules.
@@ -50,6 +55,16 @@ The pieces live in `oxlint.config.ts`, `scripts/oxlint-plugin-boundaries.ts`, `s
 A fence has limits. The lint rules use syntax and known aliases; they do not resolve every dynamic import, package condition, or cross-file re-export. The public Brain note [Oxlint rule limits](/resources/lint-rule-limits) lists those cases.
 
 When lint misses a case, improve the rule or boundary. These rules cannot establish whole-program behavior.
+
+## Prove the fence still catches {#prove-it-catches}
+
+Deleting one config line can silently turn every catch off. The gate stays green, and nothing says the fence is gone.
+A floating write is the cost: it compiles, never runs, and leaves the data quietly wrong.
+
+So a test in the gate plants the bugs the Effect rules exist for. It plants a floating Effect, try/catch in a generator, an Effect run inside an Effect, and a missing span.
+It asserts that the checker fails and names each one. In rat-stack that test is `packages/core/test/effect-fence-canary.test.ts`.
+
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30) teaches this as a demo. It [removes one config line](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L79-L83) and every catch goes quiet. rat-stack turns the demo into a test.
 
 ## Where to enforce a correction
 
