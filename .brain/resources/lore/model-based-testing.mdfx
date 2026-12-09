@@ -65,8 +65,13 @@ sources:
     accessed: "2026-10-01"
 ---
 
-Model-based testing describes expected behavior as a small model. It generates action sequences and compares the real system with the model after each step.
-It suits anything with history: sessions, retries, lifecycles.
+**What:** you write a small model of what the system should do, a few lines that track only the state that matters. The test generates sequences of actions, runs every step on the real system and on the model, and fails at the first step where they disagree.
+
+**Why:** an example test checks one history that someone chose to write. A model test checks many generated histories, including orders of events nobody wrote down. That suits anything with history: sessions, retries, lifecycles.
+
+**What it catches:** rat-stack's [visitor identity model](https://github.com/joelhooks/rat-stack/blob/main/packages/events/test/visitor.model.test.ts) generates visits from three devices that keep or drop the cookie and cross day boundaries. The rule is that a daily id never repeats on a later day. Making the daily hash ignore the day broke the model at once, with no new test written for that bug.
+
+When a generated sequence fails, [Effect](/lore/effect-basics)'s generator shrinks it by removing commands that don't matter to the failure, so the history you read is shorter.
 
 [David Khourshid](/lore/david-khourshid) described the approach with [state machines](/lore/lifecycles-are-machines) in [Model-Based Testing in React with State Machines](https://css-tricks.com/model-based-testing-in-react-with-state-machines/).
 
