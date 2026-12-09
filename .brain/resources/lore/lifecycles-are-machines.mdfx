@@ -45,6 +45,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Machine tests; used for the inspection lifecycle's behavior."
     accessed: "2026-10-01"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
 ---
 
 **Goal:** move a lifecycle out of boolean flags and into named states, with side effects in declared actors.
@@ -94,6 +99,11 @@ A read failure lands in `unreadable` with its cause. The failure is a state you 
 Two booleans, `loading` and `failed`, allow four combinations. Only three of them mean anything here.
 This machine has exactly three states: `reading`, `inspected`, and `unreadable`.
 Logic that spreads such states across flags and loops is an [implicit state machine](/lore/implicit-state-machines).
+
+Named final states also give you the lifecycle's balance: every run that enters `reading` ends in `inspected` or `unreadable`.
+In production, count starts and each final state, and alarm when started ≠ inspected + unreadable.
+A lost or duplicated run then shows up as one imbalance even when every unit test passes.
+The alarm reports and never blocks.
 
 The [fence](/lore/the-fence) keeps side effects in declared actors. `oxlint.config.ts` loads the lint plugin that `@xstate/effect` ships and sets `xstate-effect/no-inline-effect` to `error`.
 

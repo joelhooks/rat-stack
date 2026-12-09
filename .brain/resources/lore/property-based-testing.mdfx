@@ -37,6 +37,11 @@ sources:
     publisher: "David Khourshid"
     note: "Public reply; used for David's invitation to adopt property-based testing."
     accessed: "2026-10-01"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L166-L172
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
+    publisher: "Effect-TS"
+    note: "No secret appears in any span attribute value."
+    accessed: "2026-12-09"
 ---
 
 An example test checks one input you picked. A property test states a rule that must hold for every input. It generates many inputs and shrinks a failing input to a small counterexample.
@@ -58,6 +63,9 @@ The [capture-first](/lore/capture-first) events cartridge is tested this way. Fo
 A property earns its place only if breaking the code breaks it. When first written, the events tests did not fail when `token` was removed from the sensitive-key list. The property compared the filter with the same function it was testing.
 
 A second property with an independent list of sensitive keys closed the gap. The failure shrank to a single input, `"secret": "token"`. See [tests that earn their place](/lore/tests-that-earn-their-place).
+
+The same independent list belongs in telemetry tests: assert that no secret or personal value appears in any span attribute value.
+See [test telemetry as a contract](/lore/tests-that-earn-their-place#telemetry-contract).
 
 For sequences of actions, use [model-based testing](/lore/model-based-testing).
 

@@ -63,7 +63,7 @@ it.layer(NodeServices.layer)((test) => {
       })
   );
 
-  test.effect("prerendered lore links its six bibliography sources", () =>
+  test.effect("prerendered lore links its seven bibliography sources", () =>
     Effect.gen(function* bibliographyLinks() {
       const document = yield* page;
 
@@ -74,7 +74,7 @@ it.layer(NodeServices.layer)((test) => {
 
       const links = DomUtils.getElementsByTagName("a", bibliography ?? []);
 
-      expect(links).toHaveLength(6);
+      expect(links).toHaveLength(7);
       expect(links.map((link) => link.attribs.href)).toContain(
         "https://github.com/kitlangton/effect-solutions/issues/24"
       );

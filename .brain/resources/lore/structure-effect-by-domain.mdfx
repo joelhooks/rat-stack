@@ -74,6 +74,11 @@ sources:
     publisher: "rat-stack"
     note: "Services, contracts, adapters, composition roots, lifecycle machines, tests, and repository policy."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Bug 1: a plain function returning Effect.gen gets no span."
+    accessed: "2026-12-09"
 ---
 
 A domain is an area of application work. A service is a named interface for that work.
@@ -118,10 +123,11 @@ rat-stack separates these jobs into packages; a small app can keep them in one p
 Keep the service interface and its Layer together.
 `FileInspector` captures `FileSystem` during construction. Its methods have no filesystem requirement.
 
-```ts repo=rat-stack path=packages/core/src/file-inspector.ts at=54d356037c994f89698760a4727be71d0005a087 lines=6-16,33-35
+```ts repo=rat-stack path=packages/core/src/file-inspector.ts at=54d356037c994f89698760a4727be71d0005a087 lines=6-17,33-35 {17}
 ```
 
 **What to notice:** Construction needs the dependency; callers need only `FileInspector`.
+`Effect.fn("FileInspector.inspect")` gives every call a span named `Owner.operation`. Use `Effect.fnUntraced` where a span would be noise.
 See [service construction](/lore/services-capture-dependencies) for the full pattern.
 
 ### Provide Layers at the entrypoint
