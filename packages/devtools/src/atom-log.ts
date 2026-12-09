@@ -24,23 +24,25 @@ const makeAtomLog = Effect.gen(function* buildAtomLog() {
     readonly tabs: readonly Tab[];
   }>({ nextTab: 1, tabs: [] });
 
-  const report = (tabId: string | undefined, atoms: readonly AtomSnapshot[]) =>
-    Effect.gen(function* reportAtoms() {
-      const updatedAt = yield* Clock.currentTimeMillis;
+  const report = Effect.fnUntraced(function* report(
+    tabId: string | undefined,
+    atoms: readonly AtomSnapshot[]
+  ) {
+    const updatedAt = yield* Clock.currentTimeMillis;
 
-      return yield* Ref.modify(state, ({ nextTab, tabs }) => {
-        const id = tabId ?? `tab-${nextTab}`;
-        const others = tabs.filter((tab) => tab.tabId !== id);
+    return yield* Ref.modify(state, ({ nextTab, tabs }) => {
+      const id = tabId ?? `tab-${nextTab}`;
+      const others = tabs.filter((tab) => tab.tabId !== id);
 
-        return [
-          id,
-          {
-            nextTab: tabId === undefined ? nextTab + 1 : nextTab,
-            tabs: [...others, { atoms, tabId: id, updatedAt }].slice(-MAX_TABS),
-          },
-        ] as const;
-      });
+      return [
+        id,
+        {
+          nextTab: tabId === undefined ? nextTab + 1 : nextTab,
+          tabs: [...others, { atoms, tabId: id, updatedAt }].slice(-MAX_TABS),
+        },
+      ] as const;
     });
+  });
 
   const tabs = Ref.get(state).pipe(Effect.map((current) => current.tabs));
 

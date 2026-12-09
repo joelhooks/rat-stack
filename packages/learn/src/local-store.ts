@@ -200,8 +200,8 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
             const progress = yield* learner.record(before, decoded);
             yield* commitEvent(decoded).pipe(
               Effect.provideService(LearnEventWriter, {
-                append: (entry) =>
-                  Effect.gen(function* appendToLog() {
+                append: Effect.fn("LearnEventWriter.append")(
+                  function* append(entry: LearnEvent) {
                     const line = yield* Schema.encodeEffect(
                       Schema.fromJsonString(LearnEventSchema)
                     )(entry);
@@ -213,12 +213,12 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
 
                     yield* file.writeAll(new TextEncoder().encode(`${line}\n`));
                     yield* file.sync;
-                  }).pipe(
-                    Effect.mapError(
-                      (cause) =>
-                        new LearnerProgressError({ cause, operation: "append" })
-                    )
-                  ),
+                  },
+                  Effect.mapError(
+                    (cause) =>
+                      new LearnerProgressError({ cause, operation: "append" })
+                  )
+                ),
               })
             );
             yield* rebuild(progress);

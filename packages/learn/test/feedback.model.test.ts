@@ -84,8 +84,8 @@ it.effect.prop(
       const token = "test-feedback-credential";
 
       const author = FeedbackAuthor.of({
-        inspectCredential: (candidate, capability) =>
-          Effect.gen(function* providerCredential() {
+        inspectCredential: Effect.fnUntraced(
+          function* inspectCredential(candidate, capability) {
             if (
               candidate !== token ||
               capability !== "learnFeedback" ||
@@ -99,37 +99,37 @@ it.effect.prop(
             return now >= deadline
               ? ({ state: "expired" } as const)
               : ({ personId: "person", state: "active" } as const);
-          }),
-        inspectDevice: () =>
-          Effect.gen(function* observeDevice() {
-            const now = yield* Clock.currentTimeMillis;
+          }
+        ),
+        inspectDevice: Effect.fnUntraced(function* inspectDevice() {
+          const now = yield* Clock.currentTimeMillis;
 
-            if (now >= deadline) {
-              return { interval: 5, state: "expired" } as const;
-            }
+          if (now >= deadline) {
+            return { interval: 5, state: "expired" } as const;
+          }
 
-            if (providerStatus === "denied") {
-              return { interval: 5, state: "denied" } as const;
-            }
+          if (providerStatus === "denied") {
+            return { interval: 5, state: "denied" } as const;
+          }
 
-            if (lastPolledAt !== undefined && now - lastPolledAt < interval) {
-              return { interval: 5, state: "polled-too-fast" } as const;
-            }
+          if (lastPolledAt !== undefined && now - lastPolledAt < interval) {
+            return { interval: 5, state: "polled-too-fast" } as const;
+          }
 
-            lastPolledAt = now;
+          lastPolledAt = now;
 
-            return providerStatus === "approved"
-              ? ({
-                  grant: {
-                    expiresAt: deadline,
-                    id: "grant",
-                    personId: "person",
-                  },
-                  state: "approved",
-                } as const)
-              : ({ interval: 5, state: "pending" } as const);
-          }),
-        issue: (grant) =>
+          return providerStatus === "approved"
+            ? ({
+                grant: {
+                  expiresAt: deadline,
+                  id: "grant",
+                  personId: "person",
+                },
+                state: "approved",
+              } as const)
+            : ({ interval: 5, state: "pending" } as const);
+        }),
+        issue: Effect.fn("FeedbackAuthor.issue")((grant) =>
           Effect.sync(() => {
             expect(grant).toStrictEqual({
               expiresAt: deadline,
@@ -139,7 +139,8 @@ it.effect.prop(
             issuances += 1;
 
             return token;
-          }),
+          })
+        ),
         request: Effect.succeed({
           deviceCode: "device",
           expiresIn: 30,
@@ -147,7 +148,9 @@ it.effect.prop(
           userCode: "CODE1234",
           verificationUrl: "https://example.com/learn/approve",
         }),
-        save: () => Effect.succeed({ id: "feedback" }),
+        save: Effect.fn("FeedbackAuthor.save")(() =>
+          Effect.succeed({ id: "feedback" })
+        ),
       });
 
       let expectedStatus: "pending" | "approved" | "denied" = "pending";

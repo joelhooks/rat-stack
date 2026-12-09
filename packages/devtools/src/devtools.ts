@@ -257,32 +257,33 @@ const toolsFor = <
     );
   };
 
-  const dispatch = (name: string, input: Schema.Json, as: Schema.Json) =>
-    Effect.gen(function* dispatchCall() {
-      const invoker = yield* invokeAs(as);
+  const dispatch = Effect.fnUntraced(function* dispatch(
+    name: string,
+    input: Schema.Json,
+    as: Schema.Json
+  ) {
+    const invoker = yield* invokeAs(as);
 
-      if (Option.isNone(invoker)) {
-        return refused(
-          runAs === undefined
-            ? "This runtime has no runAs identity, so `as` cannot be used"
-            : `\`as\` is not a valid ${runAs.label}`
-        );
-      }
-
-      const invoke = yield* invoker.value.pipe(
-        Effect.provideService(CallWatch, callWatch)
+    if (Option.isNone(invoker)) {
+      return refused(
+        runAs === undefined
+          ? "This runtime has no runAs identity, so `as` cannot be used"
+          : `\`as\` is not a valid ${runAs.label}`
       );
+    }
 
-      const outcome = yield* invoke(name, input);
+    const invoke = yield* invoker.value.pipe(
+      Effect.provideService(CallWatch, callWatch)
+    );
 
-      return yield* Schema.decodeUnknownEffect(InvokeResultSchema)(
-        outcome
-      ).pipe(
-        Effect.orElseSucceed(() =>
-          refused("The result could not be encoded as JSON")
-        )
-      );
-    });
+    const outcome = yield* invoke(name, input);
+
+    return yield* Schema.decodeUnknownEffect(InvokeResultSchema)(outcome).pipe(
+      Effect.orElseSucceed(() =>
+        refused("The result could not be encoded as JSON")
+      )
+    );
+  });
 
   return [
     implement(ratListContracts, ({ query }) => {
@@ -304,17 +305,16 @@ const toolsFor = <
           Effect.fail(
             new UnknownCapability({ available: names, capability: name })
           ),
-        onSome: (capability) =>
-          Effect.gen(function* describe() {
-            const [entry] = toCatalog([capability]).capabilities;
+        onSome: Effect.fnUntraced(function* onSome(capability) {
+          const [entry] = toCatalog([capability]).capabilities;
 
-            return {
-              contract: summaryOf(capability),
-              failure: yield* jsonSchemaOf(entry?.failure),
-              input: yield* jsonSchemaOf(entry?.input),
-              output: yield* jsonSchemaOf(entry?.output),
-            };
-          }),
+          return {
+            contract: summaryOf(capability),
+            failure: yield* jsonSchemaOf(entry?.failure),
+            input: yield* jsonSchemaOf(entry?.input),
+            output: yield* jsonSchemaOf(entry?.output),
+          };
+        }),
       })
     ),
     implement(
@@ -582,37 +582,33 @@ const toolsFor = <
   ] as const;
 };
 
-export const devtools = <
+export const devtools = Effect.fnUntraced(function* devtools<
   const Caps extends readonly AnyCapability[],
   Identifier = never,
   Value = never,
->(
-  capabilities: Caps,
-  options: DevtoolsOptions<Identifier, Value> = {}
-) =>
-  Effect.gen(function* buildDevtools() {
-    const log = yield* CallLog;
-    const actors = yield* ActorLog;
-    const atoms = yield* AtomLog;
-    const watcher = yield* actorWatcher;
+>(capabilities: Caps, options: DevtoolsOptions<Identifier, Value> = {}) {
+  const log = yield* CallLog;
+  const actors = yield* ActorLog;
+  const atoms = yield* AtomLog;
+  const watcher = yield* actorWatcher;
 
-    const callWatch = callWatchFor(log, watcher, options);
+  const callWatch = callWatchFor(log, watcher, options);
 
-    const tools = toolsFor(
-      capabilities,
-      log,
-      actors,
-      atoms,
-      options.runAs,
-      callWatch
-    );
+  const tools = toolsFor(
+    capabilities,
+    log,
+    actors,
+    atoms,
+    options.runAs,
+    callWatch
+  );
 
-    return {
-      capabilities: [...capabilities, ...tools] as const,
-      recorded: capabilities,
-      tools,
-    };
-  });
+  return {
+    capabilities: [...capabilities, ...tools] as const,
+    recorded: capabilities,
+    tools,
+  };
+});
 
 export const devtoolsLayer = <Identifier = never, Value = never>(
   capacity?: number,

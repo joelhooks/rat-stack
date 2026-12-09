@@ -51,8 +51,9 @@ export const wikiIndexMemory = () =>
       });
 
       return {
-        get: (site) =>
-          Ref.get(index).pipe(Effect.map((rows) => rows.get(site))),
+        get: Effect.fn("WikiIndexStore.get")((site) =>
+          Ref.get(index).pipe(Effect.map((rows) => rows.get(site)))
+        ),
         record,
       };
     })
