@@ -3,6 +3,7 @@ import { toRpcGroup } from "@rat-stack/capability/rpc-group";
 import { gateOutcome, runCheck } from "@rat-stack/check-harness";
 import type { Verdict } from "@rat-stack/check-harness";
 import { searchContract } from "@rat-stack/core/contracts";
+import { SwagOffline, SwagStockOutput } from "@rat-stack/core/swag";
 import { Clock, Config, DateTime, Effect, Layer, Option, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -59,6 +60,10 @@ const RateDocument = Schema.Struct({
 });
 
 const { group: readerSearchGroup } = toRpcGroup([searchContract]);
+
+const SwagStockReply = Schema.fromJsonString(
+  Schema.Union([SwagStockOutput, SwagOffline])
+);
 
 const okStatusClient = Layer.effect(
   HttpClient.HttpClient,
@@ -596,6 +601,34 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
           HttpClientRequest.bodyText(json, "application/json")
         )
       );
+
+    verdicts.push(
+      yield* measuredCheck(
+        "swag-page",
+        Effect.gen(function* swagPageCheck() {
+          const response = yield* client.get(`${url}/swag`);
+          const text = yield* response.text;
+
+          return (
+            response.status === 200 &&
+            response.headers["cache-control"]?.includes("no-store") === true &&
+            text.includes("# Swag from ratstack.sh") &&
+            text.includes("## What we keep and show")
+          );
+        })
+      ),
+      yield* measuredCheck(
+        "swag-stock-shape",
+        Effect.gen(function* swagStockCheck() {
+          const response = yield* post("/api/swagStock", "{}");
+          const text = yield* response.text;
+
+          return Schema.decodeUnknownOption(SwagStockReply)(text).pipe(
+            Option.isSome
+          );
+        })
+      )
+    );
 
     const mcpHeaders = {
       "MCP-Protocol-Version": "2026-07-28",

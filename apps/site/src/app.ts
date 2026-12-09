@@ -1383,7 +1383,7 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           rateLimits: options.rateLimits,
         }),
         swagRoutes(options.swag),
-        swagRequestMiddleware(options.swag),
+        swagRequestMiddleware(options.swag, store),
         options.feedback === undefined ? apiRoutes : authenticatedApiRoutes,
         options.feedback?.routes ?? Layer.empty,
         options.interest === undefined

@@ -6,7 +6,12 @@ import {
   ContactRetentionLive,
 } from "./Contact/ContactRetention.projection.ts";
 import { SwagContact, SwagContactLive } from "./Contact/SwagContact.query.ts";
+import {
+  SwagEvidence,
+  SwagEvidenceLive,
+} from "./Contact/SwagEvidence.query.ts";
 import { Shelf } from "./Shelf/Shelf.aggregate.ts";
+import { SwagAdoption, SwagAdoptionLive } from "./Shelf/SwagAdoption.query.ts";
 import {
   SwagDeadlines,
   SwagDeadlinesLive,
@@ -17,6 +22,14 @@ import {
   SwagRequestStatusLive,
 } from "./Shelf/SwagRequestStatus.query.ts";
 import { SwagStock, SwagStockLive } from "./Shelf/SwagStock.query.ts";
+import {
+  SwagWallEntries,
+  SwagWallEntriesLive,
+} from "./Wall/SwagWallEntries.query.ts";
+import {
+  WallRetention,
+  WallRetentionLive,
+} from "./Wall/WallRetention.projection.ts";
 
 export class Swag extends Domain.Model(
   "Swag",
@@ -24,12 +37,20 @@ export class Swag extends Domain.Model(
     aggregates: [Shelf],
     views: [],
     policies: [SwagDeadlines],
-    projections: [ContactRetention],
-    queries: [SwagStock, SwagRequestStatus, SwagQueue, SwagContact],
+    projections: [ContactRetention, WallRetention],
+    queries: [
+      SwagStock,
+      SwagRequestStatus,
+      SwagQueue,
+      SwagContact,
+      SwagEvidence,
+      SwagAdoption,
+      SwagWallEntries,
+    ],
   },
   {
     description:
-      "Finite swag stock and agent requests for it; no address or email ever enters the model.",
+      "Finite swag stock and agent requests for it, qualified by receipts and a confessed sin or killed mutant; no address, email or evidence text ever enters the model.",
   }
 ) {}
 
@@ -39,5 +60,9 @@ export const SwagHandlers = Layer.mergeAll(
   SwagStockLive,
   SwagRequestStatusLive,
   SwagQueueLive,
-  SwagContactLive
+  SwagContactLive,
+  SwagEvidenceLive,
+  SwagAdoptionLive,
+  WallRetentionLive,
+  SwagWallEntriesLive
 );

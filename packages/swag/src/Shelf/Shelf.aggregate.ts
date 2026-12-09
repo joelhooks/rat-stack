@@ -8,14 +8,25 @@ import { Approve, RequestApproved } from "./Approve.command.ts";
 import { ContactForgotten } from "./ContactForgotten.event.ts";
 import { Decline, RequestDeclined } from "./Decline.command.ts";
 import { ExpireRequest, RequestExpired } from "./ExpireRequest.command.ts";
+import { FitReused } from "./FitReused.rejection.ts";
+import { HideFromWall, WallHidden } from "./HideFromWall.command.ts";
 import {
   MarkShipped,
   NotApproved,
   RequestShipped,
 } from "./MarkShipped.command.ts";
+import { MutantClaimed } from "./MutantClaimed.rejection.ts";
+import { NotPublishable } from "./NotPublishable.rejection.ts";
 import { NotShippingThere } from "./NotShippingThere.rejection.ts";
 import { OutOfStock } from "./OutOfStock.rejection.ts";
+import { ProofDoesNotCoverItem } from "./ProofDoesNotCoverItem.rejection.ts";
+import {
+  ConfessionPublished,
+  PublishConfession,
+} from "./PublishConfession.command.ts";
 import { ContactPurged, PurgeContact } from "./PurgeContact.command.ts";
+import { itemOf, SWAG_PER_PERSON_PER_DROP } from "./Qualification.ts";
+import { RateSin, SinRated } from "./RateSin.command.ts";
 import { ContactRead, RecordContactRead } from "./RecordContactRead.command.ts";
 import { ReleaseUnit, UnitReleased } from "./ReleaseUnit.command.ts";
 import { RequestNotFound } from "./RequestNotFound.rejection.ts";
@@ -28,7 +39,10 @@ import {
   availableOf,
   committedOf,
   emptyShelf,
+  fitClaimedOf,
+  heldByPersonOf,
   isActive,
+  mutantClaimedOf,
   openAtAddressOf,
   pendingOf,
   ShelfState,
@@ -38,6 +52,10 @@ import {
   withRequest,
 } from "./ShelfState.ts";
 import { SourceBusy } from "./SourceBusy.rejection.ts";
+import {
+  QualifiedRequestReceived,
+  SubmitQualifiedRequest,
+} from "./SubmitQualifiedRequest.command.ts";
 import { RequestReceived, SubmitRequest } from "./SubmitRequest.command.ts";
 import {
   ADDRESS_LIMIT,
@@ -49,6 +67,10 @@ import {
   SHIPPED_RETENTION_DAYS,
   SOURCE_LIMIT,
 } from "./SwagValues.ts";
+import {
+  ConfessionUnpublished,
+  UnpublishConfession,
+} from "./UnpublishConfession.command.ts";
 import {
   RequestCancelled,
   RequestWithdrawn,
@@ -69,6 +91,66 @@ const liveRequest = (
     : { ...request, status: statusAt(request, nowMillis) };
 };
 
+const sharingAddress = (
+  state: typeof ShelfState.Type,
+  addressKey: string,
+  nowMillis: number
+) =>
+  Object.entries(state.requests)
+    .filter(
+      ([, request]) =>
+        isActive(request, nowMillis) && request.addressKey === addressKey
+    )
+    .map(([requestId]) => RequestId.make(requestId));
+
+const received = (
+  state: typeof ShelfState.Type,
+  event: RequestReceived | QualifiedRequestReceived
+): typeof ShelfState.Type => {
+  const {
+    _tag: _ignoredTag,
+    requestId,
+    receivedAt,
+    expiresAt,
+    sharesAddressWith,
+    ...fields
+  } = event;
+
+  const flagged = Object.fromEntries(
+    Object.entries(state.requests).map(([existingId, request]) => [
+      existingId,
+      sharesAddressWith.some((shared) => shared === existingId)
+        ? { ...request, duplicateAddressHint: true }
+        : request,
+    ])
+  );
+
+  return {
+    ...state,
+    requests: {
+      ...flagged,
+      [requestId]: {
+        ...fields,
+        status: "pending",
+        receivedAt,
+        expiresAt,
+        unitHeld: false,
+        contactKept: true,
+        purgeAt: null,
+        duplicateAddressHint: sharesAddressWith.length > 0,
+      },
+    },
+  };
+};
+
+const offTheWall = (
+  request: (typeof ShelfState.Type)["requests"][string]
+): (typeof ShelfState.Type)["requests"][string] => {
+  const { published: _published, ...rest } = request;
+
+  return rest;
+};
+
 export class Shelf extends Domain.Aggregate(
   "Shelf",
   {
@@ -79,7 +161,12 @@ export class Shelf extends Domain.Aggregate(
       SetCount,
       SetShipTo,
       SubmitRequest,
+      SubmitQualifiedRequest,
       Approve,
+      RateSin,
+      PublishConfession,
+      UnpublishConfession,
+      HideFromWall,
       Decline,
       MarkShipped,
       ReleaseUnit,
@@ -172,15 +259,179 @@ export class Shelf extends Domain.Aggregate(
             kid: command.kid,
             receivedAt: nowMillis,
             expiresAt: nowMillis + PENDING_DAYS * DAY_MILLIS,
-            sharesAddressWith: requests
-              .filter(
-                ([, request]) =>
-                  isActive(request, nowMillis) &&
-                  request.addressKey === command.addressKey
-              )
-              .map(([requestId]) => RequestId.make(requestId)),
+            sharesAddressWith: sharingAddress(
+              state,
+              command.addressKey,
+              nowMillis
+            ),
           }),
         ];
+      },
+      SubmitQualifiedRequest: (state, command, { now }) => {
+        const nowMillis = millisOf(now);
+
+        if (state.requests[command.requestId] !== undefined) {
+          return [];
+        }
+
+        if (!state.shipTo.includes(command.country)) {
+          return new NotShippingThere({ country: command.country });
+        }
+
+        const item = itemOf(command.sku);
+
+        if (item === "shirt" && command.proofKind !== "mutant") {
+          return new ProofDoesNotCoverItem();
+        }
+
+        const available = availableOf(state, command.sku);
+
+        if (available <= 0) {
+          return new OutOfStock({ sku: command.sku, reason: "none_free" });
+        }
+
+        if (
+          pendingOf(state, command.sku, nowMillis) >=
+          QUEUE_FACTOR * available
+        ) {
+          return new OutOfStock({ sku: command.sku, reason: "queue_full" });
+        }
+
+        if (
+          heldByPersonOf(state, command.emailKey, item, nowMillis) >=
+          SWAG_PER_PERSON_PER_DROP[item]
+        ) {
+          return new AlreadyRequested();
+        }
+
+        if (
+          openAtAddressOf(state, command.addressKey, nowMillis) >= ADDRESS_LIMIT
+        ) {
+          return new AddressBusy();
+        }
+
+        if (
+          sourceCountOf(state, command.sourceKey, nowMillis) >= SOURCE_LIMIT
+        ) {
+          return new SourceBusy();
+        }
+
+        if (
+          command.mutantKey !== undefined &&
+          mutantClaimedOf(state, command.mutantKey, nowMillis)
+        ) {
+          return new MutantClaimed();
+        }
+
+        if (fitClaimedOf(state, command.fitKeys, nowMillis)) {
+          return new FitReused();
+        }
+
+        const { _tag: _ignoredTag, ...fields } = command;
+
+        return [
+          new QualifiedRequestReceived({
+            ...fields,
+            receivedAt: nowMillis,
+            expiresAt: nowMillis + PENDING_DAYS * DAY_MILLIS,
+            sharesAddressWith: sharingAddress(
+              state,
+              command.addressKey,
+              nowMillis
+            ),
+          }),
+        ];
+      },
+      RateSin: (state, command, { now }) => {
+        const request = liveRequest(state, command.requestId, millisOf(now));
+
+        if (
+          request?.proofKind !== "sin" ||
+          !(
+            request.status === "pending" ||
+            request.status === "approved" ||
+            request.status === "shipped"
+          )
+        ) {
+          return new RequestNotFound();
+        }
+
+        return request.severity === command.severity &&
+          request.sinCategory === command.category
+          ? []
+          : [
+              new SinRated({
+                requestId: command.requestId,
+                severity: command.severity,
+                category: command.category,
+              }),
+            ];
+      },
+      PublishConfession: (state, command, { now }) => {
+        const request = liveRequest(state, command.requestId, millisOf(now));
+
+        if (request === undefined) {
+          return new NotPublishable({ reason: "not-found" });
+        }
+
+        if (request.proofKind !== "sin") {
+          return new NotPublishable({ reason: "not-a-sin" });
+        }
+
+        if (request.status !== "approved" && request.status !== "shipped") {
+          return new NotPublishable({ reason: "not-approved" });
+        }
+
+        if (request.wall !== "show") {
+          return new NotPublishable({ reason: "wall-hide" });
+        }
+
+        if (request.wallHidden === true) {
+          return new NotPublishable({ reason: "hidden" });
+        }
+
+        if (request.severity === undefined) {
+          return new NotPublishable({ reason: "unrated" });
+        }
+
+        const { entry } = command;
+
+        if (
+          entry.category !== request.sinCategory ||
+          entry.severity !== request.severity ||
+          entry.language !== request.language ||
+          (entry.agent !== undefined && entry.agent !== request.agent)
+        ) {
+          return new NotPublishable({ reason: "entry-mismatch" });
+        }
+
+        return request.published?.entryDigest === command.entryDigest
+          ? []
+          : [
+              new ConfessionPublished({
+                requestId: command.requestId,
+                entryDigest: command.entryDigest,
+                month: command.entry.month,
+              }),
+            ];
+      },
+      UnpublishConfession: (state, command) =>
+        state.requests[command.requestId]?.published === undefined
+          ? []
+          : [new ConfessionUnpublished({ requestId: command.requestId })],
+      HideFromWall: (state, command) => {
+        const request = state.requests[command.requestId];
+
+        if (
+          request === undefined ||
+          !constantTimeEqual(request.secretDigest, command.secretDigest)
+        ) {
+          return new RequestNotFound();
+        }
+
+        return request.wallHidden === true
+          ? []
+          : [new WallHidden({ requestId: command.requestId })];
       },
       Approve: (state, command, { now }) => {
         const request = liveRequest(state, command.requestId, millisOf(now));
@@ -282,9 +533,13 @@ export class Shelf extends Domain.Aggregate(
           ];
         }
 
-        return request.contactKept
-          ? [new ContactForgotten({ requestId: command.requestId })]
-          : [];
+        if (request.contactKept) {
+          return [new ContactForgotten({ requestId: command.requestId })];
+        }
+
+        return request.wallHidden === true
+          ? []
+          : [new WallHidden({ requestId: command.requestId })];
       },
       ExpireRequest: (state, command, { now }) => {
         const request = state.requests[command.requestId];
@@ -318,40 +573,26 @@ export class Shelf extends Domain.Aggregate(
         ...state,
         shipTo: event.countries,
       }),
-      RequestReceived: (state, event): typeof ShelfState.Type => {
-        const flagged = Object.fromEntries(
-          Object.entries(state.requests).map(([requestId, request]) => [
-            requestId,
-            event.sharesAddressWith.some((shared) => shared === requestId)
-              ? { ...request, duplicateAddressHint: true }
-              : request,
-          ])
-        );
-
-        return {
-          ...state,
-          requests: {
-            ...flagged,
-            [event.requestId]: {
-              sku: event.sku,
-              country: event.country,
-              status: "pending",
-              emailKey: event.emailKey,
-              addressKey: event.addressKey,
-              sourceKey: event.sourceKey,
-              secretDigest: event.secretDigest,
-              contactDigest: event.contactDigest,
-              kid: event.kid,
-              receivedAt: event.receivedAt,
-              expiresAt: event.expiresAt,
-              unitHeld: false,
-              contactKept: true,
-              purgeAt: null,
-              duplicateAddressHint: event.sharesAddressWith.length > 0,
-            },
-          },
-        };
-      },
+      RequestReceived: received,
+      QualifiedRequestReceived: received,
+      SinRated: (state, event): typeof ShelfState.Type =>
+        withRequest(state, event.requestId, (request) => ({
+          ...request,
+          severity: event.severity,
+          sinCategory: event.category,
+        })),
+      ConfessionPublished: (state, event): typeof ShelfState.Type =>
+        withRequest(state, event.requestId, (request) => ({
+          ...request,
+          published: { entryDigest: event.entryDigest, month: event.month },
+        })),
+      ConfessionUnpublished: (state, event): typeof ShelfState.Type =>
+        withRequest(state, event.requestId, offTheWall),
+      WallHidden: (state, event): typeof ShelfState.Type =>
+        withRequest(state, event.requestId, (request) => ({
+          ...offTheWall(request),
+          wallHidden: true,
+        })),
       RequestApproved: (state, event): typeof ShelfState.Type => ({
         ...withRequest(state, event.requestId, (request) => ({
           ...request,
@@ -362,7 +603,7 @@ export class Shelf extends Domain.Aggregate(
       }),
       RequestDeclined: (state, event): typeof ShelfState.Type => ({
         ...withRequest(state, event.requestId, (request) => ({
-          ...request,
+          ...offTheWall(request),
           status: "declined",
           unitHeld: false,
           contactKept: false,
@@ -391,19 +632,22 @@ export class Shelf extends Domain.Aggregate(
       }),
       RequestWithdrawn: (state, event): typeof ShelfState.Type =>
         withRequest(state, event.requestId, (request) => ({
-          ...request,
+          ...offTheWall(request),
+          wallHidden: true,
           status: "withdrawn",
           contactKept: false,
         })),
       RequestCancelled: (state, event): typeof ShelfState.Type =>
         withRequest(state, event.requestId, (request) => ({
-          ...request,
+          ...offTheWall(request),
+          wallHidden: true,
           status: "cancelled",
           contactKept: false,
         })),
       ContactForgotten: (state, event): typeof ShelfState.Type =>
         withRequest(state, event.requestId, (request) => ({
-          ...request,
+          ...offTheWall(request),
+          wallHidden: true,
           contactKept: false,
         })),
       RequestExpired: (state, event): typeof ShelfState.Type =>
@@ -425,6 +669,12 @@ export class Shelf extends Domain.Aggregate(
           ? ("received" as const)
           : ("exists" as const),
       }),
+      SubmitQualifiedRequest: (_state, events) => ({
+        outcome: events.some(Schema.is(QualifiedRequestReceived))
+          ? ("received" as const)
+          : ("exists" as const),
+      }),
+      HideFromWall: (_state, events) => ({ changed: events.length > 0 }),
       WithdrawRequest: (_state, events) => ({ changed: events.length > 0 }),
     },
   },

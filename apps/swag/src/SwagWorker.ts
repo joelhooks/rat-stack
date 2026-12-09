@@ -3,7 +3,11 @@ import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import { Swag, SwagHandlers } from "@rat-stack/swag/Swag.model";
 import { SwagIntakeApi } from "@rat-stack/swag/SwagIntakeApi.api";
 import { SwagOperatorApi } from "@rat-stack/swag/SwagOperatorApi.api";
-import { SwagVaultReaderD1 } from "@rat-stack/swag/Vault/SwagVaultD1";
+import {
+  SwagVaultReaderD1,
+  SwagWallStoreD1,
+} from "@rat-stack/swag/Vault/SwagVaultD1";
+import { WallWriterLive } from "@rat-stack/swag/Wall/WallWriter.layer";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,9 +21,9 @@ import {
   SwagTokensLive,
 } from "./SwagTokens.ts";
 
-const SwagLive = SwagTokensLive.pipe(
+const SwagLive = Layer.mergeAll(SwagTokensLive, WallWriterLive).pipe(
   Layer.provideMerge(Swag.layer(SwagHandlers)),
-  Layer.provideMerge(SwagVaultReaderD1),
+  Layer.provideMerge(Layer.mergeAll(SwagVaultReaderD1, SwagWallStoreD1)),
   Layer.provide(DomainCloudflare.layerDurableObjects())
 );
 

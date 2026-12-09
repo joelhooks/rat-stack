@@ -21,6 +21,7 @@ import {
   searchContract,
   searchPeopleContract,
   swagStockContract,
+  swagWallContract,
 } from "@rat-stack/core/contracts";
 
 interface GroupContract {
@@ -119,10 +120,13 @@ export const capabilityGroups = [
     tags: ["flags"],
   },
   {
-    contracts: [swagStockContract],
-    examples: ["Which ratstack shirts are left in large?"],
+    contracts: [swagStockContract, swagWallContract],
+    examples: [
+      "Which ratstack shirts are left in large?",
+      "What is on the ratstack wall of shame?",
+    ],
     id: "see-swag",
-    job: "See which ratstack shirts and hats are left and where they ship. Requests start at https://ratstack.sh/swag.",
+    job: "See which ratstack shirts and hats are left, where they ship, and the wall of agent confessions a person published. A hat takes a confessed sin and a shirt a killed mutant; requests start at https://ratstack.sh/swag.",
     name: "See ratstack swag",
     tags: ["swag"],
   },

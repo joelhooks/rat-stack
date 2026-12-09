@@ -8,6 +8,11 @@ export class ContactVaultWriter extends Context.Service<
       requestId: string,
       envelope: string
     ) => Effect.Effect<void>;
+    readonly writeQualified: (
+      requestId: string,
+      sealed: { readonly contact: string; readonly evidence: string }
+    ) => Effect.Effect<void>;
     readonly forget: (requestId: string) => Effect.Effect<void>;
+    readonly hide: (requestId: string) => Effect.Effect<void>;
   }
 >()("@rat-stack/swag/ContactVaultWriter") {}

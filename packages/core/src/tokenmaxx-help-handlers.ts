@@ -2,6 +2,7 @@ import { DateTime, Effect, Option, Redacted } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Hex } from "effect/encoding";
 
+import { scrubSecrets } from "./secret-scrub.js";
 import { SetupHelpAccess, signInReady } from "./tokenmaxx-help-access.js";
 import { HelpCaller } from "./tokenmaxx-help-caller.js";
 import {
@@ -23,7 +24,6 @@ import type {
 import { SetupHelpDesk } from "./tokenmaxx-help-desk.js";
 import { SetupHelpGuide } from "./tokenmaxx-help-guide-source.js";
 import { guidanceFor } from "./tokenmaxx-help-guide.js";
-import { scrubSecrets } from "./tokenmaxx-help-scrub.js";
 import { HelpFileOutcome, HelpLookup } from "./tokenmaxx-help-store.js";
 import type { StoredHelpReport } from "./tokenmaxx-help-store.js";
 

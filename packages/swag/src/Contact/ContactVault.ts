@@ -6,6 +6,9 @@ export class ContactVault extends Context.Service<
   ContactVault,
   {
     readonly read: (requestId: string) => Effect.Effect<Option.Option<string>>;
+    readonly readEvidence: (
+      requestId: string
+    ) => Effect.Effect<Option.Option<string>>;
     readonly forget: (requestIds: readonly string[]) => Effect.Effect<void>;
   }
 >()("@rat-stack/swag/ContactVault") {}

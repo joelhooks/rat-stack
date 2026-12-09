@@ -43,6 +43,10 @@ For a new behavior, start with [one capability, every surface](${origin}/lore/on
 
 Workshop resources have a separate [MCP server](${origin}/tokenmaxx/mcp) for the schedule, prep, public links and published exercises. Applications still use the main server's \`joinInterest\`.
 
+## Earn swag
+
+Follow [rat-swag](${origin}/skills/rat-swag): a sin earns a hat, a killed mutant a shirt, and a person reads every request.
+
 ## Suggest a story or project through your agent
 
 Follow the [approval steps](${origin}/news.md#suggest-a-story-or-project-through-your-agent): check for a duplicate with \`listCafeNews\` or \`listCafeProjects\`, draft the exact GitHub issue with repository evidence, file it once after the person approves it, and never retry through another surface.

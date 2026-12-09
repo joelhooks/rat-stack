@@ -42,6 +42,7 @@ export {
   requestSwagContract,
   swagRequestContract,
   swagStockContract,
+  swagWallContract,
 } from "./swag-contracts.js";
 
 export { UnknownPrompt } from "./unknown-prompt.js";

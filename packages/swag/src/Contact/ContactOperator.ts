@@ -39,10 +39,11 @@ const decoder = new TextDecoder();
 
 const openRejected = () => new ContactOpenFailed({ reason: "rejected" });
 
-export const openContact = Effect.fn("openContact")(function* openContact(
+export const openPlaintext = Effect.fnUntraced(function* openPlaintext(
   privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
   envelope: typeof ContactEnvelope.Type,
-  binding: Omit<ContactBinding, "kid">
+  binding: Omit<ContactBinding, "kid">,
+  openInfo: Uint8Array
 ) {
   const privateKey = privateKeys.get(envelope.kid);
 
@@ -64,7 +65,7 @@ export const openContact = Effect.fn("openContact")(function* openContact(
         {
           recipientKey,
           enc: arrayBufferOf(fromBase64Url(envelope.enc)),
-          info,
+          info: openInfo,
         },
         fromBase64Url(envelope.ct),
         associatedData({ ...binding, kid: envelope.kid })
@@ -72,15 +73,23 @@ export const openContact = Effect.fn("openContact")(function* openContact(
     openRejected
   );
 
-  return yield* Schema.decodeEffect(ContactJson)(
-    decoder.decode(plaintext)
-  ).pipe(
+  return decoder.decode(plaintext);
+});
+
+export const openContact = Effect.fnUntraced(function* openContact(
+  privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
+  envelope: typeof ContactEnvelope.Type,
+  binding: Omit<ContactBinding, "kid">
+) {
+  const plaintext = yield* openPlaintext(privateKeys, envelope, binding, info);
+
+  return yield* Schema.decodeEffect(ContactJson)(plaintext).pipe(
     // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- the cause would carry decrypted contact text
     Effect.mapError(() => new ContactOpenFailed({ reason: "bad_envelope" }))
   );
 });
 
-export const openCommittedContact = Effect.fn("openCommittedContact")(
+export const openCommittedContact = Effect.fnUntraced(
   function* openCommittedContact(
     privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
     sealed: {

@@ -10,10 +10,25 @@ const secretName = String.raw`[A-Za-z0-9_.-]*?(?:${lowerSecretWord}|${capitalSec
 
 const quoted = String.raw`"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
 
-const pemBlock =
-  /-----BEGIN [A-Z0-9 ]{1,40}-----[\s\S]*?(?:-----END [A-Z0-9 ]{1,40}-----|$)/gu;
+const placeholder = String.raw`(?:\[redacted\]|<redacted>)`;
 
-const urlCredentials = /(?<=[a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+(?=@)/giu;
+const tick = "`";
+
+const scheme = String.raw`(?:[Bb]earer|[Bb]asic|[Tt]oken)\s+`;
+
+const placeholderEnd = String.raw`(?=$|[\s,;&})\]"'${tick}])`;
+
+const placeholderValue = String.raw`(?:"(?:${scheme})?${placeholder}"|'(?:${scheme})?${placeholder}'|${tick}(?:${scheme})?${placeholder}${tick}|(?:${scheme})?${placeholder})${placeholderEnd}`;
+
+const pemBlock = new RegExp(
+  String.raw`-----BEGIN [A-Z0-9 ]{1,40}-----(?!\s*${placeholder}\s*-----END )[\s\S]*?(?:-----END [A-Z0-9 ]{1,40}-----|$)`,
+  "gu"
+);
+
+const urlCredentials = new RegExp(
+  String.raw`(?<=[a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:(?!${placeholder}@)[^\s/@]+(?=@)`,
+  "giu"
+);
 
 const emailAddress =
   /(?<![A-Za-z0-9._%+-])(?!git@)[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])/gu;
@@ -23,8 +38,10 @@ const hexRun = /(?<![A-Za-z0-9])[0-9A-Fa-f]{32,}(?![A-Za-z0-9])/gu;
 const jwt =
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?/gu;
 
-const bearer =
-  /(?<scheme>(?<![A-Za-z0-9])bearer\s+)(?!\[redacted\])[^\s"',;]{8,}/giu;
+const bearer = new RegExp(
+  String.raw`(?<scheme>(?<![A-Za-z0-9])bearer\s+)(?!${placeholder}${placeholderEnd})[^\s"',;]{8,}`,
+  "giu"
+);
 
 const basic =
   /(?<scheme>(?<![A-Za-z0-9])basic\s+)[A-Za-z0-9+/]{12,}={0,2}(?![A-Za-z0-9+/=])/giu;
@@ -33,12 +50,12 @@ const prefixedKey =
   /(?<![A-Za-z0-9])(?:(?:sk[-]ant[-]|sk[-]|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|xox[a-z]-|glpat-)[A-Za-z0-9_-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{12,}|AIza[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,})/gu;
 
 const assignment = new RegExp(
-  String.raw`(?<name>(?<open>["']?)(?<![A-Za-z0-9_.-])${secretName}\k<open>\s*(?::|=>|=)\s*)(?!\[redacted\])(?:${quoted}|[^\s,;&}\]"']+)`,
+  String.raw`(?<name>(?<open>["']?)(?<![A-Za-z0-9_.-])${secretName}\k<open>\s*(?::|=>|=)\s*)(?!${placeholderValue})(?:${quoted}|[^\s,;&}\]"']+)`,
   "gu"
 );
 
 const flagValue = new RegExp(
-  String.raw`(?<flag>(?<![A-Za-z0-9-])--?(?=[A-Za-z])${secretName}(?:=|\s+))(?!\[redacted\])(?:${quoted}|[^\s"'-][^\s"']*)`,
+  String.raw`(?<flag>(?<![A-Za-z0-9-])--?(?=[A-Za-z])${secretName}(?:=|\s+))(?!${placeholderValue})(?:${quoted}|[^\s"'-][^\s"']*)`,
   "gu"
 );
 
@@ -83,11 +100,25 @@ export interface Scrubbed {
   readonly text: string;
 }
 
-export const scrubSecrets = (text: string): Scrubbed => {
-  const scrubbed = text
+export interface ScrubOptions {
+  readonly emails: "redact" | "keep";
+}
+
+const redactEmails: ScrubOptions = { emails: "redact" };
+
+export const scrubSecrets = (
+  text: string,
+  options: ScrubOptions = redactEmails
+): Scrubbed => {
+  const withoutCredentials = text
     .replaceAll(pemBlock, REDACTED)
-    .replaceAll(urlCredentials, REDACTED)
-    .replaceAll(emailAddress, EMAIL)
+    .replaceAll(urlCredentials, REDACTED);
+
+  const scrubbed = (
+    options.emails === "redact"
+      ? withoutCredentials.replaceAll(emailAddress, EMAIL)
+      : withoutCredentials
+  )
     .replaceAll(jwt, REDACTED)
     .replaceAll(prefixedKey, REDACTED)
     .replaceAll(bearer, `$<scheme>${REDACTED}`)

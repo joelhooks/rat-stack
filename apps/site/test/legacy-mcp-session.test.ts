@@ -201,6 +201,7 @@ it.effect(
 
         for (const [index, name, input] of [
           [10, "swagStock", {}],
+          [13, "swagWall", {}],
           [
             11,
             "swagRequest",
@@ -221,6 +222,27 @@ it.effect(
               },
               size: "one-size",
               ticket: "synthetic-legacy-ticket",
+              proof: {
+                kind: "sin",
+                category: "swallowed-error",
+                language: "ts",
+                snippet: "try {\n  await charge(order)\n} catch {}\n",
+              },
+              receipt: {
+                citations: [
+                  {
+                    route: "/lore/the-fence",
+                    quote: "A synthetic quote for a legacy session.",
+                    fit: "This codebase has no lint gate on empty catch blocks.",
+                  },
+                  {
+                    route: "/systems/fence",
+                    quote: "Another synthetic quote for the same session.",
+                    fit: "Its hooks would stop this commit before it reaches review.",
+                  },
+                ],
+              },
+              wall: "hide",
             },
           ],
         ] as const) {

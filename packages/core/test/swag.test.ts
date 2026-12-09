@@ -31,8 +31,12 @@ import {
   swagRequest,
   swagRequestNotFound,
   swagSourceOf,
+  SwagPages,
   swagStock,
   swagTicketSource,
+  SWAG_PROOF_DOES_NOT_COVER_ITEM,
+  SWAG_PROOF_MESSAGES,
+  SWAG_RECEIPT_MESSAGES,
 } from "../src/swag.js";
 import type { PreparedSwagRequest } from "../src/swag.js";
 import { fenceMessage } from "./fixtures/fence-message.js";
@@ -61,9 +65,54 @@ const failures = {
   SwagOffline: swagOffline,
 } as const;
 
+const spotCheck = "/lore/the-fence";
+
+const pageText =
+  "The fence holds every agent to the same rules. A commit that breaks the rules never lands.";
+
+const pages = {
+  read: (route: string) =>
+    Effect.succeed(
+      route === spotCheck || route === "/lore/cartridges"
+        ? Option.some({ routePath: route, text: pageText })
+        : Option.none()
+    ),
+};
+
 const input = (ticket: string) => ({
   item: "shirt" as const,
   size: "l" as const,
+  proof: {
+    kind: "mutant" as const,
+    mutantId: "3f9c0d7a3f9c0d7a3f9c0d7a",
+    idEpoch: 1,
+    toolVersion: "0.2.3",
+    genre: "SwallowTag" as const,
+    functionName: "applyDiscount",
+    before: "missed" as const,
+    after: "caught" as const,
+    function: Redacted.make("export const applyDiscount = () => 1"),
+    test: Redacted.make("it('refuses an expired coupon', () => {})"),
+  },
+  receipt: {
+    citations: [
+      {
+        route: "https://ratstack.sh/lore/the-fence.md",
+        quote: Redacted.make("A commit that breaks the rules never lands."),
+        fit: Redacted.make(
+          "Their repo has no pre-commit hook, so a broken commit lands today."
+        ),
+      },
+      {
+        route: "/lore/cartridges",
+        quote: Redacted.make("The fence holds every agent to the same rules."),
+        fit: Redacted.make(
+          "Every agent in this repo writes its own rules, so none of them agree."
+        ),
+      },
+    ],
+  },
+  wall: "hide" as const,
   email: Redacted.make("Canary.Person+swag@GoogleMail.com"),
   shipTo: {
     name: Redacted.make("Canary Name"),
@@ -118,6 +167,8 @@ it.effect.prop(
       const desk = {
         available: scenario.desk,
         stock: () => Effect.die("unused"),
+        wall: () => Effect.die("unused"),
+        spotCheck: () => Effect.succeed(spotCheck),
         bindingOf: (prepared: PreparedSwagRequest) =>
           Effect.succeed(`bound:${prepared.item}:${prepared.size}`),
         submit: (prepared: PreparedSwagRequest) => {
@@ -153,6 +204,7 @@ it.effect.prop(
 
       const outcome = yield* requestSwag.handler(input(ticket)).pipe(
         Effect.provideService(SwagDesk, desk),
+        Effect.provideService(SwagPages, pages),
         Effect.provideService(SwagGate, {
           allow: () => Effect.succeed(scenario.gate),
         }),
@@ -171,6 +223,7 @@ it.effect.prop(
           requestId: "swag_0123456789abcdef0123456789abcdef",
           secret: "c".repeat(64),
           status: "pending",
+          wall: "hide",
           message: SWAG_REVIEW,
         });
       } else {
@@ -188,6 +241,11 @@ it.effect.prop(
       for (const prepared of submitted) {
         expect(Redacted.value(prepared.person)).toBe("canaryperson@gmail.com");
         expect(JSON.stringify(prepared)).not.toContain("Canary");
+        expect(JSON.stringify(prepared)).not.toContain("applyDiscount");
+        expect(prepared.qualification.citedRoutes).toEqual([
+          "/lore/the-fence",
+          "/lore/cartridges",
+        ]);
       }
     }),
   { arbitrary: { runs: 200 } }
@@ -222,6 +280,8 @@ it.effect.prop(
           Effect.sync(() => reached.push("stock")).pipe(
             Effect.as({ items: [], shipsTo: [] })
           ),
+        wall: () => Effect.die("unused"),
+        spotCheck: () => Effect.die("unused"),
         bindingOf: () => Effect.die("unused"),
         submit: () => Effect.die("unused"),
         status: () =>
@@ -435,6 +495,9 @@ it("every swag refusal says what failed, why, and the next call", () => {
     SWAG_NOT_SHIPPING_THERE,
     SWAG_ALREADY_REQUESTED,
     SWAG_REQUEST_NOT_FOUND,
+    SWAG_PROOF_DOES_NOT_COVER_ITEM,
+    ...Object.values(SWAG_PROOF_MESSAGES),
+    ...Object.values(SWAG_RECEIPT_MESSAGES),
   ]) {
     expect(fenceMessage(message)).toBeDefined();
   }
