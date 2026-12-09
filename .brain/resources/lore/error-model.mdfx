@@ -57,6 +57,16 @@ sources:
     publisher: "Kit Langton"
     note: "Topic framing for expected failures and defects; older TaggedErrorClass and catchAllDefect names are not used here."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Bug 2: try/catch in a generator never catches an Effect failure."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L138-L142
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
+    publisher: "Effect-TS"
+    note: "A refused operation fails its span, asserted with a recording tracer."
+    accessed: "2026-12-09"
 ---
 
 A defect is an unexpected execution failure.
@@ -77,6 +87,10 @@ The brand stops two classes with the same fields from being assignable to each o
 Inside a generator, `return yield*` can raise a yieldable error directly.
 `Effect.fail` can also place an error in the expected failure channel, the `E` parameter of the Effect type.
 Do not throw an ordinary exception to represent a declared refusal.
+
+The reverse also fails.
+A `try`/`catch` around `yield*` inside a generator never sees the Effect's expected failure, because that failure is a value in `E`.
+Recover with `catchTag`. `tryCatchInEffectGen` is an error in rat-stack's checker.
 
 ## Translate implementation failures without losing their meaning
 
@@ -118,6 +132,10 @@ Do not treat it as general domain recovery.
 Catching every cause and returning success erases whether the program refused work or crashed.
 A later caller cannot tell which repair is needed.
 Keep refusal, unexpected failure, and successful completion distinct.
+
+The trace must keep the difference too. A refused operation fails its span.
+A test with a recording tracer can assert it.
+A handler that swallows the refusal then fails the test instead of turning up during an incident.
 
 ## Effect idiom and house rule
 

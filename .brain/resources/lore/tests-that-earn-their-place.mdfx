@@ -52,6 +52,26 @@ sources:
     publisher: "Kit Langton"
     note: "Topic framing for Effect-aware tests and replaceable services; the property/model standard is rat-stack's policy."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/TestApp.ts"
+    publisher: "Effect-TS"
+    note: "Tests supply a recording tracer."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L26-L56
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
+    publisher: "Effect-TS"
+    note: "Span names use route templates, never raw ids."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L166-L172
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
+    publisher: "Effect-TS"
+    note: "No secret appears in any span attribute value."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L175-L291
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/test/Telemetry.test.ts"
+    publisher: "Effect-TS"
+    note: "Exact diagnostic reason sequences are asserted."
+    accessed: "2026-12-09"
 ---
 
 A service is a named interface. A Layer describes how to build a service and supply its dependencies.
@@ -113,6 +133,21 @@ When the sensitive-query test was first written, deleting `token` from the filte
 An independent sensitive-key property closed the gap.
 [Property-based testing](/lore/property-based-testing) records that planted violation and the smaller counterexample.
 
+## Assert the telemetry too
+
+A span an operator or agent relies on is part of the behavior.
+If someone drops it, a test should fail. Otherwise the gap shows up during an incident.
+
+Supply a recording Tracer through a Layer, the same way the test supplies any other service. Then assert:
+
+- Span names use the route template, such as `PUT /polls/:pollId/response`. A raw id never appears in a span name.
+- A refused operation ends its span as a failure.
+- A diagnostic that explains a refusal records the exact sequence of reasons, so a dropped or reordered reason fails the test.
+- No secret or personal value appears in any span attribute value. State the forbidden values independently, as the sensitive-key property above does.
+
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L26-L56) tests its spans this way, with a [recording tracer in its test app](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288).
+[Trace operations where they mean something](/lore/trace-meaningful-operations) covers which spans to keep.
+
 ## Generate histories when order matters
 
 The inspection lifecycle keeps its first terminal outcome after later commands.
@@ -135,6 +170,7 @@ Keep the counterexample or missing assertion that explains the behavior gap.
 
 - Effect-aware tests supply runtime services, own scopes, and support controlled time.
 - In rat-stack, no manual Effect runtime in tests. Prefer properties and models; prove new properties with planted violations.
+- Assert the spans an operator relies on.
 - Live-provider behavior needs separate proof for each cartridge.
 
 See also: [properties](/lore/property-based-testing), [models](/lore/model-based-testing), [scenes](/lore/ui-behaviour-is-a-scene), [exploration](/lore/agents-explore-tests-remember), and [the fence](/lore/the-fence).

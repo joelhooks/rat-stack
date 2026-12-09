@@ -31,6 +31,21 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L13-L25
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/04-background-own-root.md"
+    publisher: "Effect-TS"
+    note: "Work that outlives its caller starts a root span linked to the span that started it."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/Telemetry.ts#L123-L131
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/Telemetry.ts"
+    publisher: "Effect-TS"
+    note: "Background runs clear inherited span annotations, links and log annotations."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
 ---
 
 A crashed server loses timers that existed only in memory. Decide whether to restore scheduled work and identify its durable recovery data.
@@ -47,9 +62,24 @@ A scheduler restarts but pending deadlines silently disappear.
 
 Source: `packages/effect/src/workflow/DurableClock.ts`, `packages/effect/src/workflow/DurableDeferred.ts`, `packages/effect/src/workflow/WorkflowEngine.ts`, `packages/effect/src/Schedule.ts`.
 
+## Trace the wakeup on its own
+
+A timer fires long after the request that set it has ended.
+Left as a child of that request, a 10 ms request shows a 60-second child that nobody waited for.
+
+Start the wakeup as its own root trace and link it to the span that scheduled it.
+Capture that span with `Effect.option(Effect.currentSpan)` when the timer is recorded.
+Clear request-scoped annotations and links before the run.
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L13-L25) shows this shape on a timed poll.
+
+Every scheduled timer should end exactly once: started = fired + cancelled + failed.
+That balance is the alarm for a timer lost in a restart or fired twice. The alarm never blocks.
+
+rat-stack's site tracer, `privateTracer`, currently drops span links and attributes. That is the current privacy tradeoff.
+
 ## How to check
 
-Crash before the deadline. Recover it from storage and test both wakeup and cancellation. This check is our proposal. The books do not prescribe it.
+Crash before the deadline. Recover it from storage, test both wakeup and cancellation, and check that recovered timers keep the balance. This check is our proposal. The books do not prescribe it.
 
 Continue with [Durable work needs storage](/lore/durable-work-needs-storage), [Restart must reconstruct known state](/lore/restart-from-known-state).
 

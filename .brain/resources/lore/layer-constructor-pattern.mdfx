@@ -29,6 +29,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Drift has two Layers: silent needs nothing, and layer needs SourceRepository."
     accessed: "2026-11-08"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Bug 1: a plain function returning Effect.gen gets no span."
+    accessed: "2026-12-09"
 ---
 
 **Goal:** write a [Layer](/lore/layers-make-dependencies-explicit) the way you would write a class constructor.
@@ -41,7 +46,7 @@ A service is the named [interface](/lore/one-schema-three-surfaces) callers use 
 `FlagJournal` records flag changes.
 Its `memory` Layer is a constructor:
 
-```ts repo=rat-stack path=packages/core/src/flag-journal.ts at=a3f5a14861ce89913e82bea0f7ba02c83e8d4725 lines=34-41 {38,40} title="Ref.make is a field; FlagJournal.of is the method table"
+```ts repo=rat-stack path=packages/core/src/flag-journal.ts at=a3f5a14861ce89913e82bea0f7ba02c83e8d4725 lines=34-41 {38,40,41} title="Ref.make is a field; FlagJournal.of is the method table"
 
 ```
 
@@ -49,7 +54,7 @@ Read it as a class:
 
 - `Layer.effect(FlagJournal, …)` is the constructor for `FlagJournal`.
 - `Ref.make([])` creates a private field. Only the returned methods can reach `entries`.
-- `FlagJournal.of({ … })` returns the methods, checked against the service interface.
+- `FlagJournal.of({ … })` returns the methods, checked against the service interface. Each method is built with `Effect.fn("FlagJournal.list")`, so every call gets a span named owner-dot-operation.
 
 Each build of the Layer runs the constructor once and creates a fresh `entries` list.
 

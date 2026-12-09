@@ -71,7 +71,7 @@ Look for technical debt and patterns that should not spread:
 
 For each one:
 
-1. Write the lint rule or test that fails on it first. Put a real-`oxlint` fixture test beside the other rule tests in `packages/core/test/`. Break the rule once to watch the test fail.
+1. Write the lint rule or test that fails on it first. Put a real-`oxlint` fixture test beside the other rule tests in `packages/core/test/`. Break the rule once to watch the test fail. The same holds for an Effect diagnostic in `tsconfig.base.json`: keep a planted-bug fixture (a floating Effect, try/catch in a generator, an Effect run inside an Effect, a missing span) that the checker must fail on and name, and rerun it after `pnpm bump:checkers`. Deleting one config line turns every catch off without a sound, and only that fixture notices. rat-stack has no such fixture yet; see [the fence](/lore/the-fence#prove-the-fence-still-catches).
 2. Then fix every existing instance, so the rule starts at zero findings.
 3. If some findings have to stay for now, record them as a baseline. Prefer shrinking it; growth is allowed with a one-line reason in the PR.
 4. Delete code that nothing uses. Git keeps it.

@@ -27,6 +27,11 @@ sources:
     publisher: "rat-stack"
     note: "Code-ready, deployed, and behavior-verified are separate claims."
     accessed: "2026-11-11"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L79-L83
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Removing one config line turns the Effect rules off with no error."
+    accessed: "2026-12-09"
 ---
 
 Name the failure before choosing the check. The testing ladder starts with the fastest check that can catch that failure.
@@ -69,6 +74,11 @@ That property exercises decisions over generated input. It complements the liste
 ## Keep the full gate
 
 `pnpm check` runs typechecks, formatting checks, and type-aware lint.
+
+A passing check proves only that its configured rules found nothing.
+A gate test that plants a floating Effect would prove the rules are still on, because the checker must fail on it.
+rat-stack has no such test yet. See [the fence](/lore/the-fence#prove-the-fence-still-catches).
+
 Lefthook runs checks and tests on the staged tree before a commit. CI still checks and tests the whole repo.
 A failed hook needs a fix; disabling it bypasses the fence.
 

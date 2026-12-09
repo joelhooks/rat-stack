@@ -44,6 +44,16 @@ sources:
     publisher: "Cloudflare"
     note: "Work after the response keeps the Worker alive until it settles."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/06-parent-or-link.md#L13-L25
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/06-parent-or-link.md"
+    publisher: "Effect-TS"
+    note: "Parent when the caller waits; link on push or fan-out."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
 ---
 
 ## What it does
@@ -83,6 +93,7 @@ The incidents come from drovr on 2026-10-23.
 - **Seam:** `joinIntakeLayer` saves a ready contact with a pending-delivery marker. `JoinRequest.afterResponse` runs delivery through `waitUntil`. A five-minute sweep redrives indexed pending contacts with their submission ids.
 - **Erase:** the contact is removed after its event tombstone lands. The sweep retries indexed pending erases.
 - **Limit:** record and sweep-index writes are separate. A failed index write can strand delivery or erasure. An early erase can also prevent the request's ready commit. [`packages/core/spec/README.md`](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/README.md#weaker-environments) records both gaps and the operator backstops.
+- **Trace and alarm:** work the caller doesn't wait for should start its own root span, linked to the request that caused it. Today delivery runs inside the request's span, and the site's private tracer drops links. Accepted joins should balance against delivered + pending + erased. The alarm for a gap is not built yet.
 - **Fence:** `packages/core/test/join-answer-at-commit.model.test.ts` and `packages/core/test/intake-sweep.model.test.ts`.
 - **Incident:** drovr's ingress forward. Five `POST /events` answered 503 after their events committed.
 - **Principle:** [answer-at-commit](https://github.com/joelhooks/rat-stack/blob/main/skills/durability/principles/answer-at-commit.md).
@@ -137,7 +148,7 @@ The incidents come from drovr on 2026-10-23.
 - A provider call never runs inside a held database lease.
 - The join answer does not wait on delivery. Its uniform response is not proof that every storage write succeeded.
 - Each provider has one timeout value. Config sets it at the [composition root](/lore/structure-effect-by-domain).
-- Every fan-out names its bound.
+- Every fan-out names its bound and its trace shape. A fan-out the caller waits for stays under the caller's span. Work pushed after the answer, or out to many receivers, starts a new root with links.
 - Effect stays at the pinned version. These patterns add no dependency.
 
 The idle lease of 250 ms is a guess. drovr lists the same value with an expiry. Measure it before you depend on it.

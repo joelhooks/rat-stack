@@ -27,6 +27,16 @@ sources:
     publisher: "Cloudflare"
     note: "Failed alarms retry with exponential backoff. Alarms execute at least once."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/06-parent-or-link.md#L23-L25
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/06-parent-or-link.md"
+    publisher: "Effect-TS"
+    note: "Parent when the caller waits; link on push or fan-out."
+    accessed: "2026-12-09"
 ---
 
 A [feature flag](/systems/flags) declares a ladder of values.
@@ -79,12 +89,21 @@ The Pending attempt exists before the approval gate.
 A separate outcome records success, denial, or failure.
 An interrupted call can remain Pending. The authoritative position can still show a committed receipt.
 
+So attempts balance: attempts = successes + denials + failures + still Pending.
+Pending that never drains is the alarm. It never blocks a flip.
+
 A crash before projection leaves the dirty marker intact.
 Redrive uses the committed value. It clears a marker only if that marker still names the projected version.
 
 Cloudflare retries failed alarms six times, starting with two seconds of backoff.
 After the final failed retry, the [adapter](/lore/hexagonal-architecture) schedules a fresh alarm at the next exponential backoff step.
 An internal redrive method also supports operator recovery.
+
+The alarm runs after the operator's call has returned, so its projection is background work.
+It belongs in its own root trace, linked to the flip that set the dirty marker.
+rat-stack's site tracer, `privateTracer`, currently drops span links and attributes. That is the current privacy tradeoff.
+
+Dirty markers balance too: a projection eventually clears every marker that was set.
 
 Readers never call the Durable Object.
 They read KV and apply the declaration's `failurePolicy`.

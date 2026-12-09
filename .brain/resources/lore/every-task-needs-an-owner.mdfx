@@ -26,6 +26,16 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L13-L25
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/04-background-own-root.md"
+    publisher: "Effect-TS"
+    note: "A detached run left under its request misreports the trace; start a root with a link."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/Telemetry.ts#L123-L131
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/Telemetry.ts"
+    publisher: "Effect-TS"
+    note: "Background runs clear inherited span annotations, links and log annotations."
+    accessed: "2026-12-09"
 ---
 
 Managed worker abstractions make lifecycle policy visible. A task that escapes its owner also escapes that owner’s shutdown and failure handling.
@@ -42,11 +52,16 @@ A request returns but unobserved child work fails or holds resources indefinitel
 
 `Effect.forkScoped` and `FiberSet` attach work to a [Scope](/lore/scopes-own-resources). `Effect.forkDetach` detaches the [fiber](/lore/concurrent-work-needs-an-owner) from its parent. The runtime can still stop it. Add recovery policy separately.
 
+Detaching the fiber doesn't detach its trace. Without action, the task stays a child of a request that has already ended.
+
+Parent work the caller waits for.
+Start work that outlives its caller as its own root, linked to the span that started it, with inherited request annotations cleared.
+
 Source: `packages/effect/src/Effect.ts`, `packages/effect/src/Scope.ts`, `packages/effect/src/FiberSet.ts`.
 
 ## How to check
 
-Interrupt the owner. Verify child completion or interruption, resource release, and the reported outcome. This check is our proposal. The books do not prescribe it.
+Interrupt the owner. Verify child completion or interruption, resource release, the reported outcome, and that a detached task's spans start a new trace. This check is our proposal. The books do not prescribe it.
 
 Continue with [Supervision chooses what restarts](/lore/supervision-is-a-recovery-policy), [Durable work needs storage](/lore/durable-work-needs-storage).
 

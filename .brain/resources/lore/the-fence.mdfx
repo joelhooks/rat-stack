@@ -37,6 +37,21 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Rule-limit note; used for the limits of syntax-based enforcement."
     accessed: "2026-10-01"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Five planted bugs, each valid TypeScript, and the Effect rule that names each one."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L79-L83
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Removing one config line turns the Effect rules off with no error."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/tsconfig.base.json#L29-L32
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. tsconfig.base.json"
+    publisher: "Effect-TS"
+    note: "effectFn set to inferred-span and untraced so effectFnOpportunity can fire."
+    accessed: "2026-12-09"
 ---
 
 The fence is the compiler checks, lint rules, tests, and hooks that enforce project rules.
@@ -50,6 +65,27 @@ The pieces live in `oxlint.config.ts`, `scripts/oxlint-plugin-boundaries.ts`, `s
 A fence has limits. The lint rules use syntax and known aliases; they do not resolve every dynamic import, package condition, or cross-file re-export. The public Brain note [Oxlint rule limits](/resources/lint-rule-limits) lists those cases.
 
 When lint misses a case, improve the rule or boundary. These rules cannot establish whole-program behavior.
+
+## Prove the fence still catches
+
+A fence can stop catching without anyone noticing.
+In the [Effect Days 2026 workshop's demo](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30), five planted bugs all pass the plain type check.
+
+Removing one config line turns every Effect catch off with no error ([step 5](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L79-L83)).
+One of those bugs is a write with no `yield*`. It compiles but never runs, so the data ends up quietly wrong.
+
+So a gate test should plant the bugs the Effect rules exist for, and assert that the checker fails and names each one:
+
+- a floating Effect
+- `try`/`catch` inside a generator
+- running an Effect inside an Effect
+- a missing span
+
+The workshop makes a missing span a lint failure.
+It sets `effectFn` to `["inferred-span", "untraced"]` and turns `effectFnOpportunity` on, so a plain function returning `Effect.gen` must become `Effect.fn("Owner.operation")` or `Effect.fnUntraced`.
+
+With the default `["span"]`, the rule matches only code that already traces, [so it never fires](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/tsconfig.base.json#L29-L32).
+rat-stack's checker already fails the first three bugs. It does not flag a missing span yet, and no gate test plants these bugs yet.
 
 ## Where to enforce a correction
 

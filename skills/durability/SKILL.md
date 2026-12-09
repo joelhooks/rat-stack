@@ -166,6 +166,8 @@ Rank by risk of lost work, repeated effects, and cascading failure. The numbers 
 15. **Observe useful outcomes, backlog, and saturation.**
     - Failure prevented: Fast failures, parked work, or growing queues look healthy.
     - Effect answer and remaining work: `Metric.counter`, `gauge`, `histogram`. Dashboards and alerts sit outside the constructors.
+    - State each lifecycle's balance as an invariant, such as started = closed + failed and delivered = closed, and alarm on the gap. The alarm never blocks. A duplicate or a lost event can pass every unit test and still show up as one imbalance ([Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10)).
+    - A metric label is a value you filter a dashboard by, from a small closed set like `outcome`. One item's id goes on a span attribute, never a label. A counter exported from a Worker carries an `isolate` label because each isolate's counter restarts from zero. Sum across isolates, and write reset-aware queries ([labels versus attributes](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/10-labels-vs-attributes.md#L13-L26)).
     - Book evidence: [B8]; [B12] Ch. 26
 
 > Protect critical clients by giving them their own pool to call.
@@ -200,7 +202,7 @@ This is house composition, not a claim that the authors recommend these products
 
 Keep one recovery authority for each operation. When an existing Durable Object or database already owns progress, adapt it; do not add a second ledger by default.
 
-`Effect.forkDetach` is the detached-fiber name in 4.0.0; there is no `forkDaemon`. Detaching changes lifetime inside a live runtime. It does not persist work.
+`Effect.forkDetach` is the detached-fiber name in 4.0.0; there is no `forkDaemon`. Detaching changes lifetime inside a live runtime. It does not persist work. On a Worker it can also lose telemetry. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L26-L29) measured this under `pnpm dev`: Alchemy builds exporters per event and flushes them when the event's scope closes, so spans and logs a detached fiber makes after the response vanished. Hand post-response work to `waitUntil`, which holds the event open until the work settles.
 
 ## Check the uncomfortable boundaries
 

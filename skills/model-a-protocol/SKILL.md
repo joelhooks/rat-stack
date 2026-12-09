@@ -44,7 +44,7 @@ A fix to a protocol that has no model does not wait for one. Land the fix with i
 5. **Write the configs.** There are three kinds:
    - **safety:** `INVARIANTS`, small bounds. It must exit 0 and reach a minimum distinct-state count. A smaller count means the model stopped exploring.
    - **liveness:** `PROPERTY` only, under fairness and a finite crash budget. Every invariant also belongs to a safety config.
-   - **weaker:** an environment the code does not rule out. The test expects exit 12 and the named invariant. The README records the harm and the backstop.
+   - **weaker:** an environment the code does not rule out. The test expects exit 12 and the named invariant. The README records the harm and the backstop. Where the invariant can be counted, the backstop includes a balance alarm in production. For join intake, accepted = delivered + pending + erased; a stranded pending key shows up as a gap. The model proves the gap can happen at these bounds, and the alarm shows when it does. The alarm never blocks.
 6. **Flip every guard.** For each invariant except `TypeOK`, replace one line of the spec so the guard is gone. Checked against only that invariant, the flipped spec must exit 12 and name it. Any other result means the flip tests nothing.
 7. **Give each flip a twin.** A twin is a behaviour test that runs the real code through the same counterexample. Break the real guard once by hand, watch the twin fail, restore it, and record the date and failure in the README. The test checks that the twin's title and the code guard still exist. That check is a tie, not proof. Only a mutation proves the twin.
 8. **Map actions to code.** The README's action map names the function and await behind each spec action.

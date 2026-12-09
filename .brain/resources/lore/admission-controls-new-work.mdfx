@@ -23,6 +23,11 @@ sources:
     publisher: "Effect contributors"
     note: "The local example uses one held permit to demonstrate refusal, then admission after release."
     accessed: "2026-11-15"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/10-labels-vs-attributes.md#L13-L26
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/10-labels-vs-attributes.md"
+    publisher: "Effect-TS"
+    note: "An outcome label is a closed set; ids go on span attributes."
+    accessed: "2026-12-09"
 ---
 
 Admission control decides whether to accept incoming work.
@@ -64,6 +69,9 @@ The single permit makes the example small; it is not a production capacity recom
 The semaphore returns a local result.
 It does not define an HTTP response or a caller retry policy.
 The caller must decide how to handle `Option.none`.
+
+To watch refusals, count admissions with an `outcome` label of `served` or `refused`, a closed set you filter by.
+A caller or request id goes on the span, never on the metric.
 
 Rejection still costs resources.
 Google SRE describes client-side throttling that caps outgoing traffic when many requests are rejected.

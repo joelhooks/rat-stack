@@ -31,6 +31,16 @@ sources:
     publisher: "Cloudflare"
     note: "HTTP-triggered waitUntil extends execution for up to 30 seconds after response or disconnect; calls share this allowance. This is a platform reference, not book lore."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L13-L25
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/slides/pages/telemetry/04-background-own-root.md"
+    publisher: "Effect-TS"
+    note: "Post-response work starts a root span linked to the request that started it."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/Telemetry.ts#L123-L131
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/Telemetry.ts"
+    publisher: "Effect-TS"
+    note: "Background runs clear inherited span annotations, links and log annotations."
+    accessed: "2026-12-09"
 ---
 
 A bounded request pass and a durable recovery record solve different problems. On HTTP Workers, waitUntil extends execution for up to 30 seconds after response or disconnect; that allowance is shared.
@@ -45,11 +55,18 @@ Three 20-second attempts plus delays need more time than the post-response allow
 
 Use one deadline for the pass and cap every attempt at remaining time. `Context.Reference` can hold an intentional default budget. Do not cache an absolute deadline in it. Persist an undelivered marker for independent redrive.
 
+Work handed to `waitUntil` runs after the caller stopped waiting.
+Give it its own root span with a link to the request span, and clear the request's annotations first.
+A redrive is also its own root. It links to nothing live; the persisted marker is its cause.
+
 Source: `packages/effect/src/Context.ts`, `packages/effect/src/Effect.ts`.
 
 ## How to check
 
 Use a 25-second example budget. Cancel post-response work, then redrive the persisted marker with the same operation identity and prove duplicate safety. This check is our proposal. The books do not prescribe it.
+
+In the trace, the post-response pass appears as its own root, linked to the request that started it.
+rat-stack's site tracer, `privateTracer`, currently discards links, so that link is not exported today.
 
 Continue with [Timeouts bound waiting](/lore/timeouts-bound-waiting), [Retry needs idempotent effects](/lore/retry-needs-idempotency).
 

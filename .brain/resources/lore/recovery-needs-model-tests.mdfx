@@ -35,6 +35,16 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L105-L109
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "A retried delivery stores results twice while the tests pass."
+    accessed: "2026-12-09"
 ---
 
 A stateful property compares generated commands with real behavior. Deterministic initial state makes failures reproducible and shrinkable. Check the model by injecting a [defect](/lore/effect-basics).
@@ -56,6 +66,11 @@ Source: `packages/effect/src/Arbitrary.ts`, `packages/effect/src/testing/TestClo
 ## How to check
 
 Plant a known transition bug. Require the property to fail and yield a replayable, valid counterexample. This check is our proposal. The books do not prescribe it.
+
+A model checks only the histories it generates.
+State the same lifecycle balance as a production counter invariant, such as `started = closed + failed`, and alarm when it breaks without blocking the work.
+In the [Effect Days 2026 workshop exercise](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L105-L109), a retried delivery stores results twice while the tests still pass.
+The imbalance between received and closed counts is what shows it.
 
 Continue with [Checkpoints follow the promised commit](/lore/checkpoints-follow-commits), [Circuit breakers have state](/lore/circuit-breakers-have-state).
 
