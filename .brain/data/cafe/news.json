@@ -1,6 +1,132 @@
 [
   {
     "kind": "launch",
+    "url": "https://github.com/Effect-TS/effect-days-2026-workshop",
+    "source": "https://github.com/Effect-TS/effect-days-2026-workshop",
+    "title": "Effect Days 2026 workshop: a full Effect app to clone",
+    "summary": "The \"Agent-Ready Effect\" workshop: a live polling app on Workers and Durable Objects, its slide deck, local telemetry dashboards and the exercises.",
+    "date": "2026-12-09",
+    "repo": "Effect-TS/effect-days-2026-workshop",
+    "author": {
+      "github": "Effect-TS",
+      "x": "EffectTS_"
+    },
+    "engagement": {
+      "stars": 5
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "effect-days-2026",
+      "why": "The official workshop app runs locally, no account needed"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/acoyfellow/effect-contracts",
+    "source": "https://x.com/acoyfellow/status/2130627424366817589",
+    "title": "effect-contracts fails changes outside an agent's allowed files",
+    "summary": "List the files, bindings, database tables and hosts a coding agent's task may touch; a check reads the git diff and fails on anything outside.",
+    "date": "2026-12-09",
+    "repo": "acoyfellow/effect-contracts",
+    "author": {
+      "github": "acoyfellow",
+      "x": "acoyfellow"
+    },
+    "engagement": {
+      "stars": 7
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 2,
+      "topic": "agent-write-scope",
+      "why": "Catches an agent editing auth during a billing fix"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/fayimora/alchemy-dokploy",
+    "source": "https://x.com/fayimora/status/2130678866020569179",
+    "title": "alchemy-dokploy manages Dokploy from Alchemy",
+    "summary": "An Alchemy provider for Dokploy: declare Dokploy projects, apps, databases, domains and servers in TypeScript, and Alchemy deploys them. Early; tested on Dokploy 0.31.4.",
+    "date": "2026-12-09",
+    "repo": "fayimora/alchemy-dokploy",
+    "author": {
+      "github": "fayimora",
+      "x": "fayimora"
+    },
+    "engagement": {
+      "stars": 2
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "alchemy-dokploy",
+      "why": "Alchemy deploys to your own servers, not just clouds"
+    }
+  },
+  {
+    "kind": "post",
+    "url": "https://github.com/alchemy-run/alchemy/pull/4247",
+    "source": "https://github.com/alchemy-run/alchemy/pull/4247",
+    "title": "Alchemy merges a Polar provider for usage billing",
+    "summary": "Merged PR: products, meters and prices for Polar, a payments service built for usage-based billing, live in alchemy.run.ts beside the Worker that sells them.",
+    "date": "2026-12-09",
+    "repo": "alchemy-run/alchemy",
+    "author": {
+      "github": "sam-goodwin",
+      "x": "samgoodwin89"
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "alchemy-polar",
+      "why": "Pricing lives in code next to the app"
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=oSiQJbg2_5A",
+    "source": "https://www.youtube.com/watch?v=oSiQJbg2_5A",
+    "title": "Pentiminax: an Effect 4 introduction in French",
+    "summary": "A French-language introduction to Effect 4: typed errors, retries and timeouts, dependency injection, concurrency and observability, with its limits and use cases.",
+    "date": "2026-12-09",
+    "repo": null,
+    "author": {
+      "github": null,
+      "x": "Pentiminax"
+    },
+    "engagement": {
+      "views": 922
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 1,
+      "topic": "effect-intro-video",
+      "why": "A first look at Effect 4 for French speakers"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.19",
+    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.19",
+    "title": "tla-ts 0.0.19 checks more real TypeScript, faster",
+    "summary": "Five releases in a day: more of JavaScript runs natively, checks use less CPU, and Effect's HashMap and Option files check again.",
+    "date": "2026-12-09",
+    "repo": "aidenybai/tla-ts",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "tla-ts",
+      "why": "Model-check real Effect code in less time"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://github.com/fedeya/corte",
     "source": "https://github.com/fedeya/corte",
     "title": "corte lets coding agents make films in TypeScript",
@@ -20,12 +146,12 @@
   },
   {
     "kind": "release",
-    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.14",
-    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.14",
-    "title": "tla-ts 0.0.14 checks Effect's own source faster",
-    "summary": "Checking real TypeScript runs faster and more exactly: 138 Effect files take 20% less CPU, and crashes link to a prefilled bug report.",
+    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.12",
+    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.12",
+    "title": "XState 6 beta.12 reports refused events",
+    "summary": "XState now reports each event it refuses, with the reasons, and a parent can react when a child refuses one.",
     "date": "2026-12-08",
-    "repo": "aidenybai/tla-ts",
+    "repo": "statelyai/xstate",
     "author": {
       "github": null,
       "x": null
@@ -33,8 +159,8 @@
     "interest": {
       "substance": "release",
       "editorial": 1,
-      "topic": "tla-ts",
-      "why": "Model-check real Effect code in less time"
+      "topic": "xstate-v6",
+      "why": "See why an event was ignored, not just that it was"
     }
   },
   {
@@ -57,22 +183,25 @@
     }
   },
   {
-    "kind": "release",
-    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.9",
-    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.9",
-    "title": "XState 6 beta.9 checks rules after every step",
-    "summary": "Apps can declare rules that must always hold, and each change can check its before and after values. The feature is experimental.",
-    "date": "2026-12-05",
-    "repo": "statelyai/xstate",
+    "kind": "launch",
+    "url": "https://github.com/jdegoes/foundations-of-quality-software-2026",
+    "source": "https://github.com/jdegoes/foundations-of-quality-software-2026",
+    "title": "Foundations of Quality Software: an Effect Days workshop",
+    "summary": "Workshop materials from Effect Days 2026 on building quality software when agents write much of the code. Exercises use Effect 4.2 and TypeScript 7.",
+    "date": "2026-12-07",
+    "repo": "jdegoes/foundations-of-quality-software-2026",
     "author": {
-      "github": null,
-      "x": null
+      "github": "jdegoes",
+      "x": "jdegoes"
+    },
+    "engagement": {
+      "stars": 1
     },
     "interest": {
-      "substance": "release",
+      "substance": "technique",
       "editorial": 1,
-      "topic": "xstate-v6",
-      "why": "Catch bad state the moment it happens"
+      "topic": "effect-days-2026",
+      "why": "Each exercise stays red until the code is right"
     }
   },
   {
@@ -92,6 +221,28 @@
       "editorial": 1,
       "topic": "effect-ui-react",
       "why": "Use React's component libraries from Effect UI"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/southpolesteve/vite-plugin-cloudflare-chunks",
+    "source": "https://github.com/southpolesteve/vite-plugin-cloudflare-chunks",
+    "title": "Testing ways to split a Worker's code into chunks",
+    "summary": "An experimental plugin that compares ways to split a Worker's bundle into chunks, to pick defaults for Cloudflare's Vite plugin and cf command.",
+    "date": "2026-12-05",
+    "repo": "southpolesteve/vite-plugin-cloudflare-chunks",
+    "author": {
+      "github": "southpolesteve",
+      "x": null
+    },
+    "engagement": {
+      "stars": 27
+    },
+    "interest": {
+      "substance": "proof",
+      "editorial": 1,
+      "topic": "worker-chunking",
+      "why": "A one-line change could stop reloading the whole Worker"
     }
   },
   {
@@ -240,7 +391,7 @@
       "x": null
     },
     "engagement": {
-      "stars": 98
+      "stars": 99
     },
     "interest": {
       "substance": "demo",
@@ -520,7 +671,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 167
+      "stars": 171
     },
     "interest": {
       "substance": "tool",
@@ -693,7 +844,7 @@
     },
     "source": "https://github.com/ankurmans/caldrin-search-oss",
     "engagement": {
-      "stars": 603
+      "stars": 646
     },
     "interest": {
       "substance": "tool",
@@ -1087,390 +1238,6 @@
     }
   },
   {
-    "kind": "launch",
-    "url": "https://github.com/nanocodexyz/harnesslang",
-    "title": "harnesslang compiles agent harnesses to each platform's durability",
-    "summary": "A language for agent harnesses whose compiler proves a program against each target's crash guarantees, such as Durable Objects or native Rust, then emits code.",
-    "date": "2026-11-14",
-    "repo": "nanocodexyz/harnesslang",
-    "author": {
-      "github": "nanocodexyz",
-      "x": null
-    },
-    "source": "https://github.com/nanocodexyz/harnesslang",
-    "engagement": {
-      "stars": 25
-    },
-    "interest": {
-      "substance": "proof",
-      "editorial": 1,
-      "topic": "harnesslang",
-      "why": "A compiler that proves crash guarantees"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://zenn.dev/yasuakiomokawa/articles/de83bb4c4ea928",
-    "title": "Moving a React app to Foldkit one path at a time",
-    "summary": "Moves a frontend from React to Foldkit in 22 issues: each path boots the old or new app, and existing end-to-end tests gate each step.",
-    "date": "2026-11-14",
-    "repo": null,
-    "author": {
-      "github": "YasuakiOmokawa",
-      "x": null
-    },
-    "source": "https://zenn.dev/yasuakiomokawa/articles/de83bb4c4ea928",
-    "interest": {
-      "substance": "technique",
-      "editorial": 2,
-      "topic": "foldkit-migration",
-      "why": "React to Foldkit, one path at a time"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=O_zcc6Xl12g",
-    "title": "All Code Is Slop (Except Mine)",
-    "summary": "Talk on scaling coding agents with architecture, lint rules, automated tests, runtime and formal verification; reports 11,000 PRs in a month with about 0.5% reverts.",
-    "date": "2026-11-14",
-    "repo": null,
-    "author": {
-      "github": "poteto",
-      "x": "poteto"
-    },
-    "source": "https://www.youtube.com/watch?v=O_zcc6Xl12g",
-    "engagement": {
-      "views": 524716
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "agent-guardrails",
-      "why": "Half a million views on agent guardrails"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/SandroMaglione/tabletop-grand-prix",
-    "title": "Tabletop Grand Prix: a browser racer on Effect and Alchemy",
-    "summary": "A time-attack racer with a global leaderboard and ghost laps, built on Effect 4.1.4 with Alchemy beta.87's Cloudflare provider.",
-    "date": "2026-11-14",
-    "repo": "SandroMaglione/tabletop-grand-prix",
-    "author": {
-      "github": "SandroMaglione",
-      "x": "SandroMaglione"
-    },
-    "source": "https://tabletop-grand-prix.typeonce.games",
-    "engagement": {
-      "stars": 4
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "game-demo",
-      "why": "A full game on Effect and Alchemy"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://effect-cqrs.dambox.ch/blog/i-clicked-twice/",
-    "source": "https://effect-cqrs.dambox.ch/blog/i-clicked-twice/",
-    "title": "I clicked twice: one request id stops double payments",
-    "summary": "A payment retried after a timeout charges twice. Giving each request an id, stored with its events, makes the retry return the first answer.",
-    "date": "2026-11-14",
-    "repo": "davidnussio/effect-cqrs",
-    "author": {
-      "github": "davidnussio",
-      "x": "davidnussio"
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 2,
-      "topic": "effect-cqrs",
-      "why": "Retries are everywhere; one id makes them safe"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=fM5FDXIjlaY",
-    "title": "Effect Module of the Week 7: Cluster workflows",
-    "summary": "Effect Workflow replaces hand-written crash bookkeeping: each activity's result is recorded and replayed after a crash, and a workflow stays in progress without running.",
-    "date": "2026-11-13",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=fM5FDXIjlaY",
-    "engagement": {
-      "views": 428
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "effect-motw",
-      "why": "Workflows replace crash bookkeeping"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/davidnussio/effect-cqrs",
-    "title": "effect-cqrs brings CQRS and event sourcing to Effect v4",
-    "summary": "Trial port of a 2019 CQRS and event sourcing module to Effect v4: event store, projections, sagas, outbox, crypto-shredding and upcasting.",
-    "date": "2026-11-13",
-    "repo": "davidnussio/effect-cqrs",
-    "author": {
-      "github": "davidnussio",
-      "x": "davidnussio"
-    },
-    "source": "https://x.com/davidnussio/status/2121142090721833322",
-    "engagement": {
-      "stars": 5
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "cqrs",
-      "why": "Event sourcing ported to Effect v4"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/rivet-dev/open-orange",
-    "title": "OpenOrange runs Workers and Durable Objects on any cloud",
-    "summary": "Runs Cloudflare Workers, Durable Objects and Workflows unchanged on AWS, GCP, Azure or your own servers on Node or Bun, with no-downtime migrations.",
-    "date": "2026-11-12",
-    "repo": "rivet-dev/open-orange",
-    "author": {
-      "github": "NathanFlurry",
-      "x": "NathanFlurry"
-    },
-    "source": "https://x.com/NathanFlurry/status/2120915020355658240",
-    "engagement": {
-      "stars": 873
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "workers-anywhere",
-      "why": "Workers and Durable Objects on any cloud"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://github.com/alchemy-run/alchemy/pull/3260",
-    "title": "Alchemy Domain PR proves aggregate invariants with Z3",
-    "summary": "Open PR: Prove checks an aggregate's declared invariants for every state and command, and Explore searches command sequences for violations, using the Z3 solver.",
-    "date": "2026-11-12",
-    "repo": "alchemy-run/alchemy",
-    "author": {
-      "github": "sam-goodwin",
-      "x": "samgoodwin89"
-    },
-    "source": "https://github.com/alchemy-run/alchemy/pull/3260",
-    "interest": {
-      "substance": "proof",
-      "editorial": 1,
-      "topic": "domain-z3",
-      "why": "Open PR: aggregate invariants proved"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://developers.cloudflare.com/workers/framework-guides/web-apps/foldkit/#deploy-with-alchemy",
-    "title": "Cloudflare's Foldkit guide covers deploying with Alchemy",
-    "summary": "The Workers framework guide for Foldkit covers SPA, SSG and SSR builds on Workers Assets, and now has a section on deploying with Alchemy.",
-    "date": "2026-11-12",
-    "repo": null,
-    "author": {
-      "github": "devinjameson",
-      "x": "devinjameson"
-    },
-    "source": "https://x.com/devinjameson/status/2121017721211036124",
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "foldkit-cloudflare",
-      "why": "Cloudflare documents Foldkit with Alchemy"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=fNpJ63QjK-k",
-    "title": "Effect Module of the Week 6: Cluster idempotency",
-    "summary": "How Effect Cluster's at-least-once delivery can repeat work, and the fixes: idempotency keys, transactional handlers and delegating to Workflows.",
-    "date": "2026-11-12",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=fNpJ63QjK-k",
-    "engagement": {
-      "views": 332
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "effect-motw",
-      "why": "Making Cluster delivery idempotent"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/artile/foldkit-bombadil-spike",
-    "title": "Bombadil fuzzes a real Foldkit app",
-    "summary": "Measured proof of concept: Bombadil drives a real Foldkit app through DOM actions, Messages sent over Foldkit's Port API, and headless property tests.",
-    "date": "2026-11-12",
-    "repo": "artile/foldkit-bombadil-spike",
-    "author": {
-      "github": "artile",
-      "x": null
-    },
-    "source": "https://github.com/artile/foldkit-bombadil-spike",
-    "engagement": {
-      "stars": 0
-    },
-    "interest": {
-      "substance": "proof",
-      "editorial": 1,
-      "topic": "bombadil",
-      "why": "Measured fuzzing of a real Foldkit app"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=JcY0th6QuMg",
-    "title": "Fork Every Business: Alchemy, Effect and AI",
-    "summary": "A conversation on Alchemy: an app and its cloud written as one TypeScript program, why Effect layers fit it, and how agents can copy, change and remix a company that is code.",
-    "date": "2026-11-11",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=JcY0th6QuMg",
-    "engagement": {
-      "views": 254
-    },
-    "interest": {
-      "substance": "announcement",
-      "editorial": 0,
-      "topic": "alchemy-talk",
-      "why": "A conversation on Alchemy"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=YOZF2tN8YmY",
-    "title": "Effect LSP: smarter rules, faster linting",
-    "summary": "A clip from Effect Office Hours 53 on the Effect language service: smarter diagnostic rules and faster linting.",
-    "date": "2026-11-10",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=YOZF2tN8YmY",
-    "engagement": {
-      "views": 579
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 0,
-      "topic": "effect-lsp",
-      "why": "Effect language service rules"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/archiboi69/domain-devtools",
-    "title": "Domain Devtools draws Alchemy Domain models",
-    "summary": "Generates Mermaid command diagrams and aggregate state overviews from Alchemy Domain models, to inspect their contracts, decisions, events and evolution.",
-    "date": "2026-11-10",
-    "repo": "archiboi69/domain-devtools",
-    "author": {
-      "github": "archiboi69",
-      "x": null
-    },
-    "source": "https://github.com/archiboi69/domain-devtools",
-    "engagement": {
-      "stars": 26
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "domain-devtools",
-      "why": "Diagrams from Domain models"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=kU2FpNm65-k",
-    "title": "Effect Office Hours 52 with Resonate HQ",
-    "summary": "Office Hours 52 hosts the founder of Resonate HQ, which builds open durable execution: async and await across TypeScript, Python and more.",
-    "date": "2026-11-09",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=kU2FpNm65-k",
-    "engagement": {
-      "views": 238
-    },
-    "interest": {
-      "substance": "announcement",
-      "editorial": 0,
-      "topic": "durable-execution",
-      "why": "Office Hours on durable execution"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/clavia-labs/tardigrade/releases/tag/v0.55.0",
-    "title": "Tardigrade 0.55 on Effect 4.1",
-    "summary": "Durable, event-driven actors for TypeScript; v0.54 moved to Effect 4.1 stable and v0.55 adds remote methods to the client.",
-    "date": "2026-11-07",
-    "repo": "clavia-labs/tardigrade",
-    "author": {
-      "github": "clavia-labs",
-      "x": "arjunkmrm"
-    },
-    "source": "https://github.com/clavia-labs/tardigrade/releases",
-    "engagement": {
-      "stars": 475
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 0,
-      "topic": "tardigrade",
-      "why": "Tardigrade moves to Effect 4.1"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/foldkit/foldkit/pull/1655",
-    "title": "Foldkit Blocks and Effect Layers preview",
-    "summary": "A new preview: Blocks are built through Layers, take InMessages and compose their updates, with less child initialization wiring. APIs may change before stable.",
-    "date": "2026-11-07",
-    "repo": "foldkit/foldkit",
-    "author": {
-      "github": "foldkit",
-      "x": "devinjameson"
-    },
-    "source": "https://x.com/devinjameson/status/2119175626066104745",
-    "engagement": {
-      "stars": 1241
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "foldkit-blocks",
-      "why": "Blocks built through Layers"
-    }
-  },
-  {
     "kind": "release",
     "url": "https://stately.ai/blog/2026-11-05-xstate-v6-beta",
     "title": "XState 6 beta and @xstate/effect 1.0 beta",
@@ -1516,50 +1283,6 @@
   },
   {
     "kind": "release",
-    "url": "https://www.npmjs.com/package/@yielded/effect-tsrs/v/0.2.2",
-    "title": "rat-stack aligns its tsrs checker pins",
-    "summary": "rat-stack uses effect-tsrs 0.2.2 with --strict --type-check for TypeScript and Effect diagnostics. Plain tsrs 0.20.0 targets TypeScript 7.1 beta. Patched tsc checks parity on checker bumps. effect-tsrs 0.2.2 needs `--type-check` to report ordinary TypeScript errors.",
-    "date": "2026-10-26",
-    "repo": "joelhooks/rat-stack",
-    "author": {
-      "github": "joelhooks",
-      "x": "joelhooks"
-    },
-    "source": "https://www.npmjs.com/package/@yielded/effect-tsrs/v/0.2.2",
-    "engagement": {
-      "stars": 209
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 0,
-      "topic": "rat-stack-checkers",
-      "why": "rat-stack checker pins"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://www.npmjs.com/package/@yielded/effect-tsrs/v/0.2.0",
-    "title": "effect-tsrs runs Effect diagnostics on tsrs",
-    "summary": "rat-stack type-checks with effect-tsrs 0.2.0 in strict mode, so Effect warnings fail. Patched tsc remains a separate CI backstop.",
-    "date": "2026-10-24",
-    "repo": "joelhooks/rat-stack",
-    "author": {
-      "github": "joelhooks",
-      "x": "joelhooks"
-    },
-    "source": "https://www.npmjs.com/package/@yielded/effect-tsrs/v/0.2.0",
-    "engagement": {
-      "stars": 209
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 0,
-      "topic": "rat-stack-checkers",
-      "why": "Effect diagnostics on tsrs"
-    }
-  },
-  {
-    "kind": "release",
     "url": "https://blog.cloudflare.com/typescript-rust-port/",
     "title": "tsrs joins the stack as the fast typecheck",
     "summary": "rat-stack adds tsrs for fast typechecks. It does not run Effect diagnostics, so patched tsc stays in the gate.",
@@ -1578,28 +1301,6 @@
       "editorial": 0,
       "topic": "rat-stack-checkers",
       "why": "tsrs as the fast typecheck"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/Effect-TS/tsgo/releases/tag/%40effect%2Ftsgo%400.56.0",
-    "title": "@effect/tsgo 0.56.0 released",
-    "summary": "Effect language service for tsgo now builds, tests and ships against the TypeScript beta channel, currently the 7.1.0 beta compiler.",
-    "date": "2026-10-21",
-    "repo": "Effect-TS/tsgo",
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://github.com/Effect-TS/tsgo/releases",
-    "engagement": {
-      "stars": 337
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 0,
-      "topic": "effect-tsgo",
-      "why": "The language service tracks the TypeScript beta"
     }
   }
 ]
