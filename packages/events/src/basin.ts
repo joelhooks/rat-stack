@@ -5,6 +5,7 @@ import {
   EventSinkError,
   RawEventSchema,
 } from "@rat-stack/core/event-sink";
+import type { RawEvent } from "@rat-stack/core/event-sink";
 import "alchemy/Phase";
 import { Random } from "alchemy/Random";
 import { retain } from "alchemy/RemovalPolicy";
@@ -31,13 +32,14 @@ const retainInProd =
     ? identity
     : retain(Stage.pipe(Effect.map((stage) => stage === "prod")));
 
-export const basinFoundation = ({ id }: BasinOptions) =>
-  Effect.gen(function* declareBasinFoundation() {
+export const basinFoundation = Effect.fn("basinFoundation")(
+  function* basinFoundation({ id }: BasinOptions) {
     const { bucket, stream } = yield* basinStream(`${id}Events`);
     const salt = yield* Random(`${id}VisitorSalt`).pipe(retainInProd);
 
     return { bucket, salt, stream } as const;
-  });
+  }
+);
 
 export const Basin = ({ id }: BasinOptions) =>
   Layer.unwrap(
@@ -58,14 +60,15 @@ export const Basin = ({ id }: BasinOptions) =>
 
       return Layer.mergeAll(
         Layer.succeed(EventSink, {
-          send: (events) =>
-            Effect.forEach((event: (typeof events)[number]) =>
-              unstructuredRow(event)
-            )(events).pipe(
+          send: Effect.fn("EventSink.send")((events: readonly RawEvent[]) =>
+            Effect.forEach((event: RawEvent) => unstructuredRow(event))(
+              events
+            ).pipe(
               Effect.flatMap((records) => writer.send(records)),
               Effect.mapError((cause) => new EventSinkError({ cause })),
               Effect.provide(RuntimeContext.RuntimeContext.phantom)
-            ),
+            )
+          ),
         }),
         Layer.succeed(VisitorSalt, {
           salt: saltValue.pipe(Effect.map((secret) => Redacted.value(secret))),

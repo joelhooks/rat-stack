@@ -30,7 +30,9 @@ const payload: AgentIntakeRequest = {
 };
 
 const browser = Layer.succeed(SubscriberIntake, {
-  submit: () => Effect.succeed({ kind: "accepted" } as const),
+  submit: Effect.fn("SubscriberIntake.submit")(() =>
+    Effect.succeed({ kind: "accepted" } as const)
+  ),
 });
 
 const layer = (

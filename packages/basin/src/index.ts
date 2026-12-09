@@ -11,18 +11,19 @@ const retainInProd =
     ? identity
     : retain(Stage.pipe(Effect.map((stage) => stage === "prod")));
 
-export const basinStream = (name: string) =>
-  Effect.gen(function* declareBasinStream() {
-    const bucket = yield* Cloudflare.R2.Bucket(`${name}Bucket`, {}).pipe(
-      retainInProd
-    );
+export const basinStream = Effect.fn("basinStream")(function* basinStream(
+  name: string
+) {
+  const bucket = yield* Cloudflare.R2.Bucket(`${name}Bucket`, {}).pipe(
+    retainInProd
+  );
 
-    const stream = yield* Cloudflare.Pipelines.Stream(`${name}Stream`, {
-      http: { enabled: false },
-    }).pipe(retainInProd);
+  const stream = yield* Cloudflare.Pipelines.Stream(`${name}Stream`, {
+    http: { enabled: false },
+  }).pipe(retainInProd);
 
-    return { bucket, stream } as const;
-  });
+  return { bucket, stream } as const;
+});
 
 const sinkToken = Config.Redacted("EVENTS_SINK_TOKEN").pipe(
   Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv())
@@ -41,34 +42,33 @@ export interface IcebergSinkOptions {
   readonly table: string;
 }
 
-export const icebergSink = ({
+export const icebergSink = Effect.fn("icebergSink")(function* icebergSink({
   bucketName,
   maintenance = {},
   name,
   streamName,
   table,
-}: IcebergSinkOptions) =>
-  Effect.gen(function* declareIcebergSink() {
-    const token = yield* sinkToken;
+}: IcebergSinkOptions) {
+  const token = yield* sinkToken;
 
-    const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
-      ...maintenance,
-      bucketName,
+  const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
+    ...maintenance,
+    bucketName,
+    token,
+  }).pipe(retainInProd);
+
+  const sink = yield* Cloudflare.Pipelines.Sink(`${name}Sink`, {
+    config: {
+      bucket: catalog.bucketName,
+      namespace: "default",
+      tableName: table,
       token,
-    }).pipe(retainInProd);
+    },
+    format: { compression: "zstd", type: "parquet" },
+    type: "r2_data_catalog",
+  }).pipe(retainInProd);
 
-    const sink = yield* Cloudflare.Pipelines.Sink(`${name}Sink`, {
-      config: {
-        bucket: catalog.bucketName,
-        namespace: "default",
-        tableName: table,
-        token,
-      },
-      format: { compression: "zstd", type: "parquet" },
-      type: "r2_data_catalog",
-    }).pipe(retainInProd);
-
-    return yield* Cloudflare.Pipelines.Pipeline(`${name}Pipeline`, {
-      sql: Output.interpolate`INSERT INTO ${sink.name} SELECT * FROM ${streamName}`,
-    }).pipe(retainInProd);
-  });
+  return yield* Cloudflare.Pipelines.Pipeline(`${name}Pipeline`, {
+    sql: Output.interpolate`INSERT INTO ${sink.name} SELECT * FROM ${streamName}`,
+  }).pipe(retainInProd);
+});

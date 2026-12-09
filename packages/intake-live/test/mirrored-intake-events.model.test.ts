@@ -65,83 +65,84 @@ const testStore = Effect.gen(function* buildTestStore() {
 const idsOf = (statements: readonly IntakeStatement[]) =>
   new Set(statements.map((statement) => statement.id));
 
-const runAgainstModel = (generated: readonly (typeof Step.Type)[]) =>
-  Effect.gen(function* mirroredModel() {
-    const vault = yield* testStore;
-    const basin = yield* testStore;
-    const down = yield* Ref.make(false);
+const runAgainstModel = Effect.fnUntraced(function* runAgainstModel(
+  generated: readonly (typeof Step.Type)[]
+) {
+  const vault = yield* testStore;
+  const basin = yield* testStore;
+  const down = yield* Ref.make(false);
 
-    const flakyBasin: IntakeEvents["Service"] = {
-      erase: (actor) =>
-        Effect.flatMap(Ref.get(down), (isDown) =>
-          isDown ? Effect.die("basin down") : basin.events.erase(actor)
-        ),
-      record: (statements, contact) =>
-        Effect.flatMap(Ref.get(down), (isDown) =>
-          isDown
-            ? Effect.fail(new IntakeEventsUnavailable({}))
-            : basin.events.record(statements, contact)
-        ),
-    };
+  const flakyBasin: IntakeEvents["Service"] = {
+    erase: (actor) =>
+      Effect.flatMap(Ref.get(down), (isDown) =>
+        isDown ? Effect.die("basin down") : basin.events.erase(actor)
+      ),
+    record: (statements, contact) =>
+      Effect.flatMap(Ref.get(down), (isDown) =>
+        isDown
+          ? Effect.fail(new IntakeEventsUnavailable({}))
+          : basin.events.record(statements, contact)
+      ),
+  };
 
-    const mirrored = mirrorIntakeEvents(vault.events, flakyBasin);
-    const expectedVault = new Map<string, ContactRef>();
-    const expectedBasin = new Map<string, ContactRef>();
+  const mirrored = mirrorIntakeEvents(vault.events, flakyBasin);
+  const expectedVault = new Map<string, ContactRef>();
+  const expectedBasin = new Map<string, ContactRef>();
 
-    for (const [index, step] of generated.entries()) {
-      yield* Ref.set(down, step.mirrorDown);
+  for (const [index, step] of generated.entries()) {
+    yield* Ref.set(down, step.mirrorDown);
 
-      const actor = actorOf(step.actor);
+    const actor = actorOf(step.actor);
 
-      if (step.kind === "record") {
-        const statement = statementAt(step.actor, index);
+    if (step.kind === "record") {
+      const statement = statementAt(step.actor, index);
 
-        const exit = yield* Effect.exit(
-          mirrored.record([statement], {
-            agentRef: "agent-under-test",
-            email: `person-${step.actor}@example.com`,
-          })
-        );
+      const exit = yield* Effect.exit(
+        mirrored.record([statement], {
+          agentRef: "agent-under-test",
+          email: `person-${step.actor}@example.com`,
+        })
+      );
 
-        expect(Exit.isSuccess(exit)).toBe(true);
-        expectedVault.set(statement.id, actor);
-
-        if (!step.mirrorDown) {
-          expectedBasin.set(statement.id, actor);
-        }
-
-        continue;
-      }
-
-      const exit = yield* Effect.exit(mirrored.erase(actor));
-
-      expect(Exit.isSuccess(exit)).toBe(!step.mirrorDown);
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expectedVault.set(statement.id, actor);
 
       if (!step.mirrorDown) {
-        for (const expected of [expectedVault, expectedBasin]) {
-          for (const [id, owner] of expected) {
-            if (owner === actor) {
-              expected.delete(id);
-            }
+        expectedBasin.set(statement.id, actor);
+      }
+
+      continue;
+    }
+
+    const exit = yield* Effect.exit(mirrored.erase(actor));
+
+    expect(Exit.isSuccess(exit)).toBe(!step.mirrorDown);
+
+    if (!step.mirrorDown) {
+      for (const expected of [expectedVault, expectedBasin]) {
+        for (const [id, owner] of expected) {
+          if (owner === actor) {
+            expected.delete(id);
           }
         }
       }
     }
+  }
 
-    expect(idsOf(yield* vault.inspect.statements)).toStrictEqual(
-      new Set(expectedVault.keys())
-    );
+  expect(idsOf(yield* vault.inspect.statements)).toStrictEqual(
+    new Set(expectedVault.keys())
+  );
 
-    expect(idsOf(yield* basin.inspect.statements)).toStrictEqual(
-      new Set(expectedBasin.keys())
-    );
+  expect(idsOf(yield* basin.inspect.statements)).toStrictEqual(
+    new Set(expectedBasin.keys())
+  );
 
-    const erasedInBasin = new Set(yield* basin.inspect.erased);
+  const erasedInBasin = new Set(yield* basin.inspect.erased);
 
-    for (const actor of yield* vault.inspect.erased) {
-      expect(erasedInBasin.has(actor)).toBe(true);
-    }
-  });
+  for (const actor of yield* vault.inspect.erased) {
+    expect(erasedInBasin.has(actor)).toBe(true);
+  }
+});
 
 describe("mirrored intake events", () => {
   it.effect.prop(

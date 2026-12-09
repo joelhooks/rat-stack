@@ -233,10 +233,11 @@ export const CatalogMemory = Layer.effect(
     const quarantined = yield* Ref.make(new Map<string, string>());
 
     return CatalogStore.of({
-      quarantine: (row, reason) =>
+      quarantine: Effect.fn("CatalogStore.quarantine")((row, reason) =>
         Ref.update(quarantined, (current) =>
           new Map(current).set(`${row.stream}:${row.seq}`, reason)
-        ),
+        )
+      ),
       record: Effect.fn("CatalogMemory.record")(function* record(rows) {
         const parsed = yield* validateCatalogRows(rows);
 

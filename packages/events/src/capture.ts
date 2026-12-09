@@ -31,98 +31,97 @@ const encodeRequestBody = Schema.encodeEffect(RequestBodySchema);
 
 const decodeRawEvent = Schema.decodeUnknownEffect(RawEventSchema);
 
-const recordRequest = <RB>(
+const recordRequest = Effect.fnUntraced(function* recordRequest<RB>(
   options: CaptureOptions<RB>,
   request: HttpServerRequest.HttpServerRequest,
   response: HttpServerResponse.HttpServerResponse,
   startedAt: number,
   finishedAt: number
-) =>
-  Effect.gen(function* recordRequestEvent() {
-    const sink = yield* EventSink;
-    const salt = yield* (yield* VisitorSalt).salt;
-    const crypto = yield* SecureRandom.SecureRandom;
-    const { headers } = request;
-    const ip = headers["cf-connecting-ip"];
-    const userAgent = headers["user-agent"];
-    const receivedAt = DateTime.formatIso(DateTime.makeUnsafe(startedAt));
-    const url = new URL(request.url, "https://localhost");
-    const country = headers["cf-ipcountry"];
+) {
+  const sink = yield* EventSink;
+  const salt = yield* (yield* VisitorSalt).salt;
+  const crypto = yield* SecureRandom.SecureRandom;
+  const { headers } = request;
+  const ip = headers["cf-connecting-ip"];
+  const userAgent = headers["user-agent"];
+  const receivedAt = DateTime.formatIso(DateTime.makeUnsafe(startedAt));
+  const url = new URL(request.url, "https://localhost");
+  const country = headers["cf-ipcountry"];
 
-    const geo = requestGeoOf(request, {
-      captureCity: options.captureCity === true,
-    });
+  const geo = requestGeoOf(request, {
+    captureCity: options.captureCity === true,
+  });
 
-    const day = receivedAt.slice(0, 10);
+  const day = receivedAt.slice(0, 10);
 
-    const visitor = yield* resolveVisitor({
-      cookie: request.cookies[VISITOR_COOKIE],
-      day,
-      ip,
-      mode: options.identityMode,
-      salt,
+  const visitor = yield* resolveVisitor({
+    cookie: request.cookies[VISITOR_COOKIE],
+    day,
+    ip,
+    mode: options.identityMode,
+    salt,
+    userAgent,
+  });
+
+  const body = yield* decodeRequestBody(
+    withoutUndefined({
+      accept: headers.accept,
+      contentType: response.headers["content-type"],
+      durationMs: finishedAt - startedAt,
+      method: request.method,
+      path: url.pathname,
+      query: capturedQuery(url.searchParams),
+      referrer: referrerOf(headers.referer),
+      signedAgent: headers["signature-agent"] !== undefined,
+      status: response.status,
+      type: "request",
+    })
+  );
+
+  const event = yield* decodeRawEvent({
+    anonymousId: visitor.anonymousId,
+    body: yield* encodeRequestBody(body),
+    identityMode: options.identityMode,
+    messageId: yield* crypto.uuidV7(),
+    server: withoutUndefined({
+      ...geo,
+      country: isGeoLabel(country) ? country : geo.country,
+      host: headers.host ?? url.host,
+      ipHash:
+        ip === undefined
+          ? undefined
+          : yield* ipHashOf({ day, ip, mode: options.identityMode, salt }),
+      receivedAt,
       userAgent,
-    });
+    }),
+    source: "worker",
+    v: 1,
+  });
 
-    const body = yield* decodeRequestBody(
-      withoutUndefined({
-        accept: headers.accept,
-        contentType: response.headers["content-type"],
-        durationMs: finishedAt - startedAt,
-        method: request.method,
-        path: url.pathname,
-        query: capturedQuery(url.searchParams),
-        referrer: referrerOf(headers.referer),
-        signedAgent: headers["signature-agent"] !== undefined,
-        status: response.status,
-        type: "request",
-      })
-    );
+  yield* options.runInBackground(
+    sink.send([event]).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning("event sink rejected a request event", error)
+      ),
+      Effect.ignore
+    )
+  );
 
-    const event = yield* decodeRawEvent({
-      anonymousId: visitor.anonymousId,
-      body: yield* encodeRequestBody(body),
-      identityMode: options.identityMode,
-      messageId: yield* crypto.uuidV7(),
-      server: withoutUndefined({
-        ...geo,
-        country: isGeoLabel(country) ? country : geo.country,
-        host: headers.host ?? url.host,
-        ipHash:
-          ip === undefined
-            ? undefined
-            : yield* ipHashOf({ day, ip, mode: options.identityMode, salt }),
-        receivedAt,
-        userAgent,
-      }),
-      source: "worker",
-      v: 1,
-    });
-
-    yield* options.runInBackground(
-      sink.send([event]).pipe(
-        Effect.tapError((error) =>
-          Effect.logWarning("event sink rejected a request event", error)
-        ),
-        Effect.ignore
+  return visitor.issueCookie && isHtml(response)
+    ? yield* HttpServerResponse.setCookie(
+        response,
+        VISITOR_COOKIE,
+        visitor.anonymousId,
+        {
+          httpOnly: true,
+          maxAge: VISITOR_COOKIE_MAX_AGE,
+          path: "/",
+          sameSite: "lax",
+          secure: true,
+        }
       )
-    );
-
-    return visitor.issueCookie && isHtml(response)
-      ? yield* HttpServerResponse.setCookie(
-          response,
-          VISITOR_COOKIE,
-          visitor.anonymousId,
-          {
-            httpOnly: true,
-            maxAge: VISITOR_COOKIE_MAX_AGE,
-            path: "/",
-            sameSite: "lax",
-            secure: true,
-          }
-        )
-      : response;
-  }).pipe(Effect.provide(webCryptoLayer));
+    : response;
+}, Effect.provide(webCryptoLayer));
 
 export const UNCAPTURED_PATHS: ReadonlySet<string> = new Set([
   "/swag",

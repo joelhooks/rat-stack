@@ -10,15 +10,17 @@ const encoder = new TextEncoder();
 
 const isUuid = Schema.is(Schema.String.check(Schema.isUUID()));
 
-export const saltedHash = (salt: string, parts: readonly string[]) =>
-  Effect.gen(function* hashWithSalt() {
-    const digest = yield* Digest.Digest;
+export const saltedHash = Effect.fnUntraced(function* saltedHash(
+  salt: string,
+  parts: readonly string[]
+) {
+  const digest = yield* Digest.Digest;
 
-    return yield* digest.digestHex(
-      Digest.sha256,
-      encoder.encode([salt, ...parts].join("\u0000"))
-    );
-  });
+  return yield* digest.digestHex(
+    Digest.sha256,
+    encoder.encode([salt, ...parts].join("\u0000"))
+  );
+});
 
 export const ipHashOf = (input: {
   readonly day: string;
@@ -47,8 +49,8 @@ export interface Visitor {
 
 const anonymousIdOf = Schema.decodeUnknownEffect(AnonymousIdSchema);
 
-export const resolveVisitor = (input: VisitorInput) =>
-  Effect.gen(function* resolveVisitorId() {
+export const resolveVisitor = Effect.fn("resolveVisitor")(
+  function* resolveVisitor(input: VisitorInput) {
     if (input.mode === "daily") {
       const hashed = yield* saltedHash(input.salt, [
         "daily",
@@ -76,4 +78,5 @@ export const resolveVisitor = (input: VisitorInput) =>
       anonymousId: yield* anonymousIdOf(yield* crypto.uuidV7()),
       issueCookie: true,
     } satisfies Visitor;
-  });
+  }
+);

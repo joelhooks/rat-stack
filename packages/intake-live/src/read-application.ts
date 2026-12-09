@@ -18,8 +18,8 @@ const decodeRow = Schema.decodeUnknownEffect(
   Schema.fromJsonString(SealedStatementSchema)
 );
 
-export const unsealApplication = (rows: readonly SealedRow[], key: string) =>
-  Effect.gen(function* readSealedApplication() {
+export const unsealApplication = Effect.fn("unsealApplication")(
+  function* unsealApplication(rows: readonly SealedRow[], key: string) {
     // oxlint-disable-next-line unicorn/no-array-method-this-argument -- Effect.forEach is the Effect combinator, not an Array method with a thisArg.
     const statements = yield* Effect.forEach(rows, (row) =>
       decodeRow(row.sealed)
@@ -91,8 +91,8 @@ export const unsealApplication = (rows: readonly SealedRow[], key: string) =>
       submissionId: submitted.submissionId,
       submittedAt: submitted.timestamp,
     };
-  }).pipe(
-    Effect.withTracerEnabled(false),
-    // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Application reads can fail on plaintext contact fields; the operator failure must remain opaque.
-    Effect.catchCause(() => Effect.fail(new IntakeApplicationsUnavailable({})))
-  );
+  },
+  Effect.withTracerEnabled(false),
+  // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Application reads can fail on plaintext contact fields; the operator failure must remain opaque.
+  Effect.catchCause(() => Effect.fail(new IntakeApplicationsUnavailable({})))
+);

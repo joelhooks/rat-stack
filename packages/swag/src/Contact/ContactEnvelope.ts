@@ -71,12 +71,13 @@ export const canonicalContact = (contact: typeof Contact.Type) =>
     phone: contact.phone,
   });
 
-export const sha256Hex = (bytes: Uint8Array) =>
-  Effect.gen(function* digestBytes() {
-    const digest = yield* Digest.Digest;
+export const sha256Hex = Effect.fnUntraced(function* sha256Hex(
+  bytes: Uint8Array
+) {
+  const digest = yield* Digest.Digest;
 
-    return yield* digest.digestHex(Digest.sha256, bytes);
-  }).pipe(Effect.provide(Digest.layerWebCrypto));
+  return yield* digest.digestHex(Digest.sha256, bytes);
+}, Effect.provide(Digest.layerWebCrypto));
 
 export const envelopeDigest = (envelope: typeof ContactEnvelope.Type) =>
   sha256Hex(encoder.encode(canonicalEnvelope(envelope)));

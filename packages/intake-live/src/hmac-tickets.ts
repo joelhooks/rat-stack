@@ -28,33 +28,34 @@ const encodePayload = Schema.encodeEffect(
   Schema.fromJsonString(TicketPayloadSchema)
 );
 
-const deriveTicketKey = (secret: Redacted.Redacted) =>
-  Effect.gen(function* deriveKey() {
-    const base = yield* Effect.promise(() =>
-      crypto.subtle.importKey(
-        "raw",
-        encoder.encode(Redacted.value(secret)),
-        "HKDF",
-        false,
-        ["deriveKey"]
-      )
-    );
+const deriveTicketKey = Effect.fnUntraced(function* deriveTicketKey(
+  secret: Redacted.Redacted
+) {
+  const base = yield* Effect.promise(() =>
+    crypto.subtle.importKey(
+      "raw",
+      encoder.encode(Redacted.value(secret)),
+      "HKDF",
+      false,
+      ["deriveKey"]
+    )
+  );
 
-    return yield* Effect.promise(() =>
-      crypto.subtle.deriveKey(
-        {
-          hash: "SHA-256",
-          info: encoder.encode("ratstack:intake-ticket:v1"),
-          name: "HKDF",
-          salt: new Uint8Array(0),
-        },
-        base,
-        { hash: "SHA-256", length: 256, name: "HMAC" },
-        false,
-        ["sign", "verify"]
-      )
-    );
-  });
+  return yield* Effect.promise(() =>
+    crypto.subtle.deriveKey(
+      {
+        hash: "SHA-256",
+        info: encoder.encode("ratstack:intake-ticket:v1"),
+        name: "HKDF",
+        salt: new Uint8Array(0),
+      },
+      base,
+      { hash: "SHA-256", length: 256, name: "HMAC" },
+      false,
+      ["sign", "verify"]
+    )
+  );
+});
 
 const randomNonce = Effect.sync(() =>
   Base64Url.encode(crypto.getRandomValues(new Uint8Array(16)))

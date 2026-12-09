@@ -38,69 +38,70 @@ export const runPostgresMigrations = (
     withExecutor: (apply) => apply(executor),
   });
 
-export const registerPostgresMigrations = (options: {
+export const registerPostgresMigrations = Effect.fn(
+  "registerPostgresMigrations"
+)(function* registerPostgresMigrations(options: {
   readonly id: string;
   readonly databaseId: Input<string>;
   readonly directory: string;
   readonly schemaHash: Input<string>;
   readonly source: StaticConnectionSource;
-}) =>
-  Effect.gen(function* registerMigrations() {
-    const Migrate = Action(
-      "Database.PostgresMigrate",
-      Effect.gen(function* makeRunner() {
-        const connectionUrl = yield* resolveConnectionSource(options.source);
+}) {
+  const Migrate = Action(
+    "Database.PostgresMigrate",
+    Effect.gen(function* makeRunner() {
+      const connectionUrl = yield* resolveConnectionSource(options.source);
 
-        return (input: MigrationInput) =>
-          Effect.scoped(
-            Effect.gen(function* applyMigrations() {
-              const url = Redacted.value(yield* connectionUrl);
+      return (input: MigrationInput) =>
+        Effect.scoped(
+          Effect.gen(function* applyMigrations() {
+            const url = Redacted.value(yield* connectionUrl);
 
-              const { Client } = yield* Effect.promise(() => import("pg"));
+            const { Client } = yield* Effect.promise(() => import("pg"));
 
-              return yield* Effect.acquireUseRelease(
+            return yield* Effect.acquireUseRelease(
+              Effect.tryPromise({
+                catch: (cause) =>
+                  new PostgresMigrationConnectionError({ cause }),
+                // @effect-diagnostics-next-line asyncFunction:off -- The pg client exposes Promise-based connection setup.
+                try: async () => {
+                  const connection = new Client({ connectionString: url });
+
+                  await connection.connect();
+
+                  return connection;
+                },
+              }),
+              (connection) =>
+                runPostgresMigrations(
+                  input.directory,
+                  makePgMigrationExecutor(connection)
+                ),
+              (connection) =>
                 Effect.tryPromise({
                   catch: (cause) =>
                     new PostgresMigrationConnectionError({ cause }),
-                  // @effect-diagnostics-next-line asyncFunction:off -- The pg client exposes Promise-based connection setup.
-                  try: async () => {
-                    const connection = new Client({ connectionString: url });
+                  try: () => connection.end(),
+                }).pipe(Effect.orDie)
+            );
+          })
+        );
+    })
+  );
 
-                    await connection.connect();
-
-                    return connection;
-                  },
-                }),
-                (connection) =>
-                  runPostgresMigrations(
-                    input.directory,
-                    makePgMigrationExecutor(connection)
-                  ),
-                (connection) =>
-                  Effect.tryPromise({
-                    catch: (cause) =>
-                      new PostgresMigrationConnectionError({ cause }),
-                    try: () => connection.end(),
-                  }).pipe(Effect.orDie)
-              );
-            })
-          );
-      })
-    );
-
-    const result = yield* Migrate(`${options.id}-postgres-migrations`, {
-      databaseId: options.databaseId,
-      directory: options.directory,
-      schemaHash: options.schemaHash,
-      sourceDigest: connectionSourceDigest(options.source),
-    });
-
-    const runtimeContext = yield* CurrentRuntimeContext;
-
-    if (runtimeContext !== undefined) {
-      yield* runtimeContext.set(
-        sanitizeKey(`${options.id}PostgresMigrations`),
-        result
-      );
-    }
+  const result = yield* Migrate(`${options.id}-postgres-migrations`, {
+    databaseId: options.databaseId,
+    directory: options.directory,
+    schemaHash: options.schemaHash,
+    sourceDigest: connectionSourceDigest(options.source),
   });
+
+  const runtimeContext = yield* CurrentRuntimeContext;
+
+  if (runtimeContext !== undefined) {
+    yield* runtimeContext.set(
+      sanitizeKey(`${options.id}PostgresMigrations`),
+      result
+    );
+  }
+});

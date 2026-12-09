@@ -91,86 +91,84 @@ export const isSealKey = (rawPublicKey: Uint8Array) =>
     Effect.orElseSucceed(() => false)
   );
 
-export const sealContact = (
+export const sealContact = Effect.fn("sealContact")(function* sealContact(
   rawPublicKey: Uint8Array,
   contact: typeof Contact.Type,
   binding: Omit<ContactBinding, "kid">
-) =>
-  Effect.gen(function* seal() {
-    const kid = yield* kidOf(rawPublicKey);
-    const suite = makeSuite();
+) {
+  const kid = yield* kidOf(rawPublicKey);
+  const suite = makeSuite();
 
-    const recipientPublicKey = yield* attempt(
-      () =>
-        crypto.subtle.importKey(
-          "raw",
-          arrayBufferOf(rawPublicKey),
-          P256,
-          true,
-          []
-        ),
-      sealFailed
-    );
+  const recipientPublicKey = yield* attempt(
+    () =>
+      crypto.subtle.importKey(
+        "raw",
+        arrayBufferOf(rawPublicKey),
+        P256,
+        true,
+        []
+      ),
+    sealFailed
+  );
 
-    const sealed = yield* attempt(
-      () =>
-        suite.seal(
-          { recipientPublicKey, info },
-          encoder.encode(canonicalContact(contact)),
-          associatedData({ ...binding, kid })
-        ),
-      sealFailed
-    );
+  const sealed = yield* attempt(
+    () =>
+      suite.seal(
+        { recipientPublicKey, info },
+        encoder.encode(canonicalContact(contact)),
+        associatedData({ ...binding, kid })
+      ),
+    sealFailed
+  );
 
-    return {
-      v: ENVELOPE_VERSION,
-      kid,
-      enc: toBase64Url(new Uint8Array(sealed.enc)),
-      ct: toBase64Url(new Uint8Array(sealed.ct)),
-    } satisfies typeof ContactEnvelope.Type;
-  });
+  return {
+    v: ENVELOPE_VERSION,
+    kid,
+    enc: toBase64Url(new Uint8Array(sealed.enc)),
+    ct: toBase64Url(new Uint8Array(sealed.ct)),
+  } satisfies typeof ContactEnvelope.Type;
+});
 
-export const openContact = (
+export const openContact = Effect.fn("openContact")(function* openContact(
   privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
   envelope: typeof ContactEnvelope.Type,
   binding: Omit<ContactBinding, "kid">
-) =>
-  Effect.gen(function* open() {
-    const privateKey = privateKeys.get(envelope.kid);
+) {
+  const privateKey = privateKeys.get(envelope.kid);
 
-    if (privateKey === undefined) {
-      return yield* new ContactOpenFailed({ reason: "unknown_kid" });
-    }
+  if (privateKey === undefined) {
+    return yield* new ContactOpenFailed({ reason: "unknown_kid" });
+  }
 
-    const suite = makeSuite();
+  const suite = makeSuite();
 
-    const recipientKey = yield* attempt(
-      () =>
-        crypto.subtle.importKey("jwk", privateKey, P256, true, ["deriveBits"]),
-      openRejected
-    );
+  const recipientKey = yield* attempt(
+    () =>
+      crypto.subtle.importKey("jwk", privateKey, P256, true, ["deriveBits"]),
+    openRejected
+  );
 
-    const plaintext = yield* attempt(
-      () =>
-        suite.open(
-          {
-            recipientKey,
-            enc: arrayBufferOf(fromBase64Url(envelope.enc)),
-            info,
-          },
-          fromBase64Url(envelope.ct),
-          associatedData({ ...binding, kid: envelope.kid })
-        ),
-      openRejected
-    );
+  const plaintext = yield* attempt(
+    () =>
+      suite.open(
+        {
+          recipientKey,
+          enc: arrayBufferOf(fromBase64Url(envelope.enc)),
+          info,
+        },
+        fromBase64Url(envelope.ct),
+        associatedData({ ...binding, kid: envelope.kid })
+      ),
+    openRejected
+  );
 
-    return yield* Schema.decodeEffect(ContactJson)(
-      decoder.decode(plaintext)
-    ).pipe(
-      // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- the cause would carry decrypted contact text
-      Effect.mapError(() => new ContactOpenFailed({ reason: "bad_envelope" }))
-    );
-  });
+  return yield* Schema.decodeEffect(ContactJson)(
+    decoder.decode(plaintext)
+  ).pipe(
+    // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- the cause would carry decrypted contact text
+    Effect.mapError(() => new ContactOpenFailed({ reason: "bad_envelope" }))
+  );
+});
 
 export const generateDropKeys = Effect.gen(function* generate() {
   const pair = yield* attempt(
@@ -204,16 +202,16 @@ export const generateDropKeys = Effect.gen(function* generate() {
   };
 });
 
-export const openCommittedContact = (
-  privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
-  sealed: {
-    readonly envelope: string;
-    readonly contactDigest: string;
-    readonly requestId: string;
-    readonly country: string;
-  }
-) =>
-  Effect.gen(function* openCommitted() {
+export const openCommittedContact = Effect.fn("openCommittedContact")(
+  function* openCommittedContact(
+    privateKeys: ReadonlyMap<string, typeof PrivateJwk.Type>,
+    sealed: {
+      readonly envelope: string;
+      readonly contactDigest: string;
+      readonly requestId: string;
+      readonly country: string;
+    }
+  ) {
     const envelope = yield* Schema.decodeEffect(ContactEnvelopeJson)(
       sealed.envelope
     ).pipe(
@@ -235,4 +233,5 @@ export const openCommittedContact = (
       requestId: sealed.requestId,
       country: sealed.country,
     });
-  });
+  }
+);

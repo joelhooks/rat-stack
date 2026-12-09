@@ -80,12 +80,11 @@ const inputWith = (answers: AbuseInput["answers"]): AbuseInput => ({
   ticket: { mintedAt: 0, source: PAGE_TICKET_SOURCE },
 });
 
-const scoreLater = (input: AbuseInput) =>
-  Effect.gen(function* later() {
-    yield* TestClock.adjust("1 minute");
+const scoreLater = Effect.fnUntraced(function* scoreLater(input: AbuseInput) {
+  yield* TestClock.adjust("1 minute");
 
-    return yield* (yield* AbuseScore).score(input);
-  });
+  return yield* (yield* AbuseScore).score(input);
+});
 
 describe("jev abuse score", () => {
   it.effect.prop(
