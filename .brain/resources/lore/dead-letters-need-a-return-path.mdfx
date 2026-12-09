@@ -27,6 +27,11 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed; Work that outlives its caller starts a root span linked to the span that started it."
+    accessed: "2026-12-09"
 ---
 
 Partial batch failure needs a decision about failed records and successful siblings. Parking work is a recovery boundary. It does not prove successful processing.
@@ -45,9 +50,16 @@ A failed item disappears, blocks useful work, or causes successful siblings to r
 
 Source: `packages/effect/src/persistence/PersistedQueue.ts`, `packages/effect/src/workflow/DurableQueue.ts`.
 
+Parked work is one side of a balance: received = processed + parked.
+Alarm when the two sides drift, because a lost item and a duplicate both show up there.
+
+A redrive runs long after the original attempt.
+Start it as its own root trace, linked to the failed attempt's span, and keep it out from under the operator's request.
+rat-stack's site tracer, `privateTracer`, currently drops span links and attributes. That is the current privacy tradeoff.
+
 ## How to check
 
-Exhaust an item, find its failure record, repair it, and prove redrive resumes the intended waiter without repeating successful siblings. This check is our proposal. The books do not prescribe it.
+Exhaust an item, find its failure record, repair it, and prove redrive resumes the intended waiter without repeating successful siblings. Check that the balance still holds afterwards. This check is our proposal. The books do not prescribe it.
 
 Continue with [Retry needs idempotent effects](/lore/retry-needs-idempotency), [Golden signals expose overload](/lore/golden-signals-expose-overload).
 

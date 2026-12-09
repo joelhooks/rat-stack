@@ -3,6 +3,8 @@ import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle/Providers";
 import CatalogWorker from "@rat-stack/catalog-server/CatalogWorker";
 import MemesWorker, { MemeImages } from "@rat-stack/memes-server/memes-worker";
+import SwagWorker from "@rat-stack/swag-server/SwagWorker";
+import { SwagVaultDatabase } from "@rat-stack/swag/Vault/SwagVaultD1";
 import { turboCache } from "@rat-stack/turbo-cache";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
@@ -16,6 +18,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import privateAuth from "../site/src/auth/private-worker.js";
+import { SWAG_VAULT_BINDING } from "../site/src/swag/swag-vault-d1.js";
 import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop-worker.js";
 import { Website } from "../web/src/website.js";
@@ -41,6 +44,39 @@ const suggestionQueueBinding = Effect.fn("suggestionQueueBinding")(
     });
   }
 );
+
+const optionalEnv = (name: string, value: Option.Option<Redacted.Redacted>) =>
+  Option.match(value, {
+    onNone: () => ({}),
+    onSome: (secret) => ({ [name]: secret }),
+  });
+
+const secret = (name: string) => Config.option(Config.Redacted(name));
+
+const swagBindings = Effect.fn("swagBindings")(function* swagBindings(
+  site: Effect.Success<typeof Mischief>,
+  swag: Effect.Success<typeof SwagWorker>,
+  vault: Effect.Success<typeof SwagVaultDatabase>
+) {
+  yield* site.bind`${vault}`({
+    bindings: [
+      { name: SWAG_VAULT_BINDING, databaseId: vault.databaseId, type: "d1" },
+    ],
+  });
+
+  yield* site.bind`${swag}`({
+    bindings: [{ name: "SWAG", service: swag.workerName, type: "service" }],
+    env: {
+      ...optionalEnv("SWAG_INTAKE_TOKEN", yield* secret("SWAG_INTAKE_TOKEN")),
+      ...optionalEnv("SWAG_PEPPER", yield* secret("SWAG_PEPPER")),
+      ...optionalEnv("SWAG_ID_KEY", yield* secret("SWAG_ID_KEY")),
+      ...optionalEnv(
+        "SWAG_SEAL_PUBLIC_KEY",
+        yield* secret("SWAG_SEAL_PUBLIC_KEY")
+      ),
+    },
+  });
+});
 
 const gateway = Effect.gen(function* declareGateway() {
   const website = yield* Website;
@@ -223,12 +259,18 @@ export default Alchemy.Stack(
 
     yield* suggestionQueueBinding(mischief, catalog);
 
+    const swagVault = yield* SwagVaultDatabase.pipe(retain(stage === "prod"));
+    const swag = yield* SwagWorker.pipe(retain(stage === "prod"));
+
+    yield* swagBindings(mischief, swag, swagVault);
+
     const memeImages = yield* MemeImages;
     const memes = yield* MemesWorker.pipe(retain(stage === "prod"));
 
     return {
       ...gatewayUrls,
       catalogUrl: catalog.url,
+      swagUrl: swag.url,
       memesUrl: memes.url,
       memeImageBucket: memeImages.bucketName,
     };

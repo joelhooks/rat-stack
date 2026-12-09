@@ -66,7 +66,7 @@ it("puts every contract with a job phrase in the jobs table, and its example dec
 it("keeps the router small and the cheap path first", () => {
   const head = guide.slice(0, guide.indexOf("## Connect"));
 
-  expect(utf8Bytes(guide)).toBeLessThan(16_000);
+  expect(utf8Bytes(guide)).toBeLessThan(16_500);
   expect(utf8Bytes(head)).toBeLessThan(7000);
   expect(guide.indexOf("## How to read this site")).toBeLessThan(
     guide.indexOf("## Choose the next action")

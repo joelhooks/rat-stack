@@ -20,6 +20,7 @@ import {
   readPersonContract,
   searchContract,
   searchPeopleContract,
+  swagStockContract,
 } from "@rat-stack/core/contracts";
 
 interface GroupContract {
@@ -116,6 +117,14 @@ export const capabilityGroups = [
     job: "List declared feature flags and read one flag's current value.",
     name: "Read feature flags",
     tags: ["flags"],
+  },
+  {
+    contracts: [swagStockContract],
+    examples: ["Which ratstack shirts are left in large?"],
+    id: "see-swag",
+    job: "See which ratstack shirts and hats are left and where they ship. Requests start at https://ratstack.sh/swag.",
+    name: "See ratstack swag",
+    tags: ["swag"],
   },
 ] as const satisfies readonly CapabilityGroup[];
 

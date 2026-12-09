@@ -17,6 +17,11 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "Metric labels come from small closed sets; one item's id goes on a span attribute; the isolate label is the one accepted exception; Counters exported from each isolate carry an isolate label; Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
 ---
 
 [Service](/lore/services-capture-dependencies) monitoring needs all four golden signals. Separate symptom detection from internal diagnosis, and distinguish failed-request latency from successful latency.
@@ -33,11 +38,23 @@ A service reports fast responses while errors rise or scarce capacity is exhaust
 
 `Metric.counter`, gauge, and histogram supply instruments. Connect backlog and parked-work observations through the actual adapters. Define alerts and response outside these constructors.
 
+A metric label is something you filter a dashboard by. It comes from a small closed set, such as an `outcome` of `ok`, `retried` or `failed`.
+One item's id, email or raw URL goes on a span attribute. As a label it starts a new series for every item.
+
+A counter exported from a Worker also carries an `isolate` label, because a new isolate restarts its counters from zero.
+Queries sum across isolates and are reset-aware.
+
+Errors and saturation can stay flat while work goes missing.
+Also alarm on what must balance: every started run either closed or failed.
+A duplicate or lost item shows up as one imbalance even when every unit test passes.
+
+The alarm reports and never blocks. rat-stack exports no metrics yet.
+
 Source: `packages/effect/src/Metric.ts`.
 
 ## How to check
 
-Create a slow dependency and a parked item. Verify that user-visible failure and resource saturation are observable. This check is our proposal. The books do not prescribe it.
+Create a slow dependency and a parked item. Verify that user-visible failure and resource saturation are observable, and that no metric label holds an id. This check is our proposal. The books do not prescribe it.
 
 Continue with [Dead letters need a return path](/lore/dead-letters-need-a-return-path), [Admission control protects recovery](/lore/admission-controls-new-work).
 

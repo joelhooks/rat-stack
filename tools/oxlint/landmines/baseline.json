@@ -357,6 +357,16 @@
       "reason": "Suite test allowance for workerd startup and batched Worker and Durable Object requests."
     }
   ],
+  "apps/swag/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "hookTimeout", "30000"],
+      "reason": "Suite hook allowance for booting the bundled SwagWorker in local workerd."
+    },
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for the SwagWorker cold boot, D1 migration and token round trips."
+    }
+  ],
   "apps/web/test/all-stars.seam.test.ts": [
     {
       "budget": [

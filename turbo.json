@@ -482,6 +482,53 @@
         "$TURBO_ROOT$/apps/site/src/observability.ts"
       ]
     },
+    "@rat-stack/swag-server#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
+      ]
+    },
+    "@rat-stack/swag-server#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
+      ]
+    },
+    "@rat-stack/swag-server#typecheck:tsc": {
+      "dependsOn": ["^typecheck:tsc"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
+      ]
+    },
+    "@rat-stack/swag-server#typecheck:fast": {
+      "dependsOn": ["^typecheck:fast"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
+      ]
+    },
+    "@rat-stack/swag-server#test": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/site/src/observability.ts"
+      ]
+    },
     "@rat-stack/memes-server#build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"],

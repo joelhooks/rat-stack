@@ -48,6 +48,11 @@ sources:
     publisher: "Kit Langton"
     note: "Fiber examples frame the ownership question; the snapshot has no complete concurrency guide. Independent fixtures establish this page's claims."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "Parent when the caller waits; link on push or fan-out; A batched flush starts a root span linked to the spans that caused it."
+    accessed: "2026-12-09"
 ---
 
 Choose how many operations may run at once. Give child work an owner that can stop it.
@@ -96,6 +101,14 @@ A Deferred is an Effect value completed once to signal that work started. The te
 Use [scopes](/lore/scopes-own-resources) to decide the lifetime before choosing a fork operation.
 Different fork operations carry different ownership rules; do not treat their names as interchangeable.
 
+Ownership also decides the trace.
+The caller waits for `Effect.forEach` and for a scoped child, so their spans stay children of the caller.
+
+Some work fans out or outlives its caller, such as a batch flushed later or one change pushed to many listeners.
+Start that work as a new root and link it to each span that caused it.
+A single parent would bury the original request under hundreds of children.
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/06-parent-or-link.md#L13-L25) shows one vote fanning out this way.
+
 ## Consume a stream without promising a bounded queue
 
 The sandbox decodes stdout, splits it into lines, and interprets each protocol message with an Effect.
@@ -122,6 +135,7 @@ Measure the service's limits before selecting an operational bound.
 - Detach work that should stop with the caller.
 - Bound worker concurrency and claim every upstream buffer is bounded too.
 - Copy test counts into production without measuring the provider and host.
+- Parent fan-out or delayed batches under one request span instead of linking them.
 
 ## Effect idiom and house rule
 

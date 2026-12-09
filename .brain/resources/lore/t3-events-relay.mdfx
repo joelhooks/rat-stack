@@ -20,6 +20,11 @@ sources:
     publisher: "T3 Code"
     note: "Defines the milestones, push and poll delivery, bounded history, and cursor truncation."
     accessed: "2026-11-28"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
 ---
 
 Before T3 Code exposed events over [MCP](/lore/mcp-is-another-surface), an outside agent had to keep checking for changes. [T3 Code's MCP Events change](https://github.com/pingdotgg/t3code/pull/40774) lets the relay subscribe instead. `thread.run_settled` reports the end of a turn. `thread.needs_input` reports a question or approval request.
@@ -62,5 +67,11 @@ The first cut is `2a5ef17`. The fixes below are in `d094599` in the same repo.
 5. **Silent expiry.** A rejected read grant could stop the relay with only a log entry. `mcp.mjs` now recognizes rejection in HTTP errors, JSON-RPC errors, and stream termination messages. The relay tries to confirm a durable alert before parking and retries that alert if admission is unconfirmed.
 
 Normal mail also has a retry limit. After six attempts, `exhaustMail` parks the envelope and queues an operator alert in the same transaction. See [Dead letters need a return path](/lore/dead-letters-need-a-return-path) for why parking is only half the job.
+
+Three of the five failures were silent.
+A balance across the journal would show them as a number: received = delivered + ignored + parked.
+Alarm when the two sides differ. This is a suggestion; the relay doesn't do it.
+
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10) states its lifecycle rules this way.
 
 The relay lives outside rat-stack and runs as plain Node scripts. Commit progress with the work it promises. Retry the same external write until you have a receipt or a record to repair.

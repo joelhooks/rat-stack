@@ -44,6 +44,11 @@ sources:
     publisher: "Effect Solutions"
     note: "Reader concern about request-time context and universal dependency-free method advice."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "The effectFn setting that makes effectFnOpportunity report a plain function returning Effect.gen, and the Owner.operation span naming convention."
+    accessed: "2026-12-09"
 ---
 
 A service is a named interface. A Layer describes how to build a service and supply its dependencies.
@@ -68,6 +73,12 @@ Callers then require only the service.
 Use `Effect.gen` for inline composition. Use `Effect.fn("name")` for reusable functions that need a tracing boundary.
 Use `Effect.fnUntraced` when tracing is not useful.
 Do not create a function that only returns another `Effect.gen` wrapper.
+
+A service method is the boundary a trace reader cares about. Name it `Owner.operation`, such as `FileInspector.inspect`.
+`effectFnOpportunity` makes a plain function that returns `Effect.gen` fail the typecheck, so an untraced method cannot ship by accident.
+
+The rule fires only with `effectFn: ["inferred-span", "untraced"]`, as the [Effect Days 2026 workshop config](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/tsconfig.base.json#L29-L32) shows.
+See [make a missing span a lint error](/lore/trace-meaningful-operations#missing-span-lint).
 
 ```ts repo=rat-stack path=packages/core/src/file-inspector.ts at=65e9465f38092e24486392f22c08f45d61230c20 lines=17-35
 ```

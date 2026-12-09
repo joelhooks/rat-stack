@@ -143,6 +143,11 @@
       "types": "./src/interest.ts",
       "import": "./dist/interest.js",
       "default": "./dist/interest.js"
+    },
+    "./swag": {
+      "types": "./src/swag.ts",
+      "import": "./dist/swag.js",
+      "default": "./dist/swag.js"
     }
   },
   "scripts": {

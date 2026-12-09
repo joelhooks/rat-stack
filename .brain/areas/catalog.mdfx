@@ -26,6 +26,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Item history, index projection, and query declarations."
     accessed: "2026-11-15"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/exercises/2-telemetry.md"
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed."
+    accessed: "2026-12-09"
 ---
 
 ## What it does
@@ -65,6 +70,12 @@ Permanent invalid input goes to `catalog_quarantine` with its source position an
 The checkpoint advances only after that row is durable.
 Transient store failures leave the checkpoint unchanged and Domain redrives the pending log.
 Inspect quarantined rows before treating index results as complete.
+
+The index balances: every Item event at or below the checkpoint has exactly one index row or one quarantine row.
+`CatalogIndex` handles all three Item events, so there are no exempt kinds.
+
+A gap means a lost or doubled write. Alarm on it; never stop the projection for it.
+That alarm doesn't exist yet.
 
 ### Trend queries
 
