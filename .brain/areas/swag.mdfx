@@ -1,0 +1,199 @@
+---
+title: "Swag requests"
+description: "An outside agent asks for one shirt or hat for a person; stock is finite, a person approves every request, and the shipping address stays sealed."
+plain: "Agents ask for swag for a person. A unit is held while a person decides. Addresses are encrypted, never logged, and deleted on a fixed schedule."
+diagram: |-
+  agent: ticket, requestSwag
+    │
+    ▼
+  held (1 unit) ─▶ expired
+    │  └────────▶ declined
+    │             withdrawn
+    ▼
+  approved (unit spent)
+    │
+    ▼
+  shipped
+group: system
+terms:
+  - "swag request"
+  - "stock hold"
+sources:
+  - url: https://alchemy.run/domain/aggregate
+    title: "Aggregate"
+    publisher: "Alchemy"
+    note: "One instance is one writer, and there are no transactions across instances."
+    accessed: "2026-12-09"
+  - url: https://alchemy.run/domain/model
+    title: "Domain Model"
+    publisher: "Alchemy"
+    note: "Each command goes to one instance; events, state and outbox commit together."
+    accessed: "2026-12-09"
+---
+
+Status: design under review. Nothing on this page is built yet.
+
+## What it does
+
+ratstack.sh gives away t-shirts and hats. People do not fill in a form. Their agent asks for them.
+
+An agent finds the tools in the jobs table of `llms.txt`, the same way it finds the [suggestion](/systems/suggestions) tools.
+It reads `/swag`, a Markdown page that explains the tools and hands out a single-use ticket.
+A browser gets the same text.
+
+Three tools serve agents, on HTTP at `POST /api/<tool>` and on MCP:
+
+- `swagStock` lists each item and size with the number left, and the countries we ship to. It only reads, so code mode may call it too.
+- `requestSwag` asks for one item in one size for one person. It takes `item`, `size`, `email`, `shipTo` (name, address lines, city, region, postal code, country, optional phone), and `ticket`. Code mode cannot call it, because it writes.
+- `swagRequest` takes a `requestId` and its `secret`. It reports the status, or with `withdraw: true` withdraws the request and deletes its address. Code mode cannot call it.
+
+A request that is accepted holds one unit straight away.
+The receipt gives the request id, a secret, the status `held`, and the time the hold ends.
+The secret is the only way to check on, withdraw, or delete that request later; we cannot resend it.
+
+A person on the desk works through the queue with the operator Api and approves, declines, or marks requests shipped.
+Labels, carriers and postage are outside this system.
+
+### Lifecycle
+
+One request moves through these states:
+
+- `held`: accepted, one unit reserved, waiting for a person.
+- `approved`: the unit is spent. Only approval spends stock.
+- `shipped`: done. The parcel left.
+- `declined`: a person said no, from `held` or `approved`. The unit goes back.
+- `expired`: nobody decided within 7 days. The unit goes back.
+- `withdrawn`: the person's agent withdrew it, from `held` or `approved`. The unit goes back.
+
+There is no separate `requested` state.
+A request either holds a unit when it arrives or is refused with a reason.
+There is no waitlist.
+
+### Model
+
+All of this lives in one Alchemy Domain model, `Swag`, in a new `packages/swag` package, hosted by a new `SwagWorker` in `apps/swag`.
+
+Pinned Alchemy `2.0.0-beta.87` commits one aggregate instance per command and has no transaction across instances.
+
+Stock, holds, and the one-open-request rule must be checked together, so one aggregate owns all three: `Shelf`, with a single instance.
+Two agents racing for the last large send two commands to the same instance, which runs them one after the other.
+The first holds the unit; the second is refused `SwagOutOfStock`.
+Volume is a few hundred units at most, so one writer is plenty.
+
+`Shelf` state holds the count set for each item and size, the open requests (`held` and `approved`), and the countries we ship to.
+A closed request leaves the state. Its history stays in the event log, without an address.
+
+Commands on `Shelf`:
+
+- `SubmitRequest` from the site: item, size, country, the person keys, and the receipt secret's digest.
+- `WithdrawRequest` from the site, after it checks the secret.
+- `SetCount` and `SetShipTo` from an operator.
+- `Approve`, `Decline`, `MarkShipped`, and `ExpireDueHolds` from an operator or the hourly trigger.
+
+Each command first expires every hold whose deadline has passed, using the command's own time, in the same commit.
+A late trigger cannot leave a dead hold in front of a new request.
+An operator cannot approve a hold that has run out.
+The hourly trigger only tidies the queue.
+
+Three views read the shelf:
+
+- `ShelfStock`: counts left and countries. Public.
+- `ShelfQueue`: open requests with item, size, country, status and deadline. Operator only.
+- `RequestStatus`, keyed by request id: status, times, and the secret's digest. No address.
+
+Two Apis split the audiences.
+`SwagIntakeApi` carries `SubmitRequest`, `WithdrawRequest`, `ShelfStock` and `RequestStatus`, behind the intake token that only the site holds.
+`SwagOperatorApi` carries the operator commands, all three views, and the `RequestContact` query, behind a separate operator token.
+The site cannot approve anything or read an address.
+
+### Where the address lives
+
+The address and email never enter the Domain model.
+An event log is permanent, and an address has to be deletable.
+
+The site encrypts the contact as soon as it decodes it.
+
+It seals the contact with a public key: an ephemeral P-256 key agreement, HKDF, and AES-256-GCM, all in WebCrypto.
+The site holds only the public key.
+The private key lives in the fleet's secret store, outside Cloudflare, and only the operator script uses it.
+
+The site writes the sealed contact to the `SwagVault` D1 database, keyed by request id, and then sends `SubmitRequest`.
+If `Shelf` refuses the request, the site deletes the row it wrote.
+
+D1 is private to our Cloudflare account, but that is not enough on its own here.
+Anyone with account access can open the console or dump the database, and D1 Time Travel keeps restorable history for 30 days.
+Sealing means none of those copies can be read without the private key.
+The swag Worker cannot read an address either, so a leaked operator token exposes no addresses.
+
+`RequestContact` is the only read. It takes one request id, needs the operator token, and returns the sealed contact.
+The operator script decrypts it on the operator's machine.
+`ShelfQueue` and every other read show the country only.
+
+### Retention
+
+- `shipped`: the address is deleted 30 days after shipping, to cover a lost or returned parcel.
+- `declined`, `expired`, `withdrawn`: deleted at the next hourly purge.
+- A sealed row that never became a request, when the site's clean-up after a refusal fails, is deleted after one hour.
+- On request: `swagRequest` with `withdraw: true` withdraws an open request and deletes its address at once, whatever the status. A shipped request stays shipped; only its address goes.
+
+A `ContactRetention` projection on `Shelf` events marks rows as bound to a request and sets each row's delete-after time.
+The hourly cron trigger on `SwagWorker` deletes due rows and sends `ExpireDueHolds`.
+D1 Time Travel can restore a deleted sealed row for up to 30 days. Nobody can read that copy without the private key.
+
+### A person, and abuse
+
+A person is the email or the address, whichever matches first.
+
+The site normalizes the email (trimmed, lowercased, `+tag` removed) and the address (lowercased, whitespace and punctuation collapsed, from the lines, postal code and country).
+It turns each into an HMAC-SHA-256 with a secret pepper.
+A request is refused `SwagAlreadyRequested` if either key matches an open request.
+That is strict on purpose: two people at one address cannot both have an open request.
+
+The keys are useless without the pepper, so the event log keeps them.
+
+The rate gate is the suggestion one: five calls a minute per IP address. Each refusal logs a countable warning.
+
+The ticket lasts 30 minutes and binds to an HMAC of the exact request.
+A retry passes; a changed size or address is refused.
+
+The request id and receipt secret derive from that same HMAC.
+A retry gets the same receipt and the same Domain command id, so it holds nothing twice.
+
+## The standard
+
+- Stock never goes negative. For every item and size, held plus spent plus available equals the count an operator set.
+- Two requests can never take the same unit.
+- `SetCount` below the units already held and spent is refused `CountBelowCommitted`, with both numbers.
+- Only `Approve` spends stock. `Decline`, `ExpireDueHolds` and `WithdrawRequest` return the unit, and so does a hold that runs past its deadline.
+- Safe defaults ship: no item has stock until an operator sets a count, and we ship nowhere until an operator sets countries.
+- An address or email never reaches a log line, trace attribute, alarm, error message, tool output, page, catalog or news view, or desk report.
+- The contact fields are `Schema.Redacted`, so a stray log prints `<redacted>`. Every contact field check has its own message without the value, so even a 400 never echoes it back.
+- Missing configuration fails closed before anything else runs. Without tickets, the vault binding, the seal key, the pepper, or the intake token, every tool returns `SwagOffline` and spends no ticket.
+- Every refusal names the rule, why, and what to do: `SwagOffline`, `SwagBusy`, `SwagTicketRefused`, `SwagOutOfStock`, `SwagNotShippingThere`, `SwagAlreadyRequested`, `SwagRequestNotFound`, `SwagRequestClosed`. A wrong id and a wrong secret get the same `SwagRequestNotFound`, so nobody can probe for ids.
+- Every refusal logs one warning naming the rule only, so the refusal alarm counts it.
+
+## How to check
+
+`pnpm --filter @rat-stack/swag test` runs generated `Shelf` histories against an independent model of stock and requests.
+
+The histories interleave set counts, submits by overlapping people, approvals, declines, shipping, withdrawals and clock jumps past deadlines. After every step they check the stock equation, that nothing oversells, and that every expired hold is back on the shelf.
+
+A concurrency property fires many submits at one item and size at once and checks that exactly the available number succeed. Each property must fail against a planted bug before it counts.
+
+`pnpm --filter @rat-stack/swag-server test` runs the vault: sealing and opening round trips, retention times for each terminal event, the purge, and orphan clean-up.
+
+`pnpm --filter @rat-stack/site test` drives `/swag` to a receipt over HTTP and MCP. It captures every log line and span attribute, on success, each refusal and schema failures. It fails if any address or email field shows up.
+
+After a deploy, read `/swag` and call `swagStock`.
+With test stock and a test country set, make one request.
+Withdraw it with its secret, and confirm the vault row is gone.
+
+## Open questions for Joel
+
+Each has the default we ship with until Joel answers.
+
+- Counts by item and size. Default: zero; the operator sets them with `operator.ts set-count`.
+- Who qualifies. Default: anyone whose agent asks; a person approves each request.
+- Countries and postage. Default: nowhere. Recommended first setting: `US` only, with us paying postage.
+- One item per person, or more. Default: one open request per person, and a person may ask again after shipping. Recommended: one per person per drop, which means keeping the person keys after shipping.
+- Retention. Default: 30 days after shipping; at once after decline, expiry or withdrawal.
