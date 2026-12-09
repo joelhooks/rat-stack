@@ -106,6 +106,8 @@ import {
   suggestRoutes,
 } from "./suggestions/suggest-request.js";
 import type { SuggestionOptions } from "./suggestions/suggest-request.js";
+import { swagRequestMiddleware, swagRoutes } from "./swag/swag-request.js";
+import type { SwagOptions } from "./swag/swag-request.js";
 import { decodeEd25519PrivateJwk, publicKeyDirectory } from "./web-bot-auth.js";
 
 export type { LegacyMcpRouter } from "./legacy-mcp/routing.js";
@@ -1262,6 +1264,7 @@ export interface MischiefRouteOptions {
   readonly rateLimits?: RateLimits;
   readonly staticCache?: StaticResponseCache | undefined;
   readonly suggestions?: Omit<SuggestionOptions, "rateLimits"> | undefined;
+  readonly swag?: SwagOptions | undefined;
   readonly webBotAuth?: WebBotAuthOptions;
 }
 
@@ -1362,6 +1365,8 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           ...options.suggestions,
           rateLimits: options.rateLimits,
         }),
+        swagRoutes(options.swag),
+        swagRequestMiddleware(options.swag),
         options.feedback === undefined ? apiRoutes : authenticatedApiRoutes,
         options.feedback?.routes ?? Layer.empty,
         options.interest === undefined

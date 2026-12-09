@@ -14,6 +14,8 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { SWAG_PRIVATE_PATHS } from "./http-privacy.js";
+
 const ErrorIdentity = Schema.Struct({
   _tag: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
@@ -175,6 +177,12 @@ export const logRequestIncident = Effect.fnUntraced(
 
     const route = yield* Effect.serviceOption(HttpRouter.RouteContext);
 
+    const withheld =
+      Option.isSome(request) &&
+      SWAG_PRIVATE_PATHS.has(
+        new URL(request.value.url, "https://ratstack.sh").pathname
+      );
+
     const sanitized = Cause.fromReasons(
       cause.reasons.flatMap((reason) =>
         Match.value(reason).pipe(
@@ -182,12 +190,16 @@ export const logRequestIncident = Effect.fnUntraced(
             "Fail",
             (failure) =>
               Cause.fail(
-                privateError(failure.error, Predicate.isError(failure.error))
+                privateError(
+                  failure.error,
+                  !withheld && Predicate.isError(failure.error)
+                )
               ).reasons
           ),
           Match.tag(
             "Die",
-            (defect) => Cause.die(privateError(defect.defect)).reasons
+            (defect) =>
+              Cause.die(privateError(defect.defect, !withheld)).reasons
           ),
           Match.tag("Interrupt", (interrupt) => [interrupt]),
           Match.exhaustive
@@ -200,7 +212,7 @@ export const logRequestIncident = Effect.fnUntraced(
     );
 
     const diagnostic =
-      reason === undefined
+      reason === undefined || withheld
         ? undefined
         : Match.value(reason).pipe(
             Match.tag("Fail", (failure) =>

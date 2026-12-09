@@ -9,6 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { expect } from "vitest";
 
 import { errorPages } from "../src/app.js";
+import { SWAG_PRIVATE_PATHS } from "../src/http-privacy.js";
 import {
   logRequestIncident,
   observeRequestIncidents,
@@ -553,4 +554,40 @@ it.effect("draws incident ids from the SecureRandom service as v4 UUIDs", () =>
 
     expect(id).toBe("07070707-0707-4707-8707-070707070707");
   })
+);
+
+it.effect.prop(
+  "a swag request incident keeps the error class and drops every message",
+  {
+    path: Arbitrary.schema(Schema.Literals([...SWAG_PRIVATE_PATHS])),
+    word: generatedWord,
+    failed: Arbitrary.schema(Schema.Boolean),
+  },
+  ({ failed, path, word }) =>
+    Effect.gen(function* swagIncident() {
+      const logs: unknown[] = [];
+      const marker = `zqcanary${word}zq`;
+      const message = `contact ${marker}@example.test lives at ${marker} Street`;
+      const error = new TypeError(message, { cause: new Error(marker) });
+
+      yield* logRequestIncident(
+        failed ? Cause.fail(error) : Cause.die(error),
+        "content"
+      ).pipe(
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          HttpServerRequest.fromWeb(
+            new Request(`https://ratstack.sh${path}`, { method: "POST" })
+          )
+        ),
+        Effect.provide(incidentEnvironment(logs))
+      );
+
+      const [, record] = yield* Schema.decodeUnknownEffect(IncidentLog)(
+        logs[0]
+      );
+
+      expect(record.tag).toBe("TypeError");
+      expect(JSON.stringify(logs)).not.toContain(marker);
+    })
 );

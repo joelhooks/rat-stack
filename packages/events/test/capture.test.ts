@@ -14,6 +14,7 @@ import { TestClock } from "effect/testing";
 
 import {
   RequestBodySchema,
+  UNCAPTURED_PATHS,
   VISITOR_COOKIE,
   VisitorSalt,
   withEventCapture,
@@ -161,6 +162,27 @@ describe("request capture", () => {
         expect(body.path).toBe(`/${generated.path.join("/")}`);
         expect(event.identityMode).toBe(generated.scenario.mode);
         expect(event.server.region).toBeUndefined();
+      }).pipe(Effect.provide(memoryEventsLayer("property-salt")))
+  );
+
+  it.effect.prop(
+    "a swag request passes through unchanged and records no event",
+    {
+      generated: exchange,
+      path: Arbitrary.schema(Schema.Literals([...UNCAPTURED_PATHS])),
+    },
+    ({ generated, path }) =>
+      Effect.gen(function* skipPrivatePath() {
+        const routed = {
+          ...generated,
+          path: path.split("/").filter((segment) => segment.length > 0),
+        };
+
+        const response = yield* respond(routed);
+
+        expect(response.status).toBe(generated.scenario.status);
+        expect(response.headers["set-cookie"]).toBeUndefined();
+        expect(yield* (yield* EventSinkMemory).events).toEqual([]);
       }).pipe(Effect.provide(memoryEventsLayer("property-salt")))
   );
 

@@ -124,16 +124,23 @@ const recordRequest = <RB>(
       : response;
   }).pipe(Effect.provide(webCryptoLayer));
 
+export const UNCAPTURED_PATHS: ReadonlySet<string> = new Set([
+  "/swag",
+  "/api/requestSwag",
+  "/api/swagRequest",
+]);
+
 export const withEventCapture =
   <RB>(options: CaptureOptions<RB>) =>
   <E, R>(app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
     Effect.gen(function* captureRequest() {
       const request = yield* HttpServerRequest.HttpServerRequest;
 
+      const { pathname } = new URL(request.url, "https://localhost");
+
       if (
-        new URL(request.url, "https://localhost").pathname.startsWith(
-          "/operator/interest"
-        )
+        pathname.startsWith("/operator/interest") ||
+        UNCAPTURED_PATHS.has(pathname)
       ) {
         return yield* app;
       }

@@ -14,6 +14,7 @@ diagram: |-
     ▼
   shipped
 group: system
+prerequisites: ["/systems/suggestions"]
 terms:
   - "swag request"
   - "sealed contact"
@@ -34,7 +35,7 @@ sources:
 
 ratstack.sh gives away t-shirts and hats. People do not fill in a form. Their agent asks for them.
 
-An agent finds the tools in the jobs table of `llms.txt`, the same way it finds the [suggestion](/systems/suggestions) tools.
+An agent finds the tools in the tool table of `llms.txt`, the same way it finds the [suggestion](/systems/suggestions) tools.
 It reads `/swag`, a Markdown page that explains the tools and hands out a single-use ticket.
 A browser gets the same text.
 
@@ -106,7 +107,7 @@ The site holds only the public key.
 The private key is held outside Cloudflare in the fleet's secret store, with an escrow copy in the `shitrat` 1Password vault.
 Only the operator script uses it.
 
-The vault is the `SwagVault` D1 database.
+The vault is the `SwagVaultDatabase` D1 database. `SwagWorker` reads it, and the site writes to it through a plain D1 binding of the same database.
 A row holds the request id, the envelope, and nothing else in plain text: no country, item, email domain or key.
 
 The site sends `SubmitRequest` first and writes the vault row only after `Shelf` accepts the request, so a refused request leaves nothing behind.
@@ -157,7 +158,7 @@ A global limit caps bursts, and `/swag` and `swagRequest` have their own per-add
 
 The ticket lasts 30 minutes and binds to an HMAC of the exact request, so a changed size or address is refused.
 
-The request id, the command id and the receipt secret derive from an HMAC of the ticket's nonce and the request.
+The request id and the receipt secret derive from an HMAC of the ticket and the request's binding.
 That HMAC uses the drop's id key.
 A retry with the same ticket gets the same receipt and changes nothing.
 A new ticket makes a new request.
@@ -176,7 +177,7 @@ Tickets name their channel. `requestSwag` accepts only swag tickets, and `joinIn
 - An address or email never reaches a log line, trace, alarm, error message, analytics event, tool output, page, catalog or news view, or desk report.
 - Contact fields decode with `Schema.RedactedFromValue`, so a stray log prints `<redacted>`.
 - Refusals on HTTP and MCP name the failing field and rule, never the value. They carry no received value, no unexpected key's value, and no snippet of malformed JSON.
-- Any unexpected failure in a swag tool returns `SwagOffline` with nothing else, and the incident log records only the route.
+- Any unexpected failure in a swag tool returns `SwagOffline` with nothing else, and the incident log records only the route and the error class.
 - Request tracing and analytics capture skip `/swag`, `/api/requestSwag` and `/api/swagRequest`. `SwagWorker` keeps its logs and traces private.
 - Missing configuration fails closed before anything else runs. Without tickets, the vault, the keys or the intake token, every swag tool returns `SwagOffline` and spends no ticket.
 - Every refusal names the rule, why, and what to do: `SwagOffline`, `SwagBusy`, `SwagTicketRefused`, `SwagOutOfStock`, `SwagNotShippingThere`, `SwagAlreadyRequested`, `SwagRequestNotFound`.
@@ -192,7 +193,7 @@ After every step they check every status, the stock numbers, and that approved p
 A concurrency property sends many approvals for one size at once, and checks that exactly the free number succeed.
 Each property must fail against a planted bug before it counts.
 
-`pnpm --filter @rat-stack/swag-server test` runs the vault and the HPKE envelope.
+The same command runs the vault against SQLite and the HPKE envelope.
 It covers sealing and opening, the digest check, a swapped row that fails to open, deletion on each terminal event, and a retry after deletion.
 
 `pnpm --filter @rat-stack/site test` drives `/swag` to a receipt over HTTP and MCP.

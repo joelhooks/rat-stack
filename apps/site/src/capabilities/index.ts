@@ -9,6 +9,10 @@ import type { Flags } from "@rat-stack/core/flags";
 import { joinInterest } from "@rat-stack/core/join-interest";
 import { getPrompt, listPrompts } from "@rat-stack/core/prompts";
 import { suggestionCapabilities } from "@rat-stack/core/suggest";
+import {
+  swagReadCapabilities,
+  swagWriteCapabilities,
+} from "@rat-stack/core/swag";
 import { feedbackCapabilities } from "@rat-stack/learn/feedback-capabilities";
 import { Layer } from "effect";
 
@@ -65,6 +69,7 @@ export const readerCapabilities = [
   listCafeNews,
   listCafeProjects,
   ...peopleCapabilities,
+  ...swagReadCapabilities,
 ] as const;
 
 export const contentCapabilities = [
@@ -122,6 +127,7 @@ export const capabilities = [
   execute,
   joinInterest,
   ...suggestionCapabilities,
+  ...swagWriteCapabilities,
 ] as const;
 
 export const feedbackExecuteProjection = toExecuteCapability(
@@ -135,4 +141,5 @@ export const authenticatedCapabilities = [
   feedbackExecuteProjection.capability,
   joinInterest,
   ...suggestionCapabilities,
+  ...swagWriteCapabilities,
 ] as const;

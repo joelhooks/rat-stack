@@ -61,7 +61,7 @@ export const contactVaultOf = (driver: VaultSqlDriver) =>
     }),
   });
 
-export const contactVaultWriterOf = (driver: VaultSqlDriver) =>
+export const contactVaultWriterOf = (driver: Pick<VaultSqlDriver, "batch">) =>
   ContactVaultWriter.of({
     write: (requestId, envelope) =>
       driver.batch([writeStatement(requestId, envelope)]),

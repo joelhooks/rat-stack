@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import { SWAG_OFFLINE } from "@rat-stack/core/swag";
 import { Effect, Option, Ref, Schema } from "effect";
 
 import { legacyMcpRuntime } from "../src/legacy-mcp/runtime.js";
@@ -180,4 +181,48 @@ it.effect("an unknown legacy session is not found", () =>
       expect(tools.status).toBe(404);
     })
   )
+);
+
+it.effect(
+  "a legacy session has no swag desk, so every swag tool answers offline",
+  () =>
+    withRuntime((forward) =>
+      Effect.gen(function* legacySwag() {
+        const session = yield* openLegacySession({
+          forward,
+          storage: yield* memoryStorage,
+        });
+
+        yield* session.handle(initialize(), "ext-swag");
+        yield* session.handle(
+          rpc({ method: "notifications/initialized" }, "ext-swag"),
+          "ext-swag"
+        );
+
+        for (const [index, name, input] of [
+          [10, "swagStock", {}],
+          [
+            11,
+            "swagRequest",
+            { requestId: `swag_${"0".repeat(32)}`, secret: "0".repeat(64) },
+          ],
+        ] as const) {
+          const called = yield* session.handle(
+            rpc(
+              {
+                id: index,
+                method: "tools/call",
+                params: { arguments: input, name },
+              },
+              "ext-swag"
+            ),
+            "ext-swag"
+          );
+
+          expect(yield* readRpcText(called)).toContain(
+            SWAG_OFFLINE.slice(0, 40)
+          );
+        }
+      })
+    )
 );
