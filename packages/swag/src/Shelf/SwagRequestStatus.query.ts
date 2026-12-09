@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,6 +10,7 @@ import { Unauthorized } from "../Unauthorized.rejection.ts";
 import { RequestNotFound } from "./RequestNotFound.rejection.ts";
 import { Shelf } from "./Shelf.aggregate.ts";
 import { SHELF } from "./Shelf.id.ts";
+import { statusAt } from "./ShelfState.ts";
 import {
   constantTimeEqual,
   RequestId,
@@ -60,7 +62,7 @@ export const SwagRequestStatusLive = SwagRequestStatus.toLayer(
       return {
         requestId: input.requestId,
         sku: request.sku,
-        status: request.status,
+        status: statusAt(request, yield* Clock.currentTimeMillis),
         contactKept: request.contactKept,
       };
     });

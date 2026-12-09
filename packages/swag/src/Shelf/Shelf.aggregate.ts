@@ -32,6 +32,7 @@ import {
   ShelfState,
   shippedOf,
   sourceCountOf,
+  statusAt,
   withRequest,
 } from "./ShelfState.ts";
 import { SourceBusy } from "./SourceBusy.rejection.ts";
@@ -60,9 +61,9 @@ const liveRequest = (
 ) => {
   const request = state.requests[requestId];
 
-  return request?.status === "pending" && request.expiresAt <= nowMillis
-    ? { ...request, status: "expired" as const }
-    : request;
+  return request === undefined
+    ? undefined
+    : { ...request, status: statusAt(request, nowMillis) };
 };
 
 export class Shelf extends Domain.Aggregate(
@@ -124,7 +125,10 @@ export class Shelf extends Domain.Aggregate(
           return new OutOfStock({ sku: command.sku, reason: "none_free" });
         }
 
-        if (pendingOf(state, command.sku) >= QUEUE_FACTOR * available) {
+        if (
+          pendingOf(state, command.sku, nowMillis) >=
+          QUEUE_FACTOR * available
+        ) {
           return new OutOfStock({ sku: command.sku, reason: "queue_full" });
         }
 
@@ -133,7 +137,7 @@ export class Shelf extends Domain.Aggregate(
         if (
           requests.some(
             ([, request]) =>
-              isActive(request) &&
+              isActive(request, nowMillis) &&
               constantTimeEqual(request.emailKey, command.emailKey)
           )
         ) {
@@ -162,7 +166,8 @@ export class Shelf extends Domain.Aggregate(
             sharesAddressWith: requests
               .filter(
                 ([, request]) =>
-                  isActive(request) && request.addressKey === command.addressKey
+                  isActive(request, nowMillis) &&
+                  request.addressKey === command.addressKey
               )
               .map(([requestId]) => RequestId.make(requestId)),
           }),
@@ -250,6 +255,13 @@ export class Shelf extends Domain.Aggregate(
 
         if (request.status === "pending") {
           return [new RequestWithdrawn({ requestId: command.requestId })];
+        }
+
+        if (
+          request.status === "expired" &&
+          state.requests[command.requestId]?.status === "pending"
+        ) {
+          return [new RequestExpired({ requestId: command.requestId })];
         }
 
         if (request.status === "approved") {

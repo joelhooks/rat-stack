@@ -125,3 +125,81 @@ it.effect.prop(
     ).pipe(Effect.provide(NodeServices.layer)),
   { arbitrary: { runs: 200 } }
 );
+
+const idCharacters = [
+  "0",
+  "9",
+  "a",
+  "f",
+  "g",
+  "z",
+  "A",
+  "F",
+  "-",
+  "_",
+  " ",
+  "*",
+  "[",
+] as const;
+
+const hexCharacters = ["0", "1", "5", "9", "a", "c", "f"] as const;
+
+const tailOf = (
+  characters: typeof idCharacters | typeof hexCharacters,
+  length: number
+) =>
+  Schema.Array(Schema.Literals(characters)).check(
+    Schema.isMinLength(length),
+    Schema.isMaxLength(length)
+  );
+
+const IdTail = Schema.Union([
+  tailOf(idCharacters, 32),
+  tailOf(hexCharacters, 31),
+  tailOf(hexCharacters, 32),
+  tailOf(hexCharacters, 33),
+]);
+
+const insertions = [
+  "INSERT INTO swag_contacts (request_id, envelope) VALUES (?, '{}')",
+  "INSERT INTO swag_forgotten (request_id) VALUES (?)",
+];
+
+it.effect.prop(
+  "both vault tables take an id only when it is swag_ and 32 lowercase hex characters",
+  { tail: Arbitrary.schema(IdTail) },
+  ({ tail }) =>
+    Effect.scoped(
+      Effect.gen(function* checkIds() {
+        const schema = yield* (yield* FileSystem.FileSystem).readFileString(
+          migration
+        );
+
+        const database = yield* Effect.acquireRelease(
+          Effect.sync(() => new DatabaseSync(":memory:")),
+          (opened) =>
+            Effect.sync(() => {
+              opened.close();
+            })
+        );
+
+        database.exec(schema);
+
+        const id = `swag_${tail.join("")}`;
+        const accepted: boolean[] = [];
+
+        for (const sql of insertions) {
+          accepted.push(
+            yield* Effect.try(() => database.prepare(sql).run(id)).pipe(
+              Effect.match({ onFailure: () => false, onSuccess: () => true })
+            )
+          );
+        }
+
+        const wellFormed = /^swag_[0-9a-f]{32}$/u.test(id);
+
+        expect(accepted).toEqual([wellFormed, wellFormed]);
+      })
+    ).pipe(Effect.provide(NodeServices.layer)),
+  { arbitrary: { runs: 300 } }
+);

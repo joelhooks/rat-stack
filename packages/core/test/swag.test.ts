@@ -1,9 +1,14 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Predicate, Redacted, Schema } from "effect";
+import type { JsonSchema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
 import { IntakeTicket, PAGE_TICKET_SOURCE } from "../src/intake-ticket.js";
 import { suggestionTicketSource } from "../src/suggest.js";
+import {
+  requestSwagContract,
+  swagRequestContract,
+} from "../src/swag-contracts.js";
 import {
   addressHintKey,
   SWAG_ALREADY_REQUESTED,
@@ -315,5 +320,28 @@ it("every swag refusal says what failed, why, and the next call", () => {
     SWAG_REQUEST_NOT_FOUND,
   ]) {
     expect(fenceMessage(message)).toBeDefined();
+  }
+});
+
+const undescribed = (node: JsonSchema.JsonSchema, path: string): string[] =>
+  Predicate.hasProperty(node, "properties") &&
+  Predicate.isObject(node.properties)
+    ? Object.entries(node.properties).flatMap(([key, child]) =>
+        Predicate.isObject(child)
+          ? [
+              ...(Predicate.hasProperty(child, "description")
+                ? []
+                : [`${path}.${key}`]),
+              ...undescribed(child, `${path}.${key}`),
+            ]
+          : [`${path}.${key}`]
+      )
+    : [];
+
+it("describes every field an agent fills in, sealed ones included", () => {
+  for (const contract of [requestSwagContract, swagRequestContract]) {
+    const { schema } = Schema.toJsonSchemaDocument(contract.input);
+
+    expect(undescribed(schema, contract.name)).toEqual([]);
   }
 });

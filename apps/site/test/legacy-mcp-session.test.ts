@@ -206,6 +206,23 @@ it.effect(
             "swagRequest",
             { requestId: `swag_${"0".repeat(32)}`, secret: "0".repeat(64) },
           ],
+          [
+            12,
+            "requestSwag",
+            {
+              email: "ada@example.com",
+              item: "hat",
+              shipTo: {
+                city: "Portland",
+                country: "US",
+                line1: "1 Main St",
+                name: "Ada",
+                postalCode: "97201",
+              },
+              size: "one-size",
+              ticket: "synthetic-legacy-ticket",
+            },
+          ],
         ] as const) {
           const called = yield* session.handle(
             rpc(

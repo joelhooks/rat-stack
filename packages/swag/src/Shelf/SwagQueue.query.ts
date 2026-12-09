@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,7 +9,7 @@ import { OperatorToken } from "../Operator.middleware.ts";
 import { Unauthorized } from "../Unauthorized.rejection.ts";
 import { Shelf } from "./Shelf.aggregate.ts";
 import { SHELF } from "./Shelf.id.ts";
-import { approvedOf, countOf, shippedOf } from "./ShelfState.ts";
+import { approvedOf, countOf, shippedOf, statusAt } from "./ShelfState.ts";
 import { StockReport, stockOf } from "./SwagStock.query.ts";
 import {
   Country,
@@ -67,6 +68,7 @@ export const SwagQueueLive = SwagQueue.toLayer(
       }
 
       const state = yield* shelves.get(SHELF);
+      const nowMillis = yield* Clock.currentTimeMillis;
 
       return {
         ...stockOf(state),
@@ -77,12 +79,16 @@ export const SwagQueueLive = SwagQueue.toLayer(
           shipped: shippedOf(state, sku),
         })),
         requests: Object.entries(state.requests)
-          .filter(([, request]) => input.statuses.includes(request.status))
-          .map(([requestId, request]) => ({
+          .map(
+            ([requestId, request]) =>
+              [requestId, request, statusAt(request, nowMillis)] as const
+          )
+          .filter((entry) => input.statuses.includes(entry[2]))
+          .map(([requestId, request, status]) => ({
             requestId: RequestId.make(requestId),
             sku: request.sku,
             country: request.country,
-            status: request.status,
+            status,
             receivedAt: request.receivedAt,
             expiresAt: request.expiresAt,
             unitHeld: request.unitHeld,

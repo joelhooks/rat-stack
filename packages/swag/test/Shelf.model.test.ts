@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Arbitrary from "effect/Arbitrary";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 
@@ -8,6 +9,7 @@ import { writeEnvelope } from "../src/Contact/ContactVaultMemory.ts";
 import { Approve } from "../src/Shelf/Approve.command.ts";
 import { Decline } from "../src/Shelf/Decline.command.ts";
 import { MarkShipped } from "../src/Shelf/MarkShipped.command.ts";
+import { RecordContactRead } from "../src/Shelf/RecordContactRead.command.ts";
 import { ReleaseUnit } from "../src/Shelf/ReleaseUnit.command.ts";
 import { SetCount } from "../src/Shelf/SetCount.command.ts";
 import { SetShipTo } from "../src/Shelf/SetShipTo.command.ts";
@@ -15,10 +17,26 @@ import { Shelf } from "../src/Shelf/Shelf.aggregate.ts";
 import { SHELF } from "../src/Shelf/Shelf.id.ts";
 import { SubmitRequest } from "../src/Shelf/SubmitRequest.command.ts";
 import {
+  QueueReport,
+  SwagQueue,
+  SwagQueueLive,
+} from "../src/Shelf/SwagQueue.query.ts";
+import {
+  RequestStatusReport,
+  SwagRequestStatus,
+  SwagRequestStatusLive,
+} from "../src/Shelf/SwagRequestStatus.query.ts";
+import {
+  StockReport,
+  SwagStock,
+  SwagStockLive,
+} from "../src/Shelf/SwagStock.query.ts";
+import {
   Country,
   DAY_MILLIS,
   PENDING_DAYS,
   SHIPPED_RETENTION_DAYS,
+  SWAG_SKUS,
 } from "../src/Shelf/SwagValues.ts";
 import { WithdrawRequest } from "../src/Shelf/WithdrawRequest.command.ts";
 import {
@@ -91,6 +109,8 @@ const Step = Schema.Union([
     op: Schema.Literal("advance"),
     hours: Schema.Literals([1, 24, 335, 336, 337, 721]),
   }),
+  Schema.Struct({ op: Schema.Literal("drain") }),
+  Schema.Struct({ op: Schema.Literal("read"), request: index(5) }),
 ]);
 
 type SubmitStep = Extract<typeof Step.Type, { readonly op: "submit" }>;
@@ -107,24 +127,29 @@ const opening: readonly (typeof Step.Type)[] = [
   { op: "count", sku: 2, count: 2 },
 ];
 
-type Status =
-  | "pending"
-  | "approved"
-  | "shipped"
-  | "declined"
-  | "expired"
-  | "withdrawn"
-  | "cancelled";
+const allStatuses = [
+  "pending",
+  "approved",
+  "shipped",
+  "declined",
+  "expired",
+  "withdrawn",
+  "cancelled",
+] as const;
+
+type Status = (typeof allStatuses)[number];
 
 interface ModelRequest {
   readonly sku: typeof SkuIndex.Type;
   readonly email: number;
+  readonly address: number;
   readonly source: number;
   readonly receivedAt: number;
   status: Status;
   unitHeld: boolean;
   contactKept: boolean;
   purgeAt: number | null;
+  addressHint: boolean;
 }
 
 class Model {
@@ -143,18 +168,22 @@ class Model {
     return this.counts[sku] - this.approved[sku] - this.shipped[sku];
   }
 
+  live(entry: ModelRequest): Status {
+    return entry.status === "pending" &&
+      entry.receivedAt + PENDING_DAYS * DAY_MILLIS <= this.now
+      ? "expired"
+      : entry.status;
+  }
+
   pending(sku: typeof SkuIndex.Type) {
     return [...this.requests.values()].filter(
-      (entry) => entry.sku === sku && entry.status === "pending"
+      (entry) => entry.sku === sku && this.live(entry) === "pending"
     ).length;
   }
 
   settle() {
     for (const entry of this.requests.values()) {
-      if (
-        entry.status === "pending" &&
-        entry.receivedAt + PENDING_DAYS * DAY_MILLIS <= this.now
-      ) {
+      if (entry.status === "pending" && this.live(entry) === "expired") {
         entry.status = "expired";
         entry.contactKept = false;
       }
@@ -191,7 +220,7 @@ const expectedSubmit = (model: Model, step: SubmitStep) => {
     entries.some(
       (entry) =>
         entry.email === step.email &&
-        (entry.status === "pending" || entry.status === "approved")
+        (model.live(entry) === "pending" || model.live(entry) === "approved")
     )
   ) {
     return "AlreadyRequested";
@@ -205,8 +234,11 @@ const expectedSubmit = (model: Model, step: SubmitStep) => {
     : "accepted";
 };
 
-const statusOf = (model: Model, request: number) =>
-  model.requests.get(request)?.status;
+const statusOf = (model: Model, request: number) => {
+  const entry = model.requests.get(request);
+
+  return entry === undefined ? undefined : model.live(entry);
+};
 
 const expectedTag = (model: Model) =>
   Match.type<typeof Step.Type>().pipe(
@@ -219,12 +251,13 @@ const expectedTag = (model: Model) =>
       submit: (step) => expectedSubmit(model, step),
       approve: (step) => {
         const entry = model.requests.get(step.request);
+        const status = statusOf(model, step.request);
 
-        if (entry?.status === "approved") {
+        if (status === "approved") {
           return "accepted";
         }
 
-        if (entry?.status !== "pending") {
+        if (entry === undefined || status !== "pending") {
           return "RequestNotFound";
         }
 
@@ -237,15 +270,16 @@ const expectedTag = (model: Model) =>
           : "RequestNotFound",
       ship: (step) => {
         const entry = model.requests.get(step.request);
+        const status = statusOf(model, step.request);
 
         if (
-          entry?.status === "approved" ||
-          (entry?.status === "cancelled" && entry.unitHeld)
+          status === "approved" ||
+          (status === "cancelled" && entry?.unitHeld === true)
         ) {
           return "accepted";
         }
 
-        return entry?.status === "pending" ? "NotApproved" : "RequestNotFound";
+        return status === "pending" ? "NotApproved" : "RequestNotFound";
       },
       release: (step) => {
         const entry = model.requests.get(step.request);
@@ -259,6 +293,11 @@ const expectedTag = (model: Model) =>
           ? "accepted"
           : "RequestNotFound",
       advance: () => "accepted",
+      drain: () => "accepted",
+      read: (step) =>
+        model.requests.get(step.request)?.contactKept === true
+          ? "accepted"
+          : "RequestNotFound",
     })
   );
 
@@ -273,22 +312,35 @@ const applyAccepted = (model: Model) =>
       },
       submit: (step) => {
         if (!model.requests.has(step.request)) {
+          const sharing = [...model.requests.values()].filter(
+            (entry) =>
+              entry.address === step.address &&
+              (model.live(entry) === "pending" ||
+                model.live(entry) === "approved")
+          );
+
+          for (const entry of sharing) {
+            entry.addressHint = true;
+          }
+
           model.requests.set(step.request, {
             sku: step.sku,
             email: step.email,
+            address: step.address,
             source: step.source,
             receivedAt: model.now,
             status: "pending",
             unitHeld: false,
             contactKept: true,
             purgeAt: null,
+            addressHint: sharing.length > 0,
           });
         }
       },
       approve: (step) => {
         const entry = model.requests.get(step.request);
 
-        if (entry?.status === "pending") {
+        if (entry !== undefined && model.live(entry) === "pending") {
           entry.status = "approved";
           entry.unitHeld = true;
           model.approved[entry.sku] += 1;
@@ -329,23 +381,48 @@ const applyAccepted = (model: Model) =>
       withdraw: (step) => {
         const entry = model.requests.get(step.request);
 
-        if (entry?.status === "pending") {
+        if (entry === undefined) {
+          return;
+        }
+
+        const status = model.live(entry);
+
+        if (status === "pending") {
           entry.status = "withdrawn";
         }
 
-        if (entry?.status === "approved") {
+        if (status === "approved") {
           entry.status = "cancelled";
         }
 
-        if (entry !== undefined) {
-          entry.contactKept = false;
+        if (status === "expired") {
+          entry.status = "expired";
         }
+
+        entry.contactKept = false;
       },
-      advance: () => {
+      advance: () => {},
+      drain: () => {
         model.settle();
       },
+      read: () => {},
     })
   );
+
+const ask = <I, S extends Schema.Top>(
+  query: {
+    readonly handle: (
+      input: I,
+      page?: undefined
+    ) => Effect.Effect<unknown, unknown>;
+  },
+  schema: S,
+  input: I
+) =>
+  // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- Domain erases a query's types on its implementation; the answer is decoded through the published schema.
+  query
+    .handle(input)
+    .pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)), Effect.orDie);
 
 const commandFor = Match.type<typeof Step.Type>().pipe(
   Match.discriminatorsExhaustive("op")({
@@ -376,11 +453,14 @@ const commandFor = Match.type<typeof Step.Type>().pipe(
         secretDigest: secretOf(step.request, step.right),
       }),
     advance: () => {},
+    drain: () => {},
+    read: (step) =>
+      new RecordContactRead({ requestId: requestIdOf(step.request) }),
   })
 );
 
 it.effect.prop(
-  "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days, and keep an address only while it is needed",
+  "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, and keep an address only while it is needed, flag shared addresses, and report the stock the model expects",
   { history: Arbitrary.schema(History) },
   ({ history }) => {
     const { clock, control, rows, layer } = makeSwagWorld();
@@ -388,14 +468,16 @@ it.effect.prop(
 
     return Effect.gen(function* replayShelfHistory() {
       const shelves = yield* Shelf;
+      const queue = yield* SwagQueue;
+      const stock = yield* SwagStock;
+      const statusReport = yield* SwagRequestStatus;
 
-      for (const step of [...opening, ...history]) {
+      for (const step of [...opening, ...history, { op: "drain" } as const]) {
         if (step.op === "advance") {
           clock.now += step.hours * hour;
           model.now += step.hours * hour;
         }
 
-        model.settle();
         const expected = expectedTag(model)(step);
         const command = commandFor(step);
 
@@ -418,7 +500,9 @@ it.effect.prop(
           );
         }
 
-        yield* control.drain;
+        if (step.op === "drain") {
+          yield* control.drain;
+        }
 
         const state = yield* shelves.get(SHELF);
 
@@ -444,21 +528,150 @@ it.effect.prop(
             status: stored?.status,
             unitHeld: stored?.unitHeld,
             contactKept: stored?.contactKept,
+            addressHint: stored?.duplicateAddressHint,
           }).toEqual({
             status: entry.status,
             unitHeld: entry.unitHeld,
             contactKept: entry.contactKept,
+            addressHint: entry.addressHint,
           });
-          expect(rows.envelopes.has(id)).toBe(entry.contactKept);
+
+          if (step.op === "drain") {
+            expect(rows.envelopes.has(id)).toBe(entry.contactKept);
+          }
+
+          const report = yield* ask(statusReport, RequestStatusReport, {
+            requestId: id,
+            secretDigest: secretOf(request, true),
+          });
+
+          expect(report.status).toBe(model.live(entry));
         }
 
+        const stocked = yield* ask(stock, StockReport, {});
+
+        expect(stocked.shipTo).toEqual([...model.shipTo].toSorted());
+        expect(
+          Object.fromEntries(
+            stocked.stock.map((line) => [line.sku, line.available])
+          )
+        ).toEqual(
+          Object.fromEntries(
+            SWAG_SKUS.map((sku) => {
+              const position = skuIndexes.find(
+                (candidate) => skus[candidate] === sku
+              );
+
+              return [
+                sku,
+                position === undefined
+                  ? 0
+                  : Math.max(0, model.available(position)),
+              ];
+            })
+          )
+        );
+
+        const listed = yield* ask(queue, QueueReport, {
+          statuses: allStatuses,
+        });
+
+        expect(
+          Object.fromEntries(
+            listed.requests.map((listing) => [
+              listing.requestId,
+              listing.status,
+            ])
+          )
+        ).toEqual(
+          Object.fromEntries(
+            [...model.requests].map(([request, entry]) => [
+              requestIdOf(request),
+              model.live(entry),
+            ])
+          )
+        );
         expect(Object.keys(state.requests).length).toBe(model.requests.size);
       }
 
       expect(control.failures).toEqual([]);
-    }).pipe(asOperatorAndIntake, Effect.provide(layer));
+    }).pipe(
+      asOperatorAndIntake,
+      Effect.provide(
+        Layer.mergeAll(
+          SwagQueueLive,
+          SwagRequestStatusLive,
+          SwagStockLive
+        ).pipe(Layer.provideMerge(layer))
+      )
+    );
   },
   { arbitrary: { runs: 300 } }
+);
+
+const Lapse = Schema.Struct({
+  count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 })),
+  overHours: Schema.Literals([0, 1, 24]),
+});
+
+const submitFor = (request: number, email: number) =>
+  new SubmitRequest({
+    requestId: requestIdOf(request),
+    sku: skus[0],
+    country: Country.make("US"),
+    emailKey: personKeyOf("e", email),
+    addressKey: personKeyOf("a", request),
+    sourceKey: personKeyOf("b", request),
+    secretDigest: secretOf(request, true),
+    contactDigest: contactDigestOf(request),
+    kid: testKid,
+  });
+
+it.effect.prop(
+  "a lapsed request frees its queue slot and its requester at 14 days, before its alarm fires",
+  { lapse: Arbitrary.schema(Lapse) },
+  ({ lapse }) => {
+    const { clock, layer } = makeSwagWorld();
+
+    const queued = Array.from(
+      { length: 3 * lapse.count },
+      (_, position) => position
+    );
+
+    const latecomer = queued.length;
+
+    return Effect.gen(function* lapseBeforeTheAlarm() {
+      const shelves = yield* Shelf;
+
+      yield* shelves.send(
+        SHELF,
+        new SetShipTo({ countries: [Country.make("US")] })
+      );
+      yield* shelves.send(
+        SHELF,
+        new SetCount({ sku: skus[0], count: lapse.count })
+      );
+
+      for (const request of queued) {
+        expect(
+          yield* rejectionTag(shelves.send(SHELF, submitFor(request, request)))
+        ).toBe("accepted");
+      }
+
+      expect(
+        yield* rejectionTag(
+          shelves.send(SHELF, submitFor(latecomer, latecomer))
+        )
+      ).toBe("OutOfStock");
+
+      clock.now += (PENDING_DAYS * 24 + lapse.overHours) * hour;
+
+      expect(
+        yield* rejectionTag(shelves.send(SHELF, submitFor(latecomer, 0)))
+      ).toBe("accepted");
+    }).pipe(asOperatorAndIntake, Effect.provide(layer));
+  },
+  { arbitrary: { runs: 30 } }
 );
 
 const Race = Schema.Struct({

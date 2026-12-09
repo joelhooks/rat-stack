@@ -53,22 +53,26 @@ const notBlank = Schema.makeFilter((value: string) =>
 
 const contactText = (maxLength: number, description: string) =>
   Schema.RedactedFromValue(
-    Schema.String.check(Schema.isMaxLength(maxLength), notBlank, plainText)
-  ).annotate({ description });
+    Schema.String.annotate({ description }).check(
+      Schema.isMaxLength(maxLength),
+      notBlank,
+      plainText
+    )
+  );
 
 const oneEmailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 export const SwagEmail = Schema.RedactedFromValue(
-  Schema.String.check(
+  Schema.String.annotate({
+    description:
+      "The person's email. It is sealed with the address and only used to stop duplicate requests.",
+  }).check(
     Schema.isMaxLength(254),
     Schema.makeFilter((value: string) =>
       oneEmailAddress.test(value) ? undefined : "Give one email address."
     )
   )
-).annotate({
-  description:
-    "The person's email. It is sealed with the address and only used to stop duplicate requests.",
-});
+);
 
 export const SwagCountry = Schema.String.check(
   Schema.isPattern(/^[A-Z]{2}$/u)
@@ -106,8 +110,10 @@ export const SwagRequestId = Schema.String.check(
 ).annotate({ description: "The request id from the receipt." });
 
 export const SwagSecret = Schema.RedactedFromValue(
-  Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
-).annotate({ description: "The secret from the receipt." });
+  Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).annotate({
+    description: "The secret from the receipt.",
+  })
+);
 
 export const SwagStatus = Schema.Literals([
   "pending",
@@ -150,7 +156,12 @@ export const SwagReceipt = Schema.Struct({
 export const SwagRequestInput = Schema.Struct({
   requestId: SwagRequestId,
   secret: SwagSecret,
-  withdraw: Schema.optionalKey(Schema.Boolean),
+  withdraw: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Set to true to withdraw the request and delete its address at once.",
+    })
+  ),
 });
 
 export const SwagRequestOutput = Schema.Struct({

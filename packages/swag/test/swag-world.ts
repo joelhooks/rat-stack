@@ -1,4 +1,5 @@
 import { make } from "@alchemy.run/domain/InMemory";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
@@ -22,6 +23,24 @@ export const epoch = 1_767_225_600_000;
 
 export const hour = 3_600_000;
 
+const followingClock = (clock: { readonly now: number }) =>
+  Layer.effect(
+    Clock.Clock,
+    Effect.gen(function* followTheWorldClock() {
+      const base = yield* Clock.Clock;
+
+      return {
+        currentTimeMillisUnsafe: () => clock.now,
+        currentTimeMillis: Effect.sync(() => clock.now),
+        currentTimeNanosUnsafe: () => BigInt(clock.now) * 1_000_000n,
+        currentTimeNanos: Effect.sync(() => BigInt(clock.now) * 1_000_000n),
+        monotonicTimeNanosUnsafe: () => base.monotonicTimeNanosUnsafe(),
+        monotonicTimeNanos: base.monotonicTimeNanos,
+        sleep: (duration) => base.sleep(duration),
+      } satisfies Clock.Clock;
+    })
+  );
+
 export const makeSwagWorld = () => {
   const clock = { now: epoch };
   const rows = emptyVaultRows();
@@ -32,7 +51,9 @@ export const makeSwagWorld = () => {
     control,
     rows,
     layer: Swag.layer(SwagHandlers).pipe(
-      Layer.provideMerge(Layer.mergeAll(layer, contactVaultMemory(rows)))
+      Layer.provideMerge(
+        Layer.mergeAll(layer, contactVaultMemory(rows), followingClock(clock))
+      )
     ),
   };
 };

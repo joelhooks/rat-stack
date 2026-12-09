@@ -60,13 +60,32 @@ export const committedOf = (state: typeof ShelfState.Type, sku: string) =>
 export const availableOf = (state: typeof ShelfState.Type, sku: string) =>
   countOf(state, sku) - committedOf(state, sku);
 
-export const pendingOf = (state: typeof ShelfState.Type, sku: string) =>
+export const statusAt = (
+  request: typeof ShelfRequest.Type,
+  nowMillis: number
+): typeof RequestStatus.Type =>
+  request.status === "pending" && request.expiresAt <= nowMillis
+    ? "expired"
+    : request.status;
+
+export const pendingOf = (
+  state: typeof ShelfState.Type,
+  sku: string,
+  nowMillis: number
+) =>
   Object.values(state.requests).filter(
-    (request) => request.sku === sku && request.status === "pending"
+    (request) =>
+      request.sku === sku && statusAt(request, nowMillis) === "pending"
   ).length;
 
-export const isActive = (request: typeof ShelfRequest.Type) =>
-  request.status === "pending" || request.status === "approved";
+export const isActive = (
+  request: typeof ShelfRequest.Type,
+  nowMillis: number
+) => {
+  const status = statusAt(request, nowMillis);
+
+  return status === "pending" || status === "approved";
+};
 
 export const sourceCountOf = (
   state: typeof ShelfState.Type,

@@ -89,6 +89,7 @@ The desk's `SwagOperatorApi` serves the operator commands, the queue, and the se
 Commands read the time only from the time Domain stamps them with, never from their input.
 A policy schedules each pending request's expiry with `Aggregate.schedule`, which fires the [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) alarm 14 days later.
 Expiry does nothing to a request that has moved on.
+A pending request past its deadline already counts as expired before the alarm lands: it frees its queue slot and its requester, the queue and status reads report it expired, and withdrawing it records the expiry.
 
 ### Where the address lives
 
@@ -188,8 +189,9 @@ Tickets name their channel. `requestSwag` accepts only swag tickets, and `joinIn
 
 `pnpm --filter @rat-stack/swag test` runs generated `Shelf` histories against an independent model of stock and requests.
 
-The histories mix counts, countries, requests from overlapping people and sources, approvals, declines, shipping, withdrawals, releases and jumps of the clock past 14 days.
-After every step they check every status, the stock numbers, and that approved plus shipped never exceeds the count.
+The histories mix counts, countries, requests from overlapping people and sources, approvals, declines, shipping, withdrawals, releases, contact reads and jumps of the clock past 14 days.
+Alarms fire only on their own steps, so commands also land between a deadline and its alarm.
+After every step they check every status, the shared-address flags, the stock, queue and status reads, and that approved plus shipped never exceeds the count.
 A concurrency property sends many approvals for one size at once, and checks that exactly the free number succeed.
 Each property must fail against a planted bug before it counts.
 
