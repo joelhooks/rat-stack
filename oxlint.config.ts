@@ -45,7 +45,12 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: ["packages/catalog/**/*.ts", "apps/catalog/**/*.ts"],
+      files: [
+        "packages/catalog/**/*.ts",
+        "apps/catalog/**/*.ts",
+        "packages/swag/**/*.ts",
+        "apps/swag/**/*.ts",
+      ],
       rules: {
         "unicorn/filename-case": [
           "error",
