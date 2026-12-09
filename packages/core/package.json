@@ -158,9 +158,9 @@
   "dependencies": {
     "@effect/platform-node": "4.2.0",
     "@rat-stack/capability": "workspace:*",
-    "@xstate/effect": "1.0.0-beta.4",
+    "@xstate/effect": "1.0.0-beta.5",
     "effect": "4.2.0",
-    "xstate": "6.0.0-beta.8"
+    "xstate": "6.0.0-beta.12"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",

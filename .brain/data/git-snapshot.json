@@ -172,7 +172,7 @@
     ".brain/resources/peers.mdfx": "2c673d58a3d30c77c30b3a843103d6959582fd13dd53e63d93ce9ee02e2db1fe",
     ".brain/resources/same-version-repos.mdfx": "3ba27e1ab85bdb8f7f0288936a65708e7cc72dc55fd00c7eabd06a55fb75e9b0",
     ".brain/resources/schema-projections-and-code-mode.mdfx": "bd3ba3daef235e5cb37df8bd7dbd0b589113e958a531c769fbaf72d9ba248651",
-    "AGENTS.md": "aa263df54b28e147e5dd6b2bb78b7a8bdc95d59fb72234de13735ea167027e55",
+    "AGENTS.md": "50e051b1791c084861abc34520e39664e637451ed851f557f690088cc7e7110c",
     "apps/cli/src/cli.ts": "a77711f6928a77fb0fe4fb99f4fcdbf8f0218960ea4b8fde404d910c70a61e7a",
     "apps/cli/src/command.ts": "0713234a5d3fe60d0fdcd8fc6e1231105d791dd88bee1e8f860f59b5588cba46",
     "apps/cli/src/surfaces.ts": "1099760ff5cec2bd7f1462f175a2b491c573642729ecff5ce3232a7f9c3b7a8a",
@@ -225,7 +225,7 @@
     "packages/events/src/basin.ts": "5d4e526327b2c587b0ee4d267802846be9f5688bb701a78b00dcd221a6767912",
     "packages/motion/src/spring.pure.ts": "d2f8bd5590ffe8ae8425f946b5c0cf899efccc45b3b824f2136b05ed330b1934",
     "packages/motion/test/spring.test.ts": "684563bff202d4a2db786fc08c08e179691b9e09a0d0d05a0640b7566b3766ef",
-    "README.md": "dcc104ec7c4db0851baef3cecec6f86e1c06fa7df8ed0b1cfef733b604cbb85f",
+    "README.md": "6e7a5cc3b01842fb1df9d62ec46b6eb717d9ee22b3ee5586a12da890a430ada8",
     "scripts/oxlint-plugin-patterns.ts": "fc2b4207b0b741e93e5dee748392db3756f0207ef7ce1ac4923a9dea5f3143fb",
     "skills/add-a-capability/SKILL.md": "f15541328ebca6670c120c37eeeb39ef49d15d92ef453818763643a8c9a35bac",
     "skills/add-a-feature-flag/SKILL.md": "ae81c5ff23596a313ea15bdfbe94a8ab524f1eb6b15bf7cb4535f355de84e6df",
@@ -250,7 +250,7 @@
     "skills/uncomplect/SKILL.md": "0fc464aa50195450935ca17d19b53e856f3ad8e832442ab24adb6793bcd1caed",
     "skills/use-a-prompt/SKILL.md": "a686d1319c658662fb6f35b7e7757f45fd2c312838cab67fffe3d6833a886c28",
     "skills/write-a-wiki-page/SKILL.md": "4537f5b272d03ef34a2554225d9680ed2d1a30bc536fb511ae8e9a5be7e5a124",
-    "vendor/README.md": "7cd9af38fadb559b974148b99601e611ab81b5b8fdd161ba867c650129c63950",
+    "vendor/README.md": "1bda22ade77398dd96ed331c6109f35ec68668987c4681e05de472ae2761be09",
     "VISION.md": "e70e9d287496d78bc45f8c9d25eedb29df1b203dc4ae913b6497ed63c8330898"
   },
   "queries": {
