@@ -63,6 +63,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Events cartridge; used for the capture envelope, identity modes, and tests."
     accessed: "2026-10-01"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "Balance invariants as alarms, and metric labels for dashboard filters with ids on span attributes."
+    accessed: "2026-12-09"
 ---
 
 ## What it does
@@ -113,6 +118,20 @@ Each event holds:
 - Each row is `{ "value": <event> }`. The unstructured stream requires the `value` column.
 - Ingest accepts events without `value`, but the pipeline drops them as `missing_field`.
 - The sink token is read only during deployment. It is never bound into the Worker.
+
+## Balance and labels
+
+"Exactly one event per response" is a balance. Responses served must equal events sent, and records ingested must equal records written plus records dropped.
+
+A duplicate or a lost event can pass every property test and still show up as one imbalance.
+Alarm on the imbalance. The alarm never blocks a request.
+
+rat-stack runs no such alarm today; the property tests check the same rule before deploy.
+The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10) states its balances the same way.
+
+An event is a stored row. Its visitor id and message id stay in the event.
+If a request count becomes an exported metric, label it only with fields you filter a dashboard by, such as method, status and route template.
+Ids as labels explode cardinality, because every id starts a new series ([labels and attributes](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/10-labels-vs-attributes.md#L26)).
 
 ## Worker logs
 
