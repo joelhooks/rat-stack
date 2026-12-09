@@ -62,22 +62,21 @@ it.effect.prop(
 
       const racingKV = {
         ...double.kv,
-        get: (key: string) =>
-          Effect.gen(function* captureConcurrentRead() {
-            const value = yield* double.kv.get(key);
+        get: Effect.fnUntraced(function* get(key: string) {
+          const value = yield* double.kv.get(key);
 
-            if (key.startsWith("state/")) {
-              const count = yield* Ref.updateAndGet(readers, (n) => n + 1);
+          if (key.startsWith("state/")) {
+            const count = yield* Ref.updateAndGet(readers, (n) => n + 1);
 
-              if (count === 2) {
-                yield* Deferred.succeed(bothRead, null);
-              }
-
-              yield* Deferred.await(bothRead);
+            if (count === 2) {
+              yield* Deferred.succeed(bothRead, null);
             }
 
-            return value;
-          }),
+            yield* Deferred.await(bothRead);
+          }
+
+          return value;
+        }),
       };
 
       const leftContext = yield* Layer.build(

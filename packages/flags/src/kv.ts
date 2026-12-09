@@ -49,49 +49,53 @@ const kvLedgerLayer = <E>(
   deployOnly: readonly string[]
 ) => {
   const state = Layer.succeed(FlagStateStore, {
-    load: (key) =>
-      kv.get(`state/${key}`).pipe(
-        Effect.flatMap((text) =>
-          text === null
-            ? Effect.succeedNone
-            : Schema.decodeEffect(Schema.fromJsonString(FlagPosition))(
-                text
-              ).pipe(Effect.asSome)
-        ),
-        Effect.mapError(storageFailure(key, "read"))
-      ),
-    save: (key, position) =>
-      Effect.gen(function* save() {
-        const name = decodeURIComponent(key.split("/")[0] ?? "");
+    load: Effect.fn("FlagStateStore.load")(
+      (...[key]: Parameters<FlagStateStore["Service"]["load"]>) =>
+        kv.get(`state/${key}`).pipe(
+          Effect.flatMap((text) =>
+            text === null
+              ? Effect.succeedNone
+              : Schema.decodeEffect(Schema.fromJsonString(FlagPosition))(
+                  text
+                ).pipe(Effect.asSome)
+          ),
+          Effect.mapError(storageFailure(key, "read"))
+        )
+    ),
+    save: Effect.fn("FlagStateStore.save")(function* save(
+      key: string,
+      position: typeof FlagPosition.Type
+    ) {
+      const name = decodeURIComponent(key.split("/")[0] ?? "");
 
-        if (deployOnly.includes(name)) {
-          return yield* storageFailure(
-            name,
-            "write"
-          )(
-            "This flag selects deployment resources; change Config and review the infrastructure plan."
-          );
-        }
+      if (deployOnly.includes(name)) {
+        return yield* storageFailure(
+          name,
+          "write"
+        )(
+          "This flag selects deployment resources; change Config and review the infrastructure plan."
+        );
+      }
 
-        const text = yield* Schema.encodeEffect(
-          Schema.fromJsonString(FlagPosition)
-        )(position).pipe(Effect.mapError(storageFailure(name, "write")));
+      const text = yield* Schema.encodeEffect(
+        Schema.fromJsonString(FlagPosition)
+      )(position).pipe(Effect.mapError(storageFailure(name, "write")));
 
+      yield* kv
+        .put(`state/${key}`, text)
+        .pipe(Effect.mapError(storageFailure(name, "write")));
+
+      if (position.receipt !== undefined) {
         yield* kv
-          .put(`state/${key}`, text)
+          .put(
+            flagValueKey(name, position.receipt.scope),
+            JSON.stringify(position.value)
+          )
           .pipe(Effect.mapError(storageFailure(name, "write")));
+      }
 
-        if (position.receipt !== undefined) {
-          yield* kv
-            .put(
-              flagValueKey(name, position.receipt.scope),
-              JSON.stringify(position.value)
-            )
-            .pipe(Effect.mapError(storageFailure(name, "write")));
-        }
-
-        return yield* Effect.void;
-      }),
+      return yield* Effect.void;
+    }),
   });
 
   return flagLedgerEngine.pipe(
@@ -309,27 +313,29 @@ export const kvFlagJournalLayer = <E>(kv: FlagKV<E>) =>
         cursor: result.list_complete ? undefined : result.cursor,
       };
     }),
-    record: (change) =>
-      encodeChange(change).pipe(
-        Effect.flatMap((value) =>
-          kv.put(
-            change.outcome === "Pending"
-              ? `${prefix}${change.attemptId}`
-              : completionKey(change.attemptId),
-            value
+    record: Effect.fn("FlagJournal.record")(
+      (...[change]: Parameters<FlagJournal["Service"]["record"]>) =>
+        encodeChange(change).pipe(
+          Effect.flatMap((value) =>
+            kv.put(
+              change.outcome === "Pending"
+                ? `${prefix}${change.attemptId}`
+                : completionKey(change.attemptId),
+              value
+            )
+          ),
+          Effect.mapError(
+            (cause) =>
+              new FlagStorageError({
+                cause,
+                fallback: null,
+                flag: change.name,
+                operation: "audit",
+                repair: `Inspect attempt ${change.attemptId}. Missing completion means Pending; the flag may have changed. Restore audit storage before retrying.`,
+              })
           )
-        ),
-        Effect.mapError(
-          (cause) =>
-            new FlagStorageError({
-              cause,
-              fallback: null,
-              flag: change.name,
-              operation: "audit",
-              repair: `Inspect attempt ${change.attemptId}. Missing completion means Pending; the flag may have changed. Restore audit storage before retrying.`,
-            })
         )
-      ),
+    ),
   });
 
 export interface KVFlagControlOptions {
@@ -361,11 +367,15 @@ export const kvFlagControlLayer = <E>(
       }
 
       return {
-        flip: (input: Parameters<typeof ledger.flip>[0]) =>
-          refuseNonAtomicWrite(input.name),
+        flip: Effect.fn("FlagLedger.flip")(
+          (input: Parameters<typeof ledger.flip>[0]) =>
+            refuseNonAtomicWrite(input.name)
+        ),
         read: ledger.read,
-        recordEvidence: (input: Parameters<typeof ledger.recordEvidence>[0]) =>
-          refuseNonAtomicWrite(input.name),
+        recordEvidence: Effect.fn("FlagLedger.recordEvidence")(
+          (input: Parameters<typeof ledger.recordEvidence>[0]) =>
+            refuseNonAtomicWrite(input.name)
+        ),
       };
     })
   ).pipe(Layer.provide(kvLedgerLayer(registry, kv, options.deployOnly ?? [])));

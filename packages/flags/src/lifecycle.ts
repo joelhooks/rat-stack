@@ -31,8 +31,9 @@ export class FlagLifecycleJournal extends Context.Service<
 
       return FlagLifecycleJournal.of({
         entries: Ref.get(entries),
-        record: (transition) =>
-          Ref.update(entries, (current) => [...current, transition]),
+        record: Effect.fn("FlagLifecycleJournal.record")((transition) =>
+          Ref.update(entries, (current) => [...current, transition])
+        ),
       });
     })
   );
