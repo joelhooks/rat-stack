@@ -52,6 +52,11 @@ sources:
     publisher: "Kit Langton"
     note: "Topic framing for Effect-aware tests and replaceable services; the property/model standard is rat-stack's policy."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "A recording tracer in the test harness; tests that pin span names, diagnostic reason sequences, failed refusal spans, and the absence of secrets in attribute values."
+    accessed: "2026-12-09"
 ---
 
 A service is a named interface. A Layer describes how to build a service and supply its dependencies.
@@ -123,6 +128,21 @@ The model generates action sequences and checks each step:
 
 [Model-based testing](/lore/model-based-testing) explains how to check the system against a model after each step.
 [Agents explore, tests remember](/lore/agents-explore-tests-remember) explains how exploration can expose a behavior gap worth making repeatable.
+
+## Test telemetry as a contract {#telemetry-contract}
+
+A span or diagnostic that an agent reads from traces is behavior. Supply a recording Tracer and assert it.
+
+- Span names use route templates, never raw ids.
+- Diagnostic reasons arrive in the exact expected sequence, such as missing, malformed, invalid, ok, expired.
+- A refused operation fails its span.
+- No secret or personal value appears in any attribute value.
+
+When someone drops the diagnostic, a test fails. Otherwise the gap shows up during an incident.
+The [Effect Days 2026 workshop tests](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/Telemetry.test.ts#L175-L291) assert each of these with one [recording tracer](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/test/TestApp.ts#L280-L288).
+In rat-stack, `apps/web/test/tracing.test.ts` records spans and checks the private tracer.
+
+[Trace operations where they mean something](/lore/trace-meaningful-operations#telemetry-contract) covers the span shapes.
 
 ## Common wrong approach
 
