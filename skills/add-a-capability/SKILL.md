@@ -66,6 +66,8 @@ The handler input comes from the contract. Its Effect requirements and expected 
 
 If the action needs a service, copy `packages/core/src/file-inspector.ts`. Use a `Context.Service` class. Capture dependencies in `make` and keep `static layer` beside it.
 
+Give each service method a span named `Owner.operation`, such as `JoinInterest.submit`, with `Effect.fn`. Use `Effect.fnUntraced` for hot inner steps. A plain function that returns `Effect.gen` gets no span, and rat-stack's checker does not flag that yet. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30) plants exactly this bug.
+
 ## 3. Register it
 
 Add the implementation to the `capabilities` tuple consumed by its composition root. For the CLI example, that tuple lives in `packages/core/src/inspect-file.ts`:
@@ -98,6 +100,7 @@ Use `@effect/vitest` and run Effects with `it.effect` or `it.layer`. Do not call
 1. Test the handler's output, expected failures, annotations, and approval behavior.
 2. Add projection tests when the projection changes. Check that client RPC groups can be built from contracts alone.
 3. Add a command-line end-to-end test when the new capability changes the command tree or a public interface.
+4. If an agent or operator will read this capability's spans or refusal reasons, assert them with a recording tracer: span name, a failed span on refusal, and no secret in any attribute. See [test a behaviour](/skills/test-behaviour).
 
 Use `Schema.encodeEffect` to check encoded results and `Effect.flip` to inspect expected errors.
 

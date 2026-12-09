@@ -42,6 +42,8 @@ When the failure is a timeout, a pool wait, or a reset, join it to the provider 
 
 Write down what fails, how often, and under which conditions. Keep receipts: logs, error codes, timestamps, and inputs. Separate the failure from events near it. Output that looks corrupted may be a side effect of a crash.
 
+rat-stack has no local trace, metric and log stack yet ([the Effect Days 2026 workshop has one](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/agents/telemetry.md#L7-L49)), so a hypothesis about spans or counters can only be checked against production or in a test with a recording tracer ([test a behaviour](/skills/test-behaviour)). Say which one you used.
+
 ## 2. Make it happen on demand
 
 Write the smallest repro that triggers the failure. Report its rate as counts, for example "17 in 1,000 runs". A rare failure needs enough runs per attempt to show up. Then make it deterministic where you can, so the same input fails every time. The repro proves the fix later.

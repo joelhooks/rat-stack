@@ -26,6 +26,11 @@ sources:
     publisher: "Effect-TS"
     note: "Pinned source for our Effect mapping, not a claim from the book."
     accessed: "2026-10-23"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/tree/cb92574c
+    title: "Effect contributors. 2026. Effect Days 2026 workshop."
+    publisher: "Effect-TS"
+    note: "Lifecycle balance rules: started = closed + failed, delivered = closed; Labels from closed sets; ids on spans; the isolate label."
+    accessed: "2026-12-09"
 ---
 
 Growing logs, retained rows, caches, and objects need a counter-mechanism. Normal operation should not depend on repeated manual cleanup.
@@ -47,6 +52,12 @@ Source: `packages/effect/src/Cache.ts`, `packages/effect/src/Scope.ts`, `package
 ## How to check
 
 Inspect growth over repeated work. Check retention against replay and dedupe requirements before deleting recovery evidence. This check is our proposal. The books do not prescribe it.
+
+The quoted rule is a balance: created = recycled + retained.
+Count both sides and alarm when the retained count keeps growing over repeated work. The alarm warns; it never blocks the work.
+
+Label the counters by what you filter on, never by an item's id.
+On a Worker, add an `isolate` label and query with reset-aware functions, because an isolate restart resets the counter.
 
 Continue with [Queries need result bounds](/lore/queries-need-result-bounds), [Dead letters need a return path](/lore/dead-letters-need-a-return-path).
 

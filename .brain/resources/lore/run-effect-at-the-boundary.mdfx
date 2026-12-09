@@ -45,6 +45,11 @@ sources:
     publisher: "Kit Langton"
     note: "The proposed outline frames integration questions. It is not a completed recipe or API reference."
     accessed: "2026-10-06"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. docs/workshops/afternoon/lsp-demo.md"
+    publisher: "Effect-TS"
+    note: "Bug 3: Effect.runPromise inside a service starts a second runtime outside the request's span."
+    accessed: "2026-12-09"
 ---
 
 A service is a named interface. A Layer describes how to build a service and supply its dependencies.
@@ -116,6 +121,7 @@ Check the running server's shutdown behavior separately.
 ## Common mistakes
 
 - Create a runtime for each domain method. Construction and cleanup lose a clear owner.
+- Call `Effect.runPromise` inside a service method, for example in a `catch`. It starts a second runtime outside the request's span and logger, so the work vanishes from the trace. rat-stack's checker reports it as `runEffectInsideEffect`. [The Effect Days 2026 workshop plants this bug](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/lsp-demo.md#L24-L30).
 - Return native Promises throughout the domain. Replacing Effects with native Promises loses composition of typed failures and requirements.
 - Forget to dispose a long-lived runtime.
 - Assume a framework's shutdown is proven because the adapter returns a close function.

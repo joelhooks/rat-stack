@@ -62,6 +62,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "End of the production window before application indexing."
     accessed: "2026-11-15"
+  - url: https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/HttpTracing.ts#L17-L87
+    title: "Effect contributors. 2026. Effect Days 2026 workshop. apps/workshop/src/server/HttpTracing.ts"
+    publisher: "Effect-TS"
+    note: "Server spans named by route template with sensitive values redacted."
+    accessed: "2026-12-09"
 ---
 
 ## What it does
@@ -114,6 +119,10 @@ Skipped fields and historical applications omit both keys.
   A trace span records an operation's timing and outcome.
 - MCP request tracing is disabled in the protocol implementation for modern and legacy protocols.
   The protocol's `tools/call` span records raw parameters before the capability observer can remove sensitive values.
+
+  The cost is that those calls show no latency or failure in traces.
+  A span named by its route template, with redacted parameters, would keep both.
+  The protocol layer writes raw parameters first, so rat-stack disables the span instead.
 
 ## Operator commands
 
