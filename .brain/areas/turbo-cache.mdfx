@@ -120,7 +120,7 @@ Top-level `permissions` must be exactly `contents: read`, no secret may sit in w
 
 In a workflow triggered by a pull request or merge group, any job without the main-push guard may name only `TURBO_READER_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`.
 That job may not read secrets dynamically, pass `secrets:` or `with:` to a called workflow, widen its permissions or set a remote-write `TURBO_CACHE`.
-The guard is `github.event_name == 'push' && github.ref == 'refs/heads/main'` on the job.
+The guard is exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'` on the job, with no other clause or interpolation.
 A job holding any other secret on a `push` trigger needs `on.push` to be exactly `branches: [main]` and that guard.
 
 The nightly and manual main canary also disable all cache reads.

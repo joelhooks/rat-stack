@@ -75,7 +75,9 @@ const isRecord = Schema.is(JsonRecord);
 const pinned =
   /^(?:\.\/|docker:\/\/[^@]+@sha256:[0-9a-f]{64}$|[\w.-]+\/[\w./-]+@[0-9a-f]{40}$)/u;
 
-const expressionBodies = /\$\{\{(?<body>[\s\S]*?)\}\}/gu;
+const openExpression = `\${{`;
+
+const closeExpression = "}}";
 
 const secretsContext = /(?<![\w.])secrets\b/giu;
 
@@ -84,13 +86,53 @@ const namedSecret =
 
 const remoteWrite = /remote:\s*r?w/iu;
 
-const expressionsIn = (value: Json, key = ""): readonly string[] => {
-  if (isString(value)) {
-    const bodies = [...value.matchAll(expressionBodies)].map(
-      (match) => match.groups?.body ?? ""
-    );
+interface Expression {
+  readonly closed: boolean;
+  readonly text: string;
+}
 
-    return key === "if" ? [value, ...bodies] : bodies;
+const closingIndex = (text: string, start: number) => {
+  let quoted = false;
+
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (char === "'" && quoted && text[index + 1] === "'") {
+      index += 1;
+    } else if (char === "'") {
+      quoted = !quoted;
+    } else if (!quoted && text.startsWith(closeExpression, index)) {
+      return index;
+    }
+  }
+
+  return -1;
+};
+
+const scanExpressions = (text: string): readonly Expression[] => {
+  const found: Expression[] = [];
+  let open = text.indexOf(openExpression);
+
+  while (open !== -1) {
+    const start = open + openExpression.length;
+    const end = closingIndex(text, start);
+
+    if (end === -1) {
+      return [...found, { closed: false, text: text.slice(start) }];
+    }
+
+    found.push({ closed: true, text: text.slice(start, end) });
+    open = text.indexOf(openExpression, end + closeExpression.length);
+  }
+
+  return found;
+};
+
+const expressionsIn = (value: Json, key = ""): readonly Expression[] => {
+  if (isString(value)) {
+    const bodies = scanExpressions(value);
+
+    return key === "if" ? [{ closed: true, text: value }, ...bodies] : bodies;
   }
 
   if (isList(value)) {
@@ -103,21 +145,25 @@ const expressionsIn = (value: Json, key = ""): readonly string[] => {
     );
   }
 
-  return key === "if" ? [String(value)] : [];
+  return key === "if" ? [{ closed: true, text: String(value) }] : [];
 };
 
 interface SecretUse {
   readonly dynamic: boolean;
   readonly names: readonly string[];
+  readonly unterminated: boolean;
 }
 
 const secretUse = (value: Json): SecretUse => {
   const names: string[] = [];
   let dynamic = false;
+  let unterminated = false;
 
-  for (const expression of expressionsIn(value)) {
-    for (const match of expression.matchAll(secretsContext)) {
-      const rest = expression.slice(match.index + match[0].length);
+  for (const { closed, text } of expressionsIn(value)) {
+    unterminated ||= !closed;
+
+    for (const match of text.matchAll(secretsContext)) {
+      const rest = text.slice(match.index + match[0].length);
       const named = namedSecret.exec(rest)?.groups;
       const name = named?.dotted ?? named?.quoted;
 
@@ -129,13 +175,13 @@ const secretUse = (value: Json): SecretUse => {
     }
   }
 
-  return { dynamic, names };
+  return { dynamic, names, unterminated };
 };
 
 const touchesSecrets = (value: Json) => {
   const use = secretUse(value);
 
-  return use.dynamic || use.names.length > 0;
+  return use.dynamic || use.unterminated || use.names.length > 0;
 };
 
 const outsidePullRequestAllowlist = (use: SecretUse) =>
@@ -157,9 +203,21 @@ const pushFilter = (on: Json) =>
   isRecord(on) ? JSON.stringify(on.push ?? null) : "null";
 
 const isMainPushGuard = (condition: JobCondition) => {
-  const text = String(condition ?? "")
-    .trim()
-    .replace(/^\$\{\{(?<body>[\s\S]*)\}\}$/u, "$<body>")
+  const raw = String(condition ?? "").trim();
+
+  const unwrapped =
+    raw.startsWith(openExpression) && raw.endsWith(closeExpression)
+      ? raw.slice(openExpression.length, -closeExpression.length)
+      : raw;
+
+  if (
+    unwrapped.includes(openExpression) ||
+    unwrapped.includes(closeExpression)
+  ) {
+    return false;
+  }
+
+  const text = unwrapped
     .replaceAll(/\s+/gu, " ")
     .replaceAll('"', "'")
     .toLowerCase();
@@ -168,9 +226,12 @@ const isMainPushGuard = (condition: JobCondition) => {
     return false;
   }
 
-  const terms = new Set(text.split("&&").map((term) => term.trim()));
+  const terms = text.split("&&").map((term) => term.trim());
 
-  return mainPushTerms.every((term) => terms.has(term));
+  return (
+    terms.length === mainPushTerms.length &&
+    mainPushTerms.every((term) => terms.includes(term))
+  );
 };
 
 const readOnlyPermissions = (permissions: Json | undefined) =>
@@ -198,7 +259,8 @@ const pullRequestJobFailures = (
   file: string,
   jobName: string,
   raw: Json,
-  job: typeof Job.Type
+  job: typeof Job.Type,
+  workflowEnv: typeof JsonRecord.Type | undefined
 ) => {
   const failures: string[] = [];
   const use = secretUse(raw);
@@ -213,6 +275,12 @@ const pullRequestJobFailures = (
   if (use.dynamic) {
     failures.push(
       `${where} reads the secrets context dynamically and can run on a pull request. An index such as \`toJSON(secrets)\` or \`secrets[expr]\` can reach the writer token, and its target can't be checked. Fix: name each secret literally, as in \`secrets.TURBO_READER_TOKEN\`.`
+    );
+  }
+
+  if (use.unterminated) {
+    failures.push(
+      `${where} has an expression that opens with \`\${{\` and never closes, and can run on a pull request. Its secret references can't be read, so the check fails closed. Fix: close the expression with \`}}\`.`
     );
   }
 
@@ -234,7 +302,11 @@ const pullRequestJobFailures = (
     );
   }
 
-  const turboCache = [job.env, ...(job.steps ?? []).map((step) => step.env)]
+  const turboCache = [
+    workflowEnv,
+    job.env,
+    ...(job.steps ?? []).map((step) => step.env),
+  ]
     .flatMap((env) => Object.entries(env ?? {}))
     .flatMap(([name, value]) =>
       name.toUpperCase() === "TURBO_CACHE" ? [JSON.stringify(value)] : []
@@ -292,20 +364,22 @@ const auditWorkflow = (file: string, source: string) => {
     const guarded = isMainPushGuard(job.if);
 
     if (pullRequests && !guarded) {
-      failures.push(...pullRequestJobFailures(file, jobName, raw, job));
+      failures.push(
+        ...pullRequestJobFailures(file, jobName, raw, job, workflow.env)
+      );
     }
 
-    const privileged =
-      outsidePullRequestAllowlist(secretUse(raw)).length > 0 ||
-      secretUse(raw).dynamic;
+    const use = secretUse(raw);
 
-    if (
-      privileged &&
-      events.includes("push") &&
-      !(pushOnlyMain && (guarded || events.length === 1))
-    ) {
+    const privileged =
+      outsidePullRequestAllowlist(use).length > 0 ||
+      use.dynamic ||
+      use.unterminated ||
+      job.secrets !== undefined;
+
+    if (privileged && events.includes("push") && !(pushOnlyMain && guarded)) {
       failures.push(
-        `${file} job ${jobName} holds a secret outside the pull request allowlist and runs on a push that is not limited to \`main\`. Worker branches live in this repository, so a push to one would run unreviewed code with that secret. Fix: set \`on.push\` to \`branches: [main]\` and guard the job with \`if: github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
+        `${file} job ${jobName} holds a secret outside the pull request allowlist on a push trigger that is not limited to \`main\` by both \`on.push\` and the job guard. Worker branches live in this repository, so a push to one would run unreviewed code with that secret. Fix: set \`on.push\` to \`branches: [main]\` and guard the job with \`if: github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
       );
     }
   }
@@ -499,11 +573,72 @@ describe("GitHub workflow credentials", () => {
       fails: writerFailure,
     },
     {
+      name: "a guard with a partial interpolation, which is always truthy",
+      file: ci,
+      from: `  main:\n    ${mainGuard}\n`,
+      to: `  main:\n    if: ${expression("success()")} && github.event_name == 'push' && github.ref == 'refs/heads/main'\n`,
+      fails: writerFailure,
+    },
+    {
+      name: "a guard between two interpolations that look like one wrapper",
+      file: ci,
+      from: `  main:\n    ${mainGuard}\n`,
+      to: `  main:\n    if: ${expression("true")} && github.event_name == 'push' && github.ref == 'refs/heads/main' && ${expression("true")}\n`,
+      fails: writerFailure,
+    },
+    {
+      name: "a guard with an extra clause",
+      file: ci,
+      from: `  main:\n    ${mainGuard}\n`,
+      to: `  main:\n    ${mainGuard} && always()\n`,
+      fails: writerFailure,
+    },
+    {
+      name: "a closing brace pair inside a string literal",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${expression("'}}' && secrets.TURBO_TOKEN")}`,
+      fails: writerFailure,
+    },
+    {
+      name: "a closing brace pair after an escaped quote",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${expression("'it''s }}' && secrets.TURBO_TOKEN")}`,
+      fails: writerFailure,
+    },
+    {
+      name: "an expression that never closes",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${openExpression} secrets.TURBO_READER_TOKEN`,
+      fails: "never closes",
+    },
+    {
+      name: "a remote-write cache in workflow env",
+      file: ci,
+      from: "jobs:\n",
+      to: "env:\n  TURBO_CACHE: local:rw,remote:rw\njobs:\n",
+      fails: 'sets `TURBO_CACHE` to "local:rw,remote:rw"',
+    },
+    {
       name: "a push trigger widened past main",
       file: ci,
       from: "    branches: [main]\n",
       to: "    branches: [main, 'worker/**']\n",
-      fails: "runs on a push that is not limited to `main`",
+      fails: "is not limited to `main`",
+    },
+    {
+      name: "a push-only workflow that hands every secret to a called workflow",
+      file: ci,
+      replace: `on:\n  push:\npermissions:\n  contents: read\njobs:\n  call:\n    uses: ${calledWorkflow}\n    secrets: inherit\n`,
+      fails: "is not limited to `main`",
+    },
+    {
+      name: "an unguarded writer job in a workflow that only runs on main pushes",
+      file: ci,
+      replace: `on:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        env:\n          ${writerLine}\n`,
+      fails: "is not limited to `main`",
     },
     {
       name: "a called workflow that inherits every secret",
