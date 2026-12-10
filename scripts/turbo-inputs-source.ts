@@ -69,6 +69,11 @@ const parameterizedReadBoundaries = new Map(
     ),
     "apps/memes/scripts/manifest.ts": hashed("apps/memes/fixtures/**"),
     "apps/site/scripts/code-inputs.ts": contentRoots,
+    "apps/site/scripts/content-cache.ts": [
+      ...contentRoots,
+      ...hashed("package.json"),
+      ...temporary("apps/site/node_modules/.cache/content-gen-v1/**"),
+    ],
     "apps/site/scripts/doc-fences.ts": contentRoots,
     "apps/site/scripts/emit-assets.ts": [
       ...contentRoots,
