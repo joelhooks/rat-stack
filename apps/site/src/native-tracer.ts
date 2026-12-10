@@ -111,15 +111,25 @@ export const nativeTracerLayerFor = (runtime: typeof NativeRuntime.Type) =>
     })
   );
 
-export const privateNativeTracerLayer = Layer.unwrap(
+export const nativeTracerLayerFromModule = <E, R>(
+  load: Effect.Effect<unknown, E, R>
+) =>
+  Layer.unwrap(
+    load.pipe(
+      Effect.filterOrFail(
+        Schema.is(NativeRuntime),
+        (cause) => new NativeTracingUnavailable({ cause })
+      ),
+      Effect.option,
+      Effect.map((runtime) =>
+        nativeTracerLayerFor(Option.getOrElse(runtime, () => ({})))
+      )
+    )
+  );
+
+export const privateNativeTracerLayer = nativeTracerLayerFromModule(
   Effect.tryPromise({
     catch: (cause) => new NativeTracingUnavailable({ cause }),
     try: () => import("cloudflare:workers"),
-  }).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(NativeRuntime)),
-    Effect.option,
-    Effect.map((runtime) =>
-      nativeTracerLayerFor(Option.getOrElse(runtime, () => ({})))
-    )
-  )
+  })
 );

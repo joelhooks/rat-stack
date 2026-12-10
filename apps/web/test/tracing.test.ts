@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Schema, Tracer } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { nativeTracerLayerFromModule } from "../../site/src/native-tracer.js";
 import {
   nativeTracerLayerFor,
   privateNativeTracerLayer,
@@ -212,5 +213,54 @@ it.effect.prop(
         enabled: true,
         headSamplingRate: rate === 0 ? 0 : rate,
       });
+    })
+);
+
+class ReceiverCheckedTracing {
+  readonly events: string[] = [];
+
+  startActiveSpan<A>(
+    name: string,
+    runInSpan: (span: {
+      readonly end: () => void;
+      readonly isTraced: boolean;
+      readonly setAttribute: (key: string, value: string) => void;
+    }) => A
+  ): A {
+    if (!(this instanceof ReceiverCheckedTracing)) {
+      throw new TypeError("Illegal invocation");
+    }
+
+    const { events } = this;
+    events.push(`start ${name}`);
+
+    return runInSpan({
+      end: () => {
+        events.push(`end ${name}`);
+      },
+      isTraced: true,
+      setAttribute: (key, value) => {
+        events.push(`${key}=${value}`);
+      },
+    });
+  }
+}
+
+it.effect(
+  "the native tracer calls Cloudflare tracing on the module's own object",
+  () =>
+    Effect.gen(function* nativeTracingReceiver() {
+      const tracing = new ReceiverCheckedTracing();
+
+      yield* Effect.void.pipe(
+        Effect.withSpan("request"),
+        Effect.provide(nativeTracerLayerFromModule(Effect.succeed({ tracing })))
+      );
+
+      expect(tracing.events).toStrictEqual([
+        "start request",
+        "effect.exit=success",
+        "end request",
+      ]);
     })
 );
