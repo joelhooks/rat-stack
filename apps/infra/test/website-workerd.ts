@@ -12,14 +12,13 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { toRpcGroup } from "@rat-stack/capability/rpc-group";
 import { searchContract, readContract } from "@rat-stack/core/contracts";
 
-export default {
-  async test(_controller, env) {
+const proveSite = async (env, site, prefix) => {
     const expectedAssets = JSON.parse(env.MOTION_ASSETS);
     for (const [path, marker] of [
-      ["/systems/motion", "READER_NATIVE_MOTION_CANONICAL_OK"],
-      ["/systems/motion/", "READER_NATIVE_MOTION_TRAILING_SLASH_OK"]
+      ["/systems/motion", prefix + "MOTION_CANONICAL_OK"],
+      ["/systems/motion/", prefix + "MOTION_TRAILING_SLASH_OK"]
     ]) {
-      const motion = await env.WEBSITE.fetch(new Request(new URL(path, "https://pr-40.ratstack.sh"), {
+      const motion = await site.fetch(new Request(new URL(path, "https://pr-40.ratstack.sh"), {
         headers: { Accept: "text/html" }
       }));
       const html = await motion.text();
@@ -41,7 +40,7 @@ export default {
       HttpClientRequest.toWeb(request).pipe(
         Effect.orDie,
         Effect.flatMap((webRequest) => Effect.promise(async () => {
-          const response = await env.WEBSITE.fetch(webRequest);
+          const response = await site.fetch(webRequest);
           if (response.headers.get("x-preview-commit") !== env.COMMIT ||
               response.headers.get("x-robots-tag") !== "noindex") {
             throw new Error("The selected Website artifact lost preview RPC headers");
@@ -65,8 +64,14 @@ export default {
       if (document.id !== match.id || document.text.length === 0) {
         throw new Error("Native RpcBackend read did not return the searched document");
       }
-      console.log("READER_NATIVE_RPC_OK", JSON.stringify({id: document.id, characters: document.text.length}));
+      console.log(prefix + "RPC_OK", JSON.stringify({id: document.id, characters: document.text.length}));
     })));
+};
+
+export default {
+  async test(_controller, env) {
+    await proveSite(env, env.WEBSITE, "READER_NATIVE_");
+    await proveSite(env, env.WEBSITE_TRACED, "READER_NATIVE_TRACED_");
   }
 };
 `;
@@ -154,8 +159,9 @@ export const proveWebsiteWorkerd = Effect.fn("proveWebsiteWorkerd")(
 const config :Workerd.Config = (
   services = [
     (name = "website", ${worker(websiteModules, `(name = "BACKEND", service = "backend"), (name = "PREVIEW_COMMIT", text = ${JSON.stringify(commit)})`)}),
+    (name = "website-traced", ${worker(websiteModules, `(name = "BACKEND", service = "backend"), (name = "PREVIEW_COMMIT", text = ${JSON.stringify(commit)}), (name = "TRACES_ENABLED", text = "true")`)}),
     (name = "backend", ${worker(backendModules, '(name = "ASSETS", service = "content")')}),
-    (name = "probe", ${worker(probeModules, `(name = "WEBSITE", service = "website"), (name = "COMMIT", text = ${JSON.stringify(commit)}), (name = "MOTION_ASSETS", text = ${JSON.stringify(JSON.stringify(motionAssets))})`)}),
+    (name = "probe", ${worker(probeModules, `(name = "WEBSITE", service = "website"), (name = "WEBSITE_TRACED", service = "website-traced"), (name = "COMMIT", text = ${JSON.stringify(commit)}), (name = "MOTION_ASSETS", text = ${JSON.stringify(JSON.stringify(motionAssets))})`)}),
     (name = "content", disk = (path = ${JSON.stringify(rpcContentDirectory())}))
   ]
 );
@@ -202,7 +208,10 @@ const config :Workerd.Config = (
       exitCode !== 0 ||
       !output.includes("READER_NATIVE_RPC_OK") ||
       !output.includes("READER_NATIVE_MOTION_CANONICAL_OK") ||
-      !output.includes("READER_NATIVE_MOTION_TRAILING_SLASH_OK")
+      !output.includes("READER_NATIVE_MOTION_TRAILING_SLASH_OK") ||
+      !output.includes("READER_NATIVE_TRACED_RPC_OK") ||
+      !output.includes("READER_NATIVE_TRACED_MOTION_CANONICAL_OK") ||
+      !output.includes("READER_NATIVE_TRACED_MOTION_TRAILING_SLASH_OK")
     ) {
       return yield* Effect.die(
         new Error(

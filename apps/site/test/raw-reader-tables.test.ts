@@ -27,6 +27,21 @@ it.prop(
   }
 );
 
+it.prop(
+  "finds raw rows whatever spelling the pipes have in the HTML source",
+  {
+    pipe: Schema.Literals(["|", "&#124;", "&#x7C;", "&vert;", "&verbar;"]),
+    split: Schema.Literals([" ", "\n"]),
+  },
+  ({ pipe, split }) => {
+    const html = `<p>${pipe} <a${split}href="/">Job</a> ${pipe}</p>`;
+
+    expect(rawReaderTables(html).map((finding) => finding.text)).toEqual([
+      "| Job |",
+    ]);
+  }
+);
+
 it("reports separator fragments even when a renderer collapses lines", () => {
   expect(rawReaderTables("<p>Intro | --- | --- | end</p>")).toEqual([
     { line: 1, text: "Intro | --- | --- | end" },

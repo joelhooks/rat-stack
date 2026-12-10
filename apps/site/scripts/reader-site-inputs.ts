@@ -55,6 +55,21 @@ const jsonLdPolicy = (path: string) => {
     : "none";
 };
 
+const decodeDates = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      dateModified: Schema.optional(Schema.String),
+      datePublished: Schema.optional(Schema.String),
+    })
+  )
+);
+
+const decodeVideoMetadata = Schema.decodeSync(
+  Schema.fromJsonString(ReaderVideoMetadata)
+);
+
+const tubeRouteSet = new Set(tubeRoutes.map((video) => `/tube/${video.slug}`));
+
 export const documentMetadata = (path: string, html: string) => {
   const document = parseDocument(html);
   const tags = DomUtils.getElementsByTagName("meta", document.children);
@@ -75,17 +90,12 @@ export const documentMetadata = (path: string, html: string) => {
     document.children
   ).find((element) => element.attribs.type === "application/ld+json");
 
-  const dates =
+  const structuredText =
     structuredData === undefined
-      ? {}
-      : Schema.decodeSync(
-          Schema.fromJsonString(
-            Schema.Struct({
-              dateModified: Schema.optional(Schema.String),
-              datePublished: Schema.optional(Schema.String),
-            })
-          )
-        )(DomUtils.textContent(structuredData));
+      ? undefined
+      : DomUtils.textContent(structuredData);
+
+  const dates = structuredText === undefined ? {} : decodeDates(structuredText);
 
   return {
     ...dates,
@@ -102,11 +112,8 @@ export const documentMetadata = (path: string, html: string) => {
       : "index",
     title: DomUtils.textContent(title),
     video:
-      structuredData !== undefined &&
-      tubeRoutes.some((video) => path === `/tube/${video.slug}`)
-        ? Schema.decodeSync(Schema.fromJsonString(ReaderVideoMetadata))(
-            DomUtils.textContent(structuredData)
-          )
+      structuredText !== undefined && tubeRouteSet.has(path)
+        ? decodeVideoMetadata(structuredText)
         : undefined,
   };
 };
@@ -179,7 +186,9 @@ export const prepareReaderSiteInputs = Effect.gen(
         )
       );
 
-    const manifestPages = yield* Effect.forEach(readPage)(manifest.pages);
+    const manifestPages = yield* Effect.forEach(manifest.pages, readPage, {
+      concurrency: 32,
+    });
 
     if (staticAssetGeneration !== manifest.generation) {
       return yield* new ReaderInputError({
@@ -250,3 +259,5 @@ export const prepareReaderSiteInputs = Effect.gen(
     };
   }
 );
+
+export type ReaderSiteInputs = Effect.Success<typeof prepareReaderSiteInputs>;

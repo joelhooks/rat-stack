@@ -25,34 +25,50 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
 
     const serialized = pages.map((page) => JSON.stringify(page));
 
-    const images = [
-      ...new Set([
-        ...(ogImages ??
-          pages.map(
-            (page) =>
-              new URL(page.page.metadata.ogImagePath, page.origin).pathname
-          )),
-        ...manifest.images.filter((image) =>
-          pages.some(
-            (page) =>
-              page.page.path !== "/" && image.startsWith(`${page.page.path}/`)
-          )
-        ),
-        ...manifest.images.filter((image) =>
-          serialized.some((page) => page.includes(image))
-        ),
-      ]),
+    const pagePrefixes = pages.flatMap((page) =>
+      page.page.path === "/" ? [] : [`${page.page.path}/`]
+    );
+
+    const selected = new Set<string>(
+      ogImages ??
+        pages.map(
+          (page) =>
+            new URL(page.page.metadata.ogImagePath, page.origin).pathname
+        )
+    );
+
+    for (const image of manifest.images) {
+      if (selected.has(image)) {
+        continue;
+      }
+
+      if (
+        pagePrefixes.some((prefix) => image.startsWith(prefix)) ||
+        serialized.some((page) => page.includes(image))
+      ) {
+        selected.add(image);
+      }
+    }
+
+    const images = [...selected];
+
+    const directories = [
+      ...new Set(
+        images.map((image) => paths.dirname(`${clientDirectory}${image}`))
+      ),
     ];
 
-    return yield* Effect.forEach((image: string) =>
-      Effect.gen(function* copyReaderImage() {
-        const destination = `${clientDirectory}${image}`;
+    yield* Effect.forEach(
+      directories,
+      (targetDir) => fs.makeDirectory(targetDir, { recursive: true }),
+      { concurrency: 32, discard: true }
+    );
 
-        yield* fs.makeDirectory(paths.dirname(destination), {
-          recursive: true,
-        });
-        yield* fs.copyFile(`${directory}${image}`, destination);
-      })
-    )(images);
+    return yield* Effect.forEach(
+      images,
+      (image) =>
+        fs.copyFile(`${directory}${image}`, `${clientDirectory}${image}`),
+      { concurrency: 32 }
+    );
   }
 );

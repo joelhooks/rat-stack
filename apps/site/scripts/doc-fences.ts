@@ -161,10 +161,9 @@ export const writeDocFences = Effect.fn("writeDocFences")(
         )
       );
 
-    const authored = (yield* Effect.forEach(
-      sourcePaths.values(),
-      readDocFences
-    )).flat();
+    const authored = (yield* Effect.forEach(sourcePaths, readDocFences, {
+      concurrency: 32,
+    })).flat();
 
     yield* reportDocFenceOptOuts(authored);
     yield* assertPublishedFencesChecked(
@@ -199,7 +198,7 @@ export const writeDocFences = Effect.fn("writeDocFences")(
         );
     };
 
-    yield* Effect.forEach(checked.values(), writeModule);
+    yield* Effect.forEach(checked, writeModule, { discard: true });
 
     yield* Effect.logInfo(
       `Doc fences: ${checked.length} typechecked, ${authored.length - checked.length} opted out`

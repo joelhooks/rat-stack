@@ -5,15 +5,19 @@ import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 import { scanLeadingFrontmatterFence } from "./svx-ast.ts";
 
 export const learnRoutePath = "/learn";
 
 export const readerLearnFlags = Effect.fn("readerLearnFlags")(
-  function* readerLearnFlags(origin: string) {
+  function* readerLearnFlags(
+    origin: string,
+    preloadedInputs?: ReaderSiteInputs
+  ) {
     const fs = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
-    const inputs = yield* prepareReaderSiteInputs;
+    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
     const spec = lawSpecs.find((entry) => entry.routePath === learnRoutePath);
     const page = inputs.pages.find((entry) => entry.path === learnRoutePath);
 

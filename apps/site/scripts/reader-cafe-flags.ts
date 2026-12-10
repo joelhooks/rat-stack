@@ -13,12 +13,16 @@ import { CafePage } from "../../web/src/reader-cafe.ts";
 import { cafeNewsPageItems } from "./cafe-pages.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 const pageLimit = 100;
 
 export const readerCafeFlags = Effect.fn("readerCafeFlags")(
-  function* readerCafeFlags(origin: string) {
-    const inputs = yield* prepareReaderSiteInputs;
+  function* readerCafeFlags(
+    origin: string,
+    preloadedInputs?: ReaderSiteInputs
+  ) {
+    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
     const data = inputs.cafe;
 
     const page = Effect.fn("readerCafeFlags.page")(function* page(

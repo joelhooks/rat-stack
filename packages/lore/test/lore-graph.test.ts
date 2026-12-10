@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import * as Arbitrary from "effect/Arbitrary";
 
 import {
   buildLoreGraph,
@@ -242,3 +243,52 @@ it.effect("returns UnknownPage for every query", () => {
     }
   }).pipe(Effect.provide(LoreGraph.layer(snapshot)));
 });
+
+const mentionPieces = Arbitrary.schema(
+  Schema.Array(
+    Schema.Literals([
+      "skill",
+      "SKILL",
+      "\u017Fkill",
+      "\u017FKILL",
+      "s\u212Aill",
+      "skills",
+      "kill",
+      "s",
+      "\u017F",
+      "\u0130",
+      "\u00E9",
+      " ",
+      "-",
+      "_",
+      "x",
+    ])
+  ).check(Schema.isMaxLength(12))
+);
+
+it.prop(
+  "a mention edge exists exactly when a case-insensitive Unicode term match exists",
+  { pieces: mentionPieces },
+  ({ pieces }) => {
+    const text = pieces.join("");
+
+    const snapshot = buildLoreGraph({
+      links: [],
+      pages: [
+        lorePage("skills", ["skill"]),
+        sourcePage("/notes.md", "ratstack://repo/notes.md", "notes.md", text),
+      ],
+    });
+
+    const mentioned = snapshot.edges.some(
+      (edge) =>
+        edge.kind === "mention" &&
+        edge.from.id === "ratstack://repo/notes.md" &&
+        edge.to.id === "ratstack://lore/skills"
+    );
+
+    expect(mentioned).toBe(
+      /(?<![\p{L}\p{N}_])skill(?![\p{L}\p{N}_])/iu.test(text)
+    );
+  }
+);

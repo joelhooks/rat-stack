@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Build-only hashing uses Node's stable SHA-256 implementation.
 import { createHash } from "node:crypto";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
@@ -25,8 +26,6 @@ import {
   cleanOgEmoji,
   ogAssets,
   ogImagePath,
-  renderOgPng,
-  renderOgSvg,
   renderRatPng,
 } from "@rat-stack/og";
 import type { OgPage } from "@rat-stack/og";
@@ -163,6 +162,7 @@ import {
   renderNewsCallout,
   withNewsPointer,
 } from "./news-callout.ts";
+import { renderOgCards } from "./og-render-pool.ts";
 import { validateOgRoutes } from "./og-route-gate.ts";
 import { peerPins, PeerRows, renderPeers, stackPins } from "./peers.ts";
 import { portableSkills } from "./portable-skills.ts";
@@ -812,19 +812,19 @@ export const runDebtLint = Effect.fn("runDebtLint")(function* runDebtLint(
   }
 
   const chunks = Arr.chunksOf(debtSourcePaths, chunkSize ?? 500);
-  const results: DebtLintResult[] = [];
 
-  for (const [index, chunk] of chunks.entries()) {
-    results.push(
-      yield* runDebtLintChunk(
+  const results = yield* Effect.forEach(
+    chunks.map((chunk, index) => ({ chunk, index })),
+    ({ chunk, index }) =>
+      runDebtLintChunk(
         root,
         chunk,
         index,
         chunks.length,
         debtSourcePaths.length
-      )
-    );
-  }
+      ),
+    { concurrency: Math.min(4, availableParallelism()) }
+  );
 
   return yield* mergeDebtLintResults(results, debtSourcePaths.length);
 });
@@ -1845,25 +1845,20 @@ const program = Effect.gen(function* generateContent() {
             blockReferenceRegistry
           );
 
+        const cleanText = deriveAgentMarkdown(
+          skill.rawText,
+          skill.sourcePath,
+          blockReferenceRegistry
+        );
+
         return {
           bodyHtml,
           linkedLoreRoutes,
           linkedLoreTerms,
           skill: {
             ...skill,
-            cleanText: deriveAgentMarkdown(
-              skill.rawText,
-              skill.sourcePath,
-              blockReferenceRegistry
-            ),
-            text: appendLoreMarkdown(
-              deriveAgentMarkdown(
-                skill.rawText,
-                skill.sourcePath,
-                blockReferenceRegistry
-              ),
-              linkedLoreRoutes
-            ),
+            cleanText,
+            text: appendLoreMarkdown(cleanText, linkedLoreRoutes),
           },
           unlinkedProse,
         };
@@ -3065,26 +3060,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     })),
   ];
 
-  const ogImages = yield* Effect.forEach(
-    ogPages,
-    (page) =>
-      Effect.tryPromise({
-        catch: (cause) => buildError("og image", page.routePath, cause),
-        try: () => renderOgSvg(page, emojiSvg, regularFont, boldFont),
-      }).pipe(
-        Effect.flatMap((svg) =>
-          Effect.try({
-            catch: (cause) => buildError("og image", page.routePath, cause),
-            try: () => renderOgPng(svg),
-          })
-        ),
-        Effect.map((png) => ({
-          pngBase64: Buffer.from(png).toString("base64"),
-          routePath: page.routePath,
-        }))
-      ),
-    { concurrency: 4 }
-  );
+  const ogImages = yield* renderOgCards({
+    boldFont,
+    emojiSvg,
+    pages: ogPages,
+    regularFont,
+  });
 
   const renderIcon = (size: number, background?: string) =>
     Effect.try({
