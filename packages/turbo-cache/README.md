@@ -23,7 +23,7 @@ Turbo's binary artifact protocol remains an external adapter. A capability proje
 
 R2 stores disposable CI outputs under `team/hash`. Each generated bearer authorizes only its team's prefix. A writer can replace artifacts in that team. The declaration enables a separate reader for `rat-stack`; every reader must name a configured team.
 
-Readers may GET or HEAD artifacts, GET status, and POST bulk metadata queries. Other calls, including PUT and event acknowledgement, return 403. Use readers for deploy builds and worker gates that reuse CI artifacts without permission to replace them. Trusted CI keeps the writer role.
+Readers may GET or HEAD artifacts, GET status, and POST bulk metadata queries. Other calls, including PUT and event acknowledgement, return 403. Use readers for pull request CI, deploy builds and worker gates that reuse CI artifacts without permission to replace them. CI on `main` and the uncached nightly keep the writer role.
 
 A reader can see the team's artifacts, so it is not a confidentiality boundary within the team. Turbo owns signature generation and verification; the Worker preserves the signature tag. A reader with the signing key can verify signed artifacts but cannot upload them. The [upstream README](https://github.com/joelhooks/alchemy-turbo-cache/blob/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8/README.md) records the routes, authentication, streaming behavior and trust limits.
 
@@ -35,7 +35,7 @@ After the desk deploys and approves the account, stage and receiver:
 pnpm turbo-cache:token --team rat-stack --stage prod -- <trusted-command> [args]
 ```
 
-The role defaults to `writer`. For read-only consumers, add `--role reader` before `-- <trusted-command>`. Reader handoff requires a completed reader resource and never falls back to the writer. Configure those consumers with `TURBO_CACHE=remote:r`; this change declares the reader but does not distribute it.
+The role defaults to `writer`. For read-only consumers, add `--role reader` before `-- <trusted-command>`. Reader handoff requires a completed reader resource and never falls back to the writer. Configure those consumers with `TURBO_CACHE=remote:r`. Pull request CI is the first consumer: `.github/workflows/ci.yml` reads the reader token from the `TURBO_READER_TOKEN` repository secret on its pull request step and runs with `TURBO_CACHE=local:rw,remote:r`. The desk mints that secret with `pnpm turbo-cache:token --role reader`. If the secret is empty, Turbo skips the remote cache and the run uses only the local cache. Only the `push` to `main` step and the uncached nightly hold the writer. Deploy, local and agent gates do not take the reader yet.
 
 The root script invokes the package's executable with `--stack RatStack --state-store alchemy-state-store-ratstack-state-store --prefix TurboCache --teams rat-stack`. Supply `--stage` explicitly.
 

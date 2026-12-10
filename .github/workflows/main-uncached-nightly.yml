@@ -14,18 +14,15 @@ jobs:
     env:
       TURBO_API: ${{ vars.TURBO_API }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: local:w,remote:w
       TURBO_RUN_SUMMARY: "true"
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 0
       - name: Use Node.js 24.18.0
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24.18.0
       - name: Enable corepack pnpm
@@ -35,6 +32,10 @@ jobs:
       - name: Fetch pinned source objects
         run: pnpm sources:fetch
       - name: Check and test without cache reads
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+          TURBO_CACHE: local:w,remote:w
         run: pnpm turbo run check test build --concurrency=1
       - name: Report Turbo cache story
         if: always()
@@ -49,7 +50,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Turbo run summaries
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: turbo-runs-main-uncached
           path: |
