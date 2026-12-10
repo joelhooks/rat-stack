@@ -72,7 +72,9 @@ it.effect.prop(
 
       expect(Schema.is(ContentBuildError)(failure)).toBe(true);
       expect(failure.sourcePath).toBe(`/cards/${planted}`);
-      expect(failure.stage).toBe("og image");
+      expect(failure.stage).toBe(
+        fault === "fail" ? "og image svg step" : "og image"
+      );
 
       if (fault === "fail") {
         expect(failure.cause).toBeInstanceOf(Error);
