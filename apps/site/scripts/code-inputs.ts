@@ -1,4 +1,4 @@
-import type { CodeFence, FenceJob } from "@rat-stack/code-snippets";
+import type { FenceJob } from "@rat-stack/code-snippets";
 import { isBrainSource, listBrainSources } from "@rat-stack/lore/wiki-compiler";
 import { Effect, FileSystem, Path } from "effect";
 
@@ -6,18 +6,6 @@ import { collectCodeFences } from "./code-pipeline.ts";
 import type { ContentBuildError } from "./content-error.ts";
 import { buildError } from "./content-error.ts";
 import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
-
-export interface CodeFencesCache {
-  readonly get: (
-    sourcePath: string,
-    source: string
-  ) => readonly CodeFence[] | undefined;
-  readonly set: (
-    sourcePath: string,
-    source: string,
-    fences: readonly CodeFence[]
-  ) => void;
-}
 
 const fenceSourcesIn = Effect.fn("fenceSourcesIn")(function* fenceSourcesIn(
   root: string,
@@ -65,8 +53,7 @@ const fenceSourcesIn = Effect.fn("fenceSourcesIn")(function* fenceSourcesIn(
 
 export const collectBuildFences = Effect.fn("collectBuildFences")(
   function* collectBuildFences(
-    root: string,
-    cache?: CodeFencesCache
+    root: string
   ): Effect.fn.Return<
     readonly FenceJob[],
     ContentBuildError,
@@ -92,29 +79,20 @@ export const collectBuildFences = Effect.fn("collectBuildFences")(
       ]),
     ];
 
-    const sources = yield* Effect.forEach(
-      paths,
-      (sourcePath: string) =>
-        fs.readFileString(path.join(root, sourcePath)).pipe(
-          Effect.mapError((cause) =>
-            buildError("code preflight read", sourcePath, cause)
-          ),
-          Effect.map((source) => ({ source, sourcePath }))
+    const sources = yield* Effect.forEach((sourcePath: string) =>
+      fs.readFileString(path.join(root, sourcePath)).pipe(
+        Effect.mapError((cause) =>
+          buildError("code preflight read", sourcePath, cause)
         ),
-      { concurrency: 32 }
+        Effect.map((source) => ({ source, sourcePath }))
+      )
+    )(paths);
+
+    return sources.flatMap(({ source, sourcePath }) =>
+      collectCodeFences(source, sourcePath).map((node) => ({
+        node,
+        sourcePath,
+      }))
     );
-
-    return sources.flatMap(({ source, sourcePath }) => {
-      const cached = cache?.get(sourcePath, source);
-
-      if (cached !== undefined) {
-        return cached.map((node) => ({ node, sourcePath }));
-      }
-
-      const nodes = collectCodeFences(source, sourcePath);
-      cache?.set(sourcePath, source, nodes);
-
-      return nodes.map((node) => ({ node, sourcePath }));
-    });
   }
 );

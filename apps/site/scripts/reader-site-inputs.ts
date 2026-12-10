@@ -70,17 +70,8 @@ const decodeVideoMetadata = Schema.decodeSync(
 
 const tubeRouteSet = new Set(tubeRoutes.map((video) => `/tube/${video.slug}`));
 
-const headSlice = (html: string) => {
-  const start = html.indexOf("<head>");
-  const end = html.indexOf("</head>");
-
-  return start !== -1 && end !== -1 && end > start
-    ? html.slice(start, end + 7)
-    : html;
-};
-
 export const documentMetadata = (path: string, html: string) => {
-  const document = parseDocument(headSlice(html));
+  const document = parseDocument(html);
   const tags = DomUtils.getElementsByTagName("meta", document.children);
   const title = DomUtils.getElementsByTagName("title", document.children).at(0);
 
@@ -168,10 +159,8 @@ export const prepareReaderSiteInputs = Effect.gen(
       );
     }
 
-    const resourcesByRoute = new Map<
-      string,
-      (typeof catalog.data.resources)[number]
-    >(catalog.data.resources.map((resource) => [resource.routePath, resource]));
+    const resourceFor = (route: string) =>
+      catalog.data.resources.find((resource) => resource.routePath === route);
 
     const readPage = (entry: (typeof manifest.pages)[number]) =>
       fs.readFileString(paths.join(documents, entry.document.slice(1))).pipe(
@@ -188,7 +177,7 @@ export const prepareReaderSiteInputs = Effect.gen(
               metadata: documentMetadata(entry.route, html),
               path: entry.route,
               sourcePath:
-                resourcesByRoute.get(entry.route)?.sourcePath ??
+                resourceFor(entry.route)?.sourcePath ??
                 indexSources.get(entry.route) ??
                 "apps/site/scripts/generate-content.ts",
               status: 200,

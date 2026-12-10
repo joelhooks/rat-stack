@@ -15,7 +15,6 @@ import {
   frontmatterSchemaError,
   htmlTokens,
   parseContentMarkdown,
-  parseContentMarkdownReadonly,
   scanLeadingFrontmatterFence,
   stringifyContentMarkdown,
   stringifySourceMarkdown,
@@ -940,7 +939,11 @@ export const renderSvxMarkdown = (
   )(transformComponentMarkdown(source, target, context, registry));
 };
 
-const assertAgentPointerRoot = (root: Root, pagePath: string): void => {
+export const assertAgentPointerLayout = (
+  markdown: string,
+  pagePath: string
+): void => {
+  const root = parseContentMarkdown(markdown, pagePath);
   const pointers: Nodes[] = [];
   visitContentNodes(root, (node) => {
     if (node.type === "blockquote") {
@@ -978,16 +981,6 @@ const assertAgentPointerRoot = (root: Root, pagePath: string): void => {
       )
     );
   }
-};
-
-export const assertAgentPointerLayout = (
-  markdown: string,
-  pagePath: string
-): void => {
-  assertAgentPointerRoot(
-    parseContentMarkdownReadonly(markdown, pagePath),
-    pagePath
-  );
 };
 
 export const renderAgentPage = (
@@ -1031,7 +1024,8 @@ export const renderAgentPage = (
     );
   }
 
-  assertAgentPointerRoot(root, pagePath);
+  const markdown = stringifyContentMarkdown(root);
+  assertAgentPointerLayout(markdown, pagePath);
 
-  return stringifyContentMarkdown(root);
+  return markdown;
 };

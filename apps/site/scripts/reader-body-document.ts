@@ -5,39 +5,16 @@ import {
   ReaderAttributeName,
   ReaderBreadcrumb,
   ReaderNode,
+  ReaderNodeSchema,
   ReaderTag,
 } from "../../web/src/client/reader-node.js";
 import type { ReaderNodeValue } from "../../web/src/client/reader-node.js";
 import { ReaderInputError } from "./reader-input-error.ts";
 
-const allowedTagSet = new Set<string>(ReaderTag.literals);
-
-const allowedAttributeSet = new Set<string>(ReaderAttributeName.literals);
-
-const isReaderTag = (value: string): value is typeof ReaderTag.Type =>
-  allowedTagSet.has(value);
-
-const isReaderAttributeName = (
-  value: string
-): value is typeof ReaderAttributeName.Type => allowedAttributeSet.has(value);
-
-const ReaderBodyHeader = Schema.Struct({
-  breadcrumb: Schema.optional(ReaderBreadcrumb),
-  heading: Schema.String,
-});
-
-const extractNewsTitle = (html: string, marker: number) => {
-  const asideStart = html.lastIndexOf("<aside", marker);
-  const asideEnd = html.indexOf("</aside>", marker);
-
-  const snippet =
-    asideStart !== -1 && asideEnd !== -1
-      ? html.slice(asideStart, asideEnd + 8)
-      : html;
-
+export const readerNewsTitle = (html: string) => {
   const callout = DomUtils.getElementsByTagName(
     "aside",
-    parseDocument(snippet).children
+    parseDocument(html).children
   ).find(
     (element) =>
       element.attribs.class?.split(/\s+/u).includes("news-callout") === true
@@ -51,11 +28,11 @@ const extractNewsTitle = (html: string, marker: number) => {
   return link === undefined ? undefined : DomUtils.textContent(link);
 };
 
-export const readerNewsTitle = (html: string) => {
-  const marker = html.indexOf("news-callout");
-
-  return marker === -1 ? undefined : extractNewsTitle(html, marker);
-};
+const ReaderBody = Schema.Struct({
+  breadcrumb: Schema.optional(ReaderBreadcrumb),
+  heading: Schema.String,
+  nodes: Schema.Array(ReaderNodeSchema),
+});
 
 export interface ReaderCopyPromptText {
   readonly id: string;
@@ -123,7 +100,7 @@ export const compileReaderNodes = (
 
     const attributes = Object.entries(node.attribs)
       .map(([name, value]) => {
-        if (!isReaderAttributeName(name)) {
+        if (!Schema.is(ReaderAttributeName)(name)) {
           failures.push(
             `Unsupported attribute ${name} on <${node.name}>; add an explicit reader projection`
           );
@@ -131,7 +108,7 @@ export const compileReaderNodes = (
           return null;
         }
 
-        if (name === "href" || name === "src" || name === "srcset") {
+        if (["href", "src", "srcset"].includes(name)) {
           const urls =
             name === "srcset"
               ? value
@@ -155,7 +132,7 @@ export const compileReaderNodes = (
       })
       .filter(Predicate.isNotNull);
 
-    if (!isReaderTag(node.name)) {
+    if (!Schema.is(ReaderTag)(node.name)) {
       failures.push(
         `Unsupported element <${node.name}>; add an explicit reader projection`
       );
@@ -172,30 +149,18 @@ export const compileReaderNodes = (
     throw new ReaderInputError({ message: failures.join("\n"), sourcePath });
   }
 
-  return converted;
+  return Schema.decodeSync(Schema.Array(ReaderNodeSchema))(converted);
 };
 
 export const compileReaderSnippet = (html: string, sourcePath: string) =>
   compileReaderNodes(parseDocument(html).children, sourcePath);
-
-const mainSlice = (html: string) => {
-  const firstOpen = html.indexOf("<main");
-
-  if (firstOpen === -1 || html.includes("<main", firstOpen + 5)) {
-    return html;
-  }
-
-  const close = html.indexOf("</main>", firstOpen);
-
-  return close === -1 ? html : html.slice(firstOpen, close + 7);
-};
 
 const readBody = (
   html: string,
   sourcePath: string,
   copyPrompts: readonly ReaderCopyPromptText[]
 ) => {
-  const document = parseDocument(mainSlice(html));
+  const document = parseDocument(html);
   const mains = DomUtils.getElementsByTagName("main", document.children);
   const main = mains.at(0);
 
@@ -259,7 +224,7 @@ const readBody = (
       ? undefined
       : DomUtils.getElementsByTagName("a", breadcrumb.children).at(0);
 
-  const header = Schema.decodeUnknownSync(ReaderBodyHeader)({
+  return Schema.decodeUnknownSync(ReaderBody)({
     breadcrumb:
       breadcrumb === undefined || link === undefined
         ? undefined
@@ -268,16 +233,12 @@ const readBody = (
             label: DomUtils.textContent(link),
           },
     heading: DomUtils.textContent(heading),
-  });
-
-  return {
-    ...header,
     nodes: compileReaderNodes(
       main.children.slice(headingIndex),
       sourcePath,
       copyPrompts
     ),
-  };
+  });
 };
 
 export const compileReaderBody = Effect.fn("compileReaderBody")(

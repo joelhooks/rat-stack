@@ -54,11 +54,11 @@ const stringifyOptions = {
   listItemIndent: "one",
 } as const;
 
-const markdownProcessor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkStringify, stringifyOptions)
-  .freeze();
+const createProcessor = () =>
+  unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkStringify, stringifyOptions);
 
 const textWithEncodedMarkup: NonNullable<
   NonNullable<StringifyOptions["handlers"]>["text"]
@@ -84,18 +84,18 @@ const htmlCodeWithPipes = (
       : child;
   });
 
-const sourceMarkdownProcessor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkStringify, {
-    ...stringifyOptions,
-    handlers: {
-      ...stringifyOptions.handlers,
-      text: textWithEncodedMarkup,
-    },
-    unsafe: [{ character: "&", inConstruct: "phrasing" }],
-  })
-  .freeze();
+const createSourceMarkdownProcessor = () =>
+  unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkStringify, {
+      ...stringifyOptions,
+      handlers: {
+        ...stringifyOptions.handlers,
+        text: textWithEncodedMarkup,
+      },
+      unsafe: [{ character: "&", inConstruct: "phrasing" }],
+    });
 
 export const scanLeadingFrontmatterFence = (
   source: string,
@@ -164,60 +164,37 @@ export const visitContentNodes = (
   }
 };
 
-const parsedMarkdownCache = new Map<string, Root>();
-
-const parsedMarkdownCacheLimit = 2000;
-
-export const parseContentMarkdownReadonly = (
+export const parseContentMarkdown = (
   source: string,
   sourcePath = "<inline>"
 ): Root => {
-  const cached = parsedMarkdownCache.get(source);
-
-  if (cached !== undefined) {
-    return cached;
-  }
-
   const leading = scanLeadingFrontmatterFence(source, sourcePath);
-  const root = markdownProcessor.parse(leading.body);
+  const root = createProcessor().parse(leading.body);
 
-  if (leading.prefixLines !== 0 || leading.offset !== 0) {
-    visitContentNodes(root, (node) => {
-      if (node.position !== undefined) {
-        node.position.start.line += leading.prefixLines;
-        node.position.end.line += leading.prefixLines;
+  visitContentNodes(root, (node) => {
+    if (node.position !== undefined) {
+      node.position.start.line += leading.prefixLines;
+      node.position.end.line += leading.prefixLines;
 
-        if (node.position.start.offset !== undefined) {
-          node.position.start.offset += leading.offset;
-        }
-
-        if (node.position.end.offset !== undefined) {
-          node.position.end.offset += leading.offset;
-        }
+      if (node.position.start.offset !== undefined) {
+        node.position.start.offset += leading.offset;
       }
-    });
-  }
+
+      if (node.position.end.offset !== undefined) {
+        node.position.end.offset += leading.offset;
+      }
+    }
+  });
 
   if (leading.yaml !== undefined) {
     root.children.unshift(leading.yaml);
   }
 
-  if (parsedMarkdownCache.size >= parsedMarkdownCacheLimit) {
-    parsedMarkdownCache.clear();
-  }
-
-  parsedMarkdownCache.set(source, root);
-
   return root;
 };
 
-export const parseContentMarkdown = (
-  source: string,
-  sourcePath = "<inline>"
-): Root => structuredClone(parseContentMarkdownReadonly(source, sourcePath));
-
 export const stringifyContentMarkdown = (root: Root) =>
-  markdownProcessor.stringify(root);
+  createProcessor().stringify(root);
 
 export const stringifySourceMarkdown = (root: Root) => {
   visitContentNodes(root, (node) => {
@@ -226,7 +203,7 @@ export const stringifySourceMarkdown = (root: Root) => {
     }
   });
 
-  return sourceMarkdownProcessor.stringify(root);
+  return createSourceMarkdownProcessor().stringify(root);
 };
 
 export const frontmatterSchemaError = (
@@ -438,21 +415,14 @@ export const htmlTokens = (html: string): readonly HtmlToken[] => {
   return tokens;
 };
 
-export const countHtmlElements = (html: string, name: string) => {
-  const target = name.toLowerCase();
-
-  if (!html.toLowerCase().includes(`<${target}`)) {
-    return 0;
-  }
-
-  return htmlTokens(html).filter(
-    (token) => token.kind === "open" && token.name.toLowerCase() === target
+export const countHtmlElements = (html: string, name: string) =>
+  htmlTokens(html).filter(
+    (token) => token.kind === "open" && token.name.toLowerCase() === name
   ).length;
-};
 
 export const contentCodeSpans = (source: string): readonly string[] => {
   const spans: string[] = [];
-  visitContentNodes(parseContentMarkdownReadonly(source), (node) => {
+  visitContentNodes(parseContentMarkdown(source), (node) => {
     if (node.type === "inlineCode") {
       spans.push(node.value);
     }
@@ -642,7 +612,7 @@ export const contentLinkHrefs = (
 ): readonly string[] => [
   ...new Set(
     scanLinks(
-      parseContentMarkdownReadonly(source),
+      parseContentMarkdown(source),
       includeImages,
       false,
       false,
@@ -705,12 +675,8 @@ export const stripHtmlComments = (html: string) =>
   replaceTextSpans(html, htmlCommentSpans(html));
 
 export const stripContentComments = (source: string): string => {
-  if (!source.includes("<!--")) {
-    return source;
-  }
-
   const replacements: TextReplacement[] = [];
-  visitContentNodes(parseContentMarkdownReadonly(source), (node) => {
+  visitContentNodes(parseContentMarkdown(source), (node) => {
     if (
       node.type === "html" &&
       node.position?.start.offset !== undefined &&

@@ -48,12 +48,6 @@ const failCoverage = (...problem: Parameters<typeof violation>) => {
   return Effect.logError(error.message).pipe(Effect.andThen(error));
 };
 
-const extractHeadHtml = (html: string) => {
-  const end = html.indexOf("</head>");
-
-  return end === -1 ? html : html.slice(0, end + 7);
-};
-
 export const validateOgRoutes = Effect.fnUntraced(function* validateOgRoutes<
   E,
   R,
@@ -86,7 +80,7 @@ export const validateOgRoutes = Effect.fnUntraced(function* validateOgRoutes<
 
         const head = DomUtils.getElementsByTagName(
           "head",
-          parseDocument(extractHeadHtml(html ?? "")).children
+          parseDocument(html ?? "").children
         ).at(0);
 
         const tags =

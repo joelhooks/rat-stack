@@ -4,13 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
 import { skillBundlePath } from "@rat-stack/capability/skill-bundle";
-import {
-  Drift,
-  normalizeCodeLanguage,
-  parseCodeRequest,
-  prepareCode,
-} from "@rat-stack/code-snippets";
-import type { Diagnostics, Highlighter } from "@rat-stack/code-snippets";
+import { Drift, prepareCode } from "@rat-stack/code-snippets";
+import type { Diagnostics } from "@rat-stack/code-snippets";
 import { FenceHighlighter, shikiLayer } from "@rat-stack/code-snippets/shiki";
 import {
   CafeDirectory,
@@ -35,7 +30,6 @@ import {
 import type { OgPage } from "@rat-stack/og";
 import {
   Array as Arr,
-  Context,
   Effect,
   FileSystem,
   Layer,
@@ -44,9 +38,7 @@ import {
   Schema,
   Stream,
 } from "effect";
-import type { Scope } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { Root } from "mdast";
 
 import {
   videoObject,
@@ -85,12 +77,13 @@ import {
   cafeNewsMarkdown,
 } from "./cafe-pages.ts";
 import { collectBuildFences } from "./code-inputs.ts";
-import { codeComponent, collectCodeFences } from "./code-pipeline.ts";
+import { codeComponent } from "./code-pipeline.ts";
 import type { ComponentRegistry } from "./component-registry.ts";
 import {
   agentPointerHtml,
   componentContext,
   createComponentRegistry,
+  renderSvxMarkdown,
   renderAgentPage,
   renderBrainDocument,
   renderComponent,
@@ -100,8 +93,6 @@ import {
   contentBlocksFor,
   paragraphAnchors,
 } from "./content-blocks.ts";
-import { openContentCache } from "./content-cache.ts";
-import type { ContentCache } from "./content-cache.ts";
 import {
   assertDocumentTitle,
   assertLoreTerms,
@@ -197,7 +188,6 @@ import {
   countHtmlElements,
   stringifyContentMarkdown,
   normalizeHtmlAttributeNewlines,
-  visitContentNodes,
 } from "./svx-ast.ts";
 import { buildHelpGuide } from "./tokenmaxx-help.ts";
 import { buildWorkshop } from "./tokenmaxx-workshop.ts";
@@ -291,6 +281,9 @@ interface DocumentProps {
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
+
+const referenceSource = (route: string) =>
+  `<LinkedFrom page="${escapeHtml(route)}" />\n\n<UnlinkedMentions page="${escapeHtml(route)}" />`;
 
 const linkCodeSpans = (
   targets: ReadonlyMap<string, string>
@@ -391,120 +384,6 @@ const defaultGraphRegistry = createComponentRegistry({
   Ref: { agent: () => [], human: () => [] },
 });
 
-const escapeFenceHtml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-
-interface BodyCacheContext {
-  readonly cache: ContentCache;
-  readonly ensureShikiFor: (
-    htmlSource: string,
-    sourcePath: string,
-    root: Root | undefined
-  ) => Effect.Effect<void, ContentBuildError>;
-  readonly loreTermsHash: (loreTerms: readonly LoreTermTarget[]) => string;
-  readonly preparedCodeHash: string;
-}
-
-const computeBodyCacheKey = (
-  source: string,
-  sourcePath: string,
-  routePath: string,
-  targets: ReadonlyMap<string, string>,
-  loreTerms: readonly LoreTermTarget[],
-  bodyCache: BodyCacheContext
-) =>
-  digest(
-    JSON.stringify([
-      bodyCache.cache.salt,
-      sourcePath,
-      routePath,
-      bodyCache.loreTermsHash(loreTerms),
-      targets.size === 0
-        ? []
-        : [...targets.entries()].toSorted(([left], [right]) =>
-            left.localeCompare(right)
-          ),
-      source.includes("<Code") ? bodyCache.preparedCodeHash : "",
-      source,
-    ])
-  );
-
-const prepareBodySource = (
-  source: string,
-  sourcePath: string,
-  routePath: string,
-  registry: ComponentRegistry
-) => {
-  const renderPrompt = source.includes("<CopyPrompt")
-    ? renderPromptHtml
-    : undefined;
-
-  const context = { pagePath: routePath, sourcePath };
-
-  const options =
-    renderPrompt === undefined
-      ? context
-      : { ...context, renderCopyPrompt: renderPrompt };
-
-  const root = isBrainSource(sourcePath)
-    ? renderBrainDocument(source, "human", options, registry).root
-    : undefined;
-
-  const htmlSource =
-    root === undefined
-      ? deriveHtmlMarkdown(source, sourcePath, renderPrompt, registry)
-      : source;
-
-  return { htmlSource, root };
-};
-
-const lookupCachedBody = (
-  cacheKey: string | undefined,
-  bodyCache: BodyCacheContext | undefined
-) => {
-  const cached =
-    cacheKey === undefined
-      ? undefined
-      : bodyCache?.cache.getCompiledBody(cacheKey);
-
-  return cached === undefined
-    ? undefined
-    : {
-        bodyHtml: cached.bodyHtml,
-        linkedLoreRoutes: new Set(cached.linkedLoreRoutes),
-        linkedLoreTerms: cached.linkedLoreTerms,
-        unlinkedProse: cached.unlinkedProse,
-      };
-};
-
-const storeCachedBody = (
-  cacheKey: string | undefined,
-  bodyCache: BodyCacheContext | undefined,
-  result: {
-    readonly bodyHtml: string;
-    readonly linkedLoreRoutes: ReadonlySet<string>;
-    readonly linkedLoreTerms: readonly {
-      readonly target: string;
-      readonly term: string;
-    }[];
-    readonly unlinkedProse: readonly UnlinkedProse[];
-  }
-) => {
-  if (cacheKey !== undefined) {
-    bodyCache?.cache.setCompiledBody(cacheKey, {
-      bodyHtml: result.bodyHtml,
-      linkedLoreRoutes: [...result.linkedLoreRoutes],
-      linkedLoreTerms: result.linkedLoreTerms,
-      unlinkedProse: result.unlinkedProse,
-    });
-  }
-};
-
 const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
   function* compileMarkdownBody(
     source: string,
@@ -513,8 +392,7 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
     targets: ReadonlyMap<string, string> = emptyTargets,
     loreTerms: readonly LoreTermTarget[] = [],
     routePath: string = sourcePath,
-    registry: ComponentRegistry = defaultGraphRegistry,
-    bodyCache?: BodyCacheContext
+    registry: ComponentRegistry = defaultGraphRegistry
   ): Effect.fn.Return<
     {
       readonly bodyHtml: string;
@@ -528,64 +406,46 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
     ContentBuildError,
     FileSystem.FileSystem | Path.Path
   > {
-    const hasBlockRefs =
+    const sourceLinks =
       registry.Ref !== defaultGraphRegistry.Ref &&
-      extractBlockReferences(source).length > 0;
-
-    const cacheKey =
-      bodyCache === undefined || hasBlockRefs
-        ? undefined
-        : computeBodyCacheKey(
+      extractBlockReferences(source).length > 0
+        ? yield* compileMarkdownBody(
             source,
             sourcePath,
-            routePath,
+            highlighter,
             targets,
             loreTerms,
-            bodyCache
-          );
-
-    const cached = lookupCachedBody(cacheKey, bodyCache);
-
-    if (cached !== undefined) {
-      return cached;
-    }
-
-    const sourceLinks = hasBlockRefs
-      ? yield* compileMarkdownBody(
-          source,
-          sourcePath,
-          highlighter,
-          targets,
-          loreTerms,
-          routePath,
-          createComponentRegistry({
-            ...defaultGraphRegistry,
-            Code: registry.Code ?? codeComponent(new Map()),
-          }),
-          bodyCache
-        )
-      : undefined;
+            routePath,
+            createComponentRegistry({
+              ...defaultGraphRegistry,
+              Code: registry.Code ?? codeComponent(new Map()),
+            })
+          )
+        : undefined;
 
     const linkedLoreRoutes = new Set<string>();
     const linkedLoreTerms = new Map<string, string>();
     const unlinkedProse: UnlinkedProse[] = [];
 
-    const { htmlSource, root } = prepareBodySource(
-      source,
-      sourcePath,
-      routePath,
-      registry
-    );
+    const renderPrompt = source.includes("<CopyPrompt")
+      ? renderPromptHtml
+      : undefined;
 
-    if (bodyCache !== undefined) {
-      yield* bodyCache.ensureShikiFor(htmlSource, sourcePath, root);
-    }
+    const context = { sourcePath, pagePath: routePath };
 
-    const anchorPlugins = ["/lore/", "/systems/", "/skills/"].some((prefix) =>
-      routePath.startsWith(prefix)
-    )
-      ? [paragraphAnchors(htmlSource, [], root)]
-      : [];
+    const options =
+      renderPrompt === undefined
+        ? context
+        : { ...context, renderCopyPrompt: renderPrompt };
+
+    const root = isBrainSource(sourcePath)
+      ? renderBrainDocument(source, "human", options, registry).root
+      : undefined;
+
+    const htmlSource =
+      root === undefined
+        ? deriveHtmlMarkdown(source, sourcePath, renderPrompt, registry)
+        : source;
 
     const bodyHtml = yield* Effect.try({
       catch: (cause) =>
@@ -595,8 +455,13 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
       try: () =>
         renderMarkdownHtml(htmlSource, {
           highlight: highlighter.render,
+          root,
           rehypePlugins: [
-            ...anchorPlugins,
+            ...(["/lore/", "/systems/", "/skills/"].some((prefix) =>
+              routePath.startsWith(prefix)
+            )
+              ? [paragraphAnchors(htmlSource, [], root)]
+              : []),
             stableHeadingIds,
             responsiveTables,
             linkCodeSpans(targets),
@@ -611,12 +476,11 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
             collectUnlinkedProse(unlinkedProse),
             dropOffSiteImages,
           ],
-          root,
           sourcePath,
         }),
     });
 
-    const result = {
+    return {
       bodyHtml,
       linkedLoreRoutes: sourceLinks?.linkedLoreRoutes ?? linkedLoreRoutes,
       linkedLoreTerms:
@@ -627,10 +491,6 @@ const compileMarkdownBody = Effect.fn("compileMarkdownBody")(
         })),
       unlinkedProse: sourceLinks?.unlinkedProse ?? unlinkedProse,
     };
-
-    storeCachedBody(cacheKey, bodyCache, result);
-
-    return result;
   }
 );
 
@@ -806,7 +666,6 @@ const runDebtLintChunk = Effect.fn("runDebtLintChunk")(
         "rat-stack-debt/debt-ledger",
         "--format",
         "json",
-        "--threads=4",
         "--no-ignore",
         ...debtSourcePaths,
       ],
@@ -979,444 +838,6 @@ const reportCodeDiagnostics = (diagnostics: readonly Diagnostics[]) =>
     { discard: true }
   );
 
-const createCachedHelpers = (cache: ContentCache, preparedCodeHash: string) => {
-  const loreTermsHashCache = new WeakMap<readonly LoreTermTarget[], string>();
-
-  const loreTermsHash = (loreTerms: readonly LoreTermTarget[]) => {
-    if (loreTerms.length === 0) {
-      return "empty";
-    }
-
-    const existing = loreTermsHashCache.get(loreTerms);
-
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    const computed = digest(JSON.stringify(loreTerms));
-    loreTermsHashCache.set(loreTerms, computed);
-
-    return computed;
-  };
-
-  const cachedDeriveAgent = (
-    source: string,
-    sourcePath: string,
-    registry?: ComponentRegistry,
-    registryTag = "default"
-  ) => {
-    if (
-      registry !== undefined &&
-      registry.Ref !== defaultGraphRegistry.Ref &&
-      extractBlockReferences(source).length > 0
-    ) {
-      return deriveAgentMarkdown(source, sourcePath, registry);
-    }
-
-    const key = digest(
-      `${cache.salt}\0${registryTag}\0${sourcePath}\0${source.includes("<Code") ? preparedCodeHash : ""}\0${source}`
-    );
-
-    const hit = cache.getDeriveAgent(key);
-
-    if (hit !== undefined) {
-      return hit;
-    }
-
-    const rendered = deriveAgentMarkdown(source, sourcePath, registry);
-    cache.setDeriveAgent(key, rendered);
-
-    return rendered;
-  };
-
-  const cachedAgentPage = (
-    markdown: string,
-    routePath: string,
-    title: string
-  ) => {
-    const key = digest(`${cache.salt}\0${routePath}\0${title}\0${markdown}`);
-    const hit = cache.getAgentPage(key);
-
-    if (hit !== undefined) {
-      return hit;
-    }
-
-    const rendered = renderAgentPage(markdown, routePath, title);
-    cache.setAgentPage(key, rendered);
-
-    return rendered;
-  };
-
-  const cachedWikiProse = (file: string, source: string) => {
-    const key = digest(`${cache.salt}\0${file}\0${source}`);
-    const hit = cache.getWikiWarnings(key);
-
-    if (hit !== undefined) {
-      return hit;
-    }
-
-    const warnings = wikiProseWarnings(file, source);
-    cache.setWikiWarnings(key, warnings);
-
-    return warnings;
-  };
-
-  const cachedCodeSpans = (text: string) => {
-    const key = digest(`${cache.salt}\0${text}`);
-    const hit = cache.getCodeSpans(key);
-
-    if (hit !== undefined) {
-      return hit;
-    }
-
-    const spans = codeSpans(text);
-    cache.setCodeSpans(key, spans);
-
-    return spans;
-  };
-
-  return {
-    cachedAgentPage,
-    cachedCodeSpans,
-    cachedDeriveAgent,
-    cachedWikiProse,
-    loreTermsHash,
-  };
-};
-
-const createLazyHighlighter = (cache: ContentCache, scope: Scope.Scope) => {
-  let shikiContext: Context.Context<Highlighter | FenceHighlighter> | undefined;
-
-  const ensureShiki = Effect.fnUntraced(function* ensureShiki() {
-    if (shikiContext !== undefined) {
-      return shikiContext;
-    }
-
-    shikiContext = yield* Layer.buildWithScope(shikiLayer(), scope).pipe(
-      Effect.mapError((cause) => buildError("shiki", "shiki", cause))
-    );
-
-    return shikiContext;
-  });
-
-  const fenceHighlightKey = (
-    source: string,
-    language: string | null | undefined
-  ) => digest(`${cache.salt}\0${language ?? ""}\0${source}`);
-
-  const needsShiki = (
-    htmlSource: string,
-    sourcePath: string,
-    rootNode: Root | undefined
-  ) => {
-    if (rootNode !== undefined) {
-      let missing = false;
-      visitContentNodes(rootNode, (node) => {
-        if (missing || node.type !== "code") {
-          return;
-        }
-
-        if (
-          normalizeCodeLanguage(node.lang ?? "") !== "text" &&
-          cache.getFenceHighlight(fenceHighlightKey(node.value, node.lang)) ===
-            undefined
-        ) {
-          missing = true;
-        }
-      });
-
-      return missing;
-    }
-
-    if (!htmlSource.includes("```") && !htmlSource.includes("~~~")) {
-      return false;
-    }
-
-    return collectCodeFences(htmlSource, sourcePath).some(
-      (fence) =>
-        normalizeCodeLanguage(fence.lang ?? "") !== "text" &&
-        cache.getFenceHighlight(fenceHighlightKey(fence.value, fence.lang)) ===
-          undefined
-    );
-  };
-
-  const ensureShikiFor = Effect.fnUntraced(function* ensureShikiFor(
-    htmlSource: string,
-    sourcePath: string,
-    rootNode: Root | undefined
-  ) {
-    if (
-      shikiContext === undefined &&
-      needsShiki(htmlSource, sourcePath, rootNode)
-    ) {
-      yield* ensureShiki();
-    }
-  });
-
-  const highlighter = FenceHighlighter.of({
-    render: (source, language) => {
-      if (normalizeCodeLanguage(language ?? "") === "text") {
-        return `<pre><code>${escapeFenceHtml(source)}</code></pre>`;
-      }
-
-      const key = fenceHighlightKey(source, language);
-      const cached = cache.getFenceHighlight(key);
-
-      if (cached !== undefined) {
-        return cached;
-      }
-
-      if (shikiContext === undefined) {
-        throw buildError(
-          "shiki",
-          "shiki",
-          new Error("Highlighter was not initialized before rendering code")
-        );
-      }
-
-      const rendered = Context.get(shikiContext, FenceHighlighter).render(
-        source,
-        language
-      );
-
-      cache.setFenceHighlight(key, rendered);
-
-      return rendered;
-    },
-  });
-
-  return { ensureShiki, ensureShikiFor, highlighter };
-};
-
-const runCachedDebtLint = Effect.fnUntraced(function* runCachedDebtLint(
-  root: string,
-  debtSourcePaths: readonly string[],
-  cache: ContentCache
-) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
-  const debtInputHashes = yield* Effect.forEach(
-    debtSourcePaths,
-    (sourcePath) =>
-      fileSystem.readFileString(path.join(root, sourcePath)).pipe(
-        Effect.map((content) => `${sourcePath}\0${digest(content)}`),
-        Effect.mapError((cause) => buildError("read", sourcePath, cause))
-      ),
-    { concurrency: 64 }
-  );
-
-  const debtLintKey = digest(`${cache.salt}\0${debtInputHashes.join("\n")}`);
-  const cached = cache.getDebtLint(debtLintKey);
-
-  if (cached !== undefined) {
-    return cached;
-  }
-
-  const fresh = yield* runDebtLint(root, debtSourcePaths);
-  cache.setDebtLint(debtLintKey, fresh);
-
-  return fresh;
-});
-
-const buildCachedBlockIndex = Effect.fnUntraced(function* buildCachedBlockIndex(
-  skillTexts: readonly {
-    readonly name: string;
-    readonly rawText: string;
-    readonly routePath: string;
-    readonly sourcePath: string;
-  }[],
-  loreTexts: readonly {
-    readonly rawText: string;
-    readonly routePath: string;
-    readonly sourcePath: string;
-    readonly title: string;
-  }[],
-  blockIndexRegistry: ComponentRegistry,
-  cache: ContentCache,
-  preparedCodeHash: string
-) {
-  const referencedBlockRoutes = new Set(
-    [...skillTexts, ...loreTexts].flatMap((page) =>
-      extractBlockReferences(page.rawText).map((reference) => reference.page)
-    )
-  );
-
-  const blockKeys = new Map<string, string>();
-
-  const blockIndex = yield* buildBlockIndex([
-    ...skillTexts.map((skill) => {
-      const key = digest(
-        `${cache.salt}\0skill\0${skill.routePath}\0${skill.sourcePath}\0${skill.rawText.includes("<Code") ? preparedCodeHash : ""}\0${skill.rawText}`
-      );
-
-      blockKeys.set(skill.routePath, key);
-
-      const cachedBlocks = referencedBlockRoutes.has(skill.routePath)
-        ? undefined
-        : cache.getBlocks(key);
-
-      return cachedBlocks === undefined
-        ? {
-            ...skill,
-            rawText: deriveHtmlMarkdown(
-              skill.rawText,
-              skill.sourcePath,
-              undefined,
-              blockIndexRegistry
-            ),
-            title: skill.name,
-          }
-        : {
-            ...skill,
-            cachedBlocks,
-            title: skill.name,
-          };
-    }),
-    ...loreTexts.map((lore) => {
-      const key = digest(
-        `${cache.salt}\0lore\0${lore.routePath}\0${lore.sourcePath}\0${lore.rawText.includes("<Code") ? preparedCodeHash : ""}\0${lore.rawText}`
-      );
-
-      blockKeys.set(lore.routePath, key);
-
-      const cachedBlocks = referencedBlockRoutes.has(lore.routePath)
-        ? undefined
-        : cache.getBlocks(key);
-
-      return cachedBlocks === undefined
-        ? {
-            ...lore,
-            root: renderBrainDocument(
-              lore.rawText,
-              "human",
-              {
-                pagePath: lore.routePath,
-                sourcePath: lore.sourcePath,
-              },
-              blockIndexRegistry
-            ).root,
-          }
-        : {
-            ...lore,
-            cachedBlocks,
-          };
-    }),
-  ]);
-
-  for (const [routePath, entry] of blockIndex) {
-    const key = blockKeys.get(routePath);
-
-    if (key !== undefined && cache.getBlocks(key) === undefined) {
-      cache.setBlocks(key, entry.blocks);
-    }
-  }
-
-  return blockIndex;
-});
-
-const SnapshotQueriesSchema = Schema.fromJsonString(
-  Schema.Struct({
-    queries: Schema.Record(Schema.String, Schema.String),
-  })
-);
-
-const loadCachedPreparedCode = Effect.fnUntraced(
-  function* loadCachedPreparedCode(
-    root: string,
-    regenerate: boolean,
-    snapshot: Effect.Success<ReturnType<typeof openGitSnapshot>>,
-    fences: readonly Effect.Success<
-      ReturnType<typeof collectBuildFences>
-    >[number][],
-    cache: ContentCache,
-    ensureShiki: () => Effect.Effect<
-      Context.Context<Highlighter | FenceHighlighter>,
-      ContentBuildError
-    >
-  ) {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-
-    const snapshotQueries = yield* fileSystem
-      .readFileString(path.join(root, ".brain/data/git-snapshot.json"))
-      .pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(SnapshotQueriesSchema)),
-        Effect.map((decoded) => decoded.queries),
-        Effect.orElseSucceed((): Readonly<Record<string, string>> => ({}))
-      );
-
-    const parsedRequests = yield* Effect.forEach(
-      fences,
-      (fence) =>
-        parseCodeRequest(fence.node, fence.sourcePath).pipe(Effect.option),
-      { concurrency: "unbounded" }
-    );
-
-    const headTargets = [
-      ...new Map(
-        parsedRequests.flatMap((entry) =>
-          Option.isSome(entry) && entry.value.reference
-            ? [
-                [
-                  `${entry.value.repo}\0${entry.value.path}`,
-                  { path: entry.value.path, repo: entry.value.repo },
-                ] as const,
-              ]
-            : []
-        )
-      ).values(),
-    ].toSorted(
-      (left, right) =>
-        left.repo.localeCompare(right.repo) ||
-        left.path.localeCompare(right.path)
-    );
-
-    const headFingerprints = yield* Effect.forEach(
-      headTargets,
-      (target) =>
-        snapshot.resolve(target.repo, "HEAD", target.path).pipe(
-          Effect.map(
-            (source) => `${target.repo}\0${target.path}\0${digest(source)}`
-          ),
-          Effect.orElseSucceed(() => `${target.repo}\0${target.path}\0missing`)
-        ),
-      { concurrency: 16 }
-    );
-
-    const preparedCodeKey = digest(
-      JSON.stringify([cache.salt, headFingerprints, snapshotQueries, fences])
-    );
-
-    const cached = regenerate
-      ? undefined
-      : cache.getPreparedCode(preparedCodeKey);
-
-    if (cached !== undefined) {
-      const preparedCodeHash = digest(
-        JSON.stringify([...cached.snippets.entries()])
-      );
-
-      return { preparedCode: cached, preparedCodeHash };
-    }
-
-    const ctx = yield* ensureShiki();
-
-    const fresh = yield* prepareCode(fences).pipe(
-      Effect.provide(Layer.provideMerge(Drift.layer, snapshot.sourceLayer)),
-      Effect.provide(ctx)
-    );
-
-    cache.setPreparedCode(preparedCodeKey, fresh.diagnostics, fresh.snippets);
-
-    const preparedCodeHash = digest(
-      JSON.stringify([...fresh.snippets.entries()])
-    );
-
-    return { preparedCode: fresh, preparedCodeHash };
-  }
-);
-
 const program = Effect.gen(function* generateContent() {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -1424,13 +845,7 @@ const program = Effect.gen(function* generateContent() {
 
   const output = path.join(root, "apps/site/src/bundled-content.generated.ts");
 
-  const scope = yield* Effect.scope;
-  const cache = yield* openContentCache(root);
-
-  const { ensureShiki, ensureShikiFor, highlighter } = createLazyHighlighter(
-    cache,
-    scope
-  );
+  const highlighter = yield* FenceHighlighter;
 
   const readText = (sourcePath: string) =>
     fileSystem
@@ -1443,54 +858,17 @@ const program = Effect.gen(function* generateContent() {
     Schema.fromJsonString(Schema.Array(Schema.String))
   )(learnCoverageText);
 
-  const regenerateGitSnapshot = process.argv.includes("--git-snapshot");
-
-  const snapshot = yield* openGitSnapshot(root, regenerateGitSnapshot);
-
-  const codeFencesCache = {
-    get: (sourcePath: string, source: string) =>
-      cache.getCodeFences(digest(`${cache.salt}\0${sourcePath}\0${source}`)),
-    set: (
-      sourcePath: string,
-      source: string,
-      nodes: readonly Effect.Success<
-        ReturnType<typeof collectBuildFences>
-      >[number]["node"][]
-    ) => {
-      cache.setCodeFences(
-        digest(`${cache.salt}\0${sourcePath}\0${source}`),
-        nodes
-      );
-    },
-  };
-
-  const fences = yield* collectBuildFences(root, codeFencesCache);
-
-  yield* snapshot.verifyFences(fences);
-
-  const { preparedCode, preparedCodeHash } = yield* loadCachedPreparedCode(
+  const snapshot = yield* openGitSnapshot(
     root,
-    regenerateGitSnapshot,
-    snapshot,
-    fences,
-    cache,
-    ensureShiki
+    process.argv.includes("--git-snapshot")
   );
 
-  const {
-    cachedAgentPage,
-    cachedCodeSpans,
-    cachedDeriveAgent,
-    cachedWikiProse,
-    loreTermsHash,
-  } = createCachedHelpers(cache, preparedCodeHash);
+  const fences = yield* collectBuildFences(root);
+  yield* snapshot.verifyFences(fences);
 
-  const bodyCache: BodyCacheContext = {
-    cache,
-    ensureShikiFor,
-    loreTermsHash,
-    preparedCodeHash,
-  };
+  const preparedCode = yield* prepareCode(fences).pipe(
+    Effect.provide(Layer.provideMerge(Drift.layer, snapshot.sourceLayer))
+  );
 
   yield* reportCodeDiagnostics(preparedCode.diagnostics);
 
@@ -1659,7 +1037,7 @@ const program = Effect.gen(function* generateContent() {
     }
   )(allStarsProfiles);
 
-  const allStarsIndexText = cachedAgentPage(
+  const allStarsIndexText = renderAgentPage(
     allStarsIndexMarkdown(allStarsList),
     "/all-stars",
     allStarsCopy.heading
@@ -1671,7 +1049,7 @@ const program = Effect.gen(function* generateContent() {
     return {
       profile,
       source,
-      text: cachedAgentPage(
+      text: renderAgentPage(
         allStarsProfileMarkdown(profile, "agent"),
         profile.route,
         profile.name
@@ -1705,13 +1083,13 @@ const program = Effect.gen(function* generateContent() {
     return {
       ...page,
       source,
-      text: cachedAgentPage(source, page.href, page.heading),
+      text: renderAgentPage(source, page.href, page.heading),
     };
   });
 
   const cafeDirectorySource = cafeDirectoryMarkdown(cafeData);
 
-  const cafeDirectoryText = cachedAgentPage(
+  const cafeDirectoryText = renderAgentPage(
     cafeDirectorySource,
     "/directory",
     directoryCopy.heading
@@ -1728,7 +1106,7 @@ const program = Effect.gen(function* generateContent() {
     tubePages,
     (video) =>
       Effect.forEach(
-        cachedWikiProse(
+        wikiProseWarnings(
           `${tubeDataPath} video ${video.id}`,
           [
             ...(video.page?.summary ?? []),
@@ -1749,7 +1127,7 @@ const program = Effect.gen(function* generateContent() {
     originToken
   );
 
-  const tubeText = cachedAgentPage(tubeSource, tubeRoutePath, tubeCopy.heading);
+  const tubeText = renderAgentPage(tubeSource, tubeRoutePath, tubeCopy.heading);
 
   const searchPageText = [
     `# ${searchCopy.heading}`,
@@ -1778,7 +1156,7 @@ const program = Effect.gen(function* generateContent() {
         ...spec,
         sourcePath,
         rawText,
-        text: cachedDeriveAgent(rawText, sourcePath, graphRegistry, "graph"),
+        text: deriveAgentMarkdown(rawText, sourcePath, graphRegistry),
       };
     }),
     { concurrency: "unbounded" }
@@ -1803,8 +1181,7 @@ const program = Effect.gen(function* generateContent() {
     .filter(isDebtSourcePath)
     .toSorted();
 
-  const debtLint = yield* runCachedDebtLint(root, debtSourcePaths, cache);
-
+  const debtLint = yield* runDebtLint(root, debtSourcePaths);
   const debtMarkdown = debtLedgerMarkdown(debtLint.entries);
 
   const packageDirectoryGroups = yield* Effect.forEach(
@@ -1967,11 +1344,10 @@ const program = Effect.gen(function* generateContent() {
             ? publishedSecurityAudit
             : yield* readText(sourcePath);
 
-        const text = cachedDeriveAgent(
+        const text = deriveAgentMarkdown(
           rawText,
           sourcePath,
-          blockIndexRegistry,
-          "blockIndex"
+          blockIndexRegistry
         );
 
         const name = yield* Effect.try({
@@ -2072,12 +1448,7 @@ const program = Effect.gen(function* generateContent() {
           return {
             ...metadata,
             rawText,
-            text: cachedDeriveAgent(
-              rawText,
-              sourcePath,
-              blockIndexRegistry,
-              "blockIndex"
-            ),
+            text: deriveAgentMarkdown(rawText, sourcePath, blockIndexRegistry),
           };
         }),
       { concurrency: "unbounded" }
@@ -2090,7 +1461,7 @@ const program = Effect.gen(function* generateContent() {
   )).flat();
 
   const proseWarnings = loreTexts.flatMap((page) =>
-    cachedWikiProse(page.sourcePath, page.rawText)
+    wikiProseWarnings(page.sourcePath, page.rawText)
   );
 
   for (const warning of proseWarnings) {
@@ -2107,13 +1478,30 @@ const program = Effect.gen(function* generateContent() {
 
   const publicSpecs = publicSpecsForLog(logText);
 
-  const blockIndex = yield* buildCachedBlockIndex(
-    skillTexts,
-    loreTexts,
-    blockIndexRegistry,
-    cache,
-    preparedCodeHash
-  );
+  const blockIndex = yield* buildBlockIndex([
+    ...skillTexts.map((skill) => ({
+      ...skill,
+      rawText: deriveHtmlMarkdown(
+        skill.rawText,
+        skill.sourcePath,
+        undefined,
+        blockIndexRegistry
+      ),
+      title: skill.name,
+    })),
+    ...loreTexts.map((lore) => ({
+      ...lore,
+      root: renderBrainDocument(
+        lore.rawText,
+        "human",
+        {
+          sourcePath: lore.sourcePath,
+          pagePath: lore.routePath,
+        },
+        blockIndexRegistry
+      ).root,
+    })),
+  ]);
 
   yield* Effect.try({
     catch: (cause) =>
@@ -2246,7 +1634,7 @@ const program = Effect.gen(function* generateContent() {
 
   const resolveTargets = (text: string, selfRoute: string) =>
     Effect.forEach(
-      cachedCodeSpans(text),
+      codeSpans(text),
       (span) =>
         resolveTarget(span, selfRoute).pipe(
           Effect.map((href) => ({ href, span }))
@@ -2292,28 +1680,6 @@ const program = Effect.gen(function* generateContent() {
     ...loreTexts.map((lore) => lore.routePath),
   ]);
 
-  const loreRoutesHash = digest([...loreRoutes].toSorted().join("\n"));
-
-  const cachedLoreLinkTargets = (
-    sourcePath: string,
-    text: string
-  ): readonly string[] => {
-    const key = digest(
-      `${cache.salt}\0${loreRoutesHash}\0${sourcePath}\0${text}`
-    );
-
-    const hit = cache.getLoreLinks(key);
-
-    if (hit !== undefined) {
-      return hit;
-    }
-
-    const found = [...loreLinkTargets(sourcePath, text, loreRoutes)];
-    cache.setLoreLinks(key, found);
-
-    return found;
-  };
-
   const lorePageLinks = yield* Effect.forEach(
     loreTexts,
     (lore) =>
@@ -2322,7 +1688,7 @@ const program = Effect.gen(function* generateContent() {
           Schema.is(ContentBuildError)(cause)
             ? cause
             : buildError("lore link", lore.sourcePath, cause),
-        try: () => cachedLoreLinkTargets(lore.sourcePath, lore.text),
+        try: () => loreLinkTargets(lore.sourcePath, lore.text, loreRoutes),
       }),
     { concurrency: "unbounded" }
   );
@@ -2442,8 +1808,7 @@ const program = Effect.gen(function* generateContent() {
             targets,
             loreTermIndex,
             spec.routePath,
-            graphRegistry,
-            bodyCache
+            graphRegistry
           );
 
         return {
@@ -2476,15 +1841,13 @@ const program = Effect.gen(function* generateContent() {
             targets,
             loreTermIndex,
             skill.routePath,
-            blockReferenceRegistry,
-            bodyCache
+            blockReferenceRegistry
           );
 
-        const cleanText = cachedDeriveAgent(
+        const cleanText = deriveAgentMarkdown(
           skill.rawText,
           skill.sourcePath,
-          blockReferenceRegistry,
-          "blockRef"
+          blockReferenceRegistry
         );
 
         return {
@@ -2517,13 +1880,12 @@ const program = Effect.gen(function* generateContent() {
             targets,
             loreTermIndex,
             lore.routePath,
-            blockReferenceRegistry,
-            bodyCache
+            blockReferenceRegistry
           );
 
         const bibliography = renderBibliography(lore.bibliography);
 
-        const cleanText = `${withMarkdownTitle(cachedDeriveAgent(lore.rawText, lore.sourcePath, blockReferenceRegistry, "blockRef"), lore.title, bodyHtml)}${bibliography.markdown}`;
+        const cleanText = `${withMarkdownTitle(deriveAgentMarkdown(lore.rawText, lore.sourcePath, blockReferenceRegistry), lore.title, bodyHtml)}${bibliography.markdown}`;
 
         return {
           bodyHtml: `${bodyHtml}${bibliography.html}`,
@@ -2664,12 +2026,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     loreTermIndex,
-    "/",
-    defaultGraphRegistry,
-    bodyCache
+    "/"
   );
 
-  const homeMarkdownTemplate = cachedAgentPage(
+  const homeMarkdownTemplate = renderAgentPage(
     appendLoreMarkdown(
       withNewsCallout(homeMarkdownAgentSource, "/"),
       homeBody.linkedLoreRoutes
@@ -2684,12 +2044,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     loreTermIndex,
-    trapRoutePath,
-    defaultGraphRegistry,
-    bodyCache
+    trapRoutePath
   );
 
-  const noVerifyAgentMarkdown = cachedAgentPage(
+  const noVerifyAgentMarkdown = renderAgentPage(
     appendLoreMarkdown(noVerifyMarkdown, noVerifyBody.linkedLoreRoutes),
     trapRoutePath,
     "No verify"
@@ -2705,18 +2063,16 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    tokenmaxxRoutePath,
-    defaultGraphRegistry,
-    bodyCache
+    tokenmaxxRoutePath
   );
 
-  const tokenmaxxAgentMarkdown = cachedAgentPage(
+  const tokenmaxxAgentMarkdown = renderAgentPage(
     tokenmaxxSource,
     tokenmaxxRoutePath,
     "Tokenmaxx"
   );
 
-  const authMarkdown = cachedAgentPage(
+  const authMarkdown = renderAgentPage(
     yield* readText("apps/site/content/auth.md"),
     "/auth.md",
     "ratstack.sh auth.md"
@@ -2793,12 +2149,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     loreTermIndex,
-    "/skills",
-    defaultGraphRegistry,
-    bodyCache
+    "/skills"
   );
 
-  const skillIndexMarkdown = cachedAgentPage(
+  const skillIndexMarkdown = renderAgentPage(
     appendLoreMarkdown(
       withNewsCallout(skillIndexSourceMarkdown, "/skills"),
       skillIndexBody.linkedLoreRoutes
@@ -2813,12 +2167,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     loreTermIndex,
-    "/lore",
-    defaultGraphRegistry,
-    bodyCache
+    "/lore"
   );
 
-  const loreIndexMarkdown = cachedAgentPage(
+  const loreIndexMarkdown = renderAgentPage(
     withNewsCallout(loreIndexSourceMarkdown, "/lore"),
     "/lore",
     "Lore"
@@ -2830,12 +2182,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     loreTermIndex,
-    "/systems",
-    defaultGraphRegistry,
-    bodyCache
+    "/systems"
   );
 
-  const systemsIndexMarkdown = cachedAgentPage(
+  const systemsIndexMarkdown = renderAgentPage(
     withNewsCallout(systemsIndexSourceMarkdown, "/systems"),
     "/systems",
     "Systems"
@@ -2857,41 +2207,21 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ...loreTexts,
   ];
 
-  const glossaryTermsHash = digest(JSON.stringify(glossaryTerms));
-
   yield* Effect.forEach(
-    firstUsePages.flatMap((page) => {
-      const key = digest(
-        `${cache.salt}\0${glossaryTermsHash}\0${page.sourcePath}\0${page.rawText}`
-      );
-
-      const hit = cache.getFirstUseWarnings(key);
-
-      if (hit !== undefined) {
-        return hit;
-      }
-
-      const warnings = glossaryFirstUseWarnings(
-        page.sourcePath,
-        page.rawText,
-        glossaryTerms
-      );
-
-      cache.setFirstUseWarnings(key, warnings);
-
-      return warnings;
-    }),
+    firstUsePages.flatMap((page) =>
+      glossaryFirstUseWarnings(page.sourcePath, page.rawText, glossaryTerms)
+    ),
     (warning) => Effect.logWarning(glossaryFirstUseWarningText(warning))
   );
 
   yield* Effect.forEach(
-    cachedWikiProse("ratstack-home.md", homeMarkdownSource),
+    wikiProseWarnings("ratstack-home.md", homeMarkdownSource),
     (warning) => Effect.logWarning(wikiProseWarningText(warning))
   );
 
   const glossarySourceMarkdown = glossaryMarkdown(glossaryTerms);
 
-  const glossaryIndexMarkdown = cachedAgentPage(
+  const glossaryIndexMarkdown = renderAgentPage(
     glossarySourceMarkdown,
     "/glossary",
     "Glossary"
@@ -2903,9 +2233,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/glossary",
-    defaultGraphRegistry,
-    bodyCache
+    "/glossary"
   );
 
   const knownRoutes = new Set([
@@ -3020,17 +2348,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       pageRoute: "/",
       sourcePath: "ratstack-home.md",
-      text: homeMarkdownSource.replaceAll(originToken, "https://ratstack.sh"),
-    },
-    {
-      pageRoute: "/",
-      sourcePath: "ratstack-home.md",
-      text: homeMarkdownTemplate.replaceAll(originToken, "https://ratstack.sh"),
-    },
-    {
-      pageRoute: "/skills",
-      sourcePath: "ratstack-skills.md",
-      text: skillIndexSourceMarkdown.replaceAll(
+      text: `${homeMarkdownSource}\n${homeMarkdownTemplate}`.replaceAll(
         originToken,
         "https://ratstack.sh"
       ),
@@ -3038,12 +2356,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       pageRoute: "/skills",
       sourcePath: "ratstack-skills.md",
-      text: skillIndexMarkdown.replaceAll(originToken, "https://ratstack.sh"),
-    },
-    {
-      pageRoute: "/lore",
-      sourcePath: "ratstack-lore.md",
-      text: loreIndexSourceMarkdown.replaceAll(
+      text: `${skillIndexSourceMarkdown}\n${skillIndexMarkdown}`.replaceAll(
         originToken,
         "https://ratstack.sh"
       ),
@@ -3051,7 +2364,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       pageRoute: "/lore",
       sourcePath: "ratstack-lore.md",
-      text: loreIndexMarkdown.replaceAll(originToken, "https://ratstack.sh"),
+      text: `${loreIndexSourceMarkdown}\n${loreIndexMarkdown}`.replaceAll(
+        originToken,
+        "https://ratstack.sh"
+      ),
     },
     {
       pageRoute: "/systems",
@@ -3061,91 +2377,43 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         "https://ratstack.sh"
       ),
     },
-    ...lawBodies.flatMap(({ spec }) => [
-      {
-        pageRoute: spec.routePath,
-        sourcePath: spec.sourcePath,
-        text: spec.rawText.replaceAll(originToken, "https://ratstack.sh"),
-      },
-      {
-        pageRoute: spec.routePath,
-        sourcePath: spec.sourcePath,
-        text: spec.text.replaceAll(originToken, "https://ratstack.sh"),
-      },
-    ]),
-    ...skillBodies.flatMap(({ skill }) => [
-      {
-        pageRoute: skill.routePath,
-        sourcePath: skill.sourcePath,
-        text: skill.rawText.replaceAll(originToken, "https://ratstack.sh"),
-      },
-      {
-        pageRoute: skill.routePath,
-        sourcePath: skill.sourcePath,
-        text: skill.text.replaceAll(originToken, "https://ratstack.sh"),
-      },
-    ]),
-    ...loreBodies.flatMap(({ lore }) => [
-      {
-        pageRoute: lore.routePath,
-        sourcePath: lore.sourcePath,
-        text: lore.rawText.replaceAll(originToken, "https://ratstack.sh"),
-      },
-      {
-        pageRoute: lore.routePath,
-        sourcePath: lore.sourcePath,
-        text: lore.text.replaceAll(originToken, "https://ratstack.sh"),
-      },
-      ...(lore.sources.length === 0
-        ? []
-        : [
-            {
-              pageRoute: lore.routePath,
-              sourcePath: lore.sourcePath,
-              text: lore.sources
-                .map((source) => `<a href="${escapeHtml(source)}">`)
-                .join("\n")
-                .replaceAll(originToken, "https://ratstack.sh"),
-            },
-          ]),
-    ]),
+    ...lawBodies.map(({ spec }) => ({
+      pageRoute: spec.routePath,
+      sourcePath: spec.sourcePath,
+      text: `${spec.rawText}\n${spec.text}`.replaceAll(
+        originToken,
+        "https://ratstack.sh"
+      ),
+    })),
+    ...skillBodies.map(({ skill }) => ({
+      pageRoute: skill.routePath,
+      sourcePath: skill.sourcePath,
+      text: `${skill.rawText}\n${skill.text}`.replaceAll(
+        originToken,
+        "https://ratstack.sh"
+      ),
+    })),
+    ...loreBodies.map(({ lore }) => ({
+      pageRoute: lore.routePath,
+      sourcePath: lore.sourcePath,
+      text: `${lore.rawText}\n${lore.text}\n${lore.sources.map((source) => `<a href="${escapeHtml(source)}">`).join("\n")}`.replaceAll(
+        originToken,
+        "https://ratstack.sh"
+      ),
+    })),
     {
       pageRoute: trapRoutePath,
       sourcePath: "no-verify.md",
-      text: noVerifyMarkdown.replaceAll(originToken, "https://ratstack.sh"),
-    },
-    {
-      pageRoute: trapRoutePath,
-      sourcePath: "no-verify.md",
-      text: noVerifyAgentMarkdown.replaceAll(
+      text: `${noVerifyMarkdown}\n${noVerifyAgentMarkdown}`.replaceAll(
         originToken,
         "https://ratstack.sh"
       ),
     },
   ];
 
-  const knownRoutesHash = digest([...knownRoutes].toSorted().join("\n"));
-
-  const checkDocumentLinks = (
-    documents: readonly {
-      readonly pageRoute: string;
-      readonly sourcePath: string;
-      readonly text: string;
-    }[]
-  ) => {
-    for (const document of documents) {
-      const key = digest(
-        `${cache.salt}\0${knownRoutesHash}\0${document.pageRoute}\0${document.sourcePath}\0${document.text}`
-      );
-
-      if (!cache.hasInternalLinkCheck(key)) {
-        validateInternalLinks({ ...document, knownRoutes });
-        cache.markInternalLinkCheck(key);
-      }
-    }
-  };
-
-  checkDocumentLinks(documentsToCheck);
+  for (const document of documentsToCheck) {
+    validateInternalLinks({ ...document, knownRoutes });
+  }
 
   const wovenPages = [
     {
@@ -3215,7 +2483,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     wovenRoutes: ReadonlySet<string>
   ) => {
     recordLoreRoutes(route, wovenRoutes);
-    recordLoreRoutes(route, cachedLoreLinkTargets(sourcePath, markdown));
+    recordLoreRoutes(route, loreLinkTargets(sourcePath, markdown, loreRoutes));
     recordLoreRoutes(
       route,
       extractBlockReferences(markdown).map((ref) => ref.page)
@@ -3518,53 +2786,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     UnlinkedMentions: unlinkedMentionsComponent(unlinkedByTarget),
   });
 
-  const renderReferenceNodes = (
-    route: string,
-    audience: "agent" | "human",
-    sourcePath?: string
-  ) => {
-    const context = componentContext(
-      sourcePath === undefined
-        ? { pagePath: route }
-        : { pagePath: route, sourcePath }
-    );
-
-    const attributes = { page: route };
-
-    return [
-      ...renderComponent(
-        referenceRegistry,
-        audience,
-        {
-          attributes,
-          children: contentRoot([]),
-          name: "LinkedFrom",
-          placement: "block",
-        },
-        context
-      ),
-      ...renderComponent(
-        referenceRegistry,
-        audience,
-        {
-          attributes,
-          children: contentRoot([]),
-          name: "UnlinkedMentions",
-          placement: "block",
-        },
-        context
-      ),
-    ];
-  };
-
   const pageFooterMarkdown = (route: string) => {
-    const nodes = renderReferenceNodes(route, "agent");
-
-    if (nodes.length === 0) {
-      return "";
-    }
-
-    const markdown = stringifyContentMarkdown(contentRoot(nodes));
+    const markdown = renderSvxMarkdown(
+      referenceSource(route),
+      "agent",
+      { pagePath: route },
+      referenceRegistry
+    );
 
     return markdown === "" ? "" : `\n\n${markdown}`;
   };
@@ -3579,15 +2807,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       );
     }
 
-    const nodes = renderReferenceNodes(route, "human", sourcePath);
-
     lines.push(
-      nodes.length === 0
-        ? ""
-        : nodes
-            .map((node) => (node.type === "html" ? node.value : ""))
-            .join("\n\n")
-            .trim()
+      renderSvxMarkdown(
+        referenceSource(route),
+        "human",
+        { pagePath: route, sourcePath },
+        referenceRegistry
+      ).trim()
     );
 
     return lines.length === 0 ? "" : `<hr>${lines.join("")}`;
@@ -3838,7 +3064,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     emojiSvg,
     pages: ogPages,
     regularFont,
-    root,
   });
 
   const renderIcon = (size: number, background?: string) =>
@@ -3886,16 +3111,17 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const bodyMarkdown = cachedDeriveAgent(
+        const pageMarkdown = deriveAgentMarkdown(
+          `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
+          "published-page.md"
+        );
+
+        const bodyMarkdown = deriveAgentMarkdown(
           spec.cleanText,
           "published-page.md"
         );
 
-        const text = cachedAgentPage(
-          `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
-          spec.routePath,
-          spec.title
-        );
+        const text = renderAgentPage(pageMarkdown, spec.routePath, spec.title);
 
         return {
           ...contentDates(spec.rawText, spec.sourcePath),
@@ -3931,20 +3157,21 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const bodyMarkdown = cachedDeriveAgent(
+        const pageMarkdown = deriveAgentMarkdown(
+          withNewsCallout(
+            `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
+            skill.routePath
+          ),
+          "published-skill.md"
+        );
+
+        const bodyMarkdown = deriveAgentMarkdown(
           skill.cleanText,
           "published-skill.md"
         );
 
         const text = contentWithOrigin(
-          cachedAgentPage(
-            withNewsCallout(
-              `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
-              skill.routePath
-            ),
-            skill.routePath,
-            skill.name
-          ),
+          renderAgentPage(pageMarkdown, skill.routePath, skill.name),
           "https://ratstack.sh"
         );
 
@@ -3982,19 +3209,20 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const bodyMarkdown = cachedDeriveAgent(
-          lore.cleanText,
-          "published-lore.md"
-        );
-
-        const text = cachedAgentPage(
+        const pageMarkdown = deriveAgentMarkdown(
           withNewsCallout(
             `${lore.text}${pageFooterMarkdown(lore.routePath)}`,
             lore.routePath
           ),
-          lore.routePath,
-          lore.title
+          "published-lore.md"
         );
+
+        const bodyMarkdown = deriveAgentMarkdown(
+          lore.cleanText,
+          "published-lore.md"
+        );
+
+        const text = renderAgentPage(pageMarkdown, lore.routePath, lore.title);
 
         return {
           ...contentDates(lore.rawText, lore.sourcePath),
@@ -4029,9 +3257,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/error",
-    defaultGraphRegistry,
-    bodyCache
+    "/error"
   );
 
   const errorActions = yield* compileMarkdownBody(
@@ -4040,9 +3266,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/error",
-    defaultGraphRegistry,
-    bodyCache
+    "/error"
   );
 
   const errorSuggestion = yield* compileMarkdownBody(
@@ -4051,9 +3275,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/error",
-    defaultGraphRegistry,
-    bodyCache
+    "/error"
   );
 
   const noVerifyErrorDetails = {
@@ -4188,9 +3410,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/prompts",
-    defaultGraphRegistry,
-    bodyCache
+    "/prompts"
   );
 
   const promptsIndexDocument = yield* makeDocument(
@@ -4213,9 +3433,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           highlighter,
           emptyTargets,
           [],
-          page.routePath,
-          defaultGraphRegistry,
-          bodyCache
+          page.routePath
         );
 
         const documentHtml = yield* makeDocument(
@@ -4232,7 +3450,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         return {
           documentHtml,
           routePath: page.routePath,
-          text: cachedAgentPage(page.source, page.routePath, page.title),
+          text: renderAgentPage(page.source, page.routePath, page.title),
         };
       })
   )(workshop.pages);
@@ -4246,9 +3464,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           highlighter,
           emptyTargets,
           [],
-          page.href,
-          defaultGraphRegistry,
-          bodyCache
+          page.href
         );
 
         const documentHtml = yield* makeDocument(
@@ -4272,9 +3488,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/directory",
-    defaultGraphRegistry,
-    bodyCache
+    "/directory"
   );
 
   const cafeDirectoryDocument = yield* makeDocument(
@@ -4294,9 +3508,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/all-stars",
-    defaultGraphRegistry,
-    bodyCache
+    "/all-stars"
   );
 
   const allStarsIndexDocument = yield* makeDocument(
@@ -4316,9 +3528,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    tubeRoutePath,
-    defaultGraphRegistry,
-    bodyCache
+    tubeRoutePath
   );
 
   const tubeDocument = yield* makeDocument(
@@ -4344,9 +3554,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           highlighter,
           emptyTargets,
           [],
-          routePath,
-          defaultGraphRegistry,
-          bodyCache
+          routePath
         );
 
         const document = yield* makeDocument(
@@ -4368,7 +3576,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         return {
           documentHtml,
           routePath,
-          text: cachedAgentPage(source, routePath, video.title),
+          text: renderAgentPage(source, routePath, video.title),
         };
       })
   )(tubePages);
@@ -4381,9 +3589,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         highlighter,
         emptyTargets,
         [],
-        page.profile.route,
-        defaultGraphRegistry,
-        bodyCache
+        page.profile.route
       ).pipe(
         Effect.flatMap((body) =>
           makeDocument(
@@ -4411,9 +3617,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/search",
-    defaultGraphRegistry,
-    bodyCache
+    "/search"
   );
 
   const searchPageDocument = yield* makeDocument(
@@ -4443,7 +3647,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   yield* writeDocFences({
-    cache: codeFencesCache,
     published: [...resources],
     references: referenceBodies(preparedCode.snippets.values()),
     root,
@@ -4896,11 +4099,9 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       .rename(temporaryOutput, output)
       .pipe(Effect.mapError((cause) => buildError("rename", output, cause)));
   }).pipe(Effect.scoped);
-  yield* cache.save;
   yield* snapshot.save;
 }).pipe(
-  Effect.scoped,
-  Effect.provide([NodeServices.layer, NodeCrypto.layerDigest])
+  Effect.provide([shikiLayer(), NodeServices.layer, NodeCrypto.layerDigest])
 );
 
 if (import.meta.main) {

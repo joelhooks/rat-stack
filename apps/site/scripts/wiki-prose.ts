@@ -1,6 +1,6 @@
 import type { Nodes } from "mdast";
 
-import { parseContentMarkdownReadonly } from "./svx-ast.ts";
+import { parseContentMarkdown } from "./svx-ast.ts";
 import { wikiProseStyleWarnings } from "./wiki-prose-style.ts";
 import type { WikiProseStyleWarning } from "./wiki-prose-style.ts";
 
@@ -83,7 +83,7 @@ export const wikiProseWarnings = (
     }
   };
 
-  const root = parseContentMarkdownReadonly(source, file);
+  const root = parseContentMarkdown(source, file);
   visit(root);
 
   return [...warnings, ...wikiProseStyleWarnings(file, source, root)].toSorted(

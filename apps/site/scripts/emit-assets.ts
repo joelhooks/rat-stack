@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { Effect, FileSystem, Path, Schema } from "effect";
 
 import { ContentAssetManifest } from "../src/asset-manifest.ts";
-import { buildError } from "./content-error.ts";
+import { buildError, violation } from "./content-error.ts";
 
 export { ContentAssetManifest } from "../src/asset-manifest.ts";
 
@@ -69,6 +69,31 @@ export const emitAssets = Effect.fn("emitAssets")(
           route: page.routePath,
         };
       });
+
+    const targets = [
+      ...pages.flatMap((entry) => [
+        path.join(documents, entry.document.slice(1)),
+        path.join(assets, entry.markdown.slice(1)),
+      ]),
+      ...input.images.map((image) => path.join(assets, image.path.slice(1))),
+      ...(input.data ?? []).map((record) =>
+        path.join(assets, record.path.slice(1))
+      ),
+    ];
+
+    const seenTargets = new Set<string>();
+
+    for (const target of targets) {
+      if (seenTargets.has(target)) {
+        return yield* violation(
+          `Two content assets write ${target}.`,
+          "Assets are written in parallel, so a shared target would keep whichever write lands last.",
+          "rename the page route, image path or data path in `apps/site/scripts/generate-content.ts` so each asset has its own file."
+        );
+      }
+
+      seenTargets.add(target);
+    }
 
     const directories = new Set<string>([assets, documents]);
 

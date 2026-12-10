@@ -6,7 +6,7 @@ import { isBrainSource, parseBrainSourceSync } from "./brain-source.ts";
 import { buildError, violation } from "./content-error.ts";
 import {
   frontmatterData as legacyFrontmatterData,
-  parseContentMarkdownReadonly,
+  parseContentMarkdown,
   scanLeadingFrontmatterFence,
   visitContentNodes,
 } from "./svx-ast.ts";
@@ -17,7 +17,7 @@ export const parseAuthoredMarkdown = (
 ): Root =>
   isBrainSource(sourcePath)
     ? parseBrainSourceSync(source, sourcePath).root
-    : parseContentMarkdownReadonly(source, sourcePath);
+    : parseContentMarkdown(source, sourcePath);
 
 export const contentHeadings = (
   source: string,

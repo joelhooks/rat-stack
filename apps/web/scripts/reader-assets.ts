@@ -2,15 +2,14 @@ import { Effect, FileSystem, Path } from "effect";
 
 import { ReaderInputError } from "../../site/scripts/reader-input-error.ts";
 import { readerAssetInputs } from "../../site/scripts/reader-site-inputs.ts";
-import type { ReaderPageSummary } from "./reader-cache.ts";
+import type { ReaderPageFlags } from "../src/client/reader/model.ts";
 
 export const copyReaderAssets = Effect.fn("reader.copyAssets")(
   function* copyReaderAssets(
-    pages: readonly ReaderPageSummary[],
+    pages: readonly ReaderPageFlags[],
     clientDirectory: string,
     sourcePath: string,
-    ogImages?: readonly string[],
-    serializedPages?: string
+    ogImages?: readonly string[]
   ) {
     const fs = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
@@ -24,7 +23,7 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
       });
     }
 
-    const haystack = serializedPages ?? JSON.stringify(pages);
+    const serialized = pages.map((page) => JSON.stringify(page));
 
     const pagePrefixes = pages.flatMap((page) =>
       page.page.path === "/" ? [] : [`${page.page.path}/`]
@@ -45,7 +44,7 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
 
       if (
         pagePrefixes.some((prefix) => image.startsWith(prefix)) ||
-        haystack.includes(image)
+        serialized.some((page) => page.includes(image))
       ) {
         selected.add(image);
       }

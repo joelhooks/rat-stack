@@ -13,7 +13,7 @@ import type { Plugin } from "unified";
 
 import { buildError, violation } from "./content-lib.ts";
 import { markdownHast } from "./markdown-html.ts";
-import { parseContentMarkdownReadonly, visitContentNodes } from "./svx-ast.ts";
+import { parseContentMarkdown, visitContentNodes } from "./svx-ast.ts";
 
 interface BlockNode {
   readonly type: string;
@@ -49,7 +49,6 @@ export interface BlockPage {
   readonly title: string;
   readonly rawText: string;
   readonly root?: Root;
-  readonly cachedBlocks?: readonly ContentBlock[];
 }
 
 const explicitText = (node: BlockNode): BlockNode | undefined => {
@@ -114,10 +113,7 @@ export const paragraphAnchors =
   ): Plugin<[], BlockNode> =>
   () =>
   (tree) => {
-    const texts = sourceBlockTexts(
-      root ?? parseContentMarkdownReadonly(source)
-    );
-
+    const texts = sourceBlockTexts(root ?? parseContentMarkdown(source));
     const used = new Set<string>();
     const explicit = new Set<string>();
     const explicitIds = new Map<BlockNode, string>();
@@ -229,18 +225,6 @@ export const paragraphAnchors =
 
 export const buildBlockIndex = (pages: readonly BlockPage[]) =>
   Effect.forEach((page: BlockPage) => {
-    if (page.cachedBlocks !== undefined) {
-      return Effect.succeed([
-        page.routePath,
-        {
-          blocks: [...page.cachedBlocks],
-          root: page.root,
-          source: page.rawText,
-          title: page.title,
-        },
-      ] as const);
-    }
-
     const blocks: ContentBlock[] = [];
 
     return Effect.try({

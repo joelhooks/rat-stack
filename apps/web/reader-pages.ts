@@ -62,7 +62,7 @@ export const readerPagesPlugin = (): Plugin => {
         prepareReader(config.root).pipe(
           Effect.tap((result) =>
             Effect.sync(() => {
-              prepared = result;
+              prepared = config.command === "build" ? result : undefined;
             })
           ),
           Effect.asVoid

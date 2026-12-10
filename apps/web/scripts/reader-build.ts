@@ -1,13 +1,5 @@
-import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import {
-  Config,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  Schema,
-} from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Config, Effect, FileSystem, Option, Schema } from "effect";
 
 import { validateOgRoutes } from "../../site/scripts/og-route-gate.ts";
 import { rawReaderTables } from "../../site/scripts/raw-reader-tables.ts";
@@ -33,19 +25,12 @@ import { ReaderFlags } from "../src/client/reader/model.ts";
 import type { ReaderPageFlags } from "../src/client/reader/model.ts";
 import { contentGenerationHeader } from "../src/content-generation-header.ts";
 import { ReaderSource } from "../src/reader-cafe.ts";
-import type { ReaderSourcePage } from "../src/reader-cafe.ts";
 import {
   isReaderRoutePath,
   readerNoStoreRoutePaths,
 } from "../src/reader-routes.ts";
 import { ReaderErrorTemplate } from "../src/server/reader-error-template.ts";
 import { copyReaderAssets } from "./reader-assets.ts";
-import {
-  computeReaderCacheKey,
-  readPreparedReaderCache,
-  writePreparedReaderCache,
-} from "./reader-cache.ts";
-import type { ReaderPageSummary } from "./reader-cache.ts";
 import { compileLegacyReaderPage } from "./reader-effect-ui-legacy.ts";
 
 const readerBuildOrigin = Effect.gen(function* readerBuildOrigin() {
@@ -96,22 +81,9 @@ const readerBuildOrigin = Effect.gen(function* readerBuildOrigin() {
   return { origin, preview: Option.isSome(previewCommit) };
 });
 
-const toSourcePage = (
-  page: ReaderPageFlags,
-  preview: boolean
-): ReaderSourcePage => ({
-  ...page,
-  cafe: Option.none(),
-  page: preview
-    ? {
-        ...page.page,
-        metadata: {
-          ...page.page.metadata,
-          robots: "noindex",
-        },
-      }
-    : page.page,
-});
+const encodeFlags = Effect.forEach((page: ReaderPageFlags) =>
+  Schema.encodeEffect(ReaderFlags)(page)
+);
 
 const prepareReaderHomeWith = Effect.fnUntraced(function* prepareReaderHomeWith(
   origin: string,
@@ -153,10 +125,20 @@ const readerPages = Effect.gen(function* readerPages() {
     inputs
   );
 
-  const lore = yield* readerLoreFlagsFrom(inputs, origin);
+  const home = yield* Schema.encodeEffect(ReaderFlags)(preparedHome);
+
+  const lore = yield* Effect.flatMap(
+    readerLoreFlagsFrom(inputs, origin),
+    encodeFlags
+  );
+
   const prompts = yield* readerPromptFlags(origin, inputs, homeFlags);
   const learn = yield* readerLearnFlags(origin, inputs);
-  const bodies = yield* readerBodyFlags(origin, inputs);
+
+  const bodies = yield* Effect.flatMap(
+    readerBodyFlags(origin, inputs),
+    encodeFlags
+  );
 
   const systemsSkills = yield* Effect.flatMap(
     readerSystemsSkillsFlags(origin, inputs),
@@ -167,68 +149,43 @@ const readerPages = Effect.gen(function* readerPages() {
   const search = yield* readerSearchFlags(origin, inputs);
   const tubePages = yield* readerTubePagesFlags(origin, inputs);
 
-  const rawPages = [
+  const pages = [
+    home,
+    ...lore,
     learn,
     ...prompts,
     ...cafe,
     search,
     ...tubePages,
     ...systemsSkills,
+    ...bodies,
   ];
 
   const error = yield* readerErrorTemplate(origin, inputs);
 
-  const decodeSource = Schema.decodeUnknownEffect(ReaderSource);
-
-  const decodedRaw = yield* Effect.forEach(
-    rawPages,
-    (page) =>
-      decodeSource({
-        ...page,
-        page: {
-          ...page.page,
-          metadata: {
-            ...page.page.metadata,
-            robots: preview ? "noindex" : page.page.metadata.robots,
-          },
+  const decoded = yield* Effect.forEach((page: (typeof pages)[number]) =>
+    Schema.decodeUnknownEffect(ReaderSource)({
+      ...page,
+      page: {
+        ...page.page,
+        metadata: {
+          ...page.page.metadata,
+          robots: preview ? "noindex" : page.page.metadata.robots,
         },
-      }),
-    { concurrency: 1 }
-  );
+      },
+    })
+  )(pages);
 
-  const pages: ReaderSourcePage[] = [
-    toSourcePage(preparedHome, preview),
-    ...lore.map((page) => toSourcePage(page, preview)),
-    ...decodedRaw,
-    ...bodies.map((page) => toSourcePage(page, preview)),
-  ];
-
-  return { error, pages };
+  return { error, pages: decoded };
 }).pipe(Effect.provide(NodeServices.layer));
 
 const hasReaderBlocks = (page: ReaderPageFlags) => page.blocks.length > 0;
 
 export interface PreparedReaderBuild {
   readonly errorModule: string;
-  readonly pages: readonly ReaderPageSummary[];
   readonly pathsModule: string;
-  readonly serializedPages: string;
   readonly sourcesModule: string;
 }
-
-const preparedReaderCache = new Map<string, PreparedReaderBuild>();
-
-const toPageSummary = (page: ReaderPageFlags): ReaderPageSummary => ({
-  origin: page.origin,
-  page: {
-    generation: page.page.generation,
-    metadata: {
-      ogImagePath: page.page.metadata.ogImagePath,
-      robots: page.page.metadata.robots,
-    },
-    path: page.page.path,
-  },
-});
 
 const ensureReaderOutputFiles = Effect.fnUntraced(
   function* ensureReaderOutputFiles(
@@ -251,40 +208,6 @@ const ensureReaderOutputFiles = Effect.fnUntraced(
 
 export const prepareReader = Effect.fn("reader.prepare")(
   function* prepareReader(root: string) {
-    const path = yield* Path.Path;
-    const { origin, preview } = yield* readerBuildOrigin;
-    const { manifest } = yield* readerAssetInputs;
-    const repositoryRoot = path.resolve(root, "../..");
-
-    const cacheKey = yield* computeReaderCacheKey(
-      repositoryRoot,
-      manifest.generation,
-      origin,
-      preview
-    );
-
-    const cached = yield* readPreparedReaderCache(root, cacheKey);
-
-    if (cached !== null) {
-      yield* ensureReaderOutputFiles(
-        root,
-        cached.serializedPages,
-        cached.encodedError
-      );
-
-      const hit: PreparedReaderBuild = {
-        errorModule: cached.errorModule,
-        pages: cached.pageSummaries,
-        pathsModule: cached.pathsModule,
-        serializedPages: cached.serializedPages,
-        sourcesModule: cached.sourcesModule,
-      };
-
-      preparedReaderCache.set(root, hit);
-
-      return hit;
-    }
-
     const { error, pages } = yield* readerPages;
 
     const projected = yield* Effect.forEach((page: (typeof pages)[number]) =>
@@ -314,38 +237,23 @@ export const prepareReader = Effect.fn("reader.prepare")(
 
     yield* ensureReaderOutputFiles(root, encoded, encodedError);
 
-    const pageSummaries = projected.map(toPageSummary);
     const errorModule = `export const readerErrorTemplate = ${encodedError};`;
     const pathsModule = `export const readerPagePaths = ${JSON.stringify(sources.map(([routePath]) => routePath))};`;
     const sourcesModule = `export const readerPageSources = ${JSON.stringify(sources)};`;
 
-    yield* writePreparedReaderCache(root, {
-      encodedError,
-      errorModule,
-      key: cacheKey,
-      pageSummaries,
-      pathsModule,
-      serializedPages: encoded,
-      sourcesModule,
-    });
-
     const result: PreparedReaderBuild = {
       errorModule,
-      pages: pageSummaries,
       pathsModule,
-      serializedPages: encoded,
       sourcesModule,
     };
 
-    preparedReaderCache.set(root, result);
-
     return result;
   },
-  Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))
+  Effect.provide(NodeServices.layer)
 );
 
 const readerRouteHeaders = (
-  pages: readonly ReaderPageSummary[],
+  pages: readonly ReaderPageFlags[],
   production: boolean
 ) =>
   pages
@@ -372,8 +280,7 @@ export const finalizePrerender = Effect.fn("reader.finalizePrerender")(
   function* finalizePrerender(
     root: string,
     clientDirectory: string,
-    prerenderedPaths: readonly string[],
-    renderedHtml?: ReadonlyMap<string, string>
+    prerenderedPaths: readonly string[]
   ) {
     const fs = yield* FileSystem.FileSystem;
     const { origin } = yield* readerBuildOrigin;
@@ -394,16 +301,11 @@ export const finalizePrerender = Effect.fn("reader.finalizePrerender")(
     const imagePaths = new Set(assets.images);
 
     const ogImages = yield* validateOgRoutes({
-      html: (route) => {
-        const cachedHtml = renderedHtml?.get(route);
-
-        return cachedHtml === undefined
-          ? readIfPresent(
-              prerenderHtmlPath(clientDirectory, route),
-              fs.readFileString
-            )
-          : Effect.succeed(cachedHtml);
-      },
+      html: (route) =>
+        readIfPresent(
+          prerenderHtmlPath(clientDirectory, route),
+          fs.readFileString
+        ),
       metadataFile: "apps/web/src/reader-metadata.ts",
       origin,
       png: (path) =>
@@ -414,7 +316,7 @@ export const finalizePrerender = Effect.fn("reader.finalizePrerender")(
       surface: "Website prerender",
     });
 
-    yield* finalizeReader(root, clientDirectory, ogImages, renderedHtml);
+    yield* finalizeReader(root, clientDirectory, ogImages);
   },
   Effect.provide(NodeServices.layer)
 );
@@ -423,33 +325,20 @@ export const finalizeReader = Effect.fn("reader.finalize")(
   function* finalizeReader(
     root: string,
     clientDirectory: string,
-    ogImages?: readonly string[],
-    renderedHtml?: ReadonlyMap<string, string>
+    ogImages?: readonly string[]
   ) {
     const fs = yield* FileSystem.FileSystem;
+    const source = yield* fs.readFileString(`${root}/dist/reader-pages.json`);
 
-    const prepared =
-      renderedHtml === undefined ? undefined : preparedReaderCache.get(root);
-
-    let pages: readonly ReaderPageSummary[];
-    let serializedPages: string | undefined;
-
-    if (prepared === undefined) {
-      const source = yield* fs.readFileString(`${root}/dist/reader-pages.json`);
-      serializedPages = source;
-      pages = yield* Schema.decodeEffect(
-        Schema.fromJsonString(Schema.Array(ReaderFlags))
-      )(source);
-    } else {
-      ({ pages, serializedPages } = prepared);
-    }
+    const pages = yield* Schema.decodeEffect(
+      Schema.fromJsonString(Schema.Array(ReaderFlags))
+    )(source);
 
     yield* copyReaderAssets(
       pages,
       clientDirectory,
       `${root}/dist/reader-pages.json`,
-      ogImages,
-      serializedPages
+      ogImages
     );
 
     yield* Effect.forEach(
@@ -467,23 +356,16 @@ export const finalizeReader = Effect.fn("reader.finalize")(
           }
 
           const path = prerenderHtmlPath(clientDirectory, route);
-          const cachedHtml = renderedHtml?.get(route);
 
-          let html: string;
-
-          if (cachedHtml === undefined) {
-            if (!(yield* fs.exists(path))) {
-              return yield* new ReaderInputError({
-                message:
-                  "The Website build did not generate this reader page; inspect the prerender output",
-                sourcePath: path,
-              });
-            }
-
-            html = yield* fs.readFileString(path);
-          } else {
-            html = cachedHtml;
+          if (!(yield* fs.exists(path))) {
+            return yield* new ReaderInputError({
+              message:
+                "The Website build did not generate this reader page; inspect the prerender output",
+              sourcePath: path,
+            });
           }
+
+          const html = yield* fs.readFileString(path);
 
           const findings = rawReaderTables(html);
 

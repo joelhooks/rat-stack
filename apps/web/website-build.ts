@@ -61,32 +61,10 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
     Effect.flatMap(Schema.decodeUnknownEffect(WorkerEntry))
   );
 
-  const fs = yield* FileSystem.FileSystem;
-  const renderedHtml = new Map<string, string>();
-
-  const routePaths = yield* Effect.forEach(
+  yield* Effect.forEach(
     worker.prerenderPaths,
-    (route) =>
-      websitePagePath(route).pipe(
-        Effect.map((relative) => ({
-          directory: path.resolve(clientDirectory, relative),
-          route,
-        }))
-      ),
-    { concurrency: 32 }
-  );
-
-  const uniqueDirs = [...new Set(routePaths.map((target) => target.directory))];
-
-  yield* Effect.forEach(
-    uniqueDirs,
-    (directory) => fs.makeDirectory(directory, { recursive: true }),
-    { concurrency: 32, discard: true }
-  );
-
-  yield* Effect.forEach(
-    routePaths,
-    Effect.fnUntraced(function* prerenderRoute({ directory, route }) {
+    Effect.fnUntraced(function* prerenderRoute(route) {
+      yield* websitePagePath(route);
       const request = new Request(new URL(route, readerPrerenderOrigin));
 
       const response = yield* Effect.tryPromise(() =>
@@ -101,22 +79,13 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
       }
 
       const html = yield* Effect.tryPromise(() => response.text());
-      renderedHtml.set(route, html);
 
-      return yield* fs.writeFileString(
-        path.join(directory, "index.html"),
-        html
-      );
+      return yield* writeWebsitePage(clientDirectory, route, html);
     }),
     { concurrency: 32, discard: true }
   );
 
-  yield* finalizePrerender(
-    root,
-    clientDirectory,
-    worker.prerenderPaths,
-    renderedHtml
-  );
+  yield* finalizePrerender(root, clientDirectory, worker.prerenderPaths);
 });
 
 export const websiteBuildPlugin = (): Plugin => {
