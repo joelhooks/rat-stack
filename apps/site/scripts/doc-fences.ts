@@ -84,11 +84,9 @@ export const referenceBodies = (snippets: Iterable<CodeSnippet>) =>
   );
 
 const outputFences = (routePath: string, text: string) =>
-  text.includes("```") || text.includes("~~~")
-    ? collectCodeFences(text, routePath).filter((node) =>
-        typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
-      )
-    : [];
+  collectCodeFences(text, routePath).filter((node) =>
+    typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
+  );
 
 export const assertPublishedFencesChecked = (
   published: readonly { readonly routePath: string; readonly text: string }[],

@@ -118,24 +118,6 @@ export const scanGlossaryFirstUse = (
   visit(root);
 };
 
-const compiledGlossaryPatterns = new WeakMap<
-  readonly GlossaryTerm[],
-  ReturnType<typeof glossaryPatterns>
->();
-
-const patternsFor = (terms: readonly GlossaryTerm[]) => {
-  const cached = compiledGlossaryPatterns.get(terms);
-
-  if (cached !== undefined) {
-    return cached;
-  }
-
-  const compiled = glossaryPatterns(terms);
-  compiledGlossaryPatterns.set(terms, compiled);
-
-  return compiled;
-};
-
 export const glossaryFirstUseWarnings = (
   file: string,
   source: string,
@@ -145,7 +127,7 @@ export const glossaryFirstUseWarnings = (
   scanGlossaryFirstUse(
     file,
     parseAuthoredMarkdown(source, file),
-    patternsFor(terms),
+    glossaryPatterns(terms),
     (warning) => {
       warnings.push(warning);
     }

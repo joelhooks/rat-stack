@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Build-only hashing uses Node's stable SHA-256 implementation.
 import { createHash } from "node:crypto";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
@@ -822,7 +823,7 @@ export const runDebtLint = Effect.fn("runDebtLint")(function* runDebtLint(
         chunks.length,
         debtSourcePaths.length
       ),
-    { concurrency: 4 }
+    { concurrency: Math.min(4, availableParallelism()) }
   );
 
   return yield* mergeDebtLintResults(results, debtSourcePaths.length);

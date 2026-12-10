@@ -82,10 +82,7 @@ const makeOgElement = (page: OgPage, emojiDataUrl: string) => ({
 
 export const renderOgEmojiDataUrl = (emojiSvg: string) =>
   `data:image/png;base64,${Buffer.from(
-    new Resvg(emojiSvg, {
-      fitTo: { mode: "width", value: 96 },
-      font: { loadSystemFonts: false },
-    })
+    new Resvg(emojiSvg, { fitTo: { mode: "width", value: 96 } })
       .render()
       .asPng()
   ).toString("base64")}`;

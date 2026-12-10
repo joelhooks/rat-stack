@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import type { BuildEnvironment, Plugin, UserConfig, ViteBuilder } from "vite";
 
+import { PrerenderTargetCollision } from "./prerender-target-collision.ts";
 import { PrerenderWorkerFailed } from "./prerender-worker-failed.ts";
 import { finalizePrerender } from "./scripts/reader-build.js";
 import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
@@ -26,6 +27,31 @@ const environment = (builder: ViteBuilder, name: string): BuildEnvironment => {
 
   return found;
 };
+
+export const distinctPrerenderTargets = Effect.fnUntraced(
+  function* distinctPrerenderTargets(routes: readonly string[]) {
+    const path = yield* Path.Path;
+    const owners = new Map<string, string>();
+
+    for (const route of routes) {
+      const target = path.resolve("/", yield* websitePagePath(route));
+      const key = target.normalize("NFC").toLowerCase();
+      const owner = owners.get(key);
+
+      if (owner !== undefined) {
+        return yield* new PrerenderTargetCollision({
+          first: owner,
+          second: route,
+          target: target === "/" ? "" : target.slice(1),
+        });
+      }
+
+      owners.set(key, route);
+    }
+
+    return yield* Effect.void;
+  }
+);
 
 class PrerenderError extends Schema.TaggedError<
   PrerenderError,
@@ -62,6 +88,8 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
     catch: (cause) => new PrerenderWorkerFailed({ cause, step: "import" }),
     try: () => import(url.href),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(WorkerEntry)));
+
+  yield* distinctPrerenderTargets(worker.prerenderPaths);
 
   yield* Effect.forEach(
     worker.prerenderPaths,

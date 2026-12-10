@@ -58,16 +58,31 @@ export const readerPagesPlugin = (): Plugin => {
 
   return {
     configResolved: (config) => {
-      preparePromise ??= Effect.runPromise(
-        prepareReader(config.root).pipe(
-          Effect.tap((result) =>
-            Effect.sync(() => {
-              prepared = config.command === "build" ? result : undefined;
-            })
-          ),
-          Effect.asVoid
-        )
-      );
+      const reusable =
+        config.command === "build" && config.build.watch === null;
+
+      const prepare = () =>
+        Effect.runPromise(
+          prepareReader(config.root).pipe(
+            Effect.tap((result) =>
+              Effect.sync(() => {
+                prepared = reusable ? result : undefined;
+              })
+            ),
+            Effect.tapError(() =>
+              Effect.sync(() => {
+                preparePromise = undefined;
+              })
+            ),
+            Effect.asVoid
+          )
+        );
+
+      if (!reusable) {
+        return prepare();
+      }
+
+      preparePromise ??= prepare();
 
       return preparePromise;
     },
