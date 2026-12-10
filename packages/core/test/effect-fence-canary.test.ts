@@ -13,98 +13,25 @@ import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
 
+import {
+  cleanPlant,
+  errorPlants,
+  missingSpanPlants,
+} from "./fixtures/effect-fence-plants.js";
+import { fenceMessage } from "./fixtures/fence-message.js";
+
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
+
+const packageRoot = path.resolve(import.meta.dirname, "..");
+
+const plantsFile = "packages/core/test/fixtures/effect-fence-plants.ts";
+
+const canaryFile = "packages/core/test/effect-fence-canary.test.ts";
+
+const waivers: Readonly<Record<string, string>> = {};
 
 const strictCheck =
   "effect-tsrs diagnostics --project tsconfig.json --strict --type-check";
-
-const rules = [
-  "effectFnOpportunity",
-  "floatingEffect",
-  "runEffectInsideEffect",
-  "tryCatchInEffectGen",
-] as const;
-
-type Rule = (typeof rules)[number];
-
-const plants: Record<Rule | "clean", string> = {
-  clean: `import { Effect } from "effect";
-
-export const settled = Effect.fn("Canary.settled")(function* (amount: number) {
-  const doubled = yield* Effect.succeed(amount * 2);
-
-  return doubled + 1;
-});
-`,
-  effectFnOpportunity: `import { Effect } from "effect";
-
-export const opportunity = (amount: number) =>
-  Effect.gen(function* () {
-    const doubled = yield* Effect.succeed(amount * 2);
-    return doubled + 1;
-  });
-`,
-  floatingEffect: `import { Effect } from "effect";
-
-export const write = Effect.fn("Canary.write")(function* (
-  update: Effect.Effect<void>
-) {
-  update;
-  yield* Effect.void;
-});
-`,
-  runEffectInsideEffect: `import { Effect } from "effect";
-
-export const nested = Effect.fn("Canary.nested")(function* () {
-  yield* Effect.void;
-  return Effect.runSync(Effect.succeed(1));
-});
-`,
-  tryCatchInEffectGen: `import { Effect } from "effect";
-
-export const parse = Effect.fn("Canary.parse")(function* (text: string) {
-  yield* Effect.void;
-  try {
-    return BigInt(text);
-  } catch {
-    return 0n;
-  }
-});
-`,
-};
-
-const warningRules = ["inferredSpan", "untracedMethod"] as const;
-
-type WarningRule = (typeof warningRules)[number];
-
-const warningPlants: Record<WarningRule, string> = {
-  inferredSpan: `import { Context, Effect, Layer } from "effect";
-
-class Ledger extends Context.Service<
-  Ledger,
-  { readonly total: (amount: number) => Effect.Effect<number> }
->()("Canary/Ledger") {}
-
-export const layer = Layer.effect(
-  Ledger,
-  Effect.gen(function* makeLedger() {
-    yield* Effect.void;
-
-    return { total: (amount: number) => Effect.succeed(amount * 2) };
-  })
-);
-`,
-  untracedMethod: `import { Effect } from "effect";
-
-export const helpers = {
-  doubled: (amount: number) =>
-    Effect.gen(function* () {
-      const doubled = yield* Effect.succeed(amount * 2);
-      return doubled + 1;
-    }),
-};
-`,
-};
 
 const workspacesWithoutTypecheck = new Set(["packages/og"]);
 
@@ -150,6 +77,16 @@ const decodeBaseConfig = Schema.decodeUnknownSync(
       compilerOptions: Schema.Struct({
         plugins: Schema.Array(
           Schema.Struct({
+            diagnosticSeverity: Schema.Record(
+              Schema.String,
+              Schema.Literals([
+                "error",
+                "warning",
+                "message",
+                "suggestion",
+                "off",
+              ])
+            ),
             effectFn: Schema.Array(Schema.String),
             ignoreEffectWarningsInTscExitCode: Schema.Boolean,
             name: Schema.Literal("@effect/language-service"),
@@ -177,43 +114,112 @@ const workspaces = globSync(
   .map((file) => path.dirname(file))
   .toSorted();
 
+const baseSeverity = () => {
+  const [plugin] = decodeBaseConfig(read("tsconfig.base.json")).compilerOptions
+    .plugins;
+
+  return plugin?.diagnosticSeverity ?? {};
+};
+
+const errorRules = (severity: Readonly<Record<string, string>>) =>
+  Object.entries(severity)
+    .filter(([, level]) => level === "error")
+    .map(([rule]) => rule)
+    .toSorted();
+
+const coverageGaps = (
+  rules: readonly string[],
+  plants: Readonly<Record<string, string>>,
+  waived: Readonly<Record<string, string>>
+) => {
+  const required = new Set(rules);
+
+  return [
+    ...rules.flatMap((rule) =>
+      Object.hasOwn(plants, rule) || Object.hasOwn(waived, rule)
+        ? []
+        : [
+            `Error-level Effect rule \`${rule}\` has no canary plant. Without one, dropping or loosening the rule passes every gate unnoticed. Fix: add a plant named \`${rule}\` to \`${plantsFile}\`, or a reasoned waiver in \`${canaryFile}\`.`,
+          ]
+    ),
+    ...rules.flatMap((rule) =>
+      Object.hasOwn(plants, rule) && Object.hasOwn(waived, rule)
+        ? [
+            `Effect rule \`${rule}\` has both a plant and a waiver. A waived rule is one the canary cannot plant. Fix: delete the \`${rule}\` waiver in \`${canaryFile}\`.`,
+          ]
+        : []
+    ),
+    ...Object.keys(plants).flatMap((rule) =>
+      required.has(rule)
+        ? []
+        : [
+            `Canary plant \`${rule}\` targets a rule that is not error-level in \`tsconfig.base.json\`. The rule was loosened, removed or renamed without owner sign-off. Fix: restore \`"${rule}": "error"\` in \`tsconfig.base.json\`, or delete the plant from \`${plantsFile}\` with owner sign-off.`,
+          ]
+    ),
+    ...Object.keys(waived).flatMap((rule) =>
+      required.has(rule)
+        ? []
+        : [
+            `Canary waiver \`${rule}\` names a rule that is not error-level in \`tsconfig.base.json\`. A stale waiver hides the next rule that takes its name. Fix: delete the \`${rule}\` waiver in \`${canaryFile}\`.`,
+          ]
+    ),
+  ];
+};
+
+const diagnosticHeader =
+  /^(?<file>\S.*?)\(\d+,\d+\): (?<severity>error|warning|message|suggestion) (?<code>TS\d+):/gmu;
+
 const failuresByFile = (output: string) => {
+  const headers = [...output.matchAll(diagnosticHeader)];
   const failures = new Map<string, string[]>();
 
-  for (const { groups } of output.matchAll(
-    /^(?<file>.+)\(\d+,\d+\): (?:error|warning) (?<code>TS\d+):(?<message>.*)$/gmu
-  )) {
-    if (groups?.file === undefined) {
+  for (const [index, header] of headers.entries()) {
+    const { code, file, severity } = header.groups ?? {};
+
+    if (
+      file === undefined ||
+      (severity !== "error" && severity !== "warning")
+    ) {
       continue;
     }
 
-    const rule = /effect\((?<rule>\w+)\)$/u.exec(groups.message ?? "")?.groups
-      ?.rule;
+    const block = output.slice(
+      header.index,
+      headers[index + 1]?.index ?? output.length
+    );
 
-    const file = path.basename(groups.file, ".ts");
+    const rule = /effect\((?<rule>\w+)\)/u.exec(block)?.groups?.rule ?? code;
+    const name = path.basename(file, ".ts");
 
-    failures.set(file, [
-      ...(failures.get(file) ?? []),
-      rule ?? groups.code ?? "",
-    ]);
+    failures.set(name, [...(failures.get(name) ?? []), `${severity}:${rule}`]);
   }
 
   return Object.fromEntries(failures);
 };
 
 const runStrict = (sources: Readonly<Record<string, string>>) => {
-  mkdirSync(path.join(repoRoot, ".rat"), { recursive: true });
+  mkdirSync(path.join(packageRoot, ".rat"), { recursive: true });
 
   const directory = mkdtempSync(
-    path.join(repoRoot, ".rat/effect-fence-canary-")
+    path.join(packageRoot, ".rat/effect-fence-canary-")
   );
 
   try {
     writeFileSync(
       path.join(directory, "tsconfig.json"),
       JSON.stringify({
-        compilerOptions: { types: [] },
-        extends: "../../tsconfig.base.json",
+        compilerOptions: {
+          plugins: [
+            {
+              allowedUnstableApis: ["@effect/vitest"],
+              name: "@effect/language-service",
+            },
+          ],
+        },
+        extends: path.relative(
+          directory,
+          path.join(repoRoot, "tsconfig.base.json")
+        ),
         files: Object.keys(sources).map((name) => `${name}.ts`),
       })
     );
@@ -260,25 +266,65 @@ const checkChildConfig = (file: string, base: string) => {
 };
 
 describe("Effect diagnostic fence canary", () => {
-  it("fails the strict checker on every planted Effect bug and passes the clean control", () => {
-    const { failures, output, status } = runStrict(plants);
+  it("has a plant or a reasoned waiver for every error-level rule in the base config", () => {
+    const rules = errorRules(baseSeverity());
+
+    expect(rules.length).toBeGreaterThan(0);
+    expect(coverageGaps(rules, errorPlants, waivers)).toEqual([]);
+
+    for (const reason of Object.values(waivers)) {
+      expect(reason.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("reports every coverage gap as a fence message", () => {
+    const gaps = coverageGaps(
+      ["planted", "twice", "unplanted"],
+      { loosened: cleanPlant, planted: cleanPlant, twice: cleanPlant },
+      { retired: "no longer exists", twice: "planted anyway" }
+    );
+
+    expect(gaps).toHaveLength(4);
+    expect(gaps.map(fenceMessage)).not.toContain(undefined);
+  });
+
+  it("fails the strict checker on each planted rule with exactly that rule and passes the clean control", () => {
+    const rules = errorRules(baseSeverity()).filter(
+      (rule) => !Object.hasOwn(waivers, rule)
+    );
+
+    const plants = new Map(Object.entries(errorPlants));
+
+    const { failures, output, status } = runStrict({
+      clean: cleanPlant,
+      ...Object.fromEntries(
+        rules.flatMap((rule) => {
+          const plant = plants.get(rule);
+
+          return plant === undefined ? [] : [[rule, plant]];
+        })
+      ),
+    });
 
     expect(status, output).toBe(1);
     expect(failures, output).toEqual(
-      Object.fromEntries(rules.map((rule) => [rule, [rule]]))
+      Object.fromEntries(rules.map((rule) => [rule, [`error:${rule}`]]))
     );
   });
 
   it("fails the strict checker on missing-span warnings alone", () => {
     const { failures, output, status } = runStrict({
-      clean: plants.clean,
-      ...warningPlants,
+      clean: cleanPlant,
+      ...missingSpanPlants,
     });
 
     expect(status, output).toBe(1);
     expect(failures, output).toEqual(
       Object.fromEntries(
-        warningRules.map((rule) => [rule, ["effectFnOpportunity"]])
+        Object.keys(missingSpanPlants).map((plant) => [
+          plant,
+          ["warning:effectFnOpportunity"],
+        ])
       )
     );
   });
