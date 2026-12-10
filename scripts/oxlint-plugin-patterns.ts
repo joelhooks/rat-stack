@@ -1941,27 +1941,63 @@ const hasCatchHandler = (node: ESTree.Node | undefined) =>
 
 const effectTryNeedsCatch = defineRule({
   create(context) {
+    const namespaces = new Set(["Effect"]);
+    const directCalls = new Map<string, string>();
+
+    const effectTryName = (callee: ESTree.Expression) => {
+      if (callee.type === "Identifier") {
+        return directCalls.get(callee.name) ?? null;
+      }
+
+      if (
+        callee.type !== "MemberExpression" ||
+        callee.object.type !== "Identifier" ||
+        !namespaces.has(callee.object.name)
+      ) {
+        return null;
+      }
+
+      const name = staticPropertyName(callee);
+
+      return name !== null && effectTryNames.has(name) ? name : null;
+    };
+
     return {
       CallExpression(node) {
-        const callee = unwrapExpression(node.callee);
-
-        if (
-          callee.type !== "MemberExpression" ||
-          callee.object.type !== "Identifier" ||
-          callee.object.name !== "Effect"
-        ) {
-          return;
-        }
-
-        const name = staticPropertyName(callee);
+        const name = effectTryName(unwrapExpression(node.callee));
 
         if (
           name !== null &&
-          effectTryNames.has(name) &&
           node.arguments.length > 0 &&
           !hasCatchHandler(node.arguments[0])
         ) {
           context.report({ data: { name }, messageId: "catch", node });
+        }
+      },
+      ImportDeclaration(node) {
+        const source = node.source.value;
+
+        for (const specifier of node.specifiers) {
+          if (
+            source === "effect" &&
+            specifier.type === "ImportSpecifier" &&
+            importedName(specifier) === "Effect"
+          ) {
+            namespaces.add(specifier.local.name);
+          }
+
+          if (source !== "effect/Effect") {
+            continue;
+          }
+
+          if (specifier.type === "ImportNamespaceSpecifier") {
+            namespaces.add(specifier.local.name);
+          } else if (
+            specifier.type === "ImportSpecifier" &&
+            effectTryNames.has(importedName(specifier))
+          ) {
+            directCalls.set(specifier.local.name, importedName(specifier));
+          }
         }
       },
     };

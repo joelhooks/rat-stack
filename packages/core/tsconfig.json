@@ -23,6 +23,23 @@
           "effect/observability/OtlpTracer",
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner"
+        ],
+        "overrides": [
+          {
+            "include": ["test/file-inspector.test.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "@effect/platform-node/NodeServices#layer",
+                "@effect/vitest#it",
+                "effect/FileSystem#FileSystem",
+                "effect/FileSystem#layerNoop",
+                "effect/Path#Path",
+                "effect/PlatformError#PlatformError",
+                "effect/PlatformError#badArgument",
+                "effect/PlatformError#systemError"
+              ]
+            }
+          }
         ]
       }
     ]

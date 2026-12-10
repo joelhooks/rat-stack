@@ -49,6 +49,10 @@ describe("rat-stack pattern rules", () => {
         "Effect.tryPromise(load);",
         "Effect.tryPromise({ try: () => fetch(url) });",
         'Effect["tryPromise"](() => fetch(url));',
+        'import { Effect as E } from "effect"; E.tryPromise(() => fetch(url));',
+        'import * as Fx from "effect/Effect"; Fx.try(() => JSON.parse(text));',
+        'import { tryPromise } from "effect/Effect"; tryPromise(() => fetch(url));',
+        'import { tryPromise as attempt } from "effect/Effect"; attempt(load);',
       ]) {
         fixture("packages/core/src", source).rejects(
           "has no catch handler, so its failure surfaces as the generic"
@@ -60,6 +64,8 @@ describe("rat-stack pattern rules", () => {
         'Effect.tryPromise({ try: () => fetch(url), "catch": (cause) => new Offline({ cause }) });',
         "Effect.promise(() => fetch(url));",
         "Other.try(() => 1);",
+        'import { tryPromise } from "other"; tryPromise(load);',
+        'import * as Fx from "effect/Effect"; Fx.tryPromise({ try: load, catch: (cause) => new Offline({ cause }) });',
       ]) {
         fixture("packages/core/src", source).passes();
       }

@@ -3,12 +3,26 @@ import { Context, Effect, FileSystem, Layer } from "effect";
 import { FileStatsError, summarizeBytes } from "./stats.js";
 import type { FileStats, FileStatsFailure } from "./stats.js";
 
-const failureOf = (tag: string): typeof FileStatsFailure.Type => {
-  if (tag === "NotFound") {
-    return "missing";
-  }
+type ReadFailureTag = Effect.Error<
+  ReturnType<FileSystem.FileSystem["readFile"]>
+>["reason"]["_tag"];
 
-  return tag === "PermissionDenied" ? "denied" : "unreadable";
+const failureOf: Readonly<
+  Record<ReadFailureTag, typeof FileStatsFailure.Type>
+> = {
+  AlreadyExists: "unreadable",
+  BadArgument: "unreadable",
+  BadResource: "unreadable",
+  Busy: "unreadable",
+  DirectoryNotEmpty: "unreadable",
+  InvalidData: "unreadable",
+  NotFound: "missing",
+  PermissionDenied: "denied",
+  TimedOut: "unreadable",
+  UnexpectedEof: "unreadable",
+  Unknown: "unreadable",
+  WouldBlock: "unreadable",
+  WriteZero: "unreadable",
 };
 
 export class FileInspector extends Context.Service<
@@ -31,7 +45,7 @@ export class FileInspector extends Context.Service<
             new FileStatsError({
               cause: error,
               path,
-              reason: failureOf(error.reason._tag),
+              reason: failureOf[error.reason._tag],
             })
         )
       );
