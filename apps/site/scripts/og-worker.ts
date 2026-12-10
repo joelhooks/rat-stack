@@ -3,7 +3,11 @@ import { parentPort, workerData } from "node:worker_threads";
 import { renderOgPng, renderOgSvg } from "@rat-stack/og";
 import type { OgPage } from "@rat-stack/og";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+import { OgCardFailed, serializeOgCause } from "./og-worker-protocol.ts";
+import type { OgWorkerReply } from "./og-worker-protocol.ts";
 
 const OgRoutePath = Schema.String.pipe(
   Schema.refine((value): value is `/${string}` => value.startsWith("/"))
@@ -23,16 +27,18 @@ const WorkerInput = Schema.Struct({
   regularFont: Schema.Uint8Array,
 });
 
-const renderBatch = Effect.gen(function* renderBatch() {
-  const input = yield* Schema.decodeUnknownEffect(WorkerInput)(workerData);
+const renderBatch = Effect.fnUntraced(function* renderCards(
+  post: (message: OgWorkerReply) => void
+) {
+  const input = yield* Schema.decodeUnknownEffect(WorkerInput)(workerData).pipe(
+    Effect.mapError(
+      (cause) =>
+        new OgCardFailed({ cause, routePath: Option.none(), step: "input" })
+    )
+  );
+
   const regularFont = Buffer.from(input.regularFont);
   const boldFont = Buffer.from(input.boldFont);
-
-  const results: {
-    readonly index: number;
-    readonly png: Uint8Array;
-    readonly routePath: string;
-  }[] = [];
 
   for (const page of input.pages) {
     const card: OgPage = {
@@ -41,34 +47,62 @@ const renderBatch = Effect.gen(function* renderBatch() {
       title: page.title,
     };
 
-    const svg = yield* Effect.tryPromise(() =>
-      renderOgSvg(card, "", regularFont, boldFont, input.emojiDataUrl)
-    );
-
-    results.push({
-      index: page.index,
-      png: Uint8Array.from(renderOgPng(svg)),
-      routePath: page.routePath,
+    const svg = yield* Effect.tryPromise({
+      catch: (cause) =>
+        new OgCardFailed({
+          cause,
+          routePath: Option.some(page.routePath),
+          step: "svg",
+        }),
+      try: () =>
+        renderOgSvg(card, "", regularFont, boldFont, input.emojiDataUrl),
     });
-  }
 
-  return results;
+    const png = yield* Effect.try({
+      catch: (cause) =>
+        new OgCardFailed({
+          cause,
+          routePath: Option.some(page.routePath),
+          step: "png",
+        }),
+      try: () => Uint8Array.from(renderOgPng(svg)),
+    });
+
+    post({ index: page.index, kind: "card", png, routePath: page.routePath });
+  }
 });
 
 if (parentPort !== null) {
   const port = parentPort;
 
+  const post = (message: OgWorkerReply) => {
+    port.postMessage(message);
+  };
+
   void Effect.runPromise(
-    renderBatch.pipe(
+    renderBatch(post).pipe(
       Effect.match({
-        onFailure: (error) => {
-          port.postMessage({
-            error: error instanceof Error ? error.message : String(error),
-            ok: false,
-          });
+        onFailure: (failure) => {
+          const cause = serializeOgCause(failure.cause);
+
+          post(
+            Option.match(failure.routePath, {
+              onNone: () => ({
+                cause,
+                kind: "failed" as const,
+                step: failure.step,
+              }),
+              onSome: (routePath) => ({
+                cause,
+                kind: "failed" as const,
+                routePath,
+                step: failure.step,
+              }),
+            })
+          );
         },
-        onSuccess: (results) => {
-          port.postMessage({ ok: true, results });
+        onSuccess: () => {
+          post({ kind: "done" });
         },
       })
     )

@@ -56,7 +56,7 @@ export class StaticAssets extends Context.Service<
   {
     readonly read: (path: string) => Effect.Effect<Uint8Array, AssetReadError>;
   }
->()("mischief/StaticAssets") {
+>()("@rat-stack/site/static-assets/StaticAssets") {
   static readonly unavailable = StaticAssets.of({
     read: Effect.fn("StaticAssets.read")((path) =>
       Effect.fail(

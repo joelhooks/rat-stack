@@ -1,10 +1,11 @@
-import { Data, Effect, Ref } from "effect";
+import { Effect, Ref, Schema } from "effect";
 
 import type { FlagKV } from "../src/kv.js";
 
-export class KVTestFailure extends Data.TaggedError("KVTestFailure")<{
-  readonly key: string;
-}> {}
+export class KVTestFailure extends Schema.TaggedError<
+  KVTestFailure,
+  { readonly brand: unique symbol }
+>()("KVTestFailure", { key: Schema.String }) {}
 
 export const makeKVDouble = Effect.gen(function* makeKVDouble() {
   const data = yield* Ref.make<ReadonlyMap<string, string>>(new Map());

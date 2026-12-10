@@ -57,7 +57,7 @@ export class IntakeSweep extends Context.Service<
       submissionIds: readonly string[]
     ) => Effect.Effect<IntakeSweepCounts>;
   }
->()("@rat-stack/core/IntakeSweep") {
+>()("@rat-stack/core/intake-sweep/IntakeSweep") {
   static readonly layer = Layer.effect(
     this,
     Effect.gen(function* makeIntakeSweep() {

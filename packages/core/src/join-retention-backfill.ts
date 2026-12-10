@@ -48,7 +48,7 @@ export class JoinRetentionBackfill extends Context.Service<
       JoinRetentionBackfillUnavailable
     >;
   }
->()("@rat-stack/core/JoinRetentionBackfill") {}
+>()("@rat-stack/core/join-retention-backfill/JoinRetentionBackfill") {}
 
 export const joinRetentionBackfillContract = defineContract(
   "joinRetentionBackfill",

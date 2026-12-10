@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import type { BuildEnvironment, Plugin, UserConfig, ViteBuilder } from "vite";
 
+import { PrerenderWorkerFailed } from "./prerender-worker-failed.ts";
 import { finalizePrerender } from "./scripts/reader-build.js";
 import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
 import { websitePagePath } from "./website-page-path.js";
@@ -57,9 +58,10 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
   const path = yield* Path.Path;
   const url = yield* path.toFileUrl(entry);
 
-  const worker = yield* Effect.tryPromise(() => import(url.href)).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(WorkerEntry))
-  );
+  const worker = yield* Effect.tryPromise({
+    catch: (cause) => new PrerenderWorkerFailed({ cause, step: "import" }),
+    try: () => import(url.href),
+  }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(WorkerEntry)));
 
   yield* Effect.forEach(
     worker.prerenderPaths,
@@ -67,9 +69,11 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
       yield* websitePagePath(route);
       const request = new Request(new URL(route, readerPrerenderOrigin));
 
-      const response = yield* Effect.tryPromise(() =>
-        worker.default.fetch(request)
-      );
+      const response = yield* Effect.tryPromise({
+        catch: (cause) =>
+          new PrerenderWorkerFailed({ cause, route, step: "fetch" }),
+        try: () => worker.default.fetch(request),
+      });
 
       if (
         !response.ok ||
@@ -78,7 +82,11 @@ const prerender = Effect.fn("website.prerender")(function* prerender(
         return yield* new PrerenderError({ route, status: response.status });
       }
 
-      const html = yield* Effect.tryPromise(() => response.text());
+      const html = yield* Effect.tryPromise({
+        catch: (cause) =>
+          new PrerenderWorkerFailed({ cause, route, step: "read" }),
+        try: () => response.text(),
+      });
 
       return yield* writeWebsitePage(clientDirectory, route, html);
     }),

@@ -18,4 +18,4 @@ export class ImageVerifier extends Context.Service<
   (
     image: typeof TemplateImage.Type
   ) => Effect.Effect<void, typeof ImageUnavailable.Type>
->()("Memes/ImageVerifier") {}
+>()("@rat-stack/memes/image-verifier/ImageVerifier") {}

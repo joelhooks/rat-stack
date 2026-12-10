@@ -21,7 +21,7 @@ export const opportunity = (amount: number) =>
 class Ledger extends Context.Service<
   Ledger,
   { readonly total: (amount: number) => Effect.Effect<number> }
->()("Canary/Ledger") {}
+>()("@rat-stack/core/inferredSpan/Ledger") {}
 
 export const layer = Layer.effect(
   Ledger,
@@ -52,6 +52,14 @@ export const loose = Effect.fn("Canary.loose")(function* () {
 });
 `,
   asyncFunction: `export const later = async (amount: number) => amount + 1;
+`,
+  deterministicKeys: `import { Context } from "effect";
+
+export class Ledger extends Context.Service<Ledger, { readonly total: number }>()(
+  "Canary/Ledger"
+) {}
+`,
+  extendsNativeError: `export class PlantedError extends Error {}
 `,
   cryptoRandomUUID: `export const mint = () => crypto.randomUUID();
 `,
@@ -144,7 +152,7 @@ export const isPerson = (value: unknown) => value instanceof Person;
 class Disk extends Context.Service<
   Disk,
   { readonly write: (text: string) => Effect.Effect<void> }
->()("Canary/Disk") {}
+>()("@rat-stack/core/leakingRequirements/Disk") {}
 
 export class Cache extends Context.Service<
   Cache,
@@ -152,20 +160,20 @@ export class Cache extends Context.Service<
     readonly read: Effect.Effect<string, never, Disk>;
     readonly save: () => Effect.Effect<void, never, Disk>;
   }
->()("Canary/Cache") {}
+>()("@rat-stack/core/leakingRequirements/Cache") {}
 `,
   missingEffectContext: `import { Context, Effect } from "effect";
 
 class Ledger extends Context.Service<Ledger, { readonly total: number }>()(
-  "Canary/Ledger"
+  "@rat-stack/core/missingEffectContext/Ledger"
 ) {}
 
 // @ts-expect-error -- planted missing requirement
 export const total: Effect.Effect<number> = Ledger.pipe(Effect.map((ledger) => ledger.total));
 `,
-  missingEffectError: `import { Data, type Effect } from "effect";
+  missingEffectError: `import { type Effect, Schema } from "effect";
 
-class Boom extends Data.TaggedError("Boom")<{}> {}
+class Boom extends Schema.TaggedError<Boom>()("Boom", {}) {}
 
 declare const risky: Effect.Effect<number, Boom>;
 
@@ -175,7 +183,7 @@ export const safe: () => Effect.Effect<number> = () => risky;
   missingLayerContext: `import { Context, type Layer } from "effect";
 
 class Ledger extends Context.Service<Ledger, { readonly total: number }>()(
-  "Canary/Ledger"
+  "@rat-stack/core/missingLayerContext/Ledger"
 ) {}
 
 declare const layer: Layer.Layer<Ledger, never, Ledger>;
@@ -188,6 +196,19 @@ export const provided: Layer.Layer<Ledger> = layer;
   nodeBuiltinImport: `import { readFileSync } from "node:fs";
 
 export const load = (file: string) => readFileSync(file, "utf-8");
+`,
+  preferSchemaTaggedError: `import { Data } from "effect";
+
+export class NotFound extends Data.TaggedError("NotFound")<{
+  readonly id: string;
+}> {}
+`,
+  processEnvInEffect: `import { Effect } from "effect";
+
+export const port = Effect.fn("Canary.port")(function* () {
+  yield* Effect.void;
+  return process.env["PORT"];
+});
 `,
   returnEffectInGen: `import { Effect } from "effect";
 
@@ -235,5 +256,76 @@ export const load: Effect.Effect<number, unknown> = Effect.try({
 declare const program: Effect.Effect<string, "boom">;
 
 export const narrowed = program as Effect.Effect<string>;
+`,
+} as const satisfies Readonly<Record<string, string>>;
+
+export const warningPlants = {
+  abortControllerInEffect: `import { Effect } from "effect";
+
+export const signal = Effect.fn("Canary.signal")(function* () {
+  yield* Effect.void;
+  return new AbortController().signal;
+});
+`,
+  catchDieToOrDie: `import { Effect } from "effect";
+
+declare const readConfig: Effect.Effect<string, Error>;
+
+export const program = readConfig.pipe(Effect.catch((error) => Effect.die(error)));
+`,
+  catchUnfailableEffect: `import { Effect } from "effect";
+
+export const preview = Effect.succeed(1).pipe(
+  Effect.catch(() => Effect.fail("never" as const))
+);
+`,
+  errorPayloadShadowsName: `import { Schema } from "effect";
+
+export class ToolNotFound extends Schema.TaggedError<ToolNotFound>()(
+  "ToolNotFound",
+  { name: Schema.String }
+) {}
+`,
+  raceFirstWithSleepToTimeout: `import { Effect } from "effect";
+
+declare const request: Effect.Effect<string, "failed">;
+
+export const result = Effect.raceFirst(
+  request,
+  Effect.sleep("5 seconds").pipe(Effect.andThen(Effect.fail("late" as const)))
+);
+`,
+  redundantMapError: `import { Effect, Schema } from "effect";
+
+declare const first: Effect.Effect<number, "first">;
+declare const second: Effect.Effect<string, "second">;
+
+class RepoError extends Schema.TaggedError<RepoError>()("RepoError", {
+  cause: Schema.String,
+}) {}
+
+export const program = Effect.gen(function* () {
+  yield* first.pipe(Effect.mapError((cause) => new RepoError({ cause })));
+  return yield* second.pipe(Effect.mapError((cause) => new RepoError({ cause })));
+});
+`,
+  redundantOrDie: `import { Effect } from "effect";
+
+declare const first: Effect.Effect<number, "first">;
+declare const second: Effect.Effect<string, "second">;
+
+export const program = Effect.gen(function* () {
+  yield* first.pipe(Effect.orDie);
+  return yield* second.pipe(Effect.orDie);
+});
+`,
+  timeoutCatchTagToTimeoutOrElse: `import { Effect } from "effect";
+
+declare const fetchQuote: Effect.Effect<string>;
+
+export const quote = fetchQuote.pipe(
+  Effect.timeout("5 seconds"),
+  Effect.catchTag("TimeoutError", () => Effect.succeed("cached quote"))
+);
 `,
 } as const satisfies Readonly<Record<string, string>>;

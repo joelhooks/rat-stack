@@ -35,4 +35,4 @@ export class DeployRunner extends Context.Service<
       receipt: WatchReceipt
     ) => Effect.Effect<string, DeployStepError>;
   }
->()("@rat-stack/deploy/DeployRunner") {}
+>()("@rat-stack/deploy/deploy-runner/DeployRunner") {}

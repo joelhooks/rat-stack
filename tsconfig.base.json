@@ -23,6 +23,18 @@
         "ignoreEffectWarningsInTscExitCode": false,
         "namespaceImportPackages": ["effect", "@effect/platform-node"],
         "effectFn": ["inferred-span", "untraced"],
+        "keyPatterns": [
+          {
+            "target": "service",
+            "pattern": "default",
+            "skipLeadingPath": ["src/"]
+          },
+          {
+            "target": "custom",
+            "pattern": "default",
+            "skipLeadingPath": ["src/"]
+          }
+        ],
         "diagnosticSeverity": {
           "anyUnknownInErrorContext": "error",
           "unsafeEffectTypeAssertion": "error",
@@ -55,7 +67,19 @@
           "cryptoRandomUUID": "error",
           "cryptoRandomUUIDInEffect": "error",
           "nodeBuiltinImport": "error",
+          "processEnvInEffect": "error",
+          "preferSchemaTaggedError": "error",
+          "extendsNativeError": "error",
+          "deterministicKeys": "error",
           "effectFnOpportunity": "warning",
+          "abortControllerInEffect": "warning",
+          "catchUnfailableEffect": "warning",
+          "raceFirstWithSleepToTimeout": "warning",
+          "timeoutCatchTagToTimeoutOrElse": "warning",
+          "errorPayloadShadowsName": "warning",
+          "catchDieToOrDie": "warning",
+          "redundantOrDie": "warning",
+          "redundantMapError": "warning",
           "strictEffectProvide": "off",
           "lazyEffect": "off",
           "strictBooleanExpressions": "off"

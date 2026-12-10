@@ -10,18 +10,31 @@ export const FileStatsSchema = Schema.Struct({
 
 export type FileStats = typeof FileStatsSchema.Type;
 
+export const FileStatsFailure = Schema.Literals([
+  "missing",
+  "denied",
+  "unreadable",
+]);
+
+const failureText: Readonly<Record<typeof FileStatsFailure.Type, string>> = {
+  denied: "permission denied",
+  missing: "no such file",
+  unreadable: "the file system refused the read",
+};
+
 export class FileStatsError extends Schema.TaggedError<
   FileStatsError,
   { readonly brand: unique symbol }
 >()("FileStatsError", {
+  cause: Schema.optionalKey(Schema.Defect()),
   path: Schema.String,
-  reason: Schema.String,
+  reason: FileStatsFailure,
 }) {
   override readonly [Runtime.errorExitCode] = 1;
   override readonly [Runtime.errorReported] = false;
 
   override get message(): string {
-    return `Could not read ${this.path}: ${this.reason}`;
+    return `Could not read ${this.path}: ${failureText[this.reason]}`;
   }
 }
 

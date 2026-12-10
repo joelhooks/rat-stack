@@ -2,6 +2,7 @@ import { Cause, Effect, Option, Schema } from "effect";
 
 import type { ReaderErrorPage } from "../../../site/src/reader-error-page.js";
 import type { ReaderPageFlags } from "../client/reader/model.js";
+import { moduleLoadFailed } from "../module-load.js";
 import { CafePage } from "../reader-cafe.js";
 import type { ReaderSourcePage } from "../reader-cafe.js";
 import type * as AllStarsRenderer from "./all-stars-effect-ui.js";
@@ -24,7 +25,10 @@ export const renderReaderError = (
   error: typeof ReaderErrorPage.Type,
   assets: typeof EffectUiAssets.Type
 ) =>
-  Effect.tryPromise(() => import("./reader-effect-ui-page.js")).pipe(
+  Effect.tryPromise({
+    catch: moduleLoadFailed("reader-effect-ui-page"),
+    try: () => import("./reader-effect-ui-page.js"),
+  }).pipe(
     Effect.flatMap(({ renderEffectUiReader }) =>
       renderEffectUiReader(readerErrorFlags(template, error), assets)
     )
@@ -88,7 +92,10 @@ export const renderNewsOrError = Effect.fn("reader.renderNewsOrError")(
           return yield* new MissingCafe({ path: page.page.path });
         }
 
-        const { renderNewsPage } = yield* Effect.tryPromise(loadNews);
+        const { renderNewsPage } = yield* Effect.tryPromise({
+          catch: moduleLoadFailed("news"),
+          try: loadNews,
+        });
 
         return yield* renderNewsPage(page, cafe.value, assets);
       }),
@@ -115,7 +122,10 @@ export const renderDirectoryOrError = Effect.fn(
           return yield* new MissingCafe({ path: page.page.path });
         }
 
-        const { renderDirectoryPage } = yield* Effect.tryPromise(loadDirectory);
+        const { renderDirectoryPage } = yield* Effect.tryPromise({
+          catch: moduleLoadFailed("directory"),
+          try: loadDirectory,
+        });
 
         return yield* renderDirectoryPage(page, cafe.value, assets);
       }),
@@ -140,7 +150,10 @@ export const renderAllStarsOrError = Effect.fn("reader.renderAllStarsOrError")(
           return yield* new MissingCafe({ path: page.page.path });
         }
 
-        const { renderAllStarsPage } = yield* Effect.tryPromise(loadAllStars);
+        const { renderAllStarsPage } = yield* Effect.tryPromise({
+          catch: moduleLoadFailed("all-stars"),
+          try: loadAllStars,
+        });
 
         return yield* renderAllStarsPage(page, cafe.value, assets);
       }),

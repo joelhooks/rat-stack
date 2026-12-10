@@ -1,5 +1,6 @@
 import { Effect, Option, Predicate, Schema } from "effect";
 
+import { RateLimitUnavailable } from "../rate-limits.js";
 import type { NativeRateLimitBinding, RateLimits } from "../rate-limits.js";
 
 export const SWAG_SUBMIT_GLOBAL = "SWAG_SUBMIT_GLOBAL";
@@ -47,7 +48,11 @@ export const swagLimitsFrom = (
     Option.match(global, {
       onNone: () => Effect.succeed(false),
       onSome: (binding) =>
-        Effect.tryPromise(() => binding.limit({ key: "swag-submit" })).pipe(
+        Effect.tryPromise({
+          catch: (cause) =>
+            new RateLimitUnavailable({ cause, limiter: "swag-submit" }),
+          try: () => binding.limit({ key: "swag-submit" }),
+        }).pipe(
           Effect.map(({ success }) => success),
           Effect.orElseSucceed(() => false)
         ),

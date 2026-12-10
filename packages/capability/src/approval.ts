@@ -13,7 +13,7 @@ export interface ApprovalService {
 }
 
 export class Approval extends Context.Service<Approval, ApprovalService>()(
-  "@rat-stack/capability/Approval"
+  "@rat-stack/capability/approval"
 ) {
   static readonly denyAll = Layer.succeed(
     Approval,

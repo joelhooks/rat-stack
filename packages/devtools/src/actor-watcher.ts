@@ -8,6 +8,13 @@ import { Clock, Effect, Option, Queue, Schema } from "effect";
 import { ActorLog } from "./actor-log.js";
 import type { NewActorEntry } from "./actor-log.js";
 
+class UnencodableActorValue extends Schema.TaggedError<
+  UnencodableActorValue,
+  { readonly brand: unique symbol }
+>()("UnencodableActorValue", {
+  cause: Schema.Defect(),
+}) {}
+
 const ChildSchema = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
   src: Schema.optional(Schema.Unknown),
@@ -46,7 +53,10 @@ const decodeJson = Schema.decodeUnknownEffect(
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Machine context, state values, and events are user-defined and erased at the XState inspection boundary; turning them into JSON is this function's job.
 const jsonOf = (value: unknown) =>
-  Effect.try(() => JSON.stringify(value) ?? "null").pipe(
+  Effect.try({
+    catch: (cause) => new UnencodableActorValue({ cause }),
+    try: () => JSON.stringify(value) ?? "null",
+  }).pipe(
     Effect.flatMap(decodeJson),
     Effect.orElseSucceed((): Schema.Json => ({ unencodable: true }))
   );

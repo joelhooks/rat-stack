@@ -76,7 +76,7 @@ export class WebsiteBindings extends Context.Service<
       WebsiteBindingError
     >;
   }
->()("@rat-stack/web/WebsiteBindings", {
+>()("@rat-stack/web/server/website-bindings/WebsiteBindings", {
   make: Effect.succeed({
     forward: Effect.fn("WebsiteBindings.forward")(function* forward(
       request: Request

@@ -3,29 +3,13 @@ import { Worker } from "node:worker_threads";
 
 import { renderOgEmojiDataUrl, renderOgPng, renderOgSvg } from "@rat-stack/og";
 import type { OgPage } from "@rat-stack/og";
-import { Effect, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 
 import { buildError } from "./content-error.ts";
+import type { ContentBuildError } from "./content-error.ts";
+import { OgWorkerMessage, reviveOgCause } from "./og-worker-protocol.ts";
 
-const WorkerSuccess = Schema.Struct({
-  ok: Schema.Literal(true),
-  results: Schema.Array(
-    Schema.Struct({
-      index: Schema.Int,
-      png: Schema.Uint8Array,
-      routePath: Schema.String,
-    })
-  ),
-});
-
-const WorkerFailure = Schema.Struct({
-  error: Schema.String,
-  ok: Schema.Literal(false),
-});
-
-const WorkerReply = Schema.Union([WorkerSuccess, WorkerFailure]);
-
-const workerUrl = new URL("og-worker.ts", import.meta.url);
+const defaultWorkerUrl = new URL("og-worker.ts", import.meta.url);
 
 interface IndexedOgPage {
   readonly description: string;
@@ -34,20 +18,38 @@ interface IndexedOgPage {
   readonly title: string;
 }
 
+interface RenderedCard {
+  readonly index: number;
+  readonly png: Uint8Array;
+  readonly routePath: `/${string}`;
+}
+
 const runWorkerChunk = (
+  workerUrl: URL,
   pages: readonly IndexedOgPage[],
   emojiDataUrl: string,
   regularFont: Buffer,
   boldFont: Buffer
 ) =>
-  Effect.callback<
-    readonly {
-      readonly index: number;
-      readonly png: Uint8Array;
-      readonly routePath: string;
-    }[],
-    ReturnType<typeof buildError>
-  >((resume) => {
+  Effect.callback<readonly RenderedCard[], ContentBuildError>((resume) => {
+    const received: RenderedCard[] = [];
+    let settled = false;
+
+    const pending = () => pages[received.length]?.routePath ?? "og-worker";
+
+    const settle = (
+      outcome: Effect.Effect<readonly RenderedCard[], ContentBuildError>
+    ) => {
+      if (!settled) {
+        settled = true;
+        resume(outcome);
+      }
+    };
+
+    const fail = (routePath: string, cause: unknown) => {
+      settle(Effect.fail(buildError("og image", routePath, cause)));
+    };
+
     const worker = new Worker(workerUrl, {
       workerData: {
         boldFont,
@@ -62,53 +64,75 @@ const runWorkerChunk = (
       },
     });
 
-    worker.once("message", (raw) => {
-      try {
-        const reply = Schema.decodeUnknownSync(WorkerReply)(raw);
+    worker.on("message", (raw) => {
+      const decoded = Schema.decodeUnknownExit(OgWorkerMessage)(raw);
 
-        if (reply.ok) {
-          resume(Effect.succeed(reply.results));
-        } else {
-          resume(
-            Effect.fail(
-              buildError(
-                "og image",
-                pages[0]?.routePath ?? "og-worker",
-                new Error(reply.error)
-              )
+      if (Exit.isFailure(decoded)) {
+        fail(pending(), Cause.squash(decoded.cause));
+
+        return;
+      }
+
+      const message = decoded.value;
+
+      if (message.kind === "card") {
+        const expected = pages[received.length];
+
+        if (
+          expected === undefined ||
+          expected.index !== message.index ||
+          expected.routePath !== message.routePath
+        ) {
+          fail(
+            pending(),
+            new Error(
+              `OG worker returned ${message.routePath} out of order; it renders its pages in sequence`
             )
           );
+
+          return;
         }
-      } catch (error) {
-        resume(
-          Effect.fail(
-            buildError("og image", pages[0]?.routePath ?? "og-worker", error)
-          )
+
+        received.push({
+          index: expected.index,
+          png: message.png,
+          routePath: expected.routePath,
+        });
+
+        return;
+      }
+
+      if (message.kind === "failed") {
+        fail(message.routePath ?? pending(), reviveOgCause(message.cause));
+
+        return;
+      }
+
+      if (received.length === pages.length) {
+        settle(Effect.succeed(received));
+      } else {
+        fail(
+          pending(),
+          new Error("OG worker finished without rendering this card")
         );
       }
     });
 
     worker.once("error", (cause) => {
-      resume(
-        Effect.fail(
-          buildError("og image", pages[0]?.routePath ?? "og-worker", cause)
-        )
-      );
+      fail(pending(), cause);
     });
 
     worker.once("exit", (code) => {
-      resume(
-        Effect.fail(
-          buildError(
-            "og image",
-            pages[0]?.routePath ?? "og-worker",
-            new Error(`OG worker exited with code ${code} before replying`)
-          )
+      fail(
+        pending(),
+        new Error(
+          `OG worker exited with code ${code} before rendering this card`
         )
       );
     });
 
     return Effect.sync(() => {
+      settled = true;
       void worker.terminate();
     });
   });
@@ -119,6 +143,7 @@ export const renderOgCards = Effect.fn("renderOgCards")(
     readonly emojiSvg: string;
     readonly pages: readonly OgPage[];
     readonly regularFont: Buffer;
+    readonly workerUrl?: URL;
   }) {
     const indexed: readonly IndexedOgPage[] = options.pages.map(
       (page, index) => ({
@@ -180,6 +205,7 @@ export const renderOgCards = Effect.fn("renderOgCards")(
         chunks.filter((chunk) => chunk.length > 0),
         (chunk) =>
           runWorkerChunk(
+            options.workerUrl ?? defaultWorkerUrl,
             chunk,
             emojiDataUrl,
             options.regularFont,
@@ -190,14 +216,10 @@ export const renderOgCards = Effect.fn("renderOgCards")(
 
       for (const batch of batches) {
         for (const item of batch) {
-          const entry = indexed[item.index];
-
-          if (entry !== undefined && entry.routePath === item.routePath) {
-            rendered[item.index] = {
-              pngBase64: Buffer.from(item.png).toString("base64"),
-              routePath: entry.routePath,
-            };
-          }
+          rendered[item.index] = {
+            pngBase64: Buffer.from(item.png).toString("base64"),
+            routePath: item.routePath,
+          };
         }
       }
     }

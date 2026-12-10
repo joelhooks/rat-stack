@@ -68,7 +68,7 @@ export class IntakeRedeliver extends Context.Service<
       input: IntakeRedeliveryInput
     ) => Effect.Effect<IntakeRedelivery, IntakeApplicationsUnavailable>;
   }
->()("@rat-stack/core/IntakeRedeliver") {
+>()("@rat-stack/core/intake-redeliver/IntakeRedeliver") {
   static readonly layer = Layer.effect(
     this,
     Effect.gen(function* makeIntakeRedelivery() {

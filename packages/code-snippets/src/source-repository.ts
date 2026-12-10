@@ -13,7 +13,7 @@ export class SourceRepository extends Context.Service<
       path: string
     ) => Effect.Effect<string, SourceFault>;
   }
->()("code-snippets/SourceRepository") {
+>()("@rat-stack/code-snippets/source-repository/SourceRepository") {
   static memory = (
     entries: readonly Repository[],
     blobs: ReadonlyMap<string, string>,

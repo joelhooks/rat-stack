@@ -12,6 +12,13 @@ export interface LegacyMcpRouter {
   ) => Effect.Effect<Response>;
 }
 
+class LegacyBodyUnreadable extends Schema.TaggedError<
+  LegacyBodyUnreadable,
+  { readonly brand: unique symbol }
+>()("LegacyBodyUnreadable", {
+  cause: Schema.Defect(),
+}) {}
+
 export const MODERN_MCP_VERSION = "2026-07-28";
 
 const sessionIdPattern =
@@ -33,7 +40,10 @@ export const inspectMcpRequest = Effect.fn("inspectMcpRequest")(
 
     const body: unknown =
       source instanceof Request
-        ? yield* Effect.tryPromise(() => source.clone().json())
+        ? yield* Effect.tryPromise({
+            catch: (cause) => new LegacyBodyUnreadable({ cause }),
+            try: () => source.clone().json(),
+          })
         : yield* request.json;
 
     return yield* Schema.decodeUnknownEffect(JsonRpcEnvelope)(body);

@@ -19,7 +19,7 @@ import { readerProps } from "../src/server/reader-effect-ui-props.js";
 class ClipboardPage extends Context.Service<
   ClipboardPage,
   { readonly props: ReaderPageProps }
->()("test/ClipboardPage") {
+>()("@rat-stack/web/test/reader-clipboard.test/ClipboardPage") {
   static readonly layer = Layer.effect(
     this,
     Effect.gen(function* prepareClipboardPage() {

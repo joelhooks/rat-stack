@@ -24,7 +24,7 @@ export class Learner extends Context.Service<
       event: LearnEvent
     ) => Effect.Effect<Progress, LearnError>;
   }
->()("@rat-stack/learn/Learner") {
+>()("@rat-stack/learn/learner") {
   static readonly layer = (deck: Effect.Effect<readonly Card[], LearnError>) =>
     Layer.effect(
       Learner,

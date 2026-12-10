@@ -18,7 +18,7 @@ export class TicketBindings extends Context.Service<
       expiresAt: number
     ) => Effect.Effect<TicketBinding>;
   }
->()("@rat-stack/intake-live/TicketBindings") {
+>()("@rat-stack/intake-live/ticket-bindings/TicketBindings") {
   static readonly memoryLayer = Layer.effect(
     this,
     Effect.gen(function* makeMemoryBindings() {
