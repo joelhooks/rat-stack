@@ -36,14 +36,31 @@ const stripRawTextPreservingLines = (html: string) =>
     (match) => match.replaceAll(/[^\n]+/gu, "")
   );
 
+const pipeSpellings =
+  /\||&#0*124;?|&#x0*7c;?|&(?:vert|verbar|VerticalLine);/giu;
+
+const hasTwoPipes = (html: string) => {
+  let seen = 0;
+
+  for (const _pipe of html.matchAll(pipeSpellings)) {
+    seen += 1;
+
+    if (seen === 2) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 export const rawReaderTables = (html: string) => {
-  if (!html.includes("|")) {
+  if (!hasTwoPipes(html)) {
     return [];
   }
 
   const sanitized = stripRawTextPreservingLines(html);
 
-  if (!/\|[^\n]*\|/u.test(sanitized)) {
+  if (!hasTwoPipes(sanitized)) {
     return [];
   }
 
