@@ -81,18 +81,23 @@ export const emitAssets = Effect.fn("emitAssets")(
       ),
     ];
 
-    const seenTargets = new Set<string>();
+    const seenTargets = new Map<string, string>();
 
     for (const target of targets) {
-      if (seenTargets.has(target)) {
+      const key = target.normalize("NFC").toLowerCase();
+      const first = seenTargets.get(key);
+
+      if (first !== undefined) {
         return yield* violation(
-          `Two content assets write ${target}.`,
-          "Assets are written in parallel, so a shared target would keep whichever write lands last.",
+          first === target
+            ? `Two content assets write ${target}.`
+            : `Content assets ${first} and ${target} differ only in case or Unicode form.`,
+          "Assets are written in parallel, so a shared target would keep whichever write lands last, and a case-insensitive disk merges paths that differ only in case.",
           "rename the page route, image path or data path in `apps/site/scripts/generate-content.ts` so each asset has its own file."
         );
       }
 
-      seenTargets.add(target);
+      seenTargets.set(key, target);
     }
 
     const directories = new Set<string>([assets, documents]);

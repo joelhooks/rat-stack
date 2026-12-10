@@ -16,6 +16,9 @@ it.effect.prop(
       Schema.Literals([
         "none",
         "image-image",
+        "image-case",
+        "image-nfc",
+        "page-case",
         "image-data",
         "page-image",
         "page-data",
@@ -55,7 +58,26 @@ it.effect.prop(
           data,
           images: [...images, { base64: "BAUG", path: `/img/${other}.png` }],
         },
+        "image-case": {
+          data,
+          images: [
+            ...images,
+            { base64: "BAUG", path: `/img/${other.toUpperCase()}.png` },
+          ],
+        },
+        "image-nfc": {
+          data,
+          images: [
+            ...images,
+            { base64: "BAUG", path: "/img/caf\u00E9.png" },
+            { base64: "BwgJ", path: "/img/cafe\u0301.png" },
+          ],
+        },
         none: { data, images },
+        "page-case": {
+          data: [...data, { path: `/${page.toUpperCase()}.md`, value: {} }],
+          images,
+        },
         "page-data": {
           data: [...data, { path: `/${page}.md`, value: {} }],
           images,
@@ -85,7 +107,11 @@ it.effect.prop(
         : "";
 
       expect(result._tag).toBe("Failure");
-      expect(refusal).toMatch(/^Two content assets write /u);
+      expect(refusal).toMatch(
+        collision.endsWith("case") || collision.endsWith("nfc")
+          ? /^Content assets .+ differ only in case or Unicode form\./u
+          : /^Two content assets write /u
+      );
       expect(fenceMessage(refusal)).toBeDefined();
       expect(yield* fs.exists(`${directory}/manifest.json`)).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))

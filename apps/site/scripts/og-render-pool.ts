@@ -11,6 +11,9 @@ import { OgWorkerMessage, reviveOgCause } from "./og-worker-protocol.ts";
 
 const defaultWorkerUrl = new URL("og-worker.ts", import.meta.url);
 
+const ogStepStage = (step: "emoji" | "input" | "png" | "svg") =>
+  `og image ${step} step`;
+
 interface IndexedOgPage {
   readonly description: string;
   readonly index: number;
@@ -46,8 +49,8 @@ const runWorkerChunk = (
       }
     };
 
-    const fail = (routePath: string, cause: unknown) => {
-      settle(Effect.fail(buildError("og image", routePath, cause)));
+    const fail = (routePath: string, cause: unknown, stage = "og image") => {
+      settle(Effect.fail(buildError(stage, routePath, cause)));
     };
 
     const worker = new Worker(workerUrl, {
@@ -103,7 +106,11 @@ const runWorkerChunk = (
       }
 
       if (message.kind === "failed") {
-        fail(message.routePath ?? pending(), reviveOgCause(message.cause));
+        fail(
+          message.routePath ?? pending(),
+          reviveOgCause(message.cause),
+          ogStepStage(message.step)
+        );
 
         return;
       }
@@ -154,7 +161,10 @@ export const renderOgCards = Effect.fn("renderOgCards")(
       })
     );
 
-    const emojiDataUrl = renderOgEmojiDataUrl(options.emojiSvg);
+    const emojiDataUrl = yield* Effect.try({
+      catch: (cause) => buildError(ogStepStage("emoji"), "og emoji", cause),
+      try: () => renderOgEmojiDataUrl(options.emojiSvg),
+    });
 
     const rendered: (
       | { readonly pngBase64: string; readonly routePath: `/${string}` }
@@ -164,7 +174,8 @@ export const renderOgCards = Effect.fn("renderOgCards")(
     if (indexed.length <= 4) {
       for (const entry of indexed) {
         const svg = yield* Effect.tryPromise({
-          catch: (cause) => buildError("og image", entry.routePath, cause),
+          catch: (cause) =>
+            buildError(ogStepStage("svg"), entry.routePath, cause),
           try: () =>
             renderOgSvg(
               entry,
@@ -176,7 +187,8 @@ export const renderOgCards = Effect.fn("renderOgCards")(
         });
 
         const png = yield* Effect.try({
-          catch: (cause) => buildError("og image", entry.routePath, cause),
+          catch: (cause) =>
+            buildError(ogStepStage("png"), entry.routePath, cause),
           try: () => Uint8Array.from(renderOgPng(svg)),
         });
 

@@ -4,6 +4,32 @@ import { ReaderInputError } from "../../site/scripts/reader-input-error.ts";
 import { readerAssetInputs } from "../../site/scripts/reader-site-inputs.ts";
 import type { ReaderPageFlags } from "../src/client/reader/model.ts";
 
+export const distinctReaderAssetTargets = Effect.fnUntraced(
+  function* distinctReaderAssetTargets(
+    images: Iterable<string>,
+    sourcePath: string
+  ) {
+    const listed = [...images];
+    const owners = new Map<string, string>();
+
+    for (const image of listed) {
+      const key = image.normalize("NFC").toLowerCase();
+      const owner = owners.get(key);
+
+      if (owner !== undefined && owner !== image) {
+        return yield* new ReaderInputError({
+          message: `Reader assets ${owner} and ${image} differ only in case or Unicode form. Assets are copied in parallel, so a case-insensitive disk would keep whichever copy lands last. Fix: rename one image in \`apps/site/scripts/generate-content.ts\` so each asset has its own path.`,
+          sourcePath,
+        });
+      }
+
+      owners.set(key, image);
+    }
+
+    return [...new Set(listed)];
+  }
+);
+
 export const copyReaderAssets = Effect.fn("reader.copyAssets")(
   function* copyReaderAssets(
     pages: readonly ReaderPageFlags[],
@@ -50,7 +76,7 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
       }
     }
 
-    const images = [...selected];
+    const images = yield* distinctReaderAssetTargets(selected, sourcePath);
 
     const directories = [
       ...new Set(
