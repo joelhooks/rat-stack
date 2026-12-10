@@ -99,6 +99,20 @@ const runWorkerChunk = (
       );
     });
 
+    worker.once("exit", (code) => {
+      if (code !== 0) {
+        resume(
+          Effect.fail(
+            buildError(
+              "og image",
+              pages[0]?.routePath ?? "og-worker",
+              new Error(`OG worker exited with code ${code} before replying`)
+            )
+          )
+        );
+      }
+    });
+
     return Effect.sync(() => {
       void worker.terminate();
     });
@@ -376,6 +390,18 @@ export const renderOgCards = Effect.fn("renderOgCards")(
           );
         })
       ).pipe(Effect.ignore);
+    }
+
+    const unrendered = options.pages.find(
+      (_page, index) => rendered[index] === undefined
+    );
+
+    if (unrendered !== undefined) {
+      return yield* buildError(
+        "og image",
+        unrendered.routePath,
+        new Error("The OG worker pool returned no card for this page")
+      );
     }
 
     return rendered.flatMap((entry) => (entry === undefined ? [] : [entry]));
