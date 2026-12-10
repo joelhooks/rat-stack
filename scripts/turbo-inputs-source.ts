@@ -190,6 +190,18 @@ const parameterizedReadBoundaries = new Map(
       "<preview test output>/lore/café/index.html"
     ),
     "apps/web/test/website-shell.test.ts": hashed("apps/web/dist/**"),
+    "apps/web/scripts/reader-cache.ts": [
+      ...hashed(
+        ".brain/data/tube.json",
+        ".brain/resources/learn-mode.mdfx",
+        ".brain/resources/lore/services-capture-dependencies.mdfx",
+        "apps/site/scripts/component-data.ts",
+        "apps/site/scripts/reader-*.ts",
+        "apps/site/src/bundled-content.generated.ts",
+        "apps/web/scripts/*.ts"
+      ),
+      ...temporary("apps/web/node_modules/.cache/reader-build-v1/**"),
+    ],
     "apps/web/website-build.ts": temporary("<Vite SSR output>/fetch.js"),
     "packages/core/src/file-inspector.ts": unbounded(
       "The file-inspection port accepts a caller-selected path"

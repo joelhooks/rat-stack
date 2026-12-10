@@ -6,11 +6,16 @@ import {
 } from "../../web/src/client/reader-document.ts";
 import { readerHomeFlags } from "./reader-home-flags.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 export const readerPromptFlags = Effect.fn("readerPromptFlags")(
-  function* readerPromptFlags(origin: string) {
-    const inputs = yield* prepareReaderSiteInputs;
-    const base = yield* readerHomeFlags(origin);
+  function* readerPromptFlags(
+    origin: string,
+    preloadedInputs?: ReaderSiteInputs,
+    preloadedHome?: Effect.Success<ReturnType<typeof readerHomeFlags>>
+  ) {
+    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
+    const base = preloadedHome ?? (yield* readerHomeFlags(origin, inputs));
     const indexPath = "/prompts";
     const index = inputs.pages.find((page) => page.path === indexPath);
 

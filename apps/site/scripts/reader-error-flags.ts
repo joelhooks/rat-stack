@@ -16,6 +16,7 @@ import {
   documentMetadata,
   prepareReaderSiteInputs,
 } from "./reader-site-inputs.ts";
+import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 const sourcePath = "apps/site/content/error-page.md";
 
@@ -32,8 +33,11 @@ const fragmentNodes = (html: string, fragmentPath: string) =>
   });
 
 export const readerErrorTemplate = Effect.fn("readerErrorTemplate")(
-  function* readerErrorTemplate(origin: string) {
-    const inputs = yield* prepareReaderSiteInputs;
+  function* readerErrorTemplate(
+    origin: string,
+    preloadedInputs?: ReaderSiteInputs
+  ) {
+    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
 
     if (staticAssetGeneration !== inputs.generation) {
       return yield* new ReaderInputError({

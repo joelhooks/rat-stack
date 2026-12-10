@@ -11,6 +11,7 @@ import { copyPrompts } from "./component-data.ts";
 import { compileReaderBody, readerNewsTitle } from "./reader-body-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 export const readerCopyPrompts = (origin: string) =>
   Object.entries(copyPrompts).map(([id, prompt]) => ({
@@ -30,8 +31,11 @@ const copyPromptIds = (nodes: readonly ReaderNodeValue[]): readonly string[] =>
   );
 
 export const readerBodyFlags = Effect.fn("readerBodyFlags")(
-  function* readerBodyFlags(origin: string) {
-    const inputs = yield* prepareReaderSiteInputs;
+  function* readerBodyFlags(
+    origin: string,
+    preloadedInputs?: ReaderSiteInputs
+  ) {
+    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
 
     const pages = inputs.pages.filter((page) =>
       isReaderBodyRoutePath(page.path)
@@ -48,10 +52,10 @@ export const readerBodyFlags = Effect.fn("readerBodyFlags")(
       });
     }
 
+    const prompts = readerCopyPrompts(origin);
+
     return yield* Effect.validate(pages, (page) =>
       Effect.gen(function* bodyPage() {
-        const prompts = readerCopyPrompts(origin);
-
         const body = yield* compileReaderBody(
           page.html.replaceAll("__RATSTACK_ORIGIN__", origin),
           page.sourcePath,

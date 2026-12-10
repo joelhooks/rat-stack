@@ -2,14 +2,15 @@ import { Effect, FileSystem, Path } from "effect";
 
 import { ReaderInputError } from "../../site/scripts/reader-input-error.ts";
 import { readerAssetInputs } from "../../site/scripts/reader-site-inputs.ts";
-import type { ReaderPageFlags } from "../src/client/reader/model.ts";
+import type { ReaderPageSummary } from "./reader-cache.ts";
 
 export const copyReaderAssets = Effect.fn("reader.copyAssets")(
   function* copyReaderAssets(
-    pages: readonly ReaderPageFlags[],
+    pages: readonly ReaderPageSummary[],
     clientDirectory: string,
     sourcePath: string,
-    ogImages?: readonly string[]
+    ogImages?: readonly string[],
+    serializedPages?: string
   ) {
     const fs = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
@@ -23,7 +24,16 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
       });
     }
 
-    const serialized = pages.map((page) => JSON.stringify(page));
+    const haystack = serializedPages ?? JSON.stringify(pages);
+    const referencedTokens = new Set<string>();
+
+    for (const match of haystack.matchAll(/\/[^\s"'<>\\?#,)]+/gu)) {
+      referencedTokens.add(match[0]);
+    }
+
+    const pagePrefixes = pages.flatMap((page) =>
+      page.page.path === "/" ? [] : [`${page.page.path}/`]
+    );
 
     const images = [
       ...new Set([
@@ -32,27 +42,31 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
             (page) =>
               new URL(page.page.metadata.ogImagePath, page.origin).pathname
           )),
-        ...manifest.images.filter((image) =>
-          pages.some(
-            (page) =>
-              page.page.path !== "/" && image.startsWith(`${page.page.path}/`)
-          )
-        ),
-        ...manifest.images.filter((image) =>
-          serialized.some((page) => page.includes(image))
+        ...manifest.images.filter(
+          (image) =>
+            referencedTokens.has(image) ||
+            pagePrefixes.some((prefix) => image.startsWith(prefix))
         ),
       ]),
     ];
 
-    return yield* Effect.forEach((image: string) =>
-      Effect.gen(function* copyReaderImage() {
-        const destination = `${clientDirectory}${image}`;
+    const directories = [
+      ...new Set(
+        images.map((image) => paths.dirname(`${clientDirectory}${image}`))
+      ),
+    ];
 
-        yield* fs.makeDirectory(paths.dirname(destination), {
-          recursive: true,
-        });
-        yield* fs.copyFile(`${directory}${image}`, destination);
-      })
-    )(images);
+    yield* Effect.forEach(
+      directories,
+      (targetDir) => fs.makeDirectory(targetDir, { recursive: true }),
+      { concurrency: 32, discard: true }
+    );
+
+    return yield* Effect.forEach(
+      images,
+      (image) =>
+        fs.copyFile(`${directory}${image}`, `${clientDirectory}${image}`),
+      { concurrency: 32 }
+    );
   }
 );

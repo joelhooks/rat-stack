@@ -18,18 +18,50 @@ const blockTags = new Set([
   "ol",
 ]);
 
+const lineNumberAt = (html: string, offset: number) => {
+  let count = 1;
+
+  for (let index = 0; index < offset; index += 1) {
+    if (html.codePointAt(index) === 10) {
+      count += 1;
+    }
+  }
+
+  return count;
+};
+
+const stripRawTextPreservingLines = (html: string) =>
+  html.replaceAll(
+    /<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/giu,
+    (match) => match.replaceAll(/[^\n]+/gu, "")
+  );
+
 export const rawReaderTables = (html: string) => {
-  const document = parseDocument(html, { withStartIndices: true });
+  if (!html.includes("|")) {
+    return [];
+  }
+
+  const sanitized = stripRawTextPreservingLines(html);
+
+  if (!/\|[^\n]*\|/u.test(sanitized)) {
+    return [];
+  }
+
+  const document = parseDocument(sanitized, { withStartIndices: true });
   const findings: { line: number; text: string }[] = [];
   let text = "";
-  let line = 1;
+  let lineOffset = 0;
+  let lineDelta = 0;
 
   const flush = () => {
     const trimmed = text.trim();
 
-    if (/^\|.*\|$/u.test(trimmed) || /\|\s*:?-{3,}:?\s*\|/u.test(trimmed)) {
+    if (
+      trimmed.includes("|") &&
+      (/^\|.*\|$/u.test(trimmed) || /\|\s*:?-{3,}:?\s*\|/u.test(trimmed))
+    ) {
       findings.push({
-        line,
+        line: lineNumberAt(sanitized, lineOffset) + lineDelta,
         text: trimmed,
       });
     }
@@ -67,7 +99,8 @@ export const rawReaderTables = (html: string) => {
         }
 
         if (text.length === 0) {
-          line = html.slice(0, node.startIndex ?? 0).split("\n").length + index;
+          lineOffset = node.startIndex ?? 0;
+          lineDelta = index;
         }
 
         text += part;

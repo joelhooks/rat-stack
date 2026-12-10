@@ -5,6 +5,7 @@ import { Effect, FileSystem, Schema } from "effect";
 import type { Plugin } from "vite";
 
 import { prepareReader } from "./scripts/reader-build.js";
+import type { PreparedReaderBuild } from "./scripts/reader-build.js";
 import { ReaderSource } from "./src/reader-cafe.js";
 import { ReaderErrorTemplate } from "./src/server/reader-error-template.js";
 
@@ -51,31 +52,64 @@ const preparedError = Effect.gen(function* preparedError() {
   return `export const readerErrorTemplate = ${encoded};`;
 }).pipe(Effect.provide(NodeServices.layer));
 
-export const readerPagesPlugin = (): Plugin => ({
-  configResolved: (config) => Effect.runPromise(prepareReader(config.root)),
-  // @effect-diagnostics-next-line asyncFunction:off -- Vite awaits this build-time virtual module boundary.
-  load: async (id) => {
-    if (
-      id === "\0virtual:reader-pages" ||
-      id === "\0virtual:reader-page-sources"
-    ) {
-      const prepared = await Effect.runPromise(preparedPages);
+export const readerPagesPlugin = (): Plugin => {
+  let prepared: PreparedReaderBuild | undefined;
+  let preparePromise: Promise<void> | undefined;
 
-      return id === "\0virtual:reader-pages"
-        ? prepared.paths
-        : prepared.sources;
-    }
+  return {
+    configResolved: (config) => {
+      preparePromise ??= Effect.runPromise(
+        prepareReader(config.root).pipe(
+          Effect.tap((result) =>
+            Effect.sync(() => {
+              prepared = result;
+            })
+          ),
+          Effect.asVoid
+        )
+      );
 
-    return id === "\0virtual:reader-error"
-      ? await Effect.runPromise(preparedError)
-      : null;
-  },
-  name: "reader-pages",
-  resolveId: (id) =>
-    id === "virtual:reader-pages" ||
-    id === "virtual:reader-page-sources" ||
-    id === "virtual:reader-error"
-      ? `\0${id}`
-      : null,
-  sharedDuringBuild: true,
-});
+      return preparePromise;
+    },
+    // @effect-diagnostics-next-line asyncFunction:off -- Vite awaits this build-time virtual module boundary.
+    load: async (id) => {
+      if (id === "\0virtual:reader-pages") {
+        if (prepared !== undefined) {
+          return prepared.pathsModule;
+        }
+
+        const loaded = await Effect.runPromise(preparedPages);
+
+        return loaded.paths;
+      }
+
+      if (id === "\0virtual:reader-page-sources") {
+        if (prepared !== undefined) {
+          return prepared.sourcesModule;
+        }
+
+        const loaded = await Effect.runPromise(preparedPages);
+
+        return loaded.sources;
+      }
+
+      if (id === "\0virtual:reader-error") {
+        if (prepared !== undefined) {
+          return prepared.errorModule;
+        }
+
+        return await Effect.runPromise(preparedError);
+      }
+
+      return null;
+    },
+    name: "reader-pages",
+    resolveId: (id) =>
+      id === "virtual:reader-pages" ||
+      id === "virtual:reader-page-sources" ||
+      id === "virtual:reader-error"
+        ? `\0${id}`
+        : null,
+    sharedDuringBuild: true,
+  };
+};
