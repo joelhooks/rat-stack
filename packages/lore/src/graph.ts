@@ -162,6 +162,7 @@ const excerptAround = (text: string, index: number) => {
 interface PreparedMentionPage {
   readonly body: string;
   readonly from: LorePageReference;
+  readonly foldsLongS: boolean;
   readonly searchable: string;
   readonly searchableLower: string;
   readonly wovenByTarget: ReadonlyMap<string, ReadonlyMap<string, number>>;
@@ -205,6 +206,7 @@ const prepareMentionPage = (page: LoreBuildPage): PreparedMentionPage => {
 
   return {
     body,
+    foldsLongS: searchable.includes("\u017F"),
     from: pageReference(page),
     searchable,
     searchableLower,
@@ -250,6 +252,7 @@ const mentionInPrepared = (
 ) => {
   if (
     target.asciiTermsLower !== undefined &&
+    !page.foldsLongS &&
     !target.asciiTermsLower.some((term) => page.searchableLower.includes(term))
   ) {
     return null;
