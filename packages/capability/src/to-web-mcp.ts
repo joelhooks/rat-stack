@@ -4,6 +4,9 @@ import type { JsonSchema } from "effect";
 import { failureSchemaOf } from "./contract.js";
 import type { AnyContract, PlainSchema } from "./contract.js";
 import { emptyInputJsonSchema, hasNoInputFields } from "./tool-input-schema.js";
+import { WebMcpRegistrationFailed } from "./web-mcp-registration-failed.js";
+
+export { WebMcpRegistrationFailed } from "./web-mcp-registration-failed.js";
 
 export interface WebMcpTool {
   readonly name: string;
@@ -261,11 +264,17 @@ const registerAll = (
               built,
               (tool) =>
                 webMcpToolNamePattern.test(tool.name)
-                  ? Effect.tryPromise(() =>
-                      Promise.resolve(
-                        modelContext.registerTool(tool, { signal })
-                      )
-                    )
+                  ? Effect.tryPromise({
+                      catch: (cause) =>
+                        new WebMcpRegistrationFailed({
+                          cause,
+                          tool: tool.name,
+                        }),
+                      try: () =>
+                        Promise.resolve(
+                          modelContext.registerTool(tool, { signal })
+                        ),
+                    })
                   : Effect.die(invalidName(tool.name)),
               { discard: true }
             )

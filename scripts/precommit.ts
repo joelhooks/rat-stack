@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import {
   Cause,
+  Config,
   Deferred,
   Effect,
   FileSystem,
@@ -127,8 +128,11 @@ const validate = Effect.fnUntraced(function* validate(
   const base = yield* git(["rev-parse", "--verify", "HEAD"]);
 
   const cacheHome = path.resolve(
-    process.env.XDG_CACHE_HOME ??
-      path.join(process.getBuiltinModule("node:os").homedir(), ".cache")
+    yield* Config.String("XDG_CACHE_HOME").pipe(
+      Config.withDefault(
+        path.join(process.getBuiltinModule("node:os").homedir(), ".cache")
+      )
+    )
   );
 
   const hookHome = path.join(cacheHome, "rat-stack", "precommit");

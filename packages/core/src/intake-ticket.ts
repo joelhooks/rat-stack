@@ -68,7 +68,7 @@ export class IntakeTicket extends Context.Service<
       expect?: TicketExpectation
     ) => Effect.Effect<TicketClaims, InvalidTicket>;
   }
->()("@rat-stack/core/IntakeTicket") {
+>()("@rat-stack/core/intake-ticket/IntakeTicket") {
   static readonly testLayer = Layer.effect(
     this,
     Effect.gen(function* makeTestTickets() {

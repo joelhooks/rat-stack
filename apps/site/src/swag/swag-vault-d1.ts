@@ -14,6 +14,14 @@ export interface D1Binding {
 
 export const SWAG_VAULT_BINDING = "SwagVaultDatabase";
 
+export class SwagVaultBatchFailed extends Schema.TaggedError<
+  SwagVaultBatchFailed,
+  { readonly brand: unique symbol }
+>()("SwagVaultBatchFailed", {
+  cause: Schema.Defect(),
+  statements: Schema.Int,
+}) {}
+
 export const D1BindingSchema = Schema.declare<D1Binding>(
   (value): value is D1Binding =>
     Predicate.isObject(value) &&
@@ -26,11 +34,14 @@ export const D1BindingSchema = Schema.declare<D1Binding>(
 export const swagVaultWriter = (database: D1Binding) =>
   contactVaultWriterOf({
     batch: (statements) =>
-      Effect.tryPromise(() =>
-        database.batch(
-          statements.map((statement) =>
-            database.prepare(statement.sql).bind(...statement.parameters)
-          )
-        )
-      ).pipe(Effect.asVoid, Effect.orDie),
+      Effect.tryPromise({
+        catch: (cause) =>
+          new SwagVaultBatchFailed({ cause, statements: statements.length }),
+        try: () =>
+          database.batch(
+            statements.map((statement) =>
+              database.prepare(statement.sql).bind(...statement.parameters)
+            )
+          ),
+      }).pipe(Effect.asVoid, Effect.orDie),
   });

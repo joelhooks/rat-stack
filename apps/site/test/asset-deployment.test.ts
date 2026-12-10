@@ -30,7 +30,7 @@ class AssetCorpus extends Context.Service<
     readonly generation: Ref.Ref<string>;
     readonly manifest: typeof ContentAssetManifest.Type;
   }
->()("test/AssetCorpus") {
+>()("@rat-stack/site/test/asset-deployment.test/AssetCorpus") {
   static layer = Layer.effect(
     this,
     Effect.gen(function* assetCorpus() {

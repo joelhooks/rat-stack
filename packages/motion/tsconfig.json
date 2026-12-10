@@ -12,6 +12,12 @@
         ],
         "overrides": [
           {
+            "include": ["src/easing.pure.ts"],
+            "options": {
+              "diagnosticSeverity": { "extendsNativeError": "off" }
+            }
+          },
+          {
             "include": ["src/effect-ui.ts"],
             "options": {
               "allowedUnstableApis": [

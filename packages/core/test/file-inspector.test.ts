@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, PlatformError, Schema } from "effect";
 
 import { FileInspector } from "../src/index.js";
 
@@ -62,3 +62,70 @@ it.layer(TestLayer)("FileInspector", (test) => {
     })
   );
 });
+
+const systemTags = [
+  "AlreadyExists",
+  "BadResource",
+  "Busy",
+  "DirectoryNotEmpty",
+  "InvalidData",
+  "NotFound",
+  "PermissionDenied",
+  "TimedOut",
+  "UnexpectedEof",
+  "Unknown",
+  "WouldBlock",
+  "WriteZero",
+] as const;
+
+const expectedReason = (tag: string) => {
+  if (tag === "NotFound") {
+    return "missing";
+  }
+
+  return tag === "PermissionDenied" ? "denied" : "unreadable";
+};
+
+const failingRead = (failure: PlatformError.PlatformError) =>
+  Layer.provide(
+    FileInspector.layer,
+    FileSystem.layerNoop({ readFile: () => Effect.fail(failure) })
+  );
+
+it.effect.prop(
+  "maps every platform read failure to a closed reason, keeps it as cause and keeps OS detail out of the message",
+  {
+    detail: Schema.String,
+    path: Schema.NonEmptyString,
+    tag: Schema.Literals([...systemTags, "BadArgument"]),
+  },
+  ({ detail, path, tag }) =>
+    Effect.gen(function* mapsReadFailure() {
+      const description = `os-detail:${detail}`;
+
+      const failure =
+        tag === "BadArgument"
+          ? PlatformError.badArgument({
+              description,
+              method: "readFile",
+              module: "FileSystem",
+            })
+          : PlatformError.systemError({
+              _tag: tag,
+              description,
+              method: "readFile",
+              module: "FileSystem",
+              pathOrDescriptor: path,
+            });
+
+      const error = yield* FileInspector.use((inspector) =>
+        inspector.inspect(path)
+      ).pipe(Effect.flip, Effect.provide(failingRead(failure)));
+
+      expect(error.reason).toBe(expectedReason(tag));
+      expect(error.path).toBe(path);
+      expect(error.cause).toBe(failure);
+      expect(error.message).not.toContain("os-detail:");
+      expect(error.message.startsWith(`Could not read ${path}: `)).toBe(true);
+    })
+);

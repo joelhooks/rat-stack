@@ -10,7 +10,7 @@ import { StorageBudgetExceeded } from "./fixtures/sandbox-probe.js";
 class ProgramStorage extends Context.Service<
   ProgramStorage,
   { readonly budget: number; readonly label: string }
->()("test/ProgramStorage") {}
+>()("@rat-stack/capability/test/code-mode-context.test/ProgramStorage") {}
 
 const storageContract = defineContract("storage", {
   description: "Use the captured per-program storage context",

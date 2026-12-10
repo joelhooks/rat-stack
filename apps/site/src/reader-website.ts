@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { cancelBody } from "./body-cancel.js";
 import { acceptsHtml } from "./negotiation.js";
 import { readerContentSecurityPolicy, secureResponse } from "./security.js";
 import type { AssetBinding } from "./static-assets.js";
@@ -169,11 +170,7 @@ export const withReaderWebsite =
       );
 
       if (response.status === 404) {
-        if (response.body !== null) {
-          yield* Effect.tryPromise(
-            response.body.cancel.bind(response.body)
-          ).pipe(Effect.ignore);
-        }
+        yield* cancelBody(response.body);
 
         return yield* fallback;
       }

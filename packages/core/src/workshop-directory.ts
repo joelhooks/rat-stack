@@ -20,7 +20,7 @@ export class WorkshopDirectory extends Context.Service<
       AssetReadError
     >;
   }
->()("rat-stack/WorkshopDirectory") {
+>()("@rat-stack/core/workshop-directory/WorkshopDirectory") {
   static readonly layer = (data: typeof WorkshopPublicData.Type) =>
     Layer.succeed(WorkshopDirectory, { data: Effect.succeed(data) });
 }

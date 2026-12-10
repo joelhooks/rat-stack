@@ -120,6 +120,9 @@ describe("serve routes", () => {
 
       expect(stats).toMatchObject({ lines: 2, path: file, words: 3 });
       expect(error._tag).toBe("FileStatsError");
+      expect(error).toMatchObject({ reason: "missing" });
+      expect(Object.hasOwn(error, "cause")).toBe(false);
+      expect(JSON.stringify(error)).not.toContain("ENOENT");
     }).pipe(Effect.provide(AppLayer))
   );
 

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { NodeRuntime } from "@effect/platform-node";
 import { Clock, Effect, Option, Schema } from "effect";
 
+import { NpmRegistryUnreachable } from "./npm-registry-unreachable.ts";
 import type { ReleaseAgeConfig } from "./release-age.ts";
 import {
   defaultWindowMinutes,
@@ -31,11 +32,14 @@ const publishedVersions = Effect.fnUntraced(
   function* publishedVersions(name: string, request: RequestPackument) {
     const signal = yield* Effect.abortSignal;
 
-    const response = yield* Effect.tryPromise(() =>
-      request(`https://registry.npmjs.org/${encodeURIComponent(name)}`, {
-        signal,
-      })
-    );
+    const response = yield* Effect.tryPromise({
+      catch: (cause) =>
+        new NpmRegistryUnreachable({ cause, packageName: name }),
+      try: () =>
+        request(`https://registry.npmjs.org/${encodeURIComponent(name)}`, {
+          signal,
+        }),
+    });
 
     if (response.status === 404) {
       return unpublished;
@@ -45,7 +49,11 @@ const publishedVersions = Effect.fnUntraced(
       return yield* new NpmMetadataUnavailable({ status: response.status });
     }
 
-    const body: unknown = yield* Effect.tryPromise(() => response.json());
+    const body: unknown = yield* Effect.tryPromise({
+      catch: (cause) =>
+        new NpmRegistryUnreachable({ cause, packageName: name }),
+      try: () => response.json(),
+    });
 
     return yield* Schema.decodeUnknownEffect(Packument)(body);
   },

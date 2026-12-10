@@ -4,6 +4,7 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import * as Arbitrary from "effect/Arbitrary";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -271,8 +272,10 @@ it.effect.prop(
 
         for (const sql of insertions) {
           accepted.push(
-            yield* Effect.try(() => database.prepare(sql).run(id)).pipe(
-              Effect.match({ onFailure: () => false, onSuccess: () => true })
+            Exit.isSuccess(
+              yield* Effect.exit(
+                Effect.sync(() => database.prepare(sql).run(id))
+              )
             )
           );
         }

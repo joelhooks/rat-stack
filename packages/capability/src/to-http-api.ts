@@ -1,5 +1,5 @@
 // @effect-diagnostics anyUnknownInErrorContext:off unsafeEffectTypeAssertion:off missingEffectContext:off -- See to-toolkit.ts: a projection over a heterogeneous list erases error and requirement types at the boundary and recovers them for callers.
-import { Data, Effect, Layer, Predicate, Schema, SchemaAST } from "effect";
+import { Effect, Layer, Predicate, Schema, SchemaAST } from "effect";
 import type { Context, JsonSchema } from "effect";
 import { HttpServerRequest } from "effect/http";
 import type { HttpServerResponse } from "effect/http";
@@ -91,10 +91,13 @@ const membersOf = (failure: Schema.Top): readonly Schema.Top[] => {
   return failure.members.filter((member) => Schema.isSchema(member));
 };
 
-class UndeclaredFailure extends Data.TaggedError("UndeclaredFailure")<{
-  readonly cause: unknown;
-  readonly contract: string;
-}> {}
+class UndeclaredFailure extends Schema.TaggedError<
+  UndeclaredFailure,
+  { readonly brand: unique symbol }
+>()("UndeclaredFailure", {
+  cause: Schema.Defect(),
+  contract: Schema.String,
+}) {}
 
 const declaredFailuresOnly = (contract: AnyContract) => {
   const isDeclared = Schema.is(failureSchemaOf(contract));

@@ -19,7 +19,7 @@ export class PromptLibrary extends Context.Service<
       slug: string
     ) => Effect.Effect<typeof Prompt.Type, AssetReadError | UnknownPrompt>;
   }
->()("rat-stack/PromptLibrary") {
+>()("@rat-stack/core/prompts/PromptLibrary") {
   static readonly layer = (prompts: readonly (typeof Prompt.Type)[]) =>
     Layer.succeed(PromptLibrary, {
       get: Effect.fn("PromptLibrary.get")(function* get(slug: string) {

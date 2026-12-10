@@ -18,6 +18,7 @@ import {
   directoryRouter,
   searchRouter,
 } from "./features/site-route.js";
+import { moduleLoadFailed } from "./module-load.js";
 import type { ReaderSourcePage } from "./reader-cafe.js";
 import { isWorkerFirstReaderRoute } from "./reader-routes.js";
 import { readerPrerenderOrigin } from "./server/prerender-origin.js";
@@ -38,6 +39,13 @@ import {
 } from "./server/website-bindings.js";
 
 export { pagePaths as prerenderPaths } from "./server/reader-pages.js";
+
+class ErrorPageRequestUnreadable extends Schema.TaggedError<
+  ErrorPageRequestUnreadable,
+  { readonly brand: unique symbol }
+>()("ErrorPageRequestUnreadable", {
+  cause: Schema.Defect(),
+}) {}
 
 const effectUiAssets = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -139,10 +147,10 @@ const renderErrorRoute = Effect.fn("reader.renderErrorRoute")(
       );
     }
 
-    const errorPage = yield* Effect.tryPromise(request.text.bind(request)).pipe(
-      Effect.flatMap(decodeErrorPage),
-      Effect.option
-    );
+    const errorPage = yield* Effect.tryPromise({
+      catch: (cause) => new ErrorPageRequestUnreadable({ cause }),
+      try: () => request.text(),
+    }).pipe(Effect.flatMap(decodeErrorPage), Effect.option);
 
     if (Option.isNone(errorPage)) {
       return yield* responded(
@@ -196,7 +204,10 @@ const renderReaderHtml = (page: ReaderSourcePage, load: LoadReader) => {
   }
 
   if (path === searchRouter()) {
-    return Effect.tryPromise(() => import("./server/docs-effect-ui.js")).pipe(
+    return Effect.tryPromise({
+      catch: moduleLoadFailed("docs-effect-ui"),
+      try: () => import("./server/docs-effect-ui.js"),
+    }).pipe(
       Effect.flatMap(({ renderDocsPage }) =>
         renderDocsPage(page, effectUiAssets["docs-effect-ui"])
       ),
@@ -214,7 +225,10 @@ const renderReaderHtml = (page: ReaderSourcePage, load: LoadReader) => {
   }
 
   if (path === "/systems/motion" && Option.isSome(page.motion)) {
-    return Effect.tryPromise(() => import("./server/motion-effect-ui.js")).pipe(
+    return Effect.tryPromise({
+      catch: moduleLoadFailed("motion-effect-ui"),
+      try: () => import("./server/motion-effect-ui.js"),
+    }).pipe(
       Effect.flatMap(({ renderMotionReader }) =>
         renderMotionReader(page, effectUiAssets["motion-effect-ui"])
       ),
@@ -222,7 +236,10 @@ const renderReaderHtml = (page: ReaderSourcePage, load: LoadReader) => {
     );
   }
 
-  return Effect.tryPromise(load).pipe(
+  return Effect.tryPromise({
+    catch: moduleLoadFailed("reader-effect-ui-page"),
+    try: load,
+  }).pipe(
     Effect.flatMap(({ renderEffectUiReader }) =>
       renderEffectUiReader(
         page,

@@ -1,7 +1,12 @@
-import type { WebMcpContext } from "@rat-stack/capability/web-mcp";
+import type {
+  WebMcpContext,
+  WebMcpRegistrationFailed,
+} from "@rat-stack/capability/web-mcp";
 import { Deferred, Effect } from "effect";
-import type { Cause, Schema } from "effect";
+import type { Schema } from "effect";
 
+import { moduleLoadFailed } from "../module-load.js";
+import type { ModuleLoadFailed } from "../module-load.js";
 import type { ReaderPageFacts } from "./web-mcp-page.js";
 
 declare global {
@@ -104,7 +109,9 @@ export const installReaderTools = () => {
       answerAgentForms(document, Deferred.await(answerer), signal);
     }
 
-    const onRegistrationError = (error: Cause.UnknownError) =>
+    const onRegistrationError = (
+      error: ModuleLoadFailed | WebMcpRegistrationFailed
+    ) =>
       Effect.logWarning("WebMCP tools could not register.", error).pipe(
         Effect.andThen(
           Effect.sync(() => {
@@ -116,7 +123,10 @@ export const installReaderTools = () => {
     Effect.runFork(
       Effect.all(
         [
-          Effect.tryPromise(() => import("./web-mcp.js")).pipe(
+          Effect.tryPromise({
+            catch: moduleLoadFailed("web-mcp"),
+            try: () => import("./web-mcp.js"),
+          }).pipe(
             Effect.flatMap(({ dispatchSeek, pageFacts, registerReaderTools }) =>
               Effect.gen(function* registerOnce() {
                 if (!(yield* Deferred.isDone(facts))) {
@@ -144,7 +154,10 @@ export const installReaderTools = () => {
               })
             )
           ),
-          Effect.tryPromise(() => import("./web-mcp-suggestions.js")).pipe(
+          Effect.tryPromise({
+            catch: moduleLoadFailed("web-mcp-suggestions"),
+            try: () => import("./web-mcp-suggestions.js"),
+          }).pipe(
             Effect.flatMap(({ registerSuggestionTools }) =>
               registerSuggestionTools(context, signal, window.location.origin)
             )

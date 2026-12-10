@@ -60,7 +60,7 @@ export class FenceHighlighter extends Context.Service<
       language: string | null | undefined
     ) => string;
   }
->()("code-snippets/ShikiFenceHighlighter") {}
+>()("@rat-stack/code-snippets/shiki/FenceHighlighter") {}
 
 const escapeHtml = (value: string) =>
   value

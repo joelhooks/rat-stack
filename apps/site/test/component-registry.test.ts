@@ -306,7 +306,7 @@ class RegistryFixtures extends Context.Service<
     readonly registry: ComponentRegistry;
     readonly extension: ComponentRegistry;
   }
->()("test/RegistryFixtures") {
+>()("@rat-stack/site/test/component-registry.test/RegistryFixtures") {
   static readonly layer = Layer.effect(
     RegistryFixtures,
     Effect.gen(function* makeRegistryFixtures() {

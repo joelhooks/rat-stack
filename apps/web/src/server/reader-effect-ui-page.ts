@@ -8,6 +8,7 @@ import {
   readerRootId,
 } from "../client/reader-effect-ui/model.js";
 import type { ReaderPageFlags } from "../client/reader/model.js";
+import { moduleLoadFailed } from "../module-load.js";
 import { withReaderHead } from "./reader-document.js";
 import type { EffectUiAssets } from "./reader-document.js";
 import { readerProps } from "./reader-effect-ui-props.js";
@@ -38,8 +39,10 @@ export const renderEffectUiReader = Effect.fn("reader.renderEffectUi")(
     const reader =
       component ??
       (Option.isSome(props.tube)
-        ? (yield* Effect.tryPromise(() => import("../client/tube/reader.js")))
-            .TubeReaderPage
+        ? (yield* Effect.tryPromise({
+            catch: moduleLoadFailed("tube-reader"),
+            try: () => import("../client/tube/reader.js"),
+          })).TubeReaderPage
         : ReaderPage);
 
     const rendered = yield* HtmlServer.renderToHtml(reader, props);

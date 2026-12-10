@@ -27,7 +27,7 @@ import {
 class PreparedReaderPages extends Context.Service<
   PreparedReaderPages,
   { readonly pages: readonly ReaderPageFlags[] }
->()("test/PreparedReaderPages") {
+>()("@rat-stack/site/test/reader-asset-headers.test/PreparedReaderPages") {
   static readonly layer = Layer.effect(
     this,
     Effect.gen(function* prepareFixture() {

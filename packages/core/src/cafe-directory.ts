@@ -19,7 +19,7 @@ import { UnknownPerson } from "./unknown-person.js";
 export class CafeDirectory extends Context.Service<
   CafeDirectory,
   { readonly data: Effect.Effect<CafeDataValue, AssetReadError> }
->()("rat-stack/CafeDirectory") {
+>()("@rat-stack/core/cafe-directory/CafeDirectory") {
   static readonly layer = (data: CafeDataValue) =>
     Layer.succeed(CafeDirectory, { data: Effect.succeed(data) });
 }

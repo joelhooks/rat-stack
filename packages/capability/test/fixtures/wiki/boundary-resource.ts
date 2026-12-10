@@ -3,7 +3,9 @@ import { Context, Effect, Layer, Ref } from "effect";
 export class BoundaryResource extends Context.Service<
   BoundaryResource,
   { readonly read: Effect.Effect<string> }
->()("wiki/BoundaryResource") {
+>()(
+  "@rat-stack/capability/test/fixtures/wiki/boundary-resource/BoundaryResource"
+) {
   static layer(options: {
     readonly acquired: Ref.Ref<number>;
     readonly released: Ref.Ref<number>;
