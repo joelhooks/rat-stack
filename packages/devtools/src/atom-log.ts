@@ -58,6 +58,6 @@ export class AtomLog extends Context.Service<
     ) => Effect.Effect<string>;
     readonly tabs: Effect.Effect<readonly Tab[]>;
   }
->()("@rat-stack/devtools/AtomLog") {
+>()("@rat-stack/devtools/atom-log/AtomLog") {
   static readonly layer = Layer.effect(this, makeAtomLog);
 }

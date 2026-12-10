@@ -99,7 +99,7 @@ const fixture = (overrideManifest?: ManifestFixture): Plugin => ({
 });
 
 const fixtureBuilder = (overrideManifest?: ManifestFixture) =>
-  Effect.tryPromise(() =>
+  Effect.promise(() =>
     createBuilder({
       base: "/preview/",
       build: { minify: false, write: false },
@@ -131,7 +131,7 @@ const buildEnvironment = Effect.fn("assets.test.buildEnvironment")(
 it.effect("loads dev source URLs without a client build", () =>
   Effect.gen(function* devAssetModule() {
     const server = yield* Effect.acquireRelease(
-      Effect.tryPromise(() =>
+      Effect.promise(() =>
         createServer({
           configFile: false,
           logLevel: "silent",
@@ -142,7 +142,7 @@ it.effect("loads dev source URLs without a client build", () =>
       (running) => Effect.promise(() => running.close())
     );
 
-    const module: unknown = yield* Effect.tryPromise(() =>
+    const module: unknown = yield* Effect.promise(() =>
       server.ssrLoadModule(assetModule)
     );
 

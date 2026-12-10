@@ -279,6 +279,8 @@ const noComments = defineRule({
 const disableDirectivePattern =
   /^(?:oxlint|eslint)-disable(?:-next-line|-line)?\b/u;
 
+const effectDiagnosticsPattern = /^@effect-diagnostics(?:-next-line)?\b/u;
+
 const reasonPattern = /\s--\s+\S/u;
 
 const directiveReason = defineRule({
@@ -288,12 +290,14 @@ const directiveReason = defineRule({
         for (const comment of context.sourceCode.getAllComments()) {
           const text = textOf(comment);
 
-          if (
-            comment.type !== "Shebang" &&
-            disableDirectivePattern.test(text) &&
-            !reasonPattern.test(text)
-          ) {
+          if (comment.type === "Shebang" || reasonPattern.test(text)) {
+            continue;
+          }
+
+          if (disableDirectivePattern.test(text)) {
             context.report({ loc: comment.loc, messageId: "reason" });
+          } else if (effectDiagnosticsPattern.test(text)) {
+            context.report({ loc: comment.loc, messageId: "effectReason" });
           }
         }
       },
@@ -302,9 +306,11 @@ const directiveReason = defineRule({
   meta: {
     docs: {
       description:
-        "Require a reason after -- on every oxlint-disable and eslint-disable directive.",
+        "Require a reason after -- on every oxlint-disable, eslint-disable and @effect-diagnostics directive.",
     },
     messages: {
+      effectReason:
+        "This Effect diagnostic override has no reason after --. An unexplained override hides the invariant that makes it safe, and agents copy it to places where it is not. Fix: write `// @effect-diagnostics-next-line <rule>:off -- <reason>` and name the invariant or boundary.",
       reason:
         "This lint override has no reason after --. An unexplained override hides the invariant that makes it safe. Fix: write `// oxlint-disable-next-line <rule> -- <reason>` and name the invariant or boundary.",
     },

@@ -114,7 +114,7 @@ const makeFixture = Effect.gen(function* makeFixture() {
 class Fixture extends Context.Service<
   Fixture,
   Effect.Success<typeof makeFixture>
->()("FeedbackTest/Fixture") {}
+>()("@rat-stack/auth/test/feedback.test/Fixture") {}
 
 const services = Layer.effect(Fixture, makeFixture).pipe(
   Layer.provideMerge(

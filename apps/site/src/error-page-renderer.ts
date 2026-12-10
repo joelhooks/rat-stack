@@ -1,6 +1,7 @@
 import { Context, Effect, Schema } from "effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { cancelBody } from "./body-cancel.js";
 import { renderErrorPage } from "./error-page.js";
 import type { ErrorPage } from "./error-page.js";
 import { ReaderErrorPage, readerErrorPath } from "./reader-error-page.js";
@@ -91,11 +92,7 @@ const websiteErrorPage = Effect.fn("websiteErrorPage")(
     const contentType = response.headers.get("content-type") ?? "";
 
     if (response.status !== page.code || !contentType.startsWith("text/html")) {
-      if (response.body !== null) {
-        yield* Effect.tryPromise(response.body.cancel.bind(response.body)).pipe(
-          Effect.ignore
-        );
-      }
+      yield* cancelBody(response.body);
 
       return yield* new WebsiteErrorPageError({
         cause: undefined,

@@ -62,7 +62,7 @@ export class IntakeApplications extends Context.Service<
       IntakeApplicationsUnavailable
     >;
   }
->()("@rat-stack/core/IntakeApplications") {}
+>()("@rat-stack/core/intake-applications/IntakeApplications") {}
 
 export const intakeApplicationsContract = defineContract("intakeApplications", {
   annotations: { readOnly: true },

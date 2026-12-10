@@ -17,4 +17,4 @@ export class Highlighter extends Context.Service<
       key: string
     ) => Effect.Effect<readonly (readonly Token[])[], HighlightFault>;
   }
->()("code-snippets/Highlighter") {}
+>()("@rat-stack/code-snippets/highlighter") {}

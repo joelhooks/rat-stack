@@ -40,7 +40,7 @@ export class InterestTokens extends Context.Service<
       now: number
     ) => Effect.Effect<InterestClaims, InvalidInterestToken>;
   }
->()("@rat-stack/core/InterestTokens") {
+>()("@rat-stack/core/interest-token/InterestTokens") {
   static readonly layer = (secret: Redacted.Redacted) =>
     Layer.effect(
       this,

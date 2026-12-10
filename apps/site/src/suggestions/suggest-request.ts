@@ -8,7 +8,7 @@ import {
   walkRedirects,
 } from "@rat-stack/core/suggest";
 import type { HopResponse } from "@rat-stack/core/suggest";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import {
   FetchHttpClient,
   HttpRouter,
@@ -16,6 +16,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
+import { cancelBody } from "../body-cancel.js";
 import type { RateLimits } from "../rate-limits.js";
 
 export const SOURCE_PROBE_TIMEOUT_MILLIS = 5000;
@@ -27,13 +28,13 @@ export type SourceFetch = (
 
 const fallbackStatuses: ReadonlySet<number> = new Set([405, 501]);
 
-const cancelBody = (response: Response) => {
-  const { body } = response;
-
-  return body === null
-    ? Effect.void
-    : Effect.tryPromise(() => body.cancel()).pipe(Effect.ignore);
-};
+export class SourceHopFailed extends Schema.TaggedError<
+  SourceHopFailed,
+  { readonly brand: unique symbol }
+>()("SourceHopFailed", {
+  cause: Schema.Defect(),
+  method: Schema.Literals(["GET", "HEAD"]),
+}) {}
 
 const hopRequest = (url: string, method: "GET" | "HEAD") =>
   new Request(url, {
@@ -51,14 +52,17 @@ const hopRequest = (url: string, method: "GET" | "HEAD") =>
 const requestHop = (send: SourceFetch, url: string, method: "GET" | "HEAD") =>
   Effect.acquireUseRelease(
     Effect.interruptible(
-      Effect.tryPromise((signal) => send(hopRequest(url, method), signal))
+      Effect.tryPromise({
+        catch: (cause) => new SourceHopFailed({ cause, method }),
+        try: (signal) => send(hopRequest(url, method), signal),
+      })
     ),
     (response) =>
       Effect.succeed({
         location: response.headers.get("location") ?? undefined,
         status: response.status,
       } satisfies HopResponse),
-    cancelBody
+    (response) => cancelBody(response.body)
   );
 
 export const probeSourceWith =

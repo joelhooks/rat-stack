@@ -15,4 +15,4 @@ export class ContactVaultWriter extends Context.Service<
     readonly forget: (requestId: string) => Effect.Effect<void>;
     readonly hide: (requestId: string) => Effect.Effect<void>;
   }
->()("@rat-stack/swag/ContactVaultWriter") {}
+>()("@rat-stack/swag/Vault/ContactVaultWriter") {}

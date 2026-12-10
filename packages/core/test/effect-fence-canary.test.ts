@@ -17,6 +17,7 @@ import {
   cleanPlant,
   errorPlants,
   missingSpanPlants,
+  warningPlants,
 } from "./fixtures/effect-fence-plants.js";
 import { fenceMessage } from "./fixtures/fence-message.js";
 
@@ -35,9 +36,19 @@ const strictCheck =
 
 const workspacesWithoutTypecheck = new Set(["packages/og"]);
 
+const childSeverityWaivers = new Map([
+  [
+    "packages/motion/tsconfig.json",
+    new Map([["extendsNativeError", ["src/easing.pure.ts"]]]),
+  ],
+]);
+
 const ChildOptions = Schema.Struct({
   allowedExperimentalApis: Schema.optional(Schema.Array(Schema.String)),
   allowedUnstableApis: Schema.optional(Schema.Array(Schema.String)),
+  diagnosticSeverity: Schema.optional(
+    Schema.Record(Schema.String, Schema.Literal("off"))
+  ),
 });
 
 const ChildPlugin = Schema.Struct({
@@ -121,25 +132,38 @@ const baseSeverity = () => {
   return plugin?.diagnosticSeverity ?? {};
 };
 
-const errorRules = (severity: Readonly<Record<string, string>>) =>
+const rulesAt = (
+  severity: Readonly<Record<string, string>>,
+  wanted: "error" | "warning"
+) =>
   Object.entries(severity)
-    .filter(([, level]) => level === "error")
+    .filter(([, level]) => level === wanted)
     .map(([rule]) => rule)
     .toSorted();
+
+const errorRules = (severity: Readonly<Record<string, string>>) =>
+  rulesAt(severity, "error");
+
+const spanRules = new Set(["effectFnOpportunity"]);
+
+const warningRules = (severity: Readonly<Record<string, string>>) =>
+  rulesAt(severity, "warning").filter((rule) => !spanRules.has(rule));
 
 const coverageGaps = (
   rules: readonly string[],
   plants: Readonly<Record<string, string>>,
-  waived: Readonly<Record<string, string>>
+  waived: Readonly<Record<string, string>>,
+  level: "error" | "warning" = "error"
 ) => {
   const required = new Set(rules);
+  const label = `${level[0]?.toUpperCase()}${level.slice(1)}-level`;
 
   return [
     ...rules.flatMap((rule) =>
       Object.hasOwn(plants, rule) || Object.hasOwn(waived, rule)
         ? []
         : [
-            `Error-level Effect rule \`${rule}\` has no canary plant. Without one, dropping or loosening the rule passes every gate unnoticed. Fix: add a plant named \`${rule}\` to \`${plantsFile}\`, or a reasoned waiver in \`${canaryFile}\`.`,
+            `${label} Effect rule \`${rule}\` has no canary plant. Without one, dropping or loosening the rule passes every gate unnoticed. Fix: add a plant named \`${rule}\` to \`${plantsFile}\`, or a reasoned waiver in \`${canaryFile}\`.`,
           ]
     ),
     ...rules.flatMap((rule) =>
@@ -153,14 +177,14 @@ const coverageGaps = (
       required.has(rule)
         ? []
         : [
-            `Canary plant \`${rule}\` targets a rule that is not error-level in \`tsconfig.base.json\`. The rule was loosened, removed or renamed without owner sign-off. Fix: restore \`"${rule}": "error"\` in \`tsconfig.base.json\`, or delete the plant from \`${plantsFile}\` with owner sign-off.`,
+            `Canary plant \`${rule}\` targets a rule that is not ${level}-level in \`tsconfig.base.json\`. The rule was loosened, removed or renamed without owner sign-off. Fix: restore \`"${rule}": "${level}"\` in \`tsconfig.base.json\`, or delete the plant from \`${plantsFile}\` with owner sign-off.`,
           ]
     ),
     ...Object.keys(waived).flatMap((rule) =>
       required.has(rule)
         ? []
         : [
-            `Canary waiver \`${rule}\` names a rule that is not error-level in \`tsconfig.base.json\`. A stale waiver hides the next rule that takes its name. Fix: delete the \`${rule}\` waiver in \`${canaryFile}\`.`,
+            `Canary waiver \`${rule}\` names a rule that is not ${level}-level in \`tsconfig.base.json\`. A stale waiver hides the next rule that takes its name. Fix: delete the \`${rule}\` waiver in \`${canaryFile}\`.`,
           ]
     ),
   ];
@@ -212,6 +236,11 @@ const runStrict = (sources: Readonly<Record<string, string>>) => {
           plugins: [
             {
               allowedUnstableApis: ["@effect/vitest"],
+              keyPatterns: ["service", "custom"].map((target) => ({
+                pattern: "default",
+                skipLeadingPath: [`${path.relative(packageRoot, directory)}/`],
+                target,
+              })),
               name: "@effect/language-service",
             },
           ],
@@ -260,8 +289,21 @@ const checkChildConfig = (file: string, base: string) => {
     0
   );
 
+  const waived = childSeverityWaivers.get(file) ?? new Map<string, string[]>();
+
   for (const plugin of plugins) {
     expect(() => decodeChildPlugin(plugin), file).not.toThrow();
+
+    for (const override of decodeChildPlugin(plugin).overrides ?? []) {
+      for (const rule of Object.keys(
+        override.options.diagnosticSeverity ?? {}
+      )) {
+        expect(
+          { include: override.include, rule },
+          `${file} turns \`${rule}\` off without an exact waiver in \`${canaryFile}\``
+        ).toEqual({ include: waived.get(rule) ?? [], rule });
+      }
+    }
   }
 };
 
@@ -309,6 +351,27 @@ describe("Effect diagnostic fence canary", () => {
     expect(status, output).toBe(1);
     expect(failures, output).toEqual(
       Object.fromEntries(rules.map((rule) => [rule, [`error:${rule}`]]))
+    );
+  });
+
+  it("has a warning plant for every warning-level bug-hiding rule in the base config", () => {
+    const rules = warningRules(baseSeverity());
+
+    expect(rules.length).toBeGreaterThan(0);
+    expect(coverageGaps(rules, warningPlants, {}, "warning")).toEqual([]);
+  });
+
+  it("fails the strict checker on each planted warning-level rule with exactly that warning", () => {
+    const { failures, output, status } = runStrict({
+      clean: cleanPlant,
+      ...warningPlants,
+    });
+
+    expect(status, output).toBe(1);
+    expect(failures, output).toEqual(
+      Object.fromEntries(
+        Object.keys(warningPlants).map((rule) => [rule, [`warning:${rule}`]])
+      )
     );
   });
 

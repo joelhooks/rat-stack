@@ -85,7 +85,7 @@ it.layer(NodeServices.layer)((test) => {
         );
 
         const request = (route: string, init?: RequestInit) =>
-          Effect.tryPromise(() =>
+          Effect.promise(() =>
             worker.fetch(new Request(`https://ratstack.sh${route}`, init))
           );
 
@@ -178,7 +178,7 @@ it.layer(NodeServices.layer)((test) => {
           "text/markdown; charset=utf-8"
         );
         expect(markdown.headers.get("Vary")).toContain("Accept");
-        expect(yield* Effect.tryPromise(() => markdown.text())).toContain(
+        expect(yield* Effect.promise(() => markdown.text())).toContain(
           "# Prompts"
         );
       })

@@ -97,7 +97,7 @@ export class JoinContactStore extends Context.Service<
     ) => Effect.Effect<JoinRetentionGroup>;
     readonly markHandedToDrovr: (submissionId: string) => Effect.Effect<void>;
   }
->()("@rat-stack/core/JoinContactStore") {
+>()("@rat-stack/core/join-contact-store/JoinContactStore") {
   static readonly testLayer = Layer.effect(
     this,
     Effect.gen(function* makeTestContacts() {

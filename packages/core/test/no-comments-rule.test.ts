@@ -6,11 +6,15 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { fenceMessage } from "./fixtures/fence-message.js";
+
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
 const oxlint = path.join(repoRoot, "node_modules/.bin/oxlint");
 
 const plugin = path.join(repoRoot, "scripts/oxlint-plugin-no-comments.ts");
+
+const effectDirective = ["@effect", "diagnostics"].join("-");
 
 const lintFixed = (name: string, source: string) => {
   const directory = mkdtempSync(path.join(tmpdir(), "no-comments-"));
@@ -68,6 +72,9 @@ const lintReasons = (source: string) => {
       lines: [...run.stdout.matchAll(/"line":\s*(?<line>\d+)/gu)].map((match) =>
         Number(match.groups?.line)
       ),
+      messages: [
+        ...run.stdout.matchAll(/"message":\s*"(?<message>(?:[^"\\]|\\.)*)"/gu),
+      ].map((match) => match.groups?.message ?? ""),
       status: run.status,
     };
   } finally {
@@ -109,6 +116,31 @@ describe("directive-reason rule", () => {
 
     expect(lines).toEqual([]);
     expect(status).toBe(0);
+  });
+
+  it("reports every Effect diagnostic directive without a reason as a fence message", () => {
+    const { lines, messages, status } = lintReasons(
+      [
+        `// ${effectDirective}-next-line globalDate:off`,
+        "export const a = Date.now();",
+        `// ${effectDirective} nodeBuiltinImport:off --`,
+        `/* ${effectDirective}-next-line globalDate:off */`,
+        "export const b = Date.now();",
+        `// ${effectDirective}-next-line globalDate:off -- the clock is the subject`,
+        "export const c = Date.now();",
+        `export const quoted = "// ${effectDirective} globalDate:off";`,
+        "",
+      ].join("\n")
+    );
+
+    expect(status).not.toBe(0);
+    expect(lines).toEqual([1, 3, 4]);
+    expect(messages).toHaveLength(3);
+
+    for (const message of messages) {
+      expect(fenceMessage(message), message).toBeDefined();
+      expect(message).toContain("@effect-diagnostics-next-line");
+    }
   });
 });
 

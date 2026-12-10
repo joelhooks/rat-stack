@@ -10,7 +10,7 @@ export class ProbeActivity extends Context.Service<
       reset: boolean
     ) => Effect.Effect<{ readonly active: number; readonly peak: number }>;
   }
->()("test/ProbeActivity") {
+>()("@rat-stack/capability/test/fixtures/probe-activity/ProbeActivity") {
   static readonly layer = Layer.effect(
     ProbeActivity,
     Effect.gen(function* makeProbeActivity() {

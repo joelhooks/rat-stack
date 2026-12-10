@@ -282,7 +282,7 @@ const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
 };
 
 export class LoreGraph extends Context.Service<LoreGraph, LoreGraphService>()(
-  "@rat-stack/lore/LoreGraph"
+  "@rat-stack/lore/lore-graph/LoreGraph"
 ) {
   static layer(snapshot: LoreGraphSnapshot) {
     return Layer.succeed(this, this.of(makeLoreGraph(snapshot)));

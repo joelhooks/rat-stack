@@ -138,7 +138,7 @@ export class Flags extends Context.Service<
     >;
     readonly registry: readonly Flag<unknown>[];
   }
->()("@rat-stack/core/Flags") {
+>()("@rat-stack/core/flags") {
   static defaults = (registry: readonly Flag<unknown>[]) =>
     Layer.merge(
       Layer.succeed(Flags, {

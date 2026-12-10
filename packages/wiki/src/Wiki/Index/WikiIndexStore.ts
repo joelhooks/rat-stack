@@ -23,4 +23,4 @@ export class WikiIndexStore extends Context.Service<
       event: WikiRevisionPublished
     ) => Effect.Effect<void>;
   }
->()("Wiki/IndexStore") {}
+>()("@rat-stack/wiki/Wiki/Index/WikiIndexStore") {}

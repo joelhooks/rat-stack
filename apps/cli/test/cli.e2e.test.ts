@@ -152,8 +152,9 @@ describe("built CLI", () => {
 
     expect(result.status).toBe(1);
     expect(`${result.stdout}${result.stderr}`).toContain(
-      "Could not read this-file-does-not-exist.txt"
+      "Could not read this-file-does-not-exist.txt: no such file"
     );
+    expect(`${result.stdout}${result.stderr}`).not.toContain("ENOENT");
   });
 
   it("prints the catalog as TypeScript declarations", () => {

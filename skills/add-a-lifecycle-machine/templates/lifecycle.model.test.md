@@ -21,11 +21,15 @@ import {
   runInspectMachine,
 } from "../src/inspect-machine.js";
 import type { InspectOutcome } from "../src/inspect-machine.js";
-import { FileStatsError, FileStatsSchema } from "../src/stats.js";
+import {
+  FileStatsError,
+  FileStatsFailure,
+  FileStatsSchema,
+} from "../src/stats.js";
 
 const Scenario = Schema.Struct({
   fails: Schema.Boolean,
-  reason: Schema.String,
+  reason: FileStatsFailure,
   stats: FileStatsSchema,
 });
 

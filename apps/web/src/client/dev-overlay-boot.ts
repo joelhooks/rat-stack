@@ -1,6 +1,11 @@
 import { Cause, Effect, Fiber, Option } from "effect";
 
-const loadOverlay = Effect.tryPromise(() => import("#devtools-overlay")).pipe(
+import { moduleLoadFailed } from "../module-load.js";
+
+const loadOverlay = Effect.tryPromise({
+  catch: moduleLoadFailed("devtools-overlay"),
+  try: () => import("#devtools-overlay"),
+}).pipe(
   Effect.tapCause((cause) =>
     Cause.hasInterruptsOnly(cause)
       ? Effect.void

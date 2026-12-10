@@ -28,7 +28,7 @@ export class RollbackRunner extends Context.Service<
       receipt: RollbackReceipt
     ) => Effect.Effect<RollbackReceipt, RollbackFailed>;
   }
->()("@rat-stack/deploy/RollbackRunner") {
+>()("@rat-stack/deploy/rollback-runner/RollbackRunner") {
   static layer = (baseUrl: string) =>
     Layer.effect(
       RollbackRunner,
