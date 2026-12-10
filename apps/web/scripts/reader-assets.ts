@@ -25,30 +25,33 @@ export const copyReaderAssets = Effect.fn("reader.copyAssets")(
     }
 
     const haystack = serializedPages ?? JSON.stringify(pages);
-    const referencedTokens = new Set<string>();
-
-    for (const match of haystack.matchAll(/\/[^\s"'<>\\?#,)]+/gu)) {
-      referencedTokens.add(match[0]);
-    }
 
     const pagePrefixes = pages.flatMap((page) =>
       page.page.path === "/" ? [] : [`${page.page.path}/`]
     );
 
-    const images = [
-      ...new Set([
-        ...(ogImages ??
-          pages.map(
-            (page) =>
-              new URL(page.page.metadata.ogImagePath, page.origin).pathname
-          )),
-        ...manifest.images.filter(
-          (image) =>
-            referencedTokens.has(image) ||
-            pagePrefixes.some((prefix) => image.startsWith(prefix))
-        ),
-      ]),
-    ];
+    const selected = new Set<string>(
+      ogImages ??
+        pages.map(
+          (page) =>
+            new URL(page.page.metadata.ogImagePath, page.origin).pathname
+        )
+    );
+
+    for (const image of manifest.images) {
+      if (selected.has(image)) {
+        continue;
+      }
+
+      if (
+        pagePrefixes.some((prefix) => image.startsWith(prefix)) ||
+        haystack.includes(image)
+      ) {
+        selected.add(image);
+      }
+    }
+
+    const images = [...selected];
 
     const directories = [
       ...new Set(

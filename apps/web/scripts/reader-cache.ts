@@ -22,7 +22,9 @@ const MetaCacheSchema = Schema.Struct({
   errorModule: Schema.String,
   key: Schema.String,
   pageSummaries: Schema.Array(PageSummarySchema),
+  pagesSha256: Schema.String,
   pathsModule: Schema.String,
+  sourcesSha256: Schema.String,
 });
 
 export interface CachedPreparedReader {
@@ -49,15 +51,33 @@ const fixedInputs = [
   ".brain/data/tube.json",
   ".brain/resources/learn-mode.mdfx",
   ".brain/resources/lore/services-capture-dependencies.mdfx",
-  "apps/site/scripts/component-data.ts",
+  "apps/site/dist/content/manifest.json",
+  "apps/site/dist/reader-source.json",
+  "apps/site/package.json",
   "apps/site/src/bundled-content.generated.ts",
+  "apps/web/package.json",
+  "package.json",
+  "pnpm-lock.yaml",
 ];
 
-const listMatchingTsFiles = Effect.fnUntraced(function* listMatchingTsFiles(
+const sourceRoots = [
+  "apps/site/scripts",
+  "apps/site/src",
+  "apps/web/scripts",
+  "apps/web/src",
+  "packages/core/src",
+  "packages/lore/src",
+  "packages/motion/src",
+];
+
+const listTsFiles = Effect.fnUntraced(function* listTsFiles(
   repositoryRoot: string,
-  directory: string,
-  prefix: string
-) {
+  directory: string
+): Effect.fn.Return<
+  readonly string[],
+  never,
+  FileSystem.FileSystem | Path.Path
+> {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
@@ -65,14 +85,26 @@ const listMatchingTsFiles = Effect.fnUntraced(function* listMatchingTsFiles(
     .readDirectory(path.join(repositoryRoot, directory))
     .pipe(Effect.orElseSucceed(() => emptyEntries));
 
-  return Arr.sort(
-    entries.flatMap((entry) =>
-      entry.startsWith(prefix) && entry.endsWith(".ts")
-        ? [`${directory}/${entry}`]
-        : []
-    ),
-    Order.String
-  );
+  const collected: string[] = [];
+
+  for (const entry of Arr.sort(entries, Order.String)) {
+    const relative = `${directory}/${entry}`;
+
+    const info = yield* fs
+      .stat(path.join(repositoryRoot, relative))
+      .pipe(Effect.orElseSucceed(() => null));
+
+    if (info?.type === "Directory") {
+      collected.push(...(yield* listTsFiles(repositoryRoot, relative)));
+    } else if (
+      relative.endsWith(".ts") &&
+      !relative.endsWith(".generated.ts")
+    ) {
+      collected.push(relative);
+    }
+  }
+
+  return collected;
 });
 
 export const computeReaderCacheKey = Effect.fn("reader.cacheKey")(
@@ -86,16 +118,14 @@ export const computeReaderCacheKey = Effect.fn("reader.cacheKey")(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
 
-    const [siteReaderScripts, webScripts] = yield* Effect.all(
-      [
-        listMatchingTsFiles(repositoryRoot, "apps/site/scripts", "reader-"),
-        listMatchingTsFiles(repositoryRoot, "apps/web/scripts", ""),
-      ],
+    const discovered = yield* Effect.forEach(
+      sourceRoots,
+      (directory) => listTsFiles(repositoryRoot, directory),
       { concurrency: "unbounded" }
     );
 
     const files = Arr.sort(
-      [...fixedInputs, ...siteReaderScripts, ...webScripts],
+      [...new Set([...fixedInputs, ...discovered.flat()])],
       Order.String
     );
 
@@ -111,7 +141,7 @@ export const computeReaderCacheKey = Effect.fn("reader.cacheKey")(
     );
 
     return yield* sha256Text(
-      `reader-build-v2\0${generation}\0${origin}\0${preview ? "preview" : "prod"}\0${digests.join("\n")}`
+      `reader-build-v3\0${process.version}\0${generation}\0${origin}\0${preview ? "preview" : "prod"}\0${digests.join("\n")}`
     );
   }
 );
@@ -146,12 +176,33 @@ export const readPreparedReaderCache = Effect.fn("reader.readCache")(
               },
               { concurrency: "unbounded" }
             ).pipe(
-              Effect.map(
-                ({ serializedPages, sourcesModule }): CachedPreparedReader => ({
-                  ...meta,
-                  serializedPages,
-                  sourcesModule,
-                })
+              Effect.flatMap(({ serializedPages, sourcesModule }) =>
+                Effect.all(
+                  {
+                    pagesSha256: sha256Text(serializedPages),
+                    sourcesSha256: sha256Text(sourcesModule),
+                  },
+                  { concurrency: "unbounded" }
+                ).pipe(
+                  Effect.map(
+                    ({
+                      pagesSha256,
+                      sourcesSha256,
+                    }): CachedPreparedReader | null =>
+                      pagesSha256 === meta.pagesSha256 &&
+                      sourcesSha256 === meta.sourcesSha256
+                        ? {
+                            encodedError: meta.encodedError,
+                            errorModule: meta.errorModule,
+                            key: meta.key,
+                            pageSummaries: meta.pageSummaries,
+                            pathsModule: meta.pathsModule,
+                            serializedPages,
+                            sourcesModule,
+                          }
+                        : null
+                  )
+                )
               )
             )
           : Effect.succeed<CachedPreparedReader | null>(null)
@@ -170,6 +221,14 @@ export const writePreparedReaderCache = Effect.fn("reader.writeCache")(
     const path = yield* Path.Path;
     const files = cachePathsFor(path, webRoot);
 
+    const { pagesSha256, sourcesSha256 } = yield* Effect.all(
+      {
+        pagesSha256: sha256Text(entry.serializedPages),
+        sourcesSha256: sha256Text(entry.sourcesModule),
+      },
+      { concurrency: "unbounded" }
+    );
+
     const encodedMeta = yield* Schema.encodeEffect(
       Schema.fromJsonString(MetaCacheSchema)
     )({
@@ -177,7 +236,9 @@ export const writePreparedReaderCache = Effect.fn("reader.writeCache")(
       errorModule: entry.errorModule,
       key: entry.key,
       pageSummaries: entry.pageSummaries,
+      pagesSha256,
       pathsModule: entry.pathsModule,
+      sourcesSha256,
     });
 
     yield* fs.makeDirectory(files.dir, { recursive: true });
@@ -185,10 +246,10 @@ export const writePreparedReaderCache = Effect.fn("reader.writeCache")(
       [
         writeFileAtomically(files.pages, entry.serializedPages),
         writeFileAtomically(files.sources, entry.sourcesModule),
-        writeFileAtomically(files.meta, encodedMeta),
       ],
       { concurrency: "unbounded" }
     );
+    yield* writeFileAtomically(files.meta, encodedMeta);
   },
   (effect) => Effect.ignore(effect)
 );

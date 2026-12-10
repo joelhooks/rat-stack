@@ -5,6 +5,7 @@ import {
 import type { CodeSnippet } from "@rat-stack/code-snippets";
 import { Effect, FileSystem, Path, Schema } from "effect";
 
+import type { CodeFencesCache } from "./code-inputs.ts";
 import { collectCodeFences } from "./code-pipeline.ts";
 import { buildError, ContentBuildError, violation } from "./content-error.ts";
 
@@ -20,13 +21,35 @@ export interface DocFence {
   readonly value: string;
 }
 
+const cachedCollectCodeFences = (
+  source: string,
+  sourcePath: string,
+  cache?: CodeFencesCache
+) => {
+  if (!source.includes("```") && !source.includes("~~~")) {
+    return [];
+  }
+
+  const cached = cache?.get(sourcePath, source);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const nodes = collectCodeFences(source, sourcePath);
+  cache?.set(sourcePath, source, nodes);
+
+  return nodes;
+};
+
 export const docFences = Effect.fn("docFences")(function* docFences(
   sourcePath: string,
-  source: string
+  source: string,
+  cache?: CodeFencesCache
 ) {
   const fences: DocFence[] = [];
 
-  for (const node of collectCodeFences(source, sourcePath)) {
+  for (const node of cachedCollectCodeFences(source, sourcePath, cache)) {
     const request = yield* parseCodeRequest(node, sourcePath).pipe(
       Effect.mapError((cause) => buildError("doc fence", sourcePath, cause))
     );
@@ -83,17 +106,20 @@ export const referenceBodies = (snippets: Iterable<CodeSnippet>) =>
     )
   );
 
-const outputFences = (routePath: string, text: string) =>
-  text.includes("```") || text.includes("~~~")
-    ? collectCodeFences(text, routePath).filter((node) =>
-        typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
-      )
-    : [];
+const outputFences = (
+  routePath: string,
+  text: string,
+  cache?: CodeFencesCache
+) =>
+  cachedCollectCodeFences(text, routePath, cache).filter((node) =>
+    typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
+  );
 
 export const assertPublishedFencesChecked = (
   published: readonly { readonly routePath: string; readonly text: string }[],
   authored: readonly DocFence[],
-  references: ReadonlySet<string>
+  references: ReadonlySet<string>,
+  cache?: CodeFencesCache
 ) => {
   const known = new Set([
     ...references,
@@ -101,7 +127,7 @@ export const assertPublishedFencesChecked = (
   ]);
 
   const [first] = published.flatMap((page) =>
-    outputFences(page.routePath, page.text)
+    outputFences(page.routePath, page.text, cache)
       .filter((fence) => !known.has(fenceBody(fence.value)))
       .map((fence) => ({ line: fence.line, routePath: page.routePath }))
   );
@@ -122,6 +148,7 @@ export const assertPublishedFencesChecked = (
 };
 
 export interface DocFenceSources {
+  readonly cache?: CodeFencesCache;
   readonly published: readonly {
     readonly routePath: string;
     readonly sourcePath: string;
@@ -152,7 +179,8 @@ export const writeDocFences = Effect.fn("writeDocFences")(
         return file
           ? yield* docFences(
               sourcePath,
-              yield* fileSystem.readFileString(absolute)
+              yield* fileSystem.readFileString(absolute),
+              sources.cache
             )
           : [];
       }).pipe(
@@ -171,7 +199,8 @@ export const writeDocFences = Effect.fn("writeDocFences")(
     yield* assertPublishedFencesChecked(
       sources.published,
       authored,
-      sources.references
+      sources.references,
+      sources.cache
     );
 
     const directory = path.join(sources.root, docFenceDirectory);

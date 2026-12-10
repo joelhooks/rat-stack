@@ -422,7 +422,7 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
           ? index.firstTouch.get(logMatch.sourcePath)
           : index.firstFollow.get(logMatch.sourcePath);
 
-      return candidate !== undefined && (regenerate || candidate === stored)
+      return !regenerate && candidate !== undefined && candidate === stored
         ? candidate
         : null;
     });
@@ -648,6 +648,7 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
 
             if (entry.success.commit !== "HEAD") {
               revParseObjects.push(object);
+              showObjects.push(`HEAD:${entry.success.path}`);
             }
           }
         }

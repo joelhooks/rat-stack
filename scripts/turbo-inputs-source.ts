@@ -71,7 +71,15 @@ const parameterizedReadBoundaries = new Map(
     "apps/site/scripts/code-inputs.ts": contentRoots,
     "apps/site/scripts/content-cache.ts": [
       ...contentRoots,
-      ...hashed("package.json"),
+      ...hashed(
+        "apps/site/package.json",
+        "package.json",
+        "packages/code-snippets/package.json",
+        "packages/core/package.json",
+        "packages/lore/package.json",
+        "packages/og/package.json",
+        "pnpm-lock.yaml"
+      ),
       ...temporary("apps/site/node_modules/.cache/content-gen-v1/**"),
     ],
     "apps/site/scripts/doc-fences.ts": contentRoots,
@@ -87,9 +95,16 @@ const parameterizedReadBoundaries = new Map(
       ),
     ],
     "apps/site/scripts/learn-snippets.ts": hashed(".brain/data/learn-cards/**"),
-    "apps/site/scripts/og-render-pool.ts": temporary(
-      "apps/site/node_modules/.cache/og-cards-v1/**"
-    ),
+    "apps/site/scripts/og-render-pool.ts": [
+      ...hashed(
+        "apps/site/scripts/og-render-pool.ts",
+        "apps/site/scripts/og-worker.ts",
+        "packages/og/package.json",
+        "packages/og/src/**",
+        "pnpm-lock.yaml"
+      ),
+      ...temporary("apps/site/node_modules/.cache/og-cards-v1/**"),
+    ],
     "apps/site/scripts/portable-skills.ts": hashed("skills/**"),
     "apps/site/scripts/reader-learn-flags.ts": hashed(".brain/**"),
     "apps/site/scripts/reader-site-inputs.ts": hashed(
@@ -195,10 +210,19 @@ const parameterizedReadBoundaries = new Map(
         ".brain/data/tube.json",
         ".brain/resources/learn-mode.mdfx",
         ".brain/resources/lore/services-capture-dependencies.mdfx",
-        "apps/site/scripts/component-data.ts",
-        "apps/site/scripts/reader-*.ts",
-        "apps/site/src/bundled-content.generated.ts",
-        "apps/web/scripts/*.ts"
+        "apps/site/dist/content/manifest.json",
+        "apps/site/dist/reader-source.json",
+        "apps/site/package.json",
+        "apps/site/scripts/**",
+        "apps/site/src/**",
+        "apps/web/package.json",
+        "apps/web/scripts/**",
+        "apps/web/src/**",
+        "package.json",
+        "packages/core/src/**",
+        "packages/lore/src/**",
+        "packages/motion/src/**",
+        "pnpm-lock.yaml"
       ),
       ...temporary("apps/web/node_modules/.cache/reader-build-v1/**"),
     ],

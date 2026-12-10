@@ -179,12 +179,25 @@ export interface ContentCache {
 
 const saltRoots = [
   "apps/site/scripts",
-  "packages/lore/src",
+  "apps/site/src",
+  "apps/web/src/client/tube",
+  "apps/web/src/features",
+  "packages/capability/src",
   "packages/code-snippets/src",
+  "packages/core/src",
+  "packages/learn/src",
+  "packages/lore/src",
+  "packages/og/src",
 ];
 
 const saltFiles = [
+  "apps/site/package.json",
   "package.json",
+  "packages/code-snippets/package.json",
+  "packages/core/package.json",
+  "packages/lore/package.json",
+  "packages/og/package.json",
+  "pnpm-lock.yaml",
   "scripts/oxlint-debt-ledger.config.ts",
   "scripts/oxlint-plugin-debt-ledger.ts",
 ];
@@ -219,7 +232,10 @@ const listTsFiles = Effect.fnUntraced(function* listTsFiles(
 
     if (info?.type === "Directory") {
       collected.push(...(yield* listTsFiles(root, relative)));
-    } else if (relative.endsWith(".ts")) {
+    } else if (
+      relative.endsWith(".ts") &&
+      !relative.endsWith(".generated.ts")
+    ) {
       collected.push(relative);
     }
   }
@@ -240,8 +256,8 @@ const computeSalt = Effect.fnUntraced(function* computeSalt(
     { concurrency: "unbounded" }
   );
 
-  const files = [...saltFiles, ...discovered.flat()].toSorted((left, right) =>
-    left.localeCompare(right)
+  const files = [...new Set([...saltFiles, ...discovered.flat()])].toSorted(
+    (left, right) => left.localeCompare(right)
   );
 
   const hashes = yield* Effect.forEach(
@@ -254,7 +270,7 @@ const computeSalt = Effect.fnUntraced(function* computeSalt(
     { concurrency: 64 }
   );
 
-  return digest(`content-gen-v1\0${hashes.join("\n")}`);
+  return digest(`content-gen-v2\0${process.version}\0${hashes.join("\n")}`);
 });
 
 const emptyPayload = (salt: string): CachePayload => ({
@@ -324,15 +340,22 @@ export const openContentCache = Effect.fn("openContentCache")(
 
     const cachePath = path.join(cacheDir, "entries.json");
 
-    const loaded = yield* fs.readFileString(cachePath).pipe(
-      Effect.flatMap(
-        Schema.decodeUnknownEffect(Schema.fromJsonString(CachePayloadSchema))
-      ),
-      Effect.map((payload) =>
-        payload.salt === salt ? payload : emptyPayload(salt)
-      ),
-      Effect.orElseSucceed(() => emptyPayload(salt))
-    );
+    const { payload: loaded, saltMismatch } = yield* fs
+      .readFileString(cachePath)
+      .pipe(
+        Effect.flatMap(
+          Schema.decodeUnknownEffect(Schema.fromJsonString(CachePayloadSchema))
+        ),
+        Effect.map((payload) =>
+          payload.salt === salt
+            ? { payload, saltMismatch: false }
+            : { payload: emptyPayload(salt), saltMismatch: true }
+        ),
+        Effect.orElseSucceed(() => ({
+          payload: emptyPayload(salt),
+          saltMismatch: true,
+        }))
+      );
 
     const agentPages = trackRecord(loaded.agentPages);
     const blocks = trackRecord(loaded.blocks);
@@ -347,7 +370,7 @@ export const openContentCache = Effect.fn("openContentCache")(
     const wikiWarnings = trackRecord(loaded.wikiWarnings);
 
     let { debtLint, preparedCode } = loaded;
-    let scalarDirty = loaded.salt !== salt;
+    let scalarDirty = saltMismatch;
 
     const save = Effect.gen(function* saveContentCache() {
       const anyDirty =
