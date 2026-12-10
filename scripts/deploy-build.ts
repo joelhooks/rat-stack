@@ -66,6 +66,10 @@ const outputDigest = () => {
   const rows = outputPatterns
     .flatMap((pattern) => globSync(pattern, { cwd: root }))
     .flatMap((file) => {
+      if (file.startsWith("apps/web/dist/")) {
+        return [];
+      }
+
       const stat = statSync(path.join(root, file));
 
       return stat.isFile() ? [`${file}\0${stat.size}\0${stat.mtimeMs}`] : [];
@@ -99,7 +103,13 @@ const writeStamp = (stamp: BuildStamp) => {
   renameSync(temporary, stampPath);
 };
 
-const buildCommand = ["turbo", "run", "build", "--concurrency=1"];
+const buildCommand = [
+  "turbo",
+  "run",
+  "build",
+  "--concurrency=4",
+  "--filter=!@rat-stack/web",
+];
 
 try {
   const before = buildState();
