@@ -48,6 +48,12 @@ const failCoverage = (...problem: Parameters<typeof violation>) => {
   return Effect.logError(error.message).pipe(Effect.andThen(error));
 };
 
+const extractHeadHtml = (html: string) => {
+  const end = html.indexOf("</head>");
+
+  return end === -1 ? html : html.slice(0, end + 7);
+};
+
 export const validateOgRoutes = Effect.fnUntraced(function* validateOgRoutes<
   E,
   R,
@@ -61,51 +67,54 @@ export const validateOgRoutes = Effect.fnUntraced(function* validateOgRoutes<
   const imageFix =
     "add or repair the route card in `apps/site/scripts/generate-content.ts` and regenerate content.";
 
-  const images = yield* Effect.forEach((route: string) =>
-    Effect.gen(function* validateRoute() {
-      const path = ogImagePath(route);
-      const bytes = yield* input.png(path);
+  const images = yield* Effect.forEach(
+    required,
+    (route: string) =>
+      Effect.gen(function* validateRoute() {
+        const path = ogImagePath(route);
+        const bytes = yield* input.png(path);
 
-      if (bytes === null || !hasOgPngDimensions(bytes)) {
-        return yield* failCoverage(
-          `OG card for ${route} is missing or invalid at ${path}.`,
-          "Every exported or prerendered HTML route needs its own 1200×630 PNG for link previews.",
-          imageFix
+        if (bytes === null || !hasOgPngDimensions(bytes)) {
+          return yield* failCoverage(
+            `OG card for ${route} is missing or invalid at ${path}.`,
+            "Every exported or prerendered HTML route needs its own 1200×630 PNG for link previews.",
+            imageFix
+          );
+        }
+
+        const html = yield* input.html(route);
+
+        const head = DomUtils.getElementsByTagName(
+          "head",
+          parseDocument(extractHeadHtml(html ?? "")).children
+        ).at(0);
+
+        const tags =
+          head === undefined
+            ? []
+            : DomUtils.getElementsByTagName("meta", head.children);
+
+        const problems = ogMetadataProblems(
+          route,
+          input.origin,
+          (attribute, key) =>
+            tags.flatMap(({ attribs }) =>
+              attribs[attribute] === key ? [attribs.content ?? ""] : []
+            )
         );
-      }
 
-      const html = yield* input.html(route);
+        if (problems.length > 0) {
+          return yield* failCoverage(
+            `OG metadata for ${route} is invalid: ${problems.join(", ")}.`,
+            "Link previews need a versioned image URL and matching social metadata in the HTML head.",
+            `repair the route metadata in \`${input.metadataFile}\`.`
+          );
+        }
 
-      const head = DomUtils.getElementsByTagName(
-        "head",
-        parseDocument(html ?? "").children
-      ).at(0);
-
-      const tags =
-        head === undefined
-          ? []
-          : DomUtils.getElementsByTagName("meta", head.children);
-
-      const problems = ogMetadataProblems(
-        route,
-        input.origin,
-        (attribute, key) =>
-          tags.flatMap(({ attribs }) =>
-            attribs[attribute] === key ? [attribs.content ?? ""] : []
-          )
-      );
-
-      if (problems.length > 0) {
-        return yield* failCoverage(
-          `OG metadata for ${route} is invalid: ${problems.join(", ")}.`,
-          "Link previews need a versioned image URL and matching social metadata in the HTML head.",
-          `repair the route metadata in \`${input.metadataFile}\`.`
-        );
-      }
-
-      return path;
-    })
-  )(required);
+        return path;
+      }),
+    { concurrency: 16 }
+  );
 
   yield* Effect.log(
     `${input.surface} OG coverage: ${routes.length} routes; ${required.length} with cards; ${routes.length - required.length} excluded.`

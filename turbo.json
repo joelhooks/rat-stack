@@ -443,6 +443,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -453,6 +454,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -463,6 +465,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -473,6 +476,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -490,6 +494,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -500,6 +505,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -510,6 +516,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -520,6 +527,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -537,6 +545,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -547,6 +556,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -557,6 +567,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },
@@ -567,6 +578,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/site/src/observability.ts",
+        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
         "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
       ]
     },

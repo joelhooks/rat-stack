@@ -80,27 +80,32 @@ const makeOgElement = (page: OgPage, emojiDataUrl: string) => ({
   type: "div",
 });
 
+export const renderOgEmojiDataUrl = (emojiSvg: string) =>
+  `data:image/png;base64,${Buffer.from(
+    new Resvg(emojiSvg, {
+      fitTo: { mode: "width", value: 96 },
+      font: { loadSystemFonts: false },
+    })
+      .render()
+      .asPng()
+  ).toString("base64")}`;
+
 export const renderOgSvg = (
   page: OgPage,
   emojiSvg: string,
   regularFont: Buffer,
-  boldFont: Buffer
+  boldFont: Buffer,
+  emojiDataUrl = renderOgEmojiDataUrl(emojiSvg)
 ) =>
-  satori(
-    makeOgElement(
-      page,
-      `data:image/png;base64,${Buffer.from(new Resvg(emojiSvg, { fitTo: { mode: "width", value: 96 } }).render().asPng()).toString("base64")}`
-    ),
-    {
-      embedFont: true,
-      fonts: [
-        { data: regularFont, name: "JetBrains Mono", weight: 400 },
-        { data: boldFont, name: "JetBrains Mono", weight: 700 },
-      ],
-      height: 630,
-      width: 1200,
-    }
-  );
+  satori(makeOgElement(page, emojiDataUrl), {
+    embedFont: true,
+    fonts: [
+      { data: regularFont, name: "JetBrains Mono", weight: 400 },
+      { data: boldFont, name: "JetBrains Mono", weight: 700 },
+    ],
+    height: 630,
+    width: 1200,
+  });
 
 export const renderOgPng = (svg: string) =>
   new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng();

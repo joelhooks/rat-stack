@@ -6,10 +6,14 @@ import { readerNewsTitle } from "./reader-body-document.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 export const readerHomeFlags = Effect.fn("readerHomeFlags")(
-  function* readerHomeFlags(origin: string) {
-    const inputs = yield* prepareReaderSiteInputs;
+  function* readerHomeFlags(
+    origin: string,
+    preloadedInputs?: ReaderSiteInputs
+  ) {
+    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
     const page = inputs.pages.find((entry) => entry.path === "/");
 
     if (page === undefined) {

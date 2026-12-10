@@ -159,35 +159,106 @@ const excerptAround = (text: string, index: number) => {
   return `${start > 0 ? "…" : ""}${excerpt}${end < text.length ? "…" : ""}`;
 };
 
-const mentionIn = (page: LoreBuildPage, target: LoreNode) => {
+interface PreparedMentionPage {
+  readonly body: string;
+  readonly from: LorePageReference;
+  readonly searchable: string;
+  readonly searchableLower: string;
+  readonly wovenByTarget: ReadonlyMap<string, ReadonlyMap<string, number>>;
+}
+
+interface PreparedMentionTarget {
+  readonly asciiTermsLower: readonly string[] | undefined;
+  readonly node: LoreNode;
+  readonly pattern: RegExp;
+  readonly targetRoute: string;
+  readonly to: LorePageReference;
+}
+
+const isPureAscii = (value: string) => {
+  for (let index = 0; index < value.length; index += 1) {
+    if ((value.codePointAt(index) ?? 128) > 127) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const prepareMentionPage = (page: LoreBuildPage): PreparedMentionPage => {
+  const body = textWithoutFrontmatter(page.text);
+  const searchable = withoutMarkdownLinks(body);
+  const searchableLower = searchable.toLowerCase();
+  const wovenByTarget = new Map<string, Map<string, number>>();
+
+  for (const woven of page.wovenLinks ?? []) {
+    let counts = wovenByTarget.get(woven.target);
+
+    if (counts === undefined) {
+      counts = new Map<string, number>();
+      wovenByTarget.set(woven.target, counts);
+    }
+
+    const key = woven.term.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return {
+    body,
+    from: pageReference(page),
+    searchable,
+    searchableLower,
+    wovenByTarget,
+  };
+};
+
+const prepareMentionTarget = (
+  target: LoreNode
+): PreparedMentionTarget | null => {
   if (target.terms.length === 0) {
     return null;
   }
-
-  const body = textWithoutFrontmatter(page.text);
-  const searchable = withoutMarkdownLinks(body);
 
   const terms = target.terms.toSorted(
     (left, right) => right.length - left.length || left.localeCompare(right)
   );
 
-  const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?<term>${terms.map(escapedRegex).join("|")})(?![\\p{L}\\p{N}_])`,
-    "giu"
-  );
+  const asciiTermsLower = terms.every(isPureAscii)
+    ? terms.map((term) => term.toLowerCase())
+    : undefined;
 
-  const wovenCounts = new Map<string, number>();
+  return {
+    asciiTermsLower,
+    node: target,
+    pattern: new RegExp(
+      `(?<![\\p{L}\\p{N}_])(?<term>${terms.map(escapedRegex).join("|")})(?![\\p{L}\\p{N}_])`,
+      "giu"
+    ),
+    targetRoute: `/lore/${target.slug}`,
+    to: {
+      group: target.group,
+      id: target.id,
+      title: target.title,
+      url: target.url,
+    },
+  };
+};
 
-  for (const woven of page.wovenLinks ?? []) {
-    if (woven.target !== `/lore/${target.slug}`) {
-      continue;
-    }
-
-    const key = woven.term.toLowerCase();
-    wovenCounts.set(key, (wovenCounts.get(key) ?? 0) + 1);
+const mentionInPrepared = (
+  page: PreparedMentionPage,
+  target: PreparedMentionTarget
+) => {
+  if (
+    target.asciiTermsLower !== undefined &&
+    !target.asciiTermsLower.some((term) => page.searchableLower.includes(term))
+  ) {
+    return null;
   }
 
-  for (const match of searchable.matchAll(pattern)) {
+  const baseWoven = page.wovenByTarget.get(target.targetRoute);
+  const wovenCounts = baseWoven === undefined ? undefined : new Map(baseWoven);
+
+  for (const match of page.searchable.matchAll(target.pattern)) {
     const { groups, index } = match;
     const term = groups?.term;
 
@@ -195,15 +266,17 @@ const mentionIn = (page: LoreBuildPage, target: LoreNode) => {
       continue;
     }
 
-    const key = term.toLowerCase();
-    const wovenCount = wovenCounts.get(key) ?? 0;
+    if (wovenCounts !== undefined) {
+      const key = term.toLowerCase();
+      const wovenCount = wovenCounts.get(key) ?? 0;
 
-    if (wovenCount > 0) {
-      wovenCounts.set(key, wovenCount - 1);
-      continue;
+      if (wovenCount > 0) {
+        wovenCounts.set(key, wovenCount - 1);
+        continue;
+      }
     }
 
-    return excerptAround(body, index);
+    return excerptAround(page.body, index);
   }
 
   return null;
@@ -296,15 +369,21 @@ export const buildLoreGraph = ({
     }
   }
 
-  for (const page of pages) {
-    const from = pageReference(page);
+  const preparedPages = pages.map(prepareMentionPage);
 
-    for (const target of nodes) {
-      if (from.id === target.id) {
+  const preparedTargets = nodes.flatMap((node) => {
+    const prepared = prepareMentionTarget(node);
+
+    return prepared === null ? [] : [prepared];
+  });
+
+  for (const page of preparedPages) {
+    for (const target of preparedTargets) {
+      if (page.from.id === target.node.id) {
         continue;
       }
 
-      const excerpt = mentionIn(page, target);
+      const excerpt = mentionInPrepared(page, target);
 
       if (excerpt === null) {
         continue;
@@ -312,14 +391,9 @@ export const buildLoreGraph = ({
 
       const edge: LoreEdge = {
         excerpt,
-        from,
+        from: page.from,
         kind: "mention",
-        to: {
-          group: target.group,
-          id: target.id,
-          title: target.title,
-          url: target.url,
-        },
+        to: target.to,
       };
 
       edges.set(edgeKey(edge), edge);

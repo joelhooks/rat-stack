@@ -47,10 +47,30 @@ const options = (sourcePath: string) => ({
 export const parseBrainSource = (source: string, sourcePath: string) =>
   parseMdfx(source, options(sourcePath));
 
+const brainSourceCache = new Map<
+  string,
+  Effect.Success<ReturnType<typeof parseMdfx>>
+>();
+
+const brainSourceCacheLimit = 1000;
+
 export const parseBrainSourceSync = (source: string, sourcePath: string) => {
+  const key = `${sourcePath}\0${source}`;
+  const cached = brainSourceCache.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const result = Effect.runSyncExit(parseBrainSource(source, sourcePath));
 
   if (Exit.isSuccess(result)) {
+    if (brainSourceCache.size >= brainSourceCacheLimit) {
+      brainSourceCache.clear();
+    }
+
+    brainSourceCache.set(key, result.value);
+
     return result.value;
   }
 
