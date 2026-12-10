@@ -1,6 +1,7 @@
-import { Array as Arr, Effect, FileSystem, Order, Path, Schema } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 
+import { codeFingerprint } from "../../site/scripts/code-fingerprint.ts";
 import { writeFileAtomically } from "../../site/scripts/write-file-atomically.ts";
 
 const PageSummarySchema = Schema.Struct({
@@ -37,8 +38,6 @@ export interface CachedPreparedReader {
   readonly sourcesModule: string;
 }
 
-const emptyEntries: readonly string[] = [];
-
 const encoder = new TextEncoder();
 
 const sha256Text = Effect.fnUntraced(function* sha256Text(value: string) {
@@ -47,65 +46,17 @@ const sha256Text = Effect.fnUntraced(function* sha256Text(value: string) {
   return yield* digest.digestHex(Digest.sha256, encoder.encode(value));
 });
 
-const fixedInputs = [
+const readerInputs = [
+  ".brain/data/cafe/news.json",
+  ".brain/data/cafe/people.json",
+  ".brain/data/cafe/projects.json",
   ".brain/data/tube.json",
   ".brain/resources/learn-mode.mdfx",
   ".brain/resources/lore/services-capture-dependencies.mdfx",
   "apps/site/dist/content/manifest.json",
   "apps/site/dist/reader-source.json",
-  "apps/site/package.json",
   "apps/site/src/bundled-content.generated.ts",
-  "apps/web/package.json",
-  "package.json",
-  "pnpm-lock.yaml",
 ];
-
-const sourceRoots = [
-  "apps/site/scripts",
-  "apps/site/src",
-  "apps/web/scripts",
-  "apps/web/src",
-  "packages/core/src",
-  "packages/lore/src",
-  "packages/motion/src",
-];
-
-const listTsFiles = Effect.fnUntraced(function* listTsFiles(
-  repositoryRoot: string,
-  directory: string
-): Effect.fn.Return<
-  readonly string[],
-  never,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
-  const entries: readonly string[] = yield* fs
-    .readDirectory(path.join(repositoryRoot, directory))
-    .pipe(Effect.orElseSucceed(() => emptyEntries));
-
-  const collected: string[] = [];
-
-  for (const entry of Arr.sort(entries, Order.String)) {
-    const relative = `${directory}/${entry}`;
-
-    const info = yield* fs
-      .stat(path.join(repositoryRoot, relative))
-      .pipe(Effect.orElseSucceed(() => null));
-
-    if (info?.type === "Directory") {
-      collected.push(...(yield* listTsFiles(repositoryRoot, relative)));
-    } else if (
-      relative.endsWith(".ts") &&
-      !relative.endsWith(".generated.ts")
-    ) {
-      collected.push(relative);
-    }
-  }
-
-  return collected;
-});
 
 export const computeReaderCacheKey = Effect.fn("reader.cacheKey")(
   function* computeReaderCacheKey(
@@ -114,34 +65,14 @@ export const computeReaderCacheKey = Effect.fn("reader.cacheKey")(
     origin: string,
     preview: boolean
   ) {
-    const digest = yield* Digest.Digest;
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-
-    const discovered = yield* Effect.forEach(
-      sourceRoots,
-      (directory) => listTsFiles(repositoryRoot, directory),
-      { concurrency: "unbounded" }
-    );
-
-    const files = Arr.sort(
-      [...new Set([...fixedInputs, ...discovered.flat()])],
-      Order.String
-    );
-
-    const digests = yield* Effect.forEach(
-      files,
-      (file) =>
-        fs.readFile(path.join(repositoryRoot, file)).pipe(
-          Effect.flatMap((bytes) => digest.digestHex(Digest.sha256, bytes)),
-          Effect.map((hash) => `${file}\0${hash}`),
-          Effect.orElseSucceed(() => `${file}\0missing`)
-        ),
-      { concurrency: 32 }
+    const code = yield* codeFingerprint(
+      repositoryRoot,
+      "reader-build-v4",
+      readerInputs
     );
 
     return yield* sha256Text(
-      `reader-build-v3\0${process.version}\0${generation}\0${origin}\0${preview ? "preview" : "prod"}\0${digests.join("\n")}`
+      `${code}\0${generation}\0${origin}\0${preview ? "preview" : "prod"}`
     );
   }
 );

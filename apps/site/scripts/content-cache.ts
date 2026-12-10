@@ -2,6 +2,7 @@ import { CodeSnippet } from "@rat-stack/code-snippets";
 import type { CodeFence, Diagnostics } from "@rat-stack/code-snippets";
 import { Effect, FileSystem, Path, Schema } from "effect";
 
+import { codeFingerprint } from "./code-fingerprint.ts";
 import type { ContentBlock } from "./content-blocks.ts";
 import type { DebtLintResult } from "./content-lib.ts";
 import type { GlossaryFirstUseWarning } from "./glossary-first-use.ts";
@@ -177,101 +178,11 @@ export interface ContentCache {
   readonly save: Effect.Effect<void, never, FileSystem.FileSystem | Path.Path>;
 }
 
-const saltRoots = [
-  "apps/site/scripts",
-  "apps/site/src",
-  "apps/web/src/client/tube",
-  "apps/web/src/features",
-  "packages/capability/src",
-  "packages/code-snippets/src",
-  "packages/core/src",
-  "packages/learn/src",
-  "packages/lore/src",
-  "packages/og/src",
-];
-
-const saltFiles = [
-  "apps/site/package.json",
-  "package.json",
-  "packages/code-snippets/package.json",
-  "packages/core/package.json",
-  "packages/lore/package.json",
-  "packages/og/package.json",
-  "pnpm-lock.yaml",
-  "scripts/oxlint-debt-ledger.config.ts",
-  "scripts/oxlint-plugin-debt-ledger.ts",
-];
-
-const emptyStringArray: readonly string[] = [];
-
-const listTsFiles = Effect.fnUntraced(function* listTsFiles(
-  root: string,
-  directory: string
-): Effect.fn.Return<
-  readonly string[],
-  never,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
-  const entries = yield* fs
-    .readDirectory(path.join(root, directory))
-    .pipe(Effect.orElseSucceed(() => emptyStringArray));
-
-  const collected: string[] = [];
-
-  for (const entry of entries.toSorted((left, right) =>
-    left.localeCompare(right)
-  )) {
-    const relative = `${directory}/${entry}`;
-
-    const info = yield* fs
-      .stat(path.join(root, relative))
-      .pipe(Effect.orElseSucceed(() => null));
-
-    if (info?.type === "Directory") {
-      collected.push(...(yield* listTsFiles(root, relative)));
-    } else if (
-      relative.endsWith(".ts") &&
-      !relative.endsWith(".generated.ts")
-    ) {
-      collected.push(relative);
-    }
-  }
-
-  return collected;
-});
-
-const computeSalt = Effect.fnUntraced(function* computeSalt(
-  root: string,
-  digest: (value: string) => string
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
-  const discovered = yield* Effect.forEach(
-    saltRoots,
-    (directory) => listTsFiles(root, directory),
-    { concurrency: "unbounded" }
-  );
-
-  const files = [...new Set([...saltFiles, ...discovered.flat()])].toSorted(
-    (left, right) => left.localeCompare(right)
-  );
-
-  const hashes = yield* Effect.forEach(
-    files,
-    (file) =>
-      fs.readFileString(path.join(root, file)).pipe(
-        Effect.map((content) => `${file}\0${digest(content)}`),
-        Effect.orElseSucceed(() => `${file}\0missing`)
-      ),
-    { concurrency: 64 }
-  );
-
-  return digest(`content-gen-v2\0${process.version}\0${hashes.join("\n")}`);
-});
+const computeSalt = (root: string) =>
+  codeFingerprint(root, "content-gen-v3", [
+    "scripts/oxlint-debt-ledger.config.ts",
+    "scripts/oxlint-plugin-debt-ledger.ts",
+  ]);
 
 const emptyPayload = (salt: string): CachePayload => ({
   agentPages: {},
@@ -328,10 +239,10 @@ const decodePreparedCode = ({
 });
 
 export const openContentCache = Effect.fn("openContentCache")(
-  function* openContentCache(root: string, digest: (value: string) => string) {
+  function* openContentCache(root: string) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const salt = yield* computeSalt(root, digest);
+    const salt = yield* computeSalt(root);
 
     const cacheDir = path.join(
       root,

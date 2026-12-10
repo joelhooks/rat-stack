@@ -1425,7 +1425,7 @@ const program = Effect.gen(function* generateContent() {
   const output = path.join(root, "apps/site/src/bundled-content.generated.ts");
 
   const scope = yield* Effect.scope;
-  const cache = yield* openContentCache(root, digest);
+  const cache = yield* openContentCache(root);
 
   const { ensureShiki, ensureShikiFor, highlighter } = createLazyHighlighter(
     cache,
