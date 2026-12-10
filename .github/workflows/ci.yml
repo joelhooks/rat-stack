@@ -14,26 +14,24 @@ concurrency:
 
 jobs:
   checks:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       TURBO_API: ${{ vars.TURBO_API }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: local:rw,remote:rw
       TURBO_RUN_SUMMARY: "true"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Use Node.js 24.18.0
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24.18.0
       - name: Check portable paths
         env:
-          PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/path-fence.ts --base "$PATH_FENCE_BASE"
       - name: Enable corepack pnpm
         run: corepack enable && corepack prepare pnpm@11.29.0 --activate
@@ -41,17 +39,20 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Fetch pinned source objects
         run: pnpm sources:fetch
-      - name: Check and test
-        # 6882060, 4 cores/16 GB: median N1=479s, N2=265s, N4=271s; N2 worst test=39.13% of budget.
+      # 6882060, 4 cores/16 GB: median N1=479s, N2=265s, N4=271s; N2 worst test=39.13% of budget.
+      - name: Check and test with a read-only remote cache
         env:
           LANDMINES_BASE: ${{ github.event.pull_request.base.sha }}
+          TURBO_TOKEN: ${{ secrets.TURBO_READER_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+          TURBO_CACHE: local:rw,remote:r
         run: pnpm turbo run check test build --concurrency=2
       - name: Report Turbo cache story
         if: always()
         continue-on-error: true
         run: |
           mkdir -p .turbo
-          pnpm --silent turbo:summary --surface "${{ github.event_name == 'pull_request' && 'pr' || 'main' }}" --ref "$GITHUB_REF" | tee .turbo/cache-story.jsonl
+          pnpm --silent turbo:summary --surface pr --ref "$GITHUB_REF" | tee .turbo/cache-story.jsonl
           {
             printf '\n### Turbo cache story\n\n```json\n'
             cat .turbo/cache-story.jsonl
@@ -59,7 +60,61 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Turbo run summaries
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: turbo-runs
+          path: |
+            .turbo/runs/*.json
+            .turbo/cache-story.jsonl
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  main:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      TURBO_API: ${{ vars.TURBO_API }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_RUN_SUMMARY: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Use Node.js 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.18.0
+      - name: Check portable paths
+        env:
+          PATH_FENCE_BASE: ${{ github.event.before }}
+        run: node scripts/path-fence.ts --base "$PATH_FENCE_BASE"
+      - name: Enable corepack pnpm
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Fetch pinned source objects
+        run: pnpm sources:fetch
+      - name: Check and test with the remote cache writer
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+          TURBO_CACHE: local:rw,remote:rw
+        run: pnpm turbo run check test build --concurrency=2
+      - name: Report Turbo cache story
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p .turbo
+          pnpm --silent turbo:summary --surface main --ref "$GITHUB_REF" | tee .turbo/cache-story.jsonl
+          {
+            printf '\n### Turbo cache story\n\n```json\n'
+            cat .turbo/cache-story.jsonl
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Turbo run summaries
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: turbo-runs
           path: |
