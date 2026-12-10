@@ -172,6 +172,7 @@
     "@types/node": "24.19.4",
     "tla-ts": "0.0.10",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }

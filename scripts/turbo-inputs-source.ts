@@ -230,6 +230,9 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/patterns-rule.test.ts": hashed(
       ".brain/data/learn-cards/*.ts"
     ),
+    "packages/core/test/workflow-credentials.test.ts": hashed(
+      ".github/workflows/**"
+    ),
     "packages/database/test/local-layers.ts": hashed(
       "packages/database/migrations/**"
     ),

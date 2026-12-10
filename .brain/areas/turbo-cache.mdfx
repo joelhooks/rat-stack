@@ -85,17 +85,44 @@ A writer credential holder can replace artifacts within its team.
 Team separation does not protect writers from another writer in the same team.
 Only trusted CI should receive writer credentials.
 
-Use readers for deploy builds and worker gates that reuse artifacts without writing them.
+Use readers for pull request CI, deploy builds and worker gates that reuse artifacts without writing them.
 Readers can see all cached artifacts within their team.
 A reader with the signing key can verify signed artifacts but cannot upload them.
-This declaration enables readers; credential distribution remains a separate approved step.
+
+Pull request CI reads the reader from the `TURBO_READER_TOKEN` repository secret; the desk mints it with `pnpm turbo-cache:token --role reader`.
+Deploy builds and worker gates do not take the reader yet.
 
 Turbo owns optional signature verification; the Worker preserves the signature tag without verifying archive contents.
 rat-stack CI turns signing on with `remoteCache.signature` in `turbo.json` and the `TURBO_REMOTE_CACHE_SIGNATURE_KEY` secret.
-Turbo signs every upload and rejects an artifact with a missing or wrong signature, so a leaked cache token or bucket access cannot plant one.
+Turbo signs every upload and rejects an artifact with a missing or wrong signature.
+A leaked cache token or bucket access alone cannot plant one.
 
-Main and pull requests both use `local:rw,remote:rw`, so a merge whose tree a pull request already built replays from the cache.
-A writer able to poison the cache already has push access, and fork pull requests get no token.
+The key is symmetric, and pull request code can read it, so a signature does not prove an artifact came from reviewed code.
+The writer token is what keeps pull requests from uploading.
+
+Pull requests run the `checks` job, the required status check, with the reader and `local:rw,remote:r`.
+A `push` to `main` runs the separate `main` job with the writer and `local:rw,remote:rw`.
+GitHub sends every secret a job references to its runner before any step condition runs, so the writer lives in its own job.
+Each token sits in the `env` of the one step that runs Turbo.
+
+An empty reader secret leaves Turbo on the local cache only, and the run still passes.
+
+Worker branches live in this repo, so GitHub gives their pull requests every secret.
+With the writer and the signing key, unreviewed branch code could upload signed artifacts under any hash.
+Main and deploys would then trust those artifacts.
+
+Pull requests do not seed the remote cache.
+The first `main` build after a merge reruns tasks the pull request already ran.
+Pull request re-runs reuse only what `main` wrote.
+
+`packages/core/test/workflow-credentials.test.ts` checks every workflow.
+Top-level `permissions` must be exactly `contents: read`, no secret may sit in workflow or job `env`, and every `uses:` needs a commit SHA or image digest.
+
+In a workflow triggered by a pull request or merge group, any job without the main-push guard may name only `TURBO_READER_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`.
+That job may not read secrets dynamically, pass `secrets:` or `with:` to a called workflow, widen its permissions or set a remote-write `TURBO_CACHE`.
+The guard is exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'` on the job, with no other clause or interpolation.
+A job holding any other secret on a `push` trigger needs `on.push` to be exactly `branches: [main]` and that guard.
+
 The nightly and manual main canary also disable all cache reads.
 
 A red canary beside green cached checks calls for inspecting task inputs and environment declarations.
