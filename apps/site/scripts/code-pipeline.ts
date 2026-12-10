@@ -3,23 +3,26 @@ import type { CodeFence, CodeSnippet, Token } from "@rat-stack/code-snippets";
 import type { RootContent } from "mdast";
 
 import type { ComponentDefinition } from "./component-registry.ts";
-import { parseContentMarkdown, visitContentNodes } from "./svx-ast.ts";
+import { parseContentMarkdownReadonly, visitContentNodes } from "./svx-ast.ts";
 
 export const collectCodeFences = (
   source: string,
   sourcePath: string
 ): readonly CodeFence[] => {
   const nodes: CodeFence[] = [];
-  visitContentNodes(parseContentMarkdown(source, sourcePath), (node) => {
-    if (node.type === "code") {
-      nodes.push({
-        lang: node.lang,
-        line: node.position?.start.line ?? 1,
-        meta: node.meta,
-        value: node.value,
-      });
+  visitContentNodes(
+    parseContentMarkdownReadonly(source, sourcePath),
+    (node) => {
+      if (node.type === "code") {
+        nodes.push({
+          lang: node.lang,
+          line: node.position?.start.line ?? 1,
+          meta: node.meta,
+          value: node.value,
+        });
+      }
     }
-  });
+  );
 
   return nodes;
 };

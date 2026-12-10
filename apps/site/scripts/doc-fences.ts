@@ -84,9 +84,11 @@ export const referenceBodies = (snippets: Iterable<CodeSnippet>) =>
   );
 
 const outputFences = (routePath: string, text: string) =>
-  collectCodeFences(text, routePath).filter((node) =>
-    typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
-  );
+  text.includes("```") || text.includes("~~~")
+    ? collectCodeFences(text, routePath).filter((node) =>
+        typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
+      )
+    : [];
 
 export const assertPublishedFencesChecked = (
   published: readonly { readonly routePath: string; readonly text: string }[],
@@ -161,10 +163,9 @@ export const writeDocFences = Effect.fn("writeDocFences")(
         )
       );
 
-    const authored = (yield* Effect.forEach(
-      sourcePaths.values(),
-      readDocFences
-    )).flat();
+    const authored = (yield* Effect.forEach(sourcePaths, readDocFences, {
+      concurrency: 32,
+    })).flat();
 
     yield* reportDocFenceOptOuts(authored);
     yield* assertPublishedFencesChecked(
@@ -199,7 +200,10 @@ export const writeDocFences = Effect.fn("writeDocFences")(
         );
     };
 
-    yield* Effect.forEach(checked.values(), writeModule);
+    yield* Effect.forEach(checked, writeModule, {
+      concurrency: 32,
+      discard: true,
+    });
 
     yield* Effect.logInfo(
       `Doc fences: ${checked.length} typechecked, ${authored.length - checked.length} opted out`

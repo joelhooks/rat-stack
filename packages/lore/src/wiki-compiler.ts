@@ -67,6 +67,7 @@ export {
   htmlTokens,
   normalizeHtmlAttributeNewlines,
   parseContentMarkdown,
+  parseContentMarkdownReadonly,
   scanLeadingFrontmatterFence,
   stringifyContentMarkdown,
   stringifySourceMarkdown,

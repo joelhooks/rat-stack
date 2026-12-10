@@ -58,49 +58,109 @@ export const emitAssets = Effect.fn("emitAssets")(
     const documents = path.join(input.directory, "documents", generation);
     yield* fs.makeDirectory(assets, { recursive: true });
     yield* fs.makeDirectory(documents, { recursive: true });
-    const pages: (typeof ContentAssetManifest.Type.pages)[number][] = [];
 
-    for (const page of input.pages) {
-      const name = page.routePath === "/" ? "/index" : page.routePath;
-      const document = `${name}.html`;
-      const markdown = `${name}.md`;
-      yield* fs.makeDirectory(
-        path.dirname(path.join(documents, document.slice(1))),
-        { recursive: true }
+    const pages: (typeof ContentAssetManifest.Type.pages)[number][] =
+      input.pages.map((page) => {
+        const name = page.routePath === "/" ? "/index" : page.routePath;
+
+        return {
+          document: `${name}.html`,
+          markdown: `${name}.md`,
+          route: page.routePath,
+        };
+      });
+
+    const directories = new Set<string>([assets, documents]);
+
+    for (const entry of pages) {
+      directories.add(
+        path.dirname(path.join(documents, entry.document.slice(1)))
       );
-      yield* fs.makeDirectory(
-        path.dirname(path.join(assets, markdown.slice(1))),
-        {
-          recursive: true,
-        }
-      );
-      const temporaryHtml = path.join(temporary, "page.html");
-      const temporaryMarkdown = path.join(temporary, "page.md");
-      yield* fs.writeFileString(temporaryHtml, page.documentHtml);
-      yield* fs.writeFileString(temporaryMarkdown, page.text);
-      yield* fs.rename(temporaryHtml, path.join(documents, document.slice(1)));
-      yield* fs.rename(temporaryMarkdown, path.join(assets, markdown.slice(1)));
-      pages.push({ document, markdown, route: page.routePath });
+      directories.add(path.dirname(path.join(assets, entry.markdown.slice(1))));
     }
 
     for (const image of input.images) {
-      const output = path.join(assets, image.path.slice(1));
-      yield* fs.makeDirectory(path.dirname(output), { recursive: true });
-      const temporaryImage = path.join(temporary, "image");
-      yield* fs.writeFile(temporaryImage, Buffer.from(image.base64, "base64"));
-      yield* fs.rename(temporaryImage, output);
+      directories.add(path.dirname(path.join(assets, image.path.slice(1))));
     }
 
     for (const record of input.data ?? []) {
-      const output = path.join(assets, record.path.slice(1));
-      yield* fs.makeDirectory(path.dirname(output), { recursive: true });
-      const temporaryData = path.join(temporary, "data.json");
-      yield* fs.writeFileString(
-        temporaryData,
-        JSON.stringify({ data: record.value, generation })
-      );
-      yield* fs.rename(temporaryData, output);
+      directories.add(path.dirname(path.join(assets, record.path.slice(1))));
     }
+
+    yield* Effect.forEach(
+      [...directories],
+      (directory) => fs.makeDirectory(directory, { recursive: true }),
+      { concurrency: 32, discard: true }
+    );
+
+    const writeAtomicString = Effect.fnUntraced(function* writeString(
+      temporaryName: string,
+      target: string,
+      content: string
+    ) {
+      const temporaryFile = path.join(temporary, temporaryName);
+      yield* fs.writeFileString(temporaryFile, content);
+      yield* fs.rename(temporaryFile, target);
+    });
+
+    const writeAtomicBytes = Effect.fnUntraced(function* writeBytes(
+      temporaryName: string,
+      target: string,
+      content: Uint8Array
+    ) {
+      const temporaryFile = path.join(temporary, temporaryName);
+      yield* fs.writeFile(temporaryFile, content);
+      yield* fs.rename(temporaryFile, target);
+    });
+
+    yield* Effect.forEach(
+      input.pages.map((page, index) => ({
+        entry: pages[index],
+        index,
+        page,
+      })),
+      ({ entry, index, page }) =>
+        entry === undefined
+          ? Effect.void
+          : Effect.all(
+              [
+                writeAtomicString(
+                  `page-${index}.html`,
+                  path.join(documents, entry.document.slice(1)),
+                  page.documentHtml
+                ),
+                writeAtomicString(
+                  `page-${index}.md`,
+                  path.join(assets, entry.markdown.slice(1)),
+                  page.text
+                ),
+              ],
+              { concurrency: "unbounded", discard: true }
+            ),
+      { concurrency: 32, discard: true }
+    );
+
+    yield* Effect.forEach(
+      input.images.map((image, index) => ({ image, index })),
+      ({ image, index }) =>
+        writeAtomicBytes(
+          `image-${index}`,
+          path.join(assets, image.path.slice(1)),
+          Buffer.from(image.base64, "base64")
+        ),
+      { concurrency: 32, discard: true }
+    );
+
+    yield* Effect.forEach(
+      (input.data ?? []).map((record, index) => ({ index, record })),
+      ({ index, record }) =>
+        writeAtomicString(
+          `data-${index}.json`,
+          path.join(assets, record.path.slice(1)),
+          JSON.stringify({ data: record.value, generation })
+        ),
+      { concurrency: 32, discard: true }
+    );
 
     const manifest = {
       data: input.data?.map((record) => record.path),

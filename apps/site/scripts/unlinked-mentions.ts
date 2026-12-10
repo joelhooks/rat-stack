@@ -163,18 +163,21 @@ export const findUnlinkedMentions = (
 ): readonly UnlinkedMention[] => {
   const mentions: UnlinkedMention[] = [];
 
+  const compiledTerms = terms.map((entry) => ({
+    entry,
+    pattern: new RegExp(
+      `(?<![\\p{L}\\p{N}_])${escapeRegex(entry.term)}(?![\\p{L}\\p{N}_])`,
+      "iu"
+    ),
+  }));
+
   for (const page of pages) {
     const found = new Set<string>();
 
-    for (const entry of terms) {
+    for (const { entry, pattern } of compiledTerms) {
       if (entry.routePath === page.route || found.has(entry.routePath)) {
         continue;
       }
-
-      const pattern = new RegExp(
-        `(?<![\\p{L}\\p{N}_])${escapeRegex(entry.term)}(?![\\p{L}\\p{N}_])`,
-        "iu"
-      );
 
       for (const segment of page.prose) {
         const match = pattern.exec(segment.text);

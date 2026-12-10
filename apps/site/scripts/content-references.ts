@@ -13,6 +13,7 @@ import {
   contentRoot,
   htmlTokens,
   parseContentMarkdown,
+  parseContentMarkdownReadonly,
   visitContentNodes,
 } from "./svx-ast.ts";
 
@@ -48,7 +49,9 @@ export const resolveReferencedBlock = (
 };
 
 export const extractBlockReferences = (source: string) =>
-  readLegacyRefs(parseContentMarkdown(source));
+  source.includes("<Ref")
+    ? readLegacyRefs(parseContentMarkdownReadonly(source))
+    : [];
 
 export const validateBlockReferences = (
   pages: readonly { readonly rawText: string; readonly sourcePath: string }[],

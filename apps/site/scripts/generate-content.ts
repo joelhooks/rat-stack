@@ -811,19 +811,19 @@ export const runDebtLint = Effect.fn("runDebtLint")(function* runDebtLint(
   }
 
   const chunks = Arr.chunksOf(debtSourcePaths, chunkSize ?? 500);
-  const results: DebtLintResult[] = [];
 
-  for (const [index, chunk] of chunks.entries()) {
-    results.push(
-      yield* runDebtLintChunk(
+  const results = yield* Effect.forEach(
+    chunks.map((chunk, index) => ({ chunk, index })),
+    ({ chunk, index }) =>
+      runDebtLintChunk(
         root,
         chunk,
         index,
         chunks.length,
         debtSourcePaths.length
-      )
-    );
-  }
+      ),
+    { concurrency: 4 }
+  );
 
   return yield* mergeDebtLintResults(results, debtSourcePaths.length);
 });
@@ -1844,25 +1844,20 @@ const program = Effect.gen(function* generateContent() {
             blockReferenceRegistry
           );
 
+        const cleanText = deriveAgentMarkdown(
+          skill.rawText,
+          skill.sourcePath,
+          blockReferenceRegistry
+        );
+
         return {
           bodyHtml,
           linkedLoreRoutes,
           linkedLoreTerms,
           skill: {
             ...skill,
-            cleanText: deriveAgentMarkdown(
-              skill.rawText,
-              skill.sourcePath,
-              blockReferenceRegistry
-            ),
-            text: appendLoreMarkdown(
-              deriveAgentMarkdown(
-                skill.rawText,
-                skill.sourcePath,
-                blockReferenceRegistry
-              ),
-              linkedLoreRoutes
-            ),
+            cleanText,
+            text: appendLoreMarkdown(cleanText, linkedLoreRoutes),
           },
           unlinkedProse,
         };
@@ -2353,7 +2348,17 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       pageRoute: "/",
       sourcePath: "ratstack-home.md",
-      text: `${homeMarkdownSource}\n${homeMarkdownTemplate}`.replaceAll(
+      text: homeMarkdownSource.replaceAll(originToken, "https://ratstack.sh"),
+    },
+    {
+      pageRoute: "/",
+      sourcePath: "ratstack-home.md",
+      text: homeMarkdownTemplate.replaceAll(originToken, "https://ratstack.sh"),
+    },
+    {
+      pageRoute: "/skills",
+      sourcePath: "ratstack-skills.md",
+      text: skillIndexSourceMarkdown.replaceAll(
         originToken,
         "https://ratstack.sh"
       ),
@@ -2361,7 +2366,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       pageRoute: "/skills",
       sourcePath: "ratstack-skills.md",
-      text: `${skillIndexSourceMarkdown}\n${skillIndexMarkdown}`.replaceAll(
+      text: skillIndexMarkdown.replaceAll(originToken, "https://ratstack.sh"),
+    },
+    {
+      pageRoute: "/lore",
+      sourcePath: "ratstack-lore.md",
+      text: loreIndexSourceMarkdown.replaceAll(
         originToken,
         "https://ratstack.sh"
       ),
@@ -2369,10 +2379,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       pageRoute: "/lore",
       sourcePath: "ratstack-lore.md",
-      text: `${loreIndexSourceMarkdown}\n${loreIndexMarkdown}`.replaceAll(
-        originToken,
-        "https://ratstack.sh"
-      ),
+      text: loreIndexMarkdown.replaceAll(originToken, "https://ratstack.sh"),
     },
     {
       pageRoute: "/systems",
@@ -2382,34 +2389,63 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         "https://ratstack.sh"
       ),
     },
-    ...lawBodies.map(({ spec }) => ({
-      pageRoute: spec.routePath,
-      sourcePath: spec.sourcePath,
-      text: `${spec.rawText}\n${spec.text}`.replaceAll(
-        originToken,
-        "https://ratstack.sh"
-      ),
-    })),
-    ...skillBodies.map(({ skill }) => ({
-      pageRoute: skill.routePath,
-      sourcePath: skill.sourcePath,
-      text: `${skill.rawText}\n${skill.text}`.replaceAll(
-        originToken,
-        "https://ratstack.sh"
-      ),
-    })),
-    ...loreBodies.map(({ lore }) => ({
-      pageRoute: lore.routePath,
-      sourcePath: lore.sourcePath,
-      text: `${lore.rawText}\n${lore.text}\n${lore.sources.map((source) => `<a href="${escapeHtml(source)}">`).join("\n")}`.replaceAll(
-        originToken,
-        "https://ratstack.sh"
-      ),
-    })),
+    ...lawBodies.flatMap(({ spec }) => [
+      {
+        pageRoute: spec.routePath,
+        sourcePath: spec.sourcePath,
+        text: spec.rawText.replaceAll(originToken, "https://ratstack.sh"),
+      },
+      {
+        pageRoute: spec.routePath,
+        sourcePath: spec.sourcePath,
+        text: spec.text.replaceAll(originToken, "https://ratstack.sh"),
+      },
+    ]),
+    ...skillBodies.flatMap(({ skill }) => [
+      {
+        pageRoute: skill.routePath,
+        sourcePath: skill.sourcePath,
+        text: skill.rawText.replaceAll(originToken, "https://ratstack.sh"),
+      },
+      {
+        pageRoute: skill.routePath,
+        sourcePath: skill.sourcePath,
+        text: skill.text.replaceAll(originToken, "https://ratstack.sh"),
+      },
+    ]),
+    ...loreBodies.flatMap(({ lore }) => [
+      {
+        pageRoute: lore.routePath,
+        sourcePath: lore.sourcePath,
+        text: lore.rawText.replaceAll(originToken, "https://ratstack.sh"),
+      },
+      {
+        pageRoute: lore.routePath,
+        sourcePath: lore.sourcePath,
+        text: lore.text.replaceAll(originToken, "https://ratstack.sh"),
+      },
+      ...(lore.sources.length === 0
+        ? []
+        : [
+            {
+              pageRoute: lore.routePath,
+              sourcePath: lore.sourcePath,
+              text: lore.sources
+                .map((source) => `<a href="${escapeHtml(source)}">`)
+                .join("\n")
+                .replaceAll(originToken, "https://ratstack.sh"),
+            },
+          ]),
+    ]),
     {
       pageRoute: trapRoutePath,
       sourcePath: "no-verify.md",
-      text: `${noVerifyMarkdown}\n${noVerifyAgentMarkdown}`.replaceAll(
+      text: noVerifyMarkdown.replaceAll(originToken, "https://ratstack.sh"),
+    },
+    {
+      pageRoute: trapRoutePath,
+      sourcePath: "no-verify.md",
+      text: noVerifyAgentMarkdown.replaceAll(
         originToken,
         "https://ratstack.sh"
       ),
@@ -3117,17 +3153,16 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const pageMarkdown = deriveAgentMarkdown(
-          `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
-          "published-page.md"
-        );
-
         const bodyMarkdown = deriveAgentMarkdown(
           spec.cleanText,
           "published-page.md"
         );
 
-        const text = renderAgentPage(pageMarkdown, spec.routePath, spec.title);
+        const text = renderAgentPage(
+          `${spec.text}${pageFooterMarkdown(spec.routePath)}`,
+          spec.routePath,
+          spec.title
+        );
 
         return {
           ...contentDates(spec.rawText, spec.sourcePath),
@@ -3163,21 +3198,20 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const pageMarkdown = deriveAgentMarkdown(
-          withNewsCallout(
-            `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
-            skill.routePath
-          ),
-          "published-skill.md"
-        );
-
         const bodyMarkdown = deriveAgentMarkdown(
           skill.cleanText,
           "published-skill.md"
         );
 
         const text = contentWithOrigin(
-          renderAgentPage(pageMarkdown, skill.routePath, skill.name),
+          renderAgentPage(
+            withNewsCallout(
+              `${skill.text}${pageFooterMarkdown(skill.routePath)}`,
+              skill.routePath
+            ),
+            skill.routePath,
+            skill.name
+          ),
           "https://ratstack.sh"
         );
 
@@ -3215,20 +3249,19 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           contentVersion
         );
 
-        const pageMarkdown = deriveAgentMarkdown(
-          withNewsCallout(
-            `${lore.text}${pageFooterMarkdown(lore.routePath)}`,
-            lore.routePath
-          ),
-          "published-lore.md"
-        );
-
         const bodyMarkdown = deriveAgentMarkdown(
           lore.cleanText,
           "published-lore.md"
         );
 
-        const text = renderAgentPage(pageMarkdown, lore.routePath, lore.title);
+        const text = renderAgentPage(
+          withNewsCallout(
+            `${lore.text}${pageFooterMarkdown(lore.routePath)}`,
+            lore.routePath
+          ),
+          lore.routePath,
+          lore.title
+        );
 
         return {
           ...contentDates(lore.rawText, lore.sourcePath),
