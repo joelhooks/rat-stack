@@ -1,6 +1,28 @@
 [
   {
     "kind": "launch",
+    "url": "https://github.com/vjeux/slean",
+    "source": "https://github.com/vjeux/slean",
+    "title": "slean: agents rewrite the Lean 4 theorem prover in Rust",
+    "summary": "A Lean 4-compatible implementation in Rust, aimed at faster builds. Every change is checked against the official Lean release. Started in December; nothing works yet.",
+    "date": "2026-12-10",
+    "repo": "vjeux/slean",
+    "author": {
+      "github": "vjeux",
+      "x": "Vjeux"
+    },
+    "engagement": {
+      "stars": 35
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 2,
+      "topic": "slean",
+      "why": "Agents port a compiler, checked against the original"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://github.com/Effect-TS/effect-days-2026-workshop",
     "source": "https://github.com/Effect-TS/effect-days-2026-workshop",
     "title": "Effect Days 2026 workshop: a full Effect app to clone",
@@ -97,7 +119,7 @@
       "x": "Pentiminax"
     },
     "engagement": {
-      "views": 922
+      "views": 1894
     },
     "interest": {
       "substance": "technique",
@@ -123,6 +145,50 @@
       "editorial": 1,
       "topic": "tla-ts",
       "why": "Model-check real Effect code in less time"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/danieljvdm/effect-ui-storybook",
+    "source": "https://github.com/danieljvdm/effect-ui-storybook",
+    "title": "effect-ui-storybook: a workbench for Effect UI components",
+    "summary": "A component workbench for Effect UI: browse each component's test cases in the browser, edit their inputs and watch the messages they send. Live demo.",
+    "date": "2026-12-08",
+    "repo": "danieljvdm/effect-ui-storybook",
+    "author": {
+      "github": "danieljvdm",
+      "x": "danieljvdm"
+    },
+    "engagement": {
+      "stars": 0
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-ui-storybook",
+      "why": "Stories double as tests, so nothing drifts"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/davidnussio/effect-os",
+    "source": "https://github.com/davidnussio/effect-os",
+    "title": "EffectOS boots Linux into a program written with Effect",
+    "summary": "An experimental Linux system whose startup program is written in TypeScript with Effect, with a typed shell. A browser demo runs the real image, slowly.",
+    "date": "2026-12-08",
+    "repo": "davidnussio/effect-os",
+    "author": {
+      "github": "davidnussio",
+      "x": "davidnussio"
+    },
+    "engagement": {
+      "stars": 0
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "effect-os",
+      "why": "Effect services start and stop a whole operating system"
     }
   },
   {
