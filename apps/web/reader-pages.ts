@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { NodeServices } from "@effect/platform-node";
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import type { Plugin } from "vite";
 
 import { prepareReader } from "./scripts/reader-build.js";
@@ -9,11 +9,12 @@ import type { PreparedReaderBuild } from "./scripts/reader-build.js";
 import { ReaderSource } from "./src/reader-cafe.js";
 import { ReaderErrorTemplate } from "./src/server/reader-error-template.js";
 
-const preparedPages = Effect.gen(function* preparedPages() {
+const preparedPages = Effect.fnUntraced(function* preparedPages(root: string) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
 
   const source = yield* fs.readFileString(
-    fileURLToPath(new URL("dist/reader-pages.json", import.meta.url))
+    path.join(root, "dist/reader-pages.json")
   );
 
   const pages = yield* Schema.decodeEffect(
@@ -29,16 +30,17 @@ const preparedPages = Effect.gen(function* preparedPages() {
   )(pages);
 
   return {
-    paths: `export const readerPagePaths = ${JSON.stringify(sources.map(([path]) => path))};`,
+    paths: `export const readerPagePaths = ${JSON.stringify(sources.map(([routePath]) => routePath))};`,
     sources: `export const readerPageSources = ${JSON.stringify(sources)};`,
   };
-}).pipe(Effect.provide(NodeServices.layer));
+}, Effect.provide(NodeServices.layer));
 
-const preparedError = Effect.gen(function* preparedError() {
+const preparedError = Effect.fnUntraced(function* preparedError(root: string) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
 
   const source = yield* fs.readFileString(
-    fileURLToPath(new URL("dist/reader-error.json", import.meta.url))
+    path.join(root, "dist/reader-error.json")
   );
 
   const template = yield* Schema.decodeEffect(
@@ -50,74 +52,100 @@ const preparedError = Effect.gen(function* preparedError() {
   )(template);
 
   return `export const readerErrorTemplate = ${encoded};`;
-}).pipe(Effect.provide(NodeServices.layer));
+}, Effect.provide(NodeServices.layer));
 
-export const readerPagesPlugin = (): Plugin => {
+export interface ReaderPagesPluginOptions {
+  readonly prepare?: (
+    root: string
+  ) => Effect.Effect<PreparedReaderBuild, unknown>;
+}
+
+export interface ReaderPagesConfig {
+  readonly build: { readonly watch: object | null };
+  readonly command: "build" | "serve";
+  readonly root: string;
+}
+
+export const readerPagesHooks = (options: ReaderPagesPluginOptions = {}) => {
+  const prepareFor = options.prepare ?? prepareReader;
+  let root = fileURLToPath(new URL(".", import.meta.url));
   let prepared: PreparedReaderBuild | undefined;
   let preparePromise: Promise<void> | undefined;
+  let prepareHolds = false;
+
+  const configResolved = (config: ReaderPagesConfig) => {
+    ({ root } = config);
+
+    const reusable = config.command === "build" && config.build.watch === null;
+
+    const prepare = () =>
+      Effect.runPromise(
+        prepareFor(config.root).pipe(
+          Effect.tap((result) =>
+            Effect.sync(() => {
+              prepared = reusable ? result : undefined;
+            })
+          ),
+          Effect.onError(() =>
+            Effect.sync(() => {
+              prepareHolds = false;
+            })
+          ),
+          Effect.asVoid
+        )
+      );
+
+    if (!reusable) {
+      prepared = undefined;
+
+      return prepare();
+    }
+
+    if (!prepareHolds || preparePromise === undefined) {
+      prepareHolds = true;
+      preparePromise = prepare();
+    }
+
+    return preparePromise;
+  };
+
+  const load = (id: string) => {
+    if (id === "\0virtual:reader-pages") {
+      return prepared === undefined
+        ? Effect.runPromise(
+            preparedPages(root).pipe(Effect.map((loaded) => loaded.paths))
+          )
+        : Promise.resolve(prepared.pathsModule);
+    }
+
+    if (id === "\0virtual:reader-page-sources") {
+      return prepared === undefined
+        ? Effect.runPromise(
+            preparedPages(root).pipe(Effect.map((loaded) => loaded.sources))
+          )
+        : Promise.resolve(prepared.sourcesModule);
+    }
+
+    if (id === "\0virtual:reader-error") {
+      return prepared === undefined
+        ? Effect.runPromise(preparedError(root))
+        : Promise.resolve(prepared.errorModule);
+    }
+
+    return Promise.resolve(null);
+  };
+
+  return { configResolved, load };
+};
+
+export const readerPagesPlugin = (
+  options: ReaderPagesPluginOptions = {}
+): Plugin => {
+  const hooks = readerPagesHooks(options);
 
   return {
-    configResolved: (config) => {
-      const reusable =
-        config.command === "build" && config.build.watch === null;
-
-      const prepare = () =>
-        Effect.runPromise(
-          prepareReader(config.root).pipe(
-            Effect.tap((result) =>
-              Effect.sync(() => {
-                prepared = reusable ? result : undefined;
-              })
-            ),
-            Effect.tapError(() =>
-              Effect.sync(() => {
-                preparePromise = undefined;
-              })
-            ),
-            Effect.asVoid
-          )
-        );
-
-      if (!reusable) {
-        return prepare();
-      }
-
-      preparePromise ??= prepare();
-
-      return preparePromise;
-    },
-    // @effect-diagnostics-next-line asyncFunction:off -- Vite awaits this build-time virtual module boundary.
-    load: async (id) => {
-      if (id === "\0virtual:reader-pages") {
-        if (prepared !== undefined) {
-          return prepared.pathsModule;
-        }
-
-        const loaded = await Effect.runPromise(preparedPages);
-
-        return loaded.paths;
-      }
-
-      if (id === "\0virtual:reader-page-sources") {
-        if (prepared !== undefined) {
-          return prepared.sourcesModule;
-        }
-
-        const loaded = await Effect.runPromise(preparedPages);
-
-        return loaded.sources;
-      }
-
-      if (id === "\0virtual:reader-error") {
-        if (prepared !== undefined) {
-          return prepared.errorModule;
-        }
-
-        return await Effect.runPromise(preparedError);
-      }
-
-      return null;
-    },
+    configResolved: (config) => hooks.configResolved(config),
+    load: (id) => hooks.load(id),
     name: "reader-pages",
     resolveId: (id) =>
       id === "virtual:reader-pages" ||
