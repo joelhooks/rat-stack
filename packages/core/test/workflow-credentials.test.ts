@@ -10,132 +10,270 @@ import { fenceMessage } from "./fixtures/fence-message.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
-const writerSecrets = new Set(["TURBO_TOKEN"]);
+const pullRequestSecrets = new Set([
+  "TURBO_READER_TOKEN",
+  "TURBO_REMOTE_CACHE_SIGNATURE_KEY",
+]);
 
-const pullRequestEvents = new Set(["pull_request", "pull_request_target"]);
+const pullRequestEvents = new Set([
+  "pull_request",
+  "pull_request_target",
+  "merge_group",
+]);
 
-const Scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+const mainPushTerms = [
+  "github.event_name == 'push'",
+  "github.ref == 'refs/heads/main'",
+];
 
-const Env = Schema.optional(
-  Schema.Record(Schema.String, Schema.NullOr(Scalar))
-);
+const mainOnlyPush = JSON.stringify({ branches: ["main"] });
+
+const JsonRecord = Schema.Record(Schema.String, Schema.Json);
+
+const JsonList = Schema.Array(Schema.Json);
 
 const Condition = Schema.optional(
   Schema.Union([Schema.String, Schema.Boolean])
 );
 
 const Step = Schema.Struct({
-  env: Env,
-  if: Condition,
-  run: Schema.optional(Schema.String),
+  env: Schema.optional(JsonRecord),
   uses: Schema.optional(Schema.String),
-  with: Env,
 });
 
 const Job = Schema.Struct({
-  env: Env,
+  env: Schema.optional(JsonRecord),
   if: Condition,
-  secrets: Schema.optional(
-    Schema.Union([
-      Schema.Literal("inherit"),
-      Schema.Record(Schema.String, Schema.String),
-    ])
-  ),
+  permissions: Schema.optional(Schema.Json),
+  secrets: Schema.optional(Schema.Json),
   steps: Schema.optional(Schema.Array(Step)),
   uses: Schema.optional(Schema.String),
+  with: Schema.optional(JsonRecord),
 });
-
-const EventList = Schema.Array(Schema.String);
-
-const EventMap = Schema.Record(Schema.String, Schema.Unknown);
-
-const Triggers = Schema.Union([Schema.String, EventList, EventMap]);
-
-const Permissions = Schema.optional(
-  Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])
-);
 
 const Workflow = Schema.Struct({
-  env: Env,
-  jobs: Schema.Record(Schema.String, Job),
-  on: Triggers,
-  permissions: Permissions,
+  env: Schema.optional(JsonRecord),
+  jobs: JsonRecord,
+  on: Schema.Json,
+  permissions: Schema.optional(Schema.Json),
 });
 
-type WorkflowEnv = (typeof Step.Type)["env"];
+type Json = Schema.Json;
 
-type WorkflowCondition = (typeof Step.Type)["if"];
+type JobCondition = (typeof Job.Type)["if"];
 
 const decodeWorkflow = Schema.decodeUnknownSync(Workflow);
+
+const decodeJob = Schema.decodeUnknownSync(Job);
+
+const isString = Schema.is(Schema.String);
+
+const isList = Schema.is(JsonList);
+
+const isRecord = Schema.is(JsonRecord);
 
 const pinned =
   /^(?:\.\/|docker:\/\/[^@]+@sha256:[0-9a-f]{64}$|[\w.-]+\/[\w./-]+@[0-9a-f]{40}$)/u;
 
-const pushOnlyGuard = /^github\.event_name == 'push'(?: && [^|]+)?$/u;
+const expressionBodies = /\$\{\{(?<body>[\s\S]*?)\}\}/gu;
 
-const secretReference =
-  /secrets(?:\.|\[\s*['"])(?<name>[A-Za-z_][A-Za-z0-9_]*)/gu;
+const secretsContext = /(?<![\w.])secrets\b/giu;
 
-const expressionBody = /^\$\{\{\s*(?<body>.*?)\s*\}\}$/u;
+const namedSecret =
+  /^\s*(?:\.\s*(?<dotted>[a-z_][a-z0-9_-]*)|\[\s*['"](?<quoted>[a-z_][a-z0-9_-]*)['"]\s*\])/iu;
 
-const isPushOnly = (condition: WorkflowCondition) => {
-  const text = String(condition ?? "").trim();
+const remoteWrite = /remote:\s*r?w/iu;
 
-  return pushOnlyGuard.test(expressionBody.exec(text)?.groups?.body ?? text);
+const expressionsIn = (value: Json, key = ""): readonly string[] => {
+  if (isString(value)) {
+    const bodies = [...value.matchAll(expressionBodies)].map(
+      (match) => match.groups?.body ?? ""
+    );
+
+    return key === "if" ? [value, ...bodies] : bodies;
+  }
+
+  if (isList(value)) {
+    return value.flatMap((item) => expressionsIn(item));
+  }
+
+  if (isRecord(value)) {
+    return Object.entries(value).flatMap(([name, item]) =>
+      expressionsIn(item, name)
+    );
+  }
+
+  return key === "if" ? [String(value)] : [];
 };
 
-const envText = (env: WorkflowEnv) =>
-  Object.values(env ?? {})
-    .map(String)
-    .join("\n");
+interface SecretUse {
+  readonly dynamic: boolean;
+  readonly names: readonly string[];
+}
 
-const secretsIn = (text: string): readonly string[] =>
-  text.includes("toJSON(secrets)")
-    ? [...writerSecrets]
-    : [...text.matchAll(secretReference)].map(
-        (match) => match.groups?.name ?? ""
-      );
+const secretUse = (value: Json): SecretUse => {
+  const names: string[] = [];
+  let dynamic = false;
 
-const eventsOf = (on: typeof Triggers.Type): readonly string[] => {
-  if (Schema.is(Schema.String)(on)) {
+  for (const expression of expressionsIn(value)) {
+    for (const match of expression.matchAll(secretsContext)) {
+      const rest = expression.slice(match.index + match[0].length);
+      const named = namedSecret.exec(rest)?.groups;
+      const name = named?.dotted ?? named?.quoted;
+
+      if (name === undefined) {
+        dynamic = true;
+      } else {
+        names.push(name.toUpperCase());
+      }
+    }
+  }
+
+  return { dynamic, names };
+};
+
+const touchesSecrets = (value: Json) => {
+  const use = secretUse(value);
+
+  return use.dynamic || use.names.length > 0;
+};
+
+const outsidePullRequestAllowlist = (use: SecretUse) =>
+  use.names.filter((name) => !pullRequestSecrets.has(name));
+
+const eventsOf = (on: Json): readonly string[] => {
+  if (isString(on)) {
     return [on];
   }
 
-  return Schema.is(EventList)(on) ? on : Object.keys(on);
+  if (isList(on)) {
+    return on.filter(isString);
+  }
+
+  return isRecord(on) ? Object.keys(on) : [];
 };
 
-const isContentsRead = (permissions: typeof Workflow.Type.permissions) =>
-  JSON.stringify(permissions) === JSON.stringify({ contents: "read" });
+const pushFilter = (on: Json) =>
+  isRecord(on) ? JSON.stringify(on.push ?? null) : "null";
 
-const envSecretFailures = (file: string, scope: string, env: WorkflowEnv) =>
+const isMainPushGuard = (condition: JobCondition) => {
+  const text = String(condition ?? "")
+    .trim()
+    .replace(/^\$\{\{(?<body>[\s\S]*)\}\}$/u, "$<body>")
+    .replaceAll(/\s+/gu, " ")
+    .replaceAll('"', "'")
+    .toLowerCase();
+
+  if (text.includes("||") || text.includes("!")) {
+    return false;
+  }
+
+  const terms = new Set(text.split("&&").map((term) => term.trim()));
+
+  return mainPushTerms.every((term) => terms.has(term));
+};
+
+const readOnlyPermissions = (permissions: Json | undefined) =>
+  permissions === undefined ||
+  permissions === "read-all" ||
+  (isRecord(permissions) &&
+    Object.values(permissions).every(
+      (level) => level === "read" || level === "none"
+    ));
+
+const envSecretFailures = (
+  file: string,
+  scope: string,
+  env: typeof JsonRecord.Type | undefined
+) =>
   Object.entries(env ?? {}).flatMap(([name, value]) =>
-    secretsIn(String(value)).length > 0
+    touchesSecrets(value)
       ? [
-          `${file} gives \`${name}\` from secrets in ${scope} env, and the workflow runs on pull requests. Every step of a pull request job, including the pull request's own code, can read it. Fix: move \`${name}\` into the \`env\` of the one step that needs it.`,
+          `${file} gives \`${name}\` from secrets in ${scope} env. Every step of the job, including installed dependencies and pull request code, can read it. Fix: move \`${name}\` into the \`env\` of the one step that needs it.`,
         ]
       : []
   );
 
+const pullRequestJobFailures = (
+  file: string,
+  jobName: string,
+  raw: Json,
+  job: typeof Job.Type
+) => {
+  const failures: string[] = [];
+  const use = secretUse(raw);
+  const where = `${file} job ${jobName}`;
+
+  for (const name of new Set(outsidePullRequestAllowlist(use))) {
+    failures.push(
+      `${where} references \`secrets.${name}\` and can run on a pull request. GitHub sends every secret a job references to the runner when the job starts, before any step \`if:\` runs, so pull request code can read it. Fix: move the step into a job whose \`if:\` is \`github.event_name == 'push' && github.ref == 'refs/heads/main'\`, or use only \`TURBO_READER_TOKEN\` and \`TURBO_REMOTE_CACHE_SIGNATURE_KEY\`.`
+    );
+  }
+
+  if (use.dynamic) {
+    failures.push(
+      `${where} reads the secrets context dynamically and can run on a pull request. An index such as \`toJSON(secrets)\` or \`secrets[expr]\` can reach the writer token, and its target can't be checked. Fix: name each secret literally, as in \`secrets.TURBO_READER_TOKEN\`.`
+    );
+  }
+
+  if (job.secrets !== undefined) {
+    failures.push(
+      `${where} passes secrets to a called workflow and can run on a pull request. The called workflow runs with them on the same pull request code. Fix: remove \`secrets:\` from \`${jobName}\`, or guard the job with \`github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
+    );
+  }
+
+  if (job.uses !== undefined && job.with !== undefined) {
+    failures.push(
+      `${where} passes inputs to a called workflow and can run on a pull request. The inputs are outside this test's view of the called workflow. Fix: remove \`with:\` from \`${jobName}\`, or guard the job with \`github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
+    );
+  }
+
+  if (!readOnlyPermissions(job.permissions)) {
+    failures.push(
+      `${where} widens its token permissions to ${JSON.stringify(job.permissions)} and can run on a pull request. Pull request code would hold a token that writes to the repository. Fix: set \`permissions\` in \`${jobName}\` to \`read\` or \`none\` values only.`
+    );
+  }
+
+  const turboCache = [job.env, ...(job.steps ?? []).map((step) => step.env)]
+    .flatMap((env) => Object.entries(env ?? {}))
+    .flatMap(([name, value]) =>
+      name.toUpperCase() === "TURBO_CACHE" ? [JSON.stringify(value)] : []
+    );
+
+  for (const value of turboCache.filter((cache) => remoteWrite.test(cache))) {
+    failures.push(
+      `${where} sets \`TURBO_CACHE\` to ${value} and can run on a pull request. Pull request runs read the remote cache; they never upload to it. Fix: set \`TURBO_CACHE: local:rw,remote:r\` in \`${jobName}\`.`
+    );
+  }
+
+  return failures;
+};
+
 const auditWorkflow = (file: string, source: string) => {
   const workflow = decodeWorkflow(parse(source));
 
-  const pullRequests = eventsOf(workflow.on).some((event) =>
-    pullRequestEvents.has(event)
-  );
+  const events = eventsOf(workflow.on);
+
+  const pullRequests = events.some((event) => pullRequestEvents.has(event));
+
+  const pushOnlyMain = pushFilter(workflow.on) === mainOnlyPush;
 
   const failures: string[] = [];
 
-  if (!isContentsRead(workflow.permissions)) {
+  if (
+    JSON.stringify(workflow.permissions) !==
+    JSON.stringify({ contents: "read" })
+  ) {
     failures.push(
       `${file} sets top-level permissions to ${JSON.stringify(workflow.permissions ?? null)}. A wider default token lets every job write to the repository. Fix: set \`permissions: { contents: read }\` at the top of \`${file}\` and grant more inside the one job that needs it.`
     );
   }
 
-  if (pullRequests) {
-    failures.push(...envSecretFailures(file, "workflow-level", workflow.env));
-  }
+  failures.push(...envSecretFailures(file, "workflow-level", workflow.env));
 
-  for (const [jobName, job] of Object.entries(workflow.jobs)) {
+  for (const [jobName, raw] of Object.entries(workflow.jobs)) {
+    const job = decodeJob(raw);
+
     const uses = [
       ...(job.uses === undefined ? [] : [job.uses]),
       ...(job.steps ?? []).flatMap((step) =>
@@ -149,34 +287,26 @@ const auditWorkflow = (file: string, source: string) => {
       );
     }
 
-    if (!pullRequests) {
-      continue;
-    }
-
     failures.push(...envSecretFailures(file, `job ${jobName}`, job.env));
 
-    if (job.secrets === "inherit") {
-      failures.push(
-        `${file} job ${jobName} passes every secret to a called workflow, and the workflow runs on pull requests. The called workflow then sees the remote cache writer token. Fix: replace \`secrets: inherit\` with only the secrets it needs.`
-      );
+    const guarded = isMainPushGuard(job.if);
+
+    if (pullRequests && !guarded) {
+      failures.push(...pullRequestJobFailures(file, jobName, raw, job));
     }
 
-    const jobGuarded = isPushOnly(job.if);
+    const privileged =
+      outsidePullRequestAllowlist(secretUse(raw)).length > 0 ||
+      secretUse(raw).dynamic;
 
-    for (const [index, step] of (job.steps ?? []).entries()) {
-      if (jobGuarded || isPushOnly(step.if)) {
-        continue;
-      }
-
-      const leaked = secretsIn(
-        [envText(step.env), envText(step.with), step.run ?? ""].join("\n")
-      ).filter((secret) => writerSecrets.has(secret));
-
-      for (const secret of new Set(leaked)) {
-        failures.push(
-          `${file} job ${jobName} step ${index + 1} reads the writer secret \`${secret}\` and can run on a pull request. Pull request code could upload signed cache artifacts that main and deploys then trust. Fix: guard the step with \`if: github.event_name == 'push'\`, or give pull requests \`secrets.TURBO_READER_TOKEN\` with \`TURBO_CACHE: local:rw,remote:r\`.`
-        );
-      }
+    if (
+      privileged &&
+      events.includes("push") &&
+      !(pushOnlyMain && (guarded || events.length === 1))
+    ) {
+      failures.push(
+        `${file} job ${jobName} holds a secret outside the pull request allowlist and runs on a push that is not limited to \`main\`. Worker branches live in this repository, so a push to one would run unreviewed code with that secret. Fix: set \`on.push\` to \`branches: [main]\` and guard the job with \`if: github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
+      );
     }
   }
 
@@ -189,13 +319,35 @@ const workflowFiles = globSync(".github/workflows/*.{yml,yaml}", {
 
 const ci = ".github/workflows/ci.yml";
 
-const ciSource = readFileSync(path.join(repoRoot, ci), "utf-8");
+const nightly = ".github/workflows/main-uncached-nightly.yml";
 
-const plant = (from: string, to: string) => {
-  expect(ciSource).toContain(from);
+const sourceOf = (file: string) =>
+  readFileSync(path.join(repoRoot, file), "utf-8");
 
-  return auditWorkflow(ci, ciSource.replace(from, to));
+const plant = (file: string, from: string, to: string) => {
+  const source = sourceOf(file);
+
+  expect(source).toContain(from);
+
+  return auditWorkflow(file, source.replace(from, to));
 };
+
+const expression = (body: string) => `\${{ ${body} }}`;
+
+const reusable = (job: string) =>
+  `on:\n  pull_request:\npermissions:\n  contents: read\njobs:\n  call:\n${job}`;
+
+const calledWorkflow =
+  "joelhooks/rat-stack/.github/workflows/x.yml@11d5960a326750d5838078e36cf38b85af677262";
+
+const readerLine = `TURBO_TOKEN: ${expression("secrets.TURBO_READER_TOKEN")}`;
+
+const writerLine = `TURBO_TOKEN: ${expression("secrets.TURBO_TOKEN")}`;
+
+const mainGuard =
+  "if: github.event_name == 'push' && github.ref == 'refs/heads/main'";
+
+const writerFailure = "references `secrets.TURBO_TOKEN`";
 
 const expectFenceMessages = (failures: readonly string[]) => {
   for (const failure of failures) {
@@ -203,27 +355,16 @@ const expectFenceMessages = (failures: readonly string[]) => {
   }
 };
 
-const expression = (body: string) => `\${{ ${body} }}`;
-
-const readerLine = `TURBO_TOKEN: ${expression("secrets.TURBO_READER_TOKEN")}`;
-
-const writerLine = `TURBO_TOKEN: ${expression("secrets.TURBO_TOKEN")}`;
-
-const writerGuard =
-  "if: github.event_name == 'push' && github.ref == 'refs/heads/main'";
-
 describe("GitHub workflow credentials", () => {
   it("finds the repository's workflows", () => {
     expect(workflowFiles).toContain(ci);
+    expect(workflowFiles).toContain(nightly);
   });
 
   it.each(workflowFiles)(
     "%s keeps writer secrets away from pull request code",
     (file) => {
-      const failures = auditWorkflow(
-        file,
-        readFileSync(path.join(repoRoot, file), "utf-8")
-      );
+      const failures = auditWorkflow(file, sourceOf(file));
 
       expectFenceMessages(failures);
       expect(failures).toStrictEqual([]);
@@ -233,57 +374,193 @@ describe("GitHub workflow credentials", () => {
   it.each([
     {
       name: "a write-all default token",
+      file: ci,
       from: "permissions:\n  contents: read\n",
       to: "permissions: write-all\n",
       fails: "sets top-level permissions",
     },
     {
+      name: "a pull request job that widens its token",
+      file: ci,
+      from: "  checks:\n    if: github.event_name == 'pull_request'\n",
+      to: "  checks:\n    if: github.event_name == 'pull_request'\n    permissions:\n      contents: write\n",
+      fails: "widens its token permissions",
+    },
+    {
       name: "an action pinned to a tag",
+      file: ci,
       from: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
       to: "actions/checkout@v4",
       fails: "`actions/checkout@v4`, which is not pinned",
     },
     {
-      name: "the writer token in job env",
+      name: "a secret in job env",
+      file: ci,
       from: "      TURBO_RUN_SUMMARY:",
-      to: `      ${writerLine}\n      TURBO_RUN_SUMMARY:`,
+      to: `      ${readerLine}\n      TURBO_RUN_SUMMARY:`,
       fails: "gives `TURBO_TOKEN` from secrets in job checks env",
     },
     {
-      name: "the signing key in workflow env",
+      name: "a secret in workflow env",
+      file: ci,
       from: "jobs:\n",
-      to: `env:\n  TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${expression("secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY")}\njobs:\n`,
-      fails:
-        "gives `TURBO_REMOTE_CACHE_SIGNATURE_KEY` from secrets in workflow-level env",
+      to: `env:\n  KEY: ${expression("secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY")}\njobs:\n`,
+      fails: "gives `KEY` from secrets in workflow-level env",
+    },
+    {
+      name: "a secret in job env of a workflow that never runs on pull requests",
+      file: nightly,
+      from: '      TURBO_RUN_SUMMARY: "true"\n',
+      to: `      TURBO_RUN_SUMMARY: "true"\n      ${writerLine}\n`,
+      fails: "gives `TURBO_TOKEN` from secrets in job checks env",
     },
     {
       name: "the writer token on the pull request step",
+      file: ci,
       from: readerLine,
       to: writerLine,
-      fails: "reads the writer secret `TURBO_TOKEN`",
+      fails: writerFailure,
+    },
+    {
+      name: "a lower-case writer reference",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${expression("secrets.turbo_token")}`,
+      fails: writerFailure,
+    },
+    {
+      name: "an upper-case secrets context",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${expression("SECRETS.TURBO_TOKEN")}`,
+      fails: writerFailure,
+    },
+    {
+      name: "a quoted index of the writer",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${expression("secrets['TURBO_TOKEN']")}`,
+      fails: writerFailure,
+    },
+    {
+      name: "a computed index",
+      file: ci,
+      from: readerLine,
+      to: `TURBO_TOKEN: ${expression("secrets[format('TURBO_{0}', 'TOKEN')]")}`,
+      fails: "reads the secrets context dynamically",
+    },
+    {
+      name: "every secret serialized in a run script",
+      file: ci,
+      from: "run: pnpm sources:fetch\n      # 6882060",
+      to: `run: echo '${expression("toJson( secrets )")}'\n      # 6882060`,
+      fails: "reads the secrets context dynamically",
+    },
+    {
+      name: "an unlisted secret passed through a step input",
+      file: ci,
+      from: "          fetch-depth: 0\n      - name: Use Node.js 24.18.0\n",
+      to: `          fetch-depth: 0\n          token: ${expression("secrets.DEPLOY_KEY")}\n      - name: Use Node.js 24.18.0\n`,
+      fails: "references `secrets.DEPLOY_KEY`",
     },
     {
       name: "a reader-or-writer expression that falls back to the writer",
+      file: ci,
       from: readerLine,
       to: `TURBO_TOKEN: ${expression("github.event_name == 'pull_request' && secrets.TURBO_READER_TOKEN || secrets.TURBO_TOKEN")}`,
-      fails: "reads the writer secret `TURBO_TOKEN`",
+      fails: writerFailure,
     },
     {
-      name: "an unguarded writer step",
-      from: writerGuard,
-      to: "if: always()",
-      fails: "reads the writer secret `TURBO_TOKEN`",
+      name: "a pull request job that writes to the remote cache",
+      file: ci,
+      from: "TURBO_CACHE: local:rw,remote:r\n",
+      to: "TURBO_CACHE: local:rw,remote:rw\n",
+      fails: 'sets `TURBO_CACHE` to "local:rw,remote:rw"',
+    },
+    {
+      name: "a writer job without a guard",
+      file: ci,
+      from: `  main:\n    ${mainGuard}\n`,
+      to: "  main:\n",
+      fails: writerFailure,
+    },
+    {
+      name: "a writer job guarded only by the push event",
+      file: ci,
+      from: `  main:\n    ${mainGuard}\n`,
+      to: "  main:\n    if: github.event_name == 'push'\n",
+      fails: writerFailure,
     },
     {
       name: "a writer guard that also admits pull requests",
-      from: writerGuard,
-      to: "if: github.event_name == 'push' || github.event_name == 'pull_request'",
-      fails: "reads the writer secret `TURBO_TOKEN`",
+      file: ci,
+      from: `  main:\n    ${mainGuard}\n`,
+      to: `  main:\n    ${mainGuard} || github.event_name == 'pull_request'\n`,
+      fails: writerFailure,
     },
-  ])("fails on $name", ({ from, to, fails }) => {
-    const failures = plant(from, to);
+    {
+      name: "a push trigger widened past main",
+      file: ci,
+      from: "    branches: [main]\n",
+      to: "    branches: [main, 'worker/**']\n",
+      fails: "runs on a push that is not limited to `main`",
+    },
+    {
+      name: "a called workflow that inherits every secret",
+      file: ci,
+      replace: reusable(`    uses: ${calledWorkflow}\n    secrets: inherit\n`),
+      fails: "passes secrets to a called workflow",
+    },
+    {
+      name: "a called workflow given an explicit secret map",
+      file: ci,
+      replace: reusable(
+        `    uses: ${calledWorkflow}\n    secrets:\n      token: ${expression("secrets.TURBO_TOKEN")}\n`
+      ),
+      fails: "passes secrets to a called workflow",
+    },
+    {
+      name: "a called workflow given inputs",
+      file: ci,
+      replace: reusable(
+        `    uses: ${calledWorkflow}\n    with:\n      mode: write\n`
+      ),
+      fails: "passes inputs to a called workflow",
+    },
+    {
+      name: "a called workflow pinned to a branch",
+      file: ci,
+      replace: reusable(
+        "    uses: joelhooks/rat-stack/.github/workflows/x.yml@main\n"
+      ),
+      fails: "which is not pinned",
+    },
+    {
+      name: "a container action pinned to a tag",
+      file: ci,
+      replace: reusable(
+        "    runs-on: ubuntu-latest\n    steps:\n      - uses: docker://alpine:3\n"
+      ),
+      fails: "`docker://alpine:3`, which is not pinned",
+    },
+  ])("fails on $name", ({ file, from, to, replace, fails }) => {
+    const failures =
+      replace === undefined
+        ? plant(file, from ?? "", to ?? "")
+        : auditWorkflow(file, replace);
 
     expectFenceMessages(failures);
     expect(failures.some((failure) => failure.includes(fails))).toBe(true);
+  });
+
+  it("accepts a container action pinned to a digest", () => {
+    expect(
+      auditWorkflow(
+        ci,
+        reusable(
+          `    runs-on: ubuntu-latest\n    steps:\n      - uses: docker://alpine@sha256:${"a".repeat(64)}\n`
+        )
+      )
+    ).toStrictEqual([]);
   });
 });
