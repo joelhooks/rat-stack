@@ -42,6 +42,11 @@ sources:
     publisher: "Effect-TS"
     note: "A demo that plants five compiling Effect bugs, shows the rules catching them, and turns every catch off by removing one config line."
     accessed: "2026-12-09"
+  - url: https://github.com/vjeux/slean/tree/83b68a8c
+    title: "Chedeau, Christopher (vjeux) and contributors. 2026. slean."
+    publisher: "GitHub vjeux/slean"
+    note: "Rust rewrite of Lean 4 built by agents in parallel tracks; each track owns its crates and touches another's only for small interface fixes."
+    accessed: "2026-12-10"
 ---
 
 The fence is the compiler checks, lint rules, tests, and hooks that enforce project rules.
@@ -75,5 +80,7 @@ rat-stack's checker already fails the first three bugs. On main it does not yet 
 Lauren Tan describes five places to put a correction, from more durable to less enforceable: the codebase, static analysis, rules, skills, and style guides. She says to move a correction as high on that ladder as it can go. [Watch from 15:00](https://video.twimg.com/amplify_video/2101938030122868736/vid/avc1/3442x2160/BQlPlAZCEVPDemv1.mp4#t=900) [18:20](https://video.twimg.com/amplify_video/2101938030122868736/vid/avc1/3442x2160/BQlPlAZCEVPDemv1.mp4#t=1100).
 
 Her Dune talk describes an agent-oriented framework where each folder has an owner and process boundaries are visible in the code tree. She sums up the design goal as making the shortcut the right path. [Watch from 19:01](https://video.twimg.com/amplify_video/2101938030122868736/vid/avc1/3442x2160/BQlPlAZCEVPDemv1.mp4#t=1141) [27:45](https://video.twimg.com/amplify_video/2101938030122868736/vid/avc1/3442x2160/BQlPlAZCEVPDemv1.mp4#t=1665).
+
+[slean](https://github.com/vjeux/slean), a Rust rewrite of Lean 4, splits its agents into parallel tracks and [gives each track its own crates](https://github.com/vjeux/slean/blob/83b68a8c/AGENTS.md#L7). Another track's crate gets only small interface fixes, named in the commit message.
 
 See [Lauren Tan's talk](/lore/poteto-lauren-tan-2500-prs-dune) for the source and [no comments](/lore/no-comments) for one house rule the fence enforces. See [tests that earn their place](/lore/tests-that-earn-their-place) for the testing law.

@@ -68,11 +68,18 @@ sources:
     publisher: "Effect-TS"
     note: "Balance invariants checked in tests and alarmed on in a running app; a duplicate delivery passes the tests and shows as one imbalance."
     accessed: "2026-12-09"
+  - url: https://github.com/vjeux/slean/tree/83b68a8c
+    title: "Chedeau, Christopher (vjeux) and contributors. 2026. slean."
+    publisher: "GitHub vjeux/slean"
+    note: "Rust rewrite of Lean 4; the official Lean release is the oracle for every compatibility claim, and random edit sequences check incremental builds against clean ones."
+    accessed: "2026-12-10"
 ---
 
 **What:** you write a small model of what the system should do, a few lines that track only the state that matters. The test generates sequences of actions, runs every step on the real system and on the model, and fails at the first step where they disagree.
 
 **Why:** an example test checks one history that someone chose to write. A model test checks many generated histories, including orders of events nobody wrote down. That suits anything with history: sessions, retries, lifecycles.
+
+The model can be a reference implementation. [slean](https://github.com/vjeux/slean), a Rust rewrite of Lean 4, checks every compatibility claim against the official Lean release. Its [random edit sequences](https://github.com/vjeux/slean/blob/83b68a8c/PLAN.md#L51) check that incremental builds match clean ones.
 
 **What it catches:** rat-stack's [visitor identity model](https://github.com/joelhooks/rat-stack/blob/main/packages/events/test/visitor.model.test.ts) generates visits from three devices that keep or drop the cookie and cross day boundaries. The rule is that a daily id never repeats on a later day. Making the daily hash ignore the day broke the model at once, with no new test written for that bug.
 
