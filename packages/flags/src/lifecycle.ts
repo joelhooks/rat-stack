@@ -21,7 +21,7 @@ export class FlagLifecycleJournal extends Context.Service<
     ) => Effect.Effect<void>;
     readonly entries: Effect.Effect<readonly (typeof FlagTransition.Type)[]>;
   }
->()("@rat-stack/flags/FlagLifecycleJournal") {
+>()("@rat-stack/flags/lifecycle/FlagLifecycleJournal") {
   static memory = Layer.effect(
     FlagLifecycleJournal,
     Effect.gen(function* makeJournal() {

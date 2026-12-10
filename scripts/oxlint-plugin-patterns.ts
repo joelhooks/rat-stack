@@ -1926,6 +1926,95 @@ const noHandRolledHex = defineRule({
   },
 });
 
+const effectTryNames = new Set(["try", "tryPromise"]);
+
+const hasCatchHandler = (node: ESTree.Node | undefined) =>
+  node?.type === "ObjectExpression" &&
+  node.properties.some(
+    (property) =>
+      property.type === "Property" &&
+      ((property.key.type === "Identifier" &&
+        !property.computed &&
+        property.key.name === "catch") ||
+        (property.key.type === "Literal" && property.key.value === "catch"))
+  );
+
+const effectTryNeedsCatch = defineRule({
+  create(context) {
+    const namespaces = new Set(["Effect"]);
+    const directCalls = new Map<string, string>();
+
+    const effectTryName = (callee: ESTree.Expression) => {
+      if (callee.type === "Identifier") {
+        return directCalls.get(callee.name) ?? null;
+      }
+
+      if (
+        callee.type !== "MemberExpression" ||
+        callee.object.type !== "Identifier" ||
+        !namespaces.has(callee.object.name)
+      ) {
+        return null;
+      }
+
+      const name = staticPropertyName(callee);
+
+      return name !== null && effectTryNames.has(name) ? name : null;
+    };
+
+    return {
+      CallExpression(node) {
+        const name = effectTryName(unwrapExpression(node.callee));
+
+        if (
+          name !== null &&
+          node.arguments.length > 0 &&
+          !hasCatchHandler(node.arguments[0])
+        ) {
+          context.report({ data: { name }, messageId: "catch", node });
+        }
+      },
+      ImportDeclaration(node) {
+        const source = node.source.value;
+
+        for (const specifier of node.specifiers) {
+          if (
+            source === "effect" &&
+            specifier.type === "ImportSpecifier" &&
+            importedName(specifier) === "Effect"
+          ) {
+            namespaces.add(specifier.local.name);
+          }
+
+          if (source !== "effect/Effect") {
+            continue;
+          }
+
+          if (specifier.type === "ImportNamespaceSpecifier") {
+            namespaces.add(specifier.local.name);
+          } else if (
+            specifier.type === "ImportSpecifier" &&
+            effectTryNames.has(importedName(specifier))
+          ) {
+            directCalls.set(specifier.local.name, importedName(specifier));
+          }
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Require a catch handler on Effect.try and Effect.tryPromise so failures carry a named error.",
+    },
+    messages: {
+      catch:
+        "This `Effect.{{name}}` has no catch handler, so its failure surfaces as the generic `UnknownError` and loses what went wrong. Callers cannot tell one failure from another, and incident names read `UnknownError`. Fix: pass `{ try, catch: (cause) => new NamedFailure({ cause }) }` with a `Schema.TaggedError`.",
+    },
+    type: "problem",
+  },
+});
+
 export default definePlugin({
   meta: { name: "rat-stack-patterns" },
   rules: {
@@ -1933,6 +2022,7 @@ export default definePlugin({
       acquireReleaseConstructsInAcquireBody,
     "audited-content-regex": auditedContentRegex,
     "contract-binding-matches-name": contractBindingMatchesName,
+    "effect-try-needs-catch": effectTryNeedsCatch,
     "effect-ui-view-boundaries": effectUiViewBoundaries,
     "flag-removal-date": flagRemovalDate,
     "learn-snippet-idiom": learnSnippetIdiom,

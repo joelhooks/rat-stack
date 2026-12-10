@@ -8,7 +8,7 @@ import { VisitorSalt } from "./visitor-salt.js";
 export class EventSinkMemory extends Context.Service<
   EventSinkMemory,
   { readonly events: Effect.Effect<readonly RawEvent[]> }
->()("@rat-stack/events/EventSinkMemory") {}
+>()("@rat-stack/events/memory/EventSinkMemory") {}
 
 const memoryServices = (salt: string) =>
   Ref.make<readonly RawEvent[]>([]).pipe(

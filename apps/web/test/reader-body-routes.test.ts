@@ -28,7 +28,7 @@ const make = Effect.gen(function* readerParityFixture() {
 class ReaderParityFixture extends Context.Service<
   ReaderParityFixture,
   Effect.Success<typeof make>
->()("@rat-stack/web/test/ReaderParityFixture") {
+>()("@rat-stack/web/test/reader-body-routes.test/ReaderParityFixture") {
   static readonly layer = Layer.effect(ReaderParityFixture, make).pipe(
     Layer.provide(NodeServices.layer)
   );

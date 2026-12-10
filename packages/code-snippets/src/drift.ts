@@ -20,7 +20,7 @@ export class Drift extends Context.Service<
       source: string
     ) => Effect.Effect<readonly Diagnostics[]>;
   }
->()("code-snippets/Drift") {
+>()("@rat-stack/code-snippets/drift") {
   static readonly silent = Layer.succeed(
     Drift,
     Drift.of({

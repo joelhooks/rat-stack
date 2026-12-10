@@ -148,7 +148,7 @@ export class IntakeErasure extends Context.Service<
       submissionIds: readonly string[]
     ) => Effect.Effect<IntakeEraseCounts, IntakeApplicationsUnavailable>;
   }
->()("@rat-stack/core/IntakeErasure") {
+>()("@rat-stack/core/intake-erase/IntakeErasure") {
   static readonly layer = Layer.effect(
     this,
     Effect.gen(function* makeIntakeErasure() {

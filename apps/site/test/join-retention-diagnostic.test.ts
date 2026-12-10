@@ -51,6 +51,7 @@ it.prop(
 );
 
 it("redacts unknown constructor names and invalid internal identifiers", () => {
+  // @effect-diagnostics-next-line extendsNativeError:off -- the redaction under test only sees non-Effect defects, so the fixture must be a native Error subclass
   class SyntheticPrivateConstructorError extends Error {
     override name = "SyntheticPrivateConstructorError";
   }

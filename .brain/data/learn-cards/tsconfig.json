@@ -30,6 +30,24 @@
           "effect/process/ChildProcessSpawner",
           "effect/rpc/Rpc",
           "effect/rpc/RpcGroup"
+        ],
+        "overrides": [
+          {
+            "include": [
+              "lore.configuration-is-a-dependency.ts",
+              "lore.context-and-requirements.ts",
+              "lore.dependency-injection-is-the-reason-to-choose-effect.ts",
+              "lore.engine-neutral-tokens-keep-adapters-replaceable.ts",
+              "lore.layer-constructor-pattern.ts",
+              "lore.layers-make-dependencies-explicit.ts",
+              "lore.run-effect-at-the-boundary.ts",
+              "lore.services-capture-dependencies.ts",
+              "lore.tests-that-earn-their-place.ts"
+            ],
+            "options": {
+              "diagnosticSeverity": { "deterministicKeys": "off" }
+            }
+          }
         ]
       }
     ],

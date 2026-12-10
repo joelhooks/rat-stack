@@ -27,7 +27,7 @@ export class IntakeBackfill extends Context.Service<
       contact?: IntakeContact
     ) => Effect.Effect<void, IntakeEventsUnavailable>;
   }
->()("@rat-stack/intake-live/IntakeBackfill") {}
+>()("@rat-stack/intake-live/basin-intake-events/IntakeBackfill") {}
 
 const encodeRow = Schema.encodeEffect(IntakeRowSchema);
 

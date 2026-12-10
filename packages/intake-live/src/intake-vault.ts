@@ -25,7 +25,7 @@ export class IntakeVault extends Context.Service<
       rows: readonly SealedRow[]
     ) => Effect.Effect<void>;
   }
->()("@rat-stack/intake-live/IntakeVault") {}
+>()("@rat-stack/intake-live/intake-vault/IntakeVault") {}
 
 export const doIntakeVault = (stub: (actor: ContactRef) => IntakeVaultStub) =>
   Layer.succeed(IntakeVault, {

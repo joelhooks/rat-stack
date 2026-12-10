@@ -25,6 +25,8 @@ import {
   Semaphore,
 } from "effect";
 
+import { StubDisposeFailed } from "./stub-dispose-failed.js";
+
 interface ReleasableStub {
   readonly [Symbol.dispose]?: () => void;
 }
@@ -95,7 +97,10 @@ const sandboxError = (
   });
 
 const disposeQuietly = (stub: ReleasableStub): Effect.Effect<void> =>
-  Effect.try(() => stub[Symbol.dispose]?.()).pipe(Effect.ignore);
+  Effect.try({
+    catch: (cause) => new StubDisposeFailed({ cause }),
+    try: () => stub[Symbol.dispose]?.(),
+  }).pipe(Effect.ignore);
 
 const decodeCallInput = Schema.decodeUnknownOption(Schema.Json);
 

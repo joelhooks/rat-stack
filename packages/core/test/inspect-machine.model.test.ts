@@ -28,10 +28,14 @@ import {
   runInspectMachine,
 } from "../src/inspect-machine.js";
 import type { InspectOutcome } from "../src/inspect-machine.js";
-import { FileStatsError, FileStatsSchema } from "../src/stats.js";
+import {
+  FileStatsError,
+  FileStatsFailure,
+  FileStatsSchema,
+} from "../src/stats.js";
 
 const Scenario = Schema.Struct({
-  reason: Schema.String,
+  reason: FileStatsFailure,
   stats: FileStatsSchema,
 });
 
@@ -240,7 +244,7 @@ describe("inspection lifecycle contract", () => {
     "preserves typed failures, defects and interruption through invoked errors",
     {
       kind: Schema.Literals(["failure", "defect", "interruption"]),
-      reason: Schema.String,
+      reason: FileStatsFailure,
     },
     ({ kind, reason }) =>
       Effect.gen(function* preservesCause() {

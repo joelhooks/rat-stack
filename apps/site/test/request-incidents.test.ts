@@ -27,7 +27,7 @@ class TestContent extends Context.Service<
       typeof ContentFailure.Type
     >;
   }
->()("test/Content") {}
+>()("@rat-stack/site/test/request-incidents.test/TestContent") {}
 
 const privateMessage =
   "token=secret cookie=session body=private 203.0.113.9 ?query=hidden";
@@ -518,9 +518,9 @@ it.effect(
         const id = response.headers.get("x-incident-id");
         expect(id).toMatch(/^[a-f0-9-]{36}$/u);
 
-        const result = yield* Effect.tryPromise(
-          response.text.bind(response)
-        ).pipe(Effect.exit);
+        const result = yield* Effect.exit(
+          Effect.promise(() => response.text())
+        );
 
         expect(result._tag).toBe("Failure");
         expect(logs).toHaveLength(1);

@@ -27,4 +27,4 @@ export class SetupHelpDesk extends Context.Service<
       query: typeof HelpListQuery.Type
     ) => Effect.Effect<typeof HelpPage.Type, HelpUnavailable>;
   }
->()("rat-stack/SetupHelpDesk") {}
+>()("@rat-stack/core/tokenmaxx-help-desk/SetupHelpDesk") {}

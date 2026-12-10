@@ -39,4 +39,4 @@ export class SubscriberIntake extends Context.Service<
     readonly submit: (request: IntakeRequest) => Effect.Effect<IntakeResult>;
     readonly agent?: AgentIntake;
   }
->()("@rat-stack/core/SubscriberIntake") {}
+>()("@rat-stack/core/interest-intake/SubscriberIntake") {}

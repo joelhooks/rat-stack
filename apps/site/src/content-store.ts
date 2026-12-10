@@ -300,7 +300,7 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
 export class ContentStore extends Context.Service<
   ContentStore,
   ContentStoreService
->()("mischief/ContentStore") {
+>()("@rat-stack/site/content-store/ContentStore") {
   static readonly layerForGeneration = (generation: string) =>
     Layer.effect(ContentStore, makeStore(generation));
 

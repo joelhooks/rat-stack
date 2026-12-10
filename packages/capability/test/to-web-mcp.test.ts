@@ -227,6 +227,7 @@ it.effect(
   () =>
     Effect.gen(function* webMcpFailureAndAbort() {
       const { context, tools } = modelContext();
+      // @effect-diagnostics-next-line abortControllerInEffect:off -- the test plays the browser page, which aborts the WebMCP registration by hand
       const controller = new AbortController();
       const invoked: number[] = [];
       yield* toWebMcp([readingContract]).register(

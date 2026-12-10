@@ -9,4 +9,4 @@ export class LearnEventWriter extends Context.Service<
       event: LearnEvent
     ) => Effect.Effect<void, LearnerProgressError>;
   }
->()("@rat-stack/learn/LearnEventWriter") {}
+>()("@rat-stack/learn/event-writer/LearnEventWriter") {}

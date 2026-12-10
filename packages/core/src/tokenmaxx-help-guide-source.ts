@@ -11,7 +11,7 @@ export class SetupHelpGuide extends Context.Service<
       AssetReadError
     >;
   }
->()("rat-stack/SetupHelpGuide") {
+>()("@rat-stack/core/tokenmaxx-help-guide-source/SetupHelpGuide") {
   static readonly layer = (rows: readonly (typeof GuideRow.Type)[]) =>
     Layer.succeed(SetupHelpGuide, { rows: Effect.succeed(rows) });
 }

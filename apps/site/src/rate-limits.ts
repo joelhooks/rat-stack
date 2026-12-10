@@ -1,4 +1,12 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+
+export class RateLimitUnavailable extends Schema.TaggedError<
+  RateLimitUnavailable,
+  { readonly brand: unique symbol }
+>()("RateLimitUnavailable", {
+  cause: Schema.Defect(),
+  limiter: Schema.String,
+}) {}
 
 const stageHash = (stage: string) => {
   let hash = 5381;
@@ -78,7 +86,10 @@ export interface RateLimits {
 
 export const rateLimitsFrom = (bindings: RateLimitBindings): RateLimits => ({
   limit: (name, key) =>
-    Effect.tryPromise(() => bindings[name].limit({ key })).pipe(
+    Effect.tryPromise({
+      catch: (cause) => new RateLimitUnavailable({ cause, limiter: name }),
+      try: () => bindings[name].limit({ key }),
+    }).pipe(
       Effect.map(({ success }) => success),
       Effect.orDie
     ),

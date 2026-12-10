@@ -117,6 +117,14 @@ import { decodeEd25519PrivateJwk, publicKeyDirectory } from "./web-bot-auth.js";
 
 export type { LegacyMcpRouter } from "./legacy-mcp/routing.js";
 
+class EdgeCacheFailed extends Schema.TaggedError<
+  EdgeCacheFailed,
+  { readonly brand: unique symbol }
+>()("EdgeCacheFailed", {
+  cause: Schema.Defect(),
+  operation: Schema.Literals(["match", "put"]),
+}) {}
+
 const markdown = (body: string) =>
   HttpServerResponse.text(body, {
     contentType: "text/markdown; charset=utf-8",
@@ -489,9 +497,10 @@ const staticCaching = (cache: StaticResponseCache) =>
 
         const key = staticCacheKey(request, representation);
 
-        const cached = yield* Effect.tryPromise(() => cache.match(key)).pipe(
-          Effect.orElseSucceed(() => null)
-        );
+        const cached = yield* Effect.tryPromise({
+          catch: (cause) => new EdgeCacheFailed({ cause, operation: "match" }),
+          try: () => cache.match(key),
+        }).pipe(Effect.orElseSucceed(() => null));
 
         if (cached !== null && cached !== undefined) {
           const headers = new Headers(cached.headers);
@@ -518,9 +527,10 @@ const staticCaching = (cache: StaticResponseCache) =>
 
         if (response.status === 200) {
           const webResponse = HttpServerResponse.toWeb(response);
-          yield* Effect.tryPromise(() => cache.put(key, webResponse)).pipe(
-            Effect.orElseSucceed(() => null)
-          );
+          yield* Effect.tryPromise({
+            catch: (cause) => new EdgeCacheFailed({ cause, operation: "put" }),
+            try: () => cache.put(key, webResponse),
+          }).pipe(Effect.orElseSucceed(() => null));
         }
 
         return response;

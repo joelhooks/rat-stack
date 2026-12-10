@@ -1,5 +1,14 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Clock, Effect, FileSystem, Path, Ref, Schema, Stream } from "effect";
+import {
+  Clock,
+  Config,
+  Effect,
+  FileSystem,
+  Path,
+  Ref,
+  Schema,
+  Stream,
+} from "effect";
 import { Digest } from "effect/crypto";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -26,9 +35,11 @@ const prove = Effect.gen(function* prove() {
   const hook = path.join(source, "scripts/precommit.ts");
 
   const evidence = yield* fs.makeTempDirectory({
-    directory:
-      process.env.XDG_CACHE_HOME ??
-      path.join(process.getBuiltinModule("node:os").homedir(), ".cache"),
+    directory: yield* Config.String("XDG_CACHE_HOME").pipe(
+      Config.withDefault(
+        path.join(process.getBuiltinModule("node:os").homedir(), ".cache")
+      )
+    ),
     prefix: "precommit-proof-",
   });
 
@@ -39,7 +50,9 @@ const prove = Effect.gen(function* prove() {
     ...process.env,
     TURBO_CACHE: "local:rw",
     TURBO_CACHE_DIR: path.resolve(
-      process.env.TURBO_CACHE_DIR ?? path.join(evidence, "turbo")
+      yield* Config.String("TURBO_CACHE_DIR").pipe(
+        Config.withDefault(path.join(evidence, "turbo"))
+      )
     ),
     TURBO_RUN_SUMMARY: "true",
     XDG_CACHE_HOME: evidence,

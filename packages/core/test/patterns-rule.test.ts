@@ -13,6 +13,7 @@ const plugin = path.join(repoRoot, "scripts/oxlint-plugin-patterns.ts");
 const rules = [
   "rat-stack-patterns/acquire-release-constructs-in-acquire-body",
   "rat-stack-patterns/contract-binding-matches-name",
+  "rat-stack-patterns/effect-try-needs-catch",
   "rat-stack-patterns/effect-ui-view-boundaries",
   "rat-stack-patterns/flag-removal-date",
   "rat-stack-patterns/learn-snippet-idiom",
@@ -38,6 +39,38 @@ describe("rat-stack pattern rules", () => {
     fixtureFolder: "pattern-fixtures",
     rules: Object.fromEntries(rules.map((rule) => [rule, "error"])),
   });
+
+  lintTest(
+    "requires a named failure on Effect.try and Effect.tryPromise",
+    (fixture) => {
+      for (const source of [
+        "Effect.try(() => JSON.parse(text));",
+        "Effect.tryPromise(() => fetch(url));",
+        "Effect.tryPromise(load);",
+        "Effect.tryPromise({ try: () => fetch(url) });",
+        'Effect["tryPromise"](() => fetch(url));',
+        'import { Effect as E } from "effect"; E.tryPromise(() => fetch(url));',
+        'import * as Fx from "effect/Effect"; Fx.try(() => JSON.parse(text));',
+        'import { tryPromise } from "effect/Effect"; tryPromise(() => fetch(url));',
+        'import { tryPromise as attempt } from "effect/Effect"; attempt(load);',
+      ]) {
+        fixture("packages/core/src", source).rejects(
+          "has no catch handler, so its failure surfaces as the generic"
+        );
+      }
+
+      for (const source of [
+        "Effect.try({ try: () => JSON.parse(text), catch: (cause) => new BadJson({ cause }) });",
+        'Effect.tryPromise({ try: () => fetch(url), "catch": (cause) => new Offline({ cause }) });',
+        "Effect.promise(() => fetch(url));",
+        "Other.try(() => 1);",
+        'import { tryPromise } from "other"; tryPromise(load);',
+        'import * as Fx from "effect/Effect"; Fx.tryPromise({ try: load, catch: (cause) => new Offline({ cause }) });',
+      ]) {
+        fixture("packages/core/src", source).passes();
+      }
+    }
+  );
 
   lintTest(
     "requires stable Effect UI row keys and typed event dispatch",

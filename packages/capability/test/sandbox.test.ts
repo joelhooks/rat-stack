@@ -92,13 +92,16 @@ describe("subprocess Sandbox", () => {
     test.effect("does not expose the parent's environment", () =>
       Effect.gen(function* hidesParentEnvironment() {
         const key = "RAT_STACK_SANDBOX_PARENT_SENTINEL";
+        // @effect-diagnostics-next-line processEnvInEffect:off -- the test plants a sentinel in the real parent environment to prove the sandbox cannot read it
         const previous = process.env[key];
+        // @effect-diagnostics-next-line processEnvInEffect:off -- the test plants a sentinel in the real parent environment to prove the sandbox cannot read it
         process.env[key] = "parent-only-value";
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             if (previous === undefined) {
               Reflect.deleteProperty(process.env, key);
             } else {
+              // @effect-diagnostics-next-line processEnvInEffect:off -- the test plants a sentinel in the real parent environment to prove the sandbox cannot read it
               process.env[key] = previous;
             }
           })

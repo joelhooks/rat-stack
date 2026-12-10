@@ -51,4 +51,4 @@ export class CatalogStore extends Context.Service<
       ReadFailure
     >;
   }
->()("@rat-stack/catalog/CatalogStore") {}
+>()("@rat-stack/catalog/Catalog/CatalogStore") {}

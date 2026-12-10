@@ -14,4 +14,4 @@ export class SwagWallStore extends Context.Service<
     readonly remove: (requestIds: readonly string[]) => Effect.Effect<void>;
     readonly list: () => Effect.Effect<readonly StoredWallRow[]>;
   }
->()("@rat-stack/swag/SwagWallStore") {}
+>()("@rat-stack/swag/Wall/SwagWallStore") {}

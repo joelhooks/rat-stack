@@ -32,6 +32,6 @@ const make = Effect.gen(function* makeDocumentQueries() {
 export class DocumentQueries extends Context.Service<
   DocumentQueries,
   Effect.Success<typeof make>
->()("@rat-stack/web/DocumentQueries", { make }) {
+>()("@rat-stack/web/client/docs/queries/DocumentQueries", { make }) {
   static readonly layer = Layer.effect(this, this.make);
 }

@@ -68,7 +68,7 @@ export class InterestStore extends Context.Service<
     readonly load: Effect.Effect<InterestRecord | undefined>;
     readonly save: (record: InterestRecord) => Effect.Effect<void>;
   }
->()("@rat-stack/core/InterestStore") {
+>()("@rat-stack/core/interest-machine/InterestStore") {
   static readonly memory = Layer.effect(
     this,
     Effect.gen(function* makeMemoryInterestStore() {
