@@ -25,8 +25,6 @@ import {
   cleanOgEmoji,
   ogAssets,
   ogImagePath,
-  renderOgPng,
-  renderOgSvg,
   renderRatPng,
 } from "@rat-stack/og";
 import type { OgPage } from "@rat-stack/og";
@@ -163,6 +161,7 @@ import {
   renderNewsCallout,
   withNewsPointer,
 } from "./news-callout.ts";
+import { renderOgCards } from "./og-render-pool.ts";
 import { validateOgRoutes } from "./og-route-gate.ts";
 import { peerPins, PeerRows, renderPeers, stackPins } from "./peers.ts";
 import { portableSkills } from "./portable-skills.ts";
@@ -3065,26 +3064,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     })),
   ];
 
-  const ogImages = yield* Effect.forEach(
-    ogPages,
-    (page) =>
-      Effect.tryPromise({
-        catch: (cause) => buildError("og image", page.routePath, cause),
-        try: () => renderOgSvg(page, emojiSvg, regularFont, boldFont),
-      }).pipe(
-        Effect.flatMap((svg) =>
-          Effect.try({
-            catch: (cause) => buildError("og image", page.routePath, cause),
-            try: () => renderOgPng(svg),
-          })
-        ),
-        Effect.map((png) => ({
-          pngBase64: Buffer.from(png).toString("base64"),
-          routePath: page.routePath,
-        }))
-      ),
-    { concurrency: 4 }
-  );
+  const ogImages = yield* renderOgCards({
+    boldFont,
+    emojiSvg,
+    pages: ogPages,
+    regularFont,
+    root,
+  });
 
   const renderIcon = (size: number, background?: string) =>
     Effect.try({

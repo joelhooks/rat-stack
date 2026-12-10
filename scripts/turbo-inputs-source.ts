@@ -82,6 +82,9 @@ const parameterizedReadBoundaries = new Map(
       ),
     ],
     "apps/site/scripts/learn-snippets.ts": hashed(".brain/data/learn-cards/**"),
+    "apps/site/scripts/og-render-pool.ts": temporary(
+      "apps/site/node_modules/.cache/og-cards-v1/**"
+    ),
     "apps/site/scripts/portable-skills.ts": hashed("skills/**"),
     "apps/site/scripts/reader-learn-flags.ts": hashed(".brain/**"),
     "apps/site/scripts/reader-site-inputs.ts": hashed(
