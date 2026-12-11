@@ -23,9 +23,11 @@ const WorkerPage = Schema.Struct({
 const WorkerInput = Schema.Struct({
   boldFont: Schema.Uint8Array,
   emojiDataUrl: Schema.String,
-  pages: Schema.Array(WorkerPage),
+  pages: Schema.Array(Schema.Unknown),
   regularFont: Schema.Uint8Array,
 });
+
+const NamedPage = Schema.Struct({ routePath: Schema.String });
 
 const renderBatch = Effect.fnUntraced(function* renderCards(
   post: (message: OgWorkerReply) => void
@@ -37,10 +39,30 @@ const renderBatch = Effect.fnUntraced(function* renderCards(
     )
   );
 
+  const pages: (typeof WorkerPage.Type)[] = [];
+
+  for (const raw of input.pages) {
+    const page = yield* Schema.decodeUnknownEffect(WorkerPage)(raw).pipe(
+      Effect.mapError(
+        (cause) =>
+          new OgCardFailed({
+            cause,
+            routePath: Option.map(
+              Schema.decodeUnknownOption(NamedPage)(raw),
+              (named) => named.routePath
+            ),
+            step: "input",
+          })
+      )
+    );
+
+    pages.push(page);
+  }
+
   const regularFont = Buffer.from(input.regularFont);
   const boldFont = Buffer.from(input.boldFont);
 
-  for (const page of input.pages) {
+  for (const page of pages) {
     const card: OgPage = {
       description: page.description,
       routePath: page.routePath,

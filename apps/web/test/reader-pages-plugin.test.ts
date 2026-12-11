@@ -67,10 +67,21 @@ const modulesOf = (prepared: PreparedReaderBuild) => [
 
 const make = Effect.gen(function* preparedReaderRoot() {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped();
   const prepared = yield* prepareReader(root);
+  const otherRoot = yield* fs.makeTempDirectoryScoped();
 
-  return { prepared, root };
+  yield* fs.makeDirectory(path.join(otherRoot, "dist"));
+
+  for (const name of ["reader-pages.json", "reader-error.json"]) {
+    yield* fs.copyFile(
+      path.join(root, "dist", name),
+      path.join(otherRoot, "dist", name)
+    );
+  }
+
+  return { otherRoot, prepared, root };
 });
 
 class PreparedRoot extends Context.Service<
@@ -157,28 +168,37 @@ it.layer(PreparedRoot.layer)((test) => {
   );
 
   test.effect.prop(
-    "only a one-shot build reuses one prepare; any failure lets the next resolve prepare again",
+    "a one-shot build reuses one prepare per root until a failure, a mode switch or a root change",
     {
-      configures: Arbitrary.schema(
-        Schema.Int.check(Schema.isBetween({ maximum: 3, minimum: 1 }))
+      steps: Arbitrary.schema(
+        Schema.Array(
+          Schema.Struct({
+            mode: Schema.Literals(["oneShot", "serve", "watch"]),
+            outcome: Schema.Literals(["ok", "fails", "dies", "throws"]),
+            second: Schema.Boolean,
+          })
+        ).check(Schema.isMinLength(1), Schema.isMaxLength(5))
       ),
-      firstCall: Arbitrary.schema(Schema.Literals(["ok", "fails", "dies"])),
-      mode: Arbitrary.schema(Schema.Literals(["oneShot", "serve", "watch"])),
     },
-    ({ configures, firstCall, mode }) =>
+    ({ steps }) =>
       Effect.gen(function* prepareLifecycle() {
-        const { prepared, root } = yield* PreparedRoot;
-        let calls = 0;
+        const { otherRoot, prepared, root } = yield* PreparedRoot;
+        let [current] = steps;
+        const preparedRoots: string[] = [];
 
-        const prepare = () => {
-          calls += 1;
-          const call = calls;
+        const prepare = (preparedRoot: string) => {
+          preparedRoots.push(preparedRoot);
+          const call = preparedRoots.length;
 
-          if (call === 1 && firstCall === "fails") {
+          if (current?.outcome === "throws") {
+            throw new RangeError(`prepare ${call} threw before returning`);
+          }
+
+          if (current?.outcome === "fails") {
             return Effect.fail(PlantedPrepareFailure.make({ call }));
           }
 
-          if (call === 1 && firstCall === "dies") {
+          if (current?.outcome === "dies") {
             return Effect.die(PlantedPrepareFailure.make({ call }));
           }
 
@@ -186,36 +206,46 @@ it.layer(PreparedRoot.layer)((test) => {
         };
 
         const plugin = driven({ prepare });
-        let modelCalls = 0;
-        let modelCached: number | undefined;
+        const modelRoots: string[] = [];
 
-        for (let round = 0; round < configures; round += 1) {
+        let modelHeld:
+          | { readonly call: number; readonly root: string }
+          | undefined;
+
+        for (const step of steps) {
+          current = step;
+          const stepRoot = step.second ? otherRoot : root;
+
           const outcome = yield* Effect.exit(
-            plugin.configure(modes[mode](root))
+            plugin.configure(modes[step.mode](stepRoot))
           );
 
-          if (mode !== "oneShot" || modelCached === undefined) {
-            modelCalls += 1;
-            const failed = modelCalls === 1 && firstCall !== "ok";
-
-            expect(outcome._tag).toBe(failed ? "Failure" : "Success");
-
-            if (mode === "oneShot" && !failed) {
-              modelCached = modelCalls;
-            }
-          } else {
+          if (step.mode === "oneShot" && modelHeld?.root === stepRoot) {
             expect(outcome._tag).toBe("Success");
+          } else {
+            modelRoots.push(stepRoot);
+            modelHeld = undefined;
+
+            expect(outcome._tag).toBe(
+              step.outcome === "ok" ? "Success" : "Failure"
+            );
+
+            if (step.mode === "oneShot" && step.outcome === "ok") {
+              modelHeld = { call: modelRoots.length, root: stepRoot };
+            }
           }
         }
 
-        expect(calls).toBe(modelCalls);
+        expect(preparedRoots).toStrictEqual(modelRoots);
 
-        expect(yield* plugin.errorModule).toBe(
-          modelCached === undefined
-            ? prepared.errorModule
-            : markerBuild(modelCached).errorModule
-        );
+        if (modelHeld === undefined) {
+          expect(yield* plugin.errorModule).toBe(prepared.errorModule);
+        } else {
+          expect(yield* plugin.modules).toStrictEqual(
+            modulesOf(markerBuild(modelHeld.call))
+          );
+        }
       }),
-    { arbitrary: { runs: 40 } }
+    { arbitrary: { runs: 500 } }
   );
 });

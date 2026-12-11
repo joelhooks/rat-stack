@@ -1,3 +1,3 @@
-import "./og-png-throws-hooks.ts";
+import "./og-faults-hooks.ts";
 
 await import("../../scripts/og-worker.ts");

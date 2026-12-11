@@ -49,6 +49,16 @@ class DeployBuildError extends Schema.TaggedError<
   }
 }
 
+const exitDetail = (result: {
+  readonly error?: Error;
+  readonly signal: NodeJS.Signals | null;
+  readonly status: number | null;
+}) =>
+  result.error?.message ??
+  (result.signal === null
+    ? `exit ${result.status}`
+    : `killed by ${result.signal}`);
+
 const git = (args: readonly string[]) => {
   const result = spawnSync("git", args, { cwd: root, encoding: "utf-8" });
 
@@ -111,6 +121,14 @@ const buildCommand = [
   "--filter=!@rat-stack/web",
 ];
 
+const websiteCommand = [
+  "turbo",
+  "run",
+  "build",
+  "--concurrency=4",
+  "--filter=@rat-stack/web",
+];
+
 try {
   const before = buildState();
   const decision = decideBuild(before, readStamp());
@@ -130,7 +148,7 @@ try {
     if (build.error !== undefined || build.status !== 0) {
       throw new DeployBuildError({
         command: `pnpm ${buildCommand.join(" ")}`,
-        detail: build.error?.message ?? `exit ${build.status}`,
+        detail: exitDetail(build),
       });
     }
 
@@ -138,6 +156,24 @@ try {
 
     if (stamp !== undefined) {
       writeStamp(stamp);
+    }
+  }
+
+  if (process.argv.includes("--with-website")) {
+    process.stdout.write(
+      "deploy-build: building the Website so a broken build stops before apply.\n"
+    );
+
+    const website = spawnSync("pnpm", websiteCommand, {
+      cwd: root,
+      stdio: "inherit",
+    });
+
+    if (website.error !== undefined || website.status !== 0) {
+      throw new DeployBuildError({
+        command: `pnpm ${websiteCommand.join(" ")}`,
+        detail: `the Website build stopped (${exitDetail(website)})`,
+      });
     }
   }
 } catch (error) {
