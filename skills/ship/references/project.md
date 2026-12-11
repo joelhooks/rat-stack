@@ -4,9 +4,9 @@ Follow [ship](/skills/ship) for the release procedure. This reference owns rat-s
 
 ## Commands
 
-- `pnpm deploy:plan --profile <profile>` builds all workspace outputs, then reads and classifies the `prod` plan.
-- `pnpm deploy:prod --profile <profile> --yes` applies the approved plan, runs checks, and prints the verdict once the new versions are confirmed. The post-deploy watch keeps running after that line; leave the process running until it prints the watch receipt.
-- Every deploy command builds through `scripts/deploy-build.ts`. On a clean checkout it reuses the last build when `.rat/deploy/build-stamp.json` names the same git tree and the build outputs are unchanged since that build, so `deploy:prod` after `deploy:plan` does not build again. A dirty tree always builds and writes no stamp.
+- `pnpm deploy:plan --profile <profile>` builds every workspace except the Website (`@rat-stack/web`), then reads and classifies the `prod` plan. The plan never builds the Website: Alchemy hashes its source and builds it only during apply, so a plan can pass while the Website build is broken.
+- `pnpm deploy:prod --profile <profile> --yes` also builds the Website through Turbo before apply, so a broken Website build stops the deploy before any resource changes. A Turbo cache hit for the same inputs replays in seconds. It then applies the approved plan, runs checks, and prints the verdict once the new versions are confirmed. The post-deploy watch keeps running after that line; leave the process running until it prints the watch receipt.
+- Every deploy command builds through `scripts/deploy-build.ts`. On a clean checkout it reuses the last build when `.rat/deploy/build-stamp.json` names the same git tree and the build outputs are unchanged since that build, so `deploy:prod` after `deploy:plan` does not build again. A dirty tree always builds and writes no stamp. The Website step in `deploy:prod` is not part of the stamp; Turbo's cache decides whether it runs. A failed build names its exit code, or the signal that killed it.
 - `pnpm deploy:rollback --profile <profile> --yes` restores the prior Worker versions from the last apply receipt.
 - `--receipt .rat/deploy/<profile>/last-apply.json` selects an explicit recovery receipt. Relative paths start at the repository root.
 - `--allow '[{"resource":"Example","action":"create"}]'` grants one exact resource-action exception. It grants no other change.

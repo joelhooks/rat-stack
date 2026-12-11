@@ -25,7 +25,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "deploy:plan": "node scripts/deploy-build.ts && APP_ENV=production pnpm exec varlock run -- sh -c 'cd apps/infra && exec node --import ./node_modules/alchemy/bin/register-oxc.js ../../packages/deploy/dist/cli.js \"$@\"' deploy deployPlan",
-    "deploy:prod": "node scripts/deploy-build.ts && APP_ENV=production pnpm exec varlock run -- sh -c 'cd apps/infra && exec node --import ./node_modules/alchemy/bin/register-oxc.js ../../packages/deploy/dist/cli.js \"$@\"' deploy deployProd",
+    "deploy:prod": "node scripts/deploy-build.ts --with-website && APP_ENV=production pnpm exec varlock run -- sh -c 'cd apps/infra && exec node --import ./node_modules/alchemy/bin/register-oxc.js ../../packages/deploy/dist/cli.js \"$@\"' deploy deployProd",
     "deploy:preview": "bash scripts/deploy-preview.sh deploy",
     "deploy:preview:destroy": "bash scripts/deploy-preview.sh destroy",
     "deploy:rollback": "node scripts/deploy-build.ts && APP_ENV=production pnpm exec varlock run -- sh -c 'cd apps/infra && exec node --import ./node_modules/alchemy/bin/register-oxc.js ../../packages/deploy/dist/cli.js \"$@\"' deploy deployRollback",
