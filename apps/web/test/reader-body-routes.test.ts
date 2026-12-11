@@ -1,16 +1,14 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 
-import {
-  compileReaderBody,
-  readerNewsTitle,
-} from "../../site/scripts/reader-body-document.ts";
+import { compileReaderBody } from "../../site/scripts/reader-body-document.ts";
 import {
   readerBodyFlags,
   readerCopyPrompts,
 } from "../../site/scripts/reader-body-flags.ts";
 import { prepareReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
+import { ReaderFlags } from "../src/client/reader/model.js";
 import {
   isAllStarsProfilePath,
   readerBodyRoutePaths,
@@ -20,7 +18,10 @@ import { renderReaderFixture } from "./reader-render-fixture.js";
 
 const make = Effect.gen(function* readerParityFixture() {
   const inputs = yield* prepareReaderSiteInputs;
-  const flags = yield* readerBodyFlags("https://ratstack.sh");
+
+  const flags = yield* readerBodyFlags("https://ratstack.sh", inputs).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(ReaderFlags)))
+  );
 
   return { flags, inputs };
 });
@@ -84,9 +85,7 @@ it.layer(ReaderParityFixture.layer)((test) => {
           readerCopyPrompts(page.origin)
         );
 
-        expect(readerNewsTitle(rendered.html), path).toBe(
-          readerNewsTitle(original?.html ?? "")
-        );
+        expect(after.newsTitle, path).toBe(before.newsTitle);
         expect(rendered.html).toMatch(/<a [^>]*href="\/news"[^>]*>news<\/a>/u);
         expect(after.heading, path).toBe(before.heading);
         expect(after.breadcrumb, path).toEqual(before.breadcrumb);

@@ -31,23 +31,6 @@ export const ReaderMetadata = Schema.Struct({
   video: Schema.optional(ReaderVideoMetadata),
 });
 
-export const ReaderRoute = Schema.Struct({
-  metadata: ReaderMetadata,
-  path: Schema.String,
-  preview: Schema.Struct({
-    availability: Schema.Literals([
-      "included",
-      "outside-slice",
-      "representation-not-projected",
-    ]),
-    representation: Schema.Literals(["html", "markdown", "none"]),
-    status: Schema.Int,
-  }),
-  representation: Schema.Literals(["html", "markdown", "redirect"]),
-  sourcePath: Schema.String,
-  status: Schema.Int,
-});
-
 export const ReaderReferences = Schema.Struct({
   anchors: Schema.Array(
     Schema.Struct({ id: Schema.String, text: Schema.String })
@@ -69,27 +52,6 @@ export const ReaderReferences = Schema.Struct({
   ),
 });
 
-export const ReaderRouteLedger = Schema.Struct({
-  anchorAdditions: Schema.Array(
-    Schema.Struct({
-      ids: Schema.Array(Schema.String),
-      path: Schema.String,
-      reason: Schema.String,
-    })
-  ),
-  deliberateChanges: Schema.Array(
-    Schema.Struct({
-      location: Schema.String,
-      path: Schema.String,
-      previewStatus: Schema.Int,
-      productionStatus: Schema.Int,
-      reason: Schema.String,
-    })
-  ),
-  generation: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
-  routes: Schema.Array(ReaderRoute),
-});
-
 export const ReaderPageDescriptor = Schema.Struct({
   generation: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
   metadata: ReaderMetadata,
@@ -98,8 +60,4 @@ export const ReaderPageDescriptor = Schema.Struct({
   status: Schema.Int,
 });
 
-export type ReaderPage = typeof ReaderPageDescriptor.Type;
-
 export type ReaderPageMetadata = typeof ReaderMetadata.Type;
-
-export type ReaderRouteEntry = typeof ReaderRoute.Type;

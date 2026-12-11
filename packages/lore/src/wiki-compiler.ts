@@ -80,7 +80,6 @@ export type { ContentLink, HtmlToken, SvxYaml } from "./svx-ast.ts";
 export {
   backlinkContext,
   backlinkRoute,
-  backlinksFor,
   buildBacklinkIndex,
 } from "./wiki-backlinks.ts";
 

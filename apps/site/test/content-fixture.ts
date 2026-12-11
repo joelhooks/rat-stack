@@ -8,7 +8,7 @@ import {
 } from "../src/capabilities/index.js";
 import { contentWithOrigin } from "../src/content-origin.js";
 import * as content from "../src/content.js";
-import { searchContent as searchResources } from "../src/search-content.js";
+import { prepareSearch } from "../src/search-content.js";
 import { catalog, contentResources, dataFor } from "./generated-content.js";
 
 export {
@@ -86,8 +86,7 @@ export const loreIndex = () => content.loreIndex(catalog);
 
 export const systemsIndex = () => content.systemsIndex(catalog);
 
-export const searchContent = (query: string, limit?: number) =>
-  searchResources(contentResources, query, limit);
+export const searchContent = prepareSearch(contentResources);
 
 export const readContent = (id: string) =>
   contentResources.find(

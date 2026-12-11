@@ -4,8 +4,6 @@ import {
 } from "@rat-stack/lore/wiki-compiler";
 import type { BacklinkPage } from "@rat-stack/lore/wiki-compiler";
 
-export { backlinksFor } from "@rat-stack/lore/wiki-compiler";
-
 export type {
   BacklinkPage,
   BacklinkReference,

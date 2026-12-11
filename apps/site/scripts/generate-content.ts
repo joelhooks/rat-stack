@@ -70,7 +70,7 @@ import { contentWithOrigin } from "../src/content-origin.ts";
 import { publicPaths, sitemapPaths } from "../src/content-routes.ts";
 import { tokenmaxxTitle } from "../src/house-ad-copy.ts";
 import { readText as agentTextOf } from "../src/page-chrome.ts";
-import { backlinksFor, buildBacklinkIndex } from "./backlink-lib.ts";
+import { buildBacklinkIndex } from "./backlink-lib.ts";
 import {
   allStarsIndexMarkdown,
   allStarsProfileMarkdown,
@@ -89,11 +89,7 @@ import {
   renderBrainDocument,
   renderComponent,
 } from "./component-registry.ts";
-import {
-  buildBlockIndex,
-  contentBlocksFor,
-  paragraphAnchors,
-} from "./content-blocks.ts";
+import { buildBlockIndex, paragraphAnchors } from "./content-blocks.ts";
 import {
   assertDocumentTitle,
   assertLoreTerms,
@@ -135,7 +131,7 @@ import {
   refIndexComponent,
   validateBlockReferences,
 } from "./content-references.ts";
-import { handLorePath, lawSpecs, resolveSourcePath } from "./content-specs.ts";
+import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import type { SourceSpec } from "./content-specs.ts";
 import {
   brainChangeArgs,
@@ -4020,19 +4016,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         home: homeMarkdownSource,
         loreTermTargets: loreTermIndex,
         prompts: promptTexts,
-        references: {
-          anchors: contentBlocksFor(
-            blockIndex,
-            "/lore/services-capture-dependencies"
-          ),
-          backlinks: backlinksFor(
-            backlinkIndex,
-            "/lore/services-capture-dependencies"
-          ),
-          lastChange: lastChanges.get(
-            yield* resolveSourcePath(root, handLorePath)
-          ),
-        },
       })
     )
     .pipe(

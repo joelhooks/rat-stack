@@ -197,7 +197,13 @@ it.layer(NodeServices.layer)((test) => {
 
           const route = path;
 
-          for (const id of readerCopyIds(nodes)) {
+          const controls = new Set(readerCopyIds(nodes));
+          expect(
+            input.copyPrompts.map((prompt) => prompt.id).toSorted(),
+            path
+          ).toEqual([...controls].toSorted());
+
+          for (const id of controls) {
             expect(copyText, `${route}: prompt ${id}`).toContain(
               input.copyPrompts.find((prompt) => prompt.id === id)?.text
             );

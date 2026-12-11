@@ -5,6 +5,7 @@ import { Effect, Option, Schema } from "effect";
 import { readerBodyFlags } from "../../site/scripts/reader-body-flags.ts";
 import { readerCafeFlags } from "../../site/scripts/reader-cafe-flags.ts";
 import { prepareReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
+import { ReaderFlags } from "../src/client/reader/model.js";
 import { CafePage, ReaderSource } from "../src/reader-cafe.js";
 import { renderAllStarsPage } from "../src/server/all-stars-effect-ui.js";
 import { renderReaderFixture } from "./reader-render-fixture.js";
@@ -20,7 +21,10 @@ it.effect(
   () =>
     Effect.gen(function* renderProfiles() {
       const inputs = yield* prepareReaderSiteInputs;
-      const flags = yield* readerBodyFlags("https://ratstack.sh");
+
+      const flags = yield* readerBodyFlags("https://ratstack.sh", inputs).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(ReaderFlags)))
+      );
 
       expect(inputs.cafe.people.map((person) => person.id)).toEqual(
         expect.arrayContaining([
@@ -53,9 +57,10 @@ it.effect(
         }
       }
 
-      const index = (yield* readerCafeFlags("https://ratstack.sh")).find(
-        (candidate) => candidate.page.path === "/all-stars"
-      );
+      const index = (yield* readerCafeFlags(
+        "https://ratstack.sh",
+        inputs
+      )).find((candidate) => candidate.page.path === "/all-stars");
 
       expect(index?.heading).toBe("Ratstack all stars");
 

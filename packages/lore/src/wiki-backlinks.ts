@@ -112,8 +112,3 @@ export const buildBacklinkIndex = (
 
   return index;
 };
-
-export const backlinksFor = (
-  index: ReadonlyMap<string, readonly BacklinkReference[]>,
-  route: string
-) => index.get(route) ?? [];
