@@ -1928,6 +1928,8 @@ const noHandRolledHex = defineRule({
 
 const effectTryNames = new Set(["try", "tryPromise"]);
 
+const taggedErrorFactories = new Set(["TaggedError"]);
+
 const hasCatchHandler = (node: ESTree.Node | undefined) =>
   node?.type === "ObjectExpression" &&
   node.properties.some(
@@ -2015,6 +2017,194 @@ const effectTryNeedsCatch = defineRule({
   },
 });
 
+const fixedTextSchemas = new Set(["Literal"]);
+
+const fieldStructSchemas = new Set(["Struct"]);
+
+const taggedErrorNoMessageOnly = defineRule({
+  create(context) {
+    if (!isRuntimeSource(workspacePath(context.filename))) {
+      return {};
+    }
+
+    const namespaces = new Set<string>();
+    const directTaggedErrors = new Set<string>();
+    const directFixedText = new Set<string>();
+    const directStructs = new Set<string>();
+
+    const isSchemaMember = (
+      callee: ESTree.Expression,
+      names: ReadonlySet<string>
+    ) => {
+      if (
+        callee.type !== "MemberExpression" ||
+        callee.object.type !== "Identifier" ||
+        !namespaces.has(callee.object.name)
+      ) {
+        return false;
+      }
+
+      const name = staticPropertyName(callee);
+
+      return name !== null && names.has(name);
+    };
+
+    const isSchemaCall = (
+      node: ESTree.Expression,
+      names: ReadonlySet<string>,
+      direct: ReadonlySet<string>
+    ) => {
+      if (node.type !== "CallExpression") {
+        return false;
+      }
+
+      const callee = unwrapExpression(node.callee);
+
+      return (
+        (callee.type === "Identifier" && direct.has(callee.name)) ||
+        isSchemaMember(callee, names)
+      );
+    };
+
+    const isFixedText = (node: ESTree.Expression): boolean => {
+      const value = unwrapExpression(node);
+
+      if (
+        value.type === "CallExpression" &&
+        isMemberCall(value, "annotate") &&
+        value.callee.object.type !== "Super"
+      ) {
+        return isFixedText(value.callee.object);
+      }
+
+      return isSchemaCall(value, fixedTextSchemas, directFixedText);
+    };
+
+    const fieldsOf = (
+      node: ESTree.CallExpression["arguments"][number] | undefined
+    ) => {
+      if (node === undefined || node.type === "SpreadElement") {
+        return null;
+      }
+
+      const fields = unwrapExpression(node);
+
+      if (fields.type === "ObjectExpression") {
+        return fields;
+      }
+
+      if (
+        fields.type === "CallExpression" &&
+        isSchemaCall(fields, fieldStructSchemas, directStructs)
+      ) {
+        const [inner] = fields.arguments;
+
+        return inner !== undefined &&
+          inner.type !== "SpreadElement" &&
+          unwrapExpression(inner).type === "ObjectExpression"
+          ? unwrapExpression(inner)
+          : null;
+      }
+
+      return null;
+    };
+
+    const messageOnlyField = (
+      argument: ESTree.CallExpression["arguments"][number] | undefined
+    ) => {
+      const node = fieldsOf(argument);
+
+      if (node?.type !== "ObjectExpression" || node.properties.length !== 1) {
+        return null;
+      }
+
+      const [field] = node.properties;
+
+      if (
+        field?.type !== "Property" ||
+        staticPropertyKeyName(field) !== "message"
+      ) {
+        return null;
+      }
+
+      return isFixedText(field.value) ? null : field;
+    };
+
+    return {
+      CallExpression(node) {
+        const factory = unwrapExpression(node.callee);
+
+        if (factory.type !== "CallExpression") {
+          return;
+        }
+
+        const callee = unwrapExpression(factory.callee);
+
+        const taggedError =
+          (callee.type === "Identifier" &&
+            directTaggedErrors.has(callee.name)) ||
+          isSchemaMember(callee, taggedErrorFactories);
+
+        if (!taggedError) {
+          return;
+        }
+
+        const field = messageOnlyField(node.arguments[1]);
+
+        if (field !== null) {
+          context.report({ messageId: "messageOnly", node: field });
+        }
+      },
+      ImportDeclaration(node) {
+        const source = node.source.value;
+
+        for (const specifier of node.specifiers) {
+          if (
+            source === "effect" &&
+            specifier.type === "ImportSpecifier" &&
+            importedName(specifier) === "Schema"
+          ) {
+            namespaces.add(specifier.local.name);
+          }
+
+          if (source !== "effect/Schema") {
+            continue;
+          }
+
+          if (specifier.type === "ImportNamespaceSpecifier") {
+            namespaces.add(specifier.local.name);
+          } else if (specifier.type === "ImportSpecifier") {
+            const imported = importedName(specifier);
+
+            if (taggedErrorFactories.has(imported)) {
+              directTaggedErrors.add(specifier.local.name);
+            }
+
+            if (fixedTextSchemas.has(imported)) {
+              directFixedText.add(specifier.local.name);
+            }
+
+            if (fieldStructSchemas.has(imported)) {
+              directStructs.add(specifier.local.name);
+            }
+          }
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Give each failure reason its own tagged error with typed fields, not a free-form message string.",
+    },
+    messages: {
+      messageOnly:
+        "This tagged error carries only a free-form `message` string. Callers and tests can tell its reasons apart only by reading prose, and its type cannot list them. Fix: give each reason its own tagged error with the fields a caller acts on and build the text in `get message()`, or pin one fixed text with `Schema.Literal(TEXT)`.",
+    },
+    type: "problem",
+  },
+});
+
 export default definePlugin({
   meta: { name: "rat-stack-patterns" },
   rules: {
@@ -2032,6 +2222,7 @@ export default definePlugin({
     "no-sleep-in-loop": noSleepInLoop,
     "retain-needs-stage-policy": retainNeedsStagePolicy,
     "shared-waiters": sharedWaiters,
+    "tagged-error-no-message-only": taggedErrorNoMessageOnly,
     "watch-effect-actors": watchEffectActors,
   },
 });

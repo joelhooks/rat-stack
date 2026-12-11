@@ -174,6 +174,7 @@ export default defineConfig({
     "rat-stack-patterns/no-sleep-in-loop": "error",
     "rat-stack-patterns/retain-needs-stage-policy": "error",
     "rat-stack-patterns/shared-waiters": "error",
+    "rat-stack-patterns/tagged-error-no-message-only": "error",
     "rat-stack-patterns/watch-effect-actors": "error",
     "typescript/promise-function-async": "off",
     "unicorn/no-useless-undefined": ["error", { checkArguments: true }],

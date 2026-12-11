@@ -16,6 +16,7 @@ import { Clock, Effect, Layer, Redacted, Ref, Schema } from "effect";
 import type { Context } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 
+import { MASKED_INTEREST_REPLAY } from "../../../packages/core/src/masked-interest-replay.js";
 import { makeScriptedIntake } from "../../../packages/core/test/fixtures/scripted-intake.js";
 import { copyPrompts } from "../scripts/component-data.ts";
 import { htmlTokens } from "../scripts/svx-ast.ts";
@@ -254,6 +255,9 @@ it.effect(
 
         expect(openapi).not.toContain("registerInterest");
         expect(openapi).toContain("joinInterest");
+        expect(JSON.stringify(JSON.parse(openapi))).toContain(
+          `"enum":${JSON.stringify([MASKED_INTEREST_REPLAY])}`
+        );
 
         const list = yield* call(
           handler,

@@ -6,7 +6,7 @@ The graph explores synthetic child outcomes without running actors. The Effect t
 
 This machine has no delays. Add virtual-time commands for lifecycles with deadlines, as described in the parent skill.
 
-```ts
+```ts nocheck="A template for packages/core/test; its relative imports and package imports resolve only there."
 import { describe, expect, it } from "@effect/vitest";
 import { createEffectActor, join, send, waitFor } from "@xstate/effect";
 import { Deferred, Effect, Schema } from "effect";

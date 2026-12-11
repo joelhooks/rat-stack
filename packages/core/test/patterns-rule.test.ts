@@ -22,6 +22,7 @@ const rules = [
   "rat-stack-patterns/no-shared-pending-cache",
   "rat-stack-patterns/retain-needs-stage-policy",
   "rat-stack-patterns/shared-waiters",
+  "rat-stack-patterns/tagged-error-no-message-only",
   "rat-stack-patterns/no-sleep-in-loop",
   "rat-stack-patterns/watch-effect-actors",
 ];
@@ -69,6 +70,44 @@ describe("rat-stack pattern rules", () => {
       ]) {
         fixture("packages/core/src", source).passes();
       }
+    }
+  );
+
+  lintTest(
+    "refuses a runtime tagged error whose only field is a free-form message",
+    (fixture) => {
+      const brand = "{ readonly brand: unique symbol }";
+
+      for (const source of [
+        `import { Schema } from "effect"; class Refused extends Schema.TaggedError<Refused, ${brand}>()("Refused", { message: Schema.String }) {}`,
+        `import { Schema as S } from "effect"; class Refused extends S.TaggedError<Refused>()("Refused", { message: S.NonEmptyString }, { httpApiStatus: 400 }) {}`,
+        `import * as Schema from "effect/Schema"; class Refused extends Schema.TaggedError<Refused>()("Refused", { "message": Schema.String }) {}`,
+        `import { TaggedError, String } from "effect/Schema"; class Refused extends TaggedError<Refused>()("Refused", { message: String }) {}`,
+        `import { Schema } from "effect"; class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.Literals(["a", "b"]) }) {}`,
+        `import { Schema } from "effect"; class Refused extends Schema.TaggedError<Refused>()("Refused", Schema.Struct({ message: Schema.String })) {}`,
+        `import { Struct, String, TaggedError } from "effect/Schema"; class Refused extends TaggedError<Refused>()("Refused", Struct({ message: String })) {}`,
+      ]) {
+        fixture("packages/core/src", source).rejects(
+          "carries only a free-form `message` string"
+        );
+      }
+
+      for (const source of [
+        `import { Schema } from "effect"; const TEXT = "No."; class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.Literal(TEXT) }) {}`,
+        `import { Literal, TaggedError } from "effect/Schema"; class Refused extends TaggedError<Refused>()("Refused", { message: Literal("No.") }) {}`,
+        `import { Schema } from "effect"; class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.Literal("No.").annotate({ description: "fixed" }) }) {}`,
+        `import { Schema } from "effect"; class Refused extends Schema.TaggedError<Refused>()("Refused", Schema.Struct({ message: Schema.Literal("No.") })) {}`,
+        `import { Schema } from "effect"; class Unknown extends Schema.TaggedError<Unknown>()("Unknown", { kind: Schema.String }) { override get message() { return this.kind; } }`,
+        `import { Schema } from "effect"; class Failed extends Schema.TaggedError<Failed>()("Failed", { message: Schema.String, path: Schema.String }) {}`,
+        `import { Schema } from "other"; class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.String }) {}`,
+      ]) {
+        fixture("packages/core/src", source).passes();
+      }
+
+      fixture(
+        "scripts",
+        `import { Schema } from "effect"; class Failed extends Schema.TaggedError<Failed>()("Failed", { message: Schema.String }) {}`
+      ).passes();
     }
   );
 

@@ -24,8 +24,10 @@ import type {
 import { SetupHelpDesk } from "./tokenmaxx-help-desk.js";
 import { SetupHelpGuide } from "./tokenmaxx-help-guide-source.js";
 import { guidanceFor } from "./tokenmaxx-help-guide.js";
+import { NOT_AN_ATTENDEE } from "./tokenmaxx-help-not-an-attendee.js";
 import { HelpFileOutcome, HelpLookup } from "./tokenmaxx-help-store.js";
 import type { StoredHelpReport } from "./tokenmaxx-help-store.js";
+import { OPERATOR_UNAUTHORIZED } from "./tokenmaxx-help-unauthorized.js";
 
 const encoder = new TextEncoder();
 
@@ -58,10 +60,7 @@ const notConfigured = new HelpUnavailable({
   reason: "not-configured",
 });
 
-const notAnAttendee = new NotAnAttendee({
-  message:
-    "This email and workshop code don't match the attendee list. Use the email the workshop invite went to and the workshop code on your workshop calendar event.",
-});
+const notAnAttendee = new NotAnAttendee({ message: NOT_AN_ATTENDEE });
 
 const signIn = Effect.fn("tokenmaxxHelp.signIn")(function* signIn(input: {
   readonly code: string;
@@ -95,10 +94,7 @@ const signIn = Effect.fn("tokenmaxxHelp.signIn")(function* signIn(input: {
   return { emailHash, test: access.tests.includes(emailHash) };
 });
 
-const unauthorized = new Unauthorized({
-  message:
-    "Operator calls need the header `Authorization: Bearer <token>` with the help desk operator token.",
-});
+const unauthorized = new Unauthorized({ message: OPERATOR_UNAUTHORIZED });
 
 const asOperator = Effect.fn("tokenmaxxHelp.asOperator")(
   function* asOperator() {

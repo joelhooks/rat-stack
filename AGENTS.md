@@ -174,7 +174,7 @@ If a hook fails, fix the failure. Do not disable the fence.
 
 ## Source-first Effect / XState work
 
-Before writing, reviewing, or refactoring Effect or XState code, read the installed Effect package's `AGENTS.md` first, for example `packages/core/node_modules/effect/AGENTS.md`. It ships with the installed version, so it is never stale. Then inspect vendored source for the pinned versions. Populate mirrors:
+Before writing, reviewing, or refactoring Effect or XState code, read the installed Effect package's `AGENTS.md` first, for example `packages/core/node_modules/effect/AGENTS.md`. It ships with the installed version, so it is never stale. Then follow the house style in [effect-style](/skills/effect-style), and inspect vendored source for the pinned versions. Populate mirrors:
 
 ```sh
 pnpm vendor:agent-sources
