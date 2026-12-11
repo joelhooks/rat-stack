@@ -26,12 +26,16 @@ export const docFences = Effect.fn("docFences")(function* docFences(
 ) {
   const fences: DocFence[] = [];
 
-  for (const node of collectCodeFences(source, sourcePath)) {
+  const typeScriptNodes = collectCodeFences(source, sourcePath).filter((node) =>
+    typeScriptLanguages.has(normalizeCodeLanguage(node.lang ?? ""))
+  );
+
+  for (const node of typeScriptNodes) {
     const request = yield* parseCodeRequest(node, sourcePath).pipe(
       Effect.mapError((cause) => buildError("doc fence", sourcePath, cause))
     );
 
-    if (typeScriptLanguages.has(request.language) && !request.reference) {
+    if (!request.reference) {
       fences.push({
         language: request.language,
         line: node.line,
@@ -142,6 +146,8 @@ export const writeDocFences = Effect.fn("writeDocFences")(
       ]),
     ].toSorted();
 
+    const bundled = new Set(sources.bundled);
+
     const readDocFences = (sourcePath: string) =>
       Effect.gen(function* readSourceFences() {
         const absolute = path.join(sources.root, sourcePath);
@@ -150,6 +156,18 @@ export const writeDocFences = Effect.fn("writeDocFences")(
           sourcePath !== "" &&
           (yield* fileSystem.exists(absolute)) &&
           (yield* fileSystem.stat(absolute)).type === "File";
+
+        if (!file && bundled.has(sourcePath)) {
+          return yield* buildError(
+            "doc fence read",
+            sourcePath,
+            violation(
+              `${sourcePath} is in the skill bundle but is not a file in this checkout.`,
+              "A bundled skill file that cannot be read would publish TypeScript fences nobody checked.",
+              "restore the file, or drop it from the bundle in `apps/site/scripts/portable-skills.ts`."
+            )
+          );
+        }
 
         return file
           ? yield* docFences(

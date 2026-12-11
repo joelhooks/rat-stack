@@ -2017,7 +2017,9 @@ const effectTryNeedsCatch = defineRule({
   },
 });
 
-const fixedTextSchemas = new Set(["Literal", "Literals"]);
+const fixedTextSchemas = new Set(["Literal"]);
+
+const fieldStructSchemas = new Set(["Struct"]);
 
 const taggedErrorNoMessageOnly = defineRule({
   create(context) {
@@ -2027,6 +2029,8 @@ const taggedErrorNoMessageOnly = defineRule({
 
     const namespaces = new Set<string>();
     const directTaggedErrors = new Set<string>();
+    const directFixedText = new Set<string>();
+    const directStructs = new Set<string>();
 
     const isSchemaMember = (
       callee: ESTree.Expression,
@@ -2045,7 +2049,71 @@ const taggedErrorNoMessageOnly = defineRule({
       return name !== null && names.has(name);
     };
 
-    const messageOnlyField = (node: ESTree.Node | undefined) => {
+    const isSchemaCall = (
+      node: ESTree.Expression,
+      names: ReadonlySet<string>,
+      direct: ReadonlySet<string>
+    ) => {
+      if (node.type !== "CallExpression") {
+        return false;
+      }
+
+      const callee = unwrapExpression(node.callee);
+
+      return (
+        (callee.type === "Identifier" && direct.has(callee.name)) ||
+        isSchemaMember(callee, names)
+      );
+    };
+
+    const isFixedText = (node: ESTree.Expression): boolean => {
+      const value = unwrapExpression(node);
+
+      if (
+        value.type === "CallExpression" &&
+        isMemberCall(value, "annotate") &&
+        value.callee.object.type !== "Super"
+      ) {
+        return isFixedText(value.callee.object);
+      }
+
+      return isSchemaCall(value, fixedTextSchemas, directFixedText);
+    };
+
+    const fieldsOf = (
+      node: ESTree.CallExpression["arguments"][number] | undefined
+    ) => {
+      if (node === undefined || node.type === "SpreadElement") {
+        return null;
+      }
+
+      const fields = unwrapExpression(node);
+
+      if (fields.type === "ObjectExpression") {
+        return fields;
+      }
+
+      if (
+        fields.type === "CallExpression" &&
+        isSchemaCall(fields, fieldStructSchemas, directStructs)
+      ) {
+        const [inner] = fields.arguments;
+
+        return inner !== undefined &&
+          inner.type !== "SpreadElement" &&
+          unwrapExpression(inner).type === "ObjectExpression"
+          ? unwrapExpression(inner)
+          : null;
+      }
+
+      return null;
+    };
+
+    const messageOnlyField = (
+      argument: ESTree.CallExpression["arguments"][number] | undefined
+    ) => {
+      const node = fieldsOf(argument);
+
       if (node?.type !== "ObjectExpression" || node.properties.length !== 1) {
         return null;
       }
@@ -2059,12 +2127,7 @@ const taggedErrorNoMessageOnly = defineRule({
         return null;
       }
 
-      const value = unwrapExpression(field.value);
-
-      return value.type === "CallExpression" &&
-        isSchemaMember(unwrapExpression(value.callee), fixedTextSchemas)
-        ? null
-        : field;
+      return isFixedText(field.value) ? null : field;
     };
 
     return {
@@ -2110,11 +2173,20 @@ const taggedErrorNoMessageOnly = defineRule({
 
           if (specifier.type === "ImportNamespaceSpecifier") {
             namespaces.add(specifier.local.name);
-          } else if (
-            specifier.type === "ImportSpecifier" &&
-            taggedErrorFactories.has(importedName(specifier))
-          ) {
-            directTaggedErrors.add(specifier.local.name);
+          } else if (specifier.type === "ImportSpecifier") {
+            const imported = importedName(specifier);
+
+            if (taggedErrorFactories.has(imported)) {
+              directTaggedErrors.add(specifier.local.name);
+            }
+
+            if (fixedTextSchemas.has(imported)) {
+              directFixedText.add(specifier.local.name);
+            }
+
+            if (fieldStructSchemas.has(imported)) {
+              directStructs.add(specifier.local.name);
+            }
           }
         }
       },

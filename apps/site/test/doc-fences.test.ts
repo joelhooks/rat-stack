@@ -268,6 +268,55 @@ describe("bundled skill files", () => {
   };
 
   it.effect(
+    "skips non-TypeScript fences whose info strings the snippet grammar would refuse",
+    () =>
+      Effect.gen(function* plainFences() {
+        const fences = yield* docFences(
+          "skills/planted/rules/one-rule.md",
+          [
+            "# One rule",
+            "```sh copy\npnpm check\n```",
+            "```yaml filename=config.yml\nkey: value\n```",
+            "```ts\nexport const value = 1;\n```",
+          ].join("\n\n")
+        );
+
+        expect(fences.map(({ value }) => value)).toEqual([
+          "export const value = 1;",
+        ]);
+      })
+  );
+
+  it.effect(
+    "refuses a bundled skill file that is missing from the checkout",
+    () =>
+      Effect.gen(function* missingCompanion() {
+        const root = mkdtempSync(
+          path.join(siteRoot, "dist/doc-fence-missing-")
+        );
+
+        const failure = yield* writeDocFences({
+          bundled: ["skills/planted/rules/gone.md"],
+          published: [],
+          references: new Set(),
+          root,
+        }).pipe(
+          Effect.flip,
+          Effect.ensuring(
+            Effect.sync(() => {
+              rmSync(root, { force: true, recursive: true });
+            })
+          ),
+          Effect.provide(NodeServices.layer)
+        );
+
+        expect(String(failure.cause)).toContain(
+          "skills/planted/rules/gone.md is in the skill bundle"
+        );
+      })
+  );
+
+  it.effect(
     "typechecks fences in a skill file published only in the bundle",
     () =>
       Effect.gen(function* bundledCompanion() {

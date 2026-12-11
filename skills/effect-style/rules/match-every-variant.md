@@ -4,8 +4,8 @@
 
 Dispatch with a matcher that the compiler checks for exhaustiveness. Then adding a variant fails the build at every place that has to decide about it.
 
-- A `Schema.TaggedUnion` has its own `.match(value, handlers)`.
-- A `Data.taggedEnum` or an Effect UI `UiSchema.TaggedEnum` has `$match`.
+- A `Schema.TaggedUnion` or an Effect UI `UiSchema.TaggedEnum` has `.match(value, handlers)` and `.matchOrElse`.
+- A `Data.taggedEnum` has `$match`.
 - Any other tagged value goes through `Match.valueTags(value, handlers)`, or `Match.value(value).pipe(Match.tagsExhaustive(handlers))`.
 - A closed literal union goes through `Match.value(value).pipe(Match.when(...), Match.exhaustive)`.
 - A tagged failure is handled with `Effect.catchTags`.

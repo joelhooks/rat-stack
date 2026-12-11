@@ -10,6 +10,8 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpRouter } from "effect/http";
 
 import { emailHashOf } from "../../../packages/core/src/tokenmaxx-help-handlers.js";
+import { NOT_AN_ATTENDEE } from "../../../packages/core/src/tokenmaxx-help-not-an-attendee.js";
+import { OPERATOR_UNAUTHORIZED } from "../../../packages/core/src/tokenmaxx-help-unauthorized.js";
 import { memoryHelpDesk } from "../../../packages/core/test/fixtures/help-desk-memory.js";
 import { buildHelpGuide } from "../scripts/tokenmaxx-help.ts";
 import { workshopRoutes } from "../src/workshop-runtime.js";
@@ -256,5 +258,11 @@ it.effect(
       );
 
       expect(openapi).toContain("reportSetupProblem");
+
+      const compact = JSON.stringify(JSON.parse(openapi));
+
+      for (const text of [NOT_AN_ATTENDEE, OPERATOR_UNAUTHORIZED]) {
+        expect(compact).toContain(`"enum":${JSON.stringify([text])}`);
+      }
     }).pipe(Effect.provide(NodeServices.layer))
 );

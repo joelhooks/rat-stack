@@ -1,15 +1,15 @@
 # Name each step with `Effect.gen`
 
-**Applies when:** two or more effects run in order and a later one reads an earlier one's result.
+**Applies when:** a step needs the value an earlier step produced, so the effects form a chain.
 
-Write the sequence as `Effect.gen`, or as `Effect.fn("Owner.operation")` when it is a reusable function. Bind each result to a name with `yield*`. Wrappers that act on the whole effect stay outside the generator: `provideService`, `catchTag`, `retry`, `timeout`, `withSpan` and `orDie` go in a `.pipe` after it, or as extra arguments to `Effect.fn`.
+Put the chain in a generator: `Effect.gen` for a one-off value, `Effect.fn("Owner.operation")` for a function. Give every intermediate value a `const` from `yield*`. Anything that decorates the finished chain, such as `provideService`, `catchTag`, `retry`, `timeout`, `withSpan` or `orDie`, goes in a `.pipe` on the generator's result, or in the extra arguments of `Effect.fn`.
 
-**Why:** A generator reads top to bottom in the order the steps run, and every intermediate value has a name a reviewer can search for. A `flatMap` chain buries each value in a callback parameter and mixes the steps with the plumbing around them.
+**Why:** Each `const` names a value a reviewer can find, and the lines run in the same order as the work. Nested `flatMap` callbacks hide those values in parameters, three closures deep, next to the error handling and tracing that should sit around the chain.
 
 **Exceptions:**
 
-- One transform of one effect needs no generator: `Effect.map`, `Effect.mapError`, `Effect.orDie`.
-- A single `flatMap` into one more call, with nothing after it, can stay a pipe.
+- Reshaping one result needs no generator: `Effect.map`, `Effect.mapError`, `Effect.orDie`.
+- A pipe with one `flatMap` and no further steps is already short enough.
 - A plain function whose body only returns `Effect.gen` is already a typecheck error (`effectFnOpportunity`). Write `Effect.fn` or `Effect.fnUntraced` instead.
 
 ## Example
@@ -74,7 +74,7 @@ export const enrolment = Effect.gen(function* enrol() {
 );
 ```
 
-**In our code:** `packages/core/src/file-inspector.ts` binds `fileSystem` and `content` by name inside `Effect.fn("FileInspector.inspect")`. `apps/catalog/src/CatalogWorker.ts` and `apps/swag/src/SwagWorker.ts` keep `Effect.provide` outside the generator.
+**In our code:** `packages/core/src/file-inspector.ts` binds `fileSystem` by name in its `make` generator and `content` inside `Effect.fn("FileInspector.inspect")`. `apps/catalog/src/CatalogWorker.ts` and `apps/swag/src/SwagWorker.ts` keep `Effect.provide` outside the generator.
 
 **Held by:** prose. `effectFnOpportunity` in `tsconfig.base.json` catches a function that only wraps `Effect.gen`. Telling a dependent chain from a plain transform means knowing which callbacks read their argument, and no lint rule here does that precisely.
 

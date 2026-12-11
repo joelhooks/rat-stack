@@ -3656,7 +3656,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   yield* writeDocFences({
     bundled: skillBundle.flatMap((skill) =>
       skill.files
-        .filter((file) => file.path.endsWith(".md") && file.path !== "SKILL.md")
+        .filter(
+          (file) =>
+            [".md", ".mdfx", ".svx"].some((extension) =>
+              file.path.toLowerCase().endsWith(extension)
+            ) && file.path !== "SKILL.md"
+        )
         .map((file) => `skills/${skill.name}/${file.path}`)
     ),
     published: [...resources],

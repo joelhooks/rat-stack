@@ -26,7 +26,7 @@ Each rule is one file under `rules/`, with where it applies, why, its exceptions
 - [One tagged error per failure reason](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/one-tagged-error-per-reason.md): each reason is its own tag with typed fields; the sentence comes from a `message` getter. Lint: `rat-stack-patterns/tagged-error-no-message-only`.
 - [Use `Option` inside, `null` at the edge](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/option-inside-null-at-the-edge.md): possible absence is `Option` in the app; wire and storage formats keep their `null` and convert once.
 - [Match every variant](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/match-every-variant.md): dispatch on an owned union with an exhaustive matcher, never a `switch`. Lint: `anti-slop-effect/no-manual-tag-comparison`.
-- [Phases are variants, not flags](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/phases-are-variants-not-flags.md): exclusive phases are a tagged union with each phase's data on its variant; transitions belong to a machine.
+- [Phases are variants, not flags](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/phases-are-variants-not-flags.md): exclusive phases form a tagged union, and each variant carries only the data of its own phase; transitions belong to a machine.
 
 ## Already covered elsewhere
 

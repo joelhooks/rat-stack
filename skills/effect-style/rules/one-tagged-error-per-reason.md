@@ -2,14 +2,15 @@
 
 **Applies when:** declaring the expected failures of application code: a handler, a service, a capability or a contract.
 
-Give each reason for failure its own `Schema.TaggedError`. Its fields carry what a caller needs to act: the rejected value, the limit, the id. Build the text a person reads from those fields in a `get message()` getter, in the fence grammar from `AGENTS.md`: `<what>. <why>. Fix: <step>`. Never tell reasons apart with different message strings on one shared error.
+Give each reason for failure its own `Schema.TaggedError`. Its fields carry what a caller needs to act: the rejected value, the limit, the id. Build the text a person reads from those fields in a `get message()` getter. Never tell reasons apart with different message strings on one shared error.
 
 **Why:** Callers and tests recover with `catchTag` and `catchTags`, and the error type lists every way the call can fail. When two reasons share a tag, the only way to tell them apart is to read prose, and a reworded message silently changes behaviour.
 
-This is how rat-stack's law "Errors are part of the interface" holds in code. The fields keep the source context and the getter says how to fix it. The rule adds one thing: the reason lives in the tag, not in the sentence.
+This is how rat-stack's law "Errors are part of the interface" holds in code: the fields keep the source context, and the reason lives in the tag, not in the sentence. When the error is a fence message (a lint rule, a content-build violation, a startup failure, a deploy refusal), the getter also follows the fence grammar in `AGENTS.md`, `<what>. <why>. Fix: <step>`. Other errors only need to say what failed and keep their context.
 
 **Exceptions:**
 
+- **Opaque boundary errors.** A security or privacy boundary deliberately collapses its internal reasons into one wire tag, so a caller learns nothing it shouldn't. `Unauthenticated` is the only auth failure that crosses the wire; see [the auth system](/systems/auth) and `skills/rat-stack-mode/principles/keep-boundary-words-honest.md`. Keep its internal reasons apart inside the server if you need them, and don't split the tag.
 - **Fixed wire text.** When a contract promises one exact sentence, keep one tag for that reason and pin the text with `Schema.Literal(TEXT)`, as the swag refusals in `packages/core/src/swag-*.ts` do.
 - **Related reasons handled together.** Group them as a `Schema.Union` alias, or as one parent error with a tagged `reason` field that callers open with `Effect.catchReason`.
 - **A wrapped provider failure** that callers treat as one reason is one tag, with the original in `cause: Schema.Defect()`. See `FileStatsError` in `packages/core/src/stats.ts`.
@@ -94,6 +95,6 @@ export const imported = checkImport.pipe(
 
 **In our code:** `apps/site/src/search-request.ts` refuses a search with `UnknownSearchKind` or `SeveralSearchKinds`, each in its own file, and `apps/site/src/app.ts` handles both by tag. `scripts/deploy-build.ts` builds its fence message from `command` and `detail` in `get message()`.
 
-**Held by:** `rat-stack-patterns/tagged-error-no-message-only` in `scripts/oxlint-plugin-patterns.ts`, tested in `packages/core/test/patterns-rule.test.ts`. In `apps/*/src` and `packages/*/src` it refuses a `Schema.TaggedError` whose only field is a `message` that isn't a `Schema.Literal`. It cannot see two reasons hidden behind richer fields; review still has to.
+**Held by:** `rat-stack-patterns/tagged-error-no-message-only` in `scripts/oxlint-plugin-patterns.ts`, tested in `packages/core/test/patterns-rule.test.ts`. In `apps/*/src` and `packages/*/src` it refuses a `Schema.TaggedError` whose only field is a `message` that isn't one `Schema.Literal`, including `Schema.Literals`, which would let several reasons share one tag. It reads the fields as an object literal or a `Schema.Struct`. It cannot see two reasons hidden behind richer fields; review still has to.
 
 **Prior art:** the idea comes from Devin Jameson's effect-traits rule `tag-each-failure-reason` at `967bd26`. The wording and the example are ours; see `PROVENANCE.md`.
