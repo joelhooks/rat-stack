@@ -70,43 +70,70 @@ export const readerPagesHooks = (options: ReaderPagesPluginOptions = {}) => {
   const prepareFor = options.prepare ?? prepareReader;
   let root = fileURLToPath(new URL(".", import.meta.url));
   let prepared: PreparedReaderBuild | undefined;
-  let preparePromise: Promise<void> | undefined;
-  let prepareHolds = false;
+  let attempts = 0;
+  let liveAttempt: number | undefined;
+
+  let held:
+    | {
+        readonly attempt: number;
+        readonly promise: Promise<void>;
+        readonly root: string;
+      }
+    | undefined;
+
+  const dropHold = () => {
+    liveAttempt = undefined;
+    held = undefined;
+    prepared = undefined;
+  };
 
   const configResolved = (config: ReaderPagesConfig) => {
     ({ root } = config);
 
-    const reusable = config.command === "build" && config.build.watch === null;
+    if (config.command !== "build" || config.build.watch !== null) {
+      dropHold();
 
-    const prepare = () =>
-      Effect.runPromise(
-        prepareFor(config.root).pipe(
-          Effect.tap((result) =>
-            Effect.sync(() => {
-              prepared = reusable ? result : undefined;
-            })
-          ),
-          Effect.onError(() =>
-            Effect.sync(() => {
-              prepareHolds = false;
-            })
-          ),
-          Effect.asVoid
-        )
-      );
-
-    if (!reusable) {
-      prepared = undefined;
-
-      return prepare();
+      return Effect.runPromise(Effect.asVoid(prepareFor(config.root)));
     }
 
-    if (!prepareHolds || preparePromise === undefined) {
-      prepareHolds = true;
-      preparePromise = prepare();
+    if (
+      held !== undefined &&
+      held.attempt === liveAttempt &&
+      held.root === config.root
+    ) {
+      return held.promise;
     }
 
-    return preparePromise;
+    dropHold();
+
+    const preparing = prepareFor(config.root);
+    attempts += 1;
+    const attempt = attempts;
+    liveAttempt = attempt;
+
+    const promise = Effect.runPromise(
+      preparing.pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            if (liveAttempt === attempt) {
+              prepared = result;
+            }
+          })
+        ),
+        Effect.onError(() =>
+          Effect.sync(() => {
+            if (liveAttempt === attempt) {
+              liveAttempt = undefined;
+            }
+          })
+        ),
+        Effect.asVoid
+      )
+    );
+
+    held = { attempt, promise, root: config.root };
+
+    return promise;
   };
 
   const load = (id: string) => {

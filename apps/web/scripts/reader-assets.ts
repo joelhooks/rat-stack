@@ -9,16 +9,17 @@ export const distinctReaderAssetTargets = Effect.fnUntraced(
     images: Iterable<string>,
     sourcePath: string
   ) {
+    const path = yield* Path.Path;
     const listed = [...images];
     const owners = new Map<string, string>();
 
     for (const image of listed) {
-      const key = image.normalize("NFC").toLowerCase();
+      const key = path.normalize(image).normalize("NFC").toLowerCase();
       const owner = owners.get(key);
 
       if (owner !== undefined && owner !== image) {
         return yield* new ReaderInputError({
-          message: `Reader assets ${owner} and ${image} differ only in case or Unicode form. Assets are copied in parallel, so a case-insensitive disk would keep whichever copy lands last. Fix: rename one image in \`apps/site/scripts/generate-content.ts\` so each asset has its own path.`,
+          message: `Reader assets ${owner} and ${image} name the same file once case, Unicode form and path spelling are folded. Assets are copied in parallel, so a case-insensitive disk or an equivalent path would keep whichever copy lands last. Fix: rename one image in \`apps/site/scripts/generate-content.ts\` so each asset has its own path.`,
           sourcePath,
         });
       }
