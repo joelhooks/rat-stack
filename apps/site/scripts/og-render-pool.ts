@@ -40,6 +40,8 @@ const runWorkerChunk = (
 
     const pending = () => pages[received.length]?.routePath ?? "og-worker";
 
+    const chunk = `chunk of ${pages.length} cards starting at ${pages[0]?.routePath ?? "og-worker"}`;
+
     const settle = (
       outcome: Effect.Effect<readonly RenderedCard[], ContentBuildError>
     ) => {
@@ -107,7 +109,7 @@ const runWorkerChunk = (
 
       if (message.kind === "failed") {
         fail(
-          message.routePath ?? pending(),
+          message.routePath ?? chunk,
           reviveOgCause(message.cause),
           ogStepStage(message.step)
         );

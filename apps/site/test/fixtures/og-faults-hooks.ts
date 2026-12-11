@@ -1,6 +1,6 @@
 import { registerHooks } from "node:module";
 
-const replacement = new URL("og-png-throws.ts", import.meta.url).href;
+const replacement = new URL("og-faults.ts", import.meta.url).href;
 
 registerHooks({
   resolve: (specifier, context, nextResolve) =>

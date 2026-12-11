@@ -85,6 +85,43 @@ it.effect.prop(
     })
 );
 
+it.effect.prop(
+  "a worker failure with no route names the whole chunk, not its first card",
+  {
+    count: Arbitrary.schema(
+      Schema.Int.check(Schema.isBetween({ maximum: 70, minimum: 17 }))
+    ),
+    position: Arbitrary.schema(
+      Schema.Int.check(Schema.isBetween({ maximum: 69, minimum: 0 }))
+    ),
+  },
+  ({ count, position }) =>
+    Effect.gen(function* namesTheChunk() {
+      const planted = position % count;
+
+      const pages = pagesWith(count, (index) =>
+        index === planted ? "input" : "card"
+      );
+
+      const failure = yield* Effect.flip(render(pages));
+
+      expect(failure.stage).toBe("og image input step");
+      expect(failure.sourcePath).toMatch(
+        /^chunk of \d+ cards starting at \/cards\/\d+$/u
+      );
+
+      const { size, start } =
+        /^chunk of (?<size>\d+) cards starting at \/cards\/(?<start>\d+)$/u.exec(
+          failure.sourcePath
+        )?.groups ?? {};
+
+      expect(Number(start)).toBeLessThanOrEqual(planted);
+      expect(Number(size)).toBeGreaterThan(0);
+      expect(String(failure.cause)).toContain("workerData is not a batch");
+    }),
+  { arbitrary: { runs: 20 } }
+);
+
 it.effect("one failing worker interrupts siblings that never reply", () =>
   Effect.gen(function* failFastAcrossChunks() {
     const pages = pagesWith(48, (index) => {

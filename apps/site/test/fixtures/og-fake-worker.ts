@@ -50,6 +50,16 @@ const run = () => {
       return;
     }
 
+    if (page.title === "input") {
+      post({
+        cause: { message: "workerData is not a batch", name: "SchemaError" },
+        kind: "failed",
+        step: "input",
+      });
+
+      return;
+    }
+
     if (page.title === "garbage") {
       port?.postMessage({ kind: "card", routePath: page.routePath });
 

@@ -12,8 +12,8 @@ import { renderOgCards } from "../scripts/og-render-pool.ts";
 
 const realWorkerUrl = new URL("../scripts/og-worker.ts", import.meta.url);
 
-const pngThrowsWorkerUrl = new URL(
-  "fixtures/og-png-throws-worker.ts",
+const faultsWorkerUrl = new URL(
+  "fixtures/og-faults-worker.ts",
   import.meta.url
 );
 
@@ -57,11 +57,11 @@ const ogInputs = Effect.gen(function* readOgInputs() {
   };
 });
 
-const pagesOf = (count: number) =>
+const pagesOf = (count: number, title = (index: number) => `Card ${index}`) =>
   Array.from({ length: count }, (_, index) => ({
     description: `Card ${index}`,
     routePath: `/cards/${index}` as const,
-    title: `Card ${index}`,
+    title: title(index),
   }));
 
 interface WorkerData {
@@ -72,7 +72,7 @@ interface WorkerData {
     | readonly {
         readonly description: string;
         readonly index: number;
-        readonly routePath: string;
+        readonly routePath: unknown;
         readonly title: string;
       }[];
   readonly regularFont?: Buffer;
@@ -100,30 +100,69 @@ const nonRoute = Schema.String.check(
   Schema.makeFilter((value) => !value.startsWith("/"))
 );
 
-const workerPoolCount = Arbitrary.schema(
+const singleWorkerCount = Arbitrary.schema(
   Schema.Int.check(Schema.isBetween({ maximum: 16, minimum: 5 }))
+);
+
+const multiWorkerCount = Arbitrary.schema(
+  Schema.Int.check(Schema.isBetween({ maximum: 48, minimum: 17 }))
+);
+
+const anyPosition = Arbitrary.schema(
+  Schema.Int.check(Schema.isBetween({ maximum: 1000, minimum: 0 }))
 );
 
 it.layer(NodeServices.layer)((nodeIt) => {
   nodeIt.effect.prop(
-    "the real worker refuses a page whose route does not start with a slash before rendering anything",
-    { routePath: Arbitrary.schema(nonRoute) },
-    ({ routePath }) =>
+    "the real worker names a page whose route does not start with a slash, before rendering anything",
+    {
+      count: singleWorkerCount,
+      position: anyPosition,
+      routePath: Arbitrary.schema(nonRoute),
+    },
+    ({ count, position, routePath }) =>
       Effect.gen(function* refusesBadRoutes() {
+        const { boldFont, emojiSvg, regularFont } = yield* ogInputs;
+        const planted = 1 + (position % (count - 1));
+
+        const seen = yield* replies({
+          boldFont,
+          emojiDataUrl: renderOgEmojiDataUrl(emojiSvg),
+          pages: pagesOf(count).map((page, index) => ({
+            ...page,
+            index,
+            routePath: index === planted ? routePath : page.routePath,
+          })),
+          regularFont,
+        });
+
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject({
+          kind: "failed",
+          routePath,
+          step: "input",
+        });
+      }),
+    { arbitrary: { runs: 8 } }
+  );
+
+  nodeIt.effect(
+    "the real worker reports no route for a page whose route is not a string",
+    () =>
+      Effect.gen(function* refusesUnnamedPages() {
         const { boldFont, emojiSvg, regularFont } = yield* ogInputs;
 
         const seen = yield* replies({
           boldFont,
           emojiDataUrl: renderOgEmojiDataUrl(emojiSvg),
-          pages: [{ description: "d", index: 0, routePath, title: "t" }],
+          pages: [{ description: "d", index: 0, routePath: 7, title: "t" }],
           regularFont,
         });
 
         expect(seen).toHaveLength(1);
         expect(seen[0]).toMatchObject({ kind: "failed", step: "input" });
         expect(seen[0]).not.toHaveProperty("routePath");
-      }),
-    { arbitrary: { runs: 8 } }
+      })
   );
 
   nodeIt.effect("the real worker refuses workerData that is not a batch", () =>
@@ -138,8 +177,8 @@ it.layer(NodeServices.layer)((nodeIt) => {
   );
 
   nodeIt.effect.prop(
-    "an svg rejection in the real worker names the svg step and the card's route",
-    { count: workerPoolCount },
+    "an svg rejection in the real worker names the svg step and the first card",
+    { count: singleWorkerCount },
     ({ count }) =>
       Effect.gen(function* svgStepFailure() {
         const { emojiSvg } = yield* ogInputs;
@@ -163,26 +202,40 @@ it.layer(NodeServices.layer)((nodeIt) => {
   );
 
   nodeIt.effect.prop(
-    "a png throw in the real worker names the png step and keeps the error",
-    { count: workerPoolCount },
-    ({ count }) =>
-      Effect.gen(function* pngStepFailure() {
+    "a failed svg or png step in the real worker names the step and the card that failed, wherever it sits",
+    { count: multiWorkerCount, position: anyPosition },
+    ({ count, position }) =>
+      Effect.gen(function* stepFailureAttribution() {
         const inputs = yield* ogInputs;
+        const planted = 8 + (position % (count - 8));
 
-        const failure = yield* Effect.flip(
-          renderOgCards({
-            ...inputs,
-            pages: pagesOf(count),
-            workerUrl: pngThrowsWorkerUrl,
-          })
-        );
+        for (const step of ["svg", "png"] as const) {
+          const marker = step === "svg" ? "svg-rejects" : "png-throws";
 
-        expect(failure.message).toBe("og image png step failed for /cards/0");
-        expect(failure.cause).toBeInstanceOf(Error);
-        expect(failure.cause).toHaveProperty("name", "RangeError");
-        expect(String(failure.cause)).toContain("resvg refused");
+          const failure = yield* Effect.flip(
+            renderOgCards({
+              ...inputs,
+              pages: pagesOf(count, (index) =>
+                index === planted ? marker : `Card ${index}`
+              ),
+              workerUrl: faultsWorkerUrl,
+            })
+          );
+
+          expect(failure.message).toBe(
+            `og image ${step} step failed for /cards/${planted}`
+          );
+          expect(failure.cause).toBeInstanceOf(Error);
+          expect(failure.cause).toHaveProperty(
+            "name",
+            step === "svg" ? "TypeError" : "RangeError"
+          );
+          expect(String(failure.cause)).toContain(
+            step === "svg" ? "satori refused" : "resvg refused"
+          );
+        }
       }),
-    { arbitrary: { runs: 4 } }
+    { arbitrary: { runs: 6 } }
   );
 
   nodeIt.effect.prop(
