@@ -9,9 +9,6 @@ import { buildError } from "./content-error.ts";
 
 const path = process.getBuiltinModule("node:path");
 
-export const handLorePath =
-  ".brain/resources/lore/services-capture-dependencies.mdfx";
-
 export const resolveSourcePath = Effect.fn("resolveSourcePath")(
   function* resolveSourcePath(root: string, sourcePath: string) {
     if (!isBrainSource(sourcePath)) {

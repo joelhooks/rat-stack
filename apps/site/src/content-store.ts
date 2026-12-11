@@ -22,7 +22,8 @@ import {
   indexedEntriesPath,
 } from "./content-data.js";
 import type { IndexedEntryData, ReadableResource } from "./content-data.js";
-import { searchContent } from "./search-content.js";
+import { prepareSearch } from "./search-content.js";
+import type { SearchResult } from "./search-content.js";
 import { AssetReadError } from "./static-assets-error.js";
 import { StaticAssets } from "./static-assets.js";
 
@@ -38,7 +39,7 @@ interface ContentStoreService {
     query: string,
     limit?: number,
     kind?: ContentKindValue
-  ) => Effect.Effect<ReturnType<typeof searchContent>, AssetReadError>;
+  ) => Effect.Effect<SearchResult, AssetReadError>;
   readonly read: (
     id: string
   ) => Effect.Effect<
@@ -145,13 +146,13 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
     readData(assets, "/_content/cafe.json", CafeData, generation)
   );
 
-  const index = yield* cacheCompletedData(
+  const searchIndex = yield* cacheCompletedData(
     readData(
       assets,
       "/_content/search.json",
       Schema.Array(SearchResource),
       generation
-    )
+    ).pipe(Effect.map(prepareSearch))
   );
 
   const graph = yield* cacheCompletedData(
@@ -283,9 +284,7 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
         Effect.catchTag("ResourceNotFound", () => readIndexedEntry(id))
       ),
     search: (query, limit, kind) =>
-      index.pipe(
-        Effect.map((resources) => searchContent(resources, query, limit, kind))
-      ),
+      searchIndex.pipe(Effect.map((search) => search(query, limit, kind))),
     skills,
     llmsFull: readData(
       assets,

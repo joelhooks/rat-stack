@@ -11,7 +11,7 @@ import {
   readText,
   splitBacklinkFooters,
 } from "../src/page-chrome.js";
-import { searchContent } from "../src/search-content.js";
+import { prepareSearch } from "../src/search-content.js";
 import { agentPointerMarkdown, searchIndex } from "./generated-content.js";
 
 const chrome = [
@@ -68,7 +68,9 @@ const footer = (linkedFrom: number, mentions: number) =>
         ]),
   ].join("\n");
 
-const top = (query: string) => searchContent(searchIndex, query, 1).matches[0];
+const searchContent = prepareSearch(searchIndex);
+
+const top = (query: string) => searchContent(query, 1).matches[0];
 
 describe("the search index", () => {
   it("holds no page banner, news pointer or backlink footer", () => {
@@ -96,8 +98,8 @@ describe("the search index", () => {
     },
     ({ kind, limit, words }) => {
       const query = words.join(" ");
-      const limited = searchContent(searchIndex, query, limit, kind);
-      const widest = searchContent(searchIndex, query, 20, kind);
+      const limited = searchContent(query, limit, kind);
+      const widest = searchContent(query, 20, kind);
 
       expect(limited.total).toBe(widest.total);
       expect(limited.matches).toHaveLength(Math.min(limit, widest.total));
@@ -120,7 +122,7 @@ describe("the search index", () => {
   });
 
   it("centres each excerpt on the query", () => {
-    const [match] = searchContent(searchIndex, "Rich Hickey", 1).matches;
+    const [match] = searchContent("Rich Hickey", 1).matches;
 
     expect(match?.excerpt.toLowerCase()).toContain("hickey");
   });
@@ -144,23 +146,19 @@ describe("the search index", () => {
         ...Array.from({ length: 40 }, () => "dolor"),
       ].join(" ");
 
-      const [match] = searchContent(
-        [
-          {
-            description: "A synthetic page.",
-            digest: "synthetic",
-            id: "ratstack://glossary/synthetic",
-            kind: "term",
-            name: "synthetic",
-            routePath: "/glossary",
-            sourcePath: "synthetic",
-            text,
-            title: "Synthetic",
-          },
-        ],
-        "quokkabar zebrafoo",
-        1
-      ).matches;
+      const [match] = prepareSearch([
+        {
+          description: "A synthetic page.",
+          digest: "synthetic",
+          id: "ratstack://glossary/synthetic",
+          kind: "term",
+          name: "synthetic",
+          routePath: "/glossary",
+          sourcePath: "synthetic",
+          text,
+          title: "Synthetic",
+        },
+      ])("quokkabar zebrafoo", 1).matches;
 
       expect(match?.excerpt).toContain("zebrafoo");
       expect(match?.excerpt).toContain("quokkabar");
@@ -168,11 +166,9 @@ describe("the search index", () => {
   );
 
   it("an excerpt for words far apart on a real page shows one of them", () => {
-    const durability = searchContent(
-      searchIndex,
-      "backoff jitter",
-      20
-    ).matches.find((match) => match.routePath === "/skills/durability");
+    const durability = searchContent("backoff jitter", 20).matches.find(
+      (match) => match.routePath === "/skills/durability"
+    );
 
     expect(durability?.excerpt.toLowerCase()).toMatch(/backoff|jitter/u);
   });

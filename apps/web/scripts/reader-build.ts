@@ -3,13 +3,16 @@ import { Config, Effect, FileSystem, Option, Schema } from "effect";
 
 import { validateOgRoutes } from "../../site/scripts/og-route-gate.ts";
 import { rawReaderTables } from "../../site/scripts/raw-reader-tables.ts";
-import { readerBodyFlags } from "../../site/scripts/reader-body-flags.ts";
+import {
+  readerBodyFlags,
+  readerLoreFlags,
+  readerSystemsSkillsFlags,
+} from "../../site/scripts/reader-body-flags.ts";
 import { readerCafeFlags } from "../../site/scripts/reader-cafe-flags.ts";
 import { readerErrorTemplate } from "../../site/scripts/reader-error-flags.ts";
 import { readerHomeFlags } from "../../site/scripts/reader-home-flags.ts";
 import { ReaderInputError } from "../../site/scripts/reader-input-error.ts";
 import { readerLearnFlags } from "../../site/scripts/reader-learn-flags.ts";
-import { readerLoreFlagsFrom } from "../../site/scripts/reader-lore-flags.ts";
 import { attachMotionDemo } from "../../site/scripts/reader-motion-flags.ts";
 import { readerPromptFlags } from "../../site/scripts/reader-prompt-flags.ts";
 import { readerSearchFlags } from "../../site/scripts/reader-search-flags.ts";
@@ -18,9 +21,10 @@ import {
   readerAssetInputs,
 } from "../../site/scripts/reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
-import { readerSystemsSkillsFlags } from "../../site/scripts/reader-systems-skills-flags.ts";
 import { readerTubePagesFlags } from "../../site/scripts/reader-tube-flags.ts";
 import { writeFileAtomically } from "../../site/scripts/write-file-atomically.ts";
+import { ReaderNode } from "../src/client/reader-node.js";
+import type { ReaderNodeValue } from "../src/client/reader-node.js";
 import { ReaderFlags } from "../src/client/reader/model.ts";
 import type { ReaderPageFlags } from "../src/client/reader/model.ts";
 import { contentGenerationHeader } from "../src/content-generation-header.ts";
@@ -81,10 +85,6 @@ const readerBuildOrigin = Effect.gen(function* readerBuildOrigin() {
   return { origin, preview: Option.isSome(previewCommit) };
 });
 
-const encodeFlags = Effect.forEach((page: ReaderPageFlags) =>
-  Schema.encodeEffect(ReaderFlags)(page)
-);
-
 const prepareReaderHomeWith = Effect.fnUntraced(function* prepareReaderHomeWith(
   origin: string,
   preview: boolean,
@@ -127,18 +127,12 @@ const readerPages = Effect.gen(function* readerPages() {
 
   const home = yield* Schema.encodeEffect(ReaderFlags)(preparedHome);
 
-  const lore = yield* Effect.flatMap(
-    readerLoreFlagsFrom(inputs, origin),
-    encodeFlags
-  );
+  const lore = yield* readerLoreFlags(origin, inputs);
 
   const prompts = yield* readerPromptFlags(origin, inputs, homeFlags);
   const learn = yield* readerLearnFlags(origin, inputs);
 
-  const bodies = yield* Effect.flatMap(
-    readerBodyFlags(origin, inputs),
-    encodeFlags
-  );
+  const bodies = yield* readerBodyFlags(origin, inputs);
 
   const systemsSkills = yield* Effect.flatMap(
     readerSystemsSkillsFlags(origin, inputs),
@@ -163,7 +157,7 @@ const readerPages = Effect.gen(function* readerPages() {
 
   const error = yield* readerErrorTemplate(origin, inputs);
 
-  const decoded = yield* Effect.forEach((page: (typeof pages)[number]) =>
+  const decoded = yield* Effect.validate((page: (typeof pages)[number]) =>
     Schema.decodeUnknownEffect(ReaderSource)({
       ...page,
       page: {
@@ -179,7 +173,26 @@ const readerPages = Effect.gen(function* readerPages() {
   return { error, pages: decoded };
 }).pipe(Effect.provide(NodeServices.layer));
 
-const hasReaderBlocks = (page: ReaderPageFlags) => page.blocks.length > 0;
+const copyPromptIds = (nodes: readonly ReaderNodeValue[]): readonly string[] =>
+  nodes.flatMap((node) =>
+    ReaderNode.$match(node, {
+      CopyPrompt: ({ id }) => [id],
+      Element: ({ children }) => copyPromptIds(children),
+      Text: () => [],
+    })
+  );
+
+const pagePrompts = (page: ReaderPageFlags) => {
+  if (page.copyPrompts.length === 0) {
+    return page.copyPrompts;
+  }
+
+  const used = new Set(
+    copyPromptIds(Option.getOrElse(page.bodyNodes, () => []))
+  );
+
+  return page.copyPrompts.filter(({ id }) => used.has(id));
+};
 
 export interface PreparedReaderBuild {
   readonly errorModule: string;
@@ -211,7 +224,7 @@ export const prepareReader = Effect.fn("reader.prepare")(
     const { error, pages } = yield* readerPages;
 
     const projected = yield* Effect.forEach((page: (typeof pages)[number]) =>
-      hasReaderBlocks(page)
+      page.blocks.length > 0
         ? compileLegacyReaderPage(page).pipe(
             Effect.map((compiled) => ({ ...page, ...compiled }))
           )
@@ -223,7 +236,7 @@ export const prepareReader = Effect.fn("reader.prepare")(
     const sources = yield* Effect.forEach(
       projected,
       (page) =>
-        encodePage(page).pipe(
+        encodePage({ ...page, copyPrompts: pagePrompts(page) }).pipe(
           Effect.map((encodedPage) => [page.page.path, encodedPage] as const)
         ),
       { concurrency: 1 }

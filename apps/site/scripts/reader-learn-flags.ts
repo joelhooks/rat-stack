@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path } from "effect";
 
-import { copyPrompts } from "./component-data.ts";
 import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
+import { readerCopyPrompts } from "./reader-body-flags.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
@@ -53,12 +53,7 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
       bibliography: [],
       blocks: learn.blocks,
       codeFences: [],
-      copyPrompts: Object.entries(copyPrompts).map(([id, prompt]) => ({
-        id,
-        label: prompt.label,
-        showText: prompt.showText,
-        text: prompt.text.replaceAll("__RATSTACK_ORIGIN__", origin),
-      })),
+      copyPrompts: readerCopyPrompts(origin),
       heading: spec.title,
       origin,
       page: {

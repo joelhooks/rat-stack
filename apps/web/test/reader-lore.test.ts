@@ -1,13 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 
-import {
-  compileReaderBody,
-  readerNewsTitle,
-} from "../../site/scripts/reader-body-document.ts";
-import { readerLoreFlagsFrom } from "../../site/scripts/reader-lore-flags.ts";
+import { compileReaderBody } from "../../site/scripts/reader-body-document.ts";
+import { readerLoreFlags } from "../../site/scripts/reader-body-flags.ts";
 import { prepareReaderSiteInputs } from "../../site/scripts/reader-site-inputs.ts";
+import { ReaderFlags } from "../src/client/reader/model.js";
 import { normalizedNodes } from "./reader-node-normalize.js";
 import { renderReaderFixture } from "./reader-render-fixture.js";
 
@@ -15,7 +13,10 @@ const loreShardCount = 8;
 
 const make = Effect.gen(function* readerLoreFixture() {
   const inputs = yield* prepareReaderSiteInputs;
-  const flags = yield* readerLoreFlagsFrom(inputs, "https://ratstack.sh");
+
+  const flags = yield* readerLoreFlags("https://ratstack.sh", inputs).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(ReaderFlags)))
+  );
 
   const pages = inputs.pages.filter(
     (page) => page.path === "/lore" || page.path.startsWith("/lore/")
@@ -76,9 +77,7 @@ it.layer(ReaderLoreFixture.layer)((test) => {
                   page.page.sourcePath
                 );
 
-                expect(readerNewsTitle(rendered.html), page.page.path).toBe(
-                  readerNewsTitle(original?.html ?? "")
-                );
+                expect(after.newsTitle, page.page.path).toBe(before.newsTitle);
                 expect(rendered.html).toMatch(
                   /<a [^>]*href="\/news"[^>]*>news<\/a>/u
                 );

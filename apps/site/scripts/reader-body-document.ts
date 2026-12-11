@@ -11,10 +11,10 @@ import {
 import type { ReaderNodeValue } from "../../web/src/client/reader-node.js";
 import { ReaderInputError } from "./reader-input-error.ts";
 
-export const readerNewsTitle = (html: string) => {
+export const readerNewsTitle = (document: ReturnType<typeof parseDocument>) => {
   const callout = DomUtils.getElementsByTagName(
     "aside",
-    parseDocument(html).children
+    document.children
   ).find(
     (element) =>
       element.attribs.class?.split(/\s+/u).includes("news-callout") === true
@@ -28,11 +28,13 @@ export const readerNewsTitle = (html: string) => {
   return link === undefined ? undefined : DomUtils.textContent(link);
 };
 
-const ReaderBody = Schema.Struct({
-  breadcrumb: Schema.optional(ReaderBreadcrumb),
-  heading: Schema.String,
-  nodes: Schema.Array(ReaderNodeSchema),
-});
+const isReaderTag = Schema.is(ReaderTag);
+
+const isReaderAttribute = Schema.is(ReaderAttributeName);
+
+const decodeNodes = Schema.decodeSync(Schema.Array(ReaderNodeSchema));
+
+const decodeBreadcrumb = Schema.decodeUnknownSync(ReaderBreadcrumb);
 
 export interface ReaderCopyPromptText {
   readonly id: string;
@@ -100,7 +102,7 @@ export const compileReaderNodes = (
 
     const attributes = Object.entries(node.attribs)
       .map(([name, value]) => {
-        if (!Schema.is(ReaderAttributeName)(name)) {
+        if (!isReaderAttribute(name)) {
           failures.push(
             `Unsupported attribute ${name} on <${node.name}>; add an explicit reader projection`
           );
@@ -132,7 +134,7 @@ export const compileReaderNodes = (
       })
       .filter(Predicate.isNotNull);
 
-    if (!Schema.is(ReaderTag)(node.name)) {
+    if (!isReaderTag(node.name)) {
       failures.push(
         `Unsupported element <${node.name}>; add an explicit reader projection`
       );
@@ -149,7 +151,7 @@ export const compileReaderNodes = (
     throw new ReaderInputError({ message: failures.join("\n"), sourcePath });
   }
 
-  return Schema.decodeSync(Schema.Array(ReaderNodeSchema))(converted);
+  return decodeNodes(converted);
 };
 
 export const compileReaderSnippet = (html: string, sourcePath: string) =>
@@ -224,21 +226,22 @@ const readBody = (
       ? undefined
       : DomUtils.getElementsByTagName("a", breadcrumb.children).at(0);
 
-  return Schema.decodeUnknownSync(ReaderBody)({
+  return {
     breadcrumb:
       breadcrumb === undefined || link === undefined
         ? undefined
-        : {
+        : decodeBreadcrumb({
             href: link.attribs.href,
             label: DomUtils.textContent(link),
-          },
+          }),
     heading: DomUtils.textContent(heading),
+    newsTitle: readerNewsTitle(document),
     nodes: compileReaderNodes(
       main.children.slice(headingIndex),
       sourcePath,
       copyPrompts
     ),
-  });
+  };
 };
 
 export const compileReaderBody = Effect.fn("compileReaderBody")(
@@ -258,15 +261,5 @@ export const compileReaderBody = Effect.fn("compileReaderBody")(
         }),
       try: () => readBody(html, sourcePath, copyPrompts),
     });
-  }
-);
-
-export const compileReaderBodies = Effect.fn("compileReaderBodies")(
-  function* compileReaderBodies(
-    pages: readonly { readonly html: string; readonly sourcePath: string }[]
-  ) {
-    return yield* Effect.validate(pages, (page) =>
-      compileReaderBody(page.html, page.sourcePath)
-    );
   }
 );

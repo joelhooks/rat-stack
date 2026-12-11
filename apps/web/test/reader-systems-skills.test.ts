@@ -5,36 +5,31 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { copyPrompts } from "../../site/scripts/component-data.ts";
+import { readerSystemsSkillsFlags } from "../../site/scripts/reader-body-flags.ts";
 import {
   prepareReaderSiteInputs,
   readerAssetInputs,
 } from "../../site/scripts/reader-site-inputs.ts";
-import { readerSystemsSkillsFlags } from "../../site/scripts/reader-systems-skills-flags.ts";
 import { isSystemsSkillsRoute } from "../../site/scripts/reader-systems-skills-routes.ts";
 import { withReaderWebsite } from "../../site/src/reader-website.js";
 import {
   footerSemantics,
   mainSemantics,
 } from "../../site/test/reader-semantics.ts";
-import { ReaderNode } from "../src/client/reader-node.js";
-import type { ReaderNodeValue } from "../src/client/reader-node.js";
 import { ReaderFlags } from "../src/client/reader/model.js";
+import { readerCopyIds } from "./reader-body-parity.js";
 import { renderReaderFixture } from "./reader-render-fixture.js";
-
-const promptIds = (nodes: readonly ReaderNodeValue[]): readonly string[] =>
-  nodes.flatMap((node) =>
-    ReaderNode.$match(node, {
-      CopyPrompt: ({ id }) => [id],
-      Element: ({ children }) => promptIds(children),
-      Text: () => [],
-    })
-  );
 
 it.effect(
   "moved setup controls resolve their spec ids in the browser reader",
   () =>
     Effect.gen(function* setupCopyControls() {
-      const flags = yield* readerSystemsSkillsFlags("https://ratstack.sh");
+      const inputs = yield* prepareReaderSiteInputs;
+
+      const flags = yield* readerSystemsSkillsFlags(
+        "https://ratstack.sh",
+        inputs
+      );
 
       const input = flags.find(
         (page) => page.page.path === "/skills/learn-rat-stack"
@@ -48,11 +43,9 @@ it.effect(
 
       const rendered = yield* renderReaderFixture(page);
 
-      expect(promptIds(Option.getOrElse(page.bodyNodes, () => []))).toEqual([
-        "mcp",
-        "cursor",
-        "skills",
-      ]);
+      expect(readerCopyIds(Option.getOrElse(page.bodyNodes, () => []))).toEqual(
+        ["mcp", "cursor", "skills"]
+      );
 
       for (const id of ["mcp", "cursor", "skills"] as const) {
         expect(page.copyPrompts.find((prompt) => prompt.id === id)?.text).toBe(
@@ -80,7 +73,11 @@ it.effect(
   () =>
     Effect.gen(function* systemsSkillsParity() {
       const inputs = yield* prepareReaderSiteInputs;
-      const flags = yield* readerSystemsSkillsFlags("https://ratstack.sh");
+
+      const flags = yield* readerSystemsSkillsFlags(
+        "https://ratstack.sh",
+        inputs
+      );
 
       const expected = inputs.pages.filter((page) =>
         isSystemsSkillsRoute(page.path)
@@ -144,7 +141,12 @@ it.effect("Reader routing preserves same-generation agent Markdown bytes", () =>
   Effect.gen(function* sameGenerationMarkdown() {
     const fs = yield* FileSystem.FileSystem;
     const { directory, manifest } = yield* readerAssetInputs;
-    const flags = yield* readerSystemsSkillsFlags("https://ratstack.sh");
+    const inputs = yield* prepareReaderSiteInputs;
+
+    const flags = yield* readerSystemsSkillsFlags(
+      "https://ratstack.sh",
+      inputs
+    );
 
     const pages = manifest.pages.filter((page) =>
       isSystemsSkillsRoute(page.route)

@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 import { DomUtils, parseDocument } from "htmlparser2";
 
-import { copyPrompts } from "./component-data.ts";
 import { readerNewsTitle } from "./reader-body-document.ts";
+import { readerCopyPrompts } from "./reader-body-flags.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
@@ -103,14 +103,9 @@ export const readerHomeFlags = Effect.fn("readerHomeFlags")(
       bibliography: [],
       blocks: home.blocks,
       codeFences,
-      copyPrompts: Object.entries(copyPrompts).map(([id, prompt]) => ({
-        id,
-        label: prompt.label,
-        showText: prompt.showText,
-        text: prompt.text.replaceAll("__RATSTACK_ORIGIN__", origin),
-      })),
+      copyPrompts: readerCopyPrompts(origin),
       heading: "Rat Stack",
-      newsTitle: readerNewsTitle(page.html),
+      newsTitle: readerNewsTitle(sourceDocument),
       origin,
       page: {
         generation: inputs.generation,

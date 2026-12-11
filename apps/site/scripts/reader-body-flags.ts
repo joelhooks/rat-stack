@@ -1,17 +1,14 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 
-import { ReaderNode } from "../../web/src/client/reader-node.js";
-import type { ReaderNodeValue } from "../../web/src/client/reader-node.js";
-import { ReaderFlags } from "../../web/src/client/reader/model.js";
 import {
   isReaderBodyRoutePath,
   readerBodyRoutePaths,
 } from "../../web/src/reader-routes.js";
 import { copyPrompts } from "./component-data.ts";
-import { compileReaderBody, readerNewsTitle } from "./reader-body-document.ts";
+import { compileReaderBody } from "./reader-body-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
+import { isSystemsSkillsRoute } from "./reader-systems-skills-routes.ts";
 
 export const readerCopyPrompts = (origin: string) =>
   Object.entries(copyPrompts).map(([id, prompt]) => ({
@@ -21,22 +18,67 @@ export const readerCopyPrompts = (origin: string) =>
     text: prompt.text.replaceAll("__RATSTACK_ORIGIN__", origin),
   }));
 
-const copyPromptIds = (nodes: readonly ReaderNodeValue[]): readonly string[] =>
-  nodes.flatMap((node) =>
-    ReaderNode.$match(node, {
-      CopyPrompt: ({ id }) => [id],
-      Element: ({ children }) => copyPromptIds(children),
-      Text: () => [],
+const projectPages = (
+  pages: ReaderSiteInputs["pages"],
+  generation: string,
+  origin: string,
+  prompts: ReturnType<typeof readerCopyPrompts>
+) =>
+  Effect.validate(pages, (page) =>
+    Effect.gen(function* projectPage() {
+      const body = yield* compileReaderBody(
+        page.html.replaceAll("__RATSTACK_ORIGIN__", origin),
+        page.sourcePath,
+        prompts
+      );
+
+      return {
+        bibliography: [],
+        blocks: [],
+        bodyNodes: body.nodes,
+        breadcrumb: body.breadcrumb,
+        codeFences: [],
+        copyPrompts: prompts,
+        heading: body.heading,
+        newsTitle: body.newsTitle,
+        origin,
+        page: {
+          generation,
+          metadata: page.metadata,
+          path: page.path,
+          sourcePath: page.sourcePath,
+          status: page.status,
+        },
+        snippets: [],
+        terms: [],
+      };
     })
   );
 
-export const readerBodyFlags = Effect.fn("readerBodyFlags")(
-  function* readerBodyFlags(
-    origin: string,
-    preloadedInputs?: ReaderSiteInputs
-  ) {
-    const inputs = preloadedInputs ?? (yield* prepareReaderSiteInputs);
+export const readerLoreFlags = Effect.fn("readerLoreFlagsFrom")(
+  (origin: string, inputs: ReaderSiteInputs) =>
+    projectPages(
+      inputs.pages.filter(
+        ({ path }) => path === "/lore" || path.startsWith("/lore/")
+      ),
+      inputs.generation,
+      origin,
+      []
+    )
+);
 
+export const readerSystemsSkillsFlags = Effect.fn("readerSystemsSkillsFlags")(
+  (origin: string, inputs: ReaderSiteInputs) =>
+    projectPages(
+      inputs.pages.filter(({ path }) => isSystemsSkillsRoute(path)),
+      inputs.generation,
+      origin,
+      readerCopyPrompts(origin)
+    )
+);
+
+export const readerBodyFlags = Effect.fn("readerBodyFlags")(
+  function* readerBodyFlags(origin: string, inputs: ReaderSiteInputs) {
     const pages = inputs.pages.filter((page) =>
       isReaderBodyRoutePath(page.path)
     );
@@ -52,39 +94,11 @@ export const readerBodyFlags = Effect.fn("readerBodyFlags")(
       });
     }
 
-    const prompts = readerCopyPrompts(origin);
-
-    return yield* Effect.validate(pages, (page) =>
-      Effect.gen(function* bodyPage() {
-        const body = yield* compileReaderBody(
-          page.html.replaceAll("__RATSTACK_ORIGIN__", origin),
-          page.sourcePath,
-          prompts
-        );
-
-        const used = new Set(copyPromptIds(body.nodes));
-
-        return yield* Schema.decodeUnknownEffect(ReaderFlags)({
-          bibliography: [],
-          blocks: [],
-          bodyNodes: body.nodes,
-          breadcrumb: body.breadcrumb,
-          codeFences: [],
-          copyPrompts: prompts.filter((prompt) => used.has(prompt.id)),
-          heading: body.heading,
-          newsTitle: readerNewsTitle(page.html),
-          origin,
-          page: {
-            generation: inputs.generation,
-            metadata: page.metadata,
-            path: page.path,
-            sourcePath: page.sourcePath,
-            status: page.status,
-          },
-          snippets: [],
-          terms: [],
-        });
-      })
+    return yield* projectPages(
+      pages,
+      inputs.generation,
+      origin,
+      readerCopyPrompts(origin)
     );
   }
 );

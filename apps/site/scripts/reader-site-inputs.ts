@@ -2,10 +2,7 @@ import { CafeData, Prompt } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { DomUtils, parseDocument } from "htmlparser2";
 
-import {
-  ReaderReferences,
-  ReaderVideoMetadata,
-} from "../../web/src/page-descriptor.ts";
+import { ReaderVideoMetadata } from "../../web/src/page-descriptor.ts";
 import { ContentAssetManifest } from "../src/asset-manifest.ts";
 import {
   staticAssetGeneration,
@@ -14,10 +11,7 @@ import {
 } from "../src/bundled-content.generated.ts";
 import { ContentCatalog } from "../src/content-data.ts";
 import { markdownDiscoveryLinks } from "../src/content-links.ts";
-import { parseLorePage } from "./content-lib.ts";
-import { handLorePath, resolveSourcePath } from "./content-specs.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { contentDates } from "./seo-metadata.ts";
 
 const envelope = Schema.Struct({
   data: ContentCatalog,
@@ -34,7 +28,6 @@ const readerSource = Schema.Struct({
   prompts: Schema.Array(
     Schema.Struct({ ...Prompt.fields, sourcePath: Schema.String })
   ),
-  references: ReaderReferences,
 });
 
 const indexSources = new Map([
@@ -142,7 +135,6 @@ export const prepareReaderSiteInputs = Effect.gen(
   function* prepareReaderSiteInputs() {
     const fs = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
-    const repository = new URL("../../../", import.meta.url).pathname;
     const { directory, documents, manifest } = yield* readerAssetInputs;
 
     const catalog = yield* fs
@@ -227,35 +219,15 @@ export const prepareReaderSiteInputs = Effect.gen(
       );
     }
 
-    const sourcePath = yield* resolveSourcePath(repository, handLorePath);
-
-    const raw = yield* fs.readFileString(paths.join(repository, sourcePath));
-
-    const lore = yield* Effect.try({
-      catch: (cause) =>
-        new ReaderInputError({
-          cause,
-          message:
-            "Cannot decode the hand-converted lore source; repair its frontmatter or body",
-          sourcePath,
-        }),
-      try: () => ({
-        ...parseLorePage(sourcePath, raw),
-        ...contentDates(raw, sourcePath),
-      }),
-    });
-
     return {
       cafe: source.cafe,
       directory,
       generation: manifest.generation,
       homeSource: source.home,
       images: manifest.images,
-      lore,
       loreTermTargets: source.loreTermTargets,
       pages,
       prompts: source.prompts,
-      references: source.references,
     };
   }
 );

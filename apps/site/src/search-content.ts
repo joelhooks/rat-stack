@@ -15,7 +15,7 @@ export interface SearchMatch {
   readonly title: string;
 }
 
-const occurrences = (value: string, term: string) => {
+const occurrences = (value: string, term: string, limit = Infinity) => {
   if (term === "") {
     return 0;
   }
@@ -23,7 +23,7 @@ const occurrences = (value: string, term: string) => {
   let count = 0;
   let offset = 0;
 
-  while ((offset = value.indexOf(term, offset)) !== -1) {
+  while (count < limit && (offset = value.indexOf(term, offset)) !== -1) {
     count += 1;
     offset += term.length;
   }
@@ -43,23 +43,6 @@ const maxHitsPerTerm = 200;
 const windowStart = (at: number, matchLength: number) =>
   Math.max(0, at - Math.floor((excerptLength - matchLength) / 2));
 
-interface Anchor {
-  readonly at: number;
-  readonly length: number;
-}
-
-const anchorsOf = (normalized: string, term: string) => {
-  const found: Anchor[] = [];
-  let at = normalized.indexOf(term);
-
-  while (at !== -1 && found.length < maxHitsPerTerm) {
-    found.push({ at, length: term.length });
-    at = normalized.indexOf(term, at + term.length);
-  }
-
-  return found;
-};
-
 const termsCovered = (excerptText: string, terms: readonly string[]) => {
   let covered = 0;
 
@@ -73,11 +56,6 @@ const termsCovered = (excerptText: string, terms: readonly string[]) => {
 };
 
 const leadIn = 20;
-
-const candidateStarts = (anchor: Anchor) => [
-  windowStart(anchor.at, anchor.length),
-  Math.max(0, anchor.at - leadIn),
-];
 
 const excerptStart = (
   normalized: string,
@@ -93,21 +71,32 @@ const excerptStart = (
   let bestStart = 0;
   let bestCoverage = 0;
 
-  for (const anchor of terms.flatMap((term) => anchorsOf(normalized, term))) {
-    for (const start of candidateStarts(anchor)) {
-      const covered = termsCovered(
-        normalized.slice(start, start + excerptLength),
-        terms
-      );
+  const present = terms.filter((term) => normalized.includes(term));
 
-      if (covered > bestCoverage) {
-        bestStart = start;
-        bestCoverage = covered;
+  for (const term of present) {
+    let at = normalized.indexOf(term);
+
+    for (let hits = 0; at !== -1 && hits < maxHitsPerTerm; hits += 1) {
+      for (const start of [
+        windowStart(at, term.length),
+        Math.max(0, at - leadIn),
+      ]) {
+        const covered = termsCovered(
+          normalized.slice(start, start + excerptLength),
+          present
+        );
+
+        if (covered === present.length) {
+          return start;
+        }
+
+        if (covered > bestCoverage) {
+          bestStart = start;
+          bestCoverage = covered;
+        }
       }
-    }
 
-    if (bestCoverage === terms.length) {
-      break;
+      at = normalized.indexOf(term, at + term.length);
     }
   }
 
@@ -116,10 +105,11 @@ const excerptStart = (
 
 const excerptAround = (
   text: string,
+  normalized: string,
   queryText: string,
   terms: readonly string[]
 ) => {
-  const start = excerptStart(text.toLowerCase(), queryText, terms);
+  const start = excerptStart(normalized, queryText, terms);
 
   const excerpt = text
     .slice(start, start + excerptLength)
@@ -129,61 +119,66 @@ const excerptAround = (
   return `${start > 0 ? "…" : ""}${excerpt}${start + excerptLength < text.length ? "…" : ""}`;
 };
 
-export const searchContent = (
-  contentResources: readonly (typeof SearchResource.Type)[],
-  query: string,
-  requestedLimit = 5,
-  kind?: ContentKind
-): SearchResult => {
-  const terms = query
-    .toLowerCase()
-    .split(/[^a-z0-9@._/-]+/u)
-    .filter((term) => term.length > 1);
+export const prepareSearch = (
+  resources: readonly (typeof SearchResource.Type)[]
+) => {
+  const index = resources.map((resource) => ({
+    resource,
+    title: resource.title.toLowerCase(),
+    description: resource.description.toLowerCase(),
+    text: resource.text.toLowerCase(),
+    loreTerms:
+      resource.kind === "lore" ? resource.terms.join(" ").toLowerCase() : "",
+  }));
 
-  const limit = Math.max(1, Math.min(20, Math.trunc(requestedLimit)));
-  const queryText = terms.join(" ");
+  return (
+    query: string,
+    requestedLimit = 5,
+    kind?: ContentKind
+  ): SearchResult => {
+    const terms = query
+      .toLowerCase()
+      .split(/[^a-z0-9@._/-]+/u)
+      .filter((term) => term.length > 1);
 
-  const ranked = contentResources
-    .filter((resource) => kind === undefined || resource.kind === kind)
-    .flatMap((resource) => {
-      const title = resource.title.toLowerCase();
-      const description = resource.description.toLowerCase();
-      const text = resource.text.toLowerCase();
+    const limit = Math.max(1, Math.min(20, Math.trunc(requestedLimit)));
+    const queryText = terms.join(" ");
 
-      const loreTerms =
-        resource.kind === "lore" ? resource.terms.join(" ").toLowerCase() : "";
+    const ranked = index
+      .filter(({ resource }) => kind === undefined || resource.kind === kind)
+      .flatMap(({ resource, title, description, text, loreTerms }) => {
+        const score =
+          (queryText !== "" && title.includes(queryText) ? 40 : 0) +
+          terms.reduce(
+            (total, term) =>
+              total +
+              occurrences(title, term) * 12 +
+              occurrences(loreTerms, term) * 12 +
+              occurrences(description, term) * 6 +
+              occurrences(text, term, 10),
+            0
+          );
 
-      const score =
-        (queryText !== "" && title.includes(queryText) ? 40 : 0) +
-        terms.reduce(
-          (total, term) =>
-            total +
-            occurrences(title, term) * 12 +
-            occurrences(loreTerms, term) * 12 +
-            occurrences(description, term) * 6 +
-            Math.min(10, occurrences(text, term)),
-          0
-        );
+        return queryText === "" || score > 0 ? [{ resource, score, text }] : [];
+      })
+      .toSorted(
+        (left, right) =>
+          right.score - left.score ||
+          left.resource.title.localeCompare(right.resource.title)
+      );
 
-      return queryText === "" || score > 0 ? [{ resource, score }] : [];
-    })
-    .toSorted(
-      (left, right) =>
-        right.score - left.score ||
-        left.resource.title.localeCompare(right.resource.title)
-    );
-
-  return {
-    matches: ranked.slice(0, limit).map(({ resource, score }) => ({
-      description: resource.description,
-      digest: resource.digest,
-      excerpt: excerptAround(resource.text, queryText, terms),
-      id: resource.id,
-      kind: resource.kind,
-      routePath: resource.routePath,
-      score,
-      title: resource.title,
-    })),
-    total: ranked.length,
+    return {
+      matches: ranked.slice(0, limit).map(({ resource, score, text }) => ({
+        description: resource.description,
+        digest: resource.digest,
+        excerpt: excerptAround(resource.text, text, queryText, terms),
+        id: resource.id,
+        kind: resource.kind,
+        routePath: resource.routePath,
+        score,
+        title: resource.title,
+      })),
+      total: ranked.length,
+    };
   };
 };
