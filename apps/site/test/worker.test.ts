@@ -2589,7 +2589,7 @@ it.effect(
         const discoveryNames = original.skills.map(({ name }) => name);
         const portableNames = index.skills.map(({ name }) => name);
         expect(portableNames.toSorted()).toEqual(discoveryNames.toSorted());
-        expect(portableNames).toHaveLength(24);
+        expect(portableNames).toHaveLength(25);
         expect(
           index.skills.find(({ name }) => name === "security-audit")?.files
         ).toEqual([

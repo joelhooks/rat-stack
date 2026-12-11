@@ -213,7 +213,7 @@ describe("built MCP server", () => {
           Schema.Struct({ skills: Schema.Array(McpSchema.Skill) })
         )(responses.find(({ id }) => id === 2)?.result);
 
-        expect(skills).toHaveLength(24);
+        expect(skills).toHaveLength(25);
 
         const { skill } = yield* Schema.decodeUnknownEffect(
           Schema.Struct({ skill: McpSchema.Skill })

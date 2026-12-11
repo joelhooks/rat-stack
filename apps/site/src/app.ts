@@ -769,7 +769,9 @@ const contentRoutes = Layer.unwrap(
                     `Search query is not valid. ${invalid.message} Fix: send \`/search?q=<words>\`.`
                   )
                 ),
-              SearchKindRefused: (refused) =>
+              SeveralSearchKinds: (refused) =>
+                Effect.succeed(searchRefusal(refused.message)),
+              UnknownSearchKind: (refused) =>
                 Effect.succeed(searchRefusal(refused.message)),
             })
           );

@@ -610,7 +610,13 @@ const PackageJson = Schema.Struct({
 
 const skillGroups = [
   {
-    names: ["rat-stack-mode", "use-a-prompt", "durability", "rat-swag"],
+    names: [
+      "rat-stack-mode",
+      "use-a-prompt",
+      "durability",
+      "effect-style",
+      "rat-swag",
+    ],
     title: "Start here",
   },
   {
@@ -3648,6 +3654,11 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   yield* writeDocFences({
+    bundled: skillBundle.flatMap((skill) =>
+      skill.files
+        .filter((file) => file.path.endsWith(".md") && file.path !== "SKILL.md")
+        .map((file) => `skills/${skill.name}/${file.path}`)
+    ),
     published: [...resources],
     references: referenceBodies(preparedCode.snippets.values()),
     root,

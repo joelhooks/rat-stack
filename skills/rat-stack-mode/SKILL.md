@@ -104,6 +104,7 @@ Leaves live in the repo; read them from a checkout.
 Match every applicable playbook; a capability with new persistence matches capability and store playbooks. Open each match and copy its steps into the todo list before task-specific steps. For unnumbered skills, copy action lists; keep skipped steps as `skip: <reason>`. Finish with each matching playbook's report requirements.
 
 - New action: [add-a-capability](/skills/add-a-capability).
+- Writing or reviewing Effect code: [effect-style](/skills/effect-style).
 - States, retries, or cancellation: [add-a-lifecycle-machine](/skills/add-a-lifecycle-machine).
 - New persistence: [add-a-store](/skills/add-a-store).
 - Existing email list or sending cutover: [onboard-a-list](/skills/onboard-a-list).

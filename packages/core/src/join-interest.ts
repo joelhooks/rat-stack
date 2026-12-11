@@ -12,7 +12,7 @@ import {
 } from "./join-interest-contract.js";
 import type { JoinInput, JoinOutput } from "./join-interest-contract.js";
 import { JoinInterest } from "./join-interest-port.js";
-import { MaskedInterestReplay } from "./masked-interest-replay.js";
+import { maskedInterestReplay } from "./masked-interest-replay.js";
 
 export { JoinIdentity } from "./join-identity.js";
 
@@ -55,12 +55,7 @@ export const MASKED_INTEREST_VALUE = "redacted";
 const implementedJoinInterest = implement(joinInterestContract, (input) =>
   input.email === MASKED_INTEREST_VALUE ||
   input.ticket === MASKED_INTEREST_VALUE
-    ? Effect.fail(
-        new MaskedInterestReplay({
-          message:
-            "Cannot replay a redacted interest card. Submit a new human-approved card with a fresh ticket.",
-        })
-      )
+    ? Effect.fail(maskedInterestReplay())
     : JoinInterest.pipe(Effect.flatMap((intake) => intake.submit(input)))
 );
 

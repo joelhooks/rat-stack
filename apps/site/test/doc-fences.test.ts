@@ -1,8 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off -- The seam test writes a planted fence module and runs the real effect-tsrs checker on it.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
@@ -12,6 +19,7 @@ import {
   assertPublishedFencesChecked,
   docFenceModule,
   docFences,
+  writeDocFences,
 } from "../scripts/doc-fences.ts";
 import type { DocFence } from "../scripts/doc-fences.ts";
 
@@ -222,4 +230,49 @@ describe("doc fence typecheck", () => {
     expect(result.stdout + result.stderr).toContain("0 TypeScript diagnostics");
     expect(result.status).toBe(0);
   });
+});
+
+describe("bundled skill files", () => {
+  const companion = "skills/planted/rules/one-rule.md";
+
+  const written = (bundled: readonly string[]) => {
+    const root = mkdtempSync(path.join(siteRoot, "dist/doc-fence-bundle-"));
+
+    mkdirSync(path.join(root, path.dirname(companion)), { recursive: true });
+    writeFileSync(
+      path.join(root, companion),
+      "# One rule\n\n```ts\nexport const value = 1;\n```\n"
+    );
+
+    return writeDocFences({
+      bundled,
+      published: [],
+      references: new Set(),
+      root,
+    }).pipe(
+      Effect.map(() =>
+        existsSync(
+          path.join(
+            root,
+            "apps/site/dist/doc-fences/skills/planted/rules/one-rule.md/L3.ts"
+          )
+        )
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          rmSync(root, { force: true, recursive: true });
+        })
+      ),
+      Effect.provide(NodeServices.layer)
+    );
+  };
+
+  it.effect(
+    "typechecks fences in a skill file published only in the bundle",
+    () =>
+      Effect.gen(function* bundledCompanion() {
+        expect(yield* written([companion])).toBe(true);
+        expect(yield* written([])).toBe(false);
+      })
+  );
 });

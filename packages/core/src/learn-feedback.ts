@@ -7,6 +7,7 @@ import { LearnError } from "./learn-model.js";
 export class LearnUnauthenticated extends Schema.TaggedError<LearnUnauthenticated>()(
   "Unauthenticated",
   {
+    // oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- Mirrors auth's Unauthenticated wire shape, which keeps its free-form text until that error is split.
     message: Schema.String,
   }
 ) {}

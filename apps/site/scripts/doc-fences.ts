@@ -120,6 +120,7 @@ export const assertPublishedFencesChecked = (
 };
 
 export interface DocFenceSources {
+  readonly bundled: readonly string[];
   readonly published: readonly {
     readonly routePath: string;
     readonly sourcePath: string;
@@ -135,7 +136,10 @@ export const writeDocFences = Effect.fn("writeDocFences")(
     const path = yield* Path.Path;
 
     const sourcePaths = [
-      ...new Set(sources.published.map((page) => page.sourcePath)),
+      ...new Set([
+        ...sources.published.map((page) => page.sourcePath),
+        ...sources.bundled,
+      ]),
     ].toSorted();
 
     const readDocFences = (sourcePath: string) =>
