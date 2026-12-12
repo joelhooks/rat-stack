@@ -123,16 +123,25 @@ it.effect(
       scene.subscription("location", changedUrl(readPath));
       scene.resolve(
         ReadDoc,
-        Message.FailedRead({
+        Message.FoundNoDocument({
           generation: 2,
           message: "Resource missing",
-          notFound: true,
         })
       );
       scene
         .expect(HtmlLocator.role("heading", { name: "Document not found" }))
         .toExist();
       scene.expect(notice).toHaveText("Resource missing");
+
+      scene.subscription("location", changedUrl("/search?id=offline"));
+      scene.resolve(
+        ReadDoc,
+        Message.FailedRead({ generation: 3, message: "Try again later." })
+      );
+      scene
+        .expect(HtmlLocator.role("heading", { name: "Document unavailable" }))
+        .toExist();
+      scene.expect(notice).toHaveText("Try again later.");
 
       scene.subscription("location", changedUrl("/unknown"));
       scene

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 
 import type { ContentResource, IndexedEntryData } from "../src/content-data.ts";
 import { indexedBodyText } from "../src/page-chrome.ts";
+import { reasonFor, reviewFor } from "./garden.ts";
 
 export const journalRoute = "/log";
 
@@ -20,13 +21,27 @@ export const indexedResources = (resources: readonly ContentResource[]) =>
       return [];
     }
 
+    const review = reviewFor(resource.routePath);
+
+    const page = {
+      ...resource,
+      text:
+        resource.routePath === journalRoute
+          ? `# ${resource.title}\n\n${resource.description}\n`
+          : indexedBodyText(resource.text),
+    };
+
+    if (review === undefined) {
+      return [page];
+    }
+
     return [
       {
-        ...resource,
-        text:
-          resource.routePath === journalRoute
-            ? `# ${resource.title}\n\n${resource.description}\n`
-            : indexedBodyText(resource.text),
+        ...page,
+        review: {
+          question: review.question,
+          answer: reasonFor(review.standing),
+        },
       },
     ];
   });

@@ -61,7 +61,7 @@ export const capabilityGroups = [
       "How does the fence connect to cartridges?",
     ],
     id: "traverse-lore",
-    job: "Follow links between lore pages: backlinks, neighbours, unlinked mentions and the shortest path.",
+    job: "Follow a search id to related pages, people, code, tests and rules.",
     name: "Traverse the lore graph",
     tags: ["lore", "graph"],
   },

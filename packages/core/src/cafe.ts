@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Option, Order, Schema } from "effect";
+import { Array as Arr, DateTime, Match, Option, Order, Schema } from "effect";
 
 export const CafeLetter = Schema.Literals([
   "cloudflare",
@@ -387,26 +387,25 @@ const authorKey = (item: CafeNewsItemValue) =>
 
 const logCount = (value = 0) => Math.log10(1 + value);
 
-const rawPopularity = (item: CafeNewsItemValue) => {
-  if (item.kind === "thread") {
-    return (
-      logCount(item.engagement.likes) +
-      logCount(item.engagement.replies) +
-      logCount(item.engagement.participants) +
-      logCount(item.engagement.bookmarks)
-    );
-  }
-
-  if (item.kind === "video") {
-    return logCount(item.engagement?.views);
-  }
-
-  if (item.kind === "launch") {
-    return logCount(item.engagement?.stars);
-  }
-
-  return null;
-};
+const rawPopularity = (item: CafeNewsItemValue): Option.Option<number> =>
+  Match.value(item).pipe(
+    Match.when({ kind: "thread" }, (thread) =>
+      Option.some(
+        logCount(thread.engagement.likes) +
+          logCount(thread.engagement.replies) +
+          logCount(thread.engagement.participants) +
+          logCount(thread.engagement.bookmarks)
+      )
+    ),
+    Match.when({ kind: "video" }, (video) =>
+      Option.some(logCount(video.engagement?.views))
+    ),
+    Match.when({ kind: "launch" }, (launch) =>
+      Option.some(logCount(launch.engagement?.stars))
+    ),
+    Match.when({ kind: Match.is("release", "post") }, () => Option.none()),
+    Match.exhaustive
+  );
 
 const percentile = (value: number, pool: readonly number[]) =>
   Arr.reduce(pool, 0, (rank, candidate) => {
@@ -462,39 +461,41 @@ const scoreCafeNews = (
   const allStars = peerHandles(people);
 
   const pools = Arr.groupBy(
-    items.flatMap((item) => {
-      const value = rawPopularity(item);
-
-      return value === null
-        ? []
-        : [{ author: authorKey(item), kind: item.kind, value }];
-    }),
+    items.flatMap((item) =>
+      Option.toArray(
+        Option.map(rawPopularity(item), (value) => ({
+          author: authorKey(item),
+          kind: item.kind,
+          value,
+        }))
+      )
+    ),
     (row) => row.kind
   );
 
   return items.map((item) => {
-    const value = rawPopularity(item);
-    const pool = pools[item.kind] ?? [];
-    const author = authorKey(item);
-    const own = pool.filter((row) => row.author === author);
+    const popularity = Option.match(rawPopularity(item), {
+      onNone: () => CAFE_NEUTRAL_PERCENTILE,
+      onSome: (value) => {
+        const pool = pools[item.kind] ?? [];
+        const author = authorKey(item);
+        const own = pool.filter((row) => row.author === author);
 
-    const field =
-      value === null
-        ? CAFE_NEUTRAL_PERCENTILE
-        : percentile(
-            value,
-            pool.map((row) => row.value)
-          );
+        const field = percentile(
+          value,
+          pool.map((row) => row.value)
+        );
 
-    const popularity =
-      value !== null && own.length >= CAFE_AUTHOR_MINIMUM
-        ? (field +
-            percentile(
-              value,
-              own.map((row) => row.value)
-            )) /
-          2
-        : field;
+        return own.length >= CAFE_AUTHOR_MINIMUM
+          ? (field +
+              percentile(
+                value,
+                own.map((row) => row.value)
+              )) /
+              2
+          : field;
+      },
+    });
 
     const substance =
       item.interest === undefined

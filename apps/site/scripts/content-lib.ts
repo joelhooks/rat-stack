@@ -1471,7 +1471,9 @@ export const loreLinkTargets = (
       target.origin !== "https://ratstack.sh" ||
       !(
         target.pathname.startsWith("/lore/") ||
-        target.pathname.startsWith("/systems/")
+        target.pathname.startsWith("/systems/") ||
+        (target.pathname.startsWith("/skills/") &&
+          knownRoutes.has(target.pathname))
       )
     ) {
       continue;

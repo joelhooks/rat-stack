@@ -1,99 +1,42 @@
+import * as Contracts from "@rat-stack/core/contracts";
 import { Schema } from "effect";
 
-export const LoreGroupSchema = Schema.Literals([
-  "idea",
-  "concept",
-  "source",
-  "person",
-  "system",
-]);
-
-export const LorePageReferenceSchema = Schema.Struct({
-  group: Schema.String,
-  id: Schema.String,
-  title: Schema.String,
-  url: Schema.String,
-});
-
-export const LoreNodeSchema = Schema.Struct({
-  description: Schema.String,
-  group: LoreGroupSchema,
-  id: Schema.String,
-  slug: Schema.String,
-  terms: Schema.Array(Schema.String),
-  title: Schema.String,
-  url: Schema.String,
-});
-
-export const LoreEdgeKindSchema = Schema.Literals([
-  "link",
-  "citation",
-  "mention",
-]);
-
-export const LoreEdgeSchema = Schema.Struct({
-  excerpt: Schema.optional(Schema.String),
-  from: LorePageReferenceSchema,
-  kind: LoreEdgeKindSchema,
-  to: LorePageReferenceSchema,
-});
+export {
+  BacklinksOutput as LoreBacklinksSchema,
+  LoreEdge as LoreEdgeSchema,
+  LoreEdgeKind as LoreEdgeKindSchema,
+  LoreGroup as LoreGroupSchema,
+  LoreNode as LoreNodeSchema,
+  LorePageReference as LorePageReferenceSchema,
+  LorePathOutput as LorePathSchema,
+  MentionsOutput as LoreMentionsSchema,
+  NeighborsOutput as LoreNeighborsSchema,
+} from "@rat-stack/core/contracts";
 
 export const LoreGraphSnapshotSchema = Schema.Struct({
-  edges: Schema.Array(LoreEdgeSchema),
-  nodes: Schema.Array(LoreNodeSchema),
+  edges: Schema.Array(Contracts.LoreEdge),
+  nodes: Schema.Array(Contracts.LoreNode),
 });
 
-export const LoreBacklinksSchema = Schema.Struct({
-  backlinks: Schema.Array(
-    Schema.Struct({
-      kind: LoreEdgeKindSchema,
-      page: LorePageReferenceSchema,
-    })
-  ),
-});
+export type LoreGroup = typeof Contracts.LoreGroup.Type;
 
-export const LoreNeighborsSchema = Schema.Struct({
-  neighbors: Schema.Array(
-    Schema.Struct({
-      distance: Schema.Finite,
-      node: LoreNodeSchema,
-    })
-  ),
-});
+export type LorePageReference = typeof Contracts.LorePageReference.Type;
 
-export const LoreMentionsSchema = Schema.Struct({
-  mentions: Schema.Array(
-    Schema.Struct({
-      excerpt: Schema.String,
-      page: LorePageReferenceSchema,
-    })
-  ),
-});
+export type LoreNode = typeof Contracts.LoreNode.Type;
 
-export const LorePathSchema = Schema.Struct({
-  edges: Schema.Array(LoreEdgeSchema),
-  nodes: Schema.Array(LoreNodeSchema),
-});
+export type LoreEdgeKind = typeof Contracts.LoreEdgeKind.Type;
 
-export type LoreGroup = typeof LoreGroupSchema.Type;
-
-export type LorePageReference = typeof LorePageReferenceSchema.Type;
-
-export type LoreNode = typeof LoreNodeSchema.Type;
-
-export type LoreEdgeKind = typeof LoreEdgeKindSchema.Type;
-
-export type LoreEdge = typeof LoreEdgeSchema.Type;
+export type LoreEdge = typeof Contracts.LoreEdge.Type;
 
 export type LoreGraphSnapshot = typeof LoreGraphSnapshotSchema.Type;
 
-export type LoreBacklinks = typeof LoreBacklinksSchema.Type;
+export type LoreBacklinks = typeof Contracts.BacklinksOutput.Type;
 
-export type LoreNeighbors = typeof LoreNeighborsSchema.Type;
+export type LoreNeighbors = typeof Contracts.NeighborsOutput.Type;
 
-export type LoreMentions = typeof LoreMentionsSchema.Type;
+export type LoreMentions = typeof Contracts.MentionsOutput.Type;
 
-export type LorePath = typeof LorePathSchema.Type;
+export type LorePath = typeof Contracts.LorePathOutput.Type;
 
 export interface LoreBuildPage {
   readonly group: string;

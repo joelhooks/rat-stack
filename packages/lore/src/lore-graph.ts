@@ -1,5 +1,5 @@
 import { NoPath, UnknownPage } from "@rat-stack/core/contracts";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 
 import type {
   LoreBacklinks,
@@ -33,9 +33,29 @@ interface NeighborLink {
 
 const pathDepthLimit = 12;
 
+const genericLink = (edge: LoreEdge) =>
+  Number(
+    edge.kind === "link" || edge.kind === "mention" || edge.kind === "citation"
+  );
+
 const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
   const nodesBySlug = new Map(snapshot.nodes.map((node) => [node.slug, node]));
   const nodesById = new Map(snapshot.nodes.map((node) => [node.id, node]));
+
+  const lookup = Effect.fnUntraced(function* lookup(slug: string) {
+    const resource = Option.fromNullishOr(
+      nodesBySlug.get(slug) ?? nodesById.get(slug)
+    );
+
+    if (Option.isNone(resource)) {
+      return yield* new UnknownPage({
+        message: `No graph resource has slug or id ${slug}`,
+        slug,
+      });
+    }
+
+    return resource.value;
+  });
 
   const adjacency = new Map<string, NeighborLink[]>(
     snapshot.nodes.map((node) => [node.id, []])
@@ -62,6 +82,7 @@ const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
       links.toSorted(
         (left, right) =>
           left.node.slug.localeCompare(right.node.slug) ||
+          genericLink(left.edge) - genericLink(right.edge) ||
           left.edge.kind.localeCompare(right.edge.kind)
       )
     );
@@ -70,14 +91,7 @@ const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
   const backlinks = Effect.fn("LoreGraph.backlinks")(function* backlinks(
     slug: string
   ) {
-    const node = nodesBySlug.get(slug);
-
-    if (node === undefined) {
-      return yield* new UnknownPage({
-        message: `No lore page has slug ${slug}`,
-        slug,
-      });
-    }
+    const node = yield* lookup(slug);
 
     return {
       backlinks: snapshot.edges
@@ -96,14 +110,7 @@ const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
   const mentions = Effect.fn("LoreGraph.mentions")(function* mentions(
     slug: string
   ) {
-    const node = nodesBySlug.get(slug);
-
-    if (node === undefined) {
-      return yield* new UnknownPage({
-        message: `No lore page has slug ${slug}`,
-        slug,
-      });
-    }
+    const node = yield* lookup(slug);
 
     return {
       mentions: snapshot.edges
@@ -122,14 +129,7 @@ const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
     slug: string,
     depth: 1 | 2
   ) {
-    const node = nodesBySlug.get(slug);
-
-    if (node === undefined) {
-      return yield* new UnknownPage({
-        message: `No lore page has slug ${slug}`,
-        slug,
-      });
-    }
+    const node = yield* lookup(slug);
 
     const distances = new Map<string, number>([[node.id, 0]]);
     const queue = [node.id];
@@ -180,23 +180,9 @@ const makeLoreGraph = (snapshot: LoreGraphSnapshot): LoreGraphService => {
     fromSlug: string,
     toSlug: string
   ) {
-    const from = nodesBySlug.get(fromSlug);
+    const from = yield* lookup(fromSlug);
 
-    if (from === undefined) {
-      return yield* new UnknownPage({
-        message: `No lore page has slug ${fromSlug}`,
-        slug: fromSlug,
-      });
-    }
-
-    const to = nodesBySlug.get(toSlug);
-
-    if (to === undefined) {
-      return yield* new UnknownPage({
-        message: `No lore page has slug ${toSlug}`,
-        slug: toSlug,
-      });
-    }
+    const to = yield* lookup(toSlug);
 
     const previous = new Map<
       string,

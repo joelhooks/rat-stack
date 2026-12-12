@@ -8,7 +8,15 @@ import { CardSchema } from "@rat-stack/core/learn";
 import type { Card } from "@rat-stack/core/learn";
 import { LoreGraph } from "@rat-stack/lore";
 import type { LoreGraphService } from "@rat-stack/lore";
-import { Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import {
+  Array as Arr,
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Ref,
+  Schema,
+} from "effect";
 
 import { staticAssetGeneration } from "./bundled-content.generated.js";
 import {
@@ -21,7 +29,7 @@ import {
   contentPagePath,
   indexedEntriesPath,
 } from "./content-data.js";
-import type { IndexedEntryData, ReadableResource } from "./content-data.js";
+import type { ReadableResource } from "./content-data.js";
 import { prepareSearch } from "./search-content.js";
 import type { SearchResult } from "./search-content.js";
 import { AssetReadError } from "./static-assets-error.js";
@@ -51,40 +59,34 @@ interface ContentStoreService {
   ) => Effect.Effect<ReadableResource, AssetReadError | ResourceNotFound>;
 }
 
-const readData = <A>(
+const readData = Effect.fnUntraced(function* readData<A>(
   assets: StaticAssets["Service"],
   path: string,
   schema: Schema.Codec<A, unknown>,
   generation: string
-) =>
-  assets.read(path).pipe(
-    Effect.flatMap((bytes) =>
-      Schema.decodeEffect(
-        Schema.fromJsonString(
-          Schema.Struct({
-            data: schema,
-            generation: Schema.String,
-          })
-        )
-      )(new TextDecoder().decode(bytes))
-    ),
-    Effect.mapError((cause) =>
-      Schema.is(AssetReadError)(cause)
-        ? cause
-        : new AssetReadError({ cause, path, reason: "decode" })
-    ),
-    Effect.flatMap((envelope) =>
-      envelope.generation === generation
-        ? Effect.succeed(envelope.data)
-        : Effect.fail(
-            new AssetReadError({
-              cause: envelope.generation,
-              path,
-              reason: "generation",
-            })
-          )
+) {
+  const bytes = yield* assets.read(path);
+
+  const envelope = yield* Schema.decodeEffect(
+    Schema.fromJsonString(
+      Schema.Struct({ data: schema, generation: Schema.String })
+    )
+  )(new TextDecoder().decode(bytes)).pipe(
+    Effect.mapError(
+      (cause) => new AssetReadError({ cause, path, reason: "decode" })
     )
   );
+
+  if (envelope.generation !== generation) {
+    return yield* new AssetReadError({
+      cause: envelope.generation,
+      path,
+      reason: "generation",
+    });
+  }
+
+  return envelope.data;
+});
 
 export const cacheCompletedWhen = <A, E>(
   effect: Effect.Effect<A, E>,
@@ -186,92 +188,68 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
     )
   );
 
-  const readIndexedEntry = (
-    id: string
-  ): Effect.Effect<IndexedEntryData, ResourceNotFound | AssetReadError> =>
-    indexedEntries.pipe(
-      Effect.flatMap(
-        (
-          byKey
-        ): Effect.Effect<
-          IndexedEntryData,
-          ResourceNotFound | AssetReadError
-        > => {
-          const locator = byKey.get(id);
+  const readLocated = Effect.fnUntraced(function* readLocated<
+    A extends { readonly id: string; readonly digest: string },
+  >(
+    locator: { readonly id: string; readonly digest: string },
+    schema: Schema.Codec<A, unknown>,
+    mismatch: string
+  ) {
+    const path = contentPagePath(locator.id);
+    const page = yield* readData(assets, path, schema, generation);
 
-          return locator === undefined
-            ? Effect.fail(
-                new ResourceNotFound({
-                  id,
-                  message: `No rat-stack resource has id ${id}. Only the ids and route paths search returns are readable. Fix: call \`search\` and pass a match's \`id\`, such as \`ratstack://lore/cartridges\`.`,
-                })
-              )
-            : readData(
-                assets,
-                contentPagePath(locator.id),
-                IndexedEntry,
-                generation
-              ).pipe(
-                Effect.filterOrFail(
-                  (entry) =>
-                    entry.id === locator.id && entry.digest === locator.digest,
-                  () =>
-                    new AssetReadError({
-                      cause: "Entry identity differs from its locator",
-                      path: contentPagePath(locator.id),
-                      reason: "decode",
-                    })
-                )
-              );
-        }
-      )
+    if (page.id !== locator.id || page.digest !== locator.digest) {
+      return yield* new AssetReadError({
+        cause: mismatch,
+        path,
+        reason: "decode",
+      });
+    }
+
+    return page;
+  });
+
+  const readIndexedEntry = Effect.fnUntraced(function* readIndexedEntry(
+    id: string
+  ) {
+    const byKey = yield* indexedEntries;
+    const locator = Option.fromNullishOr(byKey.get(id));
+
+    if (Option.isNone(locator)) {
+      return yield* new ResourceNotFound({
+        id,
+        message: `No rat-stack resource has id ${id}. Only the ids and route paths search returns are readable. Fix: call \`search\` and pass a match's \`id\`, such as \`ratstack://lore/cartridges\`.`,
+      });
+    }
+
+    return yield* readLocated(
+      locator.value,
+      IndexedEntry,
+      "Entry identity differs from its locator"
+    );
+  });
+
+  const read = Effect.fnUntraced(function* read(id: string) {
+    const contents = yield* catalog;
+
+    const resource = Arr.findFirst(
+      contents.resources,
+      (page) => page.id === id || page.routePath === id
     );
 
-  const read = (
-    id: string
-  ): Effect.Effect<
-    typeof ContentResourceSchema.Type,
-    ResourceNotFound | AssetReadError
-  > =>
-    catalog.pipe(
-      Effect.flatMap(
-        (
-          contents
-        ): Effect.Effect<
-          typeof ContentResourceSchema.Type,
-          ResourceNotFound | AssetReadError
-        > => {
-          const resource = contents.resources.find(
-            (page) => page.id === id || page.routePath === id
-          );
+    if (Option.isNone(resource)) {
+      return yield* new ResourceNotFound({
+        id,
+        message: `No rat-stack resource has id ${id}`,
+      });
+    }
 
-          return resource === undefined
-            ? Effect.fail(
-                new ResourceNotFound({
-                  id,
-                  message: `No rat-stack resource has id ${id}`,
-                })
-              )
-            : readData(
-                assets,
-                contentPagePath(resource.id),
-                ContentResourceSchema,
-                generation
-              ).pipe(
-                Effect.filterOrFail(
-                  (page) =>
-                    page.id === resource.id && page.digest === resource.digest,
-                  () =>
-                    new AssetReadError({
-                      cause: "Page identity differs from catalog",
-                      path: contentPagePath(resource.id),
-                      reason: "decode",
-                    })
-                )
-              );
-        }
-      )
+    return yield* readLocated(
+      resource.value,
+      ContentResourceSchema,
+      "Page identity differs from catalog"
     );
+  });
 
   return {
     cafe,

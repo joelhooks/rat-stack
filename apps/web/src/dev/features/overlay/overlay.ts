@@ -9,7 +9,7 @@ import type { Html } from "effect/ui/html";
 
 import { focusRing } from "../../../features/chrome.styles.js";
 import { InspectorMessage } from "../../client/message.js";
-import { Tab } from "../../client/model.js";
+import { InspectorRequest, Tab } from "../../client/model.js";
 import type { InspectorModel } from "../../client/model.js";
 
 type InspectorHtml = Html.H<typeof InspectorMessage.Type>;
@@ -44,31 +44,36 @@ const panelValue = (h: InspectorHtml, model: InspectorModel) => {
       .toReversed()
       .flatMap((entry) => (Schema.is(CallRow)(entry) ? [entry] : []));
 
-    return h.table.attr("aria-busy", model.pending ? "true" : "false").children(
-      h.caption("Recent server calls"),
-      tableHeader(h, ["#", "Capability", "Outcome", "ms", "Identity"]),
-      h.tbody(
-        ...rows.map((row) =>
-          h.tr.key(String(row.index)).children(
-            h.td(
-              h.button
-                .attr("type", "button")
-                .attr("aria-label", `Select call ${row.index}`)
-                .class(focusRing)
-                .on(
-                  "click",
-                  InspectorMessage.ChangedFrom({ value: String(row.index) })
-                )
-                .children(String(row.index))
-            ),
-            h.td(row.capability),
-            h.td(row.outcome._tag),
-            h.td(String(row.durationMs)),
-            h.td(row.as === null ? "" : JSON.stringify(row.as))
+    return h.table
+      .attr(
+        "aria-busy",
+        InspectorRequest.guards.Pending(model.request) ? "true" : "false"
+      )
+      .children(
+        h.caption("Recent server calls"),
+        tableHeader(h, ["#", "Capability", "Outcome", "ms", "Identity"]),
+        h.tbody(
+          ...rows.map((row) =>
+            h.tr.key(String(row.index)).children(
+              h.td(
+                h.button
+                  .attr("type", "button")
+                  .attr("aria-label", `Select call ${row.index}`)
+                  .class(focusRing)
+                  .on(
+                    "click",
+                    InspectorMessage.ChangedFrom({ value: String(row.index) })
+                  )
+                  .children(String(row.index))
+              ),
+              h.td(row.capability),
+              h.td(row.outcome._tag),
+              h.td(String(row.durationMs)),
+              h.td(row.as === null ? "" : JSON.stringify(row.as))
+            )
           )
         )
-      )
-    );
+      );
   }
 
   if (Schema.is(ratListContracts.output)(model.value)) {
@@ -201,15 +206,17 @@ export const view = (h: InspectorHtml, model: InspectorModel) =>
             ),
             actionButton(h, "Close", InspectorMessage.Closed())
           ),
-          h.div
-            .class("rat-body")
-            .children(
-              actionButton(h, "Refresh", InspectorMessage.Refreshed()),
-              ...fields(h, model),
-              model.pending && h.p.attr("role", "status").children("Loading…"),
-              model.error.length > 0 &&
-                h.p.attr("role", "alert").children(model.error),
-              h.div.key("inspection-result").children(panelValue(h, model))
-            )
+          h.div.class("rat-body").children(
+            actionButton(h, "Refresh", InspectorMessage.Refreshed()),
+            ...fields(h, model),
+            InspectorRequest.match(model.request, {
+              Failed: ({ message }) =>
+                message.length > 0 &&
+                h.p.attr("role", "alert").children(message),
+              Idle: () => null,
+              Pending: () => h.p.attr("role", "status").children("Loading…"),
+            }),
+            h.div.key("inspection-result").children(panelValue(h, model))
+          )
         )
   );

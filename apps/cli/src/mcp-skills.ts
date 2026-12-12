@@ -25,8 +25,10 @@ class SkillBundleUnavailable extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("SkillBundleUnavailable", {
   cause: Schema.Unknown,
-  message: Schema.String,
-}) {}
+}) {
+  override readonly message =
+    "The generated skill bundle is unavailable. The workspace MCP server needs the site's matching static asset generation. Fix: run `pnpm turbo run build --filter=@rat-stack/cli --summarize` and retry.";
+}
 
 const readSkills = Effect.gen(function* readSkillsAsset() {
   const fs = yield* FileSystem.FileSystem;
@@ -37,7 +39,8 @@ const readSkills = Effect.gen(function* readSkillsAsset() {
 
   const { generation } = yield* decodeManifest(manifest);
   const url = new URL(`assets/${generation}${skillBundlePath}`, content);
-  const bundle = yield* decodeBundle(yield* fs.readFileString(url.pathname));
+  const body = yield* fs.readFileString(url.pathname);
+  const bundle = yield* decodeBundle(body);
 
   if (bundle.generation !== generation) {
     return yield* Effect.fail("Mismatched skill asset generation");
@@ -49,8 +52,6 @@ const readSkills = Effect.gen(function* readSkillsAsset() {
     (cause) =>
       new SkillBundleUnavailable({
         cause,
-        message:
-          "The generated skill bundle is unavailable. The workspace MCP server needs the site's matching static asset generation. Fix: run `pnpm turbo run build --filter=@rat-stack/cli --summarize` and retry.",
       })
   )
 );

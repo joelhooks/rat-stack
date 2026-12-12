@@ -248,6 +248,14 @@ The note says what the source supports. Recording entries do not supply deck ref
 
 Cite exact revisions for code. Keep sourced content within its evidence. Mark missing evidence rather than adding plausible claims.
 
+### Revisit a recommendation
+
+When a real question changes how you would guide someone, update the review for its page in `apps/site/scripts/garden.ts`. Write the question in the reader’s words. Explain the decision and link the implementation, the test that would catch a mistake, or the exception that changes the advice. Pin code links to a commit.
+
+Use `Exploring` for an open question, `Trying` for a trial, `Adopted` for a choice we use and `Established` when you can show the evidence. Record the concern when `Reconsidering` and the replacement when `Retired`. Change the review date only after checking the evidence. Keep private app names, reports and links out of the public graph.
+
+The same review supplies the page, the graph and the search question. The six newest appear under **Recently tended** on the home page. Check the answer in both HTML and Markdown, then try the reader’s words in search.
+
 ## 6. Check components and disclosure
 
 Use `apps/site/scripts/component-registry.ts`. Every component needs human and agent renderers. Read the agent view; do not assume a visual carries its meaning there.
