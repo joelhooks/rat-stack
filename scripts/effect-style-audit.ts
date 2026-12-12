@@ -295,6 +295,10 @@ const collectFindings = (
 };
 
 const lintMirror = (repos: readonly Collected[]) => {
+  if (repos.every((repo) => repo.sources.length === 0)) {
+    return new Map<string, Finding[]>();
+  }
+
   const mirror = fs.mkdtempSync(path.join(os.tmpdir(), "effect-style-audit-"));
 
   try {
@@ -343,8 +347,6 @@ const lintMirror = (repos: readonly Collected[]) => {
         fs.writeFileSync(target, source.text);
       }
     }
-
-    fs.mkdirSync(path.join(mirror, "repos"), { recursive: true });
 
     const result = spawnSync(
       path.join(ratStackRoot, "node_modules/.bin/oxlint"),

@@ -57,6 +57,16 @@ const write = (root: string, files: Readonly<Record<string, string>>) => {
   }
 };
 
+const checkout = (root: string, files: Readonly<Record<string, string>>) => {
+  write(root, files);
+
+  const git = (...args: string[]) =>
+    spawnSync("git", ["-C", root, ...args], { encoding: "utf-8" });
+
+  git("-c", "init.defaultBranch=main", "init", "-q");
+  git("add", "--", ...Object.keys(files));
+};
+
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [script, ...args], {
     cwd: repoRoot,
@@ -67,16 +77,15 @@ describe("effect-style audit", () => {
   const scratch = mkdtempSync(path.join(tmpdir(), "effect-style-audit-test-"));
   const repo = path.join(scratch, "packages", "downstream");
   const bare = path.join(scratch, "bare");
+  const plain = path.join(scratch, "plain");
 
   beforeAll(() => {
-    write(repo, fixture);
     mkdirSync(bare);
-
-    const git = (...args: string[]) =>
-      spawnSync("git", ["-C", repo, ...args], { encoding: "utf-8" });
-
-    git("-c", "init.defaultBranch=main", "init", "-q");
-    git("add", "--", ...Object.keys(fixture));
+    checkout(plain, {
+      "apps/web/src/main.ts": "export const value = 1;",
+      "skills/effect-style/SKILL.md": "# Effect style",
+    });
+    checkout(repo, fixture);
     write(repo, untracked);
   });
 
@@ -84,13 +93,31 @@ describe("effect-style audit", () => {
     rmSync(scratch, { force: true, recursive: true });
   });
 
+  it("reports adoption when no runtime source uses tagged errors", () => {
+    const result = run("--json", plain);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      repo: plain,
+      skill: "skills/effect-style/SKILL.md",
+      runtimeFiles: 1,
+      taggedErrorFiles: 0,
+      findings: [],
+    });
+  });
+
   it("dry runs the real rule on tracked runtime files and separates leads from violations", () => {
-    const result = run("--json", repo);
-    const [line] = result.stdout.trim().split("\n");
+    const result = run("--json", plain, repo);
+    const [first, line] = result.stdout.trim().split("\n");
     const audit: unknown = JSON.parse(line ?? "null");
 
     expect(result.status, result.stderr).toBe(1);
+    expect(JSON.parse(first ?? "null")).toMatchObject({
+      repo: plain,
+      findings: [],
+    });
     expect(audit).toMatchObject({
+      repo,
       skill: "skills/effect-style/SKILL.md",
       lintConfig: "oxlint.config.ts",
       oneTaggedErrorPerReason: {
