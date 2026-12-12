@@ -32,8 +32,17 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { summarizeApply } from "./apply-receipt.js";
 import { measuredCheck, postDeployChecks } from "./checks.js";
 import { DeployStepError } from "./contracts.js";
-import type { ApplyReceipt, DeployInput, PreparedPlan } from "./contracts.js";
+import type {
+  ApplyReceipt,
+  DeployInput,
+  PreparedPlan,
+  WorkerDrift,
+} from "./contracts.js";
 import { DeployRunner } from "./deploy-runner.js";
+import {
+  deploymentSession,
+  NativeCredentialSchema,
+} from "./deployment-session.js";
 import { validateDeployInputs } from "./inputs.js";
 import { callApprovalContext, capabilityInteraction } from "./interaction.js";
 import { classifyPlan, planRows } from "./plan.js";
@@ -41,30 +50,13 @@ import { applyWithProviderEvidence } from "./provider-errors.js";
 import { ReceiptStore } from "./receipt-store.js";
 import type { RefusalReason } from "./refusals.js";
 import { watchVerdict } from "./watch.js";
+import { findWorkerDrift, redeployStateVersions } from "./worker-drift.js";
+import type { WorkerVersionObservation } from "./worker-drift.js";
 import {
   readWorkerVersionSet,
   WorkerAttributes,
   workerVersionRetryDefaults,
 } from "./worker-version-readback.js";
-
-const NativeCredentialSchema = Schema.Union([
-  Schema.Struct({
-    accountId: Schema.String,
-    apiToken: Schema.Redacted(Schema.String),
-    type: Schema.Literal("apiToken"),
-  }),
-  Schema.Struct({
-    accountId: Schema.String,
-    apiKey: Schema.Redacted(Schema.String),
-    email: Schema.Redacted(Schema.String),
-    type: Schema.Literal("apiKey"),
-  }),
-  Schema.Struct({
-    accessToken: Schema.Redacted(Schema.String),
-    accountId: Schema.String,
-    type: Schema.Literal("oauth"),
-  }),
-]);
 
 type NativeCredential = typeof NativeCredentialSchema.Type;
 
@@ -253,6 +245,7 @@ export const localLayer = (
         Readonly<Record<string, string>>
       >({});
 
+      const plannedDrift = yield* Ref.make<readonly WorkerDrift[]>([]);
       const completed = yield* Ref.make<readonly string[]>([]);
       const retainedOrphans = yield* Ref.make<readonly string[]>([]);
       const pendingResources = yield* Ref.make<readonly string[]>([]);
@@ -328,6 +321,68 @@ export const localLayer = (
 
         return prior;
       });
+
+      const readWorkerDrift = Effect.fn("local.readWorkerDrift")(
+        function* readWorkerDrift(
+          value: Alchemist.StackPlan,
+          credential: Effect.Success<ReturnType<typeof profileCredential>>
+        ) {
+          const state = yield* State.pipe(Effect.provideContext(value.context));
+
+          const store = yield* state;
+          const observations: WorkerVersionObservation[] = [];
+
+          for (const row of value.resources.filter(
+            (resource) =>
+              resource.resourceType === "Cloudflare.Worker" &&
+              resource.action === "noop"
+          )) {
+            const persisted = yield* store
+              .get({ ...value.stack, fqn: row.fqn, stack: value.stack.name })
+              .pipe(
+                Effect.mapError(() =>
+                  stepError("plan", "previous-version-readback-refused")
+                )
+              );
+
+            if (persisted === undefined || !("attr" in persisted)) {
+              continue;
+            }
+
+            const worker = yield* Schema.decodeUnknownEffect(WorkerAttributes)(
+              persisted.attr
+            ).pipe(
+              Effect.mapError(() =>
+                stepError("plan", "previous-version-readback-invalid")
+              )
+            );
+
+            if (worker.versionId === undefined) {
+              continue;
+            }
+
+            const live = yield* get(
+              `/accounts/${Redacted.value(credential.accountId)}/workers/scripts/${encodeURIComponent(worker.workerName)}/deployments`,
+              credential
+            ).pipe(
+              Effect.flatMap(readCurrentWorkerVersion),
+              Effect.mapError(() =>
+                stepError("plan", "live-version-readback-refused")
+              )
+            );
+
+            observations.push({
+              action: row.action,
+              liveVersion: Option.getOrUndefined(live),
+              resource: row.fqn,
+              stateVersion: worker.versionId,
+              worker: worker.workerName,
+            });
+          }
+
+          return findWorkerDrift(observations);
+        }
+      );
 
       const source = Effect.fn("local.source")(
         function* source() {
@@ -464,6 +519,7 @@ export const localLayer = (
           )
         );
         yield* Ref.set(planned, Option.some(snapshot));
+        yield* Ref.set(plannedDrift, []);
 
         const generation = yield* Ref.get(contentGeneration);
 
@@ -471,7 +527,18 @@ export const localLayer = (
           return yield* stepError("plan", "content-version-not-pinned");
         }
 
+        const credential = yield* Ref.get(pinned);
+
+        if (Option.isNone(credential)) {
+          return yield* stepError("plan", "profile-not-pinned");
+        }
+
+        const drift = yield* readWorkerDrift(snapshot, credential.value);
+
+        yield* Ref.set(plannedDrift, drift);
+
         return {
+          drift,
           receipt: {
             contentGeneration: generation.value,
             notUpdated: yield* Ref.get(pendingResources),
@@ -508,9 +575,23 @@ export const localLayer = (
           return yield* stepError("apply", "plan-not-approved");
         }
 
-        const intended = [...value.resources, ...value.actions].flatMap((row) =>
-          row.action === "noop" ? [] : [row.fqn]
+        const redeployTargets =
+          input.redeployRolledBack === true ? yield* Ref.get(plannedDrift) : [];
+
+        const redeployedWorkers = new Set(
+          redeployTargets.map((target) => target.resource)
         );
+
+        const intended = [
+          ...[...value.resources, ...value.actions].flatMap((row) =>
+            row.action === "noop" ? [] : [row.fqn]
+          ),
+          ...redeployedWorkers,
+        ];
+
+        yield* Ref.update(pendingResources, (rows) => [
+          ...new Set([...rows, ...redeployedWorkers]),
+        ]);
 
         const interaction = yield* capabilityInteraction;
         const generation = yield* Ref.get(contentGeneration);
@@ -658,6 +739,22 @@ export const localLayer = (
         const diagnosticFields =
           providerErrors.length === 0 ? {} : { providerErrors };
 
+        if (Exit.isSuccess(exit) && redeployTargets.length > 0) {
+          const session = yield* deploymentSession(
+            credential.value,
+            "approved driver redeploy of the state version"
+          );
+
+          const redeployed = yield* redeployStateVersions(
+            redeployTargets,
+            session
+          );
+
+          yield* Ref.update(completed, (rows) => [
+            ...new Set([...rows, ...redeployed]),
+          ]);
+        }
+
         const updated = yield* Ref.get(completed);
 
         if (Exit.isFailure(exit)) {
@@ -707,7 +804,9 @@ export const localLayer = (
                   stepError("apply", "version-readback-refused")
                 ),
                 Effect.map((persisted) => ({
-                  action: row.action,
+                  action: redeployedWorkers.has(row.fqn)
+                    ? "update"
+                    : row.action,
                   attributes:
                     persisted !== undefined && "attr" in persisted
                       ? persisted.attr

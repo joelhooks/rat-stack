@@ -450,19 +450,54 @@ export const deployMachine = setupEffect({
 
           if (event.output.kind === "refused") {
             return {
-              context: ended(context, "refused", "plan"),
+              context: ended(
+                context,
+                "refused",
+                "plan",
+                event.output.keys,
+                event.output.reason
+              ),
               target: "refused",
             };
           }
 
+          const drift = event.output.value.drift ?? [];
+          const driftResources = drift.map((target) => target.resource);
+
+          if (drift.length > 0 && context.input.redeployRolledBack !== true) {
+            const { verdict } = ended(
+              context,
+              "refused",
+              "plan",
+              drift.map((target) => target.worker),
+              "worker-live-version-differs-from-state"
+            );
+
+            return {
+              context: {
+                verdict: {
+                  ...verdict,
+                  resources: driftResources,
+                  rows: event.output.value.rows,
+                },
+              },
+              target: "refused",
+            };
+          }
+
+          const planned = {
+            ...context.verdict,
+            receipt: event.output.value.receipt,
+            rows: event.output.value.rows,
+          };
+
           return {
             context: {
               plan: event.output.value.rows,
-              verdict: {
-                ...context.verdict,
-                receipt: event.output.value.receipt,
-                rows: event.output.value.rows,
-              },
+              verdict:
+                drift.length === 0
+                  ? planned
+                  : { ...planned, resources: driftResources },
             },
             target: "classify",
           };

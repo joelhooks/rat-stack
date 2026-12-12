@@ -11,6 +11,7 @@ export const DeployInputSchema = Schema.Struct({
   mode: Schema.Literals(["plan", "prod"]),
   ownerApproved: Schema.optionalKey(Schema.Boolean),
   profile: Schema.NonEmptyString,
+  redeployRolledBack: Schema.optionalKey(Schema.Boolean),
 });
 
 export type DeployInput = typeof DeployInputSchema.Type;
@@ -48,7 +49,17 @@ export const ApplyReceiptSchema = Schema.Struct({
 
 export type ApplyReceipt = typeof ApplyReceiptSchema.Type;
 
+export const WorkerDriftSchema = Schema.Struct({
+  liveVersion: Schema.NonEmptyString,
+  resource: Schema.NonEmptyString,
+  stateVersion: Schema.NonEmptyString,
+  worker: Schema.NonEmptyString,
+});
+
+export type WorkerDrift = typeof WorkerDriftSchema.Type;
+
 export const PreparedPlanSchema = Schema.Struct({
+  drift: Schema.optionalKey(Schema.Array(WorkerDriftSchema)),
   receipt: ApplyReceiptSchema,
   rows: PlanRowsSchema,
 });

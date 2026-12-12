@@ -11,6 +11,7 @@ Follow [ship](/skills/ship) for the release procedure. This reference owns rat-s
 - `--receipt .rat/deploy/<profile>/last-apply.json` selects an explicit recovery receipt. Relative paths start at the repository root.
 - `--allow '[{"resource":"Example","action":"create"}]'` grants one exact resource-action exception. It grants no other change.
 - `--ownerApproved` records obtained owner sign-off for deletion, replacement, orphaning or unbinding. It does not obtain permission. The exact allow entry is still required.
+- `--redeployRolledBack` redeploys a rolled-back commit. See [Redeploy after a rollback](#redeploy-after-a-rollback).
 - `--expectSha <full sha>` names the commit you mean to ship. The driver refuses to plan or apply unless `HEAD` is that commit and the tree has no changes or untracked files. The verdict records the head it saw and the changed paths.
 - Run `pnpm turbo run check test build --concurrency=1` first.
 - Keep `pnpm site:smoke` until typed checks pass in production. `pnpm mischief:smoke` is an alias for one release.
@@ -73,6 +74,24 @@ The ten-minute watch probes both HTML and agent Accept headers.
 Rollback needs explicit capability approval. `--yes` on `deployProd` also approves the automatic rollback after a failed watch. Missing, malformed or oversized receipts refuse before mutation. The selected profile must match the receipt. Each restored Worker must read back at its target version. Already restored versions cause no write. Separate rollback receipts preserve progress without replacing the source apply receipt. Missing prior content identity prevents health qualification.
 
 No remote runner, canary, traffic split or release queue is implemented. Keep production smoke checks until the typed checks qualify the deployment.
+
+## Redeploy after a rollback
+
+A rollback restores the prior Worker versions in Cloudflare. It does not touch Alchemy state, which still records the rolled-back commit's versions. Retrying the same commit then plans every Worker as a no-op and uploads nothing, so the old code stays live.
+
+The plan step catches this. For every no-op Worker it compares the version that state records with the version serving 100 percent of traffic. When they differ, the deploy refuses before apply with `worker-live-version-differs-from-state`. The verdict's `resources` lists the affected Workers. `deploy:plan` refuses the same way.
+
+To ship the commit again:
+
+1. Check out the same commit and keep the tree clean.
+2. Run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`. It plans, and the verdict's `resources` lists the Workers it will redeploy.
+3. Run `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.
+
+Apply records the live, rolled-back versions as the rollback point, runs the Alchemy plan, and then deploys the version state records for each listed Worker. It uploads nothing. A no-op plan means those versions were built from the same inputs as this checkout. Each Worker must read back at its state version, or apply stops with `state-version-redeploy-unconfirmed`. Checks and the post-deploy watch then run as usual, and a failed watch rolls back again.
+
+A later commit clears the gap only for the Workers it changes. Any other drifted Worker still refuses until you pass `--redeployRolledBack`. A Worker whose state records no version ID is skipped by the comparison.
+
+Alchemy's own `force` plan option is not used. It re-runs every Action and updates every resource in the stack. The driver never edits the state store by hand.
 
 ## Read failed script uploads
 

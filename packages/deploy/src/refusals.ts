@@ -43,9 +43,12 @@ export const RefusalReasonSchema = Schema.Literals([
   "replacement-removal-policy-invalid",
   "required-production-inputs-invalid",
   "state-store-mutation-refused",
+  "state-version-redeploy-refused",
+  "state-version-redeploy-unconfirmed",
   "verdict-encoding-refused",
   "version-readback-refused",
   "worker-deployment-read-refused",
+  "worker-live-version-differs-from-state",
   "worker-readback-name-duplicate",
   "worker-readback-name-invalid",
   "worker-rollback-refused",
@@ -233,6 +236,14 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     fix: "bootstrap or upgrade the state store separately with authorization, using `pnpm alchemy state bootstrap`, then rerun the plan.",
     why: "Planning never provisions or upgrades the Alchemy state store.",
   },
+  "state-version-redeploy-refused": {
+    fix: "confirm the profile's token can edit Workers, then rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    why: "Cloudflare refused to deploy the version Alchemy state records for a Worker.",
+  },
+  "state-version-redeploy-unconfirmed": {
+    fix: "run `pnpm deploy:rollback --profile <profile> --yes` to restore the prior versions, then rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    why: "Cloudflare did not report the state version live at 100 percent after the redeploy.",
+  },
   "verdict-encoding-refused": {
     fix: "rerun the deploy; if it repeats, report the stdout line, because the verdict no longer matches `DeployVerdictSchema`.",
     why: "An unencodable verdict cannot be saved for review.",
@@ -244,6 +255,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "worker-deployment-read-refused": {
     fix: `confirm ${cloudflareRead}`,
     why: "Rollback needs the Worker's deployment history.",
+  },
+  "worker-live-version-differs-from-state": {
+    fix: "rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`, which deploys the version Alchemy state records for each listed Worker.",
+    why: "A listed Worker serves a different version from the one Alchemy state records, usually after a rollback, so a no-op plan would leave the old code live and fail the content checks.",
   },
   "worker-readback-name-duplicate": {
     fix: "give each Worker in `apps/infra/alchemy.run.ts` a unique physical name, then rerun.",
