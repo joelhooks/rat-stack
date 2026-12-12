@@ -19,6 +19,19 @@ A test proves one behaviour. Name that behaviour before you write the test. Then
 
 Each shape returns a fixed, independent answer. A test that reruns the code under test cannot catch its mistakes. Read [tests that earn their place](/lore/tests-that-earn-their-place) first.
 
+## 0. Proof or a permanent test?
+
+Every fix needs proof. Proof can be a command that reproduces the bug, a temporary test, a runtime trace, or before and after output. Record it in the commit or pull request. The proof must fail on the old code at its assertion. A crash in setup, a missing fixture or a refused start proves nothing about the bug.
+
+Proof is not a permanent test. Commit a new test only when both hold:
+
+1. It catches a realistic regression that types, schemas, lint and the existing suite all miss.
+2. People would hit it and we would drop work to fix it, or it guards a high-consequence area: secrets and permissions, data loss, a lifecycle that can stick or an intake job that can be lost, protocol correctness, a migration, or a measured budget.
+
+Otherwise delete the temporary test before you commit. Zero new tests is a valid outcome for a narrow fix. When a test does clear the bar, add a row or an input to the existing property, table or model before writing a new `it`. Test at the lowest layer that fails on the old code.
+
+In review, a request for a test names the regression it would catch and why the current checks miss it.
+
 ## 1. A domain rule: a property
 
 A rule that holds for many inputs is an `it.prop` over Effect `Arbitrary` inputs. Use `it.effect.prop` when the check returns an Effect.
@@ -93,5 +106,6 @@ Reject these tests:
 - A tautological test computes its expected answer with the code under test.
 - A change-detector test fails on any edit and proves no rule.
 - A regression test for a bug the suite already covers adds nothing.
+- A fix proof kept past its fix, when it fails the keep bar in section 0.
 
 Do not rewrite an expected result to match broken code.

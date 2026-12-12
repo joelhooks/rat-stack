@@ -1,6 +1,6 @@
 # Effect 4 reference projects (studied 2026-09-18)
 
-These projects show Effect service, test, CLI, and lifecycle patterns. The study dates are 2026-09-18 and 2026-09-20.
+These projects show Effect service, test, CLI, and lifecycle patterns. The study dates are 2026-09-18 and 2026-09-20. t3code was rechecked on 2026-12-12; see [t3code recheck](#t3code-recheck-2026-12-12).
 Versions below come from each linked repo's lockfile or catalog on those dates. Current compatibility needs a fresh check.
 See [current pins](/pins.md), the current reference machine `packages/core/src/inspect-machine.ts`, and [lifecycles are machines](/lore/lifecycles-are-machines).
 
@@ -12,7 +12,8 @@ For the browser client, Alchemy resources, database, auth, and Worker tests, see
   - Stars: 23k
   - Effect: `4.0.0-rc.115` (catalog)
   - Runtime: Node 24, pnpm 11, TS 7.0.2
-  - Why it matters to us: Same Effect, TS, and pnpm pins as rat-stack. Closest sibling. Heaviest `@effect/vitest` user (479 files).
+  - Why it matters to us: Same Effect, TS, and pnpm pins as rat-stack in September. Closest sibling. Heaviest `@effect/vitest` user (479 files).
+  - At `bf1adc825c` (2026-12-11): Effect `4.2.0` (catalog), the same as rat-stack. Node 26.14.0, pnpm 12.26.0, `@effect/tsgo` 0.67.1.
 - **[anomalyco/opencode](https://github.com/anomalyco/opencode)**:
   - Stars: 208k
   - Effect: `4.0.0-beta.83` (patched)
@@ -43,12 +44,12 @@ Other Effect 4 adopters found via GitHub code search for `effect/unstable` impor
 
 ## Shared patterns
 
-- Service tags are `Context.Service` classes with a namespaced string id (`"t3/persistence/Services/ProjectionState"`, `"lalph/Editor"`, `"@opencode/ServerAuthConfig"`). `Effect.Service` is effectively gone (t3code: 4 files, opencode: 0). `ServiceMap` was a beta-only name; rc.115 exports `Context.Service`, `Context.Reference`, `Context.Key`.
-- `static layer = Layer.effect(this, this.make).pipe(Layer.provide(...))` co-located on the service class (lalph, ghui, Kit's effect-solutions). t3code splits `Services/` (tag + shape interface) from `Layers/` (implementation) per module.
+- Service tags are `Context.Service` classes with a namespaced string id (`"t3/workspace/WorkspacePaths"`, `"lalph/Editor"`, `"@opencode/ServerAuthConfig"`). `Effect.Service` is effectively gone (t3code: 4 files, opencode: 0). `ServiceMap` was a beta-only name; rc.115 exports `Context.Service`, `Context.Reference`, `Context.Key`.
+- `static layer = Layer.effect(this, this.make).pipe(Layer.provide(...))` co-located on the service class (lalph, ghui, Kit's effect-solutions). In September t3code split `Services/` (tag and shape interface) from `Layers/` (implementation). It has since retired that split for one module per service; see [the recheck](#t3code-recheck-2026-12-12). Do not cite the split as current t3code practice.
 - Errors are `Schema.TaggedError` with `override get message()` and `cause: Schema.Defect()`. t3code keeps wire-crossing errors in `packages/contracts` so they serialize. Same shape rat-stack already uses in `packages/core/src/stats.ts`.
 - `Effect.fn("name")` for traced functions, `Effect.fnUntraced` for hot paths. Straight from `node_modules/effect/AGENTS.md`.
 - Tests use `@effect/vitest`: `it.effect`, `it.layer(TestLayer)`, `Layer.mock(Tag)({...})`. t3code enforces this with a custom oxlint rule `no-manual-effect-runtime-in-tests` that bans `Effect.runPromise` and `ManagedRuntime.make` in test files.
-- `@effect/language-service` is on in every Node project (lalph, ghui, t3code, alchemy peer). t3code turns ~25 diagnostics to `error`: `leakingRequirements`, `missingEffectServiceDependency`, `importFromBarrel`, `preferSchemaOverJson`, `schemaSyncInEffect`, `nodeBuiltinImport`, `globalDate/Console/Fetch/Timers/Random(InEffect)`, `unknownInEffectCatch`. With TS 7 this runs through `@effect/tsgo` and `effect-tsgo patch` in `prepare`, so diagnostics appear in `tsc --noEmit`, not only in the editor.
+- `@effect/language-service` is on in every Node project (lalph, ghui, t3code, alchemy peer). In September t3code turned ~25 diagnostics to `error` (see [the recheck](#t3code-recheck-2026-12-12) for where its set lives now): `leakingRequirements`, `missingEffectServiceDependency`, `importFromBarrel`, `preferSchemaOverJson`, `schemaSyncInEffect`, `nodeBuiltinImport`, `globalDate/Console/Fetch/Timers/Random(InEffect)`, `unknownInEffectCatch`. With TS 7 this runs through `@effect/tsgo` and `effect-tsgo patch` in `prepare`, so diagnostics appear in `tsc --noEmit`, not only in the editor.
 - CLI entry is `effect/unstable/cli` `Command.runWith` + `NodeRuntime.runMain`. lalph and t3code scripts do exactly what `apps/cli/src/cli.ts` does. opencode still uses yargs.
 - Vendored reference source is pinned to the installed version. t3code's `scripts/sync-reference-repos.ts` derives the git tag from the pnpm catalog entry and mirrors into `.repos/`. Its AGENTS.md says to read `.repos/effect-smol/LLMS.md` before writing Effect.
 - Config via Effect `Config`. opencode's `ConfigService.Service(id, { field: Config.string("ENV") })` generates a service with `.layer` (reads env) and `.configLayer(values)` (tests). Small and worth stealing.
@@ -72,7 +73,7 @@ The [public patch gist](https://gist.github.com/joelhooks/99d193172a03609e67b4ef
 
 ## Barrel and subpath imports
 
-- Projects differ on barrel and subpath imports. t3code uses `import * as Effect from "effect/Effect"` with `importFromBarrel: error` for client bundle size. lalph, ghui, opencode use `import { Effect } from "effect"`. For a Node CLI the barrel is fine.
+- Projects differ on barrel and subpath imports. t3code uses `import * as Effect from "effect/Effect"`; in September it set `importFromBarrel: error` for client bundle size. At `bf1adc825c` no t3code config sets `importFromBarrel`, and its services guide states the namespace-import rule in prose. lalph, ghui, opencode use `import { Effect } from "effect"`. For a Node CLI the barrel is fine.
 
 ## Applied 2026-09-18 (second slice, all remaining gaps)
 
@@ -117,9 +118,33 @@ The vendor script's xstate pin still pointed at `apps/cli/package.json` after th
 
 The [peer roster](./peers) records current default-branch evidence. The September study and contribution links above keep their original versions.
 
+## t3code recheck (2026-12-12) {#t3code-recheck-2026-12-12}
+
+Read from an MIT export of `pingdotgg/t3code` at `bf1adc825c` (2026-12-11).
+
+- **The split is gone.** No `Services/` or `Layers/` directory remains under `apps/` or `packages/`. `apps/server/src/persistence/` holds one file per service, such as `AuthSessions.ts` and `DatabaseStorage.ts`.
+- **One module per service.** `docs/internals/02_effect-services.md` orders a service module as:
+  1. imports;
+  2. errors and schemas;
+  3. the `Context.Service` tag with its interface inline;
+  4. a private `make`;
+  5. `export const layer`.
+
+  `apps/server/src/workspace/WorkspacePaths.ts` is its named reference.
+- **No shape alias.** The service type is `Foo["Service"]`, never a separate `FooShape`.
+- **No fake `make`.** A module does not write `make = Effect.succeed(...)` only to call `Layer.effect`. It uses the constructor that fits, such as `Layer.succeed` or `Layer.sync`.
+- **Dependencies come from the environment.** `make` yields services such as `FileSystem.FileSystem` instead of taking them as parameters, so the types of `make` and `layer` show what they need.
+- **Moves delete.** Moving a service deletes the old file and updates every consumer, with no re-export shim.
+
+rat-stack already uses the single-module shape. `packages/core/src/file-inspector.ts` keeps the tag, its `make` and `static layer` together. Two t3code habits are not adopted:
+
+- t3code exports `layer` from the module and imports services as namespaces (`import * as Foo` then `Foo.Foo`). rat-stack keeps `static layer` on the class and named imports.
+- t3code's diagnostic set now lives in `tsconfig.effect.json`. rat-stack's lives in `tsconfig.base.json` and is owned by the base Effect plugin.
+
 ## Sources
 
-- t3code: `tsconfig.base.json`, `oxlint-plugin-t3code/rules/*.ts`, `apps/server/src/persistence/{Services,Layers}/ProjectionState.ts`, `scripts/sync-reference-repos.ts`, `AGENTS.md`
+- t3code (September): `tsconfig.base.json`, `oxlint-plugin-t3code/rules/*.ts`, `apps/server/src/persistence/{Services,Layers}/ProjectionState.ts` (removed since), `scripts/sync-reference-repos.ts`, `AGENTS.md`
+- t3code (`bf1adc825c`): `docs/internals/02_effect-services.md`, `apps/server/src/workspace/WorkspacePaths.ts`, `apps/server/src/persistence/`, `tsconfig.effect.json`, `pnpm-workspace.yaml`, `package.json`
 - opencode: `packages/opencode/src/effect/config-service.ts`, `packages/core/src/effect/{layer-node,runtime}.ts`, `AGENTS.md`
 - lalph: `src/Editor.ts`, `package.json`, `tsconfig.json`
 - Effect rc.115: `node_modules/.pnpm/effect@4.0.0-rc.115/node_modules/effect/{AGENTS.md,src/Context.ts,src/Schema.ts}`
