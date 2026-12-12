@@ -99,11 +99,26 @@ export const IndexedEntryLocator = Schema.Struct({
 
 export const indexedEntriesPath = "/_content/entries.json";
 
+const reviewedQuestion = Schema.optionalKey(
+  Schema.Struct({
+    question: Schema.String,
+    answer: Schema.String,
+  })
+);
+
 export const SearchResource = Schema.Union([
   Schema.Struct({ ...PromptMetadata.fields, text: Schema.String }),
   Schema.Struct({ ...LawMetadata.fields, text: Schema.String }),
-  Schema.Struct({ ...LoreMetadata.fields, text: Schema.String }),
-  Schema.Struct({ ...SkillMetadata.fields, text: Schema.String }),
+  Schema.Struct({
+    ...LoreMetadata.fields,
+    review: reviewedQuestion,
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    ...SkillMetadata.fields,
+    review: reviewedQuestion,
+    text: Schema.String,
+  }),
   IndexedEntry,
 ]);
 

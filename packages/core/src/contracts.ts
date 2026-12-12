@@ -261,7 +261,17 @@ export const LorePageReference = Schema.Struct({
 
 export const LoreNode = Schema.Struct({
   description: Schema.String,
-  group: LoreGroup,
+  group: Schema.Literals([
+    ...LoreGroup.literals,
+    "skill",
+    "law",
+    "prompt",
+    "term",
+    "video",
+    "implementation",
+    "test",
+    "rule",
+  ]),
   id: Schema.String,
   slug: Schema.String,
   terms: Schema.Array(Schema.String),
@@ -269,7 +279,19 @@ export const LoreNode = Schema.Struct({
   url: Schema.String,
 });
 
-export const LoreEdgeKind = Schema.Literals(["link", "citation", "mention"]);
+export const LoreEdgeKind = Schema.Literals([
+  "link",
+  "citation",
+  "mention",
+  "explained-by",
+  "demonstrated-by",
+  "verified-by",
+  "enforced-by",
+  "exception-to",
+  "inspired-by",
+  "features",
+  "related-topic",
+]);
 
 export const LoreEdge = Schema.Struct({
   excerpt: Schema.optional(Schema.String),
@@ -313,7 +335,7 @@ export const LorePathOutput = Schema.Struct({
 export const backlinksContract = defineContract("backlinks", {
   guide: { example: { slug: "cartridges" } },
   annotations: { idempotent: true, readOnly: true },
-  description: "List pages that link to or mention one lore page",
+  description: "List incoming links by slug or search id",
   failure: Schema.Union([UnknownPage, AssetReadError]),
   input: Schema.Struct({ slug: Schema.String }),
   output: BacklinksOutput,
@@ -322,8 +344,7 @@ export const backlinksContract = defineContract("backlinks", {
 export const neighborsContract = defineContract("neighbors", {
   guide: { example: { depth: 1, slug: "cartridges" } },
   annotations: { idempotent: true, readOnly: true },
-  description:
-    "List lore pages within one or two incoming or outgoing graph hops",
+  description: "Explore one or two hops from a slug or search id",
   failure: Schema.Union([UnknownPage, AssetReadError]),
   input: Schema.Struct({
     depth: Schema.Literals([1, 2]),
@@ -335,8 +356,7 @@ export const neighborsContract = defineContract("neighbors", {
 export const mentionsContract = defineContract("mentions", {
   guide: { example: { slug: "cartridges" } },
   annotations: { idempotent: true, readOnly: true },
-  description:
-    "Find unlinked mentions of one lore page and show their excerpts",
+  description: "Show unlinked mentions with excerpts",
   failure: Schema.Union([UnknownPage, AssetReadError]),
   input: Schema.Struct({ slug: Schema.String }),
   output: MentionsOutput,
@@ -345,7 +365,7 @@ export const mentionsContract = defineContract("mentions", {
 export const pathContract = defineContract("path", {
   guide: { example: { from: "cartridges", to: "effect-basics" } },
   annotations: { idempotent: true, readOnly: true },
-  description: "Find the shortest undirected chain between two lore pages",
+  description: "Find the shortest path between slugs or search ids",
   failure: Schema.Union([UnknownPage, NoPath, AssetReadError]),
   input: Schema.Struct({ from: Schema.String, to: Schema.String }),
   output: LorePathOutput,

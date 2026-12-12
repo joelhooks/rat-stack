@@ -56,6 +56,15 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
       h.a.attr("href", agentGuideRouter()).children("The agent guide"),
       ` ${searchCopy.agents}`
     ),
+    h.p(
+      h.a
+        .attr("href", "/lore/a-browser-send-follows-one-path")
+        .children("How this works"),
+      " · ",
+      h.a
+        .attr("href", "/lore/error-model#how-do-i-handle-errors-in-effect")
+        .children("How search handles invalid filters")
+    ),
     h.el("noscript").children(searchCopy.noscript),
     h.form
       .attrs({
@@ -100,15 +109,14 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
 const backToSearch = (h: DocsHtml, label: string) =>
   h.p(h.a.attr("href", "/search").children(label));
 
+const readFailure = (h: DocsHtml, heading: string, message: string) =>
+  h.div(h.h2(heading), h.p.attr("role", "alert").children(message));
+
 const readView = (h: DocsHtml, model: DocsModel) =>
   h.section.attr("aria-label", "Document").children(
     backToSearch(h, "← Back to search"),
     ReadState.match(model.read, {
-      Failed: ({ message, notFound }) =>
-        h.div(
-          h.h2(notFound ? "Document not found" : "Document unavailable"),
-          h.p.attr("role", "alert").children(message)
-        ),
+      Failed: ({ message }) => readFailure(h, "Document unavailable", message),
       Idle: () => h.p("Loading the document…"),
       Loaded: ({ document }) =>
         h.article(
@@ -124,6 +132,7 @@ const readView = (h: DocsHtml, model: DocsModel) =>
         ),
       Loading: () =>
         h.p.attr("role", "status").children("Loading the document…"),
+      Missing: ({ message }) => readFailure(h, "Document not found", message),
     })
   );
 

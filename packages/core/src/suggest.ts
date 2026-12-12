@@ -1,5 +1,5 @@
 import { implement } from "@rat-stack/capability/implement";
-import { Context, DateTime, Effect, Option, Schema } from "effect";
+import { Context, DateTime, Effect, Match, Option, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 
 import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
@@ -188,15 +188,18 @@ const suggestionHandler = (kind: typeof SuggestionKindSchema.Type) =>
 
     const allowed = yield* gate.allow();
 
-    if (allowed === "limited") {
-      yield* Effect.logWarning("suggestion rate gate refused");
-
-      return yield* new SuggestionsBusy({ message: SUGGESTIONS_BUSY });
-    }
-
-    if (allowed !== "allowed") {
-      return yield* offline();
-    }
+    yield* Match.value(allowed).pipe(
+      Match.when("allowed", () => Effect.void),
+      Match.when("limited", () =>
+        Effect.logWarning("suggestion rate gate refused").pipe(
+          Effect.andThen(
+            Effect.fail(new SuggestionsBusy({ message: SUGGESTIONS_BUSY }))
+          )
+        )
+      ),
+      Match.when("unavailable", () => Effect.fail(offline())),
+      Match.exhaustive
+    );
 
     const { item, sources } = suggestionItem(kind, input);
     const reason = input.reason.trim();

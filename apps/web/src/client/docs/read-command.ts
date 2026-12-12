@@ -1,4 +1,3 @@
-import { ResourceNotFound } from "@rat-stack/core/contracts";
 import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
 
@@ -9,6 +8,7 @@ export class ReadDoc extends Command.Service<ReadDoc>()("docs/ReadDoc", {
   args: { generation: Schema.Finite, id: Schema.String },
   success: Schema.Union([
     Message.cases.SucceededRead,
+    Message.cases.FoundNoDocument,
     Message.cases.FailedRead,
   ]),
 }) {
@@ -18,21 +18,19 @@ export class ReadDoc extends Command.Service<ReadDoc>()("docs/ReadDoc", {
 
       return ({ generation, id }) =>
         queries.read(id).pipe(
-          Effect.match({
-            onFailure: (error) => {
-              const notFound = Schema.is(ResourceNotFound)(error);
-
-              return Message.FailedRead({
-                generation,
-                message: notFound
-                  ? error.message
-                  : "The document could not be loaded. Try again in a moment.",
-                notFound,
-              });
-            },
-            onSuccess: (document) =>
-              Message.SucceededRead({ document, generation }),
-          })
+          Effect.map((document) =>
+            Message.SucceededRead({ document, generation })
+          ),
+          Effect.catchTag("ResourceNotFound", ({ message }) =>
+            Effect.succeed(Message.FoundNoDocument({ generation, message }))
+          ),
+          Effect.orElseSucceed(() =>
+            Message.FailedRead({
+              generation,
+              message:
+                "The document could not be loaded. Try again in a moment.",
+            })
+          )
         );
     })
   );

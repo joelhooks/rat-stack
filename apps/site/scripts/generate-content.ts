@@ -142,6 +142,13 @@ import {
 import { referenceBodies, writeDocFences } from "./doc-fences.ts";
 import { renderCopyPrompt, renderDocumentShell } from "./document-html.ts";
 import { emitAssets } from "./emit-assets.ts";
+import {
+  gardenMarkdown,
+  recentlyTended,
+  reviews,
+  reviewLink,
+  byTopic,
+} from "./garden.ts";
 import { openGitSnapshot } from "./git-snapshot.ts";
 import {
   glossaryFirstUseWarnings,
@@ -168,6 +175,7 @@ import {
   linkedFromComponent,
   unlinkedMentionsComponent,
 } from "./reference-components.ts";
+import { resourceGraph } from "./resource-graph.ts";
 import {
   glossaryEntry,
   indexedEntry,
@@ -1137,6 +1145,10 @@ const program = Effect.gen(function* generateContent() {
     "",
     `${searchCopy.intro} Add a query to the URL to open its matches, for example \`/search?q=cartridge\`.`,
     "",
+    "[How this works](/lore/a-browser-send-follows-one-path) follows the request from the browser. See [how search handles invalid filters](/lore/error-model#how-do-i-handle-errors-in-effect).",
+    "",
+    'Pass a result id to `neighbors` to explore related resources. Try `path({ from: "skills/effect-style", to: "code/search-kinds" })` to find the implementation.',
+    "",
     "In a browser, search runs on the page. Requested as Markdown, `/search?q=` returns the matches from the same `search` capability. Agents and scripts can also call it directly:",
     "",
     "- the `search` and `read` tools on the [MCP server](/mcp)",
@@ -1377,7 +1389,16 @@ const program = Effect.gen(function* generateContent() {
 
         const routePath = `/skills/${name}` as const;
 
-        return { description, name, rawText, routePath, sourcePath, text };
+        const notes = gardenMarkdown(routePath);
+
+        return {
+          description,
+          name,
+          rawText: rawText + notes,
+          routePath,
+          sourcePath,
+          text: text + notes,
+        };
       }),
     { concurrency: "unbounded" }
   );
@@ -1448,10 +1469,12 @@ const program = Effect.gen(function* generateContent() {
             try: () => parseLorePage(sourcePath, rawText),
           });
 
+          const reviewed = rawText + gardenMarkdown(metadata.routePath);
+
           return {
             ...metadata,
-            rawText,
-            text: deriveAgentMarkdown(rawText, sourcePath, blockIndexRegistry),
+            rawText: reviewed,
+            text: deriveAgentMarkdown(reviewed, sourcePath, blockIndexRegistry),
           };
         }),
       { concurrency: "unbounded" }
@@ -1980,9 +2003,30 @@ For signup, read the [interest rules](${originToken}/systems/interest) and the [
 
 </AgentOnly>
 
-Most of this site is for you to hand to your agent and use in your own setup. A lot is generated, and some of it reads weird. I'm rewriting it as I go, so it's better to read for me and for you. Comments, feedback, and discussion are welcome: [@joelhooks on X](https://x.com/joelhooks).
+Ratstack is a digital garden of tools, patterns and principles for building with [Effect](${originToken}/lore/effect-basics). We use them here and revisit our choices as the software changes.
 
-Rat Stack gives your agent [rules](${originToken}/AGENTS.md), [guides](${originToken}/skills) and working code to [build your app](${originToken}/lore/effect-basics) and [set up its cloud services](${originToken}/skills/learn-alchemy). Ask it to build your project, or stop and ask why. The point is ["understanding at whatever depth you prefer"](https://x.com/joelhooks/status/2121306853401637212).
+Most of this site is for you to use in your own projects. Start with a question below. Follow it to the code we run, the tests that check it and the places where we make an exception.
+
+Your agent can use the [rules](${originToken}/AGENTS.md) and [guides](${originToken}/skills) to [set up your cloud services](${originToken}/skills/learn-alchemy). Ask it to explain any choice along the way. The point is ["understanding at whatever depth you prefer"](https://x.com/joelhooks/status/2121306853401637212).
+
+If something here no longer holds up, [tell me what you found](https://x.com/joelhooks).
+
+## Recently tended
+
+${Object.entries(
+  Arr.groupBy(recentlyTended.slice(0, 6), (review) => review.reviewed)
+)
+  .map(([date, entries]) =>
+    [
+      `Reviewed ${date}`,
+      "",
+      ...entries.map(
+        (review) =>
+          `- [${review.question}](${originToken}${reviewLink(review)})`
+      ),
+    ].join("\n")
+  )
+  .join("\n\n")}
 
 ${homeFeatured}
 
@@ -2614,10 +2658,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     })
   );
 
-  const loreGraphSnapshotJson = yield* Schema.decodeUnknownEffect(Schema.Json)(
-    loreGraphSnapshot
-  );
-
   const homeMetadata = {
     description:
       "The reference for building an app and its cloud as one typed program, with Effect, Alchemy, and a fence that raises the floor.",
@@ -2903,6 +2943,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       ...allStarsPages.map((page) => page.text),
       ...avatarImages.map((image) => image.base64),
       searchPageText,
+      JSON.stringify(reviews),
       homeMarkdownTemplate,
       homeBodyHtml,
       noVerifyAgentMarkdown,
@@ -3818,6 +3859,56 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ),
   ];
 
+  const searchResources = [...indexedResources(resources), ...indexedEntries];
+
+  const videoRoutes = new Map(
+    tubePages.map((video) => [video.url, videoPagePath(video)])
+  );
+
+  const connected = yield* resourceGraph(loreGraphSnapshot, searchResources, [
+    {
+      from: "/prompts/hill-climb",
+      kind: "explained-by",
+      to: "/skills/use-a-prompt",
+    },
+    ...allStarsPages.flatMap(({ profile }) =>
+      profile.topics.flatMap(({ topic }) =>
+        byTopic(rootedPath(profile.route), topic)
+      )
+    ),
+    ...tubePages.flatMap((video) =>
+      video.page?.concepts.length === 0
+        ? byTopic(videoPagePath(video), video.theme)
+        : []
+    ),
+    ...tubePages.flatMap((video) =>
+      (video.page?.concepts ?? []).map((concept) => ({
+        from: videoPagePath(video),
+        kind: "explained-by" as const,
+        to: concept.route,
+      }))
+    ),
+    ...allStarsPages.flatMap(({ profile }) =>
+      profile.videos.flatMap((video) => {
+        const route = videoRoutes.get(video.url);
+
+        return route === undefined
+          ? []
+          : [
+              {
+                from: route,
+                kind: "features" as const,
+                to: rootedPath(profile.route),
+              },
+            ];
+      })
+    ),
+  ]);
+
+  const loreGraphSnapshotJson = yield* Schema.decodeUnknownEffect(Schema.Json)(
+    connected
+  );
+
   const contentData = [
     { path: skillBundlePath, value: skillBundle },
     { path: "/_content/llms-full.json", value: llmsFull },
@@ -3877,7 +3968,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     {
       path: "/_content/search.json",
-      value: [...indexedResources(resources), ...indexedEntries],
+      value: searchResources,
     },
     { path: "/_content/graph.json", value: loreGraphSnapshotJson },
     { path: "/_content/prompts.json", value: promptTexts },

@@ -12,6 +12,7 @@ import {
   Data,
   Effect,
   Layer,
+  Match,
   Option,
   Ref,
   Schema,
@@ -319,25 +320,13 @@ const eventFor = (
   command: InterestCommand,
   now: number,
   capture: CaptureRequest | undefined
-) => {
-  switch (command) {
-    case "confirm": {
-      return { now, type: "CONFIRM" } as const;
-    }
-
-    case "mailFailed": {
-      return { type: "MAIL_FAILED" } as const;
-    }
-
-    case "register": {
-      return { capture, now, type: "REGISTER" } as const;
-    }
-
-    default: {
-      return command satisfies never;
-    }
-  }
-};
+) =>
+  Match.value(command).pipe(
+    Match.when("confirm", () => ({ now, type: "CONFIRM" }) as const),
+    Match.when("mailFailed", () => ({ type: "MAIL_FAILED" }) as const),
+    Match.when("register", () => ({ capture, now, type: "REGISTER" }) as const),
+    Match.exhaustive
+  );
 
 export const runInterestMachine = Effect.fn("runInterestMachine")(
   function* runInterestMachine(

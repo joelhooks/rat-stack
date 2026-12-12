@@ -739,29 +739,30 @@ const contentRoutes = Layer.unwrap(
           const url = requestUrl(request);
           const query = searchQueryOf(url);
 
-          return searchKindOf(url).pipe(
-            Effect.flatMap((kind) =>
-              Schema.decodeUnknownEffect(search.contract.input)({
-                kind,
-                limit: searchPageLimit,
-                query,
-              }).pipe(
-                Effect.flatMap(search.handler),
-                Effect.map((found) =>
-                  HttpServerResponse.setHeaders(
-                    markdown(
-                      searchResultsMarkdown(
-                        originOf(request),
-                        query,
-                        found,
-                        kind
-                      )
-                    ),
-                    { "cache-control": "no-store", vary: "Accept" }
-                  )
-                )
-              )
-            ),
+          return Effect.gen(function* serveSearchResults() {
+            const filter = yield* searchKindOf(url);
+            const kind = Option.getOrUndefined(filter);
+
+            const input = yield* Schema.decodeEffect(search.contract.input)({
+              kind,
+              limit: searchPageLimit,
+              query,
+            });
+
+            const found = yield* search.handler(input);
+
+            const results = searchResultsMarkdown(
+              originOf(request),
+              query,
+              found,
+              kind
+            );
+
+            return HttpServerResponse.setHeaders(markdown(results), {
+              "cache-control": "no-store",
+              vary: "Accept",
+            });
+          }).pipe(
             Effect.catchTags({
               SchemaError: (invalid) =>
                 Effect.succeed(

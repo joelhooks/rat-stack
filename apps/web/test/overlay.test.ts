@@ -8,7 +8,7 @@ import { Story, TestHost } from "effect/ui/testing";
 import { initialInspector, RatInspector } from "../src/dev/client/component.js";
 import { Inspect } from "../src/dev/client/devtools.js";
 import { InspectorMessage } from "../src/dev/client/message.js";
-import { Model } from "../src/dev/client/model.js";
+import { InspectorRequest, Model } from "../src/dev/client/model.js";
 
 it.layer(TestHost.layer())("overlay render", (test) => {
   test.effect("renders a closed launcher before taking any input", () =>
@@ -208,7 +208,10 @@ it.prop(
     for (const message of messages) {
       story.send(message);
 
-      if (story.model.pending && story.model.generation !== 0) {
+      if (
+        InspectorRequest.guards.Pending(story.model.request) &&
+        story.model.generation !== 0
+      ) {
         story.resolve(
           Inspect,
           InspectorMessage.Loaded({

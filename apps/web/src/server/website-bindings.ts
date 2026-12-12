@@ -2,7 +2,10 @@ import { Context, Effect, Layer, Option, Predicate, Schema } from "effect";
 
 import { privateNativeTracerLayer } from "../../../site/src/native-tracer.js";
 import type { BackendFetch } from "./rpc.js";
-import { WebsiteBindingError } from "./website-binding-error.js";
+import {
+  BindingFailure,
+  WebsiteBindingError,
+} from "./website-binding-error.js";
 
 const WebsiteEnvironment = Schema.Struct({
   BACKEND: Schema.declare<{ readonly fetch: BackendFetch }>(
@@ -21,22 +24,24 @@ const importRuntime = Effect.tryPromise({
   catch: (cause) =>
     new WebsiteBindingError({
       cause,
-      message: "Website bindings require the Cloudflare Worker runtime",
+      reason: BindingFailure.cases.MissingRuntime.make({}),
     }),
   try: () => import("cloudflare:workers"),
 });
 
-const runtimeEnvironment = importRuntime.pipe(
-  Effect.flatMap(({ env }) => Schema.decodeEffect(WebsiteEnvironment)(env)),
-  Effect.mapError(
-    (cause) =>
-      new WebsiteBindingError({
-        cause,
-        message:
-          "Website requires BACKEND and a valid optional PREVIEW_COMMIT binding",
-      })
-  )
-);
+const runtimeEnvironment = Effect.gen(function* runtimeEnvironment() {
+  const { env } = yield* importRuntime;
+
+  return yield* Schema.decodeEffect(WebsiteEnvironment)(env).pipe(
+    Effect.mapError(
+      (cause) =>
+        new WebsiteBindingError({
+          cause,
+          reason: BindingFailure.cases.InvalidEnvironment.make({}),
+        })
+    )
+  );
+});
 
 const WebsiteTraceEnvironment = Schema.Struct({
   TRACES_ENABLED: WebsiteEnvironment.fields.TRACES_ENABLED,
@@ -72,7 +77,7 @@ export class WebsiteBindings extends Context.Service<
       request: Request
     ) => Effect.Effect<Response, WebsiteBindingError>;
     readonly previewCommit: Effect.Effect<
-      string | undefined,
+      Option.Option<string>,
       WebsiteBindingError
     >;
   }
@@ -87,14 +92,13 @@ export class WebsiteBindings extends Context.Service<
         catch: (cause) =>
           new WebsiteBindingError({
             cause,
-            message:
-              "RpcBackend forwarding failed; inspect the private service binding",
+            reason: BindingFailure.cases.ForwardFailed.make({}),
           }),
         try: () => bindings.BACKEND.fetch(request),
       });
     }),
     previewCommit: runtimeEnvironment.pipe(
-      Effect.map((bindings) => bindings.PREVIEW_COMMIT)
+      Effect.map((bindings) => Option.fromNullishOr(bindings.PREVIEW_COMMIT))
     ),
   }),
 }) {

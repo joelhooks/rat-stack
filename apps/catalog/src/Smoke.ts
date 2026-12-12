@@ -32,9 +32,13 @@ const messages = {
 export class CatalogSmokeFailed extends Schema.TaggedError<
   CatalogSmokeFailed,
   { readonly brand: unique symbol }
->()("CatalogSmokeFailed", { phase: Phase, message: Schema.String }) {
+>()("CatalogSmokeFailed", { phase: Phase }) {
+  override get message() {
+    return messages[this.phase];
+  }
+
   static forPhase(phase: typeof Phase.Type) {
-    return new CatalogSmokeFailed({ phase, message: messages[phase] });
+    return new CatalogSmokeFailed({ phase });
   }
 }
 

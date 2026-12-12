@@ -5,12 +5,9 @@ import { UiSchema } from "effect/ui";
 export const Message = UiSchema.TaggedEnum({
   ChangedUrl: { draft: Schema.optionalKey(Schema.String), href: Schema.String },
   CompletedReplaceUrl: {},
-  FailedRead: {
-    generation: Schema.Finite,
-    message: Schema.String,
-    notFound: Schema.Boolean,
-  },
+  FailedRead: { generation: Schema.Finite, message: Schema.String },
   FailedSearch: { generation: Schema.Finite },
+  FoundNoDocument: { generation: Schema.Finite, message: Schema.String },
   SubmittedSearch: { value: Schema.String },
   SucceededRead: { document: ReadOutput, generation: Schema.Finite },
   SucceededSearch: { generation: Schema.Finite, result: SearchOutput },

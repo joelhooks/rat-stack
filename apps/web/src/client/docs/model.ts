@@ -13,10 +13,11 @@ export const SearchState = UiSchema.TaggedEnum({
 });
 
 export const ReadState = UiSchema.TaggedEnum({
-  Failed: { message: Schema.String, notFound: Schema.Boolean },
+  Failed: { message: Schema.String },
   Idle: {},
   Loaded: { document: ReadOutput },
   Loading: {},
+  Missing: { message: Schema.String },
 });
 
 export const Model = Schema.Struct({

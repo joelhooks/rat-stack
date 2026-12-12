@@ -4,6 +4,7 @@ import {
   DateTime,
   Effect,
   Layer,
+  Match,
   Option,
   Schema,
 } from "effect";
@@ -91,12 +92,20 @@ export const joinIntakeLayer = Layer.effect(
 
         const gate = yield* request.allow(input.agentRef);
 
-        if (gate === "ip_limited" || gate === "agent_limited") {
-          return { message: JOIN_BUSY, statusRef: "unavailable" } as const;
-        }
+        const refusal = Match.value(gate).pipe(
+          Match.when("allowed", () => Option.none<JoinOutput>()),
+          Match.whenOr("ip_limited", "agent_limited", () =>
+            Option.some({
+              message: JOIN_BUSY,
+              statusRef: "unavailable",
+            } as const)
+          ),
+          Match.when("unavailable", () => Option.some(answer)),
+          Match.exhaustive
+        );
 
-        if (gate !== "allowed") {
-          return answer;
+        if (Option.isSome(refusal)) {
+          return refusal.value;
         }
 
         const ip = normalizeClientIp(request.ip);
