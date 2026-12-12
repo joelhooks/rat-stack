@@ -39,17 +39,24 @@ export const RefusalReasonSchema = Schema.Literals([
   "recovery-receipt-profile-or-targets-invalid",
   "recovery-receipt-too-large",
   "recovery-receipt-unavailable-or-invalid",
+  "redeploy-requires-expect-sha",
   "redirect-phase-ruleset-list-refused",
   "replacement-removal-policy-invalid",
   "required-production-inputs-invalid",
   "state-store-mutation-refused",
+  "state-version-redeploy-refused",
+  "state-version-redeploy-unconfirmed",
   "verdict-encoding-refused",
   "version-readback-refused",
   "worker-deployment-read-refused",
+  "worker-live-version-differs-from-state",
+  "worker-live-version-out-of-band",
+  "worker-live-version-read-refused",
   "worker-readback-name-duplicate",
   "worker-readback-name-invalid",
   "worker-rollback-refused",
   "worker-scripts-list-refused",
+  "worker-state-read-refused",
   "worker-version-deadline-invalid",
   "zone-read-refused",
 ]);
@@ -158,8 +165,8 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     why: "The watch failed after the healthy verdict and the automatic rollback did not restore every prior version.",
   },
   "previous-live-version-not-single-deployment": {
-    fix: "finish or roll back the split deployment in Cloudflare so one version serves 100 percent, then rerun `pnpm deploy:prod --profile <profile> --yes`.",
-    why: "Rollback needs one prior version to restore, and traffic is split.",
+    fix: "finish or roll back the split deployment in Cloudflare so one version serves 100 percent, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>` and, if it plans, `pnpm deploy:prod`.",
+    why: "Rollback needs one prior version to restore, and traffic is split or the Worker has no deployment.",
   },
   "previous-live-version-readback-invalid": {
     fix: "rerun `pnpm deploy:prod --profile <profile> --yes`; if it repeats, report the Cloudflare response in the verdict.",
@@ -217,6 +224,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     fix: "pass an apply receipt the driver wrote with `--receipt .rat/deploy/<profile>/last-apply.json`.",
     why: "Rollback needs the prior versions that receipt records.",
   },
+  "redeploy-requires-expect-sha": {
+    fix: "rerun with `--expectSha <full sha>` naming the commit whose plan you reviewed, for example `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`.",
+    why: "Redeploying state versions changes live traffic, and only a named commit on a clean tree proves which code that is.",
+  },
   "redirect-phase-ruleset-list-refused": {
     fix: `confirm ${cloudflareRead}`,
     why: "The plan cannot check redirect rules it cannot list.",
@@ -233,6 +244,14 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     fix: "bootstrap or upgrade the state store separately with authorization, using `pnpm alchemy state bootstrap`, then rerun the plan.",
     why: "Planning never provisions or upgrades the Alchemy state store.",
   },
+  "state-version-redeploy-refused": {
+    fix: "confirm the profile's token can edit Workers, then rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    why: "Cloudflare refused to deploy the version Alchemy state records for a Worker.",
+  },
+  "state-version-redeploy-unconfirmed": {
+    fix: "run `pnpm deploy:rollback --profile <profile> --yes` to restore the prior versions, then rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    why: "Cloudflare did not report the state version live at 100 percent after the redeploy.",
+  },
   "verdict-encoding-refused": {
     fix: "rerun the deploy; if it repeats, report the stdout line, because the verdict no longer matches `DeployVerdictSchema`.",
     why: "An unencodable verdict cannot be saved for review.",
@@ -243,7 +262,19 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   },
   "worker-deployment-read-refused": {
     fix: `confirm ${cloudflareRead}`,
-    why: "Rollback needs the Worker's deployment history.",
+    why: "The driver needs the Worker's deployment history to plan, record a rollback point, redeploy or roll back.",
+  },
+  "worker-live-version-differs-from-state": {
+    fix: "read `.rat/deploy/<profile>/last-watch.json` to confirm the rollback was transient, then run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack` and, if it plans, `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    why: "A listed Worker serves an older version than the one Alchemy state records, which is what a rollback leaves, so a no-op plan would leave the old code live and fail the content checks.",
+  },
+  "worker-live-version-out-of-band": {
+    fix: "reconcile each listed Worker by hand: land its hotfix as a commit, or confirm the hotfix can go and restore the state version in Cloudflare, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>`.",
+    why: "A listed Worker serves a version deployed after the one Alchemy state records, such as a dashboard or wrangler hotfix, and redeploying state would overwrite it.",
+  },
+  "worker-live-version-read-refused": {
+    fix: "confirm the profile's token can read Worker deployments, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>`.",
+    why: "The plan could not read the deployment history of a Worker this deploy would change or redeploy, so it cannot record a rollback point or check for drift.",
   },
   "worker-readback-name-duplicate": {
     fix: "give each Worker in `apps/infra/alchemy.run.ts` a unique physical name, then rerun.",
@@ -260,6 +291,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "worker-scripts-list-refused": {
     fix: `confirm ${cloudflareRead}`,
     why: "The plan cannot compare Workers it cannot list.",
+  },
+  "worker-state-read-refused": {
+    fix: "check that the profile can reach the stack's state store in `apps/infra/src/state-store.ts`, then rerun `pnpm deploy:plan --profile <profile>`.",
+    why: "The plan could not read a Worker's row in the Alchemy state store, so it cannot compare state with the live version.",
   },
   "worker-version-deadline-invalid": {
     fix: "set `DEPLOY_WORKER_VERSION_DEADLINE_MS` to an integer from 0 through 600000, or unset it.",
@@ -278,6 +313,27 @@ export const refusalMessage = (reason: RefusalReason, subject: string) =>
   `${subject} refused: ${reason}. ${guides[reason].why} Fix: ${guides[reason].fix}`;
 
 const isRefusalReason = Schema.is(RefusalReasonSchema);
+
+export const WorkerWarningReasonSchema = Schema.Literals([
+  "worker-live-version-unread",
+  "worker-has-no-deployment",
+  "worker-drift-unproven",
+  "worker-expected-version-unknown",
+]);
+
+export type WorkerWarningReason = typeof WorkerWarningReasonSchema.Type;
+
+const reconcileByHand =
+  "`--redeployRolledBack` leaves this Worker alone. Compare its live version in the Cloudflare dashboard with `.rat/deploy/<profile>/last-apply.json`, restore the right version by hand if it is wrong, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>`.";
+
+const warningFixes: Record<WorkerWarningReason, string> = {
+  "worker-drift-unproven": `The live version differs from the version the driver last deployed, and no driver rollback explains it. ${reconcileByHand}`,
+  "worker-expected-version-unknown": `Alchemy state records no version for this Worker, and no apply receipt from this commit and build does either. ${reconcileByHand}`,
+  "worker-has-no-deployment": `Cloudflare lists no deployment for this Worker. ${reconcileByHand}`,
+  "worker-live-version-unread": `The driver could not read this Worker's deployments while planning or recording the rollback point; this deploy does not change it. ${reconcileByHand}`,
+};
+
+export const warningFix = (reason: WorkerWarningReason) => warningFixes[reason];
 
 export const refusalFix = (reason: string | undefined) =>
   reason !== undefined && isRefusalReason(reason)

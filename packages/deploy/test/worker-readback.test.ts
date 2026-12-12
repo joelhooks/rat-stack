@@ -1,40 +1,59 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Option, Schema } from "effect";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { Cause, Effect, Exit, Option, Schema } from "effect";
 
-import { readCurrentWorkerVersion } from "../src/local.js";
+import { DeployStepError } from "../src/contracts.js";
+import { driverRedeployMessage } from "../src/deployment-session.js";
+import { serving, sessionOver } from "./fixtures/cloudflare-fake.js";
+import type { ProviderEnvelope } from "./fixtures/cloudflare-fake.js";
 import fixture from "./fixtures/worker-deployments.json" with { type: "json" };
 
-type Deployment = Pick<(typeof fixture.result.deployments)[number], "versions">;
+const script = "fixture-script";
 
-interface DeploymentResponse {
-  readonly result:
-    | { readonly deployments: readonly Deployment[] }
-    | readonly Deployment[];
-  readonly success: boolean;
-}
-
-const responseFor = (body: DeploymentResponse, status = 200) =>
-  HttpClientResponse.fromWeb(
-    HttpClientRequest.get("https://api.example.test/deployments"),
-    Response.json(body, { status })
+const currentFor = (body: ProviderEnvelope, status = 200) =>
+  sessionOver(serving(body, status), driverRedeployMessage).pipe(
+    Effect.flatMap((session) => session.current(script)),
+    Effect.exit
   );
+
+const refusalOf = <A, E>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit)
+    ? Option.getOrUndefined(
+        Option.filter(
+          Cause.findErrorOption(exit.cause),
+          Schema.is(DeployStepError)
+        )
+      )?.reason
+    : undefined;
 
 it.effect(
   "recorded deployment history selects the newest fully deployed version",
   () =>
     Effect.gen(function* test() {
-      const version = yield* readCurrentWorkerVersion(responseFor(fixture));
+      expect(yield* currentFor(fixture)).toStrictEqual(
+        Exit.succeed(Option.some("00000000-0000-4000-8000-000000000006"))
+      );
+    })
+);
 
-      expect(version).toStrictEqual(
-        Option.some("00000000-0000-4000-8000-000000000006")
+it.effect(
+  "the newest deployment wins by parsed time even when the list arrives reversed",
+  () =>
+    Effect.gen(function* test() {
+      expect(
+        yield* currentFor({
+          ...fixture,
+          result: {
+            deployments: fixture.result.deployments.toReversed(),
+          },
+        })
+      ).toStrictEqual(
+        Exit.succeed(Option.some("00000000-0000-4000-8000-000000000006"))
       );
     })
 );
 
 it.effect.prop(
-  "only a successful single-version 100-percent deployment establishes a live identity",
+  "only a successful single-version 100-percent deployment establishes a live identity; a failed read is a refusal",
   {
     empty: Schema.Boolean,
     httpOk: Schema.Boolean,
@@ -44,8 +63,6 @@ it.effect.prop(
   },
   ({ empty, httpOk, percentage, split, success }) =>
     Effect.gen(function* test() {
-      const [newest] = fixture.result.deployments;
-
       const versions = [
         { percentage, version_id: "candidate" },
         ...(split
@@ -58,19 +75,27 @@ it.effect.prop(
         result: {
           deployments: empty
             ? []
-            : [{ ...newest, versions }, ...fixture.result.deployments.slice(1)],
+            : fixture.result.deployments.map((deployment, index) =>
+                index === 0 ? { ...deployment, versions } : deployment
+              ),
         },
         success,
       };
 
-      const observed = yield* readCurrentWorkerVersion(
-        responseFor(body, httpOk ? 200 : 503)
-      );
+      const observed = yield* currentFor(body, httpOk ? 200 : 503);
+
+      if (!httpOk || !success) {
+        expect(refusalOf(observed)).toBe("worker-deployment-read-refused");
+
+        return;
+      }
 
       expect(observed).toStrictEqual(
-        httpOk && success && !empty && !split && percentage === 100
-          ? Option.some("candidate")
-          : Option.none()
+        Exit.succeed(
+          !empty && !split && percentage === 100
+            ? Option.some("candidate")
+            : Option.none()
+        )
       );
     }),
   { arbitrary: { runs: 100 } }
@@ -80,13 +105,11 @@ it.effect(
   "a differently shaped provider body cannot supply a rollback target",
   () =>
     Effect.gen(function* test() {
-      const outcome = yield* readCurrentWorkerVersion(
-        responseFor({
-          ...fixture,
-          result: fixture.result.deployments,
-        })
-      ).pipe(Effect.result);
+      const outcome = yield* currentFor({
+        ...fixture,
+        result: fixture.result.deployments,
+      });
 
-      expect(outcome._tag).toBe("Failure");
+      expect(refusalOf(outcome)).toBe("worker-deployment-read-refused");
     })
 );
