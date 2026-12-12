@@ -40,6 +40,7 @@ Leaves live in the repo; read them from a checkout.
 **Architecture**
 
 - `skills/rat-stack-mode/principles/one-contract-many-projections.md`: adding actions for agents or browser clients.
+- `skills/rat-stack-mode/principles/hit-every-surface.md`: finishing a capability, feature, or flag; every way in needs a way out.
 - `skills/rat-stack-mode/principles/keep-the-stack-floor.md`: choosing runtime patterns, infrastructure, and validation.
 - `skills/rat-stack-mode/principles/prove-move-delete.md`: replacing an internal API or implementation.
 - `skills/rat-stack-mode/principles/use-real-provider-guarantees.md`: choosing an adapter or testing its behavior.

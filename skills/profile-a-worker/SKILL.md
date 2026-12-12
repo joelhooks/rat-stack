@@ -99,13 +99,22 @@ go tool pprof -http=:0 worker-cpu.pprof
 
 1. Name the widest function you own and the route that reaches it.
 2. Make one change. Common wins: compute a value once instead of per call, [cache a completed value](/lore/cache-completed-values), stop building objects you throw away, remove code that a flag only half disables.
-3. Deploy, send the same traffic, capture again for the same duration, and compare the same frame.
+3. Measure the change with the alternating captures in section 7, under the same traffic and duration. Compare the same frame.
 4. Record the before and after numbers in the commit message.
 
 One capture samples one isolate for seconds. Take two or three before calling a pattern. Say "this capture shows", not "the Worker always".
+
+## 7. Compare before and after
+
+A single before and a single after cannot separate the change from noise. Follow the protocol in `skills/rat-stack-mode/principles/measure-real-limits.md`, with captures in place of runs:
+
+1. **Alternate the order, at least twice.** Capture the old version (A) and the new one (B) in the order A B B A A B B A: eight captures, four per version, same traffic loop and duration. A capture needs traffic on the version it names, so either deploy the version before each capture or split traffic between both versions and capture each by its version id.
+2. **Compute the noise floor.** For the frame you care about, per version: floor = (largest − smallest) / (2 × median) of its four values. The floor is the larger of the two versions' floors. A difference between the medians smaller than that, as a share of A's median, is no difference.
+3. **Report every capture.** Give the frame's flat and cum time from every capture in order, each version's median and range, the floor, and the difference. Never pick the best capture.
+4. **Keep failed captures.** Record a capture that returned `No recent executions`, a 429, or a profile of the wrong isolate, with its reason. Do not quietly retake it.
 
 ## Finish
 
 - The profile file and the command that took it.
 - The top frames you own, with flat and cum.
-- One change and its measured effect, or the reason no change is worth it.
+- One change and its measured effect against the A/A noise floor, or the reason no change is worth it.
