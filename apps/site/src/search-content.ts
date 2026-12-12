@@ -119,11 +119,49 @@ const excerptAround = (
   return `${start > 0 ? "…" : ""}${excerpt}${start + excerptLength < text.length ? "…" : ""}`;
 };
 
+const words = (query: string) =>
+  query
+    .toLowerCase()
+    .split(/[^a-z0-9@._/-]+/u)
+    .filter((term) => term.length > 1);
+
+const questionWords = new Set([
+  "how",
+  "what",
+  "where",
+  "when",
+  "why",
+  "do",
+  "does",
+  "should",
+  "can",
+  "in",
+  "the",
+  "is",
+  "to",
+  "my",
+  "an",
+]);
+
+const significant = (terms: readonly string[]) =>
+  terms.flatMap((word) => {
+    const term = word.replace(/\.+$/u, "");
+
+    return term.length > 1 && !questionWords.has(term) ? [term] : [];
+  });
+
 export const prepareSearch = (
   resources: readonly (typeof SearchResource.Type)[]
 ) => {
   const index = resources.map((resource) => ({
     resource,
+    review:
+      "review" in resource
+        ? {
+            terms: new Set(significant(words(resource.review.question))),
+            excerpt: `${resource.review.question} ${resource.review.answer}`,
+          }
+        : undefined,
     title: resource.title.toLowerCase(),
     description: resource.description.toLowerCase(),
     text: resource.text.toLowerCase(),
@@ -136,18 +174,24 @@ export const prepareSearch = (
     requestedLimit = 5,
     kind?: ContentKind
   ): SearchResult => {
-    const terms = query
-      .toLowerCase()
-      .split(/[^a-z0-9@._/-]+/u)
-      .filter((term) => term.length > 1);
+    const terms = words(query);
+    const topic = [...new Set(significant(terms))];
 
     const limit = Math.max(1, Math.min(20, Math.trunc(requestedLimit)));
     const queryText = terms.join(" ");
 
     const ranked = index
       .filter(({ resource }) => kind === undefined || resource.kind === kind)
-      .flatMap(({ resource, title, description, text, loreTerms }) => {
+      .flatMap(({ resource, title, description, text, loreTerms, review }) => {
+        const answer =
+          review !== undefined &&
+          topic.length >= 2 &&
+          topic.every((term) => review.terms.has(term))
+            ? review.excerpt
+            : undefined;
+
         const score =
+          (answer === undefined ? 0 : 120) +
           (queryText !== "" && title.includes(queryText) ? 40 : 0) +
           terms.reduce(
             (total, term) =>
@@ -159,7 +203,9 @@ export const prepareSearch = (
             0
           );
 
-        return queryText === "" || score > 0 ? [{ resource, score, text }] : [];
+        return queryText === "" || score > 0
+          ? [{ answer, resource, score, text }]
+          : [];
       })
       .toSorted(
         (left, right) =>
@@ -168,16 +214,19 @@ export const prepareSearch = (
       );
 
     return {
-      matches: ranked.slice(0, limit).map(({ resource, score, text }) => ({
-        description: resource.description,
-        digest: resource.digest,
-        excerpt: excerptAround(resource.text, text, queryText, terms),
-        id: resource.id,
-        kind: resource.kind,
-        routePath: resource.routePath,
-        score,
-        title: resource.title,
-      })),
+      matches: ranked
+        .slice(0, limit)
+        .map(({ answer, resource, score, text }) => ({
+          description: resource.description,
+          digest: resource.digest,
+          excerpt:
+            answer ?? excerptAround(resource.text, text, queryText, terms),
+          id: resource.id,
+          kind: resource.kind,
+          routePath: resource.routePath,
+          score,
+          title: resource.title,
+        })),
       total: ranked.length,
     };
   };

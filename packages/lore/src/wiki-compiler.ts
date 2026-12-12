@@ -6,13 +6,13 @@ import {
   isBrainSource,
   mdfxSourceError,
 } from "./brain-source.ts";
+import { buildLoreGraph } from "./build-graph.ts";
+import type { LoreBuildPage } from "./build-graph.ts";
 import { buildError, ContentBuildError } from "./content-error.ts";
 import {
   glossaryPatterns,
   scanGlossaryFirstUse,
 } from "./glossary-first-use.ts";
-import { buildLoreGraph } from "./graph.ts";
-import type { LoreBuildPage } from "./graph.ts";
 import { contentLinks, parseContentMarkdown } from "./svx-ast.ts";
 import { collectAnchors } from "./wiki-anchors.ts";
 import {

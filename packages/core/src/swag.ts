@@ -1,5 +1,13 @@
 import { implement } from "@rat-stack/capability/implement";
-import { Context, Effect, Option, Predicate, Redacted, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  Match,
+  Option,
+  Predicate,
+  Redacted,
+  Schema,
+} from "effect";
 import * as Struct from "effect/Struct";
 
 import { IntakeTicket, TicketSourceSchema } from "./intake-ticket.js";
@@ -476,15 +484,19 @@ const refusalLogged = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.catchDefect(() => Effect.fail(swagOffline()))
   );
 
-const verdictFailure = (verdict: "limited" | "unavailable") =>
-  verdict === "limited" ? swagBusy() : swagOffline();
+const passGate = Effect.fnUntraced(function* passGate(
+  scope: "stock" | "request" | "status"
+) {
+  const gate = yield* SwagGate;
+  const verdict = yield* gate.allow(scope);
 
-const passGate = (scope: "stock" | "request" | "status") =>
-  Effect.flatMap(Effect.service(SwagGate), (gate) => gate.allow(scope)).pipe(
-    Effect.flatMap((verdict) =>
-      verdict === "allowed" ? Effect.void : Effect.fail(verdictFailure(verdict))
-    )
+  return yield* Match.value(verdict).pipe(
+    Match.when("allowed", () => Effect.void),
+    Match.when("limited", () => Effect.fail(swagBusy())),
+    Match.when("unavailable", () => Effect.fail(swagOffline())),
+    Match.exhaustive
   );
+});
 
 export const checkSwagProof = (
   input: RequestSwagInputType

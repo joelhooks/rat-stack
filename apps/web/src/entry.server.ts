@@ -32,7 +32,10 @@ import {
   renderNewsOrError,
   renderReaderError,
 } from "./server/reader-render.js";
-import { WebsiteBindingError } from "./server/website-binding-error.js";
+import {
+  BindingFailure,
+  WebsiteBindingError,
+} from "./server/website-binding-error.js";
 import {
   WebsiteBindings,
   websiteTelemetry,
@@ -74,15 +77,15 @@ const previewHeaders = Effect.fn("reader.previewHeaders")(
       const bindings = yield* WebsiteBindings;
       const commit = yield* bindings.previewCommit;
 
-      if (commit === undefined) {
+      if (Option.isNone(commit)) {
         return yield* new WebsiteBindingError({
           cause: "Missing PREVIEW_COMMIT",
-          message: "Preview responses require the full deployed commit binding",
+          reason: BindingFailure.cases.MissingPreviewCommit.make({}),
         });
       }
 
       headers.set("X-Robots-Tag", "noindex");
-      headers.set("X-Preview-Commit", commit);
+      headers.set("X-Preview-Commit", commit.value);
     }
 
     return headers;

@@ -28,6 +28,14 @@ Each rule is one file under `rules/`, with where it applies, why, its exceptions
 - [Match every variant](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/match-every-variant.md): dispatch on an owned union with an exhaustive matcher, never a `switch`. Lint: `anti-slop-effect/no-manual-tag-comparison`.
 - [Phases are variants, not flags](https://github.com/joelhooks/rat-stack/blob/main/skills/effect-style/rules/phases-are-variants-not-flags.md): exclusive phases form a tagged union, and each variant carries only the data of its own phase; transitions belong to a machine.
 
+## Check an app against the rules
+
+From an installed rat-stack checkout, run `node scripts/effect-style-audit.ts .` to check this app. Pass other local checkout paths to compare them. Use `--json` for one record per checkout. Keep the report private.
+
+The audit checks tracked skill files and root lint settings. It runs the tagged-error rule on tracked runtime source in a temporary directory. Review candidates by hand. For each failure, ask what the caller can do differently. Keep one public refusal when disclosing the reason would expose private information.
+
+For the other traits, follow a request through the app. In search, look at the [filter parser](https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/search-request.ts), the [content store](https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/content-store.ts) and the [reader](https://github.com/joelhooks/rat-stack/blob/main/apps/web/src/features/app.ts). Check where absence becomes an `Option`, where a step needs an earlier result, and how the view handles each phase. When an app needs an exception, record the reason and link its test.
+
 ## Already covered elsewhere
 
 These topics have a rat-stack page or a reference file already. Follow it instead of a second copy here.

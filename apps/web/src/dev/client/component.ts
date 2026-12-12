@@ -4,20 +4,24 @@ import { Html, HtmlSubscription } from "effect/ui/html";
 import { view } from "../features/overlay/overlay.js";
 import { Inspect } from "./devtools.js";
 import { InspectorMessage } from "./message.js";
-import { Model } from "./model.js";
+import {
+  idleRequest,
+  InspectorRequest,
+  Model,
+  pendingRequest,
+} from "./model.js";
 import type { InspectorModel } from "./model.js";
 
 export const initialInspector = () =>
   Model.make({
     capability: "search",
-    error: "",
     from: "0",
     generation: 0,
     input: "{}",
     open: false,
-    pending: false,
     person: Option.none(),
     personName: "ada",
+    request: idleRequest,
     tab: "calls",
     to: "1",
     value: null,
@@ -57,9 +61,8 @@ export const RatInspector = Html.component({
     ) => {
       const next = {
         ...current,
-        error: "",
         generation: model.generation + 1,
-        pending: true,
+        request: pendingRequest,
       };
 
       return $.set(next).run(
@@ -89,16 +92,21 @@ export const RatInspector = Html.component({
       Compared: () => request("diff"),
       CreatedPerson: ({ generation, personId }) =>
         generation === model.generation
-          ? $.evolve({ pending: false, person: Option.some(personId) })
+          ? $.evolve({
+              person: Option.some(personId),
+              request: idleRequest,
+            })
           : model,
       Described: () => request("describe"),
-      Failed: ({ generation, message: error }) =>
+      Failed: ({ generation, message: failure }) =>
         generation === model.generation
-          ? $.evolve({ error, pending: false })
+          ? $.evolve({
+              request: InspectorRequest.cases.Failed.make({ message: failure }),
+            })
           : model,
       Loaded: ({ generation, value }) =>
         generation === model.generation
-          ? $.evolve({ pending: false, value })
+          ? $.evolve({ request: idleRequest, value })
           : model,
       ReadRecorded: () => request("get"),
       Refreshed: () => refresh(model),

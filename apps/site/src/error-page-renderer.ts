@@ -8,13 +8,37 @@ import { ReaderErrorPage, readerErrorPath } from "./reader-error-page.js";
 import { readerContentSecurityPolicy } from "./security.js";
 import type { AssetBinding } from "./static-assets.js";
 
+const PageFailure = Schema.TaggedUnion({
+  BindingUnavailable: {},
+  InvalidPage: {},
+  RequestFailed: {},
+  BodyUnreadable: {},
+  UnexpectedResponse: {
+    status: Schema.Int,
+    contentType: Schema.String,
+    expected: Schema.Int,
+  },
+});
+
 export class WebsiteErrorPageError extends Schema.TaggedError<
   WebsiteErrorPageError,
   { readonly brand: unique symbol }
 >()("WebsiteErrorPageError", {
   cause: Schema.Defect(),
-  message: Schema.String,
-}) {}
+  reason: PageFailure,
+}) {
+  override get message() {
+    return PageFailure.match(this.reason, {
+      BindingUnavailable: () => "The WEBSITE binding is unavailable",
+      InvalidPage: () => "The error page does not match ReaderErrorPage",
+      RequestFailed: () =>
+        "The WEBSITE binding did not answer the error page request",
+      BodyUnreadable: () => "The Website error page body could not be read",
+      UnexpectedResponse: ({ status, contentType, expected }) =>
+        `Website answered ${status} ${contentType} for a ${expected} error page`,
+    });
+  }
+}
 
 export interface ErrorPageRendererService {
   readonly html: (
@@ -55,7 +79,7 @@ const websiteErrorPage = Effect.fn("websiteErrorPage")(
         (cause) =>
           new WebsiteErrorPageError({
             cause,
-            message: "The WEBSITE binding is unavailable",
+            reason: PageFailure.cases.BindingUnavailable.make({}),
           })
       )
     );
@@ -65,7 +89,7 @@ const websiteErrorPage = Effect.fn("websiteErrorPage")(
         (cause) =>
           new WebsiteErrorPageError({
             cause,
-            message: "The error page does not match ReaderErrorPage",
+            reason: PageFailure.cases.InvalidPage.make({}),
           })
       )
     );
@@ -74,7 +98,7 @@ const websiteErrorPage = Effect.fn("websiteErrorPage")(
       catch: (cause) =>
         new WebsiteErrorPageError({
           cause,
-          message: "The WEBSITE binding did not answer the error page request",
+          reason: PageFailure.cases.RequestFailed.make({}),
         }),
       try: binding.fetch.bind(
         binding,
@@ -96,7 +120,11 @@ const websiteErrorPage = Effect.fn("websiteErrorPage")(
 
       return yield* new WebsiteErrorPageError({
         cause: undefined,
-        message: `Website answered ${response.status} ${contentType} for a ${page.code} error page`,
+        reason: PageFailure.cases.UnexpectedResponse.make({
+          status: response.status,
+          contentType,
+          expected: page.code,
+        }),
       });
     }
 
@@ -104,7 +132,7 @@ const websiteErrorPage = Effect.fn("websiteErrorPage")(
       catch: (cause) =>
         new WebsiteErrorPageError({
           cause,
-          message: "The Website error page body could not be read",
+          reason: PageFailure.cases.BodyUnreadable.make({}),
         }),
       try: response.text.bind(response),
     });

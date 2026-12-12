@@ -200,7 +200,7 @@ const indexSection = (origin: string, catalog: ContentCatalog) => {
       (resource) =>
         `- [${resource.routePath.slice(1)}](${origin}${resource.routePath}): ${formatBytes(sizes.get(resource.routePath)?.bytes ?? 0)}. ${resource.description}`
     ),
-    `- [llms-full.txt](${origin}/llms-full.txt): ${formatBytes(catalog.llmsFullBytes)}, ${approximateTokens(catalog.llmsFullBytes)}. Every rule, lore page, skill, prompt and the glossary in one response. Too big to read for one question; search instead.`,
+    `- [llms-full.txt](${origin}/llms-full.txt): ${formatBytes(catalog.llmsFullBytes)}, ${approximateTokens(catalog.llmsFullBytes)}. All rules, lore, skills, prompts and terms. Use search for one question.`,
   ].join("\n");
 };
 
@@ -367,6 +367,8 @@ export const searchResultsMarkdown = (
     agentPointerMarkdown.trim(),
     "",
     `${count} Read a match with \`read({ id })\`; \`POST ${origin}/api/search\` returns the same results as JSON.`,
+    "",
+    "Explore a match with `neighbors({ slug: id, depth: 1 })` or see [how search handles invalid filters](/lore/error-model#how-do-i-handle-errors-in-effect).",
     "",
     ...found.matches.flatMap((match, index) => [
       `${index + 1}. [${match.title}](${match.routePath}): ${match.kind}, id \`${match.id}\``,

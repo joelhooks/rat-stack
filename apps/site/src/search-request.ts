@@ -1,5 +1,5 @@
 import { ContentKind } from "@rat-stack/core/contracts";
-import { Effect, Schema } from "effect";
+import { Array as Arr, Effect, Option, Schema } from "effect";
 
 import { SeveralSearchKinds } from "./several-search-kinds.js";
 import { UnknownSearchKind } from "./unknown-search-kind.js";
@@ -32,17 +32,17 @@ export const searchKindOf = Effect.fn("searchKindOf")(function* searchKindOf(
   url: URL
 ) {
   const kinds = requestedKinds(url);
-  const unknown = kinds.find((kind) => !isContentKind(kind));
+  const unknown = Arr.findFirst(kinds, (kind) => !isContentKind(kind));
 
-  if (unknown !== undefined) {
-    return yield* new UnknownSearchKind({ kind: unknown });
+  if (Option.isSome(unknown)) {
+    return yield* new UnknownSearchKind({ kind: unknown.value });
   }
 
-  const [kind, ...extra] = kinds.filter(isContentKind);
+  const valid = kinds.filter(isContentKind);
 
-  if (kind !== undefined && extra.length > 0) {
-    return yield* new SeveralSearchKinds({ kinds: [kind, ...extra] });
+  if (Arr.isArrayNonEmpty(valid) && valid.length > 1) {
+    return yield* new SeveralSearchKinds({ kinds: valid });
   }
 
-  return kind;
+  return Arr.head(valid);
 });

@@ -9,16 +9,25 @@ export const Tab = Schema.Literals([
 
 export type InspectorTab = typeof Tab.Type;
 
+export const InspectorRequest = Schema.TaggedUnion({
+  Failed: { message: Schema.String },
+  Idle: {},
+  Pending: {},
+});
+
+export const idleRequest = InspectorRequest.cases.Idle.make({});
+
+export const pendingRequest = InspectorRequest.cases.Pending.make({});
+
 export const Model = Schema.Struct({
   capability: Schema.String,
-  error: Schema.String,
   from: Schema.String,
   generation: Schema.Finite,
   input: Schema.String,
   open: Schema.Boolean,
-  pending: Schema.Boolean,
   person: Schema.Option(Schema.String),
   personName: Schema.String,
+  request: InspectorRequest,
   tab: Tab,
   to: Schema.String,
   value: Schema.Json,

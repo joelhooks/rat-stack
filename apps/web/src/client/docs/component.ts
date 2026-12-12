@@ -46,7 +46,6 @@ export const DocsPage = Html.component({
             ? next.evolve({
                 read: ReadState.Failed({
                   message: "No document was selected.",
-                  notFound: false,
                 }),
               })
             : next
@@ -67,13 +66,17 @@ export const DocsPage = Html.component({
       });
     },
     CompletedReplaceUrl: ($) => $.model,
-    FailedRead: ($, { generation, message, notFound }) =>
+    FailedRead: ($, { generation, message }) =>
       generation === $.model.generation
-        ? $.evolve({ read: ReadState.Failed({ message, notFound }) })
+        ? $.evolve({ read: ReadState.Failed({ message }) })
         : $.model,
     FailedSearch: ($, { generation }) =>
       generation === $.model.generation
         ? $.evolve({ search: SearchState.Failed() })
+        : $.model,
+    FoundNoDocument: ($, { generation, message }) =>
+      generation === $.model.generation
+        ? $.evolve({ read: ReadState.Missing({ message }) })
         : $.model,
     SubmittedSearch: ($, { value }) => {
       const query = value.trim();
