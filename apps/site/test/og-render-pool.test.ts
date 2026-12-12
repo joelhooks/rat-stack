@@ -26,16 +26,36 @@ const render = (pages: ReturnType<typeof pagesWith>) =>
     workerUrl,
   });
 
+const everyRunSpawnsAWorkerPool = { arbitrary: { runs: 12 } };
+
+const poolSize = {
+  extra: Arbitrary.schema(
+    Schema.Int.check(Schema.isBetween({ maximum: 15, minimum: 0 }))
+  ),
+  workers: Arbitrary.schema(
+    Schema.Int.check(Schema.isBetween({ maximum: 5, minimum: 1 }))
+  ),
+};
+
+const cardCount = (workers: number, extra: number, minimum: number) =>
+  Math.max(minimum, 16 * (workers - 1) + 1 + extra);
+
+const plantAt = {
+  fromEnd: Arbitrary.schema(Schema.Boolean),
+  offset: Arbitrary.schema(
+    Schema.Int.check(Schema.isBetween({ maximum: 79, minimum: 0 }))
+  ),
+};
+
+const plantedCard = (count: number, offset: number, fromEnd: boolean) =>
+  fromEnd ? count - 1 - (offset % count) : offset % count;
+
 it.effect.prop(
   "the worker pool returns every card at its own route, in input order",
-  {
-    count: Arbitrary.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 70, minimum: 5 }))
-    ),
-  },
-  ({ count }) =>
+  poolSize,
+  ({ extra, workers }) =>
     Effect.gen(function* everyCardInOrder() {
-      const pages = pagesWith(count, () => "card");
+      const pages = pagesWith(cardCount(workers, extra, 5), () => "card");
       const cards = yield* render(pages);
 
       expect(cards.map((card) => card.routePath)).toEqual(
@@ -44,60 +64,49 @@ it.effect.prop(
       expect(
         cards.map((card) => Buffer.from(card.pngBase64, "base64")[0])
       ).toEqual(pages.map((_, index) => index % 256));
-    })
+    }),
+  everyRunSpawnsAWorkerPool
 );
 
-it.effect.prop(
-  "a worker that exits, goes silent, fails or replies badly names the card it was rendering",
-  {
-    count: Arbitrary.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 70, minimum: 17 }))
-    ),
-    fault: Arbitrary.schema(
-      Schema.Literals(["exit", "silent", "fail", "garbage"])
-    ),
-    position: Arbitrary.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 69, minimum: 0 }))
-    ),
-  },
-  ({ count, fault, position }) =>
-    Effect.gen(function* namesTheFailingCard() {
-      const planted = position % count;
+for (const fault of ["exit", "silent", "fail", "garbage"] as const) {
+  it.effect.prop(
+    `a worker that faults with ${fault} names the card it was rendering`,
+    { ...poolSize, ...plantAt },
+    ({ extra, fromEnd, offset, workers }) =>
+      Effect.gen(function* namesTheFailingCard() {
+        const count = cardCount(workers, extra, 17);
+        const planted = plantedCard(count, offset, fromEnd);
 
-      const pages = pagesWith(count, (index) =>
-        index === planted ? fault : "card"
-      );
-
-      const failure = yield* Effect.flip(render(pages));
-
-      expect(Schema.is(ContentBuildError)(failure)).toBe(true);
-      expect(failure.sourcePath).toBe(`/cards/${planted}`);
-      expect(failure.stage).toBe(
-        fault === "fail" ? "og image svg step" : "og image"
-      );
-
-      if (fault === "fail") {
-        expect(failure.cause).toBeInstanceOf(Error);
-        expect(String(failure.cause)).toContain(
-          "satori could not lay out the title"
+        const pages = pagesWith(count, (index) =>
+          index === planted ? fault : "card"
         );
-      }
-    })
-);
+
+        const failure = yield* Effect.flip(render(pages));
+
+        expect(Schema.is(ContentBuildError)(failure)).toBe(true);
+        expect(failure.sourcePath).toBe(`/cards/${planted}`);
+        expect(failure.stage).toBe(
+          fault === "fail" ? "og image svg step" : "og image"
+        );
+
+        if (fault === "fail") {
+          expect(failure.cause).toBeInstanceOf(Error);
+          expect(String(failure.cause)).toContain(
+            "satori could not lay out the title"
+          );
+        }
+      }),
+    everyRunSpawnsAWorkerPool
+  );
+}
 
 it.effect.prop(
   "a worker failure with no route names the whole chunk, not its first card",
-  {
-    count: Arbitrary.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 70, minimum: 17 }))
-    ),
-    position: Arbitrary.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 69, minimum: 0 }))
-    ),
-  },
-  ({ count, position }) =>
+  { ...poolSize, ...plantAt },
+  ({ extra, fromEnd, offset, workers }) =>
     Effect.gen(function* namesTheChunk() {
-      const planted = position % count;
+      const count = cardCount(workers, extra, 17);
+      const planted = plantedCard(count, offset, fromEnd);
 
       const pages = pagesWith(count, (index) =>
         index === planted ? "input" : "card"
@@ -119,7 +128,7 @@ it.effect.prop(
       expect(Number(size)).toBeGreaterThan(0);
       expect(String(failure.cause)).toContain("workerData is not a batch");
     }),
-  { arbitrary: { runs: 20 } }
+  everyRunSpawnsAWorkerPool
 );
 
 it.effect("one failing worker interrupts siblings that never reply", () =>
