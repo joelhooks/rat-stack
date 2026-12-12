@@ -34,6 +34,7 @@ import { measuredCheck, postDeployChecks } from "./checks.js";
 import { DeployStepError } from "./contracts.js";
 import type {
   ApplyReceipt,
+  WorkerWarning,
   DeployInput,
   PreparedPlan,
   WorkerDrift,
@@ -98,7 +99,8 @@ export const observeWorkers = Effect.fn("observeWorkers")(
   function* observeWorkers(
     rows: readonly WorkerRow[],
     readState: ReadWorkerState,
-    session: WorkerDeploymentSession
+    session: WorkerDeploymentSession,
+    lastApply: ApplyReceipt | undefined
   ) {
     const observations: WorkerObservation[] = [];
 
@@ -119,6 +121,12 @@ export const observeWorkers = Effect.fn("observeWorkers")(
 
       observations.push({
         action: row.action,
+        evidence: {
+          applied:
+            lastApply?.versions[persisted.workerName] ??
+            lastApply?.targetVersions?.[persisted.workerName],
+          rollbackPoint: lastApply?.previousVersions?.[persisted.workerName],
+        },
         read: Result.isSuccess(history)
           ? { history: history.success, kind: "read" }
           : { kind: "unread" },
@@ -136,10 +144,11 @@ export const planWorkers = Effect.fn("planWorkers")(function* planWorkers(
   rows: readonly WorkerRow[],
   readState: ReadWorkerState,
   session: WorkerDeploymentSession,
-  redeployRolledBack: boolean
+  redeployRolledBack: boolean,
+  lastApply?: ApplyReceipt
 ) {
   const decision = decideWorkers(
-    yield* observeWorkers(rows, readState, session),
+    yield* observeWorkers(rows, readState, session, lastApply),
     redeployRolledBack
   );
 
@@ -147,7 +156,9 @@ export const planWorkers = Effect.fn("planWorkers")(function* planWorkers(
     return yield* new DeployStepError({
       keys: decision.refusal.workers,
       reason: decision.refusal.reason,
+      resources: decision.refusal.resources,
       step: "plan",
+      warnings: decision.warnings,
     });
   }
 
@@ -162,6 +173,8 @@ export const captureRollbackPoint = Effect.fn("captureRollbackPoint")(
     redeploying: ReadonlySet<string>
   ) {
     const prior: Record<string, string> = {};
+    const steady: Record<string, string> = {};
+    const warnings: WorkerWarning[] = [];
 
     for (const row of rows) {
       if (row.action === "create") {
@@ -193,6 +206,12 @@ export const captureRollbackPoint = Effect.fn("captureRollbackPoint")(
           );
         }
 
+        warnings.push({
+          reason: "worker-live-version-unread",
+          resource: row.fqn,
+          worker: persisted.workerName,
+        });
+
         continue;
       }
 
@@ -209,9 +228,13 @@ export const captureRollbackPoint = Effect.fn("captureRollbackPoint")(
       }
 
       prior[persisted.workerName] = live.success.value;
+
+      if (!mutating) {
+        steady[persisted.workerName] = live.success.value;
+      }
     }
 
-    return prior;
+    return { previousVersions: prior, steadyVersions: steady, warnings };
   }
 );
 
@@ -221,6 +244,7 @@ export interface ApplyProgress {
   readonly pending: readonly string[];
   readonly previousVersions: Readonly<Record<string, string>>;
   readonly retainedOrphans: readonly string[];
+  readonly targetVersions: Readonly<Record<string, string>>;
 }
 
 export const preserveApplyEvidence = <E>(
@@ -246,6 +270,7 @@ export const preserveApplyEvidence = <E>(
     outcome: "partial",
     previousVersions: progress.previousVersions,
     retainedOrphans: progress.retainedOrphans,
+    targetVersions: progress.targetVersions,
     updated: progress.completed,
     versions: {},
   } satisfies ApplyReceipt;
@@ -435,6 +460,10 @@ export const localLayer = (
         Readonly<Record<string, string>>
       >({});
 
+      const targetVersions = yield* Ref.make<Readonly<Record<string, string>>>(
+        {}
+      );
+
       const completed = yield* Ref.make<readonly string[]>([]);
       const retainedOrphans = yield* Ref.make<readonly string[]>([]);
       const pendingResources = yield* Ref.make<readonly string[]>([]);
@@ -594,11 +623,16 @@ export const localLayer = (
 
         const { read } = yield* workerStateReader(snapshot);
 
+        const lastApply = yield* receipts
+          .readApply(input.profile)
+          .pipe(Effect.option);
+
         const { drift, warnings } = yield* planWorkers(
           workerRows(snapshot),
           read,
           session,
-          input.redeployRolledBack === true
+          input.redeployRolledBack === true,
+          Option.getOrUndefined(lastApply)?.receipt
         );
 
         yield* Ref.set(planned, Option.some({ drift, snapshot }));
@@ -674,14 +708,29 @@ export const localLayer = (
 
         const { read, store } = yield* workerStateReader(value);
 
-        const prior = yield* captureRollbackPoint(
+        const {
+          previousVersions: prior,
+          steadyVersions,
+          warnings: captureWarnings,
+        } = yield* captureRollbackPoint(
           workerRows(value),
           read,
           session,
           redeployedWorkers
         );
 
+        const targets = {
+          ...steadyVersions,
+          ...Object.fromEntries(
+            redeployTargets.map((target) => [
+              target.worker,
+              target.stateVersion,
+            ])
+          ),
+        };
+
         yield* Ref.set(previousVersions, prior);
+        yield* Ref.set(targetVersions, targets);
 
         const previousContent = yield* client
           .execute(
@@ -716,6 +765,7 @@ export const localLayer = (
           previousVersions: prior,
           profile: input.profile,
           retainedOrphans: [],
+          targetVersions: targets,
           updated: [],
           versions: {},
         });
@@ -824,7 +874,7 @@ export const localLayer = (
                     rows.includes(resource) ? rows : [...rows, resource]
                   ),
               })
-            : {};
+            : { confirmedWithoutWrite: [], versions: {} };
 
         const updated = yield* Ref.get(completed);
 
@@ -863,9 +913,14 @@ export const localLayer = (
           ]),
         ]);
 
+        const touched = (fqn: string, action: string) =>
+          action !== "noop" || redeployedWorkers.has(fqn);
+
         const workers = yield* Effect.forEach(
           value.resources.filter(
-            (resource) => resource.resourceType === "Cloudflare.Worker"
+            (resource) =>
+              resource.resourceType === "Cloudflare.Worker" &&
+              touched(resource.fqn, resource.action)
           ),
           (row) =>
             store
@@ -896,22 +951,34 @@ export const localLayer = (
                 )
               ),
           { ...workerVersionRetryDefaults, deadlineMs: versionDeadline },
-          redeployed
+          redeployed.versions
         );
 
-        return {
-          ...summarizeApply(
-            intended,
-            updated,
-            "success",
-            yield* Ref.get(retainedOrphans)
-          ),
+        const summary = summarizeApply(
+          intended,
+          updated,
+          "success",
+          yield* Ref.get(retainedOrphans),
+          redeployed.confirmedWithoutWrite
+        );
+
+        const receipt: ApplyReceipt = {
+          ...summary,
           appliedAt,
           contentGeneration: generation.value,
           previousVersions: prior,
+          targetVersions: targets,
+          untouched: Object.keys(steadyVersions),
           versionReadbacks: readback.checks,
-          versions: readback.versions,
+          versions: {
+            ...steadyVersions,
+            ...readback.versions,
+          },
         };
+
+        return captureWarnings.length === 0
+          ? receipt
+          : { ...receipt, warnings: captureWarnings };
       });
 
       const checks = Effect.fn("local.checks")(function* checks(
@@ -943,7 +1010,13 @@ export const localLayer = (
           driverRedeployMessage
         );
 
+        const untouched = new Set(receipt.untouched);
+
         for (const [worker, version] of Object.entries(receipt.versions)) {
+          if (untouched.has(worker)) {
+            continue;
+          }
+
           results.push(
             yield* measuredCheck(
               `worker-version:${worker}`,
@@ -979,6 +1052,7 @@ export const localLayer = (
                       pending: yield* Ref.get(pendingResources),
                       previousVersions: yield* Ref.get(previousVersions),
                       retainedOrphans: yield* Ref.get(retainedOrphans),
+                      targetVersions: yield* Ref.get(targetVersions),
                     });
                   })
                 ),

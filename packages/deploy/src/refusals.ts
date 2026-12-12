@@ -165,8 +165,8 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     why: "The watch failed after the healthy verdict and the automatic rollback did not restore every prior version.",
   },
   "previous-live-version-not-single-deployment": {
-    fix: "finish or roll back the split deployment in Cloudflare so one version serves 100 percent, then rerun `pnpm deploy:prod --profile <profile> --yes`.",
-    why: "Rollback needs one prior version to restore, and traffic is split.",
+    fix: "finish or roll back the split deployment in Cloudflare so one version serves 100 percent, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>` and, if it plans, `pnpm deploy:prod`.",
+    why: "Rollback needs one prior version to restore, and traffic is split or the Worker has no deployment.",
   },
   "previous-live-version-readback-invalid": {
     fix: "rerun `pnpm deploy:prod --profile <profile> --yes`; if it repeats, report the Cloudflare response in the verdict.",
@@ -262,7 +262,7 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   },
   "worker-deployment-read-refused": {
     fix: `confirm ${cloudflareRead}`,
-    why: "Rollback needs the Worker's deployment history.",
+    why: "The driver needs the Worker's deployment history to plan, record a rollback point, redeploy or roll back.",
   },
   "worker-live-version-differs-from-state": {
     fix: "read `.rat/deploy/<profile>/last-watch.json` to confirm the rollback was transient, then run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack` and, if it plans, `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
@@ -313,6 +313,27 @@ export const refusalMessage = (reason: RefusalReason, subject: string) =>
   `${subject} refused: ${reason}. ${guides[reason].why} Fix: ${guides[reason].fix}`;
 
 const isRefusalReason = Schema.is(RefusalReasonSchema);
+
+export const WorkerWarningReasonSchema = Schema.Literals([
+  "worker-live-version-unread",
+  "worker-has-no-deployment",
+  "worker-drift-unproven",
+  "worker-expected-version-unknown",
+]);
+
+export type WorkerWarningReason = typeof WorkerWarningReasonSchema.Type;
+
+const reconcileByHand =
+  "`--redeployRolledBack` leaves this Worker alone. Compare its live version in the Cloudflare dashboard with `.rat/deploy/<profile>/last-apply.json`, restore the right version by hand if it is wrong, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>`.";
+
+const warningFixes: Record<WorkerWarningReason, string> = {
+  "worker-drift-unproven": `The live version differs from the version the driver last deployed, and no driver rollback explains it. ${reconcileByHand}`,
+  "worker-expected-version-unknown": `Neither Alchemy state nor the last apply receipt records a version for this Worker. ${reconcileByHand}`,
+  "worker-has-no-deployment": `Cloudflare lists no deployment for this Worker. ${reconcileByHand}`,
+  "worker-live-version-unread": `The plan could not read this Worker's deployments; this deploy does not change it. ${reconcileByHand}`,
+};
+
+export const warningFix = (reason: WorkerWarningReason) => warningFixes[reason];
 
 export const refusalFix = (reason: string | undefined) =>
   reason !== undefined && isRefusalReason(reason)

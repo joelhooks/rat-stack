@@ -18,47 +18,30 @@ export type WorkerStanding =
     }
   | { readonly kind: "undecided"; readonly why: WorkerWarning["reason"] };
 
-const isRollbackDeployment = (deployment: WorkerDeployment) =>
-  deployment.triggeredBy === "rollback" ||
-  deployment.message === driverRollbackMessage;
+export interface DriverEvidence {
+  readonly applied: string | undefined;
+  readonly rollbackPoint: string | undefined;
+}
+
+export const noDriverEvidence: DriverEvidence = {
+  applied: undefined,
+  rollbackPoint: undefined,
+};
 
 const firstSeen = (history: readonly WorkerDeployment[], version: string) => {
   const seen = history.flatMap((deployment) =>
     deployment.versions.some((entry) => entry.versionId === version)
-      ? [deployment.createdAt]
+      ? [deployment.createdAtMicros]
       : []
   );
 
   return seen.length === 0 ? undefined : Math.min(...seen);
 };
 
-const newestFullCutover = (history: readonly WorkerDeployment[]) => {
-  let newest: { readonly at: number; readonly version: string } | undefined;
-
-  for (const deployment of history) {
-    const [only] = deployment.versions;
-
-    if (
-      deployment.versions.length !== 1 ||
-      only === undefined ||
-      only.percentage !== 100
-    ) {
-      continue;
-    }
-
-    const at = firstSeen(history, only.versionId);
-
-    if (at !== undefined && (newest === undefined || at > newest.at)) {
-      newest = { at, version: only.versionId };
-    }
-  }
-
-  return newest;
-};
-
 export const classifyWorker = (
   history: readonly WorkerDeployment[],
-  stateVersion: string | undefined
+  stateVersion: string | undefined,
+  evidence: DriverEvidence
 ): WorkerStanding => {
   const live = liveDeployment(history);
 
@@ -70,51 +53,39 @@ export const classifyWorker = (
     return { kind: "split" };
   }
 
-  const liveSeen =
-    firstSeen(history, live.versionId) ?? live.deployment.createdAt;
+  const expected = stateVersion ?? evidence.applied;
 
-  const annotated = isRollbackDeployment(live.deployment);
-
-  if (stateVersion !== undefined) {
-    if (live.versionId === stateVersion) {
-      return { kind: "in-sync" };
-    }
-
-    const stateSeen = firstSeen(history, stateVersion);
-
-    if (
-      (stateSeen !== undefined && liveSeen < stateSeen) ||
-      (stateSeen === undefined && annotated)
-    ) {
-      return {
-        kind: "rolled-back",
-        live: live.versionId,
-        target: stateVersion,
-      };
-    }
-
-    return stateSeen === undefined
-      ? { kind: "undecided", why: "state-version-not-in-history" }
-      : { kind: "out-of-band", live: live.versionId };
+  if (expected === undefined) {
+    return { kind: "undecided", why: "worker-expected-version-unknown" };
   }
 
-  const newest = newestFullCutover(history);
+  if (live.versionId === expected) {
+    return { kind: "in-sync" };
+  }
+
+  const driverRollback = live.deployment.message === driverRollbackMessage;
 
   if (
-    newest !== undefined &&
-    newest.version !== live.versionId &&
-    liveSeen < newest.at
+    driverRollback &&
+    evidence.rollbackPoint === live.versionId &&
+    evidence.applied === expected
   ) {
-    return {
-      kind: "rolled-back",
-      live: live.versionId,
-      target: newest.version,
-    };
+    return { kind: "rolled-back", live: live.versionId, target: expected };
   }
 
-  return annotated
-    ? { kind: "undecided", why: "rollback-target-unknown" }
-    : { kind: "in-sync" };
+  const liveSeen = firstSeen(history, live.versionId);
+  const expectedSeen = firstSeen(history, expected);
+
+  if (
+    !driverRollback &&
+    liveSeen !== undefined &&
+    expectedSeen !== undefined &&
+    liveSeen > expectedSeen
+  ) {
+    return { kind: "out-of-band", live: live.versionId };
+  }
+
+  return { kind: "undecided", why: "worker-drift-unproven" };
 };
 
 export type WorkerHistoryRead =
@@ -123,6 +94,7 @@ export type WorkerHistoryRead =
 
 export interface WorkerObservation {
   readonly action: string;
+  readonly evidence: DriverEvidence;
   readonly read: WorkerHistoryRead;
   readonly resource: string;
   readonly stateVersion: string | undefined;
@@ -177,9 +149,18 @@ export const decideWorkers = (
       continue;
     }
 
-    const standing = classifyWorker(read.history, observation.stateVersion);
+    const standing = classifyWorker(
+      read.history,
+      observation.stateVersion,
+      observation.evidence
+    );
 
-    if (standing.kind === "split") {
+    if (
+      standing.kind === "split" ||
+      (mutating &&
+        standing.kind === "undecided" &&
+        standing.why === "worker-has-no-deployment")
+    ) {
       refuse("previous-live-version-not-single-deployment", observation);
       continue;
     }
@@ -245,7 +226,8 @@ export const redeployStateVersions = Effect.fn("redeployStateVersions")(
     session: WorkerVersionSession<E, R>,
     options: RedeployOptions<RR>
   ) {
-    const confirmed: Record<string, string> = {};
+    const versions: Record<string, string> = {};
+    const confirmedWithoutWrite: string[] = [];
 
     for (const target of drift) {
       const current = yield* session
@@ -265,6 +247,8 @@ export const redeployStateVersions = Effect.fn("redeployStateVersions")(
             )
           );
         yield* options.onRestored(target.resource);
+      } else {
+        confirmedWithoutWrite.push(target.resource);
       }
 
       const { attempts } = yield* runPoll(
@@ -287,9 +271,9 @@ export const redeployStateVersions = Effect.fn("redeployStateVersions")(
         );
       }
 
-      confirmed[target.worker] = target.stateVersion;
+      versions[target.worker] = target.stateVersion;
     }
 
-    return confirmed;
+    return { confirmedWithoutWrite, versions };
   }
 );

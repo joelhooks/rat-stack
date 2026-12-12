@@ -2,7 +2,13 @@ import { VerdictSchema } from "@rat-stack/check-harness";
 import { Schema } from "effect";
 
 import { PlanRowsSchema, PlanRowSchema } from "./plan.js";
-import { refusalFix, refusalMessage, RefusalReasonSchema } from "./refusals.js";
+import {
+  refusalFix,
+  refusalMessage,
+  RefusalReasonSchema,
+  warningFix,
+  WorkerWarningReasonSchema,
+} from "./refusals.js";
 import { CheckoutStateSchema, CommitShaSchema } from "./source.js";
 
 export const DeployInputSchema = Schema.Struct({
@@ -29,6 +35,14 @@ export const ApplyFailureSchema = Schema.Struct({
   reason: RefusalReasonSchema,
 });
 
+export const WorkerWarningSchema = Schema.Struct({
+  reason: WorkerWarningReasonSchema,
+  resource: Schema.NonEmptyString,
+  worker: Schema.NonEmptyString,
+});
+
+export type WorkerWarning = typeof WorkerWarningSchema.Type;
+
 export const ApplyReceiptSchema = Schema.Struct({
   appliedAt: Schema.optionalKey(Schema.Natural),
   contentGeneration: Schema.optionalKey(Schema.NonEmptyString),
@@ -48,9 +62,20 @@ export const ApplyReceiptSchema = Schema.Struct({
   profile: Schema.optionalKey(Schema.NonEmptyString),
   providerErrors: Schema.optionalKey(Schema.Array(ProviderErrorSchema)),
   retainedOrphans: Schema.Array(Schema.String),
+  targetVersions: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.String)
+  ).annotateKey({
+    description:
+      "Versions this apply meant to leave live, known before it ran: untouched Workers at their rollback-point version and redeployed Workers at their state version.",
+  }),
+  untouched: Schema.optionalKey(Schema.Array(Schema.String)).annotateKey({
+    description:
+      "Workers this apply neither changed nor redeployed. Their versions come from the rollback point and are not read back again.",
+  }),
   updated: Schema.Array(Schema.String),
   versionReadbacks: Schema.optionalKey(Schema.Array(VerdictSchema)),
   versions: Schema.Record(Schema.String, Schema.String),
+  warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)),
 });
 
 export type ApplyReceipt = typeof ApplyReceiptSchema.Type;
@@ -63,19 +88,6 @@ export const WorkerDriftSchema = Schema.Struct({
 });
 
 export type WorkerDrift = typeof WorkerDriftSchema.Type;
-
-export const WorkerWarningSchema = Schema.Struct({
-  reason: Schema.Literals([
-    "worker-live-version-unread",
-    "worker-has-no-deployment",
-    "state-version-not-in-history",
-    "rollback-target-unknown",
-  ]),
-  resource: Schema.NonEmptyString,
-  worker: Schema.NonEmptyString,
-});
-
-export type WorkerWarning = typeof WorkerWarningSchema.Type;
 
 export const PreparedPlanSchema = Schema.Struct({
   drift: Schema.optionalKey(Schema.Array(WorkerDriftSchema)),
@@ -92,6 +104,7 @@ export class DeployStepError extends Schema.TaggedError<
 >()("DeployStepError", {
   keys: Schema.Array(Schema.String),
   reason: RefusalReasonSchema,
+  resources: Schema.optionalKey(Schema.Array(Schema.String)),
   step: Schema.Literals([
     "source",
     "preflight",
@@ -100,6 +113,7 @@ export class DeployStepError extends Schema.TaggedError<
     "checks",
     "watch",
   ]),
+  warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)),
 }) {
   override get message() {
     const keys = this.keys.length === 0 ? "" : ` (${this.keys.join(", ")})`;
@@ -143,7 +157,7 @@ export const DeployReportSchema = Schema.Struct({
   ),
   fix: Schema.optionalKey(Schema.String).annotateKey({
     description:
-      "The next step for a refused deploy. Present only when the outcome is refused for a known reason.",
+      "The next step when the deploy is refused, failed or partial for a known reason.",
   }),
   keys: Schema.Array(Schema.String),
   outcome: DeployVerdictSchema.fields.outcome,
@@ -157,9 +171,16 @@ export const DeployReportSchema = Schema.Struct({
     description:
       "Absolute path of the full verdict JSON. Absent when the verdict could not be written.",
   }),
-  warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)).annotateKey({
+  warnings: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ...WorkerWarningSchema.fields,
+        fix: Schema.String,
+      })
+    )
+  ).annotateKey({
     description:
-      "Workers whose live version the driver could not compare with state. Each names the Worker and why.",
+      "Workers whose live version the driver could not prove. Each names the Worker, why, and what to do by hand.",
   }),
 });
 
@@ -214,7 +235,13 @@ export const deployReport = (
   const withWarnings =
     verdict.warnings === undefined || verdict.warnings.length === 0
       ? withFix
-      : { ...withFix, warnings: verdict.warnings };
+      : {
+          ...withFix,
+          warnings: verdict.warnings.map((warning) => ({
+            ...warning,
+            fix: warningFix(warning.reason),
+          })),
+        };
 
   return verdictPath === undefined
     ? withWarnings

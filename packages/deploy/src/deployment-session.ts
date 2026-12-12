@@ -49,7 +49,7 @@ export interface DeployedVersion {
 }
 
 export interface WorkerDeployment {
-  readonly createdAt: number;
+  readonly createdAtMicros: number;
   readonly message: string | undefined;
   readonly triggeredBy: string | undefined;
   readonly versions: readonly DeployedVersion[];
@@ -64,16 +64,34 @@ export type LiveDeployment =
       readonly versionId: string;
     };
 
-const createdAt = (value: string) => {
-  const parsed = Date.parse(value);
+const wireInstant =
+  /^(?<second>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(?<fraction>\d{1,9}))?Z$/u;
 
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+export const instantMicros = (value: string): Option.Option<number> => {
+  const groups = wireInstant.exec(value)?.groups;
+  const seconds = Date.parse(`${groups?.second ?? ""}Z`);
+
+  if (groups === undefined || Number.isNaN(seconds)) {
+    return Option.none();
+  }
+
+  const fraction = Number((groups.fraction ?? "").padEnd(6, "0").slice(0, 6));
+
+  return Option.some(seconds * 1000 + fraction);
 };
+
+const WireInstant = Schema.String.check(
+  Schema.makeFilter((value) => Option.isSome(instantMicros(value)), {
+    expected: "an ISO-8601 UTC instant",
+  })
+);
 
 export const newestFirst = (
   deployments: readonly WorkerDeployment[]
 ): readonly WorkerDeployment[] =>
-  deployments.toSorted((left, right) => right.createdAt - left.createdAt);
+  deployments.toSorted(
+    (left, right) => right.createdAtMicros - left.createdAtMicros
+  );
 
 export const liveDeployment = (
   history: readonly WorkerDeployment[]
@@ -119,7 +137,7 @@ const DeploymentList = Schema.Struct({
           })
         )
       ),
-      createdOn: Schema.String,
+      createdOn: WireInstant,
       versions: Schema.Array(
         Schema.Struct({
           percentage: Schema.Finite,
@@ -177,7 +195,10 @@ export const deploymentSession = Effect.fn("deploymentSession")(
         Effect.map((response) =>
           newestFirst(
             response.deployments.map((deployment) => ({
-              createdAt: createdAt(deployment.createdOn),
+              createdAtMicros: Option.getOrElse(
+                instantMicros(deployment.createdOn),
+                () => 0
+              ),
               message: deployment.annotations?.workersMessage ?? undefined,
               triggeredBy:
                 deployment.annotations?.workersTriggeredBy ?? undefined,

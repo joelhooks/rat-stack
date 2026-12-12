@@ -18,6 +18,7 @@ import type {
   DeployInput,
   DeployStepError,
   DeployVerdict,
+  WorkerWarning,
 } from "./contracts.js";
 import { DeployRunner } from "./deploy-runner.js";
 import { classifyRows, PlanRowsSchema } from "./plan.js";
@@ -38,6 +39,8 @@ type StepResult<A> =
       readonly kind: "refused";
       readonly keys: readonly string[];
       readonly reason: string;
+      readonly resources: readonly string[] | undefined;
+      readonly warnings: readonly WorkerWarning[] | undefined;
     }
   | { readonly kind: "crashed" };
 
@@ -50,6 +53,8 @@ const stepResult = <A, R>(
         keys: failure.keys,
         kind: "refused",
         reason: failure.reason,
+        resources: failure.resources,
+        warnings: failure.warnings,
       }) satisfies StepResult<A>,
     onSuccess: (value): StepResult<A> => ({ kind: "ok", value }),
   }).pipe(
@@ -233,10 +238,19 @@ const ended = (
 const withApplyReceipt = (
   verdict: DeployVerdict,
   receipt: ApplyReceipt
-): DeployVerdict =>
-  receipt.providerErrors === undefined
-    ? { ...verdict, receipt }
-    : { ...verdict, providerErrors: receipt.providerErrors, receipt };
+): DeployVerdict => {
+  const withWarnings =
+    receipt.warnings === undefined
+      ? verdict
+      : {
+          ...verdict,
+          warnings: [...(verdict.warnings ?? []), ...receipt.warnings],
+        };
+
+  return receipt.providerErrors === undefined
+    ? { ...withWarnings, receipt }
+    : { ...withWarnings, providerErrors: receipt.providerErrors, receipt };
+};
 
 const checksOutcome = (
   values: readonly Verdict[]
@@ -471,14 +485,26 @@ export const deployMachine = setupEffect({
           }
 
           if (event.output.kind === "refused") {
+            const { verdict } = ended(
+              context,
+              "refused",
+              "plan",
+              event.output.keys,
+              event.output.reason
+            );
+
+            const withResources =
+              event.output.resources === undefined
+                ? verdict
+                : { ...verdict, resources: event.output.resources };
+
             return {
-              context: ended(
-                context,
-                "refused",
-                "plan",
-                event.output.keys,
-                event.output.reason
-              ),
+              context: {
+                verdict:
+                  event.output.warnings === undefined
+                    ? withResources
+                    : { ...withResources, warnings: event.output.warnings },
+              },
               target: "refused",
             };
           }

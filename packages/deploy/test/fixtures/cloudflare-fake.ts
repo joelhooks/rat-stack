@@ -1,9 +1,13 @@
 import * as Cloudflare from "@distilled.cloud/cloudflare";
 import { DateTime, Effect, Predicate, Redacted, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { deploymentSession } from "../../src/deployment-session.js";
+import {
+  deploymentSession,
+  driverRollbackMessage,
+} from "../../src/deployment-session.js";
 
 export interface WireVersion {
   readonly percentage: number;
@@ -53,10 +57,21 @@ const baseMs = DateTime.toEpochMillis(
 );
 
 export const wireTime = (tick: number) => {
-  const at = DateTime.formatIso(DateTime.makeUnsafe(baseMs + tick * 1000));
+  const second = Math.floor(tick / 2);
+  const at = DateTime.formatIso(DateTime.makeUnsafe(baseMs + second * 1000));
 
-  return tick % 2 === 0 ? at.replace(".000Z", "Z") : at.replace("Z", "123Z");
+  return tick % 2 === 0
+    ? at.replace(".000Z", "Z")
+    : at.replace(".000Z", ".000123Z");
 };
+
+export const pageSize = 10;
+
+const failure = (status: number, message: string) =>
+  Response.json(
+    { errors: [{ code: 10_013, message }], success: false },
+    { status }
+  );
 
 export const sessionOver = (
   client: HttpClient.HttpClient,
@@ -91,6 +106,10 @@ export class CloudflareFake {
   readonly deployments = new Map<string, WireDeployment[]>();
   readonly failReads = new Set<string>();
   readonly failWrites = new Set<string>();
+  readonly hiddenReads = new Map<string, number>();
+  readonly settleAfterReads = new Map<string, number>();
+  readonly stallReads = new Set<string>();
+  readonly uploaded = new Map<string, Set<string>>();
   readonly writes: { readonly script: string; readonly version: string }[] = [];
   private tick = 0;
 
@@ -119,7 +138,25 @@ export class CloudflareFake {
   }
 
   upload(script: string, version: string) {
+    this.uploaded.set(
+      script,
+      new Set([...(this.uploaded.get(script) ?? []), version])
+    );
+
     return this.deploy(script, [{ percentage: 100, version_id: version }]);
+  }
+
+  driverRollback(script: string, version: string) {
+    return this.deploy(script, [{ percentage: 100, version_id: version }], {
+      "workers/message": driverRollbackMessage,
+      "workers/triggered_by": "deployment",
+    });
+  }
+
+  manualRollback(script: string, version: string) {
+    return this.deploy(script, [{ percentage: 100, version_id: version }], {
+      "workers/triggered_by": "rollback",
+    });
   }
 
   live(script: string) {
@@ -131,79 +168,93 @@ export class CloudflareFake {
       : undefined;
   }
 
-  readonly client = HttpClient.make((request) =>
-    Effect.sync(() => {
-      const script = deploymentsPath.exec(new URL(request.url).pathname)?.groups
-        ?.script;
+  private page(script: string) {
+    const all = this.deployments.get(script) ?? [];
+    const hidden = this.hiddenReads.get(script) ?? 0;
 
-      if (script === undefined) {
-        return HttpClientResponse.fromWeb(
-          request,
-          Response.json({ errors: [], success: false }, { status: 404 })
-        );
-      }
+    if (hidden > 0) {
+      this.hiddenReads.set(script, hidden - 1);
+    }
 
-      const name = decodeURIComponent(script);
+    return (hidden > 0 ? all.slice(0, -1) : all).slice(-pageSize);
+  }
 
-      if (request.method === "GET") {
-        return HttpClientResponse.fromWeb(
-          request,
-          this.failReads.has(name)
-            ? Response.json(
-                {
-                  errors: [{ code: 10_013, message: "unavailable" }],
-                  success: false,
-                },
-                { status: 503 }
-              )
-            : Response.json({
-                errors: [],
-                messages: [],
-                result: { deployments: this.deployments.get(name) ?? [] },
-                success: true,
-              })
-        );
-      }
+  private create(request: HttpClientRequest.HttpClientRequest, name: string) {
+    if (this.failWrites.has(name)) {
+      return HttpClientResponse.fromWeb(request, failure(503, "unavailable"));
+    }
 
-      if (this.failWrites.has(name)) {
-        return HttpClientResponse.fromWeb(
-          request,
-          Response.json(
-            {
-              errors: [{ code: 10_013, message: "unavailable" }],
-              success: false,
-            },
-            { status: 503 }
-          )
-        );
-      }
+    const body = decodeCreateBody(
+      Predicate.isTagged(request.body, "Uint8Array")
+        ? new TextDecoder().decode(request.body.body)
+        : "{}"
+    );
 
-      const body = decodeCreateBody(
-        Predicate.isTagged(request.body, "Uint8Array")
-          ? new TextDecoder().decode(request.body.body)
-          : "{}"
-      );
+    const known = this.uploaded.get(name) ?? new Set<string>();
 
-      const deployment = this.deploy(name, body.versions, {
-        ...body.annotations,
-        "workers/triggered_by": "deployment",
-      });
-
-      for (const version of body.versions) {
-        this.writes.push({ script: name, version: version.version_id });
-      }
-
+    if (body.versions.some((version) => !known.has(version.version_id))) {
       return HttpClientResponse.fromWeb(
         request,
-        Response.json({
-          errors: [],
-          messages: [],
-          result: deployment,
-          success: true,
-        })
+        failure(400, "version not found for this script")
       );
-    })
-  );
+    }
+
+    const deployment = this.deploy(name, body.versions, {
+      ...body.annotations,
+      "workers/triggered_by": "deployment",
+    });
+
+    for (const version of body.versions) {
+      this.writes.push({ script: name, version: version.version_id });
+    }
+
+    this.hiddenReads.set(name, this.settleAfterReads.get(name) ?? 0);
+
+    return HttpClientResponse.fromWeb(
+      request,
+      Response.json({
+        errors: [],
+        messages: [],
+        result: deployment,
+        success: true,
+      })
+    );
+  }
+
+  readonly client = HttpClient.make((request) => {
+    const script = deploymentsPath.exec(new URL(request.url).pathname)?.groups
+      ?.script;
+
+    if (script === undefined) {
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, failure(404, "not found"))
+      );
+    }
+
+    const name = decodeURIComponent(script);
+
+    if (request.method !== "GET") {
+      return Effect.sync(() => this.create(request, name));
+    }
+
+    if (this.stallReads.has(name)) {
+      return Effect.never;
+    }
+
+    return Effect.sync(() =>
+      HttpClientResponse.fromWeb(
+        request,
+        this.failReads.has(name)
+          ? failure(503, "unavailable")
+          : Response.json({
+              errors: [],
+              messages: [],
+              result: { deployments: this.page(name) },
+              success: true,
+            })
+      )
+    );
+  });
 
   session(annotation: string, timeoutMs = 30_000) {
     return sessionOver(this.client, annotation, timeoutMs);

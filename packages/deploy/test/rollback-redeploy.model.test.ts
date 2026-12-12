@@ -4,6 +4,7 @@ import type { Verdict } from "@rat-stack/check-harness";
 import { ConfigProvider, Effect, Layer, Option, Ref, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 
+import { summarizeApply } from "../src/apply-receipt.js";
 import { deployReport } from "../src/contracts.js";
 import type {
   ApplyReceipt,
@@ -110,6 +111,20 @@ const seeded = (): World => {
     world.state.set(spec.fqn, { id, input });
   }
 
+  const seededVersions = Object.fromEntries(
+    workers.map((spec) => [spec.worker, `${spec.name}-v0`])
+  );
+
+  world.lastApply = {
+    notUpdated: [],
+    outcome: "applied",
+    previousVersions: seededVersions,
+    profile: "fixture",
+    retainedOrphans: [],
+    updated: [],
+    versions: seededVersions,
+  };
+
   return world;
 };
 
@@ -158,6 +173,7 @@ const fakeRunner = (
       const session = yield* world.cloudflare.session(driverRedeployMessage);
       const completed = yield* Ref.make<readonly string[]>([]);
       const previousVersions = yield* Ref.make<Record<string, string>>({});
+      const targetVersions = yield* Ref.make<Record<string, string>>({});
       const targets = input.redeployRolledBack === true ? planned : [];
       const planRows = rows();
 
@@ -167,14 +183,35 @@ const fakeRunner = (
       ];
 
       const body = Effect.gen(function* applyBody() {
-        const prior = yield* captureRollbackPoint(
-          planRows,
-          readState(world),
-          session,
-          new Set(targets.map((target) => target.resource))
-        );
+        const { previousVersions: prior, steadyVersions } =
+          yield* captureRollbackPoint(
+            planRows,
+            readState(world),
+            session,
+            new Set(targets.map((target) => target.resource))
+          );
+
+        const intendedVersions = {
+          ...steadyVersions,
+          ...Object.fromEntries(
+            targets.map((target) => [target.worker, target.stateVersion])
+          ),
+        };
 
         yield* Ref.set(previousVersions, prior);
+        yield* Ref.set(targetVersions, intendedVersions);
+
+        world.lastApply = {
+          contentGeneration: step.sha,
+          notUpdated: pending,
+          outcome: "prepared",
+          previousVersions: prior,
+          profile: "fixture",
+          retainedOrphans: [],
+          targetVersions: intendedVersions,
+          updated: [],
+          versions: {},
+        };
 
         for (const spec of workers) {
           if (
@@ -207,27 +244,36 @@ const fakeRunner = (
         );
 
         const readback = yield* readWorkerVersionSet(
-          workers.map((spec) => ({
-            action:
-              planRows.find((row) => row.fqn === spec.fqn)?.action ?? "noop",
-            attributes: { workerName: spec.worker },
-          })),
+          workers.flatMap((spec) => {
+            const action =
+              planRows.find((row) => row.fqn === spec.fqn)?.action ?? "noop";
+
+            return action === "noop" &&
+              !targets.some((target) => target.resource === spec.fqn)
+              ? []
+              : [{ action, attributes: { workerName: spec.worker } }];
+          }),
           prior,
           session.current,
           quickPoll,
-          redeployed
+          redeployed.versions
         );
 
         return {
+          ...summarizeApply(
+            pending,
+            yield* Ref.get(completed),
+            "success",
+            [],
+            redeployed.confirmedWithoutWrite
+          ),
           appliedAt: 1,
           contentGeneration: step.sha,
-          notUpdated: [],
-          outcome: "applied",
           previousVersions: prior,
-          retainedOrphans: [],
-          updated: yield* Ref.get(completed),
+          targetVersions: intendedVersions,
+          untouched: Object.keys(steadyVersions),
           versionReadbacks: readback.checks,
-          versions: readback.versions,
+          versions: { ...steadyVersions, ...readback.versions },
         } satisfies ApplyReceipt;
       });
 
@@ -240,6 +286,7 @@ const fakeRunner = (
               pending,
               previousVersions: yield* Ref.get(previousVersions),
               retainedOrphans: [],
+              targetVersions: yield* Ref.get(targetVersions),
             });
           })
         ),
@@ -260,11 +307,13 @@ const fakeRunner = (
               buildInput(spec, receipt.contentGeneration ?? "")
           )
         ),
-        ...Object.entries(receipt.versions).map(([worker, version]) =>
-          verdict(
-            `worker-version:${worker}`,
-            world.cloudflare.live(worker) === version
-          )
+        ...Object.entries(receipt.versions).flatMap(([worker, version]) =>
+          (receipt.untouched ?? []).includes(worker)
+            ? []
+            : verdict(
+                `worker-version:${worker}`,
+                world.cloudflare.live(worker) === version
+              )
         ),
       ])
     ),
@@ -276,7 +325,8 @@ const fakeRunner = (
         planRows,
         readState(world),
         session,
-        input.redeployRolledBack === true
+        input.redeployRolledBack === true,
+        world.lastApply
       );
 
       planned = drift;
@@ -490,6 +540,34 @@ const advance = (model: Model, step: StepValue): Expected => {
   };
 };
 
+const runStep = Effect.fn("runRollbackRedeployStep")(function* runStep(
+  world: World,
+  step: StepValue,
+  recorded: WatchReceipt[]
+) {
+  const base: DeployInput = {
+    allow: [],
+    mode: step.mode,
+    profile: "fixture",
+    redeployRolledBack: step.redeployRolledBack,
+  };
+
+  const result: DeployVerdict = yield* runDeploy(
+    step.pinned ? { ...base, expectSha: step.sha.repeat(40) } : base
+  ).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.succeed(DeployRunner, fakeRunner(world, step, recorded)),
+        rollbackLayer(world),
+        ConfigProvider.layer(ConfigProvider.fromUnknown({})),
+        Approval.allowAll
+      )
+    )
+  );
+
+  return { report: deployReport("fixture", result, "verdict.json"), result };
+});
+
 const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
   history: readonly StepValue[]
 ) {
@@ -515,27 +593,7 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
     const uploadsBefore = world.uploads;
     const expected = advance(model, step);
 
-    const base: DeployInput = {
-      allow: [],
-      mode: step.mode,
-      profile: "fixture",
-      redeployRolledBack: step.redeployRolledBack,
-    };
-
-    const result: DeployVerdict = yield* runDeploy(
-      step.pinned ? { ...base, expectSha: step.sha.repeat(40) } : base
-    ).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.succeed(DeployRunner, fakeRunner(world, step, recorded)),
-          rollbackLayer(world),
-          ConfigProvider.layer(ConfigProvider.fromUnknown({})),
-          Approval.allowAll
-        )
-      )
-    );
-
-    const report = deployReport("fixture", result, "verdict.json");
+    const { report, result } = yield* runStep(world, step, recorded);
 
     expect(result.warnings ?? []).toStrictEqual([]);
 
@@ -627,5 +685,82 @@ describe("redeploying a rolled-back commit", () => {
           watch: "pass",
         },
       ])
+  );
+});
+
+const handRolledBack = () => {
+  const world = seeded();
+  world.cloudflare.deployments.set(mischief.worker, []);
+  world.cloudflare.upload(mischief.worker, "Mischief-old");
+  world.cloudflare.upload(mischief.worker, "Mischief-v0");
+  world.cloudflare.manualRollback(mischief.worker, "Mischief-old");
+
+  return world;
+};
+
+const unproven = {
+  reason: "worker-drift-unproven",
+  resource: mischief.fqn,
+  worker: mischief.worker,
+} as const;
+
+describe("warnings reach the report", () => {
+  it.effect(
+    "a hand rollback the driver cannot prove is listed with its fix, and the flag leaves it alone",
+    () =>
+      Effect.gen(function* test() {
+        const world = handRolledBack();
+        const recorded: WatchReceipt[] = [];
+
+        const { report, result } = yield* runStep(
+          world,
+          {
+            mode: "plan",
+            pinned: true,
+            redeployRolledBack: true,
+            restoreFails: false,
+            sha: "a",
+            watch: "pass",
+          },
+          recorded
+        );
+
+        expect(result.outcome).toBe("planned");
+        expect(result.resources).toBeUndefined();
+        expect(result.warnings).toStrictEqual([unproven]);
+        expect(report.warnings?.map((warning) => warning.reason)).toStrictEqual(
+          ["worker-drift-unproven"]
+        );
+        expect(report.warnings?.[0]?.fix).toContain("by hand");
+      })
+  );
+
+  it.effect(
+    "a refused plan keeps its resources and the other Workers' warnings",
+    () =>
+      Effect.gen(function* test() {
+        const world = handRolledBack();
+        world.cloudflare.upload(website.worker, "Website-hotfix");
+
+        const { report, result } = yield* runStep(
+          world,
+          {
+            mode: "plan",
+            pinned: true,
+            redeployRolledBack: false,
+            restoreFails: false,
+            sha: "a",
+            watch: "pass",
+          },
+          []
+        );
+
+        expect(result.outcome).toBe("refused");
+        expect(result.reason).toBe("worker-live-version-out-of-band");
+        expect(result.resources).toStrictEqual([website.fqn]);
+        expect(result.warnings).toStrictEqual([unproven]);
+        expect(report.warnings?.[0]?.fix).toContain("by hand");
+        expect(report.fix).toContain("pnpm deploy:plan");
+      })
   );
 });
