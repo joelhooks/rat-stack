@@ -21,7 +21,7 @@ const fixture = {
   "oxlint.config.ts":
     'export default { rules: { "rat-stack-patterns/tagged-error-no-message-only": "error" } };\n',
   "apps/web/src/violation.ts": header + messageOnly("Loose"),
-  "packages/auth/src/opaque.ts": `${header}export class Opaque extends Schema.TaggedError<Opaque>()("Opaque", {\n  // oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- one opaque tag on purpose\n  message: Schema.String,\n}) {}\n`,
+  "packages/auth/src/opaque.ts": `${header}export class Opaque extends Schema.TaggedError<Opaque>()("Opaque", {\n  // oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only, no-console -- one opaque tag on purpose\n  message: Schema.String,\n}) {}\n`,
   "packages/auth/src/unreasoned.ts": `${header}export class Hush extends Schema.TaggedError<Hush>()("Hush", {\n  // oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only\n  message: Schema.String,\n}) {}\n`,
   "packages/core/src/stale.ts": `${header}// oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- left behind\nexport class Typed extends Schema.TaggedError<Typed>()("Typed", { id: Schema.String }) {}\n`,
   "packages/core/src/stored.ts": `${header}export class Stored extends Schema.TaggedError<Stored>()("Stored", {\n  id: Schema.String,\n  message: Schema.String,\n}) {}\n`,
@@ -38,7 +38,9 @@ export class Inner extends Schema.TaggedError<Inner>()("Inner", {
   "packages/core/src/unused.ts": `${header}// oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- stale
 export class Unused extends Schema.TaggedError<Unused>()("Unused", { id: Schema.String, message: Schema.String }) {}`,
   "packages/core/src/variants.ts": `${header}export class Plain extends Data.TaggedError("Plain")<{ readonly message: string }> {}
-export class Other extends Schema.TaggedErrorClass<Other>()("Other", { message: Schema.String }) {}`,
+export class Other extends Schema.TaggedErrorClass<Other>()("Other", { message: Schema.String }) {}
+export const Alias = class extends Data.TaggedError("Alias")<{ readonly message: string }> {};
+export const text = "TaggedError // oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- example";`,
   "packages/core/src/fixed.ts": `${header}export class Fixed extends Schema.TaggedError<Fixed>()("Fixed", {\n  message: Schema.Literal("Gone."),\n}) {}\n`,
   "scripts/outside.ts": header + messageOnly("Outside"),
   "packages/core/test/outside.ts": header + messageOnly("InTests"),
@@ -113,6 +115,7 @@ describe("effect-style audit", () => {
         { kind: "candidate", file: "packages/core/src/unused.ts", line: 4 },
         { kind: "candidate", file: "packages/core/src/variants.ts", line: 3 },
         { kind: "candidate", file: "packages/core/src/variants.ts", line: 4 },
+        { kind: "candidate", file: "packages/core/src/variants.ts", line: 5 },
         { kind: "exception", file: "packages/auth/src/opaque.ts", line: 4 },
         { kind: "stale", file: "packages/core/src/stale.ts", line: 3 },
         { kind: "stale", file: "packages/core/src/unused.ts", line: 3 },

@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 
 import { Option, Schema } from "effect";
 
-const ruleName = "rat-stack-patterns/tagged-error-no-message-only";
+import { ruleName } from "./effect-style-candidates.ts";
 
 const matchRuleName = "anti-slop-effect/no-manual-tag-comparison";
 
@@ -50,7 +50,12 @@ const OxlintReport = Schema.fromJsonString(
         filename: Schema.String,
         labels: Schema.Array(
           Schema.Struct({
-            span: Schema.Struct({ line: Schema.Int, column: Schema.Int }),
+            span: Schema.Struct({
+              line: Schema.Int,
+              column: Schema.Int,
+              offset: Schema.Int,
+              length: Schema.Int,
+            }),
           })
         ),
       })
@@ -93,11 +98,6 @@ export interface RepoAudit {
   readonly findings: readonly Finding[];
 }
 
-interface Directive {
-  readonly line: number;
-  readonly reasoned: boolean;
-}
-
 interface Source {
   readonly file: string;
   readonly text: string;
@@ -129,20 +129,6 @@ const trackedFiles = (root: string, pathspecs: readonly string[]) =>
   git(root, ["ls-files", "-z", "--", ...pathspecs])
     .split("\0")
     .filter((file) => file.length > 0);
-
-export const ruleDirectives = (text: string): Directive[] =>
-  text.split("\n").flatMap((line, index) => {
-    const at = line.indexOf(ruleName);
-
-    return at !== -1 && /(?:oxlint|eslint)-disable/u.test(line.slice(0, at))
-      ? [
-          {
-            line: index + 1,
-            reasoned: /--\s*\S/u.test(line.slice(at + ruleName.length)),
-          },
-        ]
-      : [];
-  });
 
 const readSource = (root: string, file: string) => {
   const full = path.join(root, file);
@@ -240,47 +226,72 @@ const collect = (label: string): Collected => {
   return { label, root, runtimeFiles: runtime.length, skipped, sources };
 };
 
+type Diagnostic = (typeof OxlintReport.Type)["diagnostics"][number];
+
+const findingKind = (
+  diagnostic: Diagnostic,
+  offset: number,
+  unused: readonly Diagnostic[]
+): Finding["kind"] | undefined => {
+  if (diagnostic.code === ruleCode) {
+    return "violation";
+  }
+
+  if (diagnostic.code === "effect-style-audit(stored-message)") {
+    return "candidate";
+  }
+
+  if (diagnostic.code !== "effect-style-audit(directive)") {
+    return undefined;
+  }
+
+  const stale = unused.some(
+    (other) =>
+      other.filename === diagnostic.filename &&
+      other.labels.some(
+        ({ span }) =>
+          span.offset <= offset && offset < span.offset + span.length
+      )
+  );
+
+  if (stale) {
+    return "stale";
+  }
+
+  return diagnostic.message === "exception" ? "exception" : "unreasoned";
+};
+
 const collectFindings = (
   report: typeof OxlintReport.Type,
   mirror: string,
   repos: readonly Collected[]
 ) => {
   const hits = new Map<string, Finding[]>();
-  const unused = new Map<string, Set<number>>();
+
+  const unused = report.diagnostics.filter((item) =>
+    item.message.startsWith("Unused")
+  );
 
   for (const diagnostic of report.diagnostics) {
     const key = path.relative(path.join(mirror, "repos"), diagnostic.filename);
-
     const span = diagnostic.labels[0]?.span;
-
     const [index, ...parts] = key.split(path.sep);
     const file = parts.join("/");
-    const repo = repos[Number(index)];
+    const kind = span && findingKind(diagnostic, span.offset, unused);
 
-    if (
-      span &&
-      (diagnostic.code === ruleCode ||
-        diagnostic.code === "effect-style-audit(stored-message)")
-    ) {
+    if (span && kind) {
       hits.set(key, [
         ...(hits.get(key) ?? []),
-        {
-          kind: diagnostic.code === ruleCode ? "violation" : "candidate",
-          file,
-          line: span.line,
-          column: span.column,
-        },
+        { kind, file, line: span.line, column: span.column },
       ]);
     } else if (diagnostic.severity === "error") {
       throw failure(
-        `Oxlint could not check ${repo?.label ?? ""}/${file}:${span?.line ?? 1}. The audit is incomplete. Fix: repair the reported source and rerun \`node scripts/effect-style-audit.ts\`. ${diagnostic.message}`
+        `Oxlint could not check ${repos[Number(index)]?.label ?? ""}/${file}:${span?.line ?? 1}. The audit is incomplete. Fix: repair the reported source and rerun \`node scripts/effect-style-audit.ts\`. ${diagnostic.message}`
       );
-    } else if (span && diagnostic.message.startsWith("Unused")) {
-      unused.set(key, (unused.get(key) ?? new Set()).add(span.line));
     }
   }
 
-  return { hits, unused };
+  return hits;
 };
 
 const lintMirror = (repos: readonly Collected[]) => {
@@ -320,6 +331,7 @@ const lintMirror = (repos: readonly Collected[]) => {
         rules: {
           [ruleName]: "error",
           "effect-style-audit/stored-message": "warn",
+          "effect-style-audit/directive": "warn",
         },
       })
     );
@@ -368,38 +380,9 @@ const lintMirror = (repos: readonly Collected[]) => {
   }
 };
 
-const classify = (
-  source: Source,
-  hits: readonly Finding[],
-  unusedLines: ReadonlySet<number>
-): Finding[] => {
-  const directives = ruleDirectives(source.text);
-
-  const at = (kind: Finding["kind"], line: number, column = 1): Finding => ({
-    kind,
-    file: source.file,
-    line,
-    column,
-  });
-
-  return [
-    ...hits,
-    ...directives.map((directive) => {
-      if (unusedLines.has(directive.line)) {
-        return at("stale", directive.line);
-      }
-
-      return at(
-        directive.reasoned ? "exception" : "unreasoned",
-        directive.line
-      );
-    }),
-  ];
-};
-
 export const audit = (labels: readonly string[]): RepoAudit[] => {
   const repos = labels.map(collect);
-  const { hits, unused } = lintMirror(repos);
+  const hits = lintMirror(repos);
 
   return repos.map((repo, index) => ({
     repo: repo.label,
@@ -417,15 +400,9 @@ export const audit = (labels: readonly string[]): RepoAudit[] => {
     taggedErrorFiles: repo.sources.length,
     skipped: repo.skipped,
     findings: repo.sources
-      .flatMap((source) => {
-        const key = path.join(String(index), source.file);
-
-        return classify(
-          source,
-          hits.get(key) ?? [],
-          unused.get(key) ?? new Set()
-        );
-      })
+      .flatMap(
+        (source) => hits.get(path.join(String(index), source.file)) ?? []
+      )
       .toSorted(
         (left, right) =>
           left.kind.localeCompare(right.kind) ||

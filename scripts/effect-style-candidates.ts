@@ -29,6 +29,24 @@ const isFixed = (value: ESTree.Expression): boolean => {
 
 const storedMessage = defineRule({
   create(context) {
+    const checkClass = (node: ESTree.Class) => {
+      const base = node.superClass;
+      const fields = node.superTypeArguments?.params[0];
+
+      if (
+        base?.type === "CallExpression" &&
+        nameOf(base.callee) === "TaggedError" &&
+        fields?.type === "TSTypeLiteral" &&
+        fields.members.some(
+          (field) =>
+            field.type === "TSPropertySignature" &&
+            nameOf(field.key) === "message"
+        )
+      ) {
+        context.report({ node: base.callee, messageId: "stored" });
+      }
+    };
+
     return {
       CallExpression(node) {
         const factory = node.callee;
@@ -69,23 +87,8 @@ const storedMessage = defineRule({
           context.report({ node: factory.callee, messageId: "stored" });
         }
       },
-      ClassDeclaration(node) {
-        const base = node.superClass;
-        const fields = node.superTypeArguments?.params[0];
-
-        if (
-          base?.type === "CallExpression" &&
-          nameOf(base.callee) === "TaggedError" &&
-          fields?.type === "TSTypeLiteral" &&
-          fields.members.some(
-            (field) =>
-              field.type === "TSPropertySignature" &&
-              nameOf(field.key) === "message"
-          )
-        ) {
-          context.report({ node: base.callee, messageId: "stored" });
-        }
-      },
+      ClassDeclaration: checkClass,
+      ClassExpression: checkClass,
     };
   },
   meta: {
@@ -97,7 +100,42 @@ const storedMessage = defineRule({
   },
 });
 
+export const ruleName = "rat-stack-patterns/tagged-error-no-message-only";
+
+const directive = defineRule({
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          const match =
+            /^\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s+/u.exec(
+              comment.value
+            );
+
+          if (comment.type === "Shebang" || !match) {
+            continue;
+          }
+
+          const rules = comment.value.slice(match[0].length);
+          const [names = ""] = rules.split(/\s+--/u, 1);
+
+          if (names.split(/[\s,]+/u).includes(ruleName)) {
+            const index =
+              comment.start + 2 + match[0].length + names.indexOf(ruleName);
+
+            context.report({
+              loc: context.sourceCode.getLocFromIndex(index),
+              message: /\s+--\s*\S/u.test(rules) ? "exception" : "unreasoned",
+            });
+          }
+        }
+      },
+    };
+  },
+  meta: { messages: {}, type: "suggestion" },
+});
+
 export default definePlugin({
   meta: { name: "effect-style-audit" },
-  rules: { "stored-message": storedMessage },
+  rules: { directive, "stored-message": storedMessage },
 });
