@@ -2,6 +2,8 @@
 
 Use this map with Cloudflare's [security-audit skill](/skills/security-audit). It names the boundaries the stack ships. It is not an audit result.
 
+`SECURITY.md` names the principals, what counts as a real finding, what is intended and not a vulnerability, and how to rank severity by precondition. Read it before filing a finding.
+
 ## Capabilities and approval
 
 [contract.ts](https://github.com/joelhooks/rat-stack/blob/52bf4d6809fca811bb627c2c24f5ed6c28f7d730/packages/capability/src/contract.ts) declares schemas and `needsApproval`. [implement.ts](https://github.com/joelhooks/rat-stack/blob/52bf4d6809fca811bb627c2c24f5ed6c28f7d730/packages/capability/src/implement.ts) calls `Approval.approve` before an approval-gated handler. [to-code-mode.ts](https://github.com/joelhooks/rat-stack/blob/52bf4d6809fca811bb627c2c24f5ed6c28f7d730/packages/capability/src/to-code-mode.ts) owns invocation through input and output schemas. The `no-hand-rolled-surface` rule in [the boundary plugin](https://github.com/joelhooks/rat-stack/blob/52bf4d6809fca811bb627c2c24f5ed6c28f7d730/scripts/oxlint-plugin-boundaries.ts) restricts projection construction to the capability package.

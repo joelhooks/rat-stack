@@ -104,8 +104,17 @@ go tool pprof -http=:0 worker-cpu.pprof
 
 One capture samples one isolate for seconds. Take two or three before calling a pattern. Say "this capture shows", not "the Worker always".
 
+## 7. Compare before and after
+
+A single before and a single after cannot separate the change from noise. Use the alternating protocol in `skills/rat-stack-mode/principles/measure-real-limits.md`:
+
+1. **Alternate the order.** Capture the old version (A) and the new one (B) in the order A B B A, with the same traffic loop and the same duration. A capture needs traffic on the version it names, so either deploy the version before each capture or split traffic between both versions and capture each by its version id.
+2. **Measure the noise floor first.** Two captures of the same version (A A) show how far the frame you care about moves with no change at all. A difference inside that spread is no difference.
+3. **Report medians with ranges.** Give the frame's flat and cum time from every capture, then the medians. Never pick the best capture.
+4. **Keep failed captures.** Record a capture that returned `No recent executions`, a 429, or a profile of the wrong isolate, with its reason. Do not quietly retake it.
+
 ## Finish
 
 - The profile file and the command that took it.
 - The top frames you own, with flat and cum.
-- One change and its measured effect, or the reason no change is worth it.
+- One change and its measured effect against the A/A noise floor, or the reason no change is worth it.

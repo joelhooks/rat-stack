@@ -62,6 +62,11 @@ sources:
     publisher: "GitHub vjeux/slean"
     note: "Rust rewrite of Lean 4; every test that protects a requirement cites its numbered spec, and each bug fix lands with a spec-cited test."
     accessed: "2026-12-10"
+  - url: https://github.com/pingdotgg/t3code/blob/bf1adc825c/docs/internals/15_testing.md
+    title: "T3 Tools contributors. 2026. Testing. t3code internals."
+    publisher: "GitHub pingdotgg/t3code"
+    note: "Separates the proof a fix needs from the tests a suite keeps; a new test needs a realistic regression other checks miss, and zero new tests is a valid outcome for a narrow fix."
+    accessed: "2026-12-12"
 ---
 
 A service is a named interface. A Layer describes how to build a service and supply its dependencies.
@@ -69,7 +74,8 @@ A Scope owns cleanup. A capability is a named action; a projection converts it i
 
 Name the behavior that lacks proof before adding a test.
 [slean](https://github.com/vjeux/slean) makes that name a citation: [each test that protects a requirement cites its numbered spec](https://github.com/vjeux/slean/blob/83b68a8c/AGENTS.md#L14).
-A bug fix with no covering requirement adds one.
+A bug fix that exposes a missing requirement adds the requirement and the test that cites it.
+A narrow fix with no missing requirement ships with proof and may add no test at all.
 Supply test services through Layers, return an Effect, and let `@effect/vitest` own its execution.
 
 ## Test behavior independently of the implementation
@@ -77,6 +83,21 @@ Supply test services through Layers, return an Effect, and let `@effect/vitest` 
 A test that repeats the implementation cannot detect the same mistake in both places.
 A snapshot that only records a changed file does not prove a domain rule.
 If the existing suite already covers the reported behavior, fix the cause without adding a duplicate test.
+
+## Fix proof is not a permanent test {#fix-proof}
+
+Every fix needs proof that it worked: a reproducing command, a temporary test, a trace, or before and after output.
+The proof must fail at its assertion on the old code. A setup crash proves nothing about the bug.
+[t3code keeps this proof out of the suite](https://github.com/pingdotgg/t3code/blob/bf1adc825c/docs/internals/15_testing.md) unless it clears a keep bar, and so do we.
+
+Keep a new test only when it catches a realistic regression that types, schemas, lint and the existing tests miss.
+It must also guard behavior people would hit, or a high-consequence area such as secrets, data loss, a lost run or a migration.
+Otherwise delete the temporary test before committing. Zero new tests is a valid outcome.
+A kept test extends the existing property, table or model first.
+
+This rule sits beside the two rejections above. A tautology reruns the code under test; a change detector fails on any edit.
+A fix proof can be neither and still not earn a place, because the fence or the suite already guards the behavior.
+The [test-behaviour skill](/skills/test-behaviour) has the full keep bar.
 
 Our projection tests execute the produced CLI command, HTTP route, MCP tool, RPC call, or sandbox call.
 They check results and declared failures. Returning a projection object does not establish correct behavior.
