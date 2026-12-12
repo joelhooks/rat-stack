@@ -26,7 +26,7 @@ Every fix needs proof. Proof can be a command that reproduces the bug, a tempora
 Proof is not a permanent test. Commit a new test only when both hold:
 
 1. It catches a realistic regression that types, schemas, lint and the existing suite all miss.
-2. People would hit it and we would drop work to fix it, or it guards a high-consequence area: secrets and permissions, data loss, a stuck or lost run, protocol correctness, a migration, or a measured budget.
+2. People would hit it and we would drop work to fix it, or it guards a high-consequence area: secrets and permissions, data loss, a lifecycle that can stick or an intake job that can be lost, protocol correctness, a migration, or a measured budget.
 
 Otherwise delete the temporary test before you commit. Zero new tests is a valid outcome for a narrow fix. When a test does clear the bar, add a row or an input to the existing property, table or model before writing a new `it`. Test at the lowest layer that fails on the old code.
 

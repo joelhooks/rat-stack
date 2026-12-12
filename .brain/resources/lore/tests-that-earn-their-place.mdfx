@@ -91,12 +91,12 @@ The proof must fail at its assertion on the old code. A setup crash proves nothi
 [t3code keeps this proof out of the suite](https://github.com/pingdotgg/t3code/blob/bf1adc825c/docs/internals/15_testing.md) unless it clears a keep bar, and so do we.
 
 Keep a new test only when it catches a realistic regression that types, schemas, lint and the existing tests miss.
-It must also guard behavior people would hit, or a high-consequence area such as secrets, data loss, a lost run or a migration.
+It must also guard behavior people would hit, or a high-consequence area such as secrets, data loss, a lost intake job or a migration.
 Otherwise delete the temporary test before committing. Zero new tests is a valid outcome.
 A kept test extends the existing property, table or model first.
 
 This rule sits beside the two rejections above. A tautology reruns the code under test; a change detector fails on any edit.
-A fix proof can be neither and still not earn a place, because the fence or the suite already guards the behavior.
+A fix proof can be neither and still not earn a place: the fence or the suite already guards the behavior, or the regression is too narrow and low-stakes to pay for a permanent test.
 The [test-behaviour skill](/skills/test-behaviour) has the full keep bar.
 
 Our projection tests execute the produced CLI command, HTTP route, MCP tool, RPC call, or sandbox call.
