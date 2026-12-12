@@ -438,6 +438,16 @@ it.effect(
     })
 );
 
+it("keeps a trailing-slash skill link and ignores an unknown skill", () => {
+  expect(
+    loreLinkTargets(
+      ".brain/resources/lore/one-idea.svx",
+      "See [guide](/skills/durability/#timeouts) and [other](/skills/absent/).",
+      new Set(["/skills/durability"])
+    )
+  ).toEqual(["/skills/durability"]);
+});
+
 it.effect("rejects links to missing lore pages with their source path", () =>
   Effect.sync(() => {
     const sourcePath = ".brain/resources/lore/one-idea.svx";

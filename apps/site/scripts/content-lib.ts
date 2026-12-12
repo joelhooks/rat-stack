@@ -1467,21 +1467,20 @@ export const loreLinkTargets = (
   )) {
     const target = new URL(href, "https://ratstack.sh");
 
+    const route = target.pathname.endsWith("/")
+      ? target.pathname.slice(0, -1)
+      : target.pathname;
+
     if (
       target.origin !== "https://ratstack.sh" ||
       !(
         target.pathname.startsWith("/lore/") ||
         target.pathname.startsWith("/systems/") ||
-        (target.pathname.startsWith("/skills/") &&
-          knownRoutes.has(target.pathname))
+        (target.pathname.startsWith("/skills/") && knownRoutes.has(route))
       )
     ) {
       continue;
     }
-
-    const route = target.pathname.endsWith("/")
-      ? target.pathname.slice(0, -1)
-      : target.pathname;
 
     if (!knownRoutes.has(route)) {
       throw buildError(

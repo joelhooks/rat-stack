@@ -25,6 +25,20 @@ const fixture = {
   "packages/auth/src/unreasoned.ts": `${header}export class Hush extends Schema.TaggedError<Hush>()("Hush", {\n  // oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only\n  message: Schema.String,\n}) {}\n`,
   "packages/core/src/stale.ts": `${header}// oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- left behind\nexport class Typed extends Schema.TaggedError<Typed>()("Typed", { id: Schema.String }) {}\n`,
   "packages/core/src/stored.ts": `${header}export class Stored extends Schema.TaggedError<Stored>()("Stored", {\n  id: Schema.String,\n  message: Schema.String,\n}) {}\n`,
+  "packages/core/src/comments.ts": `${header}export class Commented extends Schema.TaggedError<Commented>()("Commented", {
+  id: Schema.String, // don't consume the next field
+  /* ) } */ message: Schema.String,
+}) {}`,
+  "packages/core/src/nested.ts": `${header}export class Nested extends Schema.TaggedError<Nested>()("Nested", {
+  message: Schema.String, detail: Schema.Struct({ message: Schema.Literal("detail") })
+}) {}
+export class Inner extends Schema.TaggedError<Inner>()("Inner", {
+  detail: Schema.Struct({ message: Schema.String })
+}) {}`,
+  "packages/core/src/unused.ts": `${header}// oxlint-disable-next-line rat-stack-patterns/tagged-error-no-message-only -- stale
+export class Unused extends Schema.TaggedError<Unused>()("Unused", { id: Schema.String, message: Schema.String }) {}`,
+  "packages/core/src/variants.ts": `${header}export class Plain extends Data.TaggedError("Plain")<{ readonly message: string }> {}
+export class Other extends Schema.TaggedErrorClass<Other>()("Other", { message: Schema.String }) {}`,
   "packages/core/src/fixed.ts": `${header}export class Fixed extends Schema.TaggedError<Fixed>()("Fixed", {\n  message: Schema.Literal("Gone."),\n}) {}\n`,
   "scripts/outside.ts": header + messageOnly("Outside"),
   "packages/core/test/outside.ts": header + messageOnly("InTests"),
@@ -90,12 +104,18 @@ describe("effect-style audit", () => {
         "match-every-variant",
         "phases-are-variants-not-flags",
       ],
-      runtimeFiles: 6,
-      taggedErrorFiles: 6,
+      runtimeFiles: 10,
+      taggedErrorFiles: 10,
       findings: [
+        { kind: "candidate", file: "packages/core/src/comments.ts", line: 3 },
+        { kind: "candidate", file: "packages/core/src/nested.ts", line: 3 },
         { kind: "candidate", file: "packages/core/src/stored.ts", line: 3 },
+        { kind: "candidate", file: "packages/core/src/unused.ts", line: 4 },
+        { kind: "candidate", file: "packages/core/src/variants.ts", line: 3 },
+        { kind: "candidate", file: "packages/core/src/variants.ts", line: 4 },
         { kind: "exception", file: "packages/auth/src/opaque.ts", line: 4 },
         { kind: "stale", file: "packages/core/src/stale.ts", line: 3 },
+        { kind: "stale", file: "packages/core/src/unused.ts", line: 3 },
         {
           kind: "unreasoned",
           file: "packages/auth/src/unreasoned.ts",
@@ -116,6 +136,20 @@ describe("effect-style audit", () => {
       "gap  rule       match-every-variant: doc missing"
     );
     expect(result.stdout).toMatch(/fix violation: .+`get message\(\)`/u);
+  });
+
+  it("reports an incomplete audit when oxlint cannot parse a tracked file", () => {
+    const file = "apps/web/src/violation.ts";
+    write(repo, { [file]: "class Broken extends Schema.TaggedError<" });
+
+    try {
+      const result = run("--json", repo);
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(file);
+    } finally {
+      write(repo, { [file]: fixture[file] });
+    }
   });
 
   it("refuses a folder that is not a Git checkout", () => {

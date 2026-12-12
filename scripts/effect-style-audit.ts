@@ -46,6 +46,7 @@ const OxlintReport = Schema.fromJsonString(
       Schema.Struct({
         code: Schema.optionalKey(Schema.String),
         message: Schema.String,
+        severity: Schema.String,
         filename: Schema.String,
         labels: Schema.Array(
           Schema.Struct({
@@ -92,13 +93,6 @@ export interface RepoAudit {
   readonly findings: readonly Finding[];
 }
 
-interface Declaration {
-  readonly line: number;
-  readonly endLine: number;
-  readonly column: number;
-  readonly fields: string;
-}
-
 interface Directive {
   readonly line: number;
   readonly reasoned: boolean;
@@ -135,115 +129,6 @@ const trackedFiles = (root: string, pathspecs: readonly string[]) =>
   git(root, ["ls-files", "-z", "--", ...pathspecs])
     .split("\0")
     .filter((file) => file.length > 0);
-
-const lineAt = (text: string, offset: number) =>
-  text.slice(0, offset).split("\n").length;
-
-const columnAt = (text: string, offset: number) =>
-  offset - text.lastIndexOf("\n", offset - 1);
-
-const skipString = (text: string, start: number) => {
-  const quote = text[start];
-  let index = start + 1;
-
-  while (index < text.length && text[index] !== quote) {
-    index += text[index] === "\\" ? 2 : 1;
-  }
-
-  return index + 1;
-};
-
-const closing = (text: string, start: number, open: string, close: string) => {
-  let depth = 0;
-  let index = start;
-
-  while (index < text.length) {
-    const char = text[index];
-
-    if (char === '"' || char === "'" || char === "`") {
-      index = skipString(text, index);
-    } else {
-      if (char === open) {
-        depth += 1;
-      } else if (
-        char === close &&
-        !(close === ">" && text[index - 1] === "=")
-      ) {
-        depth -= 1;
-
-        if (depth === 0) {
-          return index;
-        }
-      }
-
-      index += 1;
-    }
-  }
-
-  return null;
-};
-
-const skipSpace = (text: string, start: number) => {
-  let index = start;
-
-  while (index < text.length && /\s/u.test(text[index] ?? "")) {
-    index += 1;
-  }
-
-  return index;
-};
-
-const group = (text: string, start: number, open: string, close: string) => {
-  const from = skipSpace(text, start);
-
-  if (text[from] !== open) {
-    return null;
-  }
-
-  const end = closing(text, from, open, close);
-
-  return end === null ? null : { from, end };
-};
-
-const schemaFields = (text: string, start: number) => {
-  const generic = group(text, start, "<", ">");
-  const empty = group(text, generic ? generic.end + 1 : start, "(", ")");
-
-  if (!empty) {
-    return null;
-  }
-
-  return group(text, empty.end + 1, "(", ")");
-};
-
-const dataFields = (text: string, start: number) => {
-  const tag = group(text, start, "(", ")");
-
-  return tag ? group(text, tag.end + 1, "<", ">") : null;
-};
-
-export const taggedErrorDeclarations = (text: string): Declaration[] =>
-  [...text.matchAll(/\bTaggedError(?:Class)?\b/gu)].flatMap((match) => {
-    const start = match.index + match[0].length;
-    const fields = schemaFields(text, start) ?? dataFields(text, start);
-
-    return fields
-      ? [
-          {
-            line: lineAt(text, match.index),
-            endLine: lineAt(text, fields.end),
-            column: columnAt(text, match.index),
-            fields: text.slice(fields.from + 1, fields.end),
-          },
-        ]
-      : [];
-  });
-
-const namesMessage = (fields: string) =>
-  /(?:^|[{,;\s])["']?message["']?\s*\??\s*:/u.test(fields);
-
-const pinsFixedText = (fields: string) =>
-  /\bmessage["']?\s*:\s*(?:\w+\.)?Literal\(/u.test(fields);
 
 export const ruleDirectives = (text: string): Directive[] =>
   text.split("\n").flatMap((line, index) => {
@@ -355,10 +240,48 @@ const collect = (label: string): Collected => {
   return { label, root, runtimeFiles: runtime.length, skipped, sources };
 };
 
-interface Hit {
-  readonly line: number;
-  readonly column: number;
-}
+const collectFindings = (
+  report: typeof OxlintReport.Type,
+  mirror: string,
+  repos: readonly Collected[]
+) => {
+  const hits = new Map<string, Finding[]>();
+  const unused = new Map<string, Set<number>>();
+
+  for (const diagnostic of report.diagnostics) {
+    const key = path.relative(path.join(mirror, "repos"), diagnostic.filename);
+
+    const span = diagnostic.labels[0]?.span;
+
+    const [index, ...parts] = key.split(path.sep);
+    const file = parts.join("/");
+    const repo = repos[Number(index)];
+
+    if (
+      span &&
+      (diagnostic.code === ruleCode ||
+        diagnostic.code === "effect-style-audit(stored-message)")
+    ) {
+      hits.set(key, [
+        ...(hits.get(key) ?? []),
+        {
+          kind: diagnostic.code === ruleCode ? "violation" : "candidate",
+          file,
+          line: span.line,
+          column: span.column,
+        },
+      ]);
+    } else if (diagnostic.severity === "error") {
+      throw failure(
+        `Oxlint could not check ${repo?.label ?? ""}/${file}:${span?.line ?? 1}. The audit is incomplete. Fix: repair the reported source and rerun \`node scripts/effect-style-audit.ts\`. ${diagnostic.message}`
+      );
+    } else if (span && diagnostic.message.startsWith("Unused")) {
+      unused.set(key, (unused.get(key) ?? new Set()).add(span.line));
+    }
+  }
+
+  return { hits, unused };
+};
 
 const lintMirror = (repos: readonly Collected[]) => {
   const mirror = fs.mkdtempSync(path.join(os.tmpdir(), "effect-style-audit-"));
@@ -385,9 +308,19 @@ const lintMirror = (repos: readonly Collected[]) => {
               "scripts/oxlint-plugin-patterns.ts"
             ),
           },
+          {
+            name: "effect-style-audit",
+            specifier: path.join(
+              ratStackRoot,
+              "scripts/effect-style-candidates.ts"
+            ),
+          },
         ],
         plugins: [],
-        rules: { [ruleName]: "error" },
+        rules: {
+          [ruleName]: "error",
+          "effect-style-audit/stored-message": "warn",
+        },
       })
     );
 
@@ -429,43 +362,15 @@ const lintMirror = (repos: readonly Collected[]) => {
       );
     }
 
-    const violations = new Map<string, Hit[]>();
-    const unused = new Map<string, Set<number>>();
-
-    for (const diagnostic of report.value.diagnostics) {
-      const key = path.relative(
-        path.join(mirror, "repos"),
-        diagnostic.filename
-      );
-
-      const span = diagnostic.labels[0]?.span;
-
-      if (!span) {
-        continue;
-      }
-
-      if (diagnostic.code === ruleCode) {
-        violations.set(key, [
-          ...(violations.get(key) ?? []),
-          { line: span.line, column: span.column },
-        ]);
-      } else if (diagnostic.message.startsWith("Unused")) {
-        unused.set(key, (unused.get(key) ?? new Set()).add(span.line));
-      }
-    }
-
-    return { violations, unused };
+    return collectFindings(report.value, mirror, repos);
   } finally {
     fs.rmSync(mirror, { force: true, recursive: true });
   }
 };
 
-const covers = (declaration: Declaration, line: number) =>
-  line >= declaration.line - 1 && line <= declaration.endLine;
-
 const classify = (
   source: Source,
-  violations: readonly Hit[],
+  hits: readonly Finding[],
   unusedLines: ReadonlySet<number>
 ): Finding[] => {
   const directives = ruleDirectives(source.text);
@@ -477,8 +382,8 @@ const classify = (
     column,
   });
 
-  const flagged = [
-    ...violations.map((hit) => at("violation", hit.line, hit.column)),
+  return [
+    ...hits,
     ...directives.map((directive) => {
       if (unusedLines.has(directive.line)) {
         return at("stale", directive.line);
@@ -490,24 +395,11 @@ const classify = (
       );
     }),
   ];
-
-  const candidates = taggedErrorDeclarations(source.text)
-    .filter(
-      (declaration) =>
-        namesMessage(declaration.fields) &&
-        !pinsFixedText(declaration.fields) &&
-        !flagged.some((finding) => covers(declaration, finding.line))
-    )
-    .map((declaration) =>
-      at("candidate", declaration.line, declaration.column)
-    );
-
-  return [...flagged, ...candidates];
 };
 
 export const audit = (labels: readonly string[]): RepoAudit[] => {
   const repos = labels.map(collect);
-  const { violations, unused } = lintMirror(repos);
+  const { hits, unused } = lintMirror(repos);
 
   return repos.map((repo, index) => ({
     repo: repo.label,
@@ -530,7 +422,7 @@ export const audit = (labels: readonly string[]): RepoAudit[] => {
 
         return classify(
           source,
-          violations.get(key) ?? [],
+          hits.get(key) ?? [],
           unused.get(key) ?? new Set()
         );
       })
