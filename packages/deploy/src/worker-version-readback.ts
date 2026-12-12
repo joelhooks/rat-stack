@@ -22,8 +22,15 @@ export const settledWorkerVersion = Effect.fn("settledWorkerVersion")(
     worker: string,
     previous: string | undefined,
     changed: boolean,
-    options: typeof workerVersionRetryDefaults
+    options: typeof workerVersionRetryDefaults,
+    expected?: string
   ) {
+    const settles = (version: string | undefined) =>
+      version !== undefined &&
+      (expected === undefined
+        ? !changed || version !== previous
+        : version === expected);
+
     const { attempts, elapsedMs } = yield* runPoll(
       (remainingMs) =>
         read.pipe(
@@ -34,8 +41,7 @@ export const settledWorkerVersion = Effect.fn("settledWorkerVersion")(
 
             return {
               observation: version,
-              settled:
-                version !== undefined && (!changed || version !== previous),
+              settled: settles(version),
             };
           })
         ),
@@ -49,7 +55,7 @@ export const settledWorkerVersion = Effect.fn("settledWorkerVersion")(
     }
 
     const version = last.observation;
-    const passed = version !== undefined && (!changed || version !== previous);
+    const passed = settles(version);
 
     return {
       check: `worker-version-readback:${worker}`,
@@ -86,7 +92,8 @@ export const readWorkerVersionSet = Effect.fn("readWorkerVersionSet")(
     }[],
     previous: Readonly<Record<string, string>>,
     read: (worker: string) => Effect.Effect<Option.Option<string>, E, R>,
-    options: typeof workerVersionRetryDefaults
+    options: typeof workerVersionRetryDefaults,
+    expected: Readonly<Record<string, string>> = {}
   ) {
     const versions: Record<string, string> = {};
     const checks: Verdict[] = [];
@@ -122,7 +129,8 @@ export const readWorkerVersionSet = Effect.fn("readWorkerVersionSet")(
         attributes.workerName,
         previous[attributes.workerName],
         worker.action !== "noop",
-        options
+        options,
+        expected[attributes.workerName]
       );
 
       checks.push(check);

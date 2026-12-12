@@ -53,6 +53,7 @@ it.effect.prop(
         forProfile: Effect.fn("WorkerDeployments.forProfile")(() =>
           Effect.succeed({
             current: () => Ref.get(current).pipe(Effect.asSome),
+            history: () => Effect.succeed([]),
             restore: (_worker, version) =>
               Effect.sync(() => deployments.push(version)).pipe(
                 Effect.andThen(Ref.set(current, version))

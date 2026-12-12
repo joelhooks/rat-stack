@@ -42,6 +42,10 @@ const input = Schema.Struct({
   expectSha: Schema.optionalKey(CommitShaSchema),
   ownerApproved: Schema.optionalKey(Schema.Boolean),
   profile: Schema.NonEmptyString,
+  redeployRolledBack: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description:
+      "Deploy the version Alchemy state records for each no-op Worker whose live version differs, such as after a rollback",
+  }),
 });
 
 export const deployPlanContract = defineContract("deployPlan", {

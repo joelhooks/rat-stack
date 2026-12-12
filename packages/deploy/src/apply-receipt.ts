@@ -4,12 +4,14 @@ export const summarizeApply = (
   intended: readonly string[],
   completed: readonly string[],
   termination: "success" | "failed" | "crashed",
-  retainedOrphans: readonly string[] = []
+  retainedOrphans: readonly string[] = [],
+  confirmedWithoutWrite: readonly string[] = []
 ): ApplyReceipt => {
   const updated = [...new Set(completed)];
 
   const notUpdated = [...new Set(intended)].filter(
-    (resource) => !updated.includes(resource)
+    (resource) =>
+      !updated.includes(resource) && !confirmedWithoutWrite.includes(resource)
   );
 
   if (termination === "success") {
