@@ -6,11 +6,11 @@ import * as Workers from "@distilled.cloud/cloudflare/workers";
 import { expect, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { readCurrentWorkerVersion } from "../src/local.js";
+import { driverRedeployMessage } from "../src/deployment-session.js";
 import { readWorkerVersionSet } from "../src/worker-version-readback.js";
+import { serving, sessionOver } from "./fixtures/cloudflare-fake.js";
 import fixture from "./fixtures/worker-deployments-full-cutover.json" with { type: "json" };
 
 it.effect(
@@ -19,18 +19,15 @@ it.effect(
     Effect.gen(function* seam() {
       const script = "fixture-mischief-script";
 
+      const session = yield* sessionOver(
+        serving(fixture),
+        driverRedeployMessage
+      );
+
       const observed = yield* readWorkerVersionSet(
         [{ action: "update", attributes: { workerName: script } }],
         { [script]: "00000000-0000-4000-8000-000000000107" },
-        (worker) =>
-          readCurrentWorkerVersion(
-            HttpClientResponse.fromWeb(
-              HttpClientRequest.get(
-                `https://api.example.test/workers/scripts/${worker}/deployments`
-              ),
-              Response.json(fixture)
-            )
-          ),
+        session.current,
         { deadlineMs: 0, initialDelayMs: 1, maximumDelayMs: 1 }
       );
 

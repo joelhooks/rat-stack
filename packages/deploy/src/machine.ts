@@ -84,7 +84,15 @@ const source = createEffectLogic({
     const expected = input.expectSha;
 
     if (expected === undefined) {
-      return Effect.succeed<SourceResult>({ kind: "skipped" });
+      return Effect.succeed<SourceResult>(
+        input.redeployRolledBack === true
+          ? {
+              keys: ["expectSha"],
+              kind: "refused",
+              reason: "redeploy-requires-expect-sha",
+            }
+          : { kind: "skipped" }
+      );
     }
 
     return stepResult(DeployRunner.use((runner) => runner.source())).pipe(
@@ -107,7 +115,10 @@ const source = createEffectLogic({
     );
   },
   schemas: {
-    input: Schema.Struct({ expectSha: DeployInputSchema.fields.expectSha }),
+    input: Schema.Struct({
+      expectSha: DeployInputSchema.fields.expectSha,
+      redeployRolledBack: DeployInputSchema.fields.redeployRolledBack,
+    }),
   },
 });
 
@@ -295,16 +306,27 @@ export const deployMachine = setupEffect({
           }
 
           if (event.output.value.outcome !== "applied") {
+            const { failure } = event.output.value;
+
+            const unsuccessful: DeployVerdict = {
+              ...withApplyReceipt(context.verdict, event.output.value),
+              outcome:
+                event.output.value.outcome === "prepared"
+                  ? "unknown"
+                  : event.output.value.outcome,
+              step: "apply",
+            };
+
             return {
               context: {
-                verdict: {
-                  ...withApplyReceipt(context.verdict, event.output.value),
-                  outcome:
-                    event.output.value.outcome === "prepared"
-                      ? "unknown"
-                      : event.output.value.outcome,
-                  step: "apply",
-                },
+                verdict:
+                  failure === undefined
+                    ? unsuccessful
+                    : {
+                        ...unsuccessful,
+                        keys: failure.keys,
+                        reason: failure.reason,
+                      },
               },
               target: "applyUnsuccessful",
             };
@@ -463,6 +485,7 @@ export const deployMachine = setupEffect({
 
           const drift = event.output.value.drift ?? [];
           const driftResources = drift.map((target) => target.resource);
+          const warnings = event.output.value.warnings ?? [];
 
           if (drift.length > 0 && context.input.redeployRolledBack !== true) {
             const { verdict } = ended(
@@ -479,6 +502,7 @@ export const deployMachine = setupEffect({
                   ...verdict,
                   resources: driftResources,
                   rows: event.output.value.rows,
+                  warnings,
                 },
               },
               target: "refused",
@@ -489,6 +513,7 @@ export const deployMachine = setupEffect({
             ...context.verdict,
             receipt: event.output.value.receipt,
             rows: event.output.value.rows,
+            warnings,
           };
 
           return {
@@ -609,10 +634,7 @@ export const deployMachine = setupEffect({
     },
     source: {
       invoke: {
-        input: ({ context }) =>
-          context.input.expectSha === undefined
-            ? {}
-            : { expectSha: context.input.expectSha },
+        input: ({ context }) => context.input,
         onDone: ({ context, event }) => {
           if (event.output.kind === "crashed") {
             return {

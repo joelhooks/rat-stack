@@ -24,9 +24,15 @@ export const ProviderErrorSchema = Schema.Struct({
 
 export type ProviderError = typeof ProviderErrorSchema.Type;
 
+export const ApplyFailureSchema = Schema.Struct({
+  keys: Schema.Array(Schema.String),
+  reason: RefusalReasonSchema,
+});
+
 export const ApplyReceiptSchema = Schema.Struct({
   appliedAt: Schema.optionalKey(Schema.Natural),
   contentGeneration: Schema.optionalKey(Schema.NonEmptyString),
+  failure: Schema.optionalKey(ApplyFailureSchema),
   notUpdated: Schema.Array(Schema.String),
   outcome: Schema.Literals([
     "prepared",
@@ -58,10 +64,24 @@ export const WorkerDriftSchema = Schema.Struct({
 
 export type WorkerDrift = typeof WorkerDriftSchema.Type;
 
+export const WorkerWarningSchema = Schema.Struct({
+  reason: Schema.Literals([
+    "worker-live-version-unread",
+    "worker-has-no-deployment",
+    "state-version-not-in-history",
+    "rollback-target-unknown",
+  ]),
+  resource: Schema.NonEmptyString,
+  worker: Schema.NonEmptyString,
+});
+
+export type WorkerWarning = typeof WorkerWarningSchema.Type;
+
 export const PreparedPlanSchema = Schema.Struct({
   drift: Schema.optionalKey(Schema.Array(WorkerDriftSchema)),
   receipt: ApplyReceiptSchema,
   rows: PlanRowsSchema,
+  warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)),
 });
 
 export type PreparedPlan = typeof PreparedPlanSchema.Type;
@@ -107,6 +127,7 @@ export const DeployVerdictSchema = Schema.Struct({
   resources: Schema.optionalKey(Schema.Array(Schema.String)),
   rows: Schema.Array(PlanRowSchema),
   step: Schema.String,
+  warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)),
 });
 
 export type DeployVerdict = typeof DeployVerdictSchema.Type;
@@ -135,6 +156,10 @@ export const DeployReportSchema = Schema.Struct({
   verdictPath: Schema.optionalKey(Schema.String).annotateKey({
     description:
       "Absolute path of the full verdict JSON. Absent when the verdict could not be written.",
+  }),
+  warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)).annotateKey({
+    description:
+      "Workers whose live version the driver could not compare with state. Each names the Worker and why.",
   }),
 });
 
@@ -178,9 +203,20 @@ export const deployReport = (
         };
 
   const fix =
-    verdict.outcome === "refused" ? refusalFix(verdict.reason) : undefined;
+    verdict.outcome === "refused" ||
+    verdict.outcome === "failed" ||
+    verdict.outcome === "partial"
+      ? refusalFix(verdict.reason)
+      : undefined;
 
   const withFix = fix === undefined ? withReceipt : { ...withReceipt, fix };
 
-  return verdictPath === undefined ? withFix : { ...withFix, verdictPath };
+  const withWarnings =
+    verdict.warnings === undefined || verdict.warnings.length === 0
+      ? withFix
+      : { ...withFix, warnings: verdict.warnings };
+
+  return verdictPath === undefined
+    ? withWarnings
+    : { ...withWarnings, verdictPath };
 };

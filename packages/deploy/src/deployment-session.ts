@@ -38,18 +38,106 @@ export type ProfileCredential = NativeCredential extends infer Credential
     : never
   : never;
 
+export const driverRollbackMessage = "approved driver rollback";
+
+export const driverRedeployMessage =
+  "approved driver redeploy of the state version";
+
+export interface DeployedVersion {
+  readonly percentage: number;
+  readonly versionId: string;
+}
+
+export interface WorkerDeployment {
+  readonly createdAt: number;
+  readonly message: string | undefined;
+  readonly triggeredBy: string | undefined;
+  readonly versions: readonly DeployedVersion[];
+}
+
+export type LiveDeployment =
+  | { readonly kind: "none" }
+  | { readonly kind: "split" }
+  | {
+      readonly deployment: WorkerDeployment;
+      readonly kind: "single";
+      readonly versionId: string;
+    };
+
+const createdAt = (value: string) => {
+  const parsed = Date.parse(value);
+
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+};
+
+export const newestFirst = (
+  deployments: readonly WorkerDeployment[]
+): readonly WorkerDeployment[] =>
+  deployments.toSorted((left, right) => right.createdAt - left.createdAt);
+
+export const liveDeployment = (
+  history: readonly WorkerDeployment[]
+): LiveDeployment => {
+  const [newest] = newestFirst(history);
+
+  if (newest === undefined) {
+    return { kind: "none" };
+  }
+
+  const [version] = newest.versions;
+
+  return newest.versions.length === 1 &&
+    version !== undefined &&
+    version.percentage === 100
+    ? { deployment: newest, kind: "single", versionId: version.versionId }
+    : { kind: "split" };
+};
+
 export interface WorkerDeploymentSession {
   readonly current: (
     worker: string
   ) => Effect.Effect<Option.Option<string>, DeployStepError>;
+  readonly history: (
+    worker: string
+  ) => Effect.Effect<readonly WorkerDeployment[], DeployStepError>;
   readonly restore: (
     worker: string,
     version: string
   ) => Effect.Effect<void, DeployStepError>;
 }
 
+export const deploymentSessionTimeoutMs = 30_000;
+
+const DeploymentList = Schema.Struct({
+  deployments: Schema.Array(
+    Schema.Struct({
+      annotations: Schema.optional(
+        Schema.NullOr(
+          Schema.Struct({
+            workersMessage: Schema.optional(Schema.NullOr(Schema.String)),
+            workersTriggeredBy: Schema.optional(Schema.NullOr(Schema.String)),
+          })
+        )
+      ),
+      createdOn: Schema.String,
+      versions: Schema.Array(
+        Schema.Struct({
+          percentage: Schema.Finite,
+          versionId: Schema.NonEmptyString,
+        })
+      ),
+    })
+  ),
+});
+
+const decodeDeploymentList = Schema.decodeUnknownEffect(DeploymentList);
+
 export const deploymentSession = Effect.fn("deploymentSession")(
-  function* deploymentSession(native: ProfileCredential, annotation: string) {
+  function* deploymentSession(
+    native: ProfileCredential,
+    annotation: string,
+    timeoutMs: number = deploymentSessionTimeoutMs
+  ) {
     const credential = Match.value(native).pipe(
       Match.when({ type: "apiKey" }, (value) =>
         apiKeyCredentials({
@@ -75,15 +163,30 @@ export const deploymentSession = Effect.fn("deploymentSession")(
     const list = (scriptName: string) =>
       Workers.listScriptDeployments({ accountId, scriptName }).pipe(
         Effect.provideService(Credentials, Effect.succeed(credential)),
-        Effect.timeout(30_000),
+        Effect.timeout(timeoutMs),
+        Effect.flatMap(decodeDeploymentList),
         Effect.mapError(
           () =>
             // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Credential-bearing provider failures can retain request headers before redaction; the operator error must stay opaque.
             new DeployStepError({
-              keys: [],
+              keys: [scriptName],
               reason: "worker-deployment-read-refused",
               step: "checks",
             })
+        ),
+        Effect.map((response) =>
+          newestFirst(
+            response.deployments.map((deployment) => ({
+              createdAt: createdAt(deployment.createdOn),
+              message: deployment.annotations?.workersMessage ?? undefined,
+              triggeredBy:
+                deployment.annotations?.workersTriggeredBy ?? undefined,
+              versions: deployment.versions.map((version) => ({
+                percentage: version.percentage,
+                versionId: version.versionId,
+              })),
+            }))
+          )
         )
       );
 
@@ -96,12 +199,12 @@ export const deploymentSession = Effect.fn("deploymentSession")(
         versions: [{ percentage: 100, versionId }],
       }).pipe(
         Effect.provideService(Credentials, Effect.succeed(credential)),
-        Effect.timeout(30_000),
+        Effect.timeout(timeoutMs),
         Effect.mapError(
           () =>
             // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Credential-bearing provider failures can retain request headers before redaction; the operator error must stay opaque.
             new DeployStepError({
-              keys: [],
+              keys: [scriptName],
               reason: "worker-rollback-refused",
               step: "apply",
             })
@@ -114,24 +217,21 @@ export const deploymentSession = Effect.fn("deploymentSession")(
         Effect.Services<ReturnType<typeof list> | ReturnType<typeof restore>>
       >();
 
+    const history = (worker: string) =>
+      list(worker).pipe(Effect.provideContext(services));
+
     return {
       current: (worker: string) =>
-        list(worker).pipe(
-          Effect.map((response) => {
-            const live = response.deployments.toSorted((left, right) =>
-              right.createdOn.localeCompare(left.createdOn)
-            )[0]?.versions;
+        history(worker).pipe(
+          Effect.map((deployments) => {
+            const live = liveDeployment(deployments);
 
-            const [version] = live ?? [];
-
-            return live?.length === 1 &&
-              version?.percentage === 100 &&
-              version.versionId !== undefined
-              ? Option.some(version.versionId)
+            return live.kind === "single"
+              ? Option.some(live.versionId)
               : Option.none<string>();
-          }),
-          Effect.provideContext(services)
+          })
         ),
+      history,
       restore: (worker: string, version: string) =>
         restore(worker, version).pipe(Effect.provideContext(services)),
     } satisfies WorkerDeploymentSession;

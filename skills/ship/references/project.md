@@ -79,17 +79,30 @@ No remote runner, canary, traffic split or release queue is implemented. Keep pr
 
 A rollback restores the prior Worker versions in Cloudflare. It does not touch Alchemy state, which still records the rolled-back commit's versions. Retrying the same commit then plans every Worker as a no-op and uploads nothing, so the old code stays live.
 
-The plan step catches this. For every no-op Worker it compares the version that state records with the version serving 100 percent of traffic. When they differ, the deploy refuses before apply with `worker-live-version-differs-from-state`. The verdict's `resources` lists the affected Workers. `deploy:plan` refuses the same way.
+The plan step catches this. For every no-op Worker it reads the deployment history and compares the version Alchemy state records with the version serving 100 percent of traffic:
+
+- **In sync:** nothing to do.
+- **Rolled back:** the live version first served before the state version did, or the newest deployment is a Cloudflare rollback or carries the driver's `approved driver rollback` message. Without `--redeployRolledBack` the deploy refuses before apply with `worker-live-version-differs-from-state`, and the verdict's `resources` lists the affected Workers.
+- **Out of band:** the live version was deployed after the state version, such as a dashboard or wrangler hotfix. The deploy refuses with `worker-live-version-out-of-band`, with or without the flag, because a redeploy would overwrite the hotfix.
+- **Split:** traffic is divided between versions, or the newest deployment is below 100 percent. The plan refuses with `previous-live-version-not-single-deployment`, since neither the drift check nor a rollback point can name one version.
+
+`deploy:plan` refuses exactly as `deploy:prod` would, so always plan first.
 
 To ship the commit again:
 
-1. Check out the same commit and keep the tree clean.
-2. Run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`. It plans, and the verdict's `resources` lists the Workers it will redeploy.
-3. Run `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.
+1. Read `.rat/deploy/<profile>/last-watch.json`. Confirm the outcome is `rolled-back` for this commit and that the failure was transient, not the commit's own fault.
+2. Rule out a hotfix. If anyone deployed by hand since the rollback, the plan refuses as out of band: land the hotfix as a commit, or confirm it can go and restore the state version in Cloudflare by hand.
+3. Check out the same commit and keep the tree clean.
+4. Run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`. It plans, and the verdict's `resources` lists the Workers it will redeploy. The flag requires `--expectSha`; without it the deploy refuses with `redeploy-requires-expect-sha`.
+5. Run `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.
 
-Apply records the live, rolled-back versions as the rollback point, runs the Alchemy plan, and then deploys the version state records for each listed Worker. It uploads nothing. A no-op plan means those versions were built from the same inputs as this checkout. Each Worker must read back at its state version, or apply stops with `state-version-redeploy-unconfirmed`. Checks and the post-deploy watch then run as usual, and a failed watch rolls back again.
+Apply records the live, rolled-back versions as the rollback point, runs the Alchemy plan, and then deploys the version state records for each listed Worker. It uploads nothing. A no-op plan means those versions were built from the same inputs as this checkout. If Cloudflare refuses a restore, apply stops with `state-version-redeploy-refused`. If a Worker does not read back at its state version, apply stops with `state-version-redeploy-unconfirmed`. Either way the receipt is `partial` when some Workers already moved: `updated` names them and `failure.keys` names the Worker that failed, so `pnpm deploy:rollback` can restore the rollback point. Checks and the post-deploy watch then run as usual, and a failed watch rolls back again.
 
-A later commit clears the gap only for the Workers it changes. Any other drifted Worker still refuses until you pass `--redeployRolledBack`. A Worker whose state records no version ID is skipped by the comparison.
+A later commit clears the gap only for the Workers it changes. Any other drifted Worker still refuses until you pass `--redeployRolledBack`.
+
+When state records no version ID for a Worker, the driver compares against the newest version that ever served 100 percent of traffic. If the live version first served before that one, the Worker counts as rolled back and the redeploy target is that newest version. If the newest deployment is marked as a rollback but no target can be named, the plan carries a `rollback-target-unknown` warning and leaves the Worker alone.
+
+Reads fail closed only where they matter. A Worker this deploy changes or redeploys must have readable deployment history, or the plan refuses with `worker-live-version-read-refused`. An unreadable state row refuses with `worker-state-read-refused`. For an untouched no-op Worker the plan instead adds a warning to the verdict and the report: `worker-live-version-unread`, `worker-has-no-deployment` or `state-version-not-in-history`. Read the warnings before you ship; each names a Worker the drift check could not prove.
 
 Alchemy's own `force` plan option is not used. It re-runs every Action and updates every resource in the stack. The driver never edits the state store by hand.
 

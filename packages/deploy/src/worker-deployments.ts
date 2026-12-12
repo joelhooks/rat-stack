@@ -1,7 +1,10 @@
 import { Config, Context, Effect, Layer, Option } from "effect";
 
 import { DeployStepError } from "./contracts.js";
-import { deploymentSession } from "./deployment-session.js";
+import {
+  deploymentSession,
+  driverRollbackMessage,
+} from "./deployment-session.js";
 import type { WorkerDeploymentSession } from "./deployment-session.js";
 import { profileCredential } from "./local.js";
 
@@ -59,7 +62,7 @@ export class WorkerDeployments extends Context.Service<
               )
             );
 
-            return yield* deploymentSession(native, "approved driver rollback");
+            return yield* deploymentSession(native, driverRollbackMessage);
           }
         );
 

@@ -39,6 +39,7 @@ export const RefusalReasonSchema = Schema.Literals([
   "recovery-receipt-profile-or-targets-invalid",
   "recovery-receipt-too-large",
   "recovery-receipt-unavailable-or-invalid",
+  "redeploy-requires-expect-sha",
   "redirect-phase-ruleset-list-refused",
   "replacement-removal-policy-invalid",
   "required-production-inputs-invalid",
@@ -49,10 +50,13 @@ export const RefusalReasonSchema = Schema.Literals([
   "version-readback-refused",
   "worker-deployment-read-refused",
   "worker-live-version-differs-from-state",
+  "worker-live-version-out-of-band",
+  "worker-live-version-read-refused",
   "worker-readback-name-duplicate",
   "worker-readback-name-invalid",
   "worker-rollback-refused",
   "worker-scripts-list-refused",
+  "worker-state-read-refused",
   "worker-version-deadline-invalid",
   "zone-read-refused",
 ]);
@@ -220,6 +224,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     fix: "pass an apply receipt the driver wrote with `--receipt .rat/deploy/<profile>/last-apply.json`.",
     why: "Rollback needs the prior versions that receipt records.",
   },
+  "redeploy-requires-expect-sha": {
+    fix: "rerun with `--expectSha <full sha>` naming the commit whose plan you reviewed, for example `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`.",
+    why: "Redeploying state versions changes live traffic, and only a named commit on a clean tree proves which code that is.",
+  },
   "redirect-phase-ruleset-list-refused": {
     fix: `confirm ${cloudflareRead}`,
     why: "The plan cannot check redirect rules it cannot list.",
@@ -257,8 +265,16 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     why: "Rollback needs the Worker's deployment history.",
   },
   "worker-live-version-differs-from-state": {
-    fix: "rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`, which deploys the version Alchemy state records for each listed Worker.",
-    why: "A listed Worker serves a different version from the one Alchemy state records, usually after a rollback, so a no-op plan would leave the old code live and fail the content checks.",
+    fix: "read `.rat/deploy/<profile>/last-watch.json` to confirm the rollback was transient, then run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack` and, if it plans, `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    why: "A listed Worker serves an older version than the one Alchemy state records, which is what a rollback leaves, so a no-op plan would leave the old code live and fail the content checks.",
+  },
+  "worker-live-version-out-of-band": {
+    fix: "reconcile each listed Worker by hand: land its hotfix as a commit, or confirm the hotfix can go and restore the state version in Cloudflare, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>`.",
+    why: "A listed Worker serves a version deployed after the one Alchemy state records, such as a dashboard or wrangler hotfix, and redeploying state would overwrite it.",
+  },
+  "worker-live-version-read-refused": {
+    fix: "confirm the profile's token can read Worker deployments, then rerun `pnpm deploy:plan --profile <profile> --expectSha <full sha>`.",
+    why: "The plan could not read the deployment history of a Worker this deploy would change or redeploy, so it cannot record a rollback point or check for drift.",
   },
   "worker-readback-name-duplicate": {
     fix: "give each Worker in `apps/infra/alchemy.run.ts` a unique physical name, then rerun.",
@@ -275,6 +291,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "worker-scripts-list-refused": {
     fix: `confirm ${cloudflareRead}`,
     why: "The plan cannot compare Workers it cannot list.",
+  },
+  "worker-state-read-refused": {
+    fix: "check that the profile can reach the stack's state store in `apps/infra/src/state-store.ts`, then rerun `pnpm deploy:plan --profile <profile>`.",
+    why: "The plan could not read a Worker's row in the Alchemy state store, so it cannot compare state with the live version.",
   },
   "worker-version-deadline-invalid": {
     fix: "set `DEPLOY_WORKER_VERSION_DEADLINE_MS` to an integer from 0 through 600000, or unset it.",
