@@ -100,7 +100,8 @@ export const observeWorkers = Effect.fn("observeWorkers")(
     rows: readonly WorkerRow[],
     readState: ReadWorkerState,
     session: WorkerDeploymentSession,
-    lastApply: ApplyReceipt | undefined
+    lastApply: ApplyReceipt | undefined,
+    corroborated: boolean
   ) {
     const observations: WorkerObservation[] = [];
 
@@ -125,6 +126,7 @@ export const observeWorkers = Effect.fn("observeWorkers")(
           applied:
             lastApply?.versions[persisted.workerName] ??
             lastApply?.targetVersions?.[persisted.workerName],
+          corroborated,
           rollbackPoint: lastApply?.previousVersions?.[persisted.workerName],
         },
         read: Result.isSuccess(history)
@@ -140,15 +142,37 @@ export const observeWorkers = Effect.fn("observeWorkers")(
   }
 );
 
+export interface ReceiptPin {
+  readonly commitSha: string | undefined;
+  readonly contentGeneration: string;
+}
+
+export const corroborates = (
+  receipt: ApplyReceipt | undefined,
+  pin: ReceiptPin | undefined
+) =>
+  receipt !== undefined &&
+  pin !== undefined &&
+  pin.commitSha !== undefined &&
+  receipt.commitSha === pin.commitSha &&
+  receipt.contentGeneration === pin.contentGeneration;
+
 export const planWorkers = Effect.fn("planWorkers")(function* planWorkers(
   rows: readonly WorkerRow[],
   readState: ReadWorkerState,
   session: WorkerDeploymentSession,
   redeployRolledBack: boolean,
-  lastApply?: ApplyReceipt
+  lastApply?: ApplyReceipt,
+  pin?: ReceiptPin
 ) {
   const decision = decideWorkers(
-    yield* observeWorkers(rows, readState, session, lastApply),
+    yield* observeWorkers(
+      rows,
+      readState,
+      session,
+      lastApply,
+      corroborates(lastApply, pin)
+    ),
     redeployRolledBack
   );
 
@@ -245,6 +269,7 @@ export interface ApplyProgress {
   readonly previousVersions: Readonly<Record<string, string>>;
   readonly retainedOrphans: readonly string[];
   readonly targetVersions: Readonly<Record<string, string>>;
+  readonly warnings: readonly WorkerWarning[];
 }
 
 export const preserveApplyEvidence = <E>(
@@ -275,19 +300,74 @@ export const preserveApplyEvidence = <E>(
     versions: {},
   } satisfies ApplyReceipt;
 
+  const withWarnings: ApplyReceipt =
+    progress.warnings.length === 0
+      ? partial
+      : { ...partial, warnings: progress.warnings };
+
   return Effect.succeed(
     Option.match(
       Option.filter(Cause.findErrorOption(cause), Schema.is(DeployStepError)),
       {
-        onNone: (): ApplyReceipt => partial,
+        onNone: (): ApplyReceipt => withWarnings,
         onSome: (error): ApplyReceipt => ({
-          ...partial,
+          ...withWarnings,
           failure: { keys: error.keys, reason: error.reason },
         }),
       }
     )
   );
 };
+
+export interface FailedApply {
+  readonly readState: ReadWorkerState;
+  readonly rows: readonly WorkerRow[];
+  readonly session: WorkerDeploymentSession;
+  readonly summary: ApplyReceipt;
+  readonly targets: Readonly<Record<string, string>>;
+  readonly warnings: readonly WorkerWarning[];
+}
+
+export const failedApplyReceipt = Effect.fn("failedApplyReceipt")(
+  function* failedApplyReceipt(failed: FailedApply) {
+    const landed: Record<string, string> = {};
+
+    for (const row of failed.rows) {
+      if (row.action === "noop" || !failed.summary.updated.includes(row.fqn)) {
+        continue;
+      }
+
+      const persisted = yield* failed.readState(row.fqn).pipe(Effect.option);
+
+      if (Option.isNone(persisted) || persisted.value === undefined) {
+        continue;
+      }
+
+      const { versionId, workerName } = persisted.value;
+
+      const live =
+        versionId === undefined
+          ? yield* failed.session.current(workerName).pipe(
+              Effect.option,
+              Effect.map((read) => Option.flatten(read))
+            )
+          : Option.some(versionId);
+
+      if (Option.isSome(live)) {
+        landed[workerName] = live.value;
+      }
+    }
+
+    const receipt: ApplyReceipt = {
+      ...failed.summary,
+      targetVersions: { ...failed.targets, ...landed },
+    };
+
+    return failed.warnings.length === 0
+      ? receipt
+      : { ...receipt, warnings: failed.warnings };
+  }
+);
 
 const workerRows = (value: Alchemist.StackPlan): readonly WorkerRow[] =>
   value.resources
@@ -464,6 +544,9 @@ export const localLayer = (
         {}
       );
 
+      const applyWarnings = yield* Ref.make<readonly WorkerWarning[]>([]);
+      const checkoutHead = yield* Ref.make(Option.none<string>());
+
       const completed = yield* Ref.make<readonly string[]>([]);
       const retainedOrphans = yield* Ref.make<readonly string[]>([]);
       const pendingResources = yield* Ref.make<readonly string[]>([]);
@@ -481,6 +564,8 @@ export const localLayer = (
               "--untracked-files=normal",
             ])
           );
+
+          yield* Ref.set(checkoutHead, Option.some(head.trim()));
 
           return {
             changed: status
@@ -632,7 +717,8 @@ export const localLayer = (
           read,
           session,
           input.redeployRolledBack === true,
-          Option.getOrUndefined(lastApply)?.receipt
+          Option.getOrUndefined(lastApply)?.receipt,
+          { commitSha: input.expectSha, contentGeneration: generation.value }
         );
 
         yield* Ref.set(planned, Option.some({ drift, snapshot }));
@@ -708,6 +794,11 @@ export const localLayer = (
 
         const { read, store } = yield* workerStateReader(value);
 
+        const commitField = Option.match(yield* Ref.get(checkoutHead), {
+          onNone: () => ({}),
+          onSome: (sha) => ({ commitSha: sha }),
+        });
+
         const {
           previousVersions: prior,
           steadyVersions,
@@ -731,6 +822,7 @@ export const localLayer = (
 
         yield* Ref.set(previousVersions, prior);
         yield* Ref.set(targetVersions, targets);
+        yield* Ref.set(applyWarnings, captureWarnings);
 
         const previousContent = yield* client
           .execute(
@@ -757,18 +849,6 @@ export const localLayer = (
           previousContentGeneration,
           Option.fromUndefinedOr(previousGeneration)
         );
-        yield* receipts.saveApply(input.profile, {
-          contentGeneration: generation.value,
-          notUpdated: intended,
-          outcome: "prepared",
-          previousContentGeneration: previousGeneration,
-          previousVersions: prior,
-          profile: input.profile,
-          retainedOrphans: [],
-          targetVersions: targets,
-          updated: [],
-          versions: {},
-        });
 
         const replacements = yield* Effect.forEach(
           Object.values(value.native.resources).filter(
@@ -813,6 +893,20 @@ export const localLayer = (
             ])
           )
         );
+
+        yield* receipts.saveApply(input.profile, {
+          ...commitField,
+          contentGeneration: generation.value,
+          notUpdated: intended,
+          outcome: "prepared",
+          previousContentGeneration: previousGeneration,
+          previousVersions: prior,
+          profile: input.profile,
+          retainedOrphans: [],
+          targetVersions: targets,
+          updated: [],
+          versions: {},
+        });
 
         const { exit, providerErrors } = yield* applyWithProviderEvidence(
           (observedClient) =>
@@ -887,14 +981,24 @@ export const localLayer = (
             ? "crashed"
             : "failed";
 
-          return {
-            ...summarizeApply(
+          const failedReceipt = yield* failedApplyReceipt({
+            readState: read,
+            rows: workerRows(value),
+            session,
+            summary: summarizeApply(
               intended,
               updated,
               failureOutcome,
               yield* Ref.get(retainedOrphans)
             ),
+            targets,
+            warnings: captureWarnings,
+          });
+
+          return {
+            ...failedReceipt,
             ...diagnosticFields,
+            ...commitField,
             contentGeneration: generation.value,
             previousVersions: prior,
           };
@@ -964,6 +1068,7 @@ export const localLayer = (
 
         const receipt: ApplyReceipt = {
           ...summary,
+          ...commitField,
           appliedAt,
           contentGeneration: generation.value,
           previousVersions: prior,
@@ -1053,13 +1158,22 @@ export const localLayer = (
                       previousVersions: yield* Ref.get(previousVersions),
                       retainedOrphans: yield* Ref.get(retainedOrphans),
                       targetVersions: yield* Ref.get(targetVersions),
+                      warnings: yield* Ref.get(applyWarnings),
                     });
                   })
                 ),
-                Effect.map((receipt) => ({
-                  ...receipt,
-                  profile: input.profile,
-                })),
+                Effect.flatMap((receipt) =>
+                  Ref.get(checkoutHead).pipe(
+                    Effect.map((head) => ({
+                      ...receipt,
+                      ...Option.match(head, {
+                        onNone: () => ({}),
+                        onSome: (sha) => ({ commitSha: sha }),
+                      }),
+                      profile: input.profile,
+                    }))
+                  )
+                ),
                 Effect.flatMap((receipt) =>
                   Ref.get(previousContentGeneration).pipe(
                     Effect.map((previous) => ({

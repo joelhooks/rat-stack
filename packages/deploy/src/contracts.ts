@@ -45,6 +45,10 @@ export type WorkerWarning = typeof WorkerWarningSchema.Type;
 
 export const ApplyReceiptSchema = Schema.Struct({
   appliedAt: Schema.optionalKey(Schema.Natural),
+  commitSha: Schema.optionalKey(Schema.NonEmptyString).annotateKey({
+    description:
+      "The checkout commit this apply ran from. Receipt evidence counts only when it equals the pinned `--expectSha`.",
+  }),
   contentGeneration: Schema.optionalKey(Schema.NonEmptyString),
   failure: Schema.optionalKey(ApplyFailureSchema),
   notUpdated: Schema.Array(Schema.String),

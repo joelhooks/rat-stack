@@ -1,5 +1,6 @@
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Option, Ref, Schema } from "effect";
+import { Cause, Effect, Exit, FileSystem, Option, Ref, Schema } from "effect";
 
 import { summarizeApply } from "../src/apply-receipt.js";
 import { DeployStepError } from "../src/contracts.js";
@@ -11,10 +12,12 @@ import type {
 import { driverRedeployMessage } from "../src/deployment-session.js";
 import {
   captureRollbackPoint,
+  failedApplyReceipt,
   planWorkers,
   preserveApplyEvidence,
 } from "../src/local.js";
 import type { PersistedWorker, WorkerRow } from "../src/local.js";
+import { ReceiptStore } from "../src/receipt-store.js";
 import { redeployStateVersions } from "../src/worker-drift.js";
 import { readWorkerVersionSet } from "../src/worker-version-readback.js";
 import { runOnActorClock } from "./actor-clock.js";
@@ -204,6 +207,8 @@ const Situation = Schema.Literals([
   "in-sync",
   "driver-rollback",
   "paged-driver-rollback",
+  "copied-message-to-rollback-point",
+  "copied-message-elsewhere",
   "manual-rollback",
   "hotfix",
   "hand-reverted-hotfix",
@@ -225,7 +230,10 @@ const arrange = (cloudflare: CloudflareFake, situation: SituationValue) => {
   cloudflare.upload(website.worker, "website-v1");
   cloudflare.upload(website.worker, "website-v2");
 
-  if (situation === "driver-rollback") {
+  if (
+    situation === "driver-rollback" ||
+    situation === "copied-message-to-rollback-point"
+  ) {
     cloudflare.driverRollback(website.worker, "website-v1");
   } else if (situation === "paged-driver-rollback") {
     for (let step = 0; step < pageSize; step += 1) {
@@ -235,6 +243,9 @@ const arrange = (cloudflare: CloudflareFake, situation: SituationValue) => {
     }
 
     cloudflare.driverRollback(website.worker, "website-v1");
+  } else if (situation === "copied-message-elsewhere") {
+    cloudflare.upload(website.worker, "website-hotfix");
+    cloudflare.driverRollback(website.worker, "website-hotfix");
   } else if (situation === "manual-rollback") {
     cloudflare.manualRollback(website.worker, "website-v1");
   } else if (situation === "hotfix") {
@@ -258,7 +269,13 @@ const arrange = (cloudflare: CloudflareFake, situation: SituationValue) => {
   }
 };
 
-const lastApply: ApplyReceipt = {
+const pinnedSha = "c".repeat(40);
+
+const pin = { commitSha: pinnedSha, contentGeneration: "generation-c" };
+
+const currentReceipt: ApplyReceipt = {
+  commitSha: pinnedSha,
+  contentGeneration: "generation-c",
   notUpdated: [],
   outcome: "applied",
   previousVersions: {
@@ -272,6 +289,39 @@ const lastApply: ApplyReceipt = {
     [mischief.worker]: "mischief-v1",
     [website.worker]: "website-v2",
   },
+};
+
+const ReceiptKind = Schema.Literals([
+  "none",
+  "current",
+  "partial",
+  "other-commit",
+  "other-build",
+]);
+
+type ReceiptKindValue = typeof ReceiptKind.Type;
+
+const receiptFor = (kind: ReceiptKindValue): ApplyReceipt | undefined => {
+  if (kind === "none") {
+    return undefined;
+  }
+
+  if (kind === "partial") {
+    return {
+      ...currentReceipt,
+      outcome: "partial",
+      targetVersions: currentReceipt.versions,
+      versions: {},
+    };
+  }
+
+  if (kind === "other-commit") {
+    return { ...currentReceipt, commitSha: "a".repeat(40) };
+  }
+
+  return kind === "other-build"
+    ? { ...currentReceipt, contentGeneration: "generation-a" }
+    : currentReceipt;
 };
 
 type Expected =
@@ -292,13 +342,28 @@ const warned = (reason: WorkerWarning["reason"]) =>
 
 const refused = (reason: string): Expected => ({ kind: "refused", reason });
 
+const websiteDrift: readonly WorkerDrift[] = [
+  {
+    liveVersion: "website-v1",
+    resource: website.fqn,
+    stateVersion: "website-v2",
+    worker: website.worker,
+  },
+];
+
 interface PlanCase {
   readonly action: "noop" | "update";
-  readonly receipt: boolean;
+  readonly receipt: ReceiptKindValue;
   readonly recorded: boolean;
   readonly redeploy: boolean;
   readonly situation: SituationValue;
 }
+
+const driverProof = new Set<SituationValue>([
+  "driver-rollback",
+  "paged-driver-rollback",
+  "copied-message-to-rollback-point",
+]);
 
 const expectedPlan = ({
   action,
@@ -325,7 +390,9 @@ const expectedPlan = ({
     return planned();
   }
 
-  if (!recorded && !receipt) {
+  const corroborated = receipt === "current" || receipt === "partial";
+
+  if (!recorded && !corroborated) {
     return warned("worker-expected-version-unknown");
   }
 
@@ -337,18 +404,10 @@ const expectedPlan = ({
     return refused("worker-live-version-out-of-band");
   }
 
-  if (
-    receipt &&
-    (situation === "driver-rollback" || situation === "paged-driver-rollback")
-  ) {
-    return planned([
-      {
-        liveVersion: "website-v1",
-        resource: website.fqn,
-        stateVersion: "website-v2",
-        worker: website.worker,
-      },
-    ]);
+  if (driverProof.has(situation) && receipt !== "none") {
+    return corroborated || !redeploy
+      ? planned(websiteDrift)
+      : warned("worker-drift-unproven");
   }
 
   return warned("worker-drift-unproven");
@@ -356,10 +415,10 @@ const expectedPlan = ({
 
 describe("planWorkers", () => {
   it.effect.prop(
-    "counts a Worker as rolled back only on the driver's own proof, refuses visible hotfixes, and warns on the rest",
+    "counts a Worker as rolled back only on corroborated driver proof, refuses visible hotfixes, and warns on the rest",
     {
       action: Schema.Literals(["noop", "update"]),
-      receipt: Schema.Boolean,
+      receipt: ReceiptKind,
       recorded: Schema.Boolean,
       redeploy: Schema.Boolean,
       situation: Situation,
@@ -398,7 +457,8 @@ describe("planWorkers", () => {
             reader(state),
             session,
             planCase.redeploy,
-            planCase.receipt ? lastApply : undefined
+            receiptFor(planCase.receipt),
+            pin
           )
         );
 
@@ -416,7 +476,60 @@ describe("planWorkers", () => {
           Exit.succeed({ drift: expected.drift, warnings: expected.warnings })
         );
       }),
-    { arbitrary: { runs: 400 } }
+    { arbitrary: { runs: 600 } }
+  );
+
+  it.effect.prop(
+    "Neon's stale-receipt siblings: a receipt from another commit never names the version a Worker without a versionId should serve",
+    { live: Schema.Literals(["rolled-back", "receipt-version"]) },
+    ({ live }) =>
+      Effect.gen(function* test() {
+        const cloudflare = new CloudflareFake();
+        cloudflare.upload(mischief.worker, "mischief-m1");
+        cloudflare.upload(mischief.worker, "mischief-m2");
+        cloudflare.upload(mischief.worker, "mischief-m3");
+        cloudflare.driverRollback(
+          mischief.worker,
+          live === "rolled-back" ? "mischief-m1" : "mischief-m2"
+        );
+
+        const stale: ApplyReceipt = {
+          ...currentReceipt,
+          commitSha: "a".repeat(40),
+          contentGeneration: "generation-a",
+          previousVersions: { [mischief.worker]: "mischief-m1" },
+          versions: { [mischief.worker]: "mischief-m2" },
+        };
+
+        const session = yield* cloudflare.session(driverRedeployMessage);
+
+        const outcome = yield* planWorkers(
+          [{ action: "noop", fqn: mischief.fqn }],
+          reader(
+            new Map([
+              [
+                mischief.fqn,
+                { versionId: undefined, workerName: mischief.worker },
+              ],
+            ])
+          ),
+          session,
+          true,
+          stale,
+          pin
+        );
+
+        expect(outcome).toStrictEqual({
+          drift: [],
+          warnings: [
+            {
+              reason: "worker-expected-version-unknown",
+              resource: mischief.fqn,
+              worker: mischief.worker,
+            },
+          ],
+        });
+      })
   );
 
   it.effect(
@@ -465,7 +578,9 @@ describe("planWorkers", () => {
             ],
             reader(state),
             session,
-            false
+            false,
+            undefined,
+            pin
           )
         );
 
@@ -650,6 +765,7 @@ const redeployThenPreserve = Effect.fn("redeployThenPreserve")(
             targetVersions: Object.fromEntries(
               targets.map((target) => [target.worker, target.stateVersion])
             ),
+            warnings: [],
           });
         })
       )
@@ -832,5 +948,134 @@ describe("redeployStateVersions", () => {
         }
       }),
     { arbitrary: { runs: 30 } }
+  );
+});
+
+const reasonOf = <A, E extends { readonly reason: string }>(
+  exit: Exit.Exit<A, E>
+) =>
+  Exit.isFailure(exit)
+    ? Option.getOrUndefined(Cause.findErrorOption(exit.cause))?.reason
+    : undefined;
+
+describe("receipt evidence", () => {
+  it.effect(
+    "a receipt written for another profile is refused, so it proves nothing",
+    () =>
+      Effect.gen(function* test() {
+        const fs = yield* FileSystem.FileSystem;
+        const directory = yield* fs.makeTempDirectoryScoped();
+
+        const store = yield* ReceiptStore.pipe(
+          Effect.provide(ReceiptStore.layer(directory))
+        );
+
+        yield* store.saveApply("staging", currentReceipt);
+
+        expect(reasonOf(yield* Effect.exit(store.readApply("prod")))).toBe(
+          "recovery-receipt-unavailable-or-invalid"
+        );
+
+        yield* fs.makeDirectory(`${directory}/prod`, { recursive: true });
+        yield* fs.writeFileString(
+          `${directory}/prod/last-apply.json`,
+          JSON.stringify({ ...currentReceipt, profile: "staging" })
+        );
+
+        expect(reasonOf(yield* Effect.exit(store.readApply("prod")))).toBe(
+          "recovery-receipt-profile-or-targets-invalid"
+        );
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  );
+
+  it.effect(
+    "a failed apply keeps its targets and the Workers that landed, so rollback then redeploy can prove them",
+    () =>
+      Effect.gen(function* test() {
+        const cloudflare = new CloudflareFake();
+        cloudflare.upload(website.worker, "website-v1");
+        cloudflare.upload(website.worker, "website-v2");
+        cloudflare.upload(mischief.worker, "mischief-v1");
+        cloudflare.upload(mischief.worker, "mischief-v2");
+        cloudflare.driverRollback(mischief.worker, "mischief-v1");
+
+        const state = new Map<string, PersistedWorker>([
+          [website.fqn, { versionId: undefined, workerName: website.worker }],
+          [
+            mischief.fqn,
+            { versionId: "mischief-v2", workerName: mischief.worker },
+          ],
+        ]);
+
+        const session = yield* cloudflare.session(driverRedeployMessage);
+
+        const rows: readonly WorkerRow[] = [
+          { action: "update", fqn: website.fqn },
+          { action: "noop", fqn: mischief.fqn },
+        ];
+
+        const unread: WorkerWarning = {
+          reason: "worker-live-version-unread",
+          resource: "RatStack/prod/Memes",
+          worker: "ratstack-prod-memes",
+        };
+
+        const receipt = yield* failedApplyReceipt({
+          readState: reader(state),
+          rows,
+          session,
+          summary: summarizeApply(
+            [website.fqn, mischief.fqn, "RatStack/prod/Catalog"],
+            [website.fqn],
+            "failed"
+          ),
+          targets: { [mischief.worker]: "mischief-v2" },
+          warnings: [unread],
+        });
+
+        expect(receipt.outcome).toBe("partial");
+        expect(receipt.targetVersions).toStrictEqual({
+          [mischief.worker]: "mischief-v2",
+          [website.worker]: "website-v2",
+        });
+        expect(receipt.warnings).toStrictEqual([unread]);
+
+        cloudflare.driverRollback(website.worker, "website-v1");
+
+        const retry = yield* planWorkers(
+          [
+            { action: "noop", fqn: website.fqn },
+            { action: "noop", fqn: mischief.fqn },
+          ],
+          reader(state),
+          session,
+          true,
+          {
+            ...receipt,
+            commitSha: pinnedSha,
+            contentGeneration: "generation-c",
+            previousVersions: {
+              [mischief.worker]: "mischief-v1",
+              [website.worker]: "website-v1",
+            },
+          },
+          pin
+        );
+
+        expect(retry.drift).toStrictEqual([
+          {
+            liveVersion: "website-v1",
+            resource: website.fqn,
+            stateVersion: "website-v2",
+            worker: website.worker,
+          },
+          {
+            liveVersion: "mischief-v1",
+            resource: mischief.fqn,
+            stateVersion: "mischief-v2",
+            worker: mischief.worker,
+          },
+        ]);
+      })
   );
 });

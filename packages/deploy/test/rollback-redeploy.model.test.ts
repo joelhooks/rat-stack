@@ -11,6 +11,7 @@ import type {
   DeployInput,
   DeployVerdict,
   WorkerDrift,
+  WorkerWarning,
 } from "../src/contracts.js";
 import { DeployRunner } from "../src/deploy-runner.js";
 import {
@@ -36,6 +37,7 @@ import { CloudflareFake } from "./fixtures/cloudflare-fake.js";
 const Sha = Schema.Literals(["a", "b", "c"]);
 
 const Step = Schema.Struct({
+  converge: Schema.Boolean,
   mode: Schema.Literals(["plan", "prod"]),
   pinned: Schema.Boolean,
   redeployRolledBack: Schema.Boolean,
@@ -116,6 +118,8 @@ const seeded = (): World => {
   );
 
   world.lastApply = {
+    commitSha: "a".repeat(40),
+    contentGeneration: "a",
     notUpdated: [],
     outcome: "applied",
     previousVersions: seededVersions,
@@ -183,13 +187,29 @@ const fakeRunner = (
       ];
 
       const body = Effect.gen(function* applyBody() {
-        const { previousVersions: prior, steadyVersions } =
-          yield* captureRollbackPoint(
-            planRows,
-            readState(world),
-            session,
-            new Set(targets.map((target) => target.resource))
-          );
+        if (step.converge) {
+          for (const target of targets) {
+            world.cloudflare.deploy(
+              target.worker,
+              [{ percentage: 100, version_id: target.stateVersion }],
+              {
+                "workers/message": "another operator converged it",
+                "workers/triggered_by": "deployment",
+              }
+            );
+          }
+        }
+
+        const {
+          previousVersions: prior,
+          steadyVersions,
+          warnings: captureWarnings,
+        } = yield* captureRollbackPoint(
+          planRows,
+          readState(world),
+          session,
+          new Set(targets.map((target) => target.resource))
+        );
 
         const intendedVersions = {
           ...steadyVersions,
@@ -202,6 +222,7 @@ const fakeRunner = (
         yield* Ref.set(targetVersions, intendedVersions);
 
         world.lastApply = {
+          commitSha: step.sha.repeat(40),
           contentGeneration: step.sha,
           notUpdated: pending,
           outcome: "prepared",
@@ -259,7 +280,7 @@ const fakeRunner = (
           redeployed.versions
         );
 
-        return {
+        const applied: ApplyReceipt = {
           ...summarizeApply(
             pending,
             yield* Ref.get(completed),
@@ -274,7 +295,11 @@ const fakeRunner = (
           untouched: Object.keys(steadyVersions),
           versionReadbacks: readback.checks,
           versions: { ...steadyVersions, ...readback.versions },
-        } satisfies ApplyReceipt;
+        };
+
+        return captureWarnings.length === 0
+          ? applied
+          : { ...applied, warnings: captureWarnings };
       });
 
       const receipt = yield* body.pipe(
@@ -287,10 +312,15 @@ const fakeRunner = (
               previousVersions: yield* Ref.get(previousVersions),
               retainedOrphans: [],
               targetVersions: yield* Ref.get(targetVersions),
+              warnings: [],
             });
           })
         ),
-        Effect.map((value): ApplyReceipt => ({ ...value, profile: "fixture" }))
+        Effect.map((value): ApplyReceipt => ({
+          ...value,
+          commitSha: step.sha.repeat(40),
+          profile: "fixture",
+        }))
       );
 
       world.lastApply = receipt;
@@ -326,7 +356,8 @@ const fakeRunner = (
         readState(world),
         session,
         input.redeployRolledBack === true,
-        world.lastApply
+        world.lastApply,
+        { commitSha: input.expectSha, contentGeneration: step.sha }
       );
 
       planned = drift;
@@ -435,7 +466,10 @@ const rollbackLayer = (world: World) =>
   );
 
 interface ModelWorker {
+  driverRolledBack: boolean;
   live: string;
+  receiptApplied: string | undefined;
+  rollbackPoint: string | undefined;
   state: string;
   stateInput: string;
 }
@@ -445,20 +479,215 @@ type Expected =
       readonly kind: "refused";
       readonly reason: string;
       readonly resources: readonly string[] | undefined;
+      readonly warnings: readonly WorkerWarning[];
     }
-  | { readonly kind: "planned" }
+  | { readonly kind: "planned"; readonly warnings: readonly WorkerWarning[] }
   | {
       readonly keys: readonly string[];
       readonly kind: "apply-failed";
       readonly outcome: "partial" | "failed";
       readonly reason: string;
+      readonly warnings: readonly WorkerWarning[];
     }
-  | { readonly kind: "healthy"; readonly watch: "passed" | "rolled-back" };
+  | {
+      readonly kind: "checks-failed";
+      readonly warnings: readonly WorkerWarning[];
+    }
+  | {
+      readonly kind: "healthy";
+      readonly warnings: readonly WorkerWarning[];
+      readonly watch: "passed" | "rolled-back";
+    };
 
 interface Model {
-  readonly workers: Map<string, ModelWorker>;
+  readonly built: Map<string, string>;
+  receiptSha: string;
   uploads: number;
+  readonly workers: Map<string, ModelWorker>;
 }
+
+const modelEntry = (model: Model, spec: WorkerSpec) => {
+  const found = model.workers.get(spec.fqn);
+
+  if (found === undefined) {
+    throw new Error(`model has no ${spec.fqn}`);
+  }
+
+  return found;
+};
+
+interface ModelTarget {
+  readonly spec: WorkerSpec;
+  readonly target: string;
+}
+
+const expectedVersion = (
+  spec: WorkerSpec,
+  worker: ModelWorker,
+  corroborated: boolean
+) => {
+  if (spec.recordsVersion) {
+    return worker.state;
+  }
+
+  return corroborated ? worker.receiptApplied : undefined;
+};
+
+const modelPlan = (model: Model, step: StepValue) => {
+  const corroborated = step.pinned && model.receiptSha === step.sha;
+  const warnings: WorkerWarning[] = [];
+  const drifted: ModelTarget[] = [];
+
+  const warn = (reason: WorkerWarning["reason"], spec: WorkerSpec) => {
+    warnings.push({ reason, resource: spec.fqn, worker: spec.worker });
+  };
+
+  for (const spec of workers) {
+    const worker = modelEntry(model, spec);
+    const expected = expectedVersion(spec, worker, corroborated);
+
+    if (worker.stateInput !== buildInput(spec, step.sha)) {
+      continue;
+    }
+
+    if (expected === undefined) {
+      warn("worker-expected-version-unknown", spec);
+    } else if (worker.live === expected) {
+      continue;
+    } else if (
+      worker.driverRolledBack &&
+      worker.rollbackPoint === worker.live &&
+      worker.receiptApplied === expected &&
+      (corroborated || !step.redeployRolledBack)
+    ) {
+      drifted.push({ spec, target: expected });
+    } else {
+      warn("worker-drift-unproven", spec);
+    }
+  }
+
+  return { drifted, warnings };
+};
+
+const recordRollbackPoint = (
+  model: Model,
+  step: StepValue,
+  targets: readonly ModelTarget[]
+) => {
+  for (const spec of workers) {
+    const worker = modelEntry(model, spec);
+    const target = targets.find((candidate) => candidate.spec === spec);
+
+    const steady =
+      worker.stateInput === buildInput(spec, step.sha) && target === undefined;
+
+    Object.assign(worker, {
+      receiptApplied: steady ? worker.live : target?.target,
+      rollbackPoint: worker.live,
+    });
+  }
+
+  model.receiptSha = step.sha;
+};
+
+const uploadChanged = (model: Model, step: StepValue) => {
+  let uploaded = false;
+
+  for (const spec of workers) {
+    const worker = modelEntry(model, spec);
+
+    if (worker.stateInput !== buildInput(spec, step.sha)) {
+      model.uploads += 1;
+      const id = `${spec.name}-v${model.uploads}`;
+      model.built.set(id, buildInput(spec, step.sha));
+      Object.assign(worker, {
+        driverRolledBack: false,
+        live: id,
+        state: id,
+        stateInput: buildInput(spec, step.sha),
+      });
+      uploaded = true;
+    }
+  }
+
+  return uploaded;
+};
+
+const modelApply = (
+  model: Model,
+  step: StepValue,
+  targets: readonly ModelTarget[],
+  warnings: readonly WorkerWarning[]
+): Expected => {
+  if (step.converge) {
+    for (const { spec, target } of targets) {
+      Object.assign(modelEntry(model, spec), {
+        driverRolledBack: false,
+        live: target,
+      });
+    }
+  }
+
+  const prior = new Map(
+    workers.map((spec) => [spec.fqn, modelEntry(model, spec).live])
+  );
+
+  recordRollbackPoint(model, step, targets);
+
+  let mutated = uploadChanged(model, step);
+
+  for (const { spec, target } of targets) {
+    const worker = modelEntry(model, spec);
+
+    if (worker.live === target) {
+      continue;
+    }
+
+    if (spec === mischief && step.restoreFails) {
+      return {
+        keys: [mischief.worker],
+        kind: "apply-failed",
+        outcome: mutated ? "partial" : "failed",
+        reason: "state-version-redeploy-refused",
+        warnings,
+      };
+    }
+
+    Object.assign(worker, { driverRolledBack: false, live: target });
+    mutated = true;
+  }
+
+  for (const spec of workers) {
+    modelEntry(model, spec).receiptApplied = modelEntry(model, spec).live;
+  }
+
+  if (
+    workers.some(
+      (spec) =>
+        model.built.get(modelEntry(model, spec).live) !==
+        buildInput(spec, step.sha)
+    )
+  ) {
+    return { kind: "checks-failed", warnings };
+  }
+
+  if (step.watch === "fail") {
+    for (const spec of workers) {
+      const worker = modelEntry(model, spec);
+      const restored = prior.get(spec.fqn) ?? worker.live;
+
+      if (worker.live !== restored) {
+        Object.assign(worker, { driverRolledBack: true, live: restored });
+      }
+    }
+  }
+
+  return {
+    kind: "healthy",
+    warnings,
+    watch: step.watch === "pass" ? "passed" : "rolled-back",
+  };
+};
 
 const advance = (model: Model, step: StepValue): Expected => {
   if (step.redeployRolledBack && !step.pinned) {
@@ -466,78 +695,31 @@ const advance = (model: Model, step: StepValue): Expected => {
       kind: "refused",
       reason: "redeploy-requires-expect-sha",
       resources: undefined,
+      warnings: [],
     };
   }
 
-  const entry = (spec: WorkerSpec) => {
-    const found = model.workers.get(spec.fqn);
-
-    if (found === undefined) {
-      throw new Error(`model has no ${spec.fqn}`);
-    }
-
-    return found;
-  };
-
-  const noop = (spec: WorkerSpec) =>
-    entry(spec).stateInput === buildInput(spec, step.sha);
-
-  const drifted = workers.filter(
-    (spec) => noop(spec) && entry(spec).live !== entry(spec).state
-  );
+  const { drifted, warnings } = modelPlan(model, step);
 
   if (drifted.length > 0 && !step.redeployRolledBack) {
     return {
       kind: "refused",
       reason: "worker-live-version-differs-from-state",
-      resources: drifted.map((spec) => spec.fqn),
+      resources: drifted.map(({ spec }) => spec.fqn),
+      warnings,
     };
   }
 
   if (step.mode === "plan") {
-    return { kind: "planned" };
+    return { kind: "planned", warnings };
   }
 
-  const prior = new Map(workers.map((spec) => [spec.fqn, entry(spec).live]));
-  let mutated = false;
-
-  for (const spec of workers) {
-    if (!noop(spec)) {
-      model.uploads += 1;
-      const id = `${spec.name}-v${model.uploads}`;
-      Object.assign(entry(spec), {
-        live: id,
-        state: id,
-        stateInput: buildInput(spec, step.sha),
-      });
-      mutated = true;
-    }
-  }
-
-  for (const spec of drifted) {
-    if (spec === mischief && step.restoreFails) {
-      return {
-        keys: [mischief.worker],
-        kind: "apply-failed",
-        outcome: mutated ? "partial" : "failed",
-        reason: "state-version-redeploy-refused",
-      };
-    }
-
-    entry(spec).live = entry(spec).state;
-    mutated = true;
-  }
-
-  if (step.watch === "fail") {
-    for (const spec of workers) {
-      entry(spec).live = prior.get(spec.fqn) ?? entry(spec).live;
-    }
-  }
-
-  return {
-    kind: "healthy",
-    watch: step.watch === "pass" ? "passed" : "rolled-back",
-  };
+  return modelApply(
+    model,
+    step,
+    step.redeployRolledBack ? drifted : [],
+    warnings
+  );
 };
 
 const runStep = Effect.fn("runRollbackRedeployStep")(function* runStep(
@@ -574,12 +756,19 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
   const world = seeded();
 
   const model: Model = {
+    built: new Map(
+      workers.map((spec) => [`${spec.name}-v0`, buildInput(spec, "a")])
+    ),
+    receiptSha: "a",
     uploads: 0,
     workers: new Map(
       workers.map((spec) => [
         spec.fqn,
         {
+          driverRolledBack: false,
           live: `${spec.name}-v0`,
+          receiptApplied: `${spec.name}-v0`,
+          rollbackPoint: `${spec.name}-v0`,
           state: `${spec.name}-v0`,
           stateInput: buildInput(spec, "a"),
         },
@@ -595,7 +784,7 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
 
     const { report, result } = yield* runStep(world, step, recorded);
 
-    expect(result.warnings ?? []).toStrictEqual([]);
+    expect(result.warnings ?? []).toStrictEqual(expected.warnings);
 
     if (expected.kind === "refused" || expected.kind === "planned") {
       expect(result.outcome).toBe(
@@ -620,6 +809,10 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
         expected.outcome === "partial"
       );
       expect(recorded).toStrictEqual([]);
+    } else if (expected.kind === "checks-failed") {
+      expect(result.outcome).toBe("failed");
+      expect(result.step).toBe("checks");
+      expect(recorded).toStrictEqual([]);
     } else {
       expect(result.outcome).toBe("healthy");
       expect(recorded.map((receipt) => receipt.outcome)).toStrictEqual([
@@ -640,7 +833,26 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
   }
 });
 
+const pinnedProd = {
+  converge: false,
+  mode: "prod",
+  pinned: true,
+  redeployRolledBack: false,
+  restoreFails: false,
+  sha: "c",
+  watch: "pass",
+} as const;
+
 describe("redeploying a rolled-back commit", () => {
+  it.effect(
+    "a Worker another operator restored between plan and apply counts as done without a write",
+    () =>
+      replay([
+        { ...pinnedProd, watch: "fail" },
+        { ...pinnedProd, converge: true, redeployRolledBack: true },
+      ])
+  );
+
   it.effect.prop(
     "a same-sha retry after a rollback refuses with the redeploy fix, the flag restores state versions without uploading, and a failed restore keeps its evidence",
     { history: History },
@@ -658,6 +870,7 @@ describe("redeploying a rolled-back commit", () => {
           redeployRolledBack: false,
           restoreFails: false,
           sha: "c",
+          converge: false,
           watch: "fail",
         },
         {
@@ -666,6 +879,7 @@ describe("redeploying a rolled-back commit", () => {
           redeployRolledBack: false,
           restoreFails: false,
           sha: "c",
+          converge: false,
           watch: "pass",
         },
         {
@@ -674,6 +888,7 @@ describe("redeploying a rolled-back commit", () => {
           redeployRolledBack: true,
           restoreFails: false,
           sha: "c",
+          converge: false,
           watch: "pass",
         },
         {
@@ -682,6 +897,7 @@ describe("redeploying a rolled-back commit", () => {
           redeployRolledBack: true,
           restoreFails: false,
           sha: "c",
+          converge: false,
           watch: "pass",
         },
       ])
@@ -720,6 +936,7 @@ describe("warnings reach the report", () => {
             redeployRolledBack: true,
             restoreFails: false,
             sha: "a",
+            converge: false,
             watch: "pass",
           },
           recorded
@@ -750,6 +967,7 @@ describe("warnings reach the report", () => {
             redeployRolledBack: false,
             restoreFails: false,
             sha: "a",
+            converge: false,
             watch: "pass",
           },
           []
@@ -761,6 +979,36 @@ describe("warnings reach the report", () => {
         expect(result.warnings).toStrictEqual([unproven]);
         expect(report.warnings?.[0]?.fix).toContain("by hand");
         expect(report.fix).toContain("pnpm deploy:plan");
+      })
+  );
+});
+
+describe("warnings are listed once", () => {
+  it.effect(
+    "an untouched Worker unreadable at plan and at the rollback point warns once, and the deploy still ships",
+    () =>
+      Effect.gen(function* test() {
+        const world = seeded();
+        world.cloudflare.failReads.add(mischief.worker);
+        const recorded: WatchReceipt[] = [];
+
+        const { result } = yield* runStep(
+          world,
+          { ...pinnedProd, sha: "b" },
+          recorded
+        );
+
+        expect(result.outcome).toBe("healthy");
+        expect(result.warnings).toStrictEqual([
+          {
+            reason: "worker-live-version-unread",
+            resource: mischief.fqn,
+            worker: mischief.worker,
+          },
+        ]);
+        expect(recorded.map((receipt) => receipt.outcome)).toStrictEqual([
+          "passed",
+        ]);
       })
   );
 });

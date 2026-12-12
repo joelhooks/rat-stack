@@ -12,6 +12,7 @@ export type WorkerStanding =
   | { readonly kind: "out-of-band"; readonly live: string }
   | { readonly kind: "split" }
   | {
+      readonly corroborated: boolean;
       readonly kind: "rolled-back";
       readonly live: string;
       readonly target: string;
@@ -20,13 +21,9 @@ export type WorkerStanding =
 
 export interface DriverEvidence {
   readonly applied: string | undefined;
+  readonly corroborated: boolean;
   readonly rollbackPoint: string | undefined;
 }
-
-export const noDriverEvidence: DriverEvidence = {
-  applied: undefined,
-  rollbackPoint: undefined,
-};
 
 const firstSeen = (history: readonly WorkerDeployment[], version: string) => {
   const seen = history.flatMap((deployment) =>
@@ -53,7 +50,8 @@ export const classifyWorker = (
     return { kind: "split" };
   }
 
-  const expected = stateVersion ?? evidence.applied;
+  const expected =
+    stateVersion ?? (evidence.corroborated ? evidence.applied : undefined);
 
   if (expected === undefined) {
     return { kind: "undecided", why: "worker-expected-version-unknown" };
@@ -70,7 +68,12 @@ export const classifyWorker = (
     evidence.rollbackPoint === live.versionId &&
     evidence.applied === expected
   ) {
-    return { kind: "rolled-back", live: live.versionId, target: expected };
+    return {
+      corroborated: evidence.corroborated,
+      kind: "rolled-back",
+      live: live.versionId,
+      target: expected,
+    };
   }
 
   const liveSeen = firstSeen(history, live.versionId);
@@ -169,7 +172,13 @@ export const decideWorkers = (
       continue;
     }
 
-    if (standing.kind === "rolled-back") {
+    if (
+      standing.kind === "rolled-back" &&
+      !standing.corroborated &&
+      redeployRolledBack
+    ) {
+      warnings.push({ reason: "worker-drift-unproven", resource, worker });
+    } else if (standing.kind === "rolled-back") {
       drift.push({
         liveVersion: standing.live,
         resource,

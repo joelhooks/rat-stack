@@ -244,7 +244,15 @@ const withApplyReceipt = (
       ? verdict
       : {
           ...verdict,
-          warnings: [...(verdict.warnings ?? []), ...receipt.warnings],
+          warnings: [...(verdict.warnings ?? []), ...receipt.warnings].filter(
+            (warning, index, all) =>
+              all.findIndex(
+                (other) =>
+                  other.reason === warning.reason &&
+                  other.resource === warning.resource &&
+                  other.worker === warning.worker
+              ) === index
+          ),
         };
 
   return receipt.providerErrors === undefined

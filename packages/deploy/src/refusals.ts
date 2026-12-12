@@ -328,9 +328,9 @@ const reconcileByHand =
 
 const warningFixes: Record<WorkerWarningReason, string> = {
   "worker-drift-unproven": `The live version differs from the version the driver last deployed, and no driver rollback explains it. ${reconcileByHand}`,
-  "worker-expected-version-unknown": `Neither Alchemy state nor the last apply receipt records a version for this Worker. ${reconcileByHand}`,
+  "worker-expected-version-unknown": `Alchemy state records no version for this Worker, and no apply receipt from this commit and build does either. ${reconcileByHand}`,
   "worker-has-no-deployment": `Cloudflare lists no deployment for this Worker. ${reconcileByHand}`,
-  "worker-live-version-unread": `The plan could not read this Worker's deployments; this deploy does not change it. ${reconcileByHand}`,
+  "worker-live-version-unread": `The driver could not read this Worker's deployments while planning or recording the rollback point; this deploy does not change it. ${reconcileByHand}`,
 };
 
 export const warningFix = (reason: WorkerWarningReason) => warningFixes[reason];
