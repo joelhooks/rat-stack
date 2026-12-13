@@ -1,5 +1,6 @@
 import { Match } from "effect";
 
+import type { SandboxDiagnosticData } from "./sandbox-diagnostic-schema.js";
 import { modelSafeMessage } from "./sandbox-diagnostic.js";
 import type { InvokeOutcome } from "./sandbox-service.js";
 
@@ -17,3 +18,35 @@ export const invokeFailure = (tag: string, message: string): InvokeOutcome => ({
   error: { _tag: tag, message: modelSafeMessage(message) },
   ok: false,
 });
+
+export type WireOutcome =
+  | { readonly ok: true; readonly value: unknown }
+  | {
+      readonly ok: false;
+      readonly error: unknown;
+      readonly diagnosticId?: number;
+    };
+
+export const diagnosticLedger = () => {
+  const issued: SandboxDiagnosticData[] = [];
+
+  return {
+    issue: (outcome: InvokeOutcome): WireOutcome => {
+      if (outcome.ok) {
+        return outcome;
+      }
+
+      if (outcome.diagnostic === undefined) {
+        return { error: outcome.error, ok: false };
+      }
+
+      return {
+        diagnosticId: issued.push(outcome.diagnostic) - 1,
+        error: outcome.error,
+        ok: false,
+      };
+    },
+    resolve: (id: number | undefined): SandboxDiagnosticData | undefined =>
+      id === undefined ? undefined : issued[id],
+  };
+};

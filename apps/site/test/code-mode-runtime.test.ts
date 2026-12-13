@@ -9,6 +9,7 @@ import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxTrust,
 } from "../../../packages/capability/test/fixtures/sandbox-conformance.js";
 import { backlinks } from "../src/capabilities/index.js";
 import { nodeContentLayer } from "../src/node-content.js";
@@ -116,6 +117,7 @@ test.provider(
       ).toBeLessThanOrEqual(siteOutput);
 
       yield* checkSandboxConformance((code) => executeProgram(code));
+      yield* checkSandboxTrust((code) => executeProgram(code));
       yield* checkSandboxLimits((code) =>
         executeProgram(code, "sandboxLimited")
       );

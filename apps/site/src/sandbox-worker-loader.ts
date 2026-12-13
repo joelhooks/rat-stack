@@ -4,18 +4,19 @@
 import {
   Sandbox,
   SandboxError,
-  SandboxDiagnostic,
   sandboxRunner,
   invokeFailure,
+  diagnosticLedger,
 } from "@rat-stack/capability/sandbox";
 import type {
   Invoke,
-  InvokeOutcome,
+  SandboxDiagnostic,
   SandboxRun,
   SandboxLimits,
+  WireOutcome,
 } from "@rat-stack/capability/sandbox";
-import type { RpcTarget as RpcTargetType } from "cloudflare:workers";
 import {
+  Context,
   Duration,
   Effect,
   Fiber,
@@ -31,8 +32,12 @@ interface ReleasableStub {
   readonly [Symbol.dispose]?: () => void;
 }
 
+export interface WorkerDispatcher {
+  readonly call: (name: string, input: Schema.Json) => Promise<WireOutcome>;
+}
+
 export interface DynamicWorkerEntrypoint extends ReleasableStub {
-  readonly run: (dispatcher: RpcTargetType) => Promise<GuestOutcomeWire>;
+  readonly run: (dispatcher: WorkerDispatcher) => Promise<GuestOutcomeWire>;
 }
 
 export interface DynamicWorker extends ReleasableStub {
@@ -68,7 +73,7 @@ const GuestOutcome = Schema.Union([
     result: Schema.Unknown,
   }),
   Schema.Struct({
-    diagnostic: Schema.optional(SandboxDiagnostic),
+    diagnosticId: Schema.optional(Schema.Int),
     logs: Schema.Array(Schema.String),
     message: Schema.String,
     ok: Schema.Literal(false),
@@ -104,35 +109,60 @@ const disposeQuietly = (stub: ReleasableStub): Effect.Effect<void> =>
 
 const decodeCallInput = Schema.decodeUnknownOption(Schema.Json);
 
+export interface WorkerRpcRuntimeService {
+  readonly load: Effect.Effect<
+    { readonly RpcTarget: new () => object },
+    SandboxError
+  >;
+}
+
+export const WorkerRpcRuntime = Context.Reference<WorkerRpcRuntimeService>(
+  "@rat-stack/site/WorkerRpcRuntime",
+  {
+    defaultValue: () => ({
+      load: Effect.tryPromise({
+        catch: (error) =>
+          sandboxError(
+            "protocol",
+            `Unable to load the Cloudflare RPC runtime: ${messageOf(error)}`
+          ),
+        try: () => import("cloudflare:workers"),
+      }),
+    }),
+  }
+);
+
 const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
-  function* makeRpcDispatcher(invoke: Invoke) {
+  function* makeRpcDispatcher(
+    invoke: Invoke,
+    ledger: ReturnType<typeof diagnosticLedger>
+  ) {
     const scope = yield* Effect.scope;
     const context = yield* Effect.context();
     const runPromise = Effect.runPromiseWith(context);
     const semaphore = yield* Semaphore.make(8);
 
-    return yield* Effect.tryPromise({
-      catch: (error) =>
-        sandboxError(
-          "protocol",
-          `Unable to load the Cloudflare RPC runtime: ${messageOf(error)}`
-        ),
-      try: () => import("cloudflare:workers"),
-    }).pipe(
+    const rpcRuntime = yield* WorkerRpcRuntime;
+
+    return yield* rpcRuntime.load.pipe(
       Effect.map(({ RpcTarget }) => {
         class InvokeDispatcher extends RpcTarget {
           readonly #invoke = invoke;
+
+          readonly #ledger = ledger;
 
           // @effect-diagnostics-next-line asyncFunction:off -- Cloudflare RPC requires a Promise-returning method at this boundary. This is the sandbox's way out, so `input` arrives untrusted and is parsed as JSON before any capability sees it.
           async call(
             name: string,
             // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the sandbox RPC boundary hands over untrusted input, which decodeCallInput parses as JSON.
             input: unknown
-          ): Promise<InvokeOutcome> {
+          ): Promise<WireOutcome> {
             const json = decodeCallInput(input);
 
             if (Option.isNone(json)) {
-              return invokeFailure("InvalidInput", "Tool input must be JSON");
+              return this.#ledger.issue(
+                invokeFailure("InvalidInput", "Tool input must be JSON")
+              );
             }
 
             try {
@@ -143,9 +173,11 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
                 )
               );
 
-              return await runPromise(Fiber.join(fiber));
+              return this.#ledger.issue(await runPromise(Fiber.join(fiber)));
             } catch {
-              return invokeFailure("HostDefect", "Capability execution failed");
+              return this.#ledger.issue(
+                invokeFailure("HostDefect", "Capability execution failed")
+              );
             }
           }
         }
@@ -188,7 +220,7 @@ export default class CodeExecutor extends WorkerEntrypoint {
         if (outcome.ok) return outcome.value;
         const error = new Error(outcome.error?.message ?? "capability failed");
         Object.assign(error, outcome.error);
-        Object.assign(error, { __ratDiagnostic: outcome.diagnostic });
+        Object.assign(error, { __ratDiagnostic: outcome.diagnosticId });
         throw error;
       }
     });
@@ -204,9 +236,10 @@ export default class CodeExecutor extends WorkerEntrypoint {
       return { ok: true, result, logs };
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
+      const claimed = cause?.__ratDiagnostic;
       return {
         ok: false,
-        diagnostic: cause?.__ratDiagnostic,
+        diagnosticId: Number.isInteger(claimed) ? claimed : undefined,
         message,
         logs,
         timeout: message === "${timeoutMessage}"
@@ -225,6 +258,8 @@ export const layerWorkerLoader = (
   const compatibilityDate = options.compatibilityDate ?? "2026-05-28";
 
   const run = (code: string, invoke: Invoke, names: readonly string[] = []) => {
+    const ledger = diagnosticLedger();
+
     const execute = Effect.acquireUseRelease(
       Effect.try({
         catch: (cause) =>
@@ -255,7 +290,7 @@ export const layerWorkerLoader = (
             try: () => worker.getEntrypoint(),
           }),
           (entrypoint) =>
-            makeRpcDispatcher(invoke).pipe(
+            makeRpcDispatcher(invoke, ledger).pipe(
               Effect.flatMap((dispatcher) =>
                 Effect.tryPromise({
                   catch: (cause) => {
@@ -307,7 +342,7 @@ export const layerWorkerLoader = (
                       ? `The program did not finish within ${Duration.format(timeout)}`
                       : outcome.message,
                     outcome.logs,
-                    outcome.diagnostic
+                    ledger.resolve(outcome.diagnosticId)
                   )
                 );
               })

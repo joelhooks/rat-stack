@@ -9,6 +9,7 @@ import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxTrust,
 } from "./fixtures/sandbox-conformance.js";
 import {
   ProbeActivity,
@@ -66,6 +67,11 @@ describe("sandbox conformance", () => {
   it.layer(TestLayer)("subprocess", (test) => {
     test.effect("returns the shared success, diagnostic and audit shapes", () =>
       checkSandboxConformance((code) => projection.capability.handler({ code }))
+    );
+
+    test.effect(
+      "trusts only host-issued diagnostics and clamps unknown tool names",
+      () => checkSandboxTrust((code) => projection.capability.handler({ code }))
     );
 
     test.effect("enforces the shared call and output limits", () =>

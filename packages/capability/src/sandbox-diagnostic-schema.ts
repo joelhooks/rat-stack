@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+export const DIAGNOSTIC_TAG_MAX = 128;
+
 export const SandboxDiagnostic = Schema.Struct({
   kind: Schema.Literals([
     "ParseError",
@@ -14,7 +16,9 @@ export const SandboxDiagnostic = Schema.Struct({
     "HostFailure",
   ]),
   message: Schema.String,
-  tag: Schema.optional(Schema.String),
+  tag: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(DIAGNOSTIC_TAG_MAX))
+  ),
 });
 
 export type SandboxDiagnosticData = typeof SandboxDiagnostic.Type;

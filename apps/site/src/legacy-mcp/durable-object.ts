@@ -14,6 +14,9 @@ const SESSION_KEY = "session";
 
 const loadLegacyMcpRuntime = Effect.promise(() => import("./runtime.js"));
 
+export const legacyMcpSandbox = (loader: WorkerLoaderBinding) =>
+  Layer.merge(layerWorkerLoader(loader, sandboxLimits), workerAssetsLayer);
+
 export default class LegacyMcp extends Cloudflare.DurableObject<LegacyMcp>()(
   "LegacyMcp",
   Effect.gen(function* makeLegacyMcp() {
@@ -32,10 +35,7 @@ export default class LegacyMcp extends Cloudflare.DurableObject<LegacyMcp>()(
     const { legacyMcpRuntime } = yield* loadLegacyMcpRuntime;
 
     const forward = yield* legacyMcpRuntime(
-      Layer.merge(
-        layerWorkerLoader(bindings.CODE_SANDBOX, sandboxLimits),
-        workerAssetsLayer
-      ),
+      legacyMcpSandbox(bindings.CODE_SANDBOX),
       flags
     );
 

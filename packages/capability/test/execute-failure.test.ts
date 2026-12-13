@@ -10,7 +10,11 @@ import { RpcTest } from "effect/rpc";
 import { TestConsole } from "effect/testing";
 
 import { ExecuteError } from "../src/execute-error.js";
-import { SandboxDiagnostic } from "../src/sandbox-diagnostic-schema.js";
+import {
+  DIAGNOSTIC_TAG_MAX,
+  SandboxDiagnostic,
+} from "../src/sandbox-diagnostic-schema.js";
+import { modelSafeMessage } from "../src/sandbox-diagnostic.js";
 import { Sandbox } from "../src/sandbox-port.js";
 import { layerSubprocess } from "../src/sandbox-subprocess.js";
 import { toCodeMode, toExecuteCapability } from "../src/to-code-mode.js";
@@ -135,11 +139,19 @@ it.effect.prop(
 
       expect(Schema.is(ExecuteError)(failure)).toBe(true);
       expect(failure).toMatchObject({
-        ...diagnostic,
+        kind: diagnostic.kind,
         logs,
+        message: modelSafeMessage(diagnostic.message),
         toolCalls: ["echo"],
         truncated,
       });
+
+      const { tag } = yield* Schema.decodeUnknownEffect(ExecuteError)(failure);
+
+      expect(tag === undefined).toBe(diagnostic.tag === undefined);
+      expect(
+        new TextEncoder().encode(JSON.stringify(tag ?? "")).length
+      ).toBeLessThanOrEqual(DIAGNOSTIC_TAG_MAX);
     }).pipe(
       Effect.provideService(Sandbox, {
         run: () =>

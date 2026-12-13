@@ -274,7 +274,10 @@ describe("built MCP server", () => {
     });
   });
 
-  it("caps code-mode tool calls and output with the CLI limits", async () => {
+  it.each([
+    { flags: ["--code-mode"], surface: "code mode" },
+    { flags: ["--devtools", "--code-mode"], surface: "devtools code mode" },
+  ])("caps tool calls and output in $surface", async ({ flags }) => {
     const { maxOutputBytes, maxToolCalls } = codeModeLimits;
 
     const responses = await mcpConversation(
@@ -303,7 +306,7 @@ describe("built MCP server", () => {
           },
         },
       ],
-      ["--code-mode"]
+      flags
     );
 
     const calls = decodeExecuteCall(

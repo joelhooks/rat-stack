@@ -1,19 +1,34 @@
 import { Cause, Effect, Option, Schema } from "effect";
 
+import { DIAGNOSTIC_TAG_MAX } from "./sandbox-diagnostic-schema.js";
 import { modelSafeMessage } from "./sandbox-diagnostic.js";
 import type { SandboxDiagnosticData } from "./sandbox-diagnostic.js";
 import { SandboxError } from "./sandbox-error.js";
 import { invokeFailure } from "./sandbox-invoke.js";
-import { boundOutput, resolveLimits } from "./sandbox-limits.js";
+import { boundOutput, jsonPrefix, resolveLimits } from "./sandbox-limits.js";
 import type { SandboxLimits } from "./sandbox-limits.js";
 import type { Invoke, SandboxRun } from "./sandbox-service.js";
 
+const UNKNOWN_TOOL_NAME_BYTES = 64;
+
+const boundDiagnostic = ({
+  kind,
+  message,
+  tag,
+}: SandboxDiagnosticData): SandboxDiagnosticData => {
+  const bounded = { kind, message: modelSafeMessage(message) };
+
+  return tag === undefined
+    ? bounded
+    : {
+        ...bounded,
+        tag: jsonPrefix(modelSafeMessage(tag), DIAGNOSTIC_TAG_MAX),
+      };
+};
+
 const diagnosticOf = (error: SandboxError): SandboxDiagnosticData => {
   if (error.diagnostic !== undefined) {
-    return {
-      ...error.diagnostic,
-      message: modelSafeMessage(error.diagnostic.message),
-    };
+    return boundDiagnostic(error.diagnostic);
   }
 
   if (error.reason === "timeout") {
@@ -60,6 +75,14 @@ export const sandboxRunner = (
       maxToolCalls: overrides.maxToolCalls ?? configured.maxToolCalls,
     });
 
+    const known = new Set([...names, "$codemode.search"]);
+
+    const recorded = (name: string): string =>
+      known.has(name) ? name : jsonPrefix(name, UNKNOWN_TOOL_NAME_BYTES);
+
+    const recordedCalls = (calls: readonly string[]): string[] =>
+      calls.slice(0, limits.maxToolCalls).map(recorded);
+
     return Effect.gen(function* normalizedSandboxRun() {
       const toolCalls: string[] = [];
 
@@ -77,7 +100,7 @@ export const sandboxRunner = (
           });
         }
 
-        toolCalls.push(name);
+        toolCalls.push(recorded(name));
 
         return invoke(name, input);
       };
@@ -89,9 +112,7 @@ export const sandboxRunner = (
               ...value,
               diagnostic: value.diagnostic ?? null,
               result,
-              toolCalls: value.toolCalls?.slice(0, limits.maxToolCalls) ?? [
-                ...toolCalls,
-              ],
+              toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
             })),
             Effect.orElseSucceed((): SandboxRun => ({
               diagnostic: {
@@ -100,9 +121,7 @@ export const sandboxRunner = (
               },
               logs: value.logs,
               result: null,
-              toolCalls: value.toolCalls?.slice(0, limits.maxToolCalls) ?? [
-                ...toolCalls,
-              ],
+              toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
             }))
           )
         ),
@@ -140,7 +159,14 @@ export const sandboxRunner = (
         )
       );
 
-      return boundOutput(outcome, limits.maxOutputBytes);
+      const { diagnostic } = outcome;
+
+      return boundOutput(
+        diagnostic === null || diagnostic === undefined
+          ? outcome
+          : { ...outcome, diagnostic: boundDiagnostic(diagnostic) },
+        limits.maxOutputBytes
+      );
     });
   };
 };

@@ -6,6 +6,7 @@ import { SandboxError } from "./sandbox-error.js";
 import {
   Sandbox,
   SandboxDiagnostic,
+  diagnosticLedger,
   sandboxRunner,
 } from "./sandbox-service.js";
 import type {
@@ -13,6 +14,7 @@ import type {
   InvokeOutcome,
   SandboxRun,
   SandboxLimits,
+  WireOutcome,
 } from "./sandbox-service.js";
 
 export const RUNNER_SOURCE = String.raw`
@@ -66,6 +68,7 @@ const bridge = new Script([
   "  const stringify = JSON.stringify;",
   "  const ContextError = Error;",
   "  const assign = Object.assign;",
+  "  const isInteger = Number.isInteger;",
   "  const pending = new Map();",
   "  let nextId = 1;",
   "  const names = [];",
@@ -94,7 +97,7 @@ const bridge = new Script([
   "    else {",
   '      const error = new ContextError((message.error && message.error.message) || "capability failed");',
   "      assign(error, message.error);",
-  "      assign(error, { __ratDiagnostic: message.diagnostic });",
+  "      assign(error, { __ratDiagnostic: message.diagnosticId });",
   "      waiter.reject(error);",
   "    }",
   "  };",
@@ -103,7 +106,8 @@ const bridge = new Script([
   "      const result = await program(tools, console);",
   '      hostDone(stringify({ type: "done", result: result === undefined ? null : result }));',
   "    } catch (error) {",
-  '      hostDone(stringify({ type: "error", diagnostic: error?.__ratDiagnostic, message: error instanceof Error ? error.message : String(error) }));',
+  "      const claimed = error?.__ratDiagnostic;",
+  '      hostDone(stringify({ type: "error", diagnosticId: isInteger(claimed) ? claimed : undefined, message: error instanceof Error ? error.message : String(error) }));',
   "    }",
   "  };",
   "  return { tools, console, deliver, execute, configure };",
@@ -140,7 +144,7 @@ rl.on("line", (line) => {
     const outcome = {
       type: "error",
       reason: error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" ? "timeout" : "threw",
-      diagnostic: error.name === "SyntaxError" ? { kind: "ParseError", message: "The program has invalid JavaScript syntax" } : error.__ratDiagnostic,
+      diagnostic: error.name === "SyntaxError" ? { kind: "ParseError", message: "The program has invalid JavaScript syntax" } : undefined,
       message: error instanceof Error ? error.message : String(error),
     };
     send({ ...outcome, logs }).then(
@@ -165,6 +169,7 @@ const ChildMessage = Schema.Union([
   }),
   Schema.Struct({
     diagnostic: Schema.optionalKey(SandboxDiagnostic),
+    diagnosticId: Schema.optionalKey(Schema.Int),
     logs: Schema.Array(Schema.String),
     message: Schema.String,
     reason: Schema.optional(Schema.Literals(["threw", "timeout"])),
@@ -183,7 +188,7 @@ type HostMessage =
       readonly timeoutMillis: number;
       readonly type: "run";
     }
-  | ({ readonly id: number; readonly type: "result" } & InvokeOutcome);
+  | ({ readonly id: number; readonly type: "result" } & WireOutcome);
 
 const encoder = new TextEncoder();
 
@@ -235,6 +240,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
         )
       );
 
+      const ledger = diagnosticLedger();
+
       const outbox = yield* Queue.unbounded<Uint8Array, Cause.Done>();
       yield* Stream.fromQueue(outbox).pipe(
         Stream.run(handle.stdin),
@@ -270,7 +277,11 @@ const makeSubprocess = (options?: SubprocessOptions) =>
                 if (message.type === "call") {
                   return invoke(message.name, message.input).pipe(
                     Effect.flatMap((result: InvokeOutcome) =>
-                      send({ id: message.id, type: "result", ...result })
+                      send({
+                        id: message.id,
+                        type: "result",
+                        ...ledger.issue(result),
+                      })
                     ),
                     Effect.andThen(Effect.succeedNone)
                   );
@@ -280,7 +291,9 @@ const makeSubprocess = (options?: SubprocessOptions) =>
                   message.type === "done"
                     ? { logs: message.logs, result: message.result }
                     : new SandboxError({
-                        diagnostic: message.diagnostic,
+                        diagnostic:
+                          message.diagnostic ??
+                          ledger.resolve(message.diagnosticId),
                         logs: message.logs,
                         message: message.message,
                         reason: message.reason ?? "threw",
