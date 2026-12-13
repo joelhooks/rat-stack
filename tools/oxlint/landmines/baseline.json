@@ -810,7 +810,7 @@
         "decodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local learner JSONL adapter behind the ratstack CLI; one read per command, not a Worker path."
+      "reason": "Local learner preferences adapter behind the ratstack CLI and its local mcp server; one small file per call, never in a Worker."
     }
   ],
   "packages/deploy/src/checks.ts": [
@@ -933,7 +933,7 @@
         "decodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local learner JSONL adapter behind the ratstack CLI; a few lines per command, not a Worker path."
+      "reason": "Local learner JSONL adapter behind the ratstack CLI and its local mcp server; it decodes each line of a log capped at 16 MiB, on the operator's machine, never in a Worker."
     },
     {
       "budget": [
@@ -947,7 +947,7 @@
         "encodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local learner JSONL adapter behind the ratstack CLI; a few lines per command, not a Worker path."
+      "reason": "Local learner JSONL adapter behind the ratstack CLI and its local mcp server; it decodes each line of a log capped at 16 MiB, on the operator's machine, never in a Worker."
     },
     {
       "budget": [
@@ -961,7 +961,7 @@
         "encodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local learner JSONL adapter behind the ratstack CLI; a few lines per command, not a Worker path."
+      "reason": "Local learner JSONL adapter behind the ratstack CLI and its local mcp server; it decodes each line of a log capped at 16 MiB, on the operator's machine, never in a Worker."
     },
     {
       "budget": [
@@ -975,7 +975,7 @@
         "encodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local learner JSONL adapter behind the ratstack CLI; a few lines per command, not a Worker path."
+      "reason": "Local learner JSONL adapter behind the ratstack CLI and its local mcp server; it decodes each line of a log capped at 16 MiB, on the operator's machine, never in a Worker."
     },
     {
       "budget": [
@@ -990,7 +990,7 @@
         "encodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local learner JSONL adapter behind the ratstack CLI; a few lines per command, not a Worker path."
+      "reason": "Local learner JSONL adapter behind the ratstack CLI and its local mcp server; it decodes each line of a log capped at 16 MiB, on the operator's machine, never in a Worker."
     }
   ],
   "apps/site/src/asset-directory.ts": [
@@ -1040,7 +1040,7 @@
         "decodeUnknownEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local CLI prompt library reads the built manifest once per command, not per Worker request."
+      "reason": "Local CLI prompt library, also behind the local serve and mcp commands; it re-reads per call on the operator's machine, never in a Worker."
     },
     {
       "budget": [
@@ -1049,7 +1049,7 @@
         "decodeUnknownEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local CLI prompt library reads the built manifest once per command, not per Worker request."
+      "reason": "Local CLI prompt library, also behind the local serve and mcp commands; it re-reads per call on the operator's machine, never in a Worker."
     }
   ],
   "apps/cli/src/cafe.ts": [
@@ -1060,7 +1060,7 @@
         "decodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local CLI cafe directory reads its JSON once per command, not per Worker request."
+      "reason": "Local CLI cafe directory, also behind the local serve and mcp commands; it re-reads per call on the operator's machine, never in a Worker."
     },
     {
       "budget": [
@@ -1069,7 +1069,7 @@
         "decodeEffect",
         "Schema.fromJsonString"
       ],
-      "reason": "Local CLI cafe directory reads its JSON once per command, not per Worker request."
+      "reason": "Local CLI cafe directory, also behind the local serve and mcp commands; it re-reads per call on the operator's machine, never in a Worker."
     }
   ]
 }

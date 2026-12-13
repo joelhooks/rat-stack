@@ -212,3 +212,64 @@ effectIt.effect(
       );
     }).pipe(Effect.provide(NodeServices.layer))
 );
+
+effectIt.effect(
+  "real Oxlint config budgets a schema compile with a readable fence message",
+  () =>
+    Effect.gen(function* lintSchemaCompile() {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const root = path.resolve(import.meta.dirname, "../../..");
+
+      const directory = yield* fs.makeTempDirectoryScoped({
+        prefix: "rat-schema-compile-",
+      });
+
+      const source = path.join(directory, "packages/fixture/src");
+
+      yield* fs.makeDirectory(source, { recursive: true });
+
+      const file = path.join(source, "parse.ts");
+
+      yield* fs.writeFileString(
+        file,
+        'import { Schema } from "effect";\nexport const parse = (input: unknown) =>\n  Schema.decodeUnknownSync(Schema.Struct({ id: Schema.Number }))(input);\n'
+      );
+
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(
+          process.execPath,
+          [
+            "node_modules/oxlint/bin/oxlint",
+            "--config",
+            "oxlint.config.ts",
+            "--format",
+            "json",
+            file,
+          ],
+          { cwd: root }
+        )
+      );
+
+      const output = yield* Stream.mkString(Stream.decodeText(handle.stdout));
+
+      const { diagnostics } = yield* decodeReport(output);
+
+      const compiles = diagnostics.filter(
+        ({ code }) => code === "rat-stack-patterns(hoist-schema-compile)"
+      );
+
+      expect(compiles.map(({ severity }) => severity)).toEqual(["warning"]);
+
+      for (const { message } of compiles) {
+        expect(fenceMessage(message), message).toBeDefined();
+        expect(readBudget(message)).toEqual([
+          "compile",
+          ["parse"],
+          "decodeUnknownSync",
+          "Schema.Struct",
+        ]);
+      }
+    }).pipe(Effect.provide(NodeServices.layer))
+);

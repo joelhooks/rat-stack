@@ -130,17 +130,38 @@ describe("rat-stack pattern rules", () => {
         'import { Schema as Sch } from "effect"; export function parse(input: unknown) { return Sch.is(Sch.Literals(["a", "b"]))(input); }',
         'import { decodeUnknownSync as decode, Struct, String } from "effect/Schema"; export const parse = (input: unknown) => decode(Struct({ name: String }))(input);',
         'import * as Parser from "effect/SchemaParser"; import { Schema } from "effect"; export const parse = (input: unknown) => Parser.decodeUnknownSync(Schema.Struct({ id: Schema.Number }))(input);',
-        'import { Schema } from "effect"; export class Store { read(input: unknown) { return Schema.asserts(Schema.Struct({ id: Schema.Number }), input); } }',
+        'import { Schema } from "effect"; const { decodeUnknownSync, Struct, String } = Schema; export const parse = (input: unknown) => decodeUnknownSync(Struct({ name: String }))(input);',
+        'import { Schema } from "effect"; const decode = Schema.decodeUnknownSync; export const parse = (input: unknown) => decode(Schema.Struct({ name: Schema.String }))(input);',
+        'import { Schema } from "effect"; export const parse = (input: unknown) => { const Item = Schema.Struct({ id: Schema.String }); const Pair = Schema.Struct({ left: Item, right: Item }); return Schema.decodeUnknownSync(Pair)(input); };',
+        'import { Schema } from "effect"; export const parse = (input: unknown) => { let Body = Schema.Struct({ id: Schema.Number }); return Schema.decodeUnknownSync(Body)(input); };',
+        'import * as Parser from "effect/SchemaParser"; import { Schema } from "effect"; export const build = (input: unknown) => Parser.makeEffect(Schema.Struct({ id: Schema.Number }))(input);',
+        'import { Schema } from "effect"; export const build = () => Schema.Struct({ id: Schema.Number }).make({ id: 1 });',
+        'import { Schema } from "effect"; export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.toType(Schema.Struct({ id: Schema.Number })))(input);',
         'import { Schema } from "effect"; export const parse = (input: unknown) => { const Body = Schema.Struct({ id: Schema.Number }); return Schema.decodeUnknownSync(Body)(input); };',
       ]) {
         fixture("packages/core/src", source).rejects(literal);
       }
+
+      fixture(
+        "packages/core/src",
+        'import { Schema } from "effect"; export class Store { read(input: unknown) { return Schema.asserts(Schema.Struct({ id: Schema.Number }), input); } }'
+      ).rejects("checks against a schema built inside a function body");
+
+      fixture(
+        "packages/core/src",
+        'import { Schema } from "effect"; export const parse = (input: unknown) => { const Body = (Schema.Struct({ id: Schema.Number }) satisfies unknown); return Schema.decodeUnknownSync(Body)(input); };'
+      ).rejects('"decodeUnknownSync","Schema.Struct"]');
 
       for (const source of [
         `import { Schema } from "effect"; ${user} export const parse = (text: string) => Schema.decodeEffect(Schema.fromJsonString(User))(text);`,
         `import * as S from "effect/Schema"; const User = S.Struct({ name: S.String }); export const save = (user: typeof User.Type) => S.encodeEffect(S.fromJsonString(User))(user);`,
         `import { Schema } from "effect"; export const isList = (value: unknown) => Schema.is(Schema.Array(Schema.Unknown))(value);`,
         `import { Schema } from "effect"; ${user} export const check = (input: unknown) => Schema.decodeUnknownSync(User.pipe(Schema.brand("User")))(input);`,
+        'import { Schema } from "effect"; export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.String.check(Schema.makeFilter((value) => value.length > 0)))(input);',
+        `import { pipe, Schema } from "effect"; ${user} export const check = (input: unknown) => Schema.decodeUnknownSync(pipe(User, Schema.brand("User")))(input);`,
+        `import { Schema } from "effect"; import { pipe } from "effect/Function"; ${user} export const check = (input: unknown) => Schema.decodeUnknownSync(pipe(User, Schema.brand("User")))(input);`,
+        `import { Schema } from "effect"; ${user} export const check = (input: unknown) => Schema.decodeUnknownSync(User.mapFields((fields) => fields))(input);`,
+        `import { Schema } from "effect"; ${user} export const save = (user: typeof User.Type) => Schema.encodeSync(Schema.fromJsonString(User, { space: 2 }))(user);`,
       ]) {
         fixture("apps/site/src", source).rejects(derived);
       }
@@ -153,6 +174,10 @@ describe("rat-stack pattern rules", () => {
         `import { Schema } from "effect"; ${user} export const pretty = () => Schema.fromJsonString(User).pipe(Schema.encode({ decode: Schema.String, encode: Schema.String }));`,
         `import { Schema } from "effect"; export class Store { static decode = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.Number })); }`,
         'import { Schema } from "other"; export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.Struct({}))(input);',
+        'import { Schema } from "effect"; export const parseMin = (min: number, input: unknown) => Schema.decodeUnknownSync(Schema.String.check(Schema.makeFilter((value) => value.length > min)))(input);',
+        'import { Schema } from "effect"; export class Parser { readonly field = Schema.String; parse(input: unknown) { return Schema.decodeUnknownSync(Schema.Struct({ value: this.field }))(input); } }',
+        `import { Schema } from "effect"; ${user} export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.toType(User))(input);`,
+        `import { Schema } from "effect"; ${user} export const parse = (input: unknown) => { let Body = User; Body = Schema.Struct({ id: Schema.Number }); return Schema.decodeUnknownSync(Body)(input); };`,
       ]) {
         fixture("packages/core/src", source).passes();
       }
