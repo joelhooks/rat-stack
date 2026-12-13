@@ -18,7 +18,7 @@ diagram: |-
 
 # Durability
 
-**Effect is not BEAM.** Durability lives in storage. [Effect](/lore/effect-basics) runs each [fiber](/lore/concurrent-work-needs-an-owner) as a concurrent computation in one JavaScript runtime, not as an isolated process. Effect 4.0.0 has no OTP restart supervisor. Its structured fiber ownership is useful, but it does not rebuild lost state.
+**Effect is not BEAM.** Durability lives in storage. [Effect](/lore/effect-basics) runs each [fiber](/lore/concurrent-work-needs-an-owner) as a concurrent computation in one JavaScript runtime, not as an isolated process. Effect 4.2.0 has no OTP restart supervisor. Its `Supervisor` module only observes fibers. Its structured fiber ownership is useful, but it does not rebuild lost state.
 
 > Remember from chapters 8 and 9 that processes lose their state on termination.
 
@@ -105,7 +105,7 @@ If no durable record exists, call the work best-effort. A running fiber, an in-m
 
 ## Principles, ranked
 
-Rank by risk of lost work, repeated effects, and cascading failure. The numbers are this skill's priorities, not a ranking from the books. Every Effect answer below exists in the pinned 4.0.0; the Effect map shows the check.
+Rank by risk of lost work, repeated effects, and cascading failure. The numbers are this skill's priorities, not a ranking from the books. Every Effect answer below exists in the pinned 4.2.0; the Effect map shows the check.
 
 1. **Persist accepted intent and recovery progress. Name the backend.**
    - Failure prevented: A healthy restarted worker silently loses accepted work.
@@ -137,7 +137,7 @@ Rank by risk of lost work, repeated effects, and cascading failure. The numbers 
    - Book evidence: [B3]; [B4] §§5.3, 5.6
 8. **Stop calling a known-unhealthy dependency and probe recovery explicitly.**
    - Failure prevented: Retrying doomed calls exhausts the capacity recovery needs.
-   - Effect answer and remaining work: No circuit-breaker API in 4.0.0. Model closed, open, and half-open in XState.
+   - Effect answer and remaining work: `effect/persistence/CircuitBreaker`, marked experimental, keeps closed, open, and half-open state per key in a memory or Redis store. A memory store keeps state in one process. 4.0.0 had no circuit-breaker API, so this entry said to model closed, open, and half-open in XState. Choosing between the two is open.
    - Book evidence: [B4] §5.2; [B11]
 9. **Recover from known state, with stable replay inputs and recoverable deadlines.**
    - Failure prevented: Restart changes old decisions or forgets scheduled work.
@@ -202,7 +202,7 @@ This is house composition, not a claim that the authors recommend these products
 
 Keep one recovery authority for each operation. When an existing Durable Object or database already owns progress, adapt it; do not add a second ledger by default.
 
-`Effect.forkDetach` is the detached-fiber name in 4.0.0; there is no `forkDaemon`. Detaching changes lifetime inside a live runtime. It does not persist work. On a Worker it can also lose telemetry. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L26-L29) measured this under `pnpm dev`: Alchemy builds exporters per event and flushes them when the event's scope closes, so spans and logs a detached fiber makes after the response vanished. Hand post-response work to `waitUntil`, which holds the event open until the work settles.
+`Effect.forkDetach` is the detached-fiber name in 4.2.0; there is no `forkDaemon`. Detaching changes lifetime inside a live runtime. It does not persist work. On a Worker it can also lose telemetry. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/slides/pages/telemetry/04-background-own-root.md#L26-L29) measured this under `pnpm dev`: Alchemy builds exporters per event and flushes them when the event's scope closes, so spans and logs a detached fiber makes after the response vanished. Hand post-response work to `waitUntil`, which holds the event open until the work settles.
 
 ## Check the uncomfortable boundaries
 
