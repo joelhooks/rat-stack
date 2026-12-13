@@ -137,7 +137,7 @@ Rank by risk of lost work, repeated effects, and cascading failure. The numbers 
    - Book evidence: [B3]; [B4] §§5.3, 5.6
 8. **Stop calling a known-unhealthy dependency and probe recovery explicitly.**
    - Failure prevented: Retrying doomed calls exhausts the capacity recovery needs.
-   - Effect answer and remaining work: `effect/persistence/CircuitBreaker`, marked experimental, keeps closed, open, and half-open state per key in a memory or Redis store. A memory store keeps state in one process. 4.0.0 had no circuit-breaker API, so this entry said to model closed, open, and half-open in XState. Choosing between the two is open.
+   - Effect answer and remaining work: `effect/persistence/CircuitBreaker`, marked experimental, keeps closed, open, and half-open state per key in a memory or Redis store. A memory store keeps state in one process. When the store cannot admit a call, `onStoreError` decides what happens: `"allow"`, the default, runs the call unrecorded, and `"fail"` fails it with `CircuitBreakerStoreError`. 4.0.0 had no circuit-breaker API, so this entry said to model closed, open, and half-open in XState. Choosing between the two is open.
    - Book evidence: [B4] §5.2; [B11]
 9. **Recover from known state, with stable replay inputs and recoverable deadlines.**
    - Failure prevented: Restart changes old decisions or forgets scheduled work.
