@@ -227,7 +227,7 @@
     "packages/motion/src/spring.pure.ts": "d2f8bd5590ffe8ae8425f946b5c0cf899efccc45b3b824f2136b05ed330b1934",
     "packages/motion/test/spring.test.ts": "684563bff202d4a2db786fc08c08e179691b9e09a0d0d05a0640b7566b3766ef",
     "README.md": "9799155937149d75ff37f4f8b95ac2f7237411f1e1ec36b7a7a49b1151e70e02",
-    "scripts/oxlint-plugin-patterns.ts": "14e5f70f6ed34da41661bd30b125185dc0a3315092820c51dcea9781dbb207c3",
+    "scripts/oxlint-plugin-patterns.ts": "089195a770895a625a38c240f949e0705d4fc5b550074330763366408f26c83c",
     "skills/add-a-capability/SKILL.md": "45d95132b66d1ed885b8ac78aa87712a3205da808805c4727660a022a2969f6d",
     "skills/add-a-feature-flag/SKILL.md": "ae81c5ff23596a313ea15bdfbe94a8ab524f1eb6b15bf7cb4535f355de84e6df",
     "skills/add-a-lifecycle-machine/SKILL.md": "b2d874d0e2ef22c6c307913f0c09f335a5a56845026f95f1a4cb865f68fdab21",

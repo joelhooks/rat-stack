@@ -27,6 +27,11 @@ fail() {
 }
 
 printf '== cold-clone acceptance ==\n'
+turbo_concurrency=()
+if [[ -n "${ACCEPTANCE_CONCURRENCY:-}" ]]; then
+  turbo_concurrency=("--concurrency=${ACCEPTANCE_CONCURRENCY}")
+  printf 'turbo concurrency: %s\n' "$ACCEPTANCE_CONCURRENCY"
+fi
 if [[ $# -gt 0 ]]; then
   source_url="$1"
 else
@@ -83,10 +88,20 @@ if ! pnpm install --frozen-lockfile; then
   fail "pnpm install --frozen-lockfile failed after the workspace rename"
 fi
 
+step="build content build dependencies"
+if ! pnpm turbo run build --filter "${acceptance_scope}/site^..." --summarize "${turbo_concurrency[@]}"; then
+  fail "workspace builds that site content generation imports failed after the workspace rename"
+fi
+
+step="snapshot renamed sources"
+if ! pnpm git-snapshot; then
+  fail "pnpm git-snapshot failed after the workspace rename"
+fi
+
 # A longer or shorter scope changes line lengths, so the formatter rewraps.
 # Turbo's //#lint graph decides what type-aware formatting needs built.
 step="generate worker content"
-if ! pnpm turbo run generate --filter "${acceptance_scope}/site" --summarize; then
+if ! pnpm turbo run generate --filter "${acceptance_scope}/site" --summarize "${turbo_concurrency[@]}"; then
   fail "site content generation or its workspace builds failed after the workspace rename"
 fi
 
@@ -155,8 +170,13 @@ if ! pnpm fix; then
   fail "pnpm fix failed after adding the throwaway capability"
 fi
 
+step="snapshot edited sources"
+if ! pnpm git-snapshot; then
+  fail "pnpm git-snapshot failed after adding the throwaway capability"
+fi
+
 step="full gate"
-if ! pnpm turbo run check test build --summarize; then
+if ! pnpm turbo run check test build --summarize "${turbo_concurrency[@]}"; then
   fail "pnpm turbo run check test build failed"
 fi
 

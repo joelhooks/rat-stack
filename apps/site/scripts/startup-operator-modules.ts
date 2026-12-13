@@ -1,7 +1,20 @@
 import { Effect, Schema } from "effect";
 
-const operatorModule =
-  /(?:^|\/)(?:packages\/swag|@rat-stack\/swag)\/(?:src|dist)\/Contact\/(?:ContactOperator|EvidenceOperator)\.[cm]?[jt]s$/u;
+const operatorTail =
+  /^(?:src|dist)\/Contact\/(?:ContactOperator|EvidenceOperator)\.[cm]?[jt]s$/u;
+
+const swagRoots = ["packages/swag/", "@rat-stack/swag/"] as const;
+
+const isOperatorModule = (module: string) =>
+  swagRoots.some((root) => {
+    const at = module.lastIndexOf(root);
+
+    return (
+      at !== -1 &&
+      (at === 0 || module[at - 1] === "/") &&
+      operatorTail.test(module.slice(at + root.length))
+    );
+  });
 
 export class StartupOperatorModule extends Schema.TaggedError<
   StartupOperatorModule,
@@ -19,7 +32,7 @@ export const assertNoOperatorModules = (
   worker: string,
   modules: readonly string[]
 ) => {
-  const imported = modules.filter((module) => operatorModule.test(module));
+  const imported = modules.filter(isOperatorModule);
 
   return imported.length === 0
     ? Effect.void

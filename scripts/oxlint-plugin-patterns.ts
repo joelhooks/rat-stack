@@ -460,6 +460,8 @@ const isEffectCall = (
   );
 };
 
+const flagModules = new Set(["@rat-stack/core/flags", "@rat-stack/flags"]);
+
 const cacheConstructors = [
   "cached",
   "cachedWithTTL",
@@ -1602,10 +1604,7 @@ const flagRemovalDate = defineRule({
 
         if (
           !direct &&
-          !(
-            identity?.name === "defineFlag" &&
-            /^@rat-stack\/(?:core\/flags|flags)$/u.test(identity.module)
-          )
+          !(identity?.name === "defineFlag" && flagModules.has(identity.module))
         ) {
           return;
         }
