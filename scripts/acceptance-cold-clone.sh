@@ -66,10 +66,12 @@ while IFS= read -r -d '' file; do
   replace_refs "$file"
 done < <(
   rg --hidden --files-with-matches --null -F '@rat-stack/' \
-    -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' . || true
+    -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' \
+    -g '!.brain/data/git-snapshot.json' . || true
 )
 remaining="$(rg --hidden --files-with-matches -F '@rat-stack/' \
-  -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' . || true)"
+  -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' \
+  -g '!.brain/data/git-snapshot.json' . || true)"
 if [[ -n "$remaining" ]]; then
   printf 'remaining @rat-stack/ references:\n%s\n' "$remaining" >&2
   fail "workspace rename left old package references"
