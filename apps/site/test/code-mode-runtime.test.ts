@@ -121,6 +121,15 @@ test.provider(
       yield* checkSandboxTrust((code) => executeProgram(code));
       yield* checkSandboxHang((code) => executeProgram(code));
 
+      const walled = yield* executeProgram(
+        "await new Promise((resolve) => setTimeout(resolve, 60000)); return 1;"
+      ).pipe(
+        Effect.flip,
+        Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError))
+      );
+
+      expect(walled.kind).toBe("TimeoutExceeded");
+
       const moduleSplice = (body: string) =>
         executeProgram(
           `}\n${body}\nexport const unused = async function () {`
@@ -145,7 +154,7 @@ test.provider(
       );
 
       const reentry = yield* executeProgram(
-        'const { default: Executor } = await import("./executor.js"); const nested = await Executor.prototype.run.call({}, { call: async () => ({ ok: true, value: 1 }) }); return nested.message;'
+        'const { default: Executor } = await import("./executor.js"); const nested = await Executor.prototype.run.call({}, { call: async () => ({ ok: true, value: 1 }) }); return JSON.parse(nested).message;'
       );
 
       expect(reentry).toMatchObject({ result: "The executor already ran" });

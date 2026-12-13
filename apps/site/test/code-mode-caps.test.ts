@@ -131,18 +131,20 @@ const scriptedGuest = (source: string, dispatcher: WorkerDispatcher) => {
 };
 
 const toWire = (reply: GuestReply) =>
-  reply.ok
-    ? {
-        kind: "done" as const,
-        logs: reply.logs,
-        result: JSON.stringify(reply.result),
-      }
-    : {
-        diagnosticId: reply.diagnosticId,
-        kind: "threw" as const,
-        logs: reply.logs,
-        message: reply.message,
-      };
+  JSON.stringify(
+    reply.ok
+      ? {
+          kind: "done",
+          logs: reply.logs,
+          result: JSON.stringify(reply.result),
+        }
+      : {
+          diagnosticId: reply.diagnosticId,
+          kind: "threw",
+          logs: reply.logs,
+          message: reply.message,
+        }
+  );
 
 const scriptedLoader: WorkerLoaderBinding = {
   load: ({ modules }) => ({

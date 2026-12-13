@@ -40,7 +40,7 @@ export interface WorkerDispatcher {
 }
 
 export interface DynamicWorkerEntrypoint extends ReleasableStub {
-  readonly run: (dispatcher: WorkerDispatcher) => Promise<GuestOutcomeWire>;
+  readonly run: (dispatcher: WorkerDispatcher) => Promise<string>;
 }
 
 export interface DynamicWorker extends ReleasableStub {
@@ -94,9 +94,9 @@ const syntaxFailure = /SyntaxError|Unexpected token|Unexpected end/u;
 
 const runtimeTimeout = /CPU time limit|exceeded CPU|timed out|had hung/iu;
 
-type GuestOutcomeWire = typeof GuestOutcome.Encoded;
-
-const decodeGuestOutcome = Schema.decodeUnknownEffect(GuestOutcome);
+const decodeGuestOutcome = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(GuestOutcome)
+);
 
 const messageOf = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);
@@ -238,6 +238,8 @@ const assign = Object.assign;
 const create = Object.create;
 const freeze = Object.freeze;
 const defineProperty = Object.defineProperty;
+const setPrototypeOf = Object.setPrototypeOf;
+const includes = Function.prototype.call.bind(Array.prototype.includes);
 const isInteger = Number.isInteger;
 const names = ${JSON.stringify(names)};
 let entered = false;
@@ -264,17 +266,25 @@ const failure = (cause, logs) => {
   let claimed;
   try { claimed = cause?.__ratDiagnostic; } catch {}
   return isInteger(claimed)
-    ? { kind: "threw", logs, message, diagnosticId: claimed }
-    : { kind: "threw", logs, message };
+    ? { __proto__: null, kind: "threw", logs, message, diagnosticId: claimed }
+    : { __proto__: null, kind: "threw", logs, message };
+};
+
+const seal = (outcome) => {
+  try {
+    const text = stringify(outcome);
+    if (typeof text === "string") return text;
+  } catch {}
+  return stringify({ __proto__: null, kind: "threw", logs: setPrototypeOf([], null), message: "The program output was too large to return" });
 };
 
 export default class CodeExecutor extends WorkerEntrypoint {
   async run(dispatcher) {
-    if (entered) return { kind: "threw", logs: [], message: "The executor already ran" };
+    if (entered) return seal({ __proto__: null, kind: "threw", logs: setPrototypeOf([], null), message: "The executor already ran" });
     entered = true;
-    const logs = [];
+    const logs = setPrototypeOf([], null);
     const append = (text) => {
-      defineProperty(logs, logs.length, { configurable: true, enumerable: true, value: text, writable: true });
+      defineProperty(logs, logs.length, { __proto__: null, configurable: true, enumerable: true, value: text, writable: true });
     };
     const capture = (level) => (...parts) => {
       let text = "";
@@ -284,13 +294,15 @@ export default class CodeExecutor extends WorkerEntrypoint {
       append(level + ": " + text);
     };
     const console = freeze({
+      __proto__: null,
       debug: capture("debug"), error: capture("error"),
       info: capture("info"), log: capture("log"), warn: capture("warn")
     });
     const tools = new ContextProxy(create(null), {
+      __proto__: null,
       ownKeys: () => names,
       getOwnPropertyDescriptor: (_target, name) =>
-        names.includes(name) ? { configurable: true, enumerable: true } : undefined,
+        includes(names, name) ? { __proto__: null, configurable: true, enumerable: true } : undefined,
       get: (_target, name) => {
         if (typeof name !== "string") return undefined;
         if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
@@ -309,13 +321,13 @@ export default class CodeExecutor extends WorkerEntrypoint {
     try {
       program = (await import("./program.js")).default;
     } catch (cause) {
-      return programBegan() ? failure(cause, logs) : { kind: "unparsed", logs: [] };
+      return seal(programBegan() ? failure(cause, logs) : { __proto__: null, kind: "unparsed", logs: setPrototypeOf([], null) });
     }
     let value;
-    try { value = await program(tools, console); } catch (cause) { return failure(cause, logs); }
+    try { value = await program(tools, console); } catch (cause) { return seal(failure(cause, logs)); }
     let encoded;
-    try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return failure(cause, logs); }
-    return typeof encoded === "string" ? { kind: "done", logs, result: encoded } : { kind: "done", logs };
+    try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return seal(failure(cause, logs)); }
+    return seal(typeof encoded === "string" ? { __proto__: null, kind: "done", logs, result: encoded } : { __proto__: null, kind: "done", logs });
   }
 }
 `;

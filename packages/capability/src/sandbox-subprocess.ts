@@ -35,12 +35,24 @@ exitIfOrphaned();
 setInterval(exitIfOrphaned, 250).unref();
 process.stdin.on("end", () => exit(1));
 process.stdin.on("close", () => exit(1));
+process.on("unhandledRejection", () => {});
 const evaluationCap = 1000;
+const hostLogCap = 4000000;
 let deadline;
 let expiresAt = 0;
-const evaluationBudget = () => Math.max(1, Math.ceil(Math.min(evaluationCap, expiresAt - now())));
+let logChars = 0;
+let truncated = false;
+const encode = (message) => {
+  try {
+    return stringify(message);
+  } catch {
+    message.logs = [];
+    message.truncated = true;
+    return stringify(message);
+  }
+};
 const send = (message) => new Promise((resolve, reject) => {
-  process.stdout.write(stringify(message) + "\n", (error) => {
+  process.stdout.write(encode(message) + "\n", (error) => {
     if (error) reject(error);
     else resolve();
   });
@@ -55,6 +67,7 @@ const finish = (fields) => {
   finished = true;
   const message = wire(fields);
   message.logs = logs;
+  if (truncated) message.truncated = true;
   send(message).then(
     () => exit(0),
     () => exit(1)
@@ -87,16 +100,39 @@ const bridgeFactory = () => {
   const freeze = Object.freeze;
   const defineProperty = Object.defineProperty;
   const isInteger = Number.isInteger;
+  const includes = Function.prototype.call.bind(Array.prototype.includes);
+  const sliceText = Function.prototype.call.bind(String.prototype.slice);
   const line = (fields) => assign(create(null), fields);
+  const logCap = 4000000;
+  const outboxCap = 32000000;
+  const inputCap = 4000000;
+  const messageCap = 100000;
+  const resultCap = 16000000;
   let outbox = "";
+  let terminal = "";
+  let logChars = 0;
+  let truncated = false;
   const emit = (fields) => {
-    outbox += stringify(line(fields)) + "\n";
+    const text = stringify(line(fields)) + "\n";
+    if (outbox.length + text.length > outboxCap) return false;
+    outbox += text;
+    return true;
   };
   const drain = () => {
     const text = outbox;
     outbox = "";
     return text;
   };
+  const conclude = (fields) => {
+    if (terminal !== "") return;
+    if (truncated) fields.truncated = true;
+    try {
+      terminal = stringify(line(fields));
+    } catch {
+      terminal = stringify(line({ type: "error", message: "The program failed" }));
+    }
+  };
+  const takeTerminal = () => terminal;
   const pending = create(null);
   let nextId = 1;
   let names = [];
@@ -108,16 +144,17 @@ const bridgeFactory = () => {
   };
   const tools = new ContextProxy(create(null), line({
     ownKeys: () => names,
-    getOwnPropertyDescriptor: (_target, name) => names.includes(name) ? { configurable: true, enumerable: true } : undefined,
+    getOwnPropertyDescriptor: (_target, name) => includes(names, name) ? line({ configurable: true, enumerable: true }) : undefined,
     get: (_target, name) => {
       if (typeof name !== "string") return undefined;
       if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
       return (input) => new ContextPromise((resolve, reject) => {
         const encoded = stringify(input === undefined ? {} : input);
         if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
+        if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
         const id = nextId++;
+        if (!emit({ type: "call", id, name, input: encoded })) throw new ContextError("The program sent too much output at once");
         pending[id] = line({ resolve, reject });
-        emit({ type: "call", id, name, input: encoded });
       });
     },
   }));
@@ -130,11 +167,24 @@ const bridgeFactory = () => {
     try { return ContextString(part); } catch { return ""; }
   };
   const capture = (level) => (...parts) => {
-    let text = "";
-    for (let index = 0; index < parts.length; index++) {
-      text += (index === 0 ? "" : " ") + render(parts[index]);
+    try {
+      if (logChars >= logCap) {
+        truncated = true;
+        return;
+      }
+      let text = level + ": ";
+      for (let index = 0; index < parts.length && logChars + text.length <= logCap; index++) {
+        text += (index === 0 ? "" : " ") + render(parts[index]);
+      }
+      if (logChars + text.length > logCap) {
+        text = sliceText(text, 0, logCap - logChars);
+        truncated = true;
+      }
+      logChars += text.length;
+      if (!emit({ type: "log", text })) truncated = true;
+    } catch {
+      truncated = true;
     }
-    emit({ type: "log", text: level + ": " + text });
   };
   const console = freeze({ debug: capture("debug"), error: capture("error"), info: capture("info"), log: capture("log"), warn: capture("warn") });
   const deliver = (id, encoded) => {
@@ -162,14 +212,28 @@ const bridgeFactory = () => {
       }
     } catch {}
     try { claimed = error?.__ratDiagnostic; } catch {}
-    emit({ type: "error", message, diagnosticId: isInteger(claimed) ? claimed : undefined });
+    if (typeof message !== "string") message = "The program failed";
+    if (message.length > messageCap) message = sliceText(message, 0, messageCap);
+    conclude({ type: "error", message, diagnosticId: isInteger(claimed) ? claimed : undefined });
   };
   const execute = async (program) => {
-    let result;
-    try { result = await program(tools, console); } catch (error) { fail(error); return; }
-    let encoded;
-    try { encoded = stringify(result === undefined ? null : result); } catch (error) { fail(error); return; }
-    emit({ type: "done", result: typeof encoded === "string" ? encoded : undefined });
+    try {
+      let result;
+      try { result = await program(tools, console); } catch (error) { fail(error); return; }
+      let encoded;
+      try { encoded = stringify(result === undefined ? null : result); } catch (error) { fail(error); return; }
+      if (typeof encoded !== "string") {
+        conclude({ type: "done" });
+        return;
+      }
+      if (encoded.length > resultCap) {
+        truncated = true;
+        encoded = stringify(sliceText(encoded, 0, resultCap));
+      }
+      conclude({ type: "done", result: encoded });
+    } catch {
+      conclude({ type: "error", message: "The program failed" });
+    }
   };
   let started = false;
   const start = (program) => {
@@ -183,15 +247,24 @@ const bridgeFactory = () => {
     value: freeze(line({ configure, deliver, start })),
     writable: false,
   });
-  return freeze(line({ drain }));
+  return freeze(line({ drain, takeTerminal }));
 };
-const drain = new Script("(" + bridgeFactory.toString() + ")()").runInContext(context, { timeout: evaluationCap }).drain;
-const accept = (text) => {
+const bridge = new Script("(" + bridgeFactory.toString() + ")()").runInContext(context, { timeout: evaluationCap });
+const drain = bridge.drain;
+const takeTerminal = bridge.takeTerminal;
+const accept = (text, complete) => {
+  if (finished) return;
   let message;
   try { message = parse(text); } catch { return; }
   if (message === null || typeof message !== "object") return;
   if (message.type === "log") {
-    if (typeof message.text === "string") logs[logs.length] = message.text;
+    if (typeof message.text !== "string") return;
+    if (logChars + message.text.length > hostLogCap) {
+      truncated = true;
+      return;
+    }
+    logChars += message.text.length;
+    logs[logs.length] = message.text;
     return;
   }
   if (message.type === "call") {
@@ -199,6 +272,8 @@ const accept = (text) => {
     send(wire({ type: "call", id: message.id, name: message.name, input: message.input })).catch(() => exit(1));
     return;
   }
+  if (!complete) return;
+  if (message.truncated === true) truncated = true;
   if (message.type === "done") {
     finish({ type: "done", result: typeof message.result === "string" ? message.result : undefined });
     return;
@@ -212,30 +287,36 @@ const accept = (text) => {
     });
   }
 };
-const flush = () => {
+const flush = (complete) => {
   let text = "";
   try { text = drain(); } catch { return; }
   if (typeof text !== "string") return;
   let from = 0;
-  while (from < text.length) {
+  while (from < text.length && !finished) {
     let to = text.indexOf("\n", from);
     if (to === -1) to = text.length;
-    accept(text.slice(from, to));
+    accept(text.slice(from, to), complete);
     from = to + 1;
   }
+  if (!complete) return;
+  let last = "";
+  try { last = takeTerminal(); } catch { return; }
+  if (typeof last === "string" && last !== "") accept(last, true);
 };
 const runTimed = (script) => {
-  const budget = evaluationBudget();
+  const remaining = expiresAt - now();
+  if (remaining <= 1) return new TimedRunFailure(true);
+  const budget = Math.ceil(Math.min(evaluationCap, remaining));
   const started = now();
+  let failure;
   try {
     script.runInContext(context, { timeout: budget });
-    return undefined;
   } catch (error) {
     const elapsed = now() - started;
-    return new TimedRunFailure(elapsed + Math.min(1, budget / 2) >= budget && carriesWatchdogCode(error));
-  } finally {
-    flush();
+    failure = new TimedRunFailure(elapsed + 1 >= budget && carriesWatchdogCode(error));
   }
+  flush(failure === undefined);
+  return failure;
 };
 const settle = (failure) => {
   if (!(failure instanceof TimedRunFailure)) return;
@@ -273,7 +354,8 @@ rl.on("line", (text) => {
   }
   const configured = runTimed(new Script("__ratstack.configure(" + stringify(stringify(message.names)) + ")"));
   if (configured !== undefined) {
-    finish({ type: "error", reason: "threw", message: "The sandbox could not configure the program" });
+    if (configured.timedOut) settle(configured);
+    else finish({ type: "error", reason: "threw", message: "The sandbox could not configure the program" });
     return;
   }
   settle(runTimed(program));
@@ -290,6 +372,7 @@ const ChildMessage = Schema.Union([
   Schema.Struct({
     logs: Schema.Array(Schema.String),
     result: Schema.optionalKey(Schema.fromJsonString(Schema.Unknown)),
+    truncated: Schema.optionalKey(Schema.Boolean),
     type: Schema.Literal("done"),
   }),
   Schema.Struct({
@@ -297,6 +380,7 @@ const ChildMessage = Schema.Union([
     logs: Schema.Array(Schema.String),
     message: Schema.String,
     reason: Schema.Literals(["parse", "threw", "timeout"]),
+    truncated: Schema.optionalKey(Schema.Boolean),
     type: Schema.Literal("error"),
   }),
 ]);
@@ -418,7 +502,11 @@ const makeSubprocess = (options?: SubprocessOptions) =>
 
                 return Effect.succeedSome<SandboxRun | SandboxError>(
                   message.type === "done"
-                    ? { logs: message.logs, result: message.result }
+                    ? {
+                        logs: message.logs,
+                        result: message.result,
+                        truncated: message.truncated === true,
+                      }
                     : new SandboxError({
                         diagnostic:
                           message.reason === "parse"

@@ -254,6 +254,17 @@ export const checkSandboxLabels = Effect.fnUntraced(
 
     expect(syntaxText.kind).toBe("ParseError");
 
+    for (const hook of [
+      'Object.prototype.then = function (resolve) { resolve({ kind: "unparsed", logs: [] }); };',
+      "Object.prototype.then = function (resolve) { resolve(5); };",
+      'Object.prototype.then = function (_resolve, reject) { reject(new Error("exceeded CPU time limit")); };',
+      'Object.defineProperty(Object.prototype, "then", { configurable: true, get() { throw new Error("exceeded CPU time limit"); } });',
+    ]) {
+      const thenable = yield* execute(`${hook} return 1;`);
+
+      expect(thenable).toMatchObject({ result: 1 });
+    }
+
     const deliverySetter = yield* execute(
       'Object.defineProperty(globalThis, "__deliver", { set() { throw { spentBudget: true }; } }); Object.defineProperty(globalThis, "__delivery", { set() { throw { spentBudget: true }; } }); await tools.probe({ value: 1 }); return "delivered";'
     );

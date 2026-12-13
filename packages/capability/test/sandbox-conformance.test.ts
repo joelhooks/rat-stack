@@ -46,6 +46,112 @@ describe("sandbox conformance", () => {
     )
   );
 
+  it.live(
+    "reports a real CPU timeout even when the program already returned or threw",
+    () =>
+      Effect.gen(function* reportsCpuTimeouts() {
+        for (const code of [
+          "while (true) {}",
+          'Promise.resolve().then(() => Promise.resolve().then(() => { while (true) {} })); return "masked";',
+          'Promise.resolve().then(() => Promise.resolve().then(() => { while (true) {} })); throw new Error("masked");',
+        ]) {
+          const failure = yield* projection.capability
+            .handler({ code })
+            .pipe(Effect.flip);
+
+          expect(failure).toMatchObject({ kind: "TimeoutExceeded" });
+        }
+
+        const thrown = yield* projection.capability
+          .handler({ code: 'throw new Error("plain");' })
+          .pipe(Effect.flip);
+
+        expect(thrown).toMatchObject({
+          kind: "ExecutionFailure",
+          message: "plain",
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            ProbeActivity.layer,
+            layerSubprocess({ timeout: "3 seconds" }).pipe(
+              Layer.provide(NodeServices.layer)
+            )
+          )
+        )
+      )
+  );
+
+  it.live("reports a run with no time left as a timeout, never a throw", () =>
+    Effect.gen(function* reportsSpentBudget() {
+      for (const code of ['throw new Error("early");', "while (true) {}"]) {
+        const failure = yield* projection.capability
+          .handler({ code })
+          .pipe(Effect.flip);
+
+        expect(failure).toMatchObject({ kind: "TimeoutExceeded" });
+      }
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          ProbeActivity.layer,
+          layerSubprocess({ timeout: "1 millis" }).pipe(
+            Layer.provide(NodeServices.layer)
+          )
+        )
+      )
+    )
+  );
+
+  it.live("bounds program output instead of crashing the runner", () =>
+    Effect.gen(function* boundsOutput() {
+      const flooded = yield* projection.capability.handler({
+        code: [
+          'const big = "x".repeat(2 ** 27);',
+          "let size = big.length;",
+          "for (let i = 0; i < 80; i++) {",
+          "  try { console.log(big.slice(0, size)); } catch { if (size === 0) break; size = Math.floor(size / 2); }",
+          "}",
+          'return "ok";',
+        ].join("\n"),
+      });
+
+      expect(flooded).toMatchObject({ result: "ok", truncated: true });
+
+      const thrown = yield* projection.capability
+        .handler({ code: 'throw new Error("x".repeat(2 ** 27));' })
+        .pipe(Effect.flip);
+
+      expect(thrown).toMatchObject({ kind: "ExecutionFailure" });
+
+      const large = yield* projection.capability.handler({
+        code: 'return "x".repeat(2 ** 25);',
+      });
+
+      expect(large).toMatchObject({ truncated: true });
+
+      const input = yield* projection.capability
+        .handler({
+          code: 'return await tools.probe({ value: 1, pad: "x".repeat(2 ** 23) });',
+        })
+        .pipe(Effect.flip);
+
+      expect(input).toMatchObject({
+        kind: "ExecutionFailure",
+        message: "Tool input is too large",
+      });
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          ProbeActivity.layer,
+          layerSubprocess({ timeout: "20 seconds" }).pipe(
+            Layer.provide(NodeServices.layer)
+          )
+        )
+      )
+    )
+  );
+
   it.live("runs independent calls with a peak concurrency of eight", () =>
     checkSandboxConcurrency((code) =>
       projection.capability.handler({ code })
