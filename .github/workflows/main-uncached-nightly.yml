@@ -58,3 +58,24 @@ jobs:
             .turbo/cache-story.jsonl
           include-hidden-files: true
           if-no-files-found: ignore
+
+  cold-clone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the acceptance script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - name: Use Node.js 24.18.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.18.0
+      - name: Enable corepack pnpm
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
+      - name: Install ripgrep for the workspace rename
+        run: command -v rg || (sudo apt-get update && sudo apt-get install -y ripgrep)
+      - name: Cold-clone acceptance from GitHub main
+        env:
+          ACCEPTANCE_CONCURRENCY: "1"
+        run: bash scripts/acceptance-cold-clone.sh "https://github.com/${GITHUB_REPOSITORY}.git"
