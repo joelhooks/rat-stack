@@ -27,11 +27,16 @@ const decodeLint = Schema.decodeUnknownSync(
   )
 );
 export const budgetRuleIds = [
-  "no-fixed-sleep",
-  "no-flake-masking-timeout",
-  "no-test-doubles",
+  "landmines/no-fixed-sleep",
+  "landmines/no-flake-masking-timeout",
+  "landmines/no-test-doubles",
+  "rat-stack-patterns/hoist-schema-compile",
 ] as const;
-const budgetRules = new Set(budgetRuleIds.map((id) => `landmines(${id})`));
+const diagnosticCode = (id: string) => {
+  const [plugin, rule] = id.split("/");
+  return `${plugin}(${rule})`;
+};
+const budgetRules = new Set(budgetRuleIds.map(diagnosticCode));
 
 export function budgetFindings(output: string) {
   const observed = new Map<string, Budget[]>();
@@ -44,7 +49,7 @@ export function budgetFindings(output: string) {
       severity !== "warning"
     ) {
       throw new Error(
-        `Unexpected Oxlint diagnostic (${code ?? "no rule"}): ${message}. The budget check needs only Landmines warnings. Fix: inspect \`packages/core/scripts/check-landmines.ts\`.`
+        `Unexpected Oxlint diagnostic (${code ?? "no rule"}): ${message}. The budget check needs only warnings from its budgeted rules. Fix: inspect \`packages/core/scripts/check-landmines.ts\`.`
       );
     }
     const items = observed.get(filename) ?? [];

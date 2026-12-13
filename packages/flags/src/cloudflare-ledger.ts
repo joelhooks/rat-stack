@@ -40,6 +40,10 @@ export type FlagLedgerDefinition = Effect.Effect<
 > &
   (new (_: never) => FlagLedgerOperations);
 
+const decodePosition = Schema.decodeEffect(Schema.fromJsonString(FlagPosition));
+
+const encodePosition = Schema.encodeEffect(Schema.fromJsonString(FlagPosition));
+
 export const defineFlagLedger = (
   registry: readonly Flag<unknown>[],
   deployOnly: readonly string[] = []
@@ -68,9 +72,7 @@ export const defineFlagLedger = (
                 Effect.flatMap((text) =>
                   text === undefined
                     ? Effect.succeedNone
-                    : Schema.decodeEffect(Schema.fromJsonString(FlagPosition))(
-                        text
-                      ).pipe(Effect.asSome)
+                    : decodePosition(text).pipe(Effect.asSome)
                 ),
                 Effect.mapError(
                   (cause) =>
@@ -102,9 +104,7 @@ export const defineFlagLedger = (
               });
             }
 
-            const text = yield* Schema.encodeEffect(
-              Schema.fromJsonString(FlagPosition)
-            )(position).pipe(
+            const text = yield* encodePosition(position).pipe(
               Effect.mapError(
                 (cause) =>
                   new FlagStorageError({
@@ -129,9 +129,7 @@ export const defineFlagLedger = (
                   const prior =
                     previous === undefined
                       ? undefined
-                      : yield* Schema.decodeEffect(
-                          Schema.fromJsonString(FlagPosition)
-                        )(previous);
+                      : yield* decodePosition(previous);
 
                   yield* state.storage.put(`state/${key}`, text);
 

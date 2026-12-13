@@ -127,6 +127,22 @@ const SqlRisingEntry = Schema.Struct({
   lastAt: Schema.DateTimeUtcFromMillis,
 });
 
+const encodeCatalogEventRowJson = Schema.encodeEffect(
+  Schema.fromJsonString(CatalogEventRow)
+);
+
+const decodeRisingEntries = Schema.decodeUnknownEffect(
+  Schema.Array(SqlRisingEntry)
+);
+
+const decodeSuggestionRows = Schema.decodeUnknownEffect(
+  Schema.Array(SqlSuggestionRow)
+);
+
+const decodeRepeatAuthorEntries = Schema.decodeUnknownEffect(
+  Schema.Array(RepeatAuthorEntry)
+);
+
 const insertSql = `INSERT INTO catalog_events
 (id, item_id, stream, seq, recorded_at, event_json, kind, source, observed_at, author, stars, views, decision)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -159,7 +175,7 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
 
       const statements = yield* Effect.forEach(
         (row: typeof CatalogEventRow.Type) =>
-          Schema.encodeEffect(Schema.fromJsonString(CatalogEventRow))(row).pipe(
+          encodeCatalogEventRowJson(row).pipe(
             Effect.mapError(
               (cause) => new CatalogUnavailable({ operation: "record", cause })
             ),
@@ -220,9 +236,7 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
         ],
       });
 
-      const entries = yield* Schema.decodeUnknownEffect(
-        Schema.Array(SqlRisingEntry)
-      )(rows).pipe(
+      const entries = yield* decodeRisingEntries(rows).pipe(
         Effect.mapError(
           (cause) => new CatalogUnavailable({ operation: "rising", cause })
         )
@@ -260,9 +274,7 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
           ],
         });
 
-        const decoded = yield* Schema.decodeUnknownEffect(
-          Schema.Array(SqlSuggestionRow)
-        )(rows).pipe(
+        const decoded = yield* decodeSuggestionRows(rows).pipe(
           Effect.mapError(
             (cause) =>
               new CatalogUnavailable({ operation: "suggestions", cause })
@@ -338,9 +350,7 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
           ],
         });
 
-        const entries = yield* Schema.decodeUnknownEffect(
-          Schema.Array(RepeatAuthorEntry)
-        )(rows).pipe(
+        const entries = yield* decodeRepeatAuthorEntries(rows).pipe(
           Effect.mapError(
             (cause) =>
               new CatalogUnavailable({ operation: "repeatAuthors", cause })

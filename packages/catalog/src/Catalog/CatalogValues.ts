@@ -97,36 +97,50 @@ export const validateWindow = (
     : Effect.fail(new InvalidWindow({ maximumDays: maximumWindowDays }));
 };
 
+const decodeRisingInput = Schema.decodeEffect(Schema.toType(RisingInput));
+
 export const validateRisingInput = (input: typeof RisingInput.Type) =>
-  Schema.decodeEffect(Schema.toType(RisingInput))(input).pipe(
+  decodeRisingInput(input).pipe(
     Effect.mapError(
       (cause) => new InvalidCatalogInput({ operation: "rising", cause })
     ),
     Effect.tap(validateWindow)
   );
 
+const decodeRepeatAuthorsInput = Schema.decodeEffect(
+  Schema.toType(RepeatAuthorsInput)
+);
+
 export const validateRepeatAuthorsInput = (
   input: typeof RepeatAuthorsInput.Type
 ) =>
-  Schema.decodeEffect(Schema.toType(RepeatAuthorsInput))(input).pipe(
+  decodeRepeatAuthorsInput(input).pipe(
     Effect.mapError(
       (cause) => new InvalidCatalogInput({ operation: "repeatAuthors", cause })
     ),
     Effect.tap(validateWindow)
   );
 
+const decodeSuggestionsInput = Schema.decodeEffect(
+  Schema.toType(SuggestionsInput)
+);
+
 export const validateSuggestionsInput = (input: typeof SuggestionsInput.Type) =>
-  Schema.decodeEffect(Schema.toType(SuggestionsInput))(input).pipe(
+  decodeSuggestionsInput(input).pipe(
     Effect.mapError(
       (cause) => new InvalidCatalogInput({ operation: "suggestions", cause })
     ),
     Effect.tap(validateWindow)
   );
 
+const decodeCatalogRows = Schema.decodeEffect(
+  Schema.Array(Schema.toType(CatalogEventRow))
+);
+
 export const validateCatalogRows = (
   rows: readonly (typeof CatalogEventRow.Type)[]
 ) =>
-  Schema.decodeEffect(Schema.Array(Schema.toType(CatalogEventRow)))(rows).pipe(
+  decodeCatalogRows(rows).pipe(
     Effect.mapError(
       (cause) => new InvalidCatalogInput({ operation: "record", cause })
     )

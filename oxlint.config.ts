@@ -167,6 +167,7 @@ export default defineConfig({
     "rat-stack-patterns/effect-try-needs-catch": "error",
     "rat-stack-patterns/effect-ui-view-boundaries": "error",
     "rat-stack-patterns/flag-removal-date": "error",
+    "rat-stack-patterns/hoist-schema-compile": "warn",
     "rat-stack-patterns/learn-snippet-idiom": "error",
     "rat-stack-patterns/no-hand-rolled-hex": "error",
     "rat-stack-patterns/no-module-level-mutable-state": "error",

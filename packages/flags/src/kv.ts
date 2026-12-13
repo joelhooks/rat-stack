@@ -31,6 +31,10 @@ export const flagValueKey = (name: string, scope: Schema.Json = "global") =>
     ? `values/${name}`
     : `values/${flagPartition(name, scope)}`;
 
+const decodePosition = Schema.decodeEffect(Schema.fromJsonString(FlagPosition));
+
+const encodePosition = Schema.encodeEffect(Schema.fromJsonString(FlagPosition));
+
 const storageFailure =
   (name: string, operation: FlagStorageError["operation"]) =>
   (cause: unknown) =>
@@ -55,9 +59,7 @@ const kvLedgerLayer = <E>(
           Effect.flatMap((text) =>
             text === null
               ? Effect.succeedNone
-              : Schema.decodeEffect(Schema.fromJsonString(FlagPosition))(
-                  text
-                ).pipe(Effect.asSome)
+              : decodePosition(text).pipe(Effect.asSome)
           ),
           Effect.mapError(storageFailure(key, "read"))
         )
@@ -77,9 +79,9 @@ const kvLedgerLayer = <E>(
         );
       }
 
-      const text = yield* Schema.encodeEffect(
-        Schema.fromJsonString(FlagPosition)
-      )(position).pipe(Effect.mapError(storageFailure(name, "write")));
+      const text = yield* encodePosition(position).pipe(
+        Effect.mapError(storageFailure(name, "write"))
+      );
 
       yield* kv
         .put(`state/${key}`, text)

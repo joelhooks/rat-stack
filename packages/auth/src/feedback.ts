@@ -42,6 +42,10 @@ const FeedbackData = Schema.Struct({
   personId: Schema.String.check(Schema.isNonEmpty()),
 });
 
+const decodeCreatedFeedback = Schema.decodeUnknownEffect(
+  Schema.Struct({ id: Schema.String })
+);
+
 const encoder = new TextEncoder();
 
 const denied = () =>
@@ -317,9 +321,7 @@ const makeFeedbackIdentity = Effect.gen(function* makeFeedbackIdentity() {
       })
     );
 
-    return yield* Schema.decodeUnknownEffect(
-      Schema.Struct({ id: Schema.String })
-    )(result).pipe(Effect.orDie);
+    return yield* decodeCreatedFeedback(result).pipe(Effect.orDie);
   });
 
   return { inspectCredential, inspectDevice, issue, request, save };
