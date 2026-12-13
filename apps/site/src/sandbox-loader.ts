@@ -9,6 +9,8 @@ import type {
 export const sandboxLimits: WorkerLoaderSandboxOptions = {
   compatibilityDate: "2026-05-28",
   cpuMs: 100,
+  maxOutputBytes: 1_048_576,
+  maxToolCalls: 64,
   subRequests: 5,
   timeout: "10 seconds",
 };

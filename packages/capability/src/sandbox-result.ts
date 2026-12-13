@@ -1,19 +1,34 @@
 import { Cause, Effect, Option, Schema } from "effect";
 
+import { DIAGNOSTIC_TAG_MAX } from "./sandbox-diagnostic-schema.js";
 import { modelSafeMessage } from "./sandbox-diagnostic.js";
 import type { SandboxDiagnosticData } from "./sandbox-diagnostic.js";
 import { SandboxError } from "./sandbox-error.js";
 import { invokeFailure } from "./sandbox-invoke.js";
-import { boundOutput, resolveLimits } from "./sandbox-limits.js";
+import { boundOutput, jsonPrefix, resolveLimits } from "./sandbox-limits.js";
 import type { SandboxLimits } from "./sandbox-limits.js";
 import type { Invoke, SandboxRun } from "./sandbox-service.js";
 
+const UNKNOWN_TOOL_NAME_BYTES = 64;
+
+const boundDiagnostic = ({
+  kind,
+  message,
+  tag,
+}: SandboxDiagnosticData): SandboxDiagnosticData => {
+  const bounded = { kind, message: modelSafeMessage(message) };
+
+  return tag === undefined
+    ? bounded
+    : {
+        ...bounded,
+        tag: jsonPrefix(modelSafeMessage(tag), DIAGNOSTIC_TAG_MAX),
+      };
+};
+
 const diagnosticOf = (error: SandboxError): SandboxDiagnosticData => {
   if (error.diagnostic !== undefined) {
-    return {
-      ...error.diagnostic,
-      message: modelSafeMessage(error.diagnostic.message),
-    };
+    return boundDiagnostic(error.diagnostic);
   }
 
   if (error.reason === "timeout") {
@@ -36,6 +51,9 @@ const diagnosticOf = (error: SandboxError): SandboxDiagnosticData => {
   };
 };
 
+const toolCallLimitMessage = (limit: number): string =>
+  `The program exceeded its limit of ${limit} tool calls. Each run admits at most that many calls. Fix: combine lookups into fewer calls, or split the work across several programs.`;
+
 export const sandboxRunner = (
   run: (
     code: string,
@@ -57,6 +75,14 @@ export const sandboxRunner = (
       maxToolCalls: overrides.maxToolCalls ?? configured.maxToolCalls,
     });
 
+    const known = new Set([...names, "$codemode.search"]);
+
+    const recorded = (name: string): string =>
+      known.has(name) ? name : jsonPrefix(name, UNKNOWN_TOOL_NAME_BYTES);
+
+    const recordedCalls = (calls: readonly string[]): string[] =>
+      calls.slice(0, limits.maxToolCalls).map(recorded);
+
     return Effect.gen(function* normalizedSandboxRun() {
       const toolCalls: string[] = [];
 
@@ -65,21 +91,16 @@ export const sandboxRunner = (
           limits.maxToolCalls !== undefined &&
           toolCalls.length >= limits.maxToolCalls
         ) {
-          const failure = invokeFailure(
-            "ToolCallLimitExceeded",
-            "The program exceeded its tool-call limit"
-          );
+          const message = toolCallLimitMessage(limits.maxToolCalls);
+          const failure = invokeFailure("ToolCallLimitExceeded", message);
 
           return Effect.succeed({
             ...failure,
-            diagnostic: {
-              kind: "ToolCallLimitExceeded",
-              message: "The program exceeded its tool-call limit",
-            },
+            diagnostic: { kind: "ToolCallLimitExceeded", message },
           });
         }
 
-        toolCalls.push(name);
+        toolCalls.push(recorded(name));
 
         return invoke(name, input);
       };
@@ -91,9 +112,7 @@ export const sandboxRunner = (
               ...value,
               diagnostic: value.diagnostic ?? null,
               result,
-              toolCalls: value.toolCalls?.slice(0, limits.maxToolCalls) ?? [
-                ...toolCalls,
-              ],
+              toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
             })),
             Effect.orElseSucceed((): SandboxRun => ({
               diagnostic: {
@@ -102,9 +121,7 @@ export const sandboxRunner = (
               },
               logs: value.logs,
               result: null,
-              toolCalls: value.toolCalls?.slice(0, limits.maxToolCalls) ?? [
-                ...toolCalls,
-              ],
+              toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
             }))
           )
         ),
@@ -142,7 +159,14 @@ export const sandboxRunner = (
         )
       );
 
-      return boundOutput(outcome, limits.maxOutputBytes);
+      const { diagnostic } = outcome;
+
+      return boundOutput(
+        diagnostic === null || diagnostic === undefined
+          ? outcome
+          : { ...outcome, diagnostic: boundDiagnostic(diagnostic) },
+        limits.maxOutputBytes
+      );
     });
   };
 };

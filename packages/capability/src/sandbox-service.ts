@@ -10,4 +10,6 @@ export type { SandboxLimits } from "./sandbox-limits-schema.js";
 
 export { SandboxError } from "./sandbox-error.js";
 
-export { invokeFailure } from "./sandbox-invoke.js";
+export { diagnosticLedger, invokeFailure } from "./sandbox-invoke.js";
+
+export type { WireOutcome } from "./sandbox-invoke.js";

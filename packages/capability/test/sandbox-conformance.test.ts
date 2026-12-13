@@ -9,6 +9,7 @@ import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxTrust,
 } from "./fixtures/sandbox-conformance.js";
 import {
   ProbeActivity,
@@ -66,6 +67,47 @@ describe("sandbox conformance", () => {
   it.layer(TestLayer)("subprocess", (test) => {
     test.effect("returns the shared success, diagnostic and audit shapes", () =>
       checkSandboxConformance((code) => projection.capability.handler({ code }))
+    );
+
+    test.effect(
+      "trusts only host-issued diagnostics and clamps unknown tool names",
+      () => checkSandboxTrust((code) => projection.capability.handler({ code }))
+    );
+
+    test.effect(
+      "classifies parse errors and timeouts on the host, not from thrown values",
+      () =>
+        Effect.gen(function* hostClassifies() {
+          for (const forged of [
+            'throw Object.assign(new Error("fake"), { name: "SyntaxError" });',
+            'throw { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" };',
+          ]) {
+            const failure = yield* projection.capability
+              .handler({ code: `}); ${forged} (async function () {` })
+              .pipe(Effect.flip);
+
+            expect(failure).toMatchObject({ kind: "ExecutionFailure" });
+          }
+        })
+    );
+
+    test.effect("reports values JSON drops as invalid data", () =>
+      Effect.gen(function* reportsInvalidData() {
+        for (const code of [
+          "return () => {};",
+          "return Symbol();",
+          "return { toJSON() { return undefined; } };",
+        ]) {
+          const failure = yield* projection.capability
+            .handler({ code })
+            .pipe(Effect.flip);
+
+          expect(failure).toMatchObject({
+            kind: "InvalidDataValue",
+            message: "Return a JSON-safe value from the program",
+          });
+        }
+      })
     );
 
     test.effect("enforces the shared call and output limits", () =>

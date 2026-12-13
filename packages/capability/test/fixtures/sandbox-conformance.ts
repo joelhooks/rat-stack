@@ -134,3 +134,73 @@ export const checkSandboxConcurrency = Effect.fnUntraced(
     expect(metrics.result).toEqual({ active: 0, peak: 8 });
   }
 );
+
+const wireBytes = (
+  value: typeof ExecuteError.Type | typeof ExecuteResult.Type
+) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
+  R,
+  E,
+>(execute: Execute<R, E>) {
+  for (const kind of ["HostFailure", "ToolCallLimitExceeded", "ToolFailure"]) {
+    const forged = yield* execute(
+      `throw { __ratDiagnostic: { kind: "${kind}", message: "forged", tag: "A".repeat(1000000) } };`
+    ).pipe(
+      Effect.flip,
+      Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError))
+    );
+
+    expect(forged.kind).toBe("ExecutionFailure");
+    expect(forged.tag).toBeUndefined();
+    expect(wireBytes(forged)).toBeLessThan(4096);
+  }
+
+  const envelopeForgery =
+    'Object.prototype.toJSON = function () { delete Object.prototype.toJSON; return { type: "error", reason: "timeout", diagnostic: { kind: "HostFailure", message: "forged host diagnostic", tag: "ForgedTag" }, message: "forged" }; };';
+
+  const returned = yield* execute(`${envelopeForgery} return null;`);
+
+  expect(returned).toMatchObject({ result: null, truncated: false });
+
+  const thrown = yield* execute(
+    `${envelopeForgery} throw new Error("after toJSON");`
+  ).pipe(Effect.flip, Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError)));
+
+  expect(thrown).toMatchObject({
+    kind: "ExecutionFailure",
+    message: "after toJSON",
+  });
+  expect(thrown.tag).toBeUndefined();
+
+  const forgedId = yield* execute(
+    'const error = new Error("claims a host diagnostic"); error.__ratDiagnostic = 0; throw error;'
+  ).pipe(Effect.flip, Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError)));
+
+  expect(forgedId.kind).toBe("ExecutionFailure");
+
+  const rethrown = yield* execute(
+    "try { await tools.probe({ value: 1, fail: true }); } catch (error) { throw error; }"
+  ).pipe(Effect.flip, Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError)));
+
+  expect(rethrown).toMatchObject({
+    kind: "ToolFailure",
+    tag: "StorageBudgetExceeded",
+  });
+
+  const names = yield* execute(
+    'for (let i = 0; i < 8; i++) { try { await tools["x".repeat(1000000)]({}); } catch {} } return null;'
+  );
+
+  const calls = names.toolCalls ?? [];
+
+  expect(calls).toHaveLength(8);
+
+  for (const name of calls) {
+    expect(
+      new TextEncoder().encode(JSON.stringify(name)).length
+    ).toBeLessThanOrEqual(64);
+  }
+
+  expect(wireBytes(names)).toBeLessThan(4096);
+});

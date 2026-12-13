@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 
 import { NodeHttpServer } from "@effect/platform-node";
-import type { AnyCapability } from "@rat-stack/capability";
+import type { AnyCapability, SandboxLimits } from "@rat-stack/capability";
 import {
   layerSubprocess,
   toCodeMode,
@@ -43,6 +43,11 @@ export const http = toHttpApi("RatStack", capabilities);
 export const tools = toToolkit(cliCapabilities);
 
 export const codeMode = toCodeMode(cliCapabilities);
+
+export const codeModeLimits = {
+  maxOutputBytes: 1_048_576,
+  maxToolCalls: 64,
+} as const satisfies SandboxLimits;
 
 export const routes = Layer.merge(
   HttpApiBuilder.layer(http.api, { openapiPath: "/openapi.json" }).pipe(
@@ -125,7 +130,7 @@ export const mcpServer = {
   codeMode: withStdio(
     McpServer.toolkit(codeMode.toolkit).pipe(
       Layer.provideMerge(codeMode.layer),
-      Layer.provide(layerSubprocess())
+      Layer.provide(layerSubprocess(codeModeLimits))
     )
   ),
   devtools: withStdio(
@@ -137,7 +142,7 @@ export const mcpServer = {
 
       return McpServer.toolkit(projected.toolkit).pipe(
         Layer.provideMerge(projected.layer),
-        Layer.provide(layerSubprocess())
+        Layer.provide(layerSubprocess(codeModeLimits))
       );
     })
   ).pipe(Layer.provide(devtoolsLayer())),

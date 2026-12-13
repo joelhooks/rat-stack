@@ -124,11 +124,19 @@ Health checks require HTTP 422 and decode the complete failure schema.
 `toolCalls` lists admitted calls in dispatch order, including failed calls.
 `maxToolCalls` rejects extra calls before their handlers run.
 Both sandbox adapters run at most eight tool calls at once.
-`maxOutputBytes` bounds returned JSON and log content by UTF-8 bytes.
+`maxOutputBytes` bounds the whole serialized run in UTF-8 bytes: result, logs, call history, diagnostic and their field names.
 
 Output cuts set `truncated` and keep the diagnostic and call history.
-The budget excludes diagnostic, call-history, and transport-envelope bytes.
+The call history and diagnostic are charged first and kept whole; the result, then the logs, fill what is left.
+Unknown tool names are clamped to 64 bytes and diagnostic tags to 128, so the call history and diagnostic stay small.
+The HTTP, MCP and CLI transport envelopes are not counted.
+A program cannot forge a tool-failure diagnostic: each sandbox bridge keeps the diagnostics the host issued during the run, and a thrown value can only point at one of those.
+The subprocess bridge builds its wire messages in the host realm.
+On both Mischief and the CLI a program can still make its run report a timeout, a parse error or a host failure, with no size or privilege effect.
 Both limits are optional; zero is a valid limit.
+Production sets both: `sandboxLimits` in `apps/site/src/sandbox-loader.ts` for Mischief's `/api/execute` and MCP `execute`, and `codeModeLimits` in `apps/cli/src/surfaces.ts` for the CLI's code mode.
+The output cap clears the largest real `read` result, the changelog page, with room for it to grow; the call cap sits well above the documented examples and a search that reads every match.
+Cutting an over-cap value scans only up to the cap, but serializing what the program returned still costs time in proportion to its size.
 
 Handlers keep the services captured when the program starts.
 Devtools records each handler's duration and outcome through the existing `CallWatch`.
@@ -141,6 +149,7 @@ A downstream storage adapter owns its statement and row limits.
 - `pnpm lint` fails on any callable interface built outside `packages/capability`.
 - `pnpm --filter @rat-stack/capability exec vitest run test/catalog.test.ts test/sandbox-limits.test.ts test/sandbox-conformance.test.ts test/code-mode-context.test.ts` checks discovery, search pages, limits, and captured services.
 - `pnpm --filter @rat-stack/site exec vitest run test/code-mode-runtime.test.ts` checks the same diagnostics, limits, and concurrency in local workerd.
+- `pnpm --filter @rat-stack/site exec vitest run test/code-mode-caps.test.ts` drives `makeMischief` with feedback off and on, and the legacy MCP durable object's sandbox, and checks that HTTP `/api/execute` and MCP `execute` hold the site caps, including exact boundary cases.
 - `pnpm --filter @rat-stack/devtools test` checks handler duration and failure recording during code-mode execution.
 
 ## Removing an interface

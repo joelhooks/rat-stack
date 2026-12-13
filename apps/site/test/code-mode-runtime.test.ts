@@ -9,9 +9,11 @@ import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxTrust,
 } from "../../../packages/capability/test/fixtures/sandbox-conformance.js";
 import { backlinks } from "../src/capabilities/index.js";
 import { nodeContentLayer } from "../src/node-content.js";
+import { sandboxLimits } from "../src/sandbox-loader.js";
 import CodeModeWorker from "./fixtures/code-mode-worker.js";
 import { deployScratch } from "./fixtures/scratch-deploy.js";
 
@@ -86,7 +88,36 @@ test.provider(
       const arithmeticProbe = yield* executeProgram("return 1+1", "execute");
       expect(arithmeticProbe).toMatchObject({ result: 2 });
 
+      const { maxOutputBytes: siteOutput, maxToolCalls: siteCalls } =
+        yield* Schema.decodeUnknownEffect(
+          Schema.Struct({
+            maxOutputBytes: Schema.Int,
+            maxToolCalls: Schema.Int,
+          })
+        )(sandboxLimits);
+
+      const overCalls = yield* executeProgram(
+        `for (let i = 0; i < ${String(siteCalls * 2)}; i++) { await tools.$codemode.search({ query: "read" }); } return "finished";`,
+        "execute"
+      ).pipe(Effect.flip);
+
+      expect(overCalls).toMatchObject({
+        kind: "ToolCallLimitExceeded",
+        toolCalls: Array.from({ length: siteCalls }, () => "$codemode.search"),
+      });
+
+      const overOutput = yield* executeProgram(
+        `return "x".repeat(${String(siteOutput * 2)});`,
+        "execute"
+      );
+
+      expect(overOutput.truncated).toBe(true);
+      expect(
+        new TextEncoder().encode(JSON.stringify(overOutput.result)).length
+      ).toBeLessThanOrEqual(siteOutput);
+
       yield* checkSandboxConformance((code) => executeProgram(code));
+      yield* checkSandboxTrust((code) => executeProgram(code));
       yield* checkSandboxLimits((code) =>
         executeProgram(code, "sandboxLimited")
       );
