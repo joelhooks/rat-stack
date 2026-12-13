@@ -191,6 +191,9 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
+    "packages/core/test/check-suppressions.test.ts": temporary(
+      "<test-created Git repository>/summary.md"
+    ),
     "packages/core/test/effect-fence-canary.test.ts": hashed(
       "package.json",
       "tsconfig.json",

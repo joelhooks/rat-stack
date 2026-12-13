@@ -37,6 +37,11 @@ jobs:
         run: corepack enable && corepack prepare pnpm@11.29.0 --activate
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Report added or broadened suppressions
+        continue-on-error: true
+        env:
+          SUPPRESSIONS_BASE: ${{ github.event.pull_request.base.sha }}
+        run: pnpm --silent check:suppressions --base "$SUPPRESSIONS_BASE"
       - name: Fetch pinned source objects
         run: pnpm sources:fetch
       # 6882060, 4 cores/16 GB: median N1=479s, N2=265s, N4=271s; N2 worst test=39.13% of budget.
