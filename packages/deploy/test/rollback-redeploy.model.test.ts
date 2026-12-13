@@ -290,6 +290,7 @@ const fakeRunner = (
           ),
           appliedAt: 1,
           contentGeneration: step.sha,
+          previousContentGeneration: "prior-generation",
           previousVersions: prior,
           targetVersions: intendedVersions,
           untouched: Object.keys(steadyVersions),
@@ -661,17 +662,7 @@ const modelApply = (
     modelEntry(model, spec).receiptApplied = modelEntry(model, spec).live;
   }
 
-  if (
-    workers.some(
-      (spec) =>
-        model.built.get(modelEntry(model, spec).live) !==
-        buildInput(spec, step.sha)
-    )
-  ) {
-    return { kind: "checks-failed", warnings };
-  }
-
-  if (step.watch === "fail") {
+  const restorePrior = () => {
     for (const spec of workers) {
       const worker = modelEntry(model, spec);
       const restored = prior.get(spec.fqn) ?? worker.live;
@@ -680,6 +671,22 @@ const modelApply = (
         Object.assign(worker, { driverRolledBack: true, live: restored });
       }
     }
+  };
+
+  if (
+    workers.some(
+      (spec) =>
+        model.built.get(modelEntry(model, spec).live) !==
+        buildInput(spec, step.sha)
+    )
+  ) {
+    restorePrior();
+
+    return { kind: "checks-failed", warnings };
+  }
+
+  if (step.watch === "fail") {
+    restorePrior();
   }
 
   return {
@@ -812,6 +819,9 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
     } else if (expected.kind === "checks-failed") {
       expect(result.outcome).toBe("failed");
       expect(result.step).toBe("checks");
+      expect(result.reason).toBe("post-deploy-checks-rolled-back");
+      expect(result.rollback?.outcome).toBe("rolled-back");
+      expect(report.rollback?.outcome).toBe("rolled-back");
       expect(recorded).toStrictEqual([]);
     } else {
       expect(result.outcome).toBe("healthy");

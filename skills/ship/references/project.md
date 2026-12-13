@@ -39,7 +39,8 @@ A refused plan stops before apply. The verdict's `resources` field names each re
 
 - The watch verdict keeps only rejected probes. Counts hold the totals.
 - Stored bodies escape control characters other than newline and tab as `\uXXXX` text.
-- A failed deploy that has an apply receipt also prints the rollback command.
+- A failed deploy that has an apply receipt also prints the rollback command, unless the driver already rolled it back.
+- A deploy whose checks are not healthy reports `rollback`: `rolled-back`, `rollback-failed` or `not-attempted`, with `reason` and the rollback receipt path when one was written. The outcome stays `failed` or `unknown` either way. The exit code is 2 for failed checks or 3 for unknown ones, and 4 when the rollback failed.
 - The post-deploy watch writes `.rat/deploy/<profile>/watch-<time>.json` and copies it to `last-watch.json`. Stdout gets the same receipt as one JSON line when the watch ends: `outcome` is `passed`, `rolled-back`, `rollback-failed`, `crashed` or `interrupted`, with `reason` and `fix` for anything but `passed`.
 - The exit code follows the watch: 0 passed, 2 rolled back, 3 interrupted, 4 rollback failed, 5 crashed.
 
@@ -69,9 +70,10 @@ The ten-minute watch probes both HTML and agent Accept headers.
 - The watch starts after the healthy verdict. It does not change the verdict; it writes its own receipt.
 - A failed watch rolls back automatically through the same path as `pnpm deploy:rollback`, under the approval given to `deployProd`, and records the rollback receipt inside the watch receipt.
 - A watch that crashes or never finishes proves nothing, so it does not roll back. An interrupted process records `interrupted` and nothing stays armed; run `pnpm site:smoke` and roll back by hand if it fails.
-- A deploy whose checks are not healthy skips the watch and prints the rollback command, as before.
+- A deploy whose checks are not healthy skips the watch and rolls back at once through the same path, under the same approval, before it prints the verdict. The verdict keeps the failed checks and records the rollback receipt; its `reason` is `post-deploy-checks-rolled-back` or, if any Worker did not restore and qualify, `post-deploy-checks-rollback-failed`. A rollback never turns the outcome healthy.
+- When the apply receipt has no prior Worker versions (a first deploy) or no prior content identity, nothing can be restored and qualified. The verdict says `post-deploy-checks-no-rollback-point`, names which is missing, and the failing release stays live.
 
-Rollback needs explicit capability approval. `--yes` on `deployProd` also approves the automatic rollback after a failed watch. Missing, malformed or oversized receipts refuse before mutation. The selected profile must match the receipt. Each restored Worker must read back at its target version. Already restored versions cause no write. Separate rollback receipts preserve progress without replacing the source apply receipt. Missing prior content identity prevents health qualification.
+Rollback needs explicit capability approval. `--yes` on `deployProd` also approves the automatic rollback after failed checks or a failed watch. Missing, malformed or oversized receipts refuse before mutation. The selected profile must match the receipt. Each restored Worker must read back at its target version. Already restored versions cause no write. Separate rollback receipts preserve progress without replacing the source apply receipt. Missing prior content identity prevents health qualification.
 
 No remote runner, canary, traffic split or release queue is implemented. Keep production smoke checks until the typed checks qualify the deployment.
 
@@ -91,7 +93,7 @@ The plan step catches this. For every no-op Worker it reads the first page of Cl
 
 To ship the commit again:
 
-1. Read `.rat/deploy/<profile>/last-watch.json`. Confirm the outcome is `rolled-back` for this commit and that the failure was transient, not the commit's own fault.
+1. Read `.rat/deploy/<profile>/last-watch.json`, or `last-verdict.json` when the checks failed. Confirm the watch outcome or the verdict's `rollback.outcome` is `rolled-back` for this commit and that the failure was transient, not the commit's own fault. A check that fails because of the commit needs a fix commit, which ships through the same plan with `--redeployRolledBack`.
 2. Rule out a hotfix. If anyone deployed by hand since the rollback, the plan refuses as out of band or warns as unproven: land the hotfix as a commit, or confirm it can go and restore the right version in Cloudflare by hand.
 3. Check out the same commit and keep the tree clean.
 4. Run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`. It plans, and the verdict's `resources` lists the Workers it will redeploy. The flag requires `--expectSha`; without it the deploy refuses with `redeploy-requires-expect-sha`.

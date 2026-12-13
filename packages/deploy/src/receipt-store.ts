@@ -12,10 +12,13 @@ import {
   ApplyReceiptSchema,
   DeployStepError,
   DeployVerdictSchema,
+  RollbackReceiptSchema,
 } from "./contracts.js";
-import type { ApplyReceipt, DeployVerdict } from "./contracts.js";
-import { RollbackReceiptSchema } from "./rollback-contracts.js";
-import type { RollbackReceipt } from "./rollback-contracts.js";
+import type {
+  ApplyReceipt,
+  DeployVerdict,
+  RollbackReceipt,
+} from "./contracts.js";
 import { RollbackRefused } from "./rollback-refused.js";
 import { logSafeDeployFailure } from "./safe-failure-log.js";
 import { WatchReceiptSchema } from "./watch-receipt.js";

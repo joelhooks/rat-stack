@@ -18,12 +18,12 @@ import type {
   DeployInput,
   DeployStepError,
   DeployVerdict,
+  RollbackReceipt,
   WorkerWarning,
 } from "./contracts.js";
 import { DeployRunner } from "./deploy-runner.js";
 import { classifyRows, PlanRowsSchema } from "./plan.js";
 import type { PlanRow } from "./plan.js";
-import type { RollbackReceipt } from "./rollback-contracts.js";
 import { RollbackFailed } from "./rollback-failed.js";
 import { RollbackRefused } from "./rollback-refused.js";
 import { runRollback } from "./rollback.js";
@@ -184,7 +184,7 @@ const rollback = createEffectLogic({
     Approval.use((approval) =>
       approval.approve("deployRollback", {
         profile: input.profile,
-        trigger: "post-deploy-watch",
+        trigger: input.trigger,
       })
     ).pipe(
       Effect.andThen(runRollback({ profile: input.profile })),
@@ -216,7 +216,12 @@ const rollback = createEffectLogic({
             })
       )
     ),
-  schemas: { input: Schema.Struct({ profile: Schema.NonEmptyString }) },
+  schemas: {
+    input: Schema.Struct({
+      profile: Schema.NonEmptyString,
+      trigger: Schema.Literals(["post-deploy-checks", "post-deploy-watch"]),
+    }),
+  },
 });
 
 const recordWatch = createEffectLogic({
@@ -258,6 +263,19 @@ const withApplyReceipt = (
   return receipt.providerErrors === undefined
     ? { ...withWarnings, receipt }
     : { ...withWarnings, providerErrors: receipt.providerErrors, receipt };
+};
+
+const rollbackPointGap = (receipt: ApplyReceipt | undefined) => {
+  if (
+    receipt?.profile === undefined ||
+    Object.keys(receipt.previousVersions ?? {}).length === 0
+  ) {
+    return "apply-receipt-has-no-prior-versions";
+  }
+
+  return receipt.previousContentGeneration === undefined
+    ? "apply-receipt-has-no-prior-content-generation"
+    : undefined;
 };
 
 const checksOutcome = (
@@ -403,16 +421,35 @@ export const deployMachine = setupEffect({
 
           const outcome = checksOutcome(event.output.value);
 
+          const checked: DeployVerdict = {
+            ...context.verdict,
+            checks: event.output.value,
+            outcome,
+            step: "checks",
+          };
+
+          if (outcome === "healthy") {
+            return { context: { verdict: checked }, target: "watching" };
+          }
+
+          const gap = rollbackPointGap(context.verdict.receipt);
+
+          if (gap === undefined) {
+            return {
+              context: { verdict: checked },
+              target: "rollingBackChecks",
+            };
+          }
+
           return {
             context: {
               verdict: {
-                ...context.verdict,
-                checks: event.output.value,
-                outcome,
-                step: "checks",
+                ...checked,
+                reason: "post-deploy-checks-no-rollback-point",
+                rollback: { outcome: "not-attempted", reason: gap },
               },
             },
-            target: outcome === "healthy" ? "watching" : "verdict",
+            target: "verdict",
           };
         },
         onError: {
@@ -423,6 +460,8 @@ export const deployMachine = setupEffect({
       },
     },
     checksCrashed: { type: "final" },
+    checksRollbackFailed: { type: "final" },
+    checksRolledBack: { type: "final" },
     classify: {
       invoke: {
         input: ({ context }) => ({
@@ -621,7 +660,10 @@ export const deployMachine = setupEffect({
     refused: { type: "final" },
     rollingBack: {
       invoke: {
-        input: ({ context }) => ({ profile: context.input.profile }),
+        input: ({ context }) => ({
+          profile: context.input.profile,
+          trigger: "post-deploy-watch" as const,
+        }),
         onDone: ({ context, event }) => {
           const details =
             context.watchCheck === undefined
@@ -662,6 +704,64 @@ export const deployMachine = setupEffect({
             }),
           }),
           target: "recordingWatch",
+        },
+        src: "rollback",
+      },
+    },
+    rollingBackChecks: {
+      invoke: {
+        input: ({ context }) => ({
+          profile: context.input.profile,
+          trigger: "post-deploy-checks" as const,
+        }),
+        onDone: ({ context, event }) => {
+          if (event.output.kind === "restored") {
+            return {
+              context: {
+                verdict: {
+                  ...context.verdict,
+                  reason: "post-deploy-checks-rolled-back",
+                  rollback: {
+                    outcome: "rolled-back",
+                    receipt: event.output.receipt,
+                  },
+                },
+              },
+              target: "checksRolledBack",
+            };
+          }
+
+          const failed = {
+            outcome: "rollback-failed" as const,
+            reason: event.output.reason,
+          };
+
+          return {
+            context: {
+              verdict: {
+                ...context.verdict,
+                reason: "post-deploy-checks-rollback-failed",
+                rollback:
+                  event.output.receipt === undefined
+                    ? failed
+                    : { ...failed, receipt: event.output.receipt },
+              },
+            },
+            target: "checksRollbackFailed",
+          };
+        },
+        onError: {
+          context: ({ context }) => ({
+            verdict: {
+              ...context.verdict,
+              reason: "post-deploy-checks-rollback-failed",
+              rollback: {
+                outcome: "rollback-failed",
+                reason: "rollback-crashed",
+              },
+            },
+          }),
+          target: "checksRollbackFailed",
         },
         src: "rollback",
       },

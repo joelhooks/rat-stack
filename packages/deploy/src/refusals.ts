@@ -20,6 +20,9 @@ export const RefusalReasonSchema = Schema.Literals([
   "no-required-production-inputs-declared",
   "owner-sign-off-required",
   "plan-not-approved",
+  "post-deploy-checks-no-rollback-point",
+  "post-deploy-checks-rollback-failed",
+  "post-deploy-checks-rolled-back",
   "post-deploy-watch-crashed",
   "post-deploy-watch-failed",
   "post-deploy-watch-interrupted",
@@ -147,6 +150,18 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "plan-not-approved": {
     fix: "read the verdict's `resources`, then rerun with the matching `--allow` entries or `--ownerApproved`.",
     why: "The plan holds actions the allow-list does not cover.",
+  },
+  "post-deploy-checks-no-rollback-point": {
+    fix: "read `checks` in the verdict, then fix forward and rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --yes`; if `rollbackReceipt` is printed, `pnpm deploy:rollback --profile <profile> --yes` restores the versions it lists without proving content health.",
+    why: "The checks failed, but the apply receipt has no prior Worker versions or no prior content identity, so there was nothing the driver could restore and qualify. The failing release is still live.",
+  },
+  "post-deploy-checks-rollback-failed": {
+    fix: "run `pnpm deploy:rollback --profile <profile> --yes`, then read `.rat/deploy/<profile>/last-rollback.json`.",
+    why: "The checks failed after apply and the automatic rollback did not restore and qualify every prior version, so live traffic may be mixed.",
+  },
+  "post-deploy-checks-rolled-back": {
+    fix: "read `checks` in the verdict and fix the failing check, then follow Redeploy after a rollback in `skills/ship/references/project.md`: `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`.",
+    why: "The checks failed after apply, so the driver restored the prior Worker versions under the deploy's approval. The release did not ship.",
   },
   "post-deploy-watch-crashed": {
     fix: "run `pnpm site:smoke`; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",

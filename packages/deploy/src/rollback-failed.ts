@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { RollbackReceiptSchema } from "./rollback-contracts.js";
+import { RollbackReceiptSchema } from "./contracts.js";
 
 export class RollbackFailed extends Schema.TaggedError<
   RollbackFailed,

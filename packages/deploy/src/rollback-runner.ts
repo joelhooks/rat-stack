@@ -2,12 +2,12 @@ import { gateOutcome } from "@rat-stack/check-harness";
 import { Clock, Context, Effect, Layer, Option, Result } from "effect";
 
 import { measuredCheck, postDeployChecks } from "./checks.js";
-import { ReceiptStore } from "./receipt-store.js";
 import type {
   RollbackInput,
   RollbackReceipt,
   RollbackSource,
-} from "./rollback-contracts.js";
+} from "./contracts.js";
+import { ReceiptStore } from "./receipt-store.js";
 import { RollbackFailed } from "./rollback-failed.js";
 import type { RollbackRefused } from "./rollback-refused.js";
 import { WorkerDeployments } from "./worker-deployments.js";

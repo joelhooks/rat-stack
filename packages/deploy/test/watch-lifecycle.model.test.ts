@@ -14,10 +14,9 @@ import {
 import { TestClock } from "effect/testing";
 
 import { DeployStepError } from "../src/contracts.js";
-import type { ApplyReceipt } from "../src/contracts.js";
+import type { ApplyReceipt, RollbackReceipt } from "../src/contracts.js";
 import { DeployRunner } from "../src/deploy-runner.js";
 import { runDeploy } from "../src/machine.js";
-import type { RollbackReceipt } from "../src/rollback-contracts.js";
 import { RollbackFailed } from "../src/rollback-failed.js";
 import { RollbackRefused } from "../src/rollback-refused.js";
 import { RollbackRunner } from "../src/rollback-runner.js";

@@ -56,7 +56,8 @@ const program = Command.runWith(root, { version: "0.1.0" })(
     DeployNotHealthy: (failure) =>
       Console.log(JSON.stringify(failure.report)).pipe(
         Effect.andThen(
-          failure.report.rollbackReceipt === undefined
+          failure.report.rollbackReceipt === undefined ||
+            failure.report.rollback?.outcome === "rolled-back"
             ? Effect.void
             : Console.log(
                 `Recovery requires approval: pnpm deploy:rollback --profile ${shellArgument(failure.report.profile)} --receipt ${shellArgument(failure.report.rollbackReceipt)} --yes`
