@@ -36,8 +36,8 @@ fi
 printf 'source: %s\n' "$source_url"
 
 step="clone"
-if ! git clone --depth 1 "$source_url" "$tmp"; then
-  fail "git clone failed"
+if ! git clone "$source_url" "$tmp"; then
+  fail "git clone failed; the content build's git-snapshot check needs full history, so the clone is not shallow"
 fi
 cd "$tmp"
 printf 'clone: %s\n' "$tmp"
