@@ -91,7 +91,7 @@ const check = Effect.gen(function* checkLandmines() {
     "oxlint.config.ts",
     "-A",
     "all",
-    ...budgetRuleIds.flatMap((id) => ["-W", `landmines/${id}`]),
+    ...budgetRuleIds.flatMap((id) => ["-W", id]),
     "--format",
     "json",
   ]);

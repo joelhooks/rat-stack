@@ -6,11 +6,13 @@ import type {
   Context,
   Definition,
   ESTree,
+  Reference,
   Scope,
   Variable,
 } from "@oxlint/plugins";
 
 import { auditedStringRegexes } from "../apps/site/scripts/source-regex-policy.ts";
+import { budgetMessage } from "../tools/oxlint/landmines/finding.ts";
 
 type RuleContext = Context;
 
@@ -2204,6 +2206,305 @@ const taggedErrorNoMessageOnly = defineRule({
   },
 });
 
+const schemaCompilers = new Set([
+  "asserts",
+  "decodeEffect",
+  "decodeExit",
+  "decodeOption",
+  "decodePromise",
+  "decodeResult",
+  "decodeSync",
+  "decodeUnknownEffect",
+  "decodeUnknownExit",
+  "decodeUnknownOption",
+  "decodeUnknownPromise",
+  "decodeUnknownResult",
+  "decodeUnknownSync",
+  "encodeEffect",
+  "encodeExit",
+  "encodeOption",
+  "encodePromise",
+  "encodeResult",
+  "encodeSync",
+  "encodeUnknownEffect",
+  "encodeUnknownExit",
+  "encodeUnknownOption",
+  "encodeUnknownPromise",
+  "encodeUnknownResult",
+  "encodeUnknownSync",
+  "is",
+]);
+
+const schemaModules = new Set(["effect/Schema", "effect/SchemaParser"]);
+
+const schemaNamespaces = new Set(["Schema", "SchemaParser"]);
+
+const schemaBuilderMethods = new Set([
+  "annotate",
+  "annotateKey",
+  "check",
+  "pipe",
+]);
+
+const isFunctionNode = (node: ESTree.Node): node is FunctionThunk =>
+  node.type === "ArrowFunctionExpression" ||
+  node.type === "FunctionDeclaration" ||
+  node.type === "FunctionExpression";
+
+const isCallTimeVariable = (variable: Variable) => {
+  const owner = variable.scope.variableScope.type;
+
+  return owner !== "module" && owner !== "global";
+};
+
+const functionName = (node: FunctionThunk): string => {
+  if (node.type !== "ArrowFunctionExpression" && node.id) {
+    return node.id.name;
+  }
+
+  const { parent } = node;
+
+  if (
+    parent?.type === "VariableDeclarator" &&
+    parent.id.type === "Identifier"
+  ) {
+    return parent.id.name;
+  }
+
+  if (parent?.type === "Property" || parent?.type === "MethodDefinition") {
+    return parent.key.type === "Identifier" ? parent.key.name : "(computed)";
+  }
+
+  return "(anonymous)";
+};
+
+const hoistSchemaCompile = defineRule({
+  create(context) {
+    if (!isRuntimeSource(workspacePath(context.filename))) {
+      return {};
+    }
+
+    const isSchemaNamespace = (node: ESTree.Expression, scope: Scope) => {
+      const identity = importIdentity(node, scope, context);
+
+      return (
+        identity !== null &&
+        ((identity.module === "effect" &&
+          identity.name !== null &&
+          schemaNamespaces.has(identity.name)) ||
+          (identity.name === null && schemaModules.has(identity.module)))
+      );
+    };
+
+    const schemaMember = (
+      callee: ESTree.Expression,
+      scope: Scope
+    ): string | null => {
+      const target = unwrapExpression(callee);
+
+      if (target.type === "Identifier") {
+        const identity = importIdentity(target, scope, context);
+
+        return identity !== null &&
+          identity.name !== null &&
+          schemaModules.has(identity.module)
+          ? identity.name
+          : null;
+      }
+
+      if (
+        target.type !== "MemberExpression" ||
+        target.object.type === "Super" ||
+        !isSchemaNamespace(target.object, scope)
+      ) {
+        return null;
+      }
+
+      return staticPropertyName(target);
+    };
+
+    const referencesIn = (node: ESTree.Node) => {
+      const [start, end] = node.range;
+
+      const within = (scope: Scope): Reference[] => [
+        ...scope.references.filter(({ identifier }) => {
+          const [from, to] = identifier.range;
+
+          return from >= start && to <= end;
+        }),
+        ...scope.childScopes.flatMap(within),
+      ];
+
+      return within(context.sourceCode.getScope(node));
+    };
+
+    const dependsOnCallTime = (
+      node: ESTree.Expression,
+      seen: Set<ESTree.Node>
+    ): boolean =>
+      referencesIn(node).some(({ resolved }) => {
+        if (resolved === null || !isCallTimeVariable(resolved)) {
+          return false;
+        }
+
+        const local = localSchema(resolved, seen);
+
+        return local === null || dependsOnCallTime(local, seen);
+      });
+
+    const localSchema = (
+      variable: Variable,
+      seen: Set<ESTree.Node>
+    ): ESTree.Expression | null => {
+      const [definition] = variable.defs;
+
+      if (
+        definition?.type !== "Variable" ||
+        definition.node.type !== "VariableDeclarator" ||
+        definition.node.id.type !== "Identifier" ||
+        definition.node.init === null ||
+        definition.parent?.type !== "VariableDeclaration" ||
+        definition.parent.kind !== "const" ||
+        seen.has(definition.node)
+      ) {
+        return null;
+      }
+
+      seen.add(definition.node);
+
+      return isBuiltSchema(definition.node.init) ? definition.node.init : null;
+    };
+
+    const isBuiltSchema = (node: ESTree.Expression): boolean => {
+      const value = unwrapExpression(node);
+
+      if (value.type !== "CallExpression") {
+        return false;
+      }
+
+      const scope = context.sourceCode.getScope(value);
+      const callee = unwrapExpression(value.callee);
+
+      if (schemaMember(callee, scope) !== null) {
+        return true;
+      }
+
+      return (
+        callee.type === "MemberExpression" &&
+        schemaBuilderMethods.has(staticPropertyName(callee) ?? "")
+      );
+    };
+
+    const perCallSchema = (
+      argument: ESTree.CallExpression["arguments"][number] | undefined,
+      scope: Scope
+    ): ESTree.Expression | null => {
+      if (argument === undefined || argument.type === "SpreadElement") {
+        return null;
+      }
+
+      const value = unwrapExpression(argument);
+      const seen = new Set<ESTree.Node>();
+
+      if (isBuiltSchema(value)) {
+        return dependsOnCallTime(value, seen) ? null : value;
+      }
+
+      if (value.type !== "Identifier") {
+        return null;
+      }
+
+      const variable = variableOf(value.name, scope);
+
+      if (variable === undefined || !isCallTimeVariable(variable)) {
+        return null;
+      }
+
+      const local = localSchema(variable, seen);
+
+      return local === null || dependsOnCallTime(local, seen) ? null : local;
+    };
+
+    const hasSchemaLiteral = (node: ESTree.Expression) =>
+      context.sourceCode
+        .getTokens(node)
+        .some(
+          ({ type, value }) =>
+            type === "Punctuator" && (value === "{" || value === "[")
+        );
+
+    return {
+      CallExpression(node) {
+        const owners: FunctionThunk[] = [];
+
+        for (
+          let current: ESTree.Node | null = node.parent;
+          current !== null;
+          current = current.parent
+        ) {
+          if (isFunctionNode(current)) {
+            owners.unshift(current);
+          }
+        }
+
+        if (owners.length === 0) {
+          return;
+        }
+
+        const scope = context.sourceCode.getScope(node);
+        const method = schemaMember(node.callee, scope);
+
+        if (method === null || !schemaCompilers.has(method)) {
+          return;
+        }
+
+        const schema = perCallSchema(node.arguments[0], scope);
+
+        if (schema === null) {
+          return;
+        }
+
+        const built =
+          schema.type === "CallExpression"
+            ? context.sourceCode.getText(unwrapExpression(schema.callee))
+            : context.sourceCode.getText(schema);
+
+        const signature = JSON.stringify([
+          "compile",
+          owners.map(functionName),
+          method,
+          built.replaceAll(/\s+/gu, ""),
+        ]);
+
+        context.report({
+          data: { method, signature },
+          messageId: hasSchemaLiteral(schema) ? "literal" : "derived",
+          node,
+        });
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Warn when a Schema decoder, encoder or guard compiles a schema built inside a function body, so every call compiles it again.",
+    },
+    messages: {
+      derived: budgetMessage(
+        "This `Schema.{{method}}` compiles a schema derived inside a function body",
+        "Effect caches a compiled parser per schema object, and a schema derived on each call is a new object, so every call misses that cache and compiles again; Workers pay that CPU on every request",
+        "hoist the schema and its compiled function to a module-level `const`, for example `const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))`, or record why it stays in `tools/oxlint/landmines/baseline.json`"
+      ),
+      literal: budgetMessage(
+        "This `Schema.{{method}}` compiles a schema literal built inside a function body",
+        "Every call allocates the whole schema tree again, and Effect's per-schema parser cache cannot match a new object, so each call compiles the full parser; Workers pay that CPU on every request",
+        "move the schema literal and its compiled function to module-level constants, for example `const decodeBody = Schema.decodeUnknownSync(Body)`, or record why it stays in `tools/oxlint/landmines/baseline.json`"
+      ),
+    },
+    type: "suggestion",
+  },
+});
+
 export default definePlugin({
   meta: { name: "rat-stack-patterns" },
   rules: {
@@ -2214,6 +2515,7 @@ export default definePlugin({
     "effect-try-needs-catch": effectTryNeedsCatch,
     "effect-ui-view-boundaries": effectUiViewBoundaries,
     "flag-removal-date": flagRemovalDate,
+    "hoist-schema-compile": hoistSchemaCompile,
     "learn-snippet-idiom": learnSnippetIdiom,
     "no-hand-rolled-hex": noHandRolledHex,
     "no-module-level-mutable-state": noModuleLevelMutableState,

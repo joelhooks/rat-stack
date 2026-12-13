@@ -322,10 +322,12 @@ export const toTypeScript = (catalog: Catalog): string => {
 export const namespaceOf = (name: string): string =>
   name.includes(".") ? (name.split(".")[0] ?? "tools") : "tools";
 
+const decodeBudget = Schema.decodeSync(
+  Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+);
+
 export const discoverCatalog = (catalog: Catalog, budget = 2000) => {
-  const checkedBudget = Schema.decodeSync(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-  )(budget);
+  const checkedBudget = decodeBudget(budget);
 
   const groups = new Map<string, CatalogEntry[]>();
 

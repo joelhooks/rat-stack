@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { budgetRuleIds } from "../../../tools/oxlint/landmines/baseline.ts";
 import { lintFixtureTests } from "./oxlint-fixture-batch.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
@@ -16,6 +17,7 @@ const rules = [
   "rat-stack-patterns/effect-try-needs-catch",
   "rat-stack-patterns/effect-ui-view-boundaries",
   "rat-stack-patterns/flag-removal-date",
+  "rat-stack-patterns/hoist-schema-compile",
   "rat-stack-patterns/learn-snippet-idiom",
   "rat-stack-patterns/no-hand-rolled-hex",
   "rat-stack-patterns/no-module-level-mutable-state",
@@ -26,6 +28,10 @@ const rules = [
   "rat-stack-patterns/no-sleep-in-loop",
   "rat-stack-patterns/watch-effect-actors",
 ];
+
+const budgetedRules = new Set<string>(
+  budgetRuleIds.filter((rule) => rule.startsWith("rat-stack-patterns/"))
+);
 
 const eagerAcquire =
   "This acquire returns a resource built before acquire runs";
@@ -108,6 +114,59 @@ describe("rat-stack pattern rules", () => {
         "scripts",
         `import { Schema } from "effect"; class Failed extends Schema.TaggedError<Failed>()("Failed", { message: Schema.String }) {}`
       ).passes();
+    }
+  );
+
+  lintTest(
+    "warns when a Schema compiler runs on a schema built inside a function body",
+    (fixture) => {
+      const literal = "compiles a schema literal built inside a function body";
+      const derived = "compiles a schema derived inside a function body";
+      const user = "const User = Schema.Struct({ name: Schema.String });";
+
+      for (const source of [
+        'import { Schema } from "effect"; export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.Struct({ name: Schema.String }))(input);',
+        'import * as S from "effect/Schema"; export const parse = (input: unknown) => S.decodeUnknownEffect(S.Struct({ name: S.String }))(input);',
+        'import { Schema as Sch } from "effect"; export function parse(input: unknown) { return Sch.is(Sch.Literals(["a", "b"]))(input); }',
+        'import { decodeUnknownSync as decode, Struct, String } from "effect/Schema"; export const parse = (input: unknown) => decode(Struct({ name: String }))(input);',
+        'import * as Parser from "effect/SchemaParser"; import { Schema } from "effect"; export const parse = (input: unknown) => Parser.decodeUnknownSync(Schema.Struct({ id: Schema.Number }))(input);',
+        'import { Schema } from "effect"; export class Store { read(input: unknown) { return Schema.asserts(Schema.Struct({ id: Schema.Number }), input); } }',
+        'import { Schema } from "effect"; export const parse = (input: unknown) => { const Body = Schema.Struct({ id: Schema.Number }); return Schema.decodeUnknownSync(Body)(input); };',
+      ]) {
+        fixture("packages/core/src", source).rejects(literal);
+      }
+
+      for (const source of [
+        `import { Schema } from "effect"; ${user} export const parse = (text: string) => Schema.decodeEffect(Schema.fromJsonString(User))(text);`,
+        `import * as S from "effect/Schema"; const User = S.Struct({ name: S.String }); export const save = (user: typeof User.Type) => S.encodeEffect(S.fromJsonString(User))(user);`,
+        `import { Schema } from "effect"; export const isList = (value: unknown) => Schema.is(Schema.Array(Schema.Unknown))(value);`,
+        `import { Schema } from "effect"; ${user} export const check = (input: unknown) => Schema.decodeUnknownSync(User.pipe(Schema.brand("User")))(input);`,
+      ]) {
+        fixture("apps/site/src", source).rejects(derived);
+      }
+
+      for (const source of [
+        `import { Schema } from "effect"; ${user} const decodeUser = Schema.decodeUnknownSync(Schema.fromJsonString(User)); export const parse = (text: string) => decodeUser(text);`,
+        `import { Schema } from "effect"; ${user} export const parse = (input: unknown) => Schema.decodeUnknownSync(User)(input);`,
+        `import { Schema } from "effect"; export const makeParser = <A>(schema: Schema.Codec<A>) => { const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema)); return (text: string) => decode(text); };`,
+        `import { Schema } from "effect"; export const parseWith = (field: Schema.String, input: unknown) => { const Body = Schema.Struct({ id: field }); return Schema.decodeUnknownSync(Body)(input); };`,
+        `import { Schema } from "effect"; ${user} export const pretty = () => Schema.fromJsonString(User).pipe(Schema.encode({ decode: Schema.String, encode: Schema.String }));`,
+        `import { Schema } from "effect"; export class Store { static decode = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.Number })); }`,
+        'import { Schema } from "other"; export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.Struct({}))(input);',
+      ]) {
+        fixture("packages/core/src", source).passes();
+      }
+
+      for (const area of [
+        "packages/core/test",
+        "scripts",
+        "apps/site/scripts",
+      ]) {
+        fixture(
+          area,
+          'import { Schema } from "effect"; export const parse = (input: unknown) => Schema.decodeUnknownSync(Schema.Struct({ name: Schema.String }))(input);'
+        ).excludes("rat-stack-patterns(hoist-schema-compile)");
+      }
     }
   );
 
@@ -371,7 +430,9 @@ describe("rat-stack pattern rules", () => {
     );
 
     for (const rule of rules) {
-      expect(configSource).toContain(`"${rule}": "error"`);
+      const severity = budgetedRules.has(rule) ? "warn" : "error";
+
+      expect(configSource).toContain(`"${rule}": "${severity}"`);
     }
   });
 
