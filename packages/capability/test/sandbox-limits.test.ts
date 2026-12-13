@@ -15,7 +15,74 @@ const logs = Arbitrary.schema(
   Schema.Array(Schema.String).check(Schema.isMaxLength(8))
 );
 
+const utf8 = new TextEncoder();
+
+const referencePrefix = (text: string, budget: number, json: boolean) => {
+  let remaining = Math.max(0, budget - (json ? 2 : 0));
+  let kept = "";
+
+  for (const character of text) {
+    const cost = json
+      ? utf8.encode(JSON.stringify(character)).length - 2
+      : utf8.encode(character).length;
+
+    if (cost > remaining) {
+      break;
+    }
+
+    kept += character;
+    remaining -= cost;
+  }
+
+  return kept;
+};
+
+const expectedResult = (text: string, budget: number): string | null => {
+  const encoded = JSON.stringify(text);
+
+  if (utf8.encode(encoded).length <= budget) {
+    return text;
+  }
+
+  if (budget < 2) {
+    return null;
+  }
+
+  return referencePrefix(encoded, budget, true);
+};
+
+const awkwardText = Arbitrary.schema(
+  Schema.Array(
+    Schema.Literals([
+      "a",
+      "\u007F",
+      "\u0000",
+      "\n",
+      '"',
+      "\\",
+      "é",
+      "€",
+      "😀",
+      "\uD800",
+      "\uDFFF",
+    ])
+  ).check(Schema.isMaxLength(24))
+);
+
 describe("sandbox limits", () => {
+  it.prop(
+    "truncation keeps the longest prefix a character-by-character encoder keeps",
+    { budget: byteBudget, pieces: awkwardText },
+    ({ budget, pieces }) => {
+      const text = pieces.join("");
+      const bounded = boundOutput({ logs: [text], result: null }, budget);
+      const asResult = boundOutput({ logs: [], result: text }, budget);
+
+      expect(bounded.logs.join("")).toBe(referencePrefix(text, budget, false));
+      expect(asResult.result).toBe(expectedResult(text, budget));
+    }
+  );
+
   it.prop(
     "UTF-8 result and log content stays within budget without changing audit or diagnostics",
     {

@@ -8,6 +8,8 @@ import { CallEntrySchema, OutcomeSchema } from "@rat-stack/devtools";
 import { Effect, FileSystem, Schema } from "effect";
 import * as McpSchema from "effect/ai/McpSchema";
 
+import { codeModeLimits } from "../src/surfaces.js";
+
 const cliDir = path.resolve(import.meta.dirname, "..");
 
 const repoRoot = path.resolve(cliDir, "../..");
@@ -45,6 +47,19 @@ const decodeDevtoolsCall = Schema.decodeUnknownSync(
         matched: Schema.Int,
       }),
     }),
+  })
+);
+
+const decodeExecuteCall = Schema.decodeUnknownSync(
+  Schema.Struct({
+    content: Schema.Array(Schema.Struct({ text: Schema.String })),
+    isError: Schema.optional(Schema.Boolean),
+    structuredContent: Schema.optional(
+      Schema.Struct({
+        result: Schema.Unknown,
+        truncated: Schema.Boolean,
+      })
+    ),
   })
 );
 
@@ -257,6 +272,59 @@ describe("built MCP server", () => {
     expect(call?.result).toMatchObject({
       structuredContent: { logs: [], result: true },
     });
+  });
+
+  it("caps code-mode tool calls and output with the CLI limits", async () => {
+    const { maxOutputBytes, maxToolCalls } = codeModeLimits;
+
+    const responses = await mcpConversation(
+      [
+        ...initialize,
+        {
+          id: 2,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: {
+            arguments: {
+              code: `for (let i = 0; i < ${maxToolCalls * 2}; i++) { await tools.$codemode.search({ query: "inspect" }); } return "finished";`,
+            },
+            name: "execute",
+          },
+        },
+        {
+          id: 3,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: {
+            arguments: {
+              code: `return "x".repeat(${maxOutputBytes * 2});`,
+            },
+            name: "execute",
+          },
+        },
+      ],
+      ["--code-mode"]
+    );
+
+    const calls = decodeExecuteCall(
+      responses.find((response) => response.id === 2)?.result
+    );
+
+    expect(calls.isError).toBe(true);
+    expect(calls.content.map(({ text }) => text).join("\n")).toContain(
+      `limit of ${maxToolCalls} tool calls`
+    );
+
+    const output = decodeExecuteCall(
+      responses.find((response) => response.id === 3)?.result
+    );
+
+    expect(output.isError).not.toBe(true);
+    expect(output.structuredContent?.truncated).toBe(true);
+    expect(
+      new TextEncoder().encode(JSON.stringify(output.structuredContent?.result))
+        .length
+    ).toBeLessThanOrEqual(maxOutputBytes);
   });
 
   it("lists the capabilities as tools over stdio", async () => {

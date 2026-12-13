@@ -109,6 +109,8 @@ That code encodes the output or declared failure.
 - A 100 ms CPU limit.
 - Five subrequests.
 - A ten-second timeout.
+- An output cap. Longer results and logs come back cut, with `truncated: true`.
+- A tool-call cap. The first call past it fails with `ToolCallLimitExceeded`.
 
 Imports, exports, and fetch are unavailable.
 

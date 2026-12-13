@@ -36,6 +36,9 @@ const diagnosticOf = (error: SandboxError): SandboxDiagnosticData => {
   };
 };
 
+const toolCallLimitMessage = (limit: number): string =>
+  `The program exceeded its limit of ${limit} tool calls. Each run admits at most that many calls. Fix: combine lookups into fewer calls, or split the work across several programs.`;
+
 export const sandboxRunner = (
   run: (
     code: string,
@@ -65,17 +68,12 @@ export const sandboxRunner = (
           limits.maxToolCalls !== undefined &&
           toolCalls.length >= limits.maxToolCalls
         ) {
-          const failure = invokeFailure(
-            "ToolCallLimitExceeded",
-            "The program exceeded its tool-call limit"
-          );
+          const message = toolCallLimitMessage(limits.maxToolCalls);
+          const failure = invokeFailure("ToolCallLimitExceeded", message);
 
           return Effect.succeed({
             ...failure,
-            diagnostic: {
-              kind: "ToolCallLimitExceeded",
-              message: "The program exceeded its tool-call limit",
-            },
+            diagnostic: { kind: "ToolCallLimitExceeded", message },
           });
         }
 

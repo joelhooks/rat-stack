@@ -216,13 +216,6 @@ export default class CodeExecutor extends WorkerEntrypoint {
 }
 `;
 
-export const sandboxLimits: WorkerLoaderSandboxOptions = {
-  compatibilityDate: "2026-05-28",
-  cpuMs: 100,
-  subRequests: 5,
-  timeout: "10 seconds",
-};
-
 export const layerWorkerLoader = (
   loader: WorkerLoaderBinding,
   options: WorkerLoaderSandboxOptions = {}

@@ -129,6 +129,9 @@ Both sandbox adapters run at most eight tool calls at once.
 Output cuts set `truncated` and keep the diagnostic and call history.
 The budget excludes diagnostic, call-history, and transport-envelope bytes.
 Both limits are optional; zero is a valid limit.
+Production sets both: `sandboxLimits` in `apps/site/src/sandbox-loader.ts` for Mischief's `/api/execute` and MCP `execute`, and `codeModeLimits` in `apps/cli/src/surfaces.ts` for the CLI's code mode.
+The output cap clears the largest real `read` result, the changelog page, with room for it to grow; the call cap sits well above the documented examples and a search that reads every match.
+Truncation costs time proportional to the cap, not to the program's output.
 
 Handlers keep the services captured when the program starts.
 Devtools records each handler's duration and outcome through the existing `CallWatch`.
@@ -141,6 +144,7 @@ A downstream storage adapter owns its statement and row limits.
 - `pnpm lint` fails on any callable interface built outside `packages/capability`.
 - `pnpm --filter @rat-stack/capability exec vitest run test/catalog.test.ts test/sandbox-limits.test.ts test/sandbox-conformance.test.ts test/code-mode-context.test.ts` checks discovery, search pages, limits, and captured services.
 - `pnpm --filter @rat-stack/site exec vitest run test/code-mode-runtime.test.ts` checks the same diagnostics, limits, and concurrency in local workerd.
+- `pnpm --filter @rat-stack/site exec vitest run test/code-mode-caps.test.ts` checks that HTTP `/api/execute` and MCP `execute` hold the site caps.
 - `pnpm --filter @rat-stack/devtools test` checks handler duration and failure recording during code-mode execution.
 
 ## Removing an interface
