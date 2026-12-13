@@ -18,6 +18,8 @@ const omitCause = (value: unknown): unknown =>
       )
     : value;
 
+const isUnknownArray = Schema.is(Schema.Array(Schema.Unknown));
+
 const publicFailure = (
   ast: SchemaAST.AST,
   suspended = new WeakMap<SchemaAST.AST, PublicFailure>()
@@ -103,13 +105,13 @@ const publicFailure = (
         ast.context
       ),
       encode: (value) =>
-        Schema.is(Schema.Array(Schema.Unknown))(value)
+        isUnknownArray(value)
           ? value.map(
               (item, index) => at(index, value.length)?.encode(item) ?? item
             )
           : value,
       decode: (value) =>
-        Schema.is(Schema.Array(Schema.Unknown))(value)
+        isUnknownArray(value)
           ? value.map(
               (item, index) => at(index, value.length)?.decode(item) ?? item
             )

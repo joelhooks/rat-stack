@@ -100,15 +100,17 @@ export const decodeCafeEntries = <A extends { readonly url: string }>(
 ): Effect.Effect<readonly A[], readonly CafeDataError[]> =>
   decodeKeyedEntries(schema, file, values, byUrl);
 
+const decodeJsonArray = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Array(Schema.Json))
+);
+
 const decodeCafeFile = <A>(
   schema: Schema.Codec<A, unknown>,
   file: string,
   text: string,
   unique: { readonly field: string; readonly key: (entry: A) => string }
 ) =>
-  Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.Json)))(
-    text
-  ).pipe(
+  decodeJsonArray(text).pipe(
     Effect.mapError((failure) => issueErrors(file, null, failure)),
     Effect.flatMap((values) => decodeKeyedEntries(schema, file, values, unique))
   );

@@ -9,6 +9,15 @@ import { workshopAssets } from "./workshop-assets.js";
 
 const [workshopPath] = workshopAssets.data;
 
+const decodeWorkshopEnvelope = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      data: WorkshopPublicData,
+      generation: Schema.String,
+    })
+  )
+);
+
 export const workshopDirectoryForGeneration = (generation: string) =>
   Layer.effect(
     WorkshopDirectory,
@@ -28,14 +37,9 @@ export const workshopDirectoryForGeneration = (generation: string) =>
 
         const bytes = yield* assets.read(workshopPath);
 
-        const envelope = yield* Schema.decodeEffect(
-          Schema.fromJsonString(
-            Schema.Struct({
-              data: WorkshopPublicData,
-              generation: Schema.String,
-            })
-          )
-        )(new TextDecoder().decode(bytes)).pipe(
+        const envelope = yield* decodeWorkshopEnvelope(
+          new TextDecoder().decode(bytes)
+        ).pipe(
           Effect.mapError(
             (cause) =>
               new AssetReadError({

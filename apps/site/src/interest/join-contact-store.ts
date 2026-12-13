@@ -41,6 +41,14 @@ const SealedContact = Schema.Struct({
   iv: Schema.String,
 });
 
+const decodeSealedContact = Schema.decodeEffect(
+  Schema.fromJsonString(SealedContact)
+);
+
+const decodeJoinContact = Schema.decodeEffect(
+  Schema.fromJsonString(JoinContactSchema)
+);
+
 const encoder = new TextEncoder();
 
 const decoder = new TextDecoder();
@@ -146,9 +154,7 @@ export const joinContactStoreLayer = (
 
         const { sealed, retentionDeadlineAt } = snapshot;
 
-        const envelope = yield* Schema.decodeEffect(
-          Schema.fromJsonString(SealedContact)
-        )(sealed).pipe(
+        const envelope = yield* decodeSealedContact(sealed).pipe(
           Effect.mapError(
             // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Contact envelopes must expose only the fixed unreadable reason, never encrypted contact details.
             () => new JoinContactUnreadable({ reason: "contact unreadable" })
@@ -172,9 +178,9 @@ export const joinContactStoreLayer = (
             new JoinContactUnreadable({ reason: "contact unreadable" }),
         });
 
-        const decoded = yield* Schema.decodeEffect(
-          Schema.fromJsonString(JoinContactSchema)
-        )(decoder.decode(plaintext)).pipe(
+        const decoded = yield* decodeJoinContact(
+          decoder.decode(plaintext)
+        ).pipe(
           Effect.mapError(
             // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Decrypted schema errors contain plaintext contact data and must never reach logs as a cause.
             () => new JoinContactUnreadable({ reason: "contact unreadable" })

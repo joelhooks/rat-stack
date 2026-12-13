@@ -20,6 +20,8 @@ export interface FlagProjectionPort {
   readonly rearm: () => Effect.Effect<void, FlagStorageError>;
 }
 
+const decodePosition = Schema.decodeEffect(Schema.fromJsonString(FlagPosition));
+
 const cloudflareAlarmRetryCount = 6;
 
 const cloudflareAlarmInitialBackoffMillis = 2000;
@@ -51,9 +53,7 @@ export const redriveFlagProjections = Effect.fn("redriveFlagProjections")(
     const dirty = yield* port.pending();
 
     for (const [key, text] of dirty) {
-      const position = yield* Schema.decodeEffect(
-        Schema.fromJsonString(FlagPosition)
-      )(text).pipe(
+      const position = yield* decodePosition(text).pipe(
         Effect.mapError(
           (cause) =>
             new FlagStorageError({

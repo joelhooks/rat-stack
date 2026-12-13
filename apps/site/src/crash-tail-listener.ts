@@ -7,6 +7,8 @@ import {
 } from "@rat-stack/crash";
 import { Effect, Schema } from "effect";
 
+const decodeTraces = Schema.decodeUnknownEffect(Schema.Array(TraceSchema));
+
 export const registerCrashTail = Effect.gen(
   function* registerCrashTailListener() {
     const host = yield* Cloudflare.Worker;
@@ -14,9 +16,7 @@ export const registerCrashTail = Effect.gen(
 
     yield* host.listen((event) =>
       Cloudflare.Workers.isWorkerEvent(event) && event.type === "tail"
-        ? Schema.decodeUnknownEffect(Schema.Array(TraceSchema))(
-            event.input
-          ).pipe(
+        ? decodeTraces(event.input).pipe(
             // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Raw tail validation errors can contain request secrets before crash redaction and must not be logged.
             Effect.mapError(() => new InvalidCrashTrace()),
             Effect.flatMap((traces) => captureCrashes(traces)),
