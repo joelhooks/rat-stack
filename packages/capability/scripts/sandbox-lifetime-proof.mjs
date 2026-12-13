@@ -49,7 +49,7 @@ import { spawn } from "node:child_process";
 process.on("SIGTERM", () => {});
 const descendant = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); process.stdout.write("ready"); setInterval(() => {}, 1000);'], { stdio: ["ignore", "pipe", "ignore"] });
 descendant.stdout.once("data", () => {
-  process.stdout.write(JSON.stringify({ type: "call", id: 1, name: "ready", input: { descendant: descendant.pid } }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "call", id: 1, name: "ready", input: JSON.stringify({ descendant: descendant.pid }) }) + "\\n");
 });
 setInterval(() => {}, 1000);
 `;

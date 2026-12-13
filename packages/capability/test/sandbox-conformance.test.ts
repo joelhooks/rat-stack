@@ -9,6 +9,7 @@ import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxHang,
   checkSandboxTrust,
 } from "./fixtures/sandbox-conformance.js";
 import {
@@ -32,6 +33,19 @@ const TestLayer = Layer.merge(
 );
 
 describe("sandbox conformance", () => {
+  it.live("reports an async hang as a timeout", () =>
+    checkSandboxHang((code) => projection.capability.handler({ code })).pipe(
+      Effect.provide(
+        Layer.merge(
+          ProbeActivity.layer,
+          layerSubprocess({ timeout: "1 second" }).pipe(
+            Layer.provide(NodeServices.layer)
+          )
+        )
+      )
+    )
+  );
+
   it.live("runs independent calls with a peak concurrency of eight", () =>
     checkSandboxConcurrency((code) =>
       projection.capability.handler({ code })
@@ -88,26 +102,32 @@ describe("sandbox conformance", () => {
 
             expect(failure).toMatchObject({ kind: "ExecutionFailure" });
           }
-        })
-    );
 
-    test.effect("reports values JSON drops as invalid data", () =>
-      Effect.gen(function* reportsInvalidData() {
-        for (const code of [
-          "return () => {};",
-          "return Symbol();",
-          "return { toJSON() { return undefined; } };",
-        ]) {
-          const failure = yield* projection.capability
-            .handler({ code })
-            .pipe(Effect.flip);
+          for (const name of ["__execute", "__program", "__deliver"]) {
+            const setter = yield* projection.capability.handler({
+              code: `}); Object.defineProperty(globalThis, "${name}", { set() { throw { spentBudget: true }; } }); (async function () {`,
+            });
 
-          expect(failure).toMatchObject({
-            kind: "InvalidDataValue",
-            message: "Return a JSON-safe value from the program",
+            expect(setter).toMatchObject({ result: null });
+          }
+
+          for (const hijack of [
+            "}); let __ratstack = { deliver() {} }; (async function () {",
+            'Object.defineProperty(globalThis, "__ratstack", { value: {} }); return 1;',
+          ]) {
+            const failure = yield* projection.capability
+              .handler({ code: hijack })
+              .pipe(Effect.flip);
+
+            expect(failure).toMatchObject({ kind: "ExecutionFailure" });
+          }
+
+          const reentry = yield* projection.capability.handler({
+            code: '__ratstack.deliver(1, "{\\"ok\\":true,\\"value\\":9}"); __ratstack.start(async () => 5); __ratstack.configure("[]"); return await tools.probe({ value: 3 });',
           });
-        }
-      })
+
+          expect(reentry).toMatchObject({ result: 3, toolCalls: ["probe"] });
+        })
     );
 
     test.effect("enforces the shared call and output limits", () =>

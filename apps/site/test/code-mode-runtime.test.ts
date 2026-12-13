@@ -9,6 +9,7 @@ import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxHang,
   checkSandboxTrust,
 } from "../../../packages/capability/test/fixtures/sandbox-conformance.js";
 import { backlinks } from "../src/capabilities/index.js";
@@ -118,6 +119,36 @@ test.provider(
 
       yield* checkSandboxConformance((code) => executeProgram(code));
       yield* checkSandboxTrust((code) => executeProgram(code));
+      yield* checkSandboxHang((code) => executeProgram(code));
+
+      const moduleSplice = (body: string) =>
+        executeProgram(
+          `}\n${body}\nexport const unused = async function () {`
+        ).pipe(
+          Effect.flip,
+          Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError))
+        );
+
+      expect(
+        yield* moduleSplice(
+          'throw new SyntaxError("CPU time limit timed out had hung");'
+        )
+      ).toMatchObject({
+        kind: "ExecutionFailure",
+        message: "CPU time limit timed out had hung",
+      });
+      expect(yield* moduleSplice('import "./missing.js";')).toMatchObject({
+        kind: "ParseError",
+      });
+      expect(yield* moduleSplice("await new Promise(() => {});")).toMatchObject(
+        { kind: "ExecutionFailure" }
+      );
+
+      const reentry = yield* executeProgram(
+        'const { default: Executor } = await import("./executor.js"); const nested = await Executor.prototype.run.call({}, { call: async () => ({ ok: true, value: 1 }) }); return nested.message;'
+      );
+
+      expect(reentry).toMatchObject({ result: "The executor already ran" });
       yield* checkSandboxLimits((code) =>
         executeProgram(code, "sandboxLimited")
       );

@@ -67,22 +67,32 @@ export interface WorkerLoaderSandboxOptions extends SandboxLimits {
   readonly timeout?: Duration.Input | undefined;
 }
 
-const timeoutMessage = "__RATSTACK_SANDBOX_TIMEOUT__";
-
 const GuestOutcome = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("done"),
     logs: Schema.Array(Schema.String),
-    ok: Schema.Literal(true),
-    result: Schema.Unknown,
+    result: Schema.optional(Schema.fromJsonString(Schema.Unknown)),
   }),
   Schema.Struct({
     diagnosticId: Schema.optional(Schema.Int),
+    kind: Schema.Literal("threw"),
     logs: Schema.Array(Schema.String),
     message: Schema.String,
-    ok: Schema.Literal(false),
-    timeout: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("unparsed"),
+    logs: Schema.Array(Schema.String),
   }),
 ]);
+
+const parseDiagnostic = {
+  kind: "ParseError",
+  message: "The program has invalid JavaScript syntax",
+} as const;
+
+const syntaxFailure = /SyntaxError|Unexpected token|Unexpected end/u;
+
+const runtimeTimeout = /CPU time limit|exceeded CPU|timed out|had hung/iu;
 
 type GuestOutcomeWire = typeof GuestOutcome.Encoded;
 
@@ -202,70 +212,128 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
   }
 );
 
-const moduleSource = (
-  code: string,
-  timeoutMs: number,
-  names: readonly string[]
-): string => `
-import { WorkerEntrypoint } from "cloudflare:workers";
+const markerSource = `
+let began = false;
+export const beginProgram = () => { began = true; };
+export const programBegan = () => began;
+`;
 
+const programSource = (code: string): string =>
+  `import { beginProgram as __ratstackBegin } from "./marker.js";
+__ratstackBegin();
+export default async function (tools, console) {
+${code}
+}
+`;
+
+const executorSource = (names: readonly string[]): string => `
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { programBegan } from "./marker.js";
+
+const stringify = JSON.stringify;
+const ContextError = Error;
+const ContextString = String;
+const ContextProxy = Proxy;
+const assign = Object.assign;
+const create = Object.create;
+const freeze = Object.freeze;
+const defineProperty = Object.defineProperty;
 const isInteger = Number.isInteger;
+const names = ${JSON.stringify(names)};
+let entered = false;
+
+const render = (part) => {
+  if (typeof part === "string") return part;
+  try {
+    const text = stringify(part);
+    return typeof text === "string" ? text : "";
+  } catch {}
+  try { return ContextString(part); } catch { return ""; }
+};
+
+const failure = (cause, logs) => {
+  let message = "The program failed";
+  try {
+    if (cause instanceof ContextError) {
+      const text = cause.message;
+      if (typeof text === "string") message = text;
+    } else {
+      message = ContextString(cause);
+    }
+  } catch {}
+  let claimed;
+  try { claimed = cause?.__ratDiagnostic; } catch {}
+  return isInteger(claimed)
+    ? { kind: "threw", logs, message, diagnosticId: claimed }
+    : { kind: "threw", logs, message };
+};
 
 export default class CodeExecutor extends WorkerEntrypoint {
   async run(dispatcher) {
+    if (entered) return { kind: "threw", logs: [], message: "The executor already ran" };
+    entered = true;
     const logs = [];
-    const render = (part) => {
-      if (typeof part === "string") return part;
-      try { return JSON.stringify(part); } catch { return String(part); }
+    const append = (text) => {
+      defineProperty(logs, logs.length, { configurable: true, enumerable: true, value: text, writable: true });
     };
-    const capture = (level) => (...parts) =>
-      logs.push(level + ": " + parts.map(render).join(" "));
-    const console = {
+    const capture = (level) => (...parts) => {
+      let text = "";
+      for (let index = 0; index < parts.length; index++) {
+        text += (index === 0 ? "" : " ") + render(parts[index]);
+      }
+      append(level + ": " + text);
+    };
+    const console = freeze({
       debug: capture("debug"), error: capture("error"),
       info: capture("info"), log: capture("log"), warn: capture("warn")
-    };
-    const names = ${JSON.stringify(names)};
-    const tools = new Proxy(Object.create(null), {
+    });
+    const tools = new ContextProxy(create(null), {
       ownKeys: () => names,
       getOwnPropertyDescriptor: (_target, name) =>
         names.includes(name) ? { configurable: true, enumerable: true } : undefined,
-      get: (_target, name) => name === "$codemode"
-        ? Object.freeze({ search: (input) => tools["$codemode.search"](input) })
-        : async (input = {}) => {
-        const outcome = await dispatcher.call(String(name), input);
-        if (outcome.ok) return outcome.value;
-        const error = new Error(outcome.error?.message ?? "capability failed");
-        Object.assign(error, outcome.error);
-        Object.assign(error, { __ratDiagnostic: outcome.diagnosticId });
-        throw error;
+      get: (_target, name) => {
+        if (typeof name !== "string") return undefined;
+        if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
+        return async (input = {}) => {
+          const outcome = await dispatcher.call(name, input);
+          if (outcome.ok) return outcome.value;
+          const error = new ContextError(outcome.error?.message ?? "capability failed");
+          assign(error, outcome.error);
+          assign(error, { __ratDiagnostic: outcome.diagnosticId });
+          throw error;
+        };
       }
     });
 
+    let program;
     try {
-      const value = await Promise.race([
-        (async (tools, console) => { ${code} })(tools, console),
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error("${timeoutMessage}")), ${timeoutMs}
-        ))
-      ]);
-      const result = JSON.parse(JSON.stringify(value === undefined ? null : value));
-      return { ok: true, result, logs };
+      program = (await import("./program.js")).default;
     } catch (cause) {
-      let message = "The program failed";
-      try { message = cause instanceof Error ? cause.message : String(cause); } catch {}
-      let claimed;
-      try { claimed = cause?.__ratDiagnostic; } catch {}
-      return {
-        ok: false,
-        diagnosticId: isInteger(claimed) ? claimed : undefined,
-        message,
-        logs,
-        timeout: message === "${timeoutMessage}"
-      };
+      return programBegan() ? failure(cause, logs) : { kind: "unparsed", logs: [] };
     }
+    let value;
+    try { value = await program(tools, console); } catch (cause) { return failure(cause, logs); }
+    let encoded;
+    try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return failure(cause, logs); }
+    return typeof encoded === "string" ? { kind: "done", logs, result: encoded } : { kind: "done", logs };
   }
 }
 `;
+
+const rejectionOf = (cause: unknown, timeout: Duration.Duration) => {
+  const message = messageOf(cause);
+
+  if (syntaxFailure.test(message)) {
+    return sandboxError("exited", message, [], parseDiagnostic);
+  }
+
+  return runtimeTimeout.test(message)
+    ? sandboxError(
+        "timeout",
+        `The program did not finish within ${Duration.format(timeout)}`
+      )
+    : sandboxError("exited", message);
+};
 
 export const layerWorkerLoader = (
   loader: WorkerLoaderBinding,
@@ -280,11 +348,7 @@ export const layerWorkerLoader = (
 
     const execute = Effect.acquireUseRelease(
       Effect.try({
-        catch: (cause) =>
-          sandboxError(
-            "exited",
-            `Unable to start Dynamic Worker: ${messageOf(cause)}`
-          ),
+        catch: (cause) => rejectionOf(cause, timeout),
         try: () =>
           loader.load({
             compatibilityDate,
@@ -294,43 +358,24 @@ export const layerWorkerLoader = (
               subRequests: options.subRequests ?? 5,
             },
             mainModule: "executor.js",
-            modules: { "executor.js": moduleSource(code, timeoutMs, names) },
+            modules: {
+              "executor.js": executorSource(names),
+              "marker.js": markerSource,
+              "program.js": programSource(code),
+            },
           }),
       }),
       (worker) =>
         Effect.acquireUseRelease(
           Effect.try({
-            catch: (cause) =>
-              sandboxError(
-                "exited",
-                `Unable to open Dynamic Worker entrypoint: ${messageOf(cause)}`
-              ),
+            catch: (cause) => rejectionOf(cause, timeout),
             try: () => worker.getEntrypoint(),
           }),
           (entrypoint) =>
             makeRpcDispatcher(invoke, ledger).pipe(
               Effect.flatMap((dispatcher) =>
                 Effect.tryPromise({
-                  catch: (cause) => {
-                    const message = messageOf(cause);
-
-                    return sandboxError(
-                      /CPU time limit|timed out/iu.test(message)
-                        ? "timeout"
-                        : "exited",
-                      message,
-                      [],
-                      /SyntaxError|Unexpected token|Unexpected end/iu.test(
-                        message
-                      )
-                        ? {
-                            kind: "ParseError",
-                            message:
-                              "The program has invalid JavaScript syntax",
-                          }
-                        : undefined
-                    );
-                  },
+                  catch: (cause) => rejectionOf(cause, timeout),
                   try: () => entrypoint.run(dispatcher),
                 })
               ),
@@ -346,19 +391,28 @@ export const layerWorkerLoader = (
                 )
               ),
               Effect.flatMap((outcome) => {
-                if (outcome.ok) {
+                if (outcome.kind === "done") {
                   return Effect.succeed<SandboxRun>({
                     logs: outcome.logs,
                     result: outcome.result,
                   });
                 }
 
+                if (outcome.kind === "unparsed") {
+                  return Effect.fail(
+                    sandboxError(
+                      "exited",
+                      parseDiagnostic.message,
+                      [],
+                      parseDiagnostic
+                    )
+                  );
+                }
+
                 return Effect.fail(
                   sandboxError(
-                    outcome.timeout ? "timeout" : "threw",
-                    outcome.timeout
-                      ? `The program did not finish within ${Duration.format(timeout)}`
-                      : outcome.message,
+                    "threw",
+                    outcome.message,
                     outcome.logs,
                     ledger.resolve(outcome.diagnosticId)
                   )
@@ -372,7 +426,7 @@ export const layerWorkerLoader = (
 
     return execute.pipe(
       Effect.timeoutOrElse({
-        duration: Duration.millis(timeoutMs + 1000),
+        duration: timeout,
         orElse: () =>
           Effect.fail(
             sandboxError(
