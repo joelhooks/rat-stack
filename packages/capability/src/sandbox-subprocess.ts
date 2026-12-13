@@ -3,12 +3,7 @@ import type { Cause } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { SandboxError } from "./sandbox-error.js";
-import {
-  Sandbox,
-  SandboxDiagnostic,
-  diagnosticLedger,
-  sandboxRunner,
-} from "./sandbox-service.js";
+import { Sandbox, diagnosticLedger, sandboxRunner } from "./sandbox-service.js";
 import type {
   Invoke,
   InvokeOutcome,
@@ -43,27 +38,55 @@ const context = createContext(Object.create(null), {
   codeGeneration: { strings: false, wasm: false },
   microtaskMode: "afterEvaluate",
 });
-context.__hostCall = (id, name, input) => {
-  send({ type: "call", id, name, input: JSON.parse(input) }).catch(() => process.exit(1));
-};
-context.__hostLog = (level, text) => {
-  logs.push(level + ": " + text);
-};
-context.__hostDone = (encoded) => {
-  const outcome = JSON.parse(encoded);
+let finished = false;
+const finish = (outcome) => {
+  if (finished) return;
+  finished = true;
   send({ ...outcome, logs }).then(
     () => process.exit(0),
     () => process.exit(1)
   );
 };
+const runTimed = (script) => {
+  const budget = evaluationTimeout();
+  const started = performance.now();
+  try {
+    return script.runInContext(context, { timeout: budget });
+  } catch (error) {
+    throw { spentBudget: performance.now() - started + 1 >= budget, error };
+  }
+};
+const reasonOf = (failure) => failure && failure.spentBudget === true ? "timeout" : "threw";
+const messageOf = (failure) => hostMessage(failure && failure.error);
+const hostMessage = (error) => error instanceof Error && typeof error.message === "string" ? error.message : "The program failed";
+context.__hostCall = (id, name, input) => {
+  if (!Number.isInteger(id) || typeof name !== "string" || typeof input !== "string") return;
+  send({ type: "call", id, name, input: JSON.parse(input) }).catch(() => process.exit(1));
+};
+context.__hostLog = (level, text) => {
+  logs.push(String(level) + ": " + (typeof text === "string" ? text : ""));
+};
+context.__hostSuccess = (encoded) => {
+  finish({ type: "done", result: typeof encoded === "string" ? JSON.parse(encoded) : undefined });
+};
+context.__hostError = (message, claimedId) => {
+  finish({
+    type: "error",
+    reason: "threw",
+    diagnosticId: Number.isInteger(claimedId) ? claimedId : undefined,
+    message: typeof message === "string" ? message : "The program failed",
+  });
+};
 const bridge = new Script([
   "(() => {",
   "  const hostCall = globalThis.__hostCall;",
   "  const hostLog = globalThis.__hostLog;",
-  "  const hostDone = globalThis.__hostDone;",
+  "  const hostSuccess = globalThis.__hostSuccess;",
+  "  const hostError = globalThis.__hostError;",
   "  delete globalThis.__hostCall;",
   "  delete globalThis.__hostLog;",
-  "  delete globalThis.__hostDone;",
+  "  delete globalThis.__hostSuccess;",
+  "  delete globalThis.__hostError;",
   "  const parse = JSON.parse;",
   "  const stringify = JSON.stringify;",
   "  const ContextError = Error;",
@@ -101,14 +124,19 @@ const bridge = new Script([
   "      waiter.reject(error);",
   "    }",
   "  };",
+  "  const fail = (error) => {",
+  '    let message = "The program failed";',
+  "    let claimed;",
+  "    try { message = error instanceof ContextError ? error.message : String(error); } catch {}",
+  "    try { claimed = error?.__ratDiagnostic; } catch {}",
+  "    hostError(message, isInteger(claimed) ? claimed : undefined);",
+  "  };",
   "  const execute = async (program) => {",
-  "    try {",
-  "      const result = await program(tools, console);",
-  '      hostDone(stringify({ type: "done", result: result === undefined ? null : result }));',
-  "    } catch (error) {",
-  "      const claimed = error?.__ratDiagnostic;",
-  '      hostDone(stringify({ type: "error", diagnosticId: isInteger(claimed) ? claimed : undefined, message: error instanceof Error ? error.message : String(error) }));',
-  "    }",
+  "    let result;",
+  "    try { result = await program(tools, console); } catch (error) { fail(error); return; }",
+  "    let encoded;",
+  "    try { encoded = stringify(result === undefined ? null : result); } catch (error) { fail(error); return; }",
+  "    hostSuccess(encoded);",
   "  };",
   "  return { tools, console, deliver, execute, configure };",
   "})()",
@@ -125,9 +153,9 @@ rl.on("line", (line) => {
       context.__deliver = bridge.deliver;
       context.__deliveryId = message.id;
       context.__delivery = JSON.stringify(message);
-      new Script("(() => { const deliver = globalThis.__deliver; const id = globalThis.__deliveryId; const encoded = globalThis.__delivery; delete globalThis.__deliver; delete globalThis.__deliveryId; delete globalThis.__delivery; deliver(id, encoded); })()").runInContext(context, { timeout: evaluationTimeout() });
-    } catch (error) {
-      send({ type: "error", reason: error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" ? "timeout" : "threw", message: error.message, logs }).then(() => process.exit(0), () => process.exit(1));
+      runTimed(new Script("(() => { const deliver = globalThis.__deliver; const id = globalThis.__deliveryId; const encoded = globalThis.__delivery; delete globalThis.__deliver; delete globalThis.__deliveryId; delete globalThis.__delivery; deliver(id, encoded); })()"));
+    } catch (failure) {
+      finish({ type: "error", reason: reasonOf(failure), message: messageOf(failure) });
     }
     return;
   }
@@ -136,21 +164,20 @@ rl.on("line", (line) => {
   const timeoutMillis = Math.max(1, Math.floor(Math.min(message.timeoutMillis, 2147483647)));
   expiresAt = Date.now() + timeoutMillis;
   deadline = setTimeout(() => process.exit(1), timeoutMillis);
+  let program;
+  try {
+    program = new Script("(async function (tools, console) {" + String.fromCharCode(10) + message.code + String.fromCharCode(10) + "})", { filename: "program.js" });
+  } catch {
+    finish({ type: "error", reason: "parse", message: "The program has invalid JavaScript syntax" });
+    return;
+  }
   try {
     bridge.configure(JSON.stringify(message.names));
+    context.__program = runTimed(program);
     context.__execute = bridge.execute;
-    new Script("(() => { const execute = globalThis.__execute; delete globalThis.__execute; execute(async function(tools, console) {" + String.fromCharCode(10) + message.code + String.fromCharCode(10) + "}); })()").runInContext(context, { timeout: evaluationTimeout() });
-  } catch (error) {
-    const outcome = {
-      type: "error",
-      reason: error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" ? "timeout" : "threw",
-      diagnostic: error.name === "SyntaxError" ? { kind: "ParseError", message: "The program has invalid JavaScript syntax" } : undefined,
-      message: error instanceof Error ? error.message : String(error),
-    };
-    send({ ...outcome, logs }).then(
-      () => process.exit(0),
-      () => process.exit(1)
-    );
+    runTimed(new Script("(() => { const execute = globalThis.__execute; const program = globalThis.__program; delete globalThis.__execute; delete globalThis.__program; execute(program); })()"));
+  } catch (failure) {
+    finish({ type: "error", reason: reasonOf(failure), message: messageOf(failure) });
   }
 });
 `;
@@ -168,14 +195,18 @@ const ChildMessage = Schema.Union([
     type: Schema.Literal("done"),
   }),
   Schema.Struct({
-    diagnostic: Schema.optionalKey(SandboxDiagnostic),
     diagnosticId: Schema.optionalKey(Schema.Int),
     logs: Schema.Array(Schema.String),
     message: Schema.String,
-    reason: Schema.optional(Schema.Literals(["threw", "timeout"])),
+    reason: Schema.Literals(["parse", "threw", "timeout"]),
     type: Schema.Literal("error"),
   }),
 ]);
+
+const parseDiagnostic = {
+  kind: "ParseError",
+  message: "The program has invalid JavaScript syntax",
+} as const;
 
 const decodeChildMessage = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ChildMessage)
@@ -292,11 +323,13 @@ const makeSubprocess = (options?: SubprocessOptions) =>
                     ? { logs: message.logs, result: message.result }
                     : new SandboxError({
                         diagnostic:
-                          message.diagnostic ??
-                          ledger.resolve(message.diagnosticId),
+                          message.reason === "parse"
+                            ? parseDiagnostic
+                            : ledger.resolve(message.diagnosticId),
                         logs: message.logs,
                         message: message.message,
-                        reason: message.reason ?? "threw",
+                        reason:
+                          message.reason === "timeout" ? "timeout" : "threw",
                       })
                 );
               })

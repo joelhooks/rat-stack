@@ -33,7 +33,10 @@ interface ReleasableStub {
 }
 
 export interface WorkerDispatcher {
-  readonly call: (name: string, input: Schema.Json) => Promise<WireOutcome>;
+  readonly call: (
+    name: Schema.Json,
+    input: Schema.Json
+  ) => Promise<WireOutcome>;
 }
 
 export interface DynamicWorkerEntrypoint extends ReleasableStub {
@@ -109,6 +112,8 @@ const disposeQuietly = (stub: ReleasableStub): Effect.Effect<void> =>
 
 const decodeCallInput = Schema.decodeUnknownOption(Schema.Json);
 
+const decodeCallName = Schema.decodeUnknownOption(Schema.String);
+
 export interface WorkerRpcRuntimeService {
   readonly load: Effect.Effect<
     { readonly RpcTarget: new () => object },
@@ -153,10 +158,19 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
 
           // @effect-diagnostics-next-line asyncFunction:off -- Cloudflare RPC requires a Promise-returning method at this boundary. This is the sandbox's way out, so `input` arrives untrusted and is parsed as JSON before any capability sees it.
           async call(
-            name: string,
+            // oxlint-disable-next-line anti-slop/no-unknown-parameters -- guest code can call the dispatcher directly, so the name arrives untrusted and decodeCallName parses it.
+            untrustedName: unknown,
             // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the sandbox RPC boundary hands over untrusted input, which decodeCallInput parses as JSON.
             input: unknown
           ): Promise<WireOutcome> {
+            const name = decodeCallName(untrustedName);
+
+            if (Option.isNone(name)) {
+              return this.#ledger.issue(
+                invokeFailure("InvalidInput", "Tool name must be a string")
+              );
+            }
+
             const json = decodeCallInput(input);
 
             if (Option.isNone(json)) {
@@ -168,7 +182,7 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
             try {
               const fiber = await runPromise(
                 Effect.forkIn(
-                  semaphore.withPermit(this.#invoke(name, json.value)),
+                  semaphore.withPermit(this.#invoke(name.value, json.value)),
                   scope
                 )
               );
@@ -194,6 +208,8 @@ const moduleSource = (
   names: readonly string[]
 ): string => `
 import { WorkerEntrypoint } from "cloudflare:workers";
+
+const isInteger = Number.isInteger;
 
 export default class CodeExecutor extends WorkerEntrypoint {
   async run(dispatcher) {
@@ -235,11 +251,13 @@ export default class CodeExecutor extends WorkerEntrypoint {
       const result = JSON.parse(JSON.stringify(value === undefined ? null : value));
       return { ok: true, result, logs };
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      const claimed = cause?.__ratDiagnostic;
+      let message = "The program failed";
+      try { message = cause instanceof Error ? cause.message : String(cause); } catch {}
+      let claimed;
+      try { claimed = cause?.__ratDiagnostic; } catch {}
       return {
         ok: false,
-        diagnosticId: Number.isInteger(claimed) ? claimed : undefined,
+        diagnosticId: isInteger(claimed) ? claimed : undefined,
         message,
         logs,
         timeout: message === "${timeoutMessage}"

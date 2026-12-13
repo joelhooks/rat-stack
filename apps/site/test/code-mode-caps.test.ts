@@ -86,9 +86,38 @@ const floodCalls = async (
     : await floodCalls(dispatcher, remaining - 1);
 };
 
+const nonStringNames = new Map<string, Schema.Json>([
+  ["/* array name */", []],
+  ["/* nested array name */", ["x"]],
+]);
+
+// @effect-diagnostics-next-line asyncFunction:off -- the scripted guest stands in for the Worker Loader entrypoint, whose run method returns a Promise.
+const callWithName = async (
+  dispatcher: WorkerDispatcher,
+  name: Schema.Json
+): Promise<GuestReply> => {
+  const outcome = await dispatcher.call(name, {});
+
+  return outcome.ok
+    ? { logs: [], ok: true, result: "called" }
+    : {
+        diagnosticId: outcome.diagnosticId,
+        logs: [],
+        message: "refused",
+        ok: false,
+        timeout: false,
+      };
+};
+
 const scriptedGuest = (source: string, dispatcher: WorkerDispatcher) => {
   if (source.includes(CALL_FLOOD)) {
     return floodCalls(dispatcher, caps.calls * 4);
+  }
+
+  for (const [marker, name] of nonStringNames) {
+    if (source.includes(marker)) {
+      return callWithName(dispatcher, name);
+    }
   }
 
   for (const [marker, reply] of scriptedReplies) {
@@ -433,6 +462,29 @@ it.effect.each([
   )
 );
 
+it.effect.each([...nonStringNames.keys()])(
+  "a non-string tool name %s is refused as invalid input",
+  (marker) =>
+    withRuntime(
+      Effect.gen(function* refusesName() {
+        const send = yield* mischiefSender(false);
+        const response = yield* httpExecute(send, marker);
+
+        expect(response.status).toBe(422);
+        expect(
+          yield* Schema.decodeEffect(Schema.fromJsonString(ExecuteError))(
+            response.text
+          )
+        ).toMatchObject({
+          kind: "InvalidToolInput",
+          message: "Tool name must be a string",
+          tag: "InvalidInput",
+          toolCalls: [],
+        });
+      })
+    )
+);
+
 it.effect("the legacy MCP durable object caps execute", () =>
   withRuntime(
     Effect.gen(function* capsLegacyMcp() {
@@ -467,7 +519,7 @@ const padded = (
     Math.max(0, target - meteredSize(empty.logs, empty.result))
   );
 
-  return build(units + fill);
+  return build(fill + units);
 };
 
 const payloads = [
@@ -495,6 +547,16 @@ const payloads = [
     build: (text: string) => ({ logs: [text], result: null }),
     name: "log",
     unit: "é",
+  },
+  {
+    build: (text: string) => ({ logs: [], result: text }),
+    name: "escaped result",
+    unit: "\u0000",
+  },
+  {
+    build: (text: string) => ({ logs: [text], result: null }),
+    name: "quoted log",
+    unit: '"',
   },
 ] as const;
 

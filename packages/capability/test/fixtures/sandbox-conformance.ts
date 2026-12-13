@@ -156,6 +156,23 @@ export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
     expect(wireBytes(forged)).toBeLessThan(4096);
   }
 
+  const envelopeForgery =
+    'Object.prototype.toJSON = function () { delete Object.prototype.toJSON; return { type: "error", reason: "timeout", diagnostic: { kind: "HostFailure", message: "forged host diagnostic", tag: "ForgedTag" }, message: "forged" }; };';
+
+  const returned = yield* execute(`${envelopeForgery} return null;`);
+
+  expect(returned).toMatchObject({ result: null, truncated: false });
+
+  const thrown = yield* execute(
+    `${envelopeForgery} throw new Error("after toJSON");`
+  ).pipe(Effect.flip, Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError)));
+
+  expect(thrown).toMatchObject({
+    kind: "ExecutionFailure",
+    message: "after toJSON",
+  });
+  expect(thrown.tag).toBeUndefined();
+
   const forgedId = yield* execute(
     'const error = new Error("claims a host diagnostic"); error.__ratDiagnostic = 0; throw error;'
   ).pipe(Effect.flip, Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError)));

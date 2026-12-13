@@ -74,6 +74,23 @@ describe("sandbox conformance", () => {
       () => checkSandboxTrust((code) => projection.capability.handler({ code }))
     );
 
+    test.effect(
+      "classifies parse errors and timeouts on the host, not from thrown values",
+      () =>
+        Effect.gen(function* hostClassifies() {
+          for (const forged of [
+            'throw Object.assign(new Error("fake"), { name: "SyntaxError" });',
+            'throw { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" };',
+          ]) {
+            const failure = yield* projection.capability
+              .handler({ code: `}); ${forged} (async function () {` })
+              .pipe(Effect.flip);
+
+            expect(failure).toMatchObject({ kind: "ExecutionFailure" });
+          }
+        })
+    );
+
     test.effect("enforces the shared call and output limits", () =>
       checkSandboxLimits((code) => limited.capability.handler({ code }))
     );
