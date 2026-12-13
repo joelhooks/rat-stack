@@ -27,6 +27,11 @@ fail() {
 }
 
 printf '== cold-clone acceptance ==\n'
+turbo_concurrency=()
+if [[ -n "${ACCEPTANCE_CONCURRENCY:-}" ]]; then
+  turbo_concurrency=("--concurrency=${ACCEPTANCE_CONCURRENCY}")
+  printf 'turbo concurrency: %s\n' "$ACCEPTANCE_CONCURRENCY"
+fi
 if [[ $# -gt 0 ]]; then
   source_url="$1"
 else
@@ -36,8 +41,8 @@ fi
 printf 'source: %s\n' "$source_url"
 
 step="clone"
-if ! git clone --depth 1 "$source_url" "$tmp"; then
-  fail "git clone failed"
+if ! git clone "$source_url" "$tmp"; then
+  fail "git clone failed; the content build's git-snapshot check needs full history, so the clone is not shallow"
 fi
 cd "$tmp"
 printf 'clone: %s\n' "$tmp"
@@ -66,10 +71,12 @@ while IFS= read -r -d '' file; do
   replace_refs "$file"
 done < <(
   rg --hidden --files-with-matches --null -F '@rat-stack/' \
-    -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' . || true
+    -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' \
+    -g '!.brain/data/git-snapshot.json' . || true
 )
 remaining="$(rg --hidden --files-with-matches -F '@rat-stack/' \
-  -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' . || true)"
+  -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' \
+  -g '!.brain/data/git-snapshot.json' . || true)"
 if [[ -n "$remaining" ]]; then
   printf 'remaining @rat-stack/ references:\n%s\n' "$remaining" >&2
   fail "workspace rename left old package references"
@@ -81,16 +88,21 @@ if ! pnpm install --frozen-lockfile; then
   fail "pnpm install --frozen-lockfile failed after the workspace rename"
 fi
 
-step="build script type dependencies"
-if ! pnpm --filter "${acceptance_scope}/capability" build; then
-  fail "capability build failed before type-aware formatting"
+step="build content build dependencies"
+if ! pnpm turbo run build --filter "${acceptance_scope}/site^..." --summarize "${turbo_concurrency[@]}"; then
+  fail "workspace builds that site content generation imports failed after the workspace rename"
+fi
+
+step="snapshot renamed sources"
+if ! pnpm git-snapshot; then
+  fail "pnpm git-snapshot failed after the workspace rename"
 fi
 
 # A longer or shorter scope changes line lengths, so the formatter rewraps.
-# README's Copy the whole template path tells a clone to run the same command.
+# Turbo's //#lint graph decides what type-aware formatting needs built.
 step="generate worker content"
-if ! pnpm --filter "${acceptance_scope}/site" generate; then
-  fail "site content generation failed after the workspace rename"
+if ! pnpm turbo run generate --filter "${acceptance_scope}/site" --summarize "${turbo_concurrency[@]}"; then
+  fail "site content generation or its workspace builds failed after the workspace rename"
 fi
 
 step="post-rename format"
@@ -158,8 +170,13 @@ if ! pnpm fix; then
   fail "pnpm fix failed after adding the throwaway capability"
 fi
 
+step="snapshot edited sources"
+if ! pnpm git-snapshot; then
+  fail "pnpm git-snapshot failed after adding the throwaway capability"
+fi
+
 step="full gate"
-if ! pnpm turbo run check test build; then
+if ! pnpm turbo run check test build --summarize "${turbo_concurrency[@]}"; then
   fail "pnpm turbo run check test build failed"
 fi
 
