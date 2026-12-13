@@ -81,16 +81,11 @@ if ! pnpm install --frozen-lockfile; then
   fail "pnpm install --frozen-lockfile failed after the workspace rename"
 fi
 
-step="build script type dependencies"
-if ! pnpm --filter "${acceptance_scope}/capability" build; then
-  fail "capability build failed before type-aware formatting"
-fi
-
 # A longer or shorter scope changes line lengths, so the formatter rewraps.
-# README's Copy the whole template path tells a clone to run the same command.
+# Turbo's //#lint graph decides what type-aware formatting needs built.
 step="generate worker content"
-if ! pnpm --filter "${acceptance_scope}/site" generate; then
-  fail "site content generation failed after the workspace rename"
+if ! pnpm turbo run generate --filter "${acceptance_scope}/site" --summarize; then
+  fail "site content generation or its workspace builds failed after the workspace rename"
 fi
 
 step="post-rename format"
@@ -159,7 +154,7 @@ if ! pnpm fix; then
 fi
 
 step="full gate"
-if ! pnpm turbo run check test build; then
+if ! pnpm turbo run check test build --summarize; then
   fail "pnpm turbo run check test build failed"
 fi
 
