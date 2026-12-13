@@ -131,8 +131,8 @@ The call history and diagnostic are charged first and kept whole; the result, th
 Unknown tool names are clamped to 64 bytes and diagnostic tags to 128, so the call history and diagnostic stay small.
 The HTTP, MCP and CLI transport envelopes are not counted.
 A program cannot forge a tool-failure diagnostic: each sandbox bridge keeps the diagnostics the host issued during the run, and a thrown value can only point at one of those.
-The subprocess bridge builds its wire messages in the host realm and decides parse errors and timeouts on the host.
-The Worker Loader still splices the program into its executor, so a program there can make its run report a timeout or a host failure.
+The subprocess bridge builds its wire messages in the host realm.
+On both Mischief and the CLI a program can still make its run report a timeout, a parse error or a host failure, with no size or privilege effect.
 Both limits are optional; zero is a valid limit.
 Production sets both: `sandboxLimits` in `apps/site/src/sandbox-loader.ts` for Mischief's `/api/execute` and MCP `execute`, and `codeModeLimits` in `apps/cli/src/surfaces.ts` for the CLI's code mode.
 The output cap clears the largest real `read` result, the changelog page, with room for it to grow; the call cap sits well above the documented examples and a search that reads every match.

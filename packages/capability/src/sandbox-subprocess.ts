@@ -191,7 +191,7 @@ const ChildMessage = Schema.Union([
   }),
   Schema.Struct({
     logs: Schema.Array(Schema.String),
-    result: Schema.Unknown,
+    result: Schema.optionalKey(Schema.Unknown),
     type: Schema.Literal("done"),
   }),
   Schema.Struct({

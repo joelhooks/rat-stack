@@ -91,6 +91,25 @@ describe("sandbox conformance", () => {
         })
     );
 
+    test.effect("reports values JSON drops as invalid data", () =>
+      Effect.gen(function* reportsInvalidData() {
+        for (const code of [
+          "return () => {};",
+          "return Symbol();",
+          "return { toJSON() { return undefined; } };",
+        ]) {
+          const failure = yield* projection.capability
+            .handler({ code })
+            .pipe(Effect.flip);
+
+          expect(failure).toMatchObject({
+            kind: "InvalidDataValue",
+            message: "Return a JSON-safe value from the program",
+          });
+        }
+      })
+    );
+
     test.effect("enforces the shared call and output limits", () =>
       checkSandboxLimits((code) => limited.capability.handler({ code }))
     );
