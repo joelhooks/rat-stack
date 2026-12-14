@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { PlainText } from "../PlainText.ts";
+
 export const ItemKind = Schema.Literals([
   "repo",
   "post",
@@ -32,26 +34,6 @@ export const maximumSuggestionReason = 500;
 
 export const maximumSuggestionSourceLength = 2048;
 
-const isUnsafeReasonCode = (code: number) =>
-  code <= 0x08 ||
-  (code >= 0x0b && code <= 0x1f) ||
-  (code >= 0x7f && code <= 0x9f) ||
-  code === 0x06_1c ||
-  code === 0x20_0e ||
-  code === 0x20_0f ||
-  (code >= 0x20_2a && code <= 0x20_2e) ||
-  (code >= 0x20_66 && code <= 0x20_69);
-
-const hasUnsafeReasonCharacter = (value: string) => {
-  for (const character of value) {
-    if (isUnsafeReasonCode(character.codePointAt(0) ?? 0)) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 export const SuggestionRoute = Schema.String.check(
   Schema.isMaxLength(200),
   Schema.isPattern(/^\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/u)
@@ -59,13 +41,9 @@ export const SuggestionRoute = Schema.String.check(
 
 export const SuggestionDetail = Schema.Struct({
   kind: SuggestionKind,
-  reason: Schema.NonEmptyString.check(
-    Schema.isMaxLength(maximumSuggestionReason),
-    Schema.makeFilter((value) =>
-      hasUnsafeReasonCharacter(value)
-        ? "A suggestion reason is plain text without control or text-direction characters."
-        : undefined
-    )
+  reason: PlainText(
+    maximumSuggestionReason,
+    "A suggestion reason is plain text without control or text-direction characters."
   ),
   sources: Schema.Array(
     Schema.NonEmptyString.check(

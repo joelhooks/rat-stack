@@ -92,6 +92,7 @@ export interface RepoAudit {
   readonly lintConfig: string | null;
   readonly oneTaggedErrorPerReason: RuleAdoption;
   readonly matchEveryVariant: RuleAdoption;
+  readonly sendFeedback: string | null;
   readonly runtimeFiles: number;
   readonly taggedErrorFiles: number;
   readonly skipped: readonly string[];
@@ -152,6 +153,8 @@ const ruleLevel = (config: string, rule: string) => {
   return match?.[1] ?? null;
 };
 
+const feedbackToolName = /["'`]send_feedback["'`]/u;
+
 const endingWith = (files: readonly string[], suffix: string) =>
   files.find((file) => file === suffix || file.endsWith(`/${suffix}`)) ?? null;
 
@@ -195,6 +198,7 @@ const adoption = (root: string) => {
 interface Collected {
   readonly label: string;
   readonly root: string;
+  readonly sendFeedback: string | null;
   readonly runtimeFiles: number;
   readonly skipped: readonly string[];
   readonly sources: readonly Source[];
@@ -212,18 +216,33 @@ const collect = (label: string): Collected => {
 
   const skipped: string[] = [];
   const sources: Source[] = [];
+  let sendFeedback: string | null = null;
 
   for (const file of runtime) {
     const text = readSource(root, file);
 
     if (text === null) {
       skipped.push(file);
-    } else if (text.includes("TaggedError")) {
+      continue;
+    }
+
+    if (sendFeedback === null && feedbackToolName.test(text)) {
+      sendFeedback = file;
+    }
+
+    if (text.includes("TaggedError")) {
       sources.push({ file, text });
     }
   }
 
-  return { label, root, runtimeFiles: runtime.length, skipped, sources };
+  return {
+    label,
+    root,
+    runtimeFiles: runtime.length,
+    sendFeedback,
+    skipped,
+    sources,
+  };
 };
 
 type Diagnostic = (typeof OxlintReport.Type)["diagnostics"][number];
@@ -398,6 +417,7 @@ export const audit = (labels: readonly string[]): RepoAudit[] => {
         "--ignore-submodules=all",
       ]).length > 0,
     ...adoption(repo.root),
+    sendFeedback: repo.sendFeedback,
     runtimeFiles: repo.runtimeFiles,
     taggedErrorFiles: repo.sources.length,
     skipped: repo.skipped,
@@ -453,6 +473,7 @@ const render = (result: RepoAudit) => {
       result.matchEveryVariant,
       matchRuleName
     ),
+    `  ${result.sendFeedback === null ? "gap " : "ok  "} feedback   ${result.sendFeedback ?? "no `send_feedback` tool in tracked runtime sources. Fix: follow rat-stack `skills/rat-stack-mode/principles/every-app-takes-agent-feedback.md`"}`,
     `       lint config ${result.lintConfig ?? "none tracked at the root"}`,
     `       dry run    ${result.runtimeFiles} runtime files, ${result.taggedErrorFiles} with TaggedError${result.skipped.length > 0 ? `, ${result.skipped.length} skipped (symlink, missing or over 1 MiB)` : ""}`,
     ...result.findings.map(

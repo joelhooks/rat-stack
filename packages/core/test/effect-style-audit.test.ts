@@ -82,7 +82,7 @@ describe("effect-style audit", () => {
   beforeAll(() => {
     mkdirSync(bare);
     checkout(plain, {
-      "apps/web/src/main.ts": "export const value = 1;",
+      "apps/web/src/main.ts": 'export const tool = "send_feedback";',
       "skills/effect-style/SKILL.md": "# Effect style",
     });
     checkout(repo, fixture);
@@ -100,6 +100,7 @@ describe("effect-style audit", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({
       repo: plain,
       skill: "skills/effect-style/SKILL.md",
+      sendFeedback: "apps/web/src/main.ts",
       runtimeFiles: 1,
       taggedErrorFiles: 0,
       findings: [],
@@ -125,6 +126,7 @@ describe("effect-style audit", () => {
         lint: "error",
       },
       matchEveryVariant: { doc: null, lint: null },
+      sendFeedback: null,
       revision: null,
       modified: true,
       missingRules: [

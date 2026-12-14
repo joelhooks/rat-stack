@@ -29,6 +29,8 @@ export {
   readFlagLedgerContract,
 } from "./flag-contracts.js";
 
+export { sendFeedbackContract } from "./feedback-contracts.js";
+
 export {
   suggestionContracts,
   suggestLoreContract,

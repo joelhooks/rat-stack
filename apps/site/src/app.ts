@@ -28,6 +28,8 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { a2aError, decodeA2aRequest, handleA2aRequest } from "./a2a.js";
+import { feedbackRequestMiddleware } from "./agent-feedback/feedback-request.js";
+import type { AgentFeedbackOptions } from "./agent-feedback/feedback-request.js";
 import {
   llmsText,
   resourcesIndexMarkdown,
@@ -1294,6 +1296,7 @@ export interface MischiefRouteOptions {
   readonly rateLimits?: RateLimits;
   readonly staticCache?: StaticResponseCache | undefined;
   readonly suggestions?: Omit<SuggestionOptions, "rateLimits"> | undefined;
+  readonly agentFeedback?: Omit<AgentFeedbackOptions, "rateLimits"> | undefined;
   readonly swag?: SwagOptions | undefined;
   readonly webBotAuth?: WebBotAuthOptions;
 }
@@ -1393,6 +1396,10 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
         suggestRoutes(options.suggestions?.queue?.available === true),
         suggestRequestMiddleware({
           ...options.suggestions,
+          rateLimits: options.rateLimits,
+        }),
+        feedbackRequestMiddleware({
+          ...options.agentFeedback,
           rateLimits: options.rateLimits,
         }),
         swagRoutes(options.swag),

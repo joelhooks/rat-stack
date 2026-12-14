@@ -41,6 +41,7 @@ Operators send `RecordSighting`, `RecordSuggestion`, `Keep`, and `Drop` through 
 Recording a decision never publishes content.
 
 The public site writes [outside suggestions](/systems/suggestions) through `RecordSuggestion` over a private service binding.
+The public site also writes [agent feedback](/systems/feedback) through `RecordFeedback` over the same binding. It lives in its own `Feedback` aggregate, and nothing from it is published.
 
 `CatalogIndex` copies committed events into D1 through the `CatalogStore` [port](/lore/hexagonal-architecture).
 The `Rising`, `RepeatAuthors`, and `Suggestions` Queries read that derived index.

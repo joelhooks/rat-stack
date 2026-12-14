@@ -4,6 +4,7 @@ import {
   listCafeProjects,
   peopleCapabilities,
 } from "@rat-stack/core/cafe-directory";
+import { agentFeedbackCapabilities } from "@rat-stack/core/feedback";
 import { flagCapabilities } from "@rat-stack/core/flag-capabilities";
 import type { Flags } from "@rat-stack/core/flags";
 import { joinInterest } from "@rat-stack/core/join-interest";
@@ -126,6 +127,7 @@ export const capabilities = [
   ...contentCapabilities,
   execute,
   joinInterest,
+  ...agentFeedbackCapabilities,
   ...suggestionCapabilities,
   ...swagWriteCapabilities,
 ] as const;
@@ -140,6 +142,7 @@ export const authenticatedCapabilities = [
   ...feedbackCapabilities,
   feedbackExecuteProjection.capability,
   joinInterest,
+  ...agentFeedbackCapabilities,
   ...suggestionCapabilities,
   ...swagWriteCapabilities,
 ] as const;

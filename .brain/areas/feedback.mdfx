@@ -1,0 +1,54 @@
+---
+title: "Agent feedback"
+description: "Every rat-stack app takes reports from the agents that use it through one send_feedback tool; reports stay private until the owners triage them."
+group: system
+terms:
+  - "send_feedback"
+  - "agent feedback"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/src/feedback-contracts.ts
+    title: "send_feedback contract"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The input, receipt and named failures every app copies."
+    accessed: "2026-12-14"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/catalog/src/Feedback/Feedback.aggregate.ts
+    title: "Feedback aggregate"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "How reports merge, resolve, dismiss and reopen in the private catalog."
+    accessed: "2026-12-14"
+---
+
+## What it does
+
+`send_feedback` is a [capability](/systems/capabilities) for the agents that call an app.
+An agent that hits a failing tool, an unclear instruction, a missing capability or docs that disagree with behavior reports it there, in its own words.
+It is on MCP and on HTTP at `POST /api/send_feedback`, and it is listed in the `llms.txt` tools table.
+Code mode cannot call it, because it writes.
+
+Each report names a `kind` (`bug`, `confusing`, `missing_capability`, `wrong_docs` or `other`), a `subject` such as a tool name or route, what the agent `expected`, what happened instead (`actual`), and optionally a `workaround` and the `agent` name.
+The receipt names the report's id and says whether it is new or merged with an identical earlier report.
+
+The site records each report in the private [catalog](/systems/catalog) as a `Feedback` aggregate keyed by a SHA-256 digest of the report.
+The same report sent twice, or by two agents, merges onto one id and counts up.
+The owners read the `FeedbackInbox` Query and close each report with `ResolveFeedback` or `DismissFeedback` and a reason.
+A later identical report reopens it.
+
+## The standard
+
+- Every app that agents call exposes `send_feedback` with this input, receipt and failure shape, so an agent learns it once for the whole fleet. Each app picks its own private store. The principle is `skills/rat-stack-mode/principles/every-app-takes-agent-feedback.md`.
+- Nothing a caller sends is published. Reports are private observations for the owners.
+- The tool description tells agents to leave out secrets, credentials, personal data and text copied from the person they work for.
+- Every field is plain text with a length cap. Control and text-direction characters are refused.
+- Missing configuration fails closed. Without the catalog binding and token the tool returns `FeedbackOffline` and records nothing.
+- Each address may send five reports a minute. Past that the tool returns `FeedbackBusy`.
+- The site reaches the catalog over a private service binding. The catalog's operator Api stays off the public site.
+- Every report has a way out. Resolve and dismiss each need a reason, and every state shows in `FeedbackInbox`.
+
+## How to check
+
+Run `pnpm --filter @rat-stack/core test` for the handler: merging of identical reports, distinct ids for different reports, the rate gate, the offline default and input refusals.
+Run `pnpm --filter @rat-stack/catalog test` for generated report, resolve and dismiss histories checked against an independent model.
+Run `pnpm --filter @rat-stack/catalog-server test` to compare the memory and D1 `FeedbackInbox` Query against the same model.
+Run `node scripts/effect-style-audit.ts <checkout>` to see whether a fleet app exposes `send_feedback`.
+
+After a deploy, call `send_feedback` over `https://ratstack.sh/mcp` and find the report in `FeedbackInbox`.

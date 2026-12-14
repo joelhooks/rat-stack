@@ -109,6 +109,11 @@
       "import": "./dist/join-interest.js",
       "default": "./dist/join-interest.js"
     },
+    "./feedback": {
+      "types": "./src/feedback.ts",
+      "import": "./dist/feedback.js",
+      "default": "./dist/feedback.js"
+    },
     "./suggest": {
       "types": "./src/suggest.ts",
       "import": "./dist/suggest.js",

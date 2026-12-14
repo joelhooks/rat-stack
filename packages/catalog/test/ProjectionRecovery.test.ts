@@ -41,6 +41,8 @@ it.live(
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
             suggestions: actual.suggestions,
+            recordFeedback: actual.recordFeedback,
+            feedbackInbox: actual.feedbackInbox,
             record: Effect.fn("CatalogStore.record")((rows) =>
               Ref.getAndUpdate(attempts, (count) => count + 1).pipe(
                 Effect.flatMap((count) =>
@@ -116,6 +118,8 @@ it.live(
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
             suggestions: actual.suggestions,
+            recordFeedback: actual.recordFeedback,
+            feedbackInbox: actual.feedbackInbox,
             record: Effect.fn("CatalogStore.record")(() =>
               Effect.fail(
                 new InvalidCatalogInput({
@@ -169,6 +173,8 @@ it.live(
             rising: actual.rising,
             repeatAuthors: actual.repeatAuthors,
             suggestions: actual.suggestions,
+            recordFeedback: actual.recordFeedback,
+            feedbackInbox: actual.feedbackInbox,
             record: Effect.fn("CatalogStore.record")(() =>
               Effect.fail(
                 new InvalidCatalogInput({

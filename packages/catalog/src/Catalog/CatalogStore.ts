@@ -2,6 +2,11 @@ import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type {
+  FeedbackEventRow,
+  FeedbackInboxEntry,
+  FeedbackInboxInput,
+} from "../Feedback/FeedbackValues.ts";
 import type { CatalogUnavailable } from "./CatalogUnavailable.rejection.ts";
 import type {
   CatalogEventRow,
@@ -26,7 +31,7 @@ export class CatalogStore extends Context.Service<
   CatalogStore,
   {
     readonly quarantine: (
-      row: typeof CatalogEventRow.Type,
+      row: { readonly stream: string; readonly seq: number },
       reason: string
     ) => Effect.Effect<void, CatalogUnavailable>;
     readonly record: (
@@ -49,6 +54,16 @@ export class CatalogStore extends Context.Service<
     ) => Effect.Effect<
       Domain.Query.Page<typeof SuggestionEntry.Type>,
       ReadFailure
+    >;
+    readonly recordFeedback: (
+      rows: readonly (typeof FeedbackEventRow.Type)[]
+    ) => Effect.Effect<void, CatalogUnavailable | InvalidCatalogInput>;
+    readonly feedbackInbox: (
+      input: typeof FeedbackInboxInput.Type,
+      page: Domain.Query.PageRequest
+    ) => Effect.Effect<
+      Domain.Query.Page<typeof FeedbackInboxEntry.Type>,
+      CatalogUnavailable | InvalidCatalogCursor | InvalidCatalogInput
     >;
   }
 >()("@rat-stack/catalog/Catalog/CatalogStore") {}

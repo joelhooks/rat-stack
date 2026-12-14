@@ -6,13 +6,21 @@ export class OperatorApi extends Domain.Api(
   "CatalogOperatorApi",
   {
     model: Catalog,
-    commands: ["RecordSighting", "RecordSuggestion", "Keep", "Drop"],
+    commands: [
+      "RecordSighting",
+      "RecordSuggestion",
+      "Keep",
+      "Drop",
+      "RecordFeedback",
+      "ResolveFeedback",
+      "DismissFeedback",
+    ],
     views: ["ItemHistory"],
     streams: [],
-    queries: ["Rising", "RepeatAuthors", "Suggestions"],
+    queries: ["Rising", "RepeatAuthors", "Suggestions", "FeedbackInbox"],
   },
   {
     description:
-      "Authenticated operator access to private observations and decisions.",
+      "Authenticated operator access to private observations, decisions and agent feedback.",
   }
 ) {}

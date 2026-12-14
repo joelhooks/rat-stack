@@ -1864,6 +1864,7 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/requestSwag",
         "/api/search",
         "/api/searchPeople",
+        "/api/send_feedback",
         "/api/suggestLore",
         "/api/suggestNews",
         "/api/suggestPerson",
@@ -2494,6 +2495,7 @@ it.effect(
           "requestSwag",
           "search",
           "searchPeople",
+          "send_feedback",
           "suggestLore",
           "suggestNews",
           "suggestPerson",
@@ -2517,6 +2519,7 @@ it.effect(
               name !== "joinInterest" &&
               name !== "requestSwag" &&
               name !== "swagRequest" &&
+              name !== "send_feedback" &&
               !suggestionContracts.some((contract) => contract.name === name) &&
               executeDescription?.includes(`tools.${name}(`) !== true
           )
