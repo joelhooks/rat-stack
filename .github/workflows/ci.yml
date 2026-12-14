@@ -29,6 +29,9 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24.18.0
+      - name: Record the tested tree
+        id: tested-tree
+        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Check portable paths
         env:
           PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha }}
@@ -73,6 +76,36 @@ jobs:
             .turbo/cache-story.jsonl
           include-hidden-files: true
           if-no-files-found: ignore
+      - name: Write the tested tree proof
+        id: tree-proof
+        if: success() && github.base_ref == 'main'
+        env:
+          TESTED_TREE: ${{ steps.tested-tree.outputs.sha }}
+        run: |
+          if ! printf '%s' "$TESTED_TREE" | grep -qxE '[0-9a-f]{40}'; then
+            echo "::warning title=No tested tree proof::Recorded tree '$TESTED_TREE' is not a 40-character hex sha."
+            exit 0
+          fi
+          if [ "$(git rev-parse 'HEAD^{tree}')" != "$TESTED_TREE" ]; then
+            echo "::warning title=No tested tree proof::HEAD moved during the run."
+            exit 0
+          fi
+          if ! git diff --quiet HEAD; then
+            echo "::warning title=No tested tree proof::Tracked files changed during the run, so the checks did not test HEAD's tree."
+            git diff --stat HEAD
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/tested-tree"
+          printf '%s\n' "$TESTED_TREE" > "$RUNNER_TEMP/tested-tree/tree"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Upload the tested tree proof
+        if: success() && github.base_ref == 'main' && steps.tree-proof.outputs.ready == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tested-tree-${{ steps.tested-tree.outputs.sha }}
+          path: ${{ runner.temp }}/tested-tree/tree
+          if-no-files-found: error
+          retention-days: 14
 
   main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
