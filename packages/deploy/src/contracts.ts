@@ -84,6 +84,41 @@ export const ApplyReceiptSchema = Schema.Struct({
 
 export type ApplyReceipt = typeof ApplyReceiptSchema.Type;
 
+export const RollbackInputSchema = Schema.Struct({
+  profile: Schema.NonEmptyString,
+  receipt: Schema.optionalKey(Schema.NonEmptyString),
+});
+
+export type RollbackInput = typeof RollbackInputSchema.Type;
+
+export const RollbackSourceSchema = Schema.Struct({
+  path: Schema.NonEmptyString,
+  profile: Schema.NonEmptyString,
+  receipt: ApplyReceiptSchema,
+});
+
+export type RollbackSource = typeof RollbackSourceSchema.Type;
+
+export const RollbackReceiptSchema = Schema.Struct({
+  checks: Schema.Array(VerdictSchema),
+  completed: Schema.Array(Schema.NonEmptyString),
+  observedAt: Schema.Natural,
+  operation: Schema.Literal("rollback"),
+  outcome: Schema.Literals([
+    "restoring",
+    "restored",
+    "healthy",
+    "failed",
+    "unknown",
+  ]),
+  profile: Schema.NonEmptyString,
+  source: RollbackSourceSchema,
+  targets: Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString),
+  versions: Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString),
+});
+
+export type RollbackReceipt = typeof RollbackReceiptSchema.Type;
+
 export const WorkerDriftSchema = Schema.Struct({
   liveVersion: Schema.NonEmptyString,
   resource: Schema.NonEmptyString,
@@ -126,6 +161,27 @@ export class DeployStepError extends Schema.TaggedError<
   }
 }
 
+export const ChecksRollbackOutcomeSchema = Schema.Literals([
+  "rolled-back",
+  "rollback-failed",
+  "not-attempted",
+]);
+
+export const ChecksRollbackSchema = Schema.Struct({
+  outcome: ChecksRollbackOutcomeSchema,
+  reason: Schema.optionalKey(Schema.String),
+  receipt: Schema.optionalKey(RollbackReceiptSchema),
+  receiptRecorded: Schema.optionalKey(Schema.Literal(false)).annotateKey({
+    description:
+      "Present when the rollback receipt above is not the one on disk, because writing it failed or qualification stopped first.",
+  }),
+}).annotate({
+  description:
+    "What the driver did about checks that were not healthy after apply. Present only on that path; the deploy outcome stays not healthy either way.",
+});
+
+export type ChecksRollback = typeof ChecksRollbackSchema.Type;
+
 export const DeployVerdictSchema = Schema.Struct({
   checkout: Schema.optionalKey(CheckoutStateSchema),
   checks: Schema.Array(VerdictSchema),
@@ -143,6 +199,7 @@ export const DeployVerdictSchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
   receipt: Schema.optional(ApplyReceiptSchema),
   resources: Schema.optionalKey(Schema.Array(Schema.String)),
+  rollback: Schema.optionalKey(ChecksRollbackSchema),
   rows: Schema.Array(PlanRowSchema),
   step: Schema.String,
   warnings: Schema.optionalKey(Schema.Array(WorkerWarningSchema)),
@@ -169,6 +226,16 @@ export const DeployReportSchema = Schema.Struct({
   providerErrors: Schema.optionalKey(Schema.Array(ProviderErrorSchema)),
   reason: Schema.optional(Schema.String),
   resources: Schema.optionalKey(Schema.Array(Schema.String)),
+  rollback: Schema.optionalKey(
+    Schema.Struct({
+      outcome: ChecksRollbackOutcomeSchema,
+      reason: Schema.optionalKey(Schema.String),
+      receipt: Schema.optionalKey(Schema.String),
+    })
+  ).annotateKey({
+    description:
+      "The automatic rollback after unhealthy checks: `rolled-back`, `rollback-failed` or `not-attempted`, why, and the rollback receipt path when one was written.",
+  }),
   rollbackReceipt: Schema.optionalKey(Schema.String),
   step: Schema.String,
   verdictPath: Schema.optionalKey(Schema.String).annotateKey({
@@ -189,6 +256,22 @@ export const DeployReportSchema = Schema.Struct({
 });
 
 export type DeployReport = typeof DeployReportSchema.Type;
+
+const rollbackSummary = (
+  rollback: ChecksRollback
+): NonNullable<DeployReport["rollback"]> => {
+  const summary =
+    rollback.reason === undefined
+      ? { outcome: rollback.outcome }
+      : { outcome: rollback.outcome, reason: rollback.reason };
+
+  return rollback.receipt === undefined || rollback.receiptRecorded === false
+    ? summary
+    : {
+        ...summary,
+        receipt: `.rat/deploy/${encodeURIComponent(rollback.receipt.profile)}/last-rollback.json`,
+      };
+};
 
 export const deployReport = (
   profile: string,
@@ -220,21 +303,29 @@ export const deployReport = (
       : { ...withProviderErrors, resources: verdict.resources };
 
   const withReceipt =
-    verdict.receipt?.profile === undefined
+    verdict.receipt?.profile === undefined ||
+    Object.keys(verdict.receipt.previousVersions ?? {}).length === 0 ||
+    verdict.rollback?.reason === "no-worker-version-changed"
       ? withResources
       : {
           ...withResources,
           rollbackReceipt: `.rat/deploy/${encodeURIComponent(verdict.receipt.profile)}/last-apply.json`,
         };
 
+  const withRollback =
+    verdict.rollback === undefined
+      ? withReceipt
+      : { ...withReceipt, rollback: rollbackSummary(verdict.rollback) };
+
   const fix =
     verdict.outcome === "refused" ||
     verdict.outcome === "failed" ||
-    verdict.outcome === "partial"
+    verdict.outcome === "partial" ||
+    verdict.rollback !== undefined
       ? refusalFix(verdict.reason)
       : undefined;
 
-  const withFix = fix === undefined ? withReceipt : { ...withReceipt, fix };
+  const withFix = fix === undefined ? withRollback : { ...withRollback, fix };
 
   const withWarnings =
     verdict.warnings === undefined || verdict.warnings.length === 0

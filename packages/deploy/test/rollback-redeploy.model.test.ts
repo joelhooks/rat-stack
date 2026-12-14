@@ -290,6 +290,7 @@ const fakeRunner = (
           ),
           appliedAt: 1,
           contentGeneration: step.sha,
+          previousContentGeneration: "prior-generation",
           previousVersions: prior,
           targetVersions: intendedVersions,
           untouched: Object.keys(steadyVersions),
@@ -491,6 +492,7 @@ type Expected =
     }
   | {
       readonly kind: "checks-failed";
+      readonly rolledBack: boolean;
       readonly warnings: readonly WorkerWarning[];
     }
   | {
@@ -661,17 +663,7 @@ const modelApply = (
     modelEntry(model, spec).receiptApplied = modelEntry(model, spec).live;
   }
 
-  if (
-    workers.some(
-      (spec) =>
-        model.built.get(modelEntry(model, spec).live) !==
-        buildInput(spec, step.sha)
-    )
-  ) {
-    return { kind: "checks-failed", warnings };
-  }
-
-  if (step.watch === "fail") {
+  const restorePrior = () => {
     for (const spec of workers) {
       const worker = modelEntry(model, spec);
       const restored = prior.get(spec.fqn) ?? worker.live;
@@ -680,6 +672,26 @@ const modelApply = (
         Object.assign(worker, { driverRolledBack: true, live: restored });
       }
     }
+  };
+
+  if (
+    workers.some(
+      (spec) =>
+        model.built.get(modelEntry(model, spec).live) !==
+        buildInput(spec, step.sha)
+    )
+  ) {
+    const rolledBack = workers.some(
+      (spec) => prior.get(spec.fqn) !== modelEntry(model, spec).live
+    );
+
+    restorePrior();
+
+    return { kind: "checks-failed", rolledBack, warnings };
+  }
+
+  if (step.watch === "fail") {
+    restorePrior();
   }
 
   return {
@@ -812,6 +824,15 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
     } else if (expected.kind === "checks-failed") {
       expect(result.outcome).toBe("failed");
       expect(result.step).toBe("checks");
+      expect(result.reason).toBe(
+        expected.rolledBack
+          ? "post-deploy-checks-rolled-back"
+          : "post-deploy-checks-no-rollback-point"
+      );
+      expect(result.rollback?.outcome).toBe(
+        expected.rolledBack ? "rolled-back" : "not-attempted"
+      );
+      expect(report.rollback?.outcome).toBe(result.rollback?.outcome);
       expect(recorded).toStrictEqual([]);
     } else {
       expect(result.outcome).toBe("healthy");

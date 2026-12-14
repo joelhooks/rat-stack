@@ -1,9 +1,9 @@
 import { VerdictSchema } from "@rat-stack/check-harness";
 import { Runtime, Schema } from "effect";
 
+import { RollbackReceiptSchema } from "./contracts.js";
 import { refusalFix, refusalMessage, RefusalReasonSchema } from "./refusals.js";
 import type { RefusalReason } from "./refusals.js";
-import { RollbackReceiptSchema } from "./rollback-contracts.js";
 
 export const WatchOutcomeSchema = Schema.Literals([
   "passed",

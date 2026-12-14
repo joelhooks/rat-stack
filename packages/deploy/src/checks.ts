@@ -4,15 +4,30 @@ import { gateOutcome, runCheck } from "@rat-stack/check-harness";
 import type { Verdict } from "@rat-stack/check-harness";
 import { searchContract } from "@rat-stack/core/contracts";
 import { SwagOffline, SwagStockOutput } from "@rat-stack/core/swag";
-import { Clock, Config, DateTime, Effect, Layer, Option, Schema } from "effect";
+import {
+  Cause,
+  Clock,
+  Config,
+  DateTime,
+  Effect,
+  Layer,
+  Match,
+  Option,
+  Ref,
+  Result,
+  Schema,
+} from "effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as RpcClient from "effect/rpc/RpcClient";
+import type { RpcClientError } from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 
 import { DeployStepError } from "./contracts.js";
 import { runPoll } from "./poll-machine.js";
+import type { PollOptions } from "./poll-machine.js";
 import { logSafeDeployFailure } from "./safe-failure-log.js";
 
 const ToolsResponse = Schema.Struct({
@@ -65,12 +80,283 @@ const SwagStockReply = Schema.fromJsonString(
   Schema.Union([SwagStockOutput, SwagOffline])
 );
 
-const okStatusClient = Layer.effect(
-  HttpClient.HttpClient,
-  Effect.gen(function* requireOkStatus() {
-    return HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
-  })
+const decodeTools = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ToolsResponse)
 );
+
+const decodeExecute = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ExecuteResponse)
+);
+
+const decodeSearch = Schema.decodeUnknownOption(
+  Schema.fromJsonString(SearchResponse)
+);
+
+const decodeSandbox = Schema.decodeUnknownOption(
+  Schema.fromJsonString(SandboxResponse)
+);
+
+const decodeRateDocument = Schema.decodeUnknownOption(
+  Schema.fromJsonString(RateDocument)
+);
+
+export const protocolRetryDefaults: PollOptions = {
+  deadlineMs: 6000,
+  initialDelayMs: 2000,
+  maximumDelayMs: 4000,
+};
+
+export const rateLimitWaitCapMs = 65_000;
+
+export const firstAttemptTimeoutMs = 15_000;
+
+export interface RateLimitBudget {
+  readonly policy: "hold" | "wait-once";
+  readonly waited: Ref.Ref<boolean>;
+}
+
+export const rateLimitBudget = (policy: RateLimitBudget["policy"]) =>
+  Ref.make(false).pipe(
+    Effect.map((waited): RateLimitBudget => ({ policy, waited }))
+  );
+
+const workerExceptionPage = /error(?: code)?:?\s*1101/iu;
+
+const retryAfterSeconds = /^\d+(?:\.\d+)?$/u;
+
+interface BufferedAnswer {
+  readonly body: ArrayBuffer;
+  readonly response: HttpClientResponse.HttpClientResponse;
+}
+
+export const retriesServerError = (status: number, body: ArrayBuffer) =>
+  status >= 500 && !workerExceptionPage.test(new TextDecoder().decode(body));
+
+export const rateLimitWaitMs = (retryAfter: string | undefined) => {
+  const raw = retryAfter?.trim() ?? "";
+
+  return retryAfterSeconds.test(raw)
+    ? Math.min(Number(raw) * 1000, rateLimitWaitCapMs)
+    : rateLimitWaitCapMs;
+};
+
+const rebuilt = ({ body, response }: BufferedAnswer) =>
+  HttpClientResponse.fromWeb(
+    response.request,
+    new Response(body.byteLength === 0 ? null : body, {
+      headers: response.headers,
+      status: response.status,
+    })
+  );
+
+const sendPatiently = Effect.fn("firstPartyClient.send")(
+  function* sendPatiently(
+    send: Effect.Effect<
+      HttpClientResponse.HttpClientResponse,
+      HttpClientError.HttpClientError
+    >,
+    request: HttpClientRequest.HttpClientRequest,
+    retry: PollOptions
+  ) {
+    const tries = yield* Ref.make(0);
+
+    const { attempts } = yield* runPoll(
+      (remainingMs) =>
+        Effect.gen(function* boundedAttempt() {
+          const earlier = yield* Ref.getAndUpdate(tries, (count) => count + 1);
+
+          return yield* Effect.result(
+            send.pipe(
+              Effect.flatMap((response) =>
+                response.arrayBuffer.pipe(
+                  Effect.map((body): BufferedAnswer => ({ body, response }))
+                )
+              ),
+              Effect.timeoutOrElse({
+                duration:
+                  earlier === 0
+                    ? firstAttemptTimeoutMs
+                    : Math.max(1, remainingMs),
+                orElse: () =>
+                  Effect.fail(
+                    new HttpClientError.HttpClientError({
+                      reason: new HttpClientError.TransportError({
+                        description: "first-party-attempt-timeout",
+                        request,
+                      }),
+                    })
+                  ),
+              })
+            )
+          );
+        }).pipe(
+          Effect.map((observation) => ({
+            observation,
+            settled:
+              Result.isFailure(observation) ||
+              !retriesServerError(
+                observation.success.response.status,
+                observation.success.body
+              ),
+          }))
+        ),
+      retry
+    );
+
+    const last = attempts.at(-1)?.observation;
+
+    if (last === undefined) {
+      return yield* Effect.die("first-party-poll-without-attempt");
+    }
+
+    return last;
+  }
+);
+
+const isRateLimited = (
+  answer: Result.Result<BufferedAnswer, HttpClientError.HttpClientError>
+) => Result.isSuccess(answer) && answer.success.response.status === 429;
+
+const waitsOut = Effect.fn("firstPartyClient.waitsOut")(function* waitsOut(
+  budget: RateLimitBudget,
+  answer: Result.Result<BufferedAnswer, HttpClientError.HttpClientError>
+) {
+  if (budget.policy === "hold" || !isRateLimited(answer)) {
+    return false;
+  }
+
+  return !(yield* Ref.getAndSet(budget.waited, true));
+});
+
+export const firstPartyClient = (
+  client: HttpClient.HttpClient,
+  retry: PollOptions,
+  rateLimit: RateLimitBudget
+) =>
+  HttpClient.transform(client, (send, request) =>
+    Effect.gen(function* patientAnswer() {
+      const first = yield* sendPatiently(send, request, retry);
+
+      const answer = (yield* waitsOut(rateLimit, first))
+        ? yield* Effect.sleep(
+            Result.isSuccess(first)
+              ? rateLimitWaitMs(first.success.response.headers["retry-after"])
+              : rateLimitWaitCapMs
+          ).pipe(Effect.andThen(sendPatiently(send, request, retry)))
+        : first;
+
+      if (Result.isFailure(answer)) {
+        return yield* answer.failure;
+      }
+
+      const response = rebuilt(answer.success);
+
+      if (response.status === 429) {
+        return yield* new HttpClientError.HttpClientError({
+          reason: new HttpClientError.StatusCodeError({
+            description: "first-party-rate-limited",
+            request: response.request,
+            response,
+          }),
+        });
+      }
+
+      return response;
+    })
+  );
+
+export type FirstPartyFailure =
+  | HttpClientError.HttpClientError
+  | RpcClientError;
+
+const answeredStatus = (cause: HttpClientError.HttpClientErrorReason) =>
+  Match.value(cause).pipe(
+    Match.tag("StatusCodeError", (reason) =>
+      Option.some(reason.response.status)
+    ),
+    Match.orElse(() => Option.none<number>())
+  );
+
+const rpcAnsweredStatus = (error: RpcClientError) =>
+  Match.value(error.reason).pipe(
+    Match.tag("HttpError", (reason) =>
+      reason.cause instanceof HttpClientError.StatusCodeError
+        ? Option.some(reason.cause.response.status)
+        : Option.none<number>()
+    ),
+    Match.orElse(() => Option.none<number>())
+  );
+
+const failedStatus = (error: FirstPartyFailure) =>
+  Match.value(error).pipe(
+    Match.tag("HttpClientError", (failure) => answeredStatus(failure.reason)),
+    Match.tag("RpcClientError", rpcAnsweredStatus),
+    Match.exhaustive
+  );
+
+export const isRateLimitFailure = (error: FirstPartyFailure) =>
+  Option.contains(failedStatus(error), 429);
+
+const rpcAnsweredWrongly = (error: RpcClientError) =>
+  Match.value(error.reason).pipe(
+    Match.tag("RpcClientDefect", () => true),
+    Match.tag(
+      "HttpError",
+      (reason) =>
+        reason.kind === "EmptyBodyError" ||
+        Option.exists(rpcAnsweredStatus(error), (status) => status !== 429)
+    ),
+    Match.orElse(() => false)
+  );
+
+const decodedAnswer = <A>(
+  response: HttpClientResponse.HttpClientResponse,
+  expectedStatus: number,
+  decode: (text: string) => Option.Option<A>,
+  accept: (document: A) => boolean
+) =>
+  response.text.pipe(
+    Effect.map(
+      (text) =>
+        response.status === expectedStatus &&
+        Option.exists(decode(text), accept)
+    )
+  );
+
+export type ThirdPartyChecks = "include" | "exclude";
+
+const measuredVerdict = Effect.fn("measuredVerdict")(function* measuredVerdict(
+  check: string,
+  answer: Option.Option<boolean>
+) {
+  const observedAt = yield* Clock.currentTimeMillis;
+
+  if (Option.isNone(answer)) {
+    return {
+      check,
+      control: 0,
+      counts: { observed: 1 },
+      exitCode: 3,
+      observedAt,
+      outcome: "errored",
+      reason: "first-party-rate-limited",
+      status: "hold",
+    } satisfies Verdict;
+  }
+
+  const passed = answer.value;
+
+  return {
+    check,
+    control: 1,
+    counts: { observed: 1 },
+    observedAt,
+    reason: passed ? "behavior-confirmed" : "behavior-mismatch",
+    ...(passed
+      ? { exitCode: 0, outcome: "passed", status: "green" }
+      : { exitCode: 2, outcome: "failed", status: "red" }),
+  } satisfies Verdict;
+});
 
 export const measuredCheck = <E, R>(
   check: string,
@@ -78,39 +364,87 @@ export const measuredCheck = <E, R>(
 ) =>
   runCheck(
     check,
-    Effect.gen(function* measureBehavior() {
-      const passed = yield* work;
+    work.pipe(
+      Effect.flatMap((passed) => measuredVerdict(check, Option.some(passed)))
+    )
+  );
 
-      return {
-        check,
-        control: 1,
-        counts: { observed: 1 },
-        observedAt: yield* Clock.currentTimeMillis,
-        reason: passed ? "behavior-confirmed" : "behavior-mismatch",
-        ...(passed
-          ? { exitCode: 0, outcome: "passed", status: "green" }
-          : { exitCode: 2, outcome: "failed", status: "red" }),
-      } satisfies Verdict;
+export const firstPartyCheck = <R>(
+  check: string,
+  work: Effect.Effect<boolean, FirstPartyFailure, R>
+) =>
+  runCheck(
+    check,
+    work.pipe(
+      Effect.map(Option.some),
+      Effect.catchIf(isRateLimitFailure, () => Effect.succeedNone),
+      Effect.flatMap((answer) => measuredVerdict(check, answer))
+    )
+  );
+
+export const rpcSearchCheck = (
+  url: string,
+  retry: PollOptions = protocolRetryDefaults,
+  rateLimit?: RateLimitBudget
+) =>
+  firstPartyCheck(
+    "rpc-search",
+    Effect.gen(function* browserSearch() {
+      const answered = yield* Ref.make(false);
+
+      const client = HttpClient.transformResponse(
+        HttpClient.filterStatusOk(
+          firstPartyClient(
+            yield* HttpClient.HttpClient,
+            retry,
+            rateLimit ?? (yield* rateLimitBudget("hold"))
+          )
+        ),
+        Effect.tap(() => Ref.set(answered, true))
+      );
+
+      return yield* Effect.gen(function* searchOverRpc() {
+        const rpc = yield* RpcClient.make(readerSearchGroup);
+        const found = yield* rpc.search({ limit: 1, query: "cartridge" });
+
+        return found.matches.length > 0;
+      }).pipe(
+        Effect.provide(
+          RpcClient.layerProtocolHttp({ url: `${url}/rpc` }).pipe(
+            Layer.provide([
+              RpcSerialization.layerJson,
+              Layer.succeed(HttpClient.HttpClient, client),
+            ])
+          )
+        ),
+        Effect.scoped,
+        Effect.catchTag("AssetReadError", () => Effect.succeed(false)),
+        Effect.catchIf(rpcAnsweredWrongly, () => Effect.succeed(false)),
+        Effect.catchCause((cause) =>
+          Effect.gen(function* defectAfterAnswer() {
+            const brokenAnswer =
+              Cause.hasDies(cause) &&
+              !Cause.hasInterrupts(cause) &&
+              (yield* Ref.get(answered));
+
+            if (brokenAnswer) {
+              return false;
+            }
+
+            return yield* Effect.failCause(cause);
+          })
+        )
+      );
     })
   );
 
-export const rpcSearchCheck = (url: string) =>
-  measuredCheck(
-    "rpc-search",
-    Effect.gen(function* browserSearch() {
-      const rpc = yield* RpcClient.make(readerSearchGroup);
-      const found = yield* rpc.search({ limit: 1, query: "cartridge" });
+const readinessHoldReason = (fresh: boolean, siteFailed: boolean) => {
+  if (!fresh) {
+    return "readiness-scan-freshness-unverified";
+  }
 
-      return found.matches.length > 0;
-    }).pipe(
-      Effect.provide(
-        RpcClient.layerProtocolHttp({ url: `${url}/rpc` }).pipe(
-          Layer.provide([RpcSerialization.layerJson, okStatusClient])
-        )
-      ),
-      Effect.scoped
-    )
-  );
+  return siteFailed ? "scanner-reported-site-error" : "behavior-mismatch";
+};
 
 export const settledReadinessCheck = Effect.fn("settledReadinessCheck")(
   function* settledReadinessCheck<E, R>(
@@ -152,30 +486,29 @@ export const settledReadinessCheck = Effect.fn("settledReadinessCheck")(
             ],
           };
 
-          if (!siteFailed && !fresh) {
+          const passed =
+            fresh && status === 200 && !siteFailed && document.level === 5;
+
+          if (passed) {
             return {
               ...evidence,
-              control: 0,
-              exitCode: 3,
-              outcome: "errored",
-              reason: "readiness-scan-freshness-unverified",
-              status: "hold",
+              control: 1,
+              exitCode: 0,
+              outcome: "passed",
+              reason: "behavior-confirmed",
+              status: "green",
             } satisfies Verdict;
           }
 
-          const passed = status === 200 && !siteFailed && document.level === 5;
-
-          const failureReason = siteFailed
-            ? "scanner-reported-site-error"
-            : "behavior-mismatch";
+          const holdReason = readinessHoldReason(fresh, siteFailed);
 
           return {
             ...evidence,
-            control: 1,
-            reason: passed ? "behavior-confirmed" : failureReason,
-            ...(passed
-              ? { exitCode: 0, outcome: "passed", status: "green" }
-              : { exitCode: 2, outcome: "failed", status: "red" }),
+            control: 0,
+            exitCode: 3,
+            outcome: "errored",
+            reason: holdReason,
+            status: "hold",
           } satisfies Verdict;
         })
       );
@@ -249,6 +582,28 @@ export const contentVersionCheck = Effect.fn("contentVersionCheck")(
           ],
         };
 
+        if (response.status === 429) {
+          return {
+            ...evidence,
+            control: 0,
+            exitCode: 3,
+            outcome: "errored",
+            reason: "first-party-rate-limited",
+            status: "hold",
+          } satisfies Verdict;
+        }
+
+        if (response.status !== 200) {
+          return {
+            ...evidence,
+            control: 1,
+            exitCode: 2,
+            outcome: "failed",
+            reason: "content-version-http-status",
+            status: "red",
+          } satisfies Verdict;
+        }
+
         if (etag === undefined || etag.trim().length === 0) {
           return {
             ...evidence,
@@ -320,6 +675,28 @@ export const htmlContentVersionCheck = Effect.fn("htmlContentVersionCheck")(
           ],
         };
 
+        if (response.status === 429) {
+          return {
+            ...evidence,
+            control: 0,
+            exitCode: 3,
+            outcome: "errored",
+            reason: "first-party-rate-limited",
+            status: "hold",
+          } satisfies Verdict;
+        }
+
+        if (response.status !== 200) {
+          return {
+            ...evidence,
+            control: 1,
+            exitCode: 2,
+            outcome: "failed",
+            reason: "content-version-http-status",
+            status: "red",
+          } satisfies Verdict;
+        }
+
         if (served === undefined || served.trim().length === 0) {
           return {
             ...evidence,
@@ -371,7 +748,8 @@ export const settledContentVersionCheck = Effect.fn(
           observation: verdict,
           settled:
             gateOutcome(verdict) === "pass" ||
-            verdict.reason !== "content-version-mismatch",
+            (verdict.reason !== "content-version-mismatch" &&
+              verdict.reason !== "content-version-http-status"),
         }))
       ),
     options
@@ -410,8 +788,20 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     base: string,
     contentGeneration: string,
     appliedAt: number,
-    contentRetry?: typeof contentVersionRetryDefaults
+    options: {
+      readonly contentRetry?: typeof contentVersionRetryDefaults;
+      readonly protocolRetry?: PollOptions;
+      readonly rateLimit?: RateLimitBudget["policy"];
+      readonly thirdParty?: ThirdPartyChecks;
+    } = {}
   ) {
+    const {
+      contentRetry,
+      protocolRetry = protocolRetryDefaults,
+      rateLimit = "hold",
+      thirdParty = "include",
+    } = options;
+
     const retry = contentRetry ?? {
       ...contentVersionRetryDefaults,
       deadlineMs: yield* Config.Int("DEPLOY_CONTENT_VERSION_DEADLINE_MS").pipe(
@@ -423,7 +813,9 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
       Schema.Int.check(Schema.isBetween({ maximum: 600_000, minimum: 0 }))
     )(retry.deadlineMs);
 
-    const client = yield* HttpClient.HttpClient;
+    const thirdPartyClient = yield* HttpClient.HttpClient;
+    const budget = yield* rateLimitBudget(rateLimit);
+    const client = firstPartyClient(thirdPartyClient, protocolRetry, budget);
     const url = base.replace(/\/$/u, "");
 
     const verdicts: Verdict[] = [
@@ -453,7 +845,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
       "/.well-known/agent-skills/index.json",
     ]) {
       verdicts.push(
-        yield* measuredCheck(
+        yield* firstPartyCheck(
           `route:${route}`,
           client
             .get(`${url}${route}`)
@@ -464,7 +856,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
 
     for (const accept of ["text/html", "text/markdown"]) {
       verdicts.push(
-        yield* measuredCheck(
+        yield* firstPartyCheck(
           `tokenmaxx-indexable:${accept}`,
           Effect.gen(function* workshopIndexability() {
             const response = yield* client.get(`${url}/tokenmaxx`, {
@@ -487,7 +879,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     }
 
     verdicts.push(
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "cafe-submission-pointer:/llms.txt",
         Effect.gen(function* cafeSubmissionPointerCheck() {
           const response = yield* client.get(`${url}/llms.txt`);
@@ -505,7 +897,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
 
     for (const route of ["/news", "/directory"]) {
       verdicts.push(
-        yield* measuredCheck(
+        yield* firstPartyCheck(
           `cafe-submission-guide:${route}`,
           Effect.gen(function* cafeSubmissionGuideCheck() {
             const response = yield* client.get(`${url}${route}`, {
@@ -529,7 +921,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     }
 
     verdicts.push(
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "tokenmaxx-sitemap",
         Effect.gen(function* workshopSitemap() {
           const response = yield* client.get(`${url}/sitemap.xml`);
@@ -542,7 +934,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
           );
         })
       ),
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "markdown-canonicals",
         Effect.gen(function* markdownCanonicals() {
           const matches = yield* Effect.forEach(
@@ -573,7 +965,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
       "/tokenmaxx/four-comma-club.jpg",
     ]) {
       verdicts.push(
-        yield* measuredCheck(
+        yield* firstPartyCheck(
           `tokenmaxx-noindex:${route}`,
           client
             .get(`${url}${route}`)
@@ -603,7 +995,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
       );
 
     verdicts.push(
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "swag-page",
         Effect.gen(function* swagPageCheck() {
           const response = yield* client.get(`${url}/swag`);
@@ -617,7 +1009,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
           );
         })
       ),
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "swag-stock-shape",
         Effect.gen(function* swagStockCheck() {
           const response = yield* post("/api/swagStock", "{}");
@@ -645,132 +1037,131 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     };
 
     verdicts.push(
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "mcp-tools-list",
-        Effect.gen(function* toolsList() {
-          const response = yield* post(
-            "/mcp",
-            JSON.stringify({
-              id: "deploy-tools",
-              jsonrpc: "2.0",
-              method: "tools/list",
-              params: { _meta: meta },
-            }),
-            { ...mcpHeaders, "Mcp-Method": "tools/list" }
-          );
-
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(ToolsResponse)(response);
-
-          return (
-            response.status === 200 &&
-            ["search", "read", "execute"].every((name) =>
-              document.result.tools.some((tool) => tool.name === name)
+        post(
+          "/mcp",
+          JSON.stringify({
+            id: "deploy-tools",
+            jsonrpc: "2.0",
+            method: "tools/list",
+            params: { _meta: meta },
+          }),
+          { ...mcpHeaders, "Mcp-Method": "tools/list" }
+        ).pipe(
+          Effect.flatMap((response) =>
+            decodedAnswer(response, 200, decodeTools, ({ result }) =>
+              ["search", "read", "execute"].every((name) =>
+                result.tools.some((tool) => tool.name === name)
+              )
             )
-          );
-        })
+          )
+        )
       ),
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "execute-round-trip",
-        Effect.gen(function* executeRoundTrip() {
-          const response = yield* post(
-            "/api/execute",
-            JSON.stringify({
-              code: 'const found = await tools.search({ query: "learn-rat-stack", limit: 1 }); return await tools.read({ id: found.matches[0].id });',
-            })
-          );
-
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(ExecuteResponse)(response);
-
-          return (
-            response.status === 200 &&
-            document.result.id === "ratstack://skills/learn-rat-stack" &&
-            document.result.text.trim().length > 0
-          );
-        })
+        post(
+          "/api/execute",
+          JSON.stringify({
+            code: 'const found = await tools.search({ query: "learn-rat-stack", limit: 1 }); return await tools.read({ id: found.matches[0].id });',
+          })
+        ).pipe(
+          Effect.flatMap((response) =>
+            decodedAnswer(
+              response,
+              200,
+              decodeExecute,
+              ({ result }) =>
+                result.id === "ratstack://skills/learn-rat-stack" &&
+                result.text.trim().length > 0
+            )
+          )
+        )
       ),
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "sandbox-network-refused",
-        Effect.gen(function* networkRefused() {
-          const response = yield* post(
-            "/api/execute",
-            JSON.stringify({
-              code: 'return await fetch("https://example.com");',
-            })
-          );
-
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(SandboxResponse)(response);
-
-          return (
-            response.status === 422 &&
-            document.kind === "ExecutionFailure" &&
-            document.message
-              .toLowerCase()
-              .includes("not permitted to access the internet")
-          );
-        })
+        post(
+          "/api/execute",
+          JSON.stringify({
+            code: 'return await fetch("https://example.com");',
+          })
+        ).pipe(
+          Effect.flatMap((response) =>
+            decodedAnswer(
+              response,
+              422,
+              decodeSandbox,
+              (failure) =>
+                failure.kind === "ExecutionFailure" &&
+                failure.message
+                  .toLowerCase()
+                  .includes("not permitted to access the internet")
+            )
+          )
+        )
       ),
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "sandbox-timeout",
-        Effect.gen(function* sandboxTimeout() {
-          const response = yield* post(
-            "/api/execute",
-            JSON.stringify({ code: "while(true){}" })
-          );
-
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(SandboxResponse)(response);
-
-          return response.status === 422 && document.kind === "TimeoutExceeded";
-        })
+        post("/api/execute", JSON.stringify({ code: "while(true){}" })).pipe(
+          Effect.flatMap((response) =>
+            decodedAnswer(
+              response,
+              422,
+              decodeSandbox,
+              (failure) => failure.kind === "TimeoutExceeded"
+            )
+          )
+        )
       ),
-      yield* measuredCheck(
+      yield* firstPartyCheck(
         "mcp-search",
-        Effect.gen(function* mcpSearch() {
-          const response = yield* post(
-            "/mcp",
-            JSON.stringify({
-              id: "deploy-search",
-              jsonrpc: "2.0",
-              method: "tools/call",
-              params: {
-                _meta: meta,
-                arguments: { limit: 1, query: "learn-rat-stack" },
-                name: "search",
-              },
-            }),
-            { ...mcpHeaders, "Mcp-Method": "tools/call", "Mcp-Name": "search" }
-          );
-
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(SearchResponse)(response);
-
-          return (
-            response.status === 200 &&
-            document.result.structuredContent.matches.length > 0
-          );
-        })
+        post(
+          "/mcp",
+          JSON.stringify({
+            id: "deploy-search",
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              _meta: meta,
+              arguments: { limit: 1, query: "learn-rat-stack" },
+              name: "search",
+            },
+          }),
+          { ...mcpHeaders, "Mcp-Method": "tools/call", "Mcp-Name": "search" }
+        ).pipe(
+          Effect.flatMap((response) =>
+            decodedAnswer(
+              response,
+              200,
+              decodeSearch,
+              ({ result }) => result.structuredContent.matches.length > 0
+            )
+          )
+        )
       ),
-      yield* rpcSearchCheck(url),
-      yield* measuredCheck(
+      yield* rpcSearchCheck(url, protocolRetry, budget),
+      yield* firstPartyCheck(
         "execute-429-document",
-        Effect.gen(function* rateDocument() {
-          const response = yield* client.get(`${url}/openapi.json`);
+        client
+          .get(`${url}/openapi.json`)
+          .pipe(
+            Effect.flatMap((response) =>
+              decodedAnswer(response, 200, decodeRateDocument, ({ paths }) =>
+                Object.hasOwn(paths["/api/execute"].post.responses, "429")
+              )
+            )
+          )
+      )
+    );
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(RateDocument)(response);
+    if (thirdParty === "exclude") {
+      return verdicts;
+    }
 
-          return (
-            response.status === 200 &&
-            Object.hasOwn(document.paths["/api/execute"].post.responses, "429")
-          );
-        })
-      ),
+    verdicts.push(
       yield* settledReadinessCheck(
         Effect.gen(function* agentReadiness() {
-          const response = yield* client.execute(
+          const response = yield* thirdPartyClient.execute(
             HttpClientRequest.post("https://isitagentready.com/api/scan").pipe(
               HttpClientRequest.bodyText(
                 JSON.stringify({ url }),

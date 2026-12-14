@@ -23,6 +23,7 @@
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner",
           "effect/rpc/RpcClient",
+          "effect/rpc/RpcClientError",
           "effect/rpc/RpcSerialization",
           "effect/rpc/RpcServer"
         ]
