@@ -195,7 +195,7 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
           #admitted = 0;
 
           // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the input comes straight from the guest over RPC, and decodeCallInput parses it here, inside the permit.
-          admit(name: string, input: unknown): Effect.Effect<InvokeOutcome> {
+          #admit(name: string, input: unknown): Effect.Effect<InvokeOutcome> {
             if (maxToolCalls !== undefined && this.#admitted >= maxToolCalls) {
               return this.#invoke(name, null);
             }
@@ -232,7 +232,7 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
               const fiber = await runPromise(
                 Effect.forkIn(
                   semaphore.withPermit(
-                    Effect.suspend(() => this.admit(name.value, input))
+                    Effect.suspend(() => this.#admit(name.value, input))
                   ),
                   scope
                 )
@@ -270,7 +270,6 @@ ${code}
 const executorSource = (
   names: readonly string[],
   caps: {
-    readonly calls: number;
     readonly logs: number;
     readonly result: number;
   }
@@ -283,7 +282,6 @@ const parse = JSON.parse;
 const ContextError = Error;
 const ContextString = String;
 const ContextProxy = Proxy;
-const ContextPromise = Promise;
 const assign = Object.assign;
 const create = Object.create;
 const freeze = Object.freeze;
@@ -297,7 +295,6 @@ const names = ${JSON.stringify(names)};
 const logCap = ${String(caps.logs)};
 const resultCap = ${String(caps.result)};
 const inputCap = 262144;
-const callCap = ${String(caps.calls)};
 const nameCap = 1024;
 const messageCap = 100000;
 let entered = false;
@@ -322,48 +319,6 @@ const cut = (text, end) => {
     if (code >= 0xd800 && code <= 0xdbff) stop -= 1;
   }
   return sliceText(text, 0, stop);
-};
-
-let forwarded = 0;
-let inFlight = 0;
-let limitReply;
-const waiting = create(null);
-let waitHead = 0;
-let waitTail = 0;
-
-const refusal = (reply) => {
-  const error = new ContextError(reply.error?.message ?? "capability failed");
-  assign(error, reply.error);
-  assign(error, { __ratDiagnostic: reply.diagnosticId });
-  return error;
-};
-
-const admit = () => {
-  if (callCap < 0 || forwarded <= callCap) {
-    forwarded += 1;
-    inFlight += 1;
-    return true;
-  }
-  return new ContextPromise((resolve) => {
-    waiting[waitTail] = resolve;
-    waitTail += 1;
-  });
-};
-
-const release = () => {
-  inFlight -= 1;
-  while (waitHead < waitTail && (limitReply !== undefined || inFlight === 0)) {
-    const resolve = waiting[waitHead];
-    delete waiting[waitHead];
-    waitHead += 1;
-    if (limitReply === undefined) {
-      forwarded += 1;
-      inFlight += 1;
-      resolve(true);
-      return;
-    }
-    resolve(false);
-  }
 };
 
 const failure = (cause, logs) => {
@@ -446,20 +401,12 @@ export default class CodeExecutor extends WorkerEntrypoint {
           const encoded = stringify(input);
           if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
           if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
-          if (limitReply !== undefined) throw refusal(limitReply);
-          const admitted = admit();
-          if (admitted !== true && !(await admitted)) throw refusal(limitReply);
-          let outcome;
-          try {
-            outcome = await dispatcher.call(name, parse(encoded));
-          } catch (cause) {
-            release();
-            throw cause;
-          }
-          if (!outcome.ok && limitReply === undefined && outcome.error?._tag === "ToolCallLimitExceeded") limitReply = outcome;
-          release();
+          const outcome = await dispatcher.call(name, parse(encoded));
           if (outcome.ok) return outcome.value;
-          throw refusal(outcome);
+          const error = new ContextError(outcome.error?.message ?? "capability failed");
+          assign(error, outcome.error);
+          assign(error, { __ratDiagnostic: outcome.diagnosticId });
+          throw error;
         };
       }
     });
@@ -500,7 +447,6 @@ const rejectionOf = (cause: unknown, timeout: Duration.Duration) => {
 };
 
 const capsFor = (limits: SandboxLimits) => ({
-  calls: limits.maxToolCalls ?? -1,
   logs: Math.min(LOG_CEILING, limits.maxOutputBytes ?? LOG_CEILING),
   result: Math.min(RESULT_CEILING, limits.maxOutputBytes ?? RESULT_CEILING),
 });

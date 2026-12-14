@@ -179,7 +179,7 @@ describe("sandbox conformance", () => {
   );
 
   it.live(
-    "refuses calls past the call cap with the host's own diagnostic",
+    "refuses every call past the cap with one shared host diagnostic",
     () =>
       Effect.gen(function* refusesFloodedCalls() {
         const flooded = yield* projection.capability
@@ -187,7 +187,8 @@ describe("sandbox conformance", () => {
             code: [
               "const settled = await Promise.allSettled(Array.from({ length: 500 }, (_, value) => tools.probe({ value })));",
               'const refused = settled.filter((entry) => entry.status === "rejected");',
-              "if (refused.length !== 498) return refused.length;",
+              "const ids = new Set(refused.map((entry) => entry.reason.__ratDiagnostic));",
+              "if (refused.length !== 498 || ids.size !== 1) return [refused.length, ids.size];",
               "throw refused[refused.length - 1].reason;",
             ].join("\n"),
           })
