@@ -1,12 +1,13 @@
 import { NodeRuntime } from "@effect/platform-node";
 import { toCommand } from "@rat-stack/capability";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
-import { Console, Effect, Layer } from "effect";
+import { Console, Effect, Layer, Option } from "effect";
 import { Command } from "effect/cli";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { capabilities } from "./capabilities.js";
 import { localLayer } from "./local.js";
+import { recoveryHint } from "./recovery-hint.js";
 import { refusalGuide } from "./refusals.js";
 import { RollbackRunner } from "./rollback-runner.js";
 import { stateStoresLayer } from "./state-stores.js";
@@ -19,8 +20,6 @@ const root = Command.make("deploy").pipe(
     capabilities.map((capability) => toCommand(capability))
   )
 );
-
-const shellArgument = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 const settleWatches = Effect.gen(function* settleWatches() {
   const host = yield* WatchHost;
@@ -56,12 +55,10 @@ const program = Command.runWith(root, { version: "0.1.0" })(
     DeployNotHealthy: (failure) =>
       Console.log(JSON.stringify(failure.report)).pipe(
         Effect.andThen(
-          failure.report.rollbackReceipt === undefined ||
-            failure.report.rollback?.outcome === "rolled-back"
-            ? Effect.void
-            : Console.log(
-                `Recovery requires approval: pnpm deploy:rollback --profile ${shellArgument(failure.report.profile)} --receipt ${shellArgument(failure.report.rollbackReceipt)} --yes`
-              )
+          Option.match(Option.fromUndefinedOr(recoveryHint(failure.report)), {
+            onNone: () => Effect.void,
+            onSome: (hint) => Console.log(hint),
+          })
         ),
         Effect.andThen(Effect.fail(failure))
       ),

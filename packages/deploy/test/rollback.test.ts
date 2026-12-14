@@ -1,11 +1,13 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Ref, Schema } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Ref, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 
+import type { ApplyReceipt } from "../src/contracts.js";
 import { ReceiptStore } from "../src/receipt-store.js";
 import { RollbackRunner } from "../src/rollback-runner.js";
 import { WorkerDeployments } from "../src/worker-deployments.js";
+import { healthySite } from "./fixtures/site-fake.js";
 
 it.effect.prop(
   "repeated recovery preserves its source and does not redeploy an already restored version",
@@ -117,3 +119,100 @@ it.layer(NodeServices.layer)("receipt boundaries", (test) => {
       })
   );
 });
+
+it.effect.prop(
+  "rollback qualification never waits on the third-party readiness scan and fails without the prior content identity",
+  {
+    knownGeneration: Schema.Boolean,
+    scanner: Schema.Literals(["fresh", "stale", "down"]),
+  },
+  ({ knownGeneration, scanner }) =>
+    Effect.gen(function* qualifyRollback() {
+      const requested: string[] = [];
+      const site = yield* healthySite("prior-generation", scanner, requested);
+
+      const applied = {
+        contentGeneration: "next-generation",
+        notUpdated: [],
+        outcome: "applied",
+        previousVersions: { worker: "prior" },
+        profile: "fixture",
+        retainedOrphans: [],
+        updated: ["worker"],
+        versions: { worker: "next" },
+      } satisfies ApplyReceipt;
+
+      const source = {
+        path: "apply.json",
+        profile: "fixture",
+        receipt: knownGeneration
+          ? { ...applied, previousContentGeneration: "prior-generation" }
+          : applied,
+      } satisfies Parameters<RollbackRunner["Service"]["restore"]>[0];
+
+      const runner = yield* RollbackRunner.pipe(
+        Effect.provide(
+          RollbackRunner.layer("https://example.com").pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                Layer.succeed(
+                  ReceiptStore,
+                  ReceiptStore.of({
+                    readApply: Effect.fn("ReceiptStore.readApply")(() =>
+                      Effect.succeed(source)
+                    ),
+                    saveApply: Effect.fn("ReceiptStore.saveApply")(() =>
+                      Effect.succeed("apply.json")
+                    ),
+                    saveRollback: Effect.fn("ReceiptStore.saveRollback")(() =>
+                      Effect.succeed("rollback.json")
+                    ),
+                    saveVerdict: Effect.fn("ReceiptStore.saveVerdict")(() =>
+                      Effect.succeed("verdict.json")
+                    ),
+                    saveWatch: Effect.fn("ReceiptStore.saveWatch")(() =>
+                      Effect.succeed("watch.json")
+                    ),
+                  })
+                ),
+                Layer.succeed(
+                  WorkerDeployments,
+                  WorkerDeployments.of({
+                    forProfile: Effect.fn("WorkerDeployments.forProfile")(() =>
+                      Effect.succeed({
+                        current: () => Effect.succeedSome("prior"),
+                        history: () => Effect.succeed([]),
+                        restore: () => Effect.void,
+                      })
+                    ),
+                  })
+                ),
+                Layer.succeed(HttpClient.HttpClient, site),
+                ConfigProvider.layer(
+                  ConfigProvider.fromUnknown({
+                    DEPLOY_CONTENT_VERSION_DEADLINE_MS: 0,
+                  })
+                )
+              )
+            )
+          )
+        )
+      );
+
+      const restored = yield* runner.restore(source);
+      const qualified = yield* runner.check(restored);
+
+      expect(
+        requested.some((url) => url.startsWith("https://isitagentready.com"))
+      ).toBe(false);
+      expect(qualified.outcome).toBe(knownGeneration ? "healthy" : "failed");
+      expect(
+        qualified.checks
+          .filter((row) => row.outcome !== "passed")
+          .map((row) => row.check)
+      ).toStrictEqual(
+        knownGeneration ? [] : ["rollback-content-generation-unavailable"]
+      );
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 12 } }
+);

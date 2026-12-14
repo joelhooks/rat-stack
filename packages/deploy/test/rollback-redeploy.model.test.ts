@@ -492,6 +492,7 @@ type Expected =
     }
   | {
       readonly kind: "checks-failed";
+      readonly rolledBack: boolean;
       readonly warnings: readonly WorkerWarning[];
     }
   | {
@@ -680,9 +681,13 @@ const modelApply = (
         buildInput(spec, step.sha)
     )
   ) {
+    const rolledBack = workers.some(
+      (spec) => prior.get(spec.fqn) !== modelEntry(model, spec).live
+    );
+
     restorePrior();
 
-    return { kind: "checks-failed", warnings };
+    return { kind: "checks-failed", rolledBack, warnings };
   }
 
   if (step.watch === "fail") {
@@ -819,9 +824,15 @@ const replay = Effect.fn("replayRollbackRedeploy")(function* replay(
     } else if (expected.kind === "checks-failed") {
       expect(result.outcome).toBe("failed");
       expect(result.step).toBe("checks");
-      expect(result.reason).toBe("post-deploy-checks-rolled-back");
-      expect(result.rollback?.outcome).toBe("rolled-back");
-      expect(report.rollback?.outcome).toBe("rolled-back");
+      expect(result.reason).toBe(
+        expected.rolledBack
+          ? "post-deploy-checks-rolled-back"
+          : "post-deploy-checks-no-rollback-point"
+      );
+      expect(result.rollback?.outcome).toBe(
+        expected.rolledBack ? "rolled-back" : "not-attempted"
+      );
+      expect(report.rollback?.outcome).toBe(result.rollback?.outcome);
       expect(recorded).toStrictEqual([]);
     } else {
       expect(result.outcome).toBe("healthy");

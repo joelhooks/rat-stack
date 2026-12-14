@@ -171,6 +171,10 @@ export const ChecksRollbackSchema = Schema.Struct({
   outcome: ChecksRollbackOutcomeSchema,
   reason: Schema.optionalKey(Schema.String),
   receipt: Schema.optionalKey(RollbackReceiptSchema),
+  receiptRecorded: Schema.optionalKey(Schema.Literal(false)).annotateKey({
+    description:
+      "Present when the rollback receipt above is not the one on disk, because writing it failed or qualification stopped first.",
+  }),
 }).annotate({
   description:
     "What the driver did about checks that were not healthy after apply. Present only on that path; the deploy outcome stays not healthy either way.",
@@ -261,7 +265,7 @@ const rollbackSummary = (
       ? { outcome: rollback.outcome }
       : { outcome: rollback.outcome, reason: rollback.reason };
 
-  return rollback.receipt === undefined
+  return rollback.receipt === undefined || rollback.receiptRecorded === false
     ? summary
     : {
         ...summary,
@@ -299,7 +303,8 @@ export const deployReport = (
       : { ...withProviderErrors, resources: verdict.resources };
 
   const withReceipt =
-    verdict.receipt?.profile === undefined
+    verdict.receipt?.profile === undefined ||
+    Object.keys(verdict.receipt.previousVersions ?? {}).length === 0
       ? withResources
       : {
           ...withResources,

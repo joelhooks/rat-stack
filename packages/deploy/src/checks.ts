@@ -4,7 +4,17 @@ import { gateOutcome, runCheck } from "@rat-stack/check-harness";
 import type { Verdict } from "@rat-stack/check-harness";
 import { searchContract } from "@rat-stack/core/contracts";
 import { SwagOffline, SwagStockOutput } from "@rat-stack/core/swag";
-import { Clock, Config, DateTime, Effect, Layer, Option, Schema } from "effect";
+import {
+  Cause,
+  Clock,
+  Config,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Ref,
+  Schema,
+} from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -65,12 +75,36 @@ const SwagStockReply = Schema.fromJsonString(
   Schema.Union([SwagStockOutput, SwagOffline])
 );
 
-const okStatusClient = Layer.effect(
-  HttpClient.HttpClient,
-  Effect.gen(function* requireOkStatus() {
-    return HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
-  })
+const decodeTools = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ToolsResponse)
 );
+
+const decodeExecute = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ExecuteResponse)
+);
+
+const decodeSearch = Schema.decodeUnknownOption(
+  Schema.fromJsonString(SearchResponse)
+);
+
+const decodeSandbox = Schema.decodeUnknownOption(
+  Schema.fromJsonString(SandboxResponse)
+);
+
+const decodeRateDocument = Schema.decodeUnknownOption(
+  Schema.fromJsonString(RateDocument)
+);
+
+const firstPartyBody = <A>(
+  response: HttpClientResponse.HttpClientResponse,
+  expectedStatus: number,
+  decode: (text: string) => Option.Option<A>
+) =>
+  response.status === expectedStatus
+    ? response.text.pipe(Effect.map(decode))
+    : Effect.succeed(Option.none<A>());
+
+export type ThirdPartyChecks = "include" | "exclude";
 
 export const measuredCheck = <E, R>(
   check: string,
@@ -98,18 +132,47 @@ export const rpcSearchCheck = (url: string) =>
   measuredCheck(
     "rpc-search",
     Effect.gen(function* browserSearch() {
-      const rpc = yield* RpcClient.make(readerSearchGroup);
-      const found = yield* rpc.search({ limit: 1, query: "cartridge" });
+      const received = yield* Ref.make(Option.none<number>());
 
-      return found.matches.length > 0;
-    }).pipe(
-      Effect.provide(
-        RpcClient.layerProtocolHttp({ url: `${url}/rpc` }).pipe(
-          Layer.provide([RpcSerialization.layerJson, okStatusClient])
+      const recordingClient = Layer.effect(
+        HttpClient.HttpClient,
+        Effect.gen(function* requireOkStatus() {
+          return HttpClient.filterStatusOk(
+            HttpClient.transformResponse(
+              yield* HttpClient.HttpClient,
+              Effect.tap((response) =>
+                Ref.set(received, Option.some(response.status))
+              )
+            )
+          );
+        })
+      );
+
+      return yield* Effect.gen(function* searchOverRpc() {
+        const rpc = yield* RpcClient.make(readerSearchGroup);
+        const found = yield* rpc.search({ limit: 1, query: "cartridge" });
+
+        return found.matches.length > 0;
+      }).pipe(
+        Effect.provide(
+          RpcClient.layerProtocolHttp({ url: `${url}/rpc` }).pipe(
+            Layer.provide([RpcSerialization.layerJson, recordingClient])
+          )
+        ),
+        Effect.scoped,
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterrupts(cause),
+          (cause) =>
+            Ref.get(received).pipe(
+              Effect.flatMap((status) =>
+                Option.isSome(status)
+                  ? Effect.succeed(false)
+                  : Effect.failCause(cause)
+              )
+            )
         )
-      ),
-      Effect.scoped
-    )
+      );
+    })
   );
 
 export const settledReadinessCheck = Effect.fn("settledReadinessCheck")(
@@ -249,6 +312,17 @@ export const contentVersionCheck = Effect.fn("contentVersionCheck")(
           ],
         };
 
+        if (response.status !== 200) {
+          return {
+            ...evidence,
+            control: 1,
+            exitCode: 2,
+            outcome: "failed",
+            reason: "content-version-http-status",
+            status: "red",
+          } satisfies Verdict;
+        }
+
         if (etag === undefined || etag.trim().length === 0) {
           return {
             ...evidence,
@@ -320,6 +394,17 @@ export const htmlContentVersionCheck = Effect.fn("htmlContentVersionCheck")(
           ],
         };
 
+        if (response.status !== 200) {
+          return {
+            ...evidence,
+            control: 1,
+            exitCode: 2,
+            outcome: "failed",
+            reason: "content-version-http-status",
+            status: "red",
+          } satisfies Verdict;
+        }
+
         if (served === undefined || served.trim().length === 0) {
           return {
             ...evidence,
@@ -371,7 +456,8 @@ export const settledContentVersionCheck = Effect.fn(
           observation: verdict,
           settled:
             gateOutcome(verdict) === "pass" ||
-            verdict.reason !== "content-version-mismatch",
+            (verdict.reason !== "content-version-mismatch" &&
+              verdict.reason !== "content-version-http-status"),
         }))
       ),
     options
@@ -410,8 +496,13 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     base: string,
     contentGeneration: string,
     appliedAt: number,
-    contentRetry?: typeof contentVersionRetryDefaults
+    options: {
+      readonly contentRetry?: typeof contentVersionRetryDefaults;
+      readonly thirdParty?: ThirdPartyChecks;
+    } = {}
   ) {
+    const { contentRetry, thirdParty = "include" } = options;
+
     const retry = contentRetry ?? {
       ...contentVersionRetryDefaults,
       deadlineMs: yield* Config.Int("DEPLOY_CONTENT_VERSION_DEADLINE_MS").pipe(
@@ -659,13 +750,11 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
             { ...mcpHeaders, "Mcp-Method": "tools/list" }
           );
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(ToolsResponse)(response);
+          const document = yield* firstPartyBody(response, 200, decodeTools);
 
-          return (
-            response.status === 200 &&
+          return Option.exists(document, ({ result }) =>
             ["search", "read", "execute"].every((name) =>
-              document.result.tools.some((tool) => tool.name === name)
+              result.tools.some((tool) => tool.name === name)
             )
           );
         })
@@ -680,13 +769,13 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
             })
           );
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(ExecuteResponse)(response);
+          const document = yield* firstPartyBody(response, 200, decodeExecute);
 
-          return (
-            response.status === 200 &&
-            document.result.id === "ratstack://skills/learn-rat-stack" &&
-            document.result.text.trim().length > 0
+          return Option.exists(
+            document,
+            ({ result }) =>
+              result.id === "ratstack://skills/learn-rat-stack" &&
+              result.text.trim().length > 0
           );
         })
       ),
@@ -700,15 +789,15 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
             })
           );
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(SandboxResponse)(response);
+          const document = yield* firstPartyBody(response, 422, decodeSandbox);
 
-          return (
-            response.status === 422 &&
-            document.kind === "ExecutionFailure" &&
-            document.message
-              .toLowerCase()
-              .includes("not permitted to access the internet")
+          return Option.exists(
+            document,
+            (failure) =>
+              failure.kind === "ExecutionFailure" &&
+              failure.message
+                .toLowerCase()
+                .includes("not permitted to access the internet")
           );
         })
       ),
@@ -720,10 +809,12 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
             JSON.stringify({ code: "while(true){}" })
           );
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(SandboxResponse)(response);
+          const document = yield* firstPartyBody(response, 422, decodeSandbox);
 
-          return response.status === 422 && document.kind === "TimeoutExceeded";
+          return Option.exists(
+            document,
+            (failure) => failure.kind === "TimeoutExceeded"
+          );
         })
       ),
       yield* measuredCheck(
@@ -744,12 +835,11 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
             { ...mcpHeaders, "Mcp-Method": "tools/call", "Mcp-Name": "search" }
           );
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(SearchResponse)(response);
+          const document = yield* firstPartyBody(response, 200, decodeSearch);
 
-          return (
-            response.status === 200 &&
-            document.result.structuredContent.matches.length > 0
+          return Option.exists(
+            document,
+            ({ result }) => result.structuredContent.matches.length > 0
           );
         })
       ),
@@ -759,15 +849,24 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
         Effect.gen(function* rateDocument() {
           const response = yield* client.get(`${url}/openapi.json`);
 
-          const document =
-            yield* HttpClientResponse.schemaBodyJson(RateDocument)(response);
+          const document = yield* firstPartyBody(
+            response,
+            200,
+            decodeRateDocument
+          );
 
-          return (
-            response.status === 200 &&
-            Object.hasOwn(document.paths["/api/execute"].post.responses, "429")
+          return Option.exists(document, ({ paths }) =>
+            Object.hasOwn(paths["/api/execute"].post.responses, "429")
           );
         })
-      ),
+      )
+    );
+
+    if (thirdParty === "exclude") {
+      return verdicts;
+    }
+
+    verdicts.push(
       yield* settledReadinessCheck(
         Effect.gen(function* agentReadiness() {
           const response = yield* client.execute(

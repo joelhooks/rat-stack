@@ -20,6 +20,7 @@ export const RefusalReasonSchema = Schema.Literals([
   "no-required-production-inputs-declared",
   "owner-sign-off-required",
   "plan-not-approved",
+  "post-deploy-checks-held",
   "post-deploy-checks-no-rollback-point",
   "post-deploy-checks-rollback-failed",
   "post-deploy-checks-rolled-back",
@@ -39,6 +40,7 @@ export const RefusalReasonSchema = Schema.Literals([
   "profile-not-pinned",
   "receipt-encoding-refused",
   "receipt-write-refused",
+  "recovery-receipt-not-this-apply",
   "recovery-receipt-profile-or-targets-invalid",
   "recovery-receipt-too-large",
   "recovery-receipt-unavailable-or-invalid",
@@ -151,16 +153,20 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     fix: "read the verdict's `resources`, then rerun with the matching `--allow` entries or `--ownerApproved`.",
     why: "The plan holds actions the allow-list does not cover.",
   },
+  "post-deploy-checks-held": {
+    fix: "read `checks` in the verdict and run `pnpm site:smoke`; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",
+    why: "No check failed, but at least one could not decide (a hold, such as a network error or a stale third-party scan). A hold is not a measured failure, so the driver did not roll back and the release is live.",
+  },
   "post-deploy-checks-no-rollback-point": {
-    fix: "read `checks` in the verdict, then fix forward and rerun `pnpm deploy:prod --profile <profile> --expectSha <full sha> --yes`; if `rollbackReceipt` is printed, `pnpm deploy:rollback --profile <profile> --yes` restores the versions it lists without proving content health.",
-    why: "The checks failed, but the apply receipt has no prior Worker versions or no prior content identity, so there was nothing the driver could restore and qualify. The failing release is still live.",
+    fix: "read `checks` in the verdict, fix forward, and ship the fix with `pnpm deploy:plan --profile <profile> --expectSha <fix sha>` and then `pnpm deploy:prod --profile <profile> --expectSha <fix sha> --yes`.",
+    why: "The checks failed, but the apply receipt records no prior Worker versions (a first deploy) or no Worker version changed, so there was nothing to restore. The failing release is still live.",
   },
   "post-deploy-checks-rollback-failed": {
     fix: "run `pnpm deploy:rollback --profile <profile> --yes`, then read `.rat/deploy/<profile>/last-rollback.json`.",
     why: "The checks failed after apply and the automatic rollback did not restore and qualify every prior version, so live traffic may be mixed.",
   },
   "post-deploy-checks-rolled-back": {
-    fix: "read `checks` in the verdict and fix the failing check, then follow Redeploy after a rollback in `skills/ship/references/project.md`: `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`.",
+    fix: "read `checks` in the verdict. If the commit caused the failure, ship a fix commit through the normal `pnpm deploy:plan --profile <profile> --expectSha <fix sha>` and `pnpm deploy:prod`; the plan refuses with `worker-live-version-differs-from-state` while a rolled-back Worker the fix leaves alone still needs redeploying. Use `--redeployRolledBack` only to redeploy this same commit after a transient failure, as in Redeploy after a rollback in `skills/ship/references/project.md`.",
     why: "The checks failed after apply, so the driver restored the prior Worker versions under the deploy's approval. The release did not ship.",
   },
   "post-deploy-watch-crashed": {
@@ -227,6 +233,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     fix: "make `.rat/deploy/<profile>/` writable and check free disk space, then rerun.",
     why: "The driver saves recovery evidence before it changes anything.",
   },
+  "recovery-receipt-not-this-apply": {
+    fix: "run `pnpm site:smoke` and compare the live Worker versions in Cloudflare with `.rat/deploy/<profile>/last-apply.json`; roll back by hand with `pnpm deploy:rollback --profile <profile> --yes` only once that receipt is the release you want to undo.",
+    why: "The last apply receipt on disk was not written by this deploy, probably because another deploy started since. Restoring from it could restore the wrong versions, so the driver touched nothing.",
+  },
   "recovery-receipt-profile-or-targets-invalid": {
     fix: "pass the receipt that matches `--profile`, for example `--receipt .rat/deploy/<profile>/last-apply.json`.",
     why: "Rollback restores only what the selected profile deployed.",
@@ -280,7 +290,7 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     why: "The driver needs the Worker's deployment history to plan, record a rollback point, redeploy or roll back.",
   },
   "worker-live-version-differs-from-state": {
-    fix: "read `.rat/deploy/<profile>/last-watch.json` to confirm the rollback was transient, then run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack` and, if it plans, `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
+    fix: "read `.rat/deploy/<profile>/last-watch.json`, or `last-verdict.json` when post-apply checks failed, to confirm the rollback was transient, then run `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack` and, if it plans, `pnpm deploy:prod --profile <profile> --expectSha <full sha> --redeployRolledBack --yes`.",
     why: "A listed Worker serves an older version than the one Alchemy state records, which is what a rollback leaves, so a no-op plan would leave the old code live and fail the content checks.",
   },
   "worker-live-version-out-of-band": {

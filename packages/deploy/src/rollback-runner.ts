@@ -50,6 +50,7 @@ export class RollbackRunner extends Context.Service<
                 // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Rollback failures expose a receipt only; upstream provider and receipt errors must not retain credential material.
                 new RollbackFailed({
                   receipt: { ...receipt, outcome: "unknown" },
+                  recorded: false,
                 })
             ),
             Effect.as(receipt)
@@ -126,7 +127,7 @@ export class RollbackRunner extends Context.Service<
             Effect.mapError(
               () =>
                 // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Profile failures can contain credentials before redaction; the rollback error must stay opaque.
-                new RollbackFailed({ receipt })
+                new RollbackFailed({ receipt, recorded: false })
             )
           );
 
@@ -143,12 +144,13 @@ export class RollbackRunner extends Context.Service<
               : yield* postDeployChecks(
                   baseUrl,
                   generation,
-                  receipt.observedAt
+                  receipt.observedAt,
+                  { thirdParty: "exclude" }
                 ).pipe(
                   Effect.mapError(
                     () =>
                       // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Rollback diagnostics are restricted to receipt checks; untrusted upstream HTTP details must not survive as causes.
-                      new RollbackFailed({ receipt })
+                      new RollbackFailed({ receipt, recorded: false })
                   )
                 );
 

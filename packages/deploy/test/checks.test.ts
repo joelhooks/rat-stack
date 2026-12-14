@@ -1,159 +1,23 @@
 import { expect, it } from "@effect/vitest";
 import { ExecuteError } from "@rat-stack/capability";
-import { toRpcGroup } from "@rat-stack/capability/rpc-group";
 import { gateOutcome } from "@rat-stack/check-harness";
-import { searchContract } from "@rat-stack/core/contracts";
-import { Effect, Layer, Predicate, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as RpcSerialization from "effect/rpc/RpcSerialization";
-import * as RpcServer from "effect/rpc/RpcServer";
 
 import {
   contentVersionRetryDefaults,
   postDeployChecks,
   rpcSearchCheck,
 } from "../src/checks.js";
-
-const { group: searchGroup } = toRpcGroup([searchContract]);
-
-const searchServer = (matchCount: number) =>
-  RpcServer.toHttpEffect(searchGroup).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        searchGroup.toLayer({
-          search: ({ query }) =>
-            Effect.succeed({
-              matches: Array.from({ length: matchCount }, (_, index) => ({
-                description: `Match ${index} for ${query}`,
-                digest: `digest-${index}`,
-                excerpt: query,
-                id: `ratstack://lore/match-${index}`,
-                kind: "lore" as const,
-                routePath: `/lore/match-${index}`,
-                score: 1,
-                title: `Match ${index}`,
-              })),
-              total: matchCount,
-            }),
-        }),
-        RpcSerialization.layerJson
-      )
-    )
-  );
-
-const isRpcUrl = (url: string) => /^\/rpc\/?$/u.test(new URL(url).pathname);
-
-const answerRpc = (
-  server: Effect.Success<ReturnType<typeof searchServer>>,
-  request: HttpClientRequest.HttpClientRequest,
-  body: string
-) =>
-  server.pipe(
-    Effect.provideService(
-      HttpServerRequest.HttpServerRequest,
-      HttpServerRequest.fromWeb(
-        new Request(request.url, {
-          body,
-          headers: request.headers,
-          method: request.method,
-        })
-      )
-    ),
-    Effect.scoped,
-    Effect.map((response) =>
-      HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(response))
-    )
-  );
-
-const sandboxStatus = (body: string) =>
-  body.includes("while(true)") || body.includes("fetch") ? 422 : 200;
-
-const swagPageText =
-  "# Swag from ratstack.sh\n\nSwag requests are offline right now.\n\n## What we keep and show\n";
-
-const bodyFor = (url: string, body: string, swagHealthy = true) => {
-  if (new URL(url).pathname === "/swag") {
-    return swagHealthy ? swagPageText : "# Swag\n";
-  }
-
-  if (new URL(url).pathname === "/api/swagStock") {
-    return swagHealthy
-      ? { items: [], shipsTo: [] }
-      : { items: [{ item: "cape", size: "l", left: 1 }], shipsTo: [] };
-  }
-
-  if (["/news", "/directory"].includes(new URL(url).pathname)) {
-    return "cafe-news.yml cafe-project.yml File only after the person approves that exact issue. Listing is not guaranteed.";
-  }
-
-  if (new URL(url).pathname === "/llms.txt") {
-    return "Follow the [approval steps](https://ratstack.sh/news.md#suggest-a-story-or-project-through-your-agent).";
-  }
-
-  if (url === "https://isitagentready.com/api/scan") {
-    return {
-      level: 5,
-      levelName: "Agent-Native",
-      scannedAt: "2026-10-06T06:00:00.000Z",
-    };
-  }
-
-  if (url.endsWith("/openapi.json")) {
-    return {
-      paths: { "/api/execute": { post: { responses: { "429": {} } } } },
-    };
-  }
-
-  if (url.endsWith("/mcp")) {
-    if (body.includes("tools/list")) {
-      return {
-        result: {
-          tools: ["search", "read", "execute"].map((name) => ({ name })),
-        },
-      };
-    }
-
-    return {
-      result: {
-        structuredContent: {
-          matches: [{ id: "ratstack://skills/learn-rat-stack" }],
-        },
-      },
-    };
-  }
-
-  if (body.includes("while(true)")) {
-    return new ExecuteError({
-      kind: "TimeoutExceeded",
-      logs: [],
-      message: "The program exceeded its time limit",
-      toolCalls: [],
-      truncated: false,
-    });
-  }
-
-  if (body.includes("fetch")) {
-    return new ExecuteError({
-      kind: "ExecutionFailure",
-      logs: [],
-      message:
-        "This worker is not permitted to access the internet via global functions",
-      toolCalls: [],
-      truncated: false,
-    });
-  }
-
-  return {
-    result: {
-      id: "ratstack://skills/learn-rat-stack",
-      text: "fixture skill content",
-    },
-  };
-};
+import {
+  answerRpc,
+  bodyFor,
+  isRpcUrl,
+  sandboxStatus,
+  searchServer,
+} from "./fixtures/site-fake.js";
 
 const markdownCanonicalHeader = (path: string, absolute: boolean) =>
   `<${absolute ? "https://example.com" : ""}${path === "/log.md" ? "/log" : path}>; rel="canonical"`;
@@ -251,7 +115,7 @@ it.effect.prop(
         "https://example.com",
         "test-generation",
         0,
-        { ...contentVersionRetryDefaults, deadlineMs: 0 }
+        { contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 } }
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
       expect(results.every((result) => gateOutcome(result) === "pass")).toBe(
@@ -295,7 +159,7 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "sandbox health requires HTTP 422, a complete typed failure, matching kind, and refused fetch",
+  "sandbox health requires HTTP 422, a complete typed failure, matching kind, and refused fetch; a received but malformed answer is measured failed",
   {
     completeFailure: Schema.Boolean,
     networkKind: Schema.Literals(["ExecutionFailure", "TimeoutExceeded"]),
@@ -352,7 +216,7 @@ it.effect.prop(
         "https://example.com",
         "test-generation",
         0,
-        { ...contentVersionRetryDefaults, deadlineMs: 0 }
+        { contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 } }
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
       const timeout = results.find((row) => row.check === "sandbox-timeout");
@@ -373,8 +237,8 @@ it.effect.prop(
             : "failed"
         );
       } else {
-        expect(timeout?.outcome).toBe("errored");
-        expect(network?.outcome).toBe("errored");
+        expect(timeout?.outcome).toBe("failed");
+        expect(network?.outcome).toBe("failed");
       }
     }).pipe(Effect.scoped),
   { arbitrary: { runs: 100 } }
@@ -420,4 +284,124 @@ it.effect.prop(
       );
     }).pipe(Effect.scoped),
   { arbitrary: { runs: 50 } }
+);
+
+const firstPartyRoutes = {
+  "/api/execute": [
+    "execute-round-trip",
+    "sandbox-network-refused",
+    "sandbox-timeout",
+  ],
+  "/mcp": ["mcp-tools-list", "mcp-search"],
+  "/openapi.json": ["execute-429-document"],
+  "/rpc": ["rpc-search"],
+} as const;
+
+const Answer = Schema.Literals([
+  "healthy",
+  "server-error",
+  "cloudflare-1101",
+  "malformed",
+  "unreachable",
+]);
+
+it.effect.prop(
+  "a first-party answer that arrives broken is measured failed; only a request that never got an answer holds",
+  {
+    answer: Answer,
+    route: Schema.Literals(["/api/execute", "/mcp", "/openapi.json", "/rpc"]),
+    thirdParty: Schema.Literals(["include", "exclude"]),
+  },
+  ({ answer, route, thirdParty }) =>
+    Effect.gen(function* firstPartyFailures() {
+      const rpc = yield* searchServer(1);
+      const scanned: string[] = [];
+
+      const client = HttpClient.make((request) => {
+        const body = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "";
+
+        const path = new URL(request.url).pathname;
+
+        if (request.url.startsWith("https://isitagentready.com")) {
+          scanned.push(request.url);
+        }
+
+        const target = isRpcUrl(request.url) ? "/rpc" : path;
+
+        if (target === route && answer !== "healthy") {
+          if (answer === "unreachable") {
+            return Effect.fail(
+              new HttpClientError.HttpClientError({
+                reason: new HttpClientError.TransportError({ request }),
+              })
+            );
+          }
+
+          const broken = {
+            "cloudflare-1101": new Response("error code: 1101", {
+              headers: { "content-type": "text/html" },
+              status: 500,
+            }),
+            malformed: new Response('{"unexpected":true}', {
+              headers: { "content-type": "application/json" },
+              status: route === "/api/execute" ? sandboxStatus(body) : 200,
+            }),
+            "server-error": Response.json(
+              { error: "Internal Server Error" },
+              { status: 503 }
+            ),
+          }[answer];
+
+          return Effect.succeed(HttpClientResponse.fromWeb(request, broken));
+        }
+
+        if (isRpcUrl(request.url)) {
+          return answerRpc(rpc, request, body);
+        }
+
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            Response.json(bodyFor(request.url, body), {
+              headers: { etag: 'W/"test-generation:default:route"' },
+              status: sandboxStatus(body),
+            })
+          )
+        );
+      });
+
+      const results = yield* postDeployChecks(
+        "https://example.com",
+        "test-generation",
+        0,
+        {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          thirdParty,
+        }
+      ).pipe(Effect.provideService(HttpClient.HttpClient, client));
+
+      const outcomes = firstPartyRoutes[route].map(
+        (check) => results.find((row) => row.check === check)?.outcome
+      );
+
+      const expected = {
+        "cloudflare-1101": "failed",
+        healthy: "passed",
+        malformed: "failed",
+        "server-error": "failed",
+        unreachable: "errored",
+      }[answer];
+
+      expect(outcomes).toStrictEqual(
+        firstPartyRoutes[route].map(() => expected)
+      );
+
+      expect(scanned.length > 0).toBe(thirdParty === "include");
+      expect(results.some((row) => row.check === "agent-readiness")).toBe(
+        thirdParty === "include"
+      );
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 100 } }
 );

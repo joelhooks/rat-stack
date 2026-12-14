@@ -79,7 +79,7 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "content identity accepts weak and strong ETags, but never a missing, stale or failed response",
+  "content identity accepts weak and strong ETags; a failed response is measured red and a missing ETag on a 200 holds",
   {
     matches: Schema.Boolean,
     missing: Schema.Boolean,
@@ -118,7 +118,10 @@ it.effect.prop(
         `http=${ok ? 200 : 503};etag=${missing ? "missing" : etag}`
       );
 
-      if (missing) {
+      if (!ok) {
+        expect(result.status).toBe("red");
+        expect(result.reason).toBe("content-version-http-status");
+      } else if (missing) {
         expect(result.control).toBe(0);
         expect(result.status).toBe("hold");
       }
@@ -127,7 +130,7 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "served HTML must carry the current generation; a stale, missing or failed page never passes",
+  "served HTML must carry the current generation; a failed page is measured red and a missing header on a 200 holds",
   {
     matches: Schema.Boolean,
     missing: Schema.Boolean,
@@ -159,7 +162,10 @@ it.effect.prop(
 
       expect(gateOutcome(result) === "pass").toBe(ok && matches && !missing);
 
-      if (missing) {
+      if (!ok) {
+        expect(result.status).toBe("red");
+        expect(result.reason).toBe("content-version-http-status");
+      } else if (missing) {
         expect(result.status).toBe("hold");
       } else if (!matches) {
         expect(result.reason).toBe("content-version-mismatch");
