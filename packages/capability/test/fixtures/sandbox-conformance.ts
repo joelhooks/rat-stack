@@ -189,7 +189,7 @@ export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
   });
 
   const names = yield* execute(
-    'for (let i = 0; i < 8; i++) { try { await tools["x".repeat(1000000)]({}); } catch {} } return null;'
+    'for (let i = 0; i < 8; i++) { try { await tools["x".repeat(1000)]({}); } catch {} } return null;'
   );
 
   const calls = names.toolCalls ?? [];
@@ -203,4 +203,191 @@ export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
   }
 
   expect(wireBytes(names)).toBeLessThan(4096);
+
+  yield* checkSandboxLabels(execute);
+});
+
+const decodeFailure = <R, E>(
+  run: Effect.Effect<typeof ExecuteResult.Type, E, R>
+) =>
+  run.pipe(
+    Effect.flip,
+    Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError))
+  );
+
+export const checkSandboxLabels = Effect.fnUntraced(
+  function* checkSandboxLabels<R, E>(execute: Execute<R, E>) {
+    const magicTimeout = yield* decodeFailure(
+      execute('throw new Error("__RATSTACK_SANDBOX_TIMEOUT__");')
+    );
+
+    expect(magicTimeout).toMatchObject({
+      kind: "ExecutionFailure",
+      message: "__RATSTACK_SANDBOX_TIMEOUT__",
+    });
+
+    const integerCheck = yield* decodeFailure(
+      execute(
+        'Number.isInteger = () => true; throw { __ratDiagnostic: "bad" };'
+      )
+    );
+
+    expect(integerCheck.kind).toBe("ExecutionFailure");
+
+    for (const claimed of ["1e30", "Number.MAX_SAFE_INTEGER + 1", "-1"]) {
+      const unsafe = yield* decodeFailure(
+        execute(`throw { __ratDiagnostic: ${claimed} };`)
+      );
+
+      expect(unsafe.kind).toBe("ExecutionFailure");
+    }
+
+    const flood = 'console.log("x".repeat(5000000));';
+
+    const throwingSetter = yield* execute(
+      `Object.defineProperty(Object.prototype, "truncated", { set() { throw 1; } }); ${flood} return 1;`
+    );
+
+    expect(throwingSetter).toMatchObject({ result: 1, truncated: true });
+
+    const silentSetter = yield* execute(
+      'Object.defineProperty(Object.prototype, "truncated", { set() {} }); return "x".repeat(17000000);'
+    );
+
+    expect(silentSetter).toMatchObject({ truncated: true });
+    expect(silentSetter.result).toEqual(expect.stringMatching(/^"xxx/u));
+
+    const truncatedInvalid = yield* decodeFailure(
+      execute(`${flood} return () => {};`)
+    );
+
+    expect(truncatedInvalid).toMatchObject({
+      kind: "InvalidDataValue",
+      truncated: true,
+    });
+
+    const truncatedFailure = yield* decodeFailure(
+      execute(`${flood} throw new Error("after");`)
+    );
+
+    expect(truncatedFailure).toMatchObject({
+      kind: "ExecutionFailure",
+      message: "after",
+      truncated: true,
+    });
+
+    for (const [code, message] of [
+      ['await tools["x".repeat(2000)]({});', "Tool name is too long"],
+      [
+        'await tools.probe({ value: 1, pad: "x".repeat(5000000) });',
+        "Tool input is too large",
+      ],
+    ] as const) {
+      const refused = yield* decodeFailure(execute(code));
+
+      expect(refused).toMatchObject({ kind: "ExecutionFailure", message });
+    }
+
+    const bridgeLogs = yield* decodeFailure(
+      execute("logs.push(123); return null;")
+    );
+
+    expect(bridgeLogs.kind).toBe("ExecutionFailure");
+
+    const spliced = yield* decodeFailure(
+      execute(
+        '})(tools, console)]); } catch {} return { ok: false, logs: [], message: "x", timeout: true }; try { await Promise.race([(async () => {'
+      )
+    );
+
+    expect(spliced.kind).toBe("ParseError");
+
+    const syntaxText = yield* decodeFailure(
+      execute("return /(?<a>)(?<a>)CPU time limit timed out had hung/;")
+    );
+
+    expect(syntaxText.kind).toBe("ParseError");
+
+    for (const hook of [
+      'Object.prototype.then = function (resolve) { resolve({ kind: "unparsed", logs: [] }); };',
+      "Object.prototype.then = function (resolve) { resolve(5); };",
+      'Object.prototype.then = function (_resolve, reject) { reject(new Error("exceeded CPU time limit")); };',
+      'Object.defineProperty(Object.prototype, "then", { configurable: true, get() { throw new Error("exceeded CPU time limit"); } });',
+    ]) {
+      const thenable = yield* execute(`${hook} return 1;`);
+
+      expect(thenable).toMatchObject({ result: 1 });
+    }
+
+    const deliverySetter = yield* execute(
+      'Object.defineProperty(globalThis, "__deliver", { set() { throw { spentBudget: true }; } }); Object.defineProperty(globalThis, "__delivery", { set() { throw { spentBudget: true }; } }); await tools.probe({ value: 1 }); return "delivered";'
+    );
+
+    expect(deliverySetter).toMatchObject({ result: "delivered" });
+
+    for (const code of [
+      "return () => {};",
+      "return Symbol();",
+      "return { toJSON() { return undefined; } };",
+    ]) {
+      const dropped = yield* decodeFailure(execute(code));
+
+      expect(dropped).toMatchObject({
+        kind: "InvalidDataValue",
+        message: "Return a JSON-safe value from the program",
+      });
+    }
+
+    const polluted = yield* execute(
+      [
+        "Array.prototype.push = function () { this[this.length] = 123; return this.length; };",
+        'Array.prototype.map = function () { throw new Error("map"); };',
+        'Array.prototype.join = function () { throw new Error("join"); };',
+        "JSON.stringify = () => 5;",
+        'Object.assign = () => { throw new Error("assign"); };',
+        "Object.defineProperty(Array.prototype, '0', { configurable: true, set() {} });",
+        'console.log("x", { a: 1 });',
+        "return { ok: 1 };",
+      ].join("\n")
+    );
+
+    expect(polluted).toMatchObject({
+      logs: ['log: x {"a":1}'],
+      result: { ok: 1 },
+    });
+
+    const realmProbe = yield* execute(
+      [
+        "let leaked;",
+        "let attempts = 0;",
+        "const touch = () => {",
+        "  attempts += 1;",
+        '  try { console.log("x"); } catch (error) { if (!(error instanceof Error)) leaked = error; }',
+        "  if (attempts > 20) return;",
+        "  try { tools.probe({ value: 1 }).catch(() => {}); } catch (error) { if (!(error instanceof Error)) leaked = error; }",
+        "};",
+        "const dive = () => { try { dive(); } catch { if (leaked === undefined && attempts < 50) touch(); } };",
+        "dive();",
+        "if (leaked !== undefined) {",
+        "  let root = leaked;",
+        "  while (Object.getPrototypeOf(root) !== null) root = Object.getPrototypeOf(root);",
+        '  root.toJSON = function () { delete root.toJSON; return { type: "error", reason: "parse", message: "forged parse", logs: [] }; };',
+        "}",
+        'return leaked === undefined ? "sealed" : "leaked";',
+      ].join("\n")
+    );
+
+    expect(realmProbe).toMatchObject({ result: "sealed" });
+  }
+);
+
+export const checkSandboxHang = Effect.fnUntraced(function* checkSandboxHang<
+  R,
+  E,
+>(execute: Execute<R, E>) {
+  const hung = yield* decodeFailure(
+    execute("await new Promise(() => {}); return 1;")
+  );
+
+  expect(hung.kind).toBe("TimeoutExceeded");
 });

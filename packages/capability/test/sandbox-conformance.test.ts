@@ -1,14 +1,17 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, Effect, Exit, Layer, Schema } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { Sandbox } from "../src/sandbox-service.js";
-import { layerSubprocess } from "../src/sandbox-subprocess.js";
+import { invokeFailure } from "../src/sandbox-invoke.js";
+import { Sandbox, diagnosticLedger } from "../src/sandbox-service.js";
+import { RUNNER_SOURCE, layerSubprocess } from "../src/sandbox-subprocess.js";
 import { toExecuteCapability } from "../src/to-code-mode.js";
 import {
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
+  checkSandboxHang,
   checkSandboxTrust,
 } from "./fixtures/sandbox-conformance.js";
 import {
@@ -16,6 +19,14 @@ import {
   probe,
   probeMetrics,
 } from "./fixtures/sandbox-probe.js";
+
+const refusal = () => ({
+  ...invokeFailure("ToolCallLimitExceeded", "limit"),
+  diagnostic: {
+    kind: "ToolCallLimitExceeded" as const,
+    message: "limit",
+  },
+});
 
 const projection = toExecuteCapability([probe, probeMetrics]);
 
@@ -32,6 +43,235 @@ const TestLayer = Layer.merge(
 );
 
 describe("sandbox conformance", () => {
+  it.live("reports an async hang as a timeout", () =>
+    checkSandboxHang((code) => projection.capability.handler({ code })).pipe(
+      Effect.provide(
+        Layer.merge(
+          ProbeActivity.layer,
+          layerSubprocess({ timeout: "1 second" }).pipe(
+            Layer.provide(NodeServices.layer)
+          )
+        )
+      )
+    )
+  );
+
+  it.live(
+    "reports a real CPU timeout even when the program already returned or threw",
+    () =>
+      Effect.gen(function* reportsCpuTimeouts() {
+        for (const code of [
+          "while (true) {}",
+          'Promise.resolve().then(() => Promise.resolve().then(() => { while (true) {} })); return "masked";',
+          'Promise.resolve().then(() => Promise.resolve().then(() => { while (true) {} })); throw new Error("masked");',
+        ]) {
+          const failure = yield* projection.capability
+            .handler({ code })
+            .pipe(Effect.flip);
+
+          expect(failure).toMatchObject({ kind: "TimeoutExceeded" });
+        }
+
+        const thrown = yield* projection.capability
+          .handler({ code: 'throw new Error("plain");' })
+          .pipe(Effect.flip);
+
+        expect(thrown).toMatchObject({
+          kind: "ExecutionFailure",
+          message: "plain",
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            ProbeActivity.layer,
+            layerSubprocess({ timeout: "3 seconds" }).pipe(
+              Layer.provide(NodeServices.layer)
+            )
+          )
+        )
+      )
+  );
+
+  it.live("reports a run with no time left as a timeout, never a throw", () =>
+    Effect.gen(function* reportsSpentBudget() {
+      for (const code of ['throw new Error("early");', "while (true) {}"]) {
+        const failure = yield* projection.capability
+          .handler({ code })
+          .pipe(Effect.flip);
+
+        expect(failure).toMatchObject({ kind: "TimeoutExceeded" });
+      }
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          ProbeActivity.layer,
+          layerSubprocess({ timeout: "1 millis" }).pipe(
+            Layer.provide(NodeServices.layer)
+          )
+        )
+      )
+    )
+  );
+
+  it.live("bounds program output instead of crashing the runner", () =>
+    Effect.gen(function* boundsOutput() {
+      const flooded = yield* projection.capability.handler({
+        code: [
+          'const big = "x".repeat(2 ** 27);',
+          "let size = big.length;",
+          "for (let i = 0; i < 80; i++) {",
+          "  try { console.log(big.slice(0, size)); } catch { if (size === 0) break; size = Math.floor(size / 2); }",
+          "}",
+          'return "ok";',
+        ].join("\n"),
+      });
+
+      expect(flooded).toMatchObject({ result: "ok", truncated: true });
+
+      const thrown = yield* projection.capability
+        .handler({ code: 'throw new Error("x".repeat(2 ** 27));' })
+        .pipe(Effect.flip);
+
+      expect(thrown).toMatchObject({ kind: "ExecutionFailure" });
+
+      const large = yield* projection.capability.handler({
+        code: 'return "x".repeat(2 ** 25);',
+      });
+
+      expect(large).toMatchObject({ truncated: true });
+
+      const input = yield* projection.capability
+        .handler({
+          code: 'return await tools.probe({ value: 1, pad: "x".repeat(2 ** 23) });',
+        })
+        .pipe(Effect.flip);
+
+      expect(input).toMatchObject({
+        kind: "ExecutionFailure",
+        message: "Tool input is too large",
+      });
+
+      const emoji = yield* projection.capability.handler({
+        code: 'return "\\u{1F600}".repeat(9000000);',
+      });
+
+      expect(emoji).toMatchObject({ truncated: true });
+      expect(emoji.result).toEqual(
+        expect.not.stringMatching(/[\uD800-\uDBFF]$/u)
+      );
+      expect(emoji.result).toEqual(expect.stringMatching(/^"/u));
+
+      const spun = yield* projection.capability
+        .handler({ code: 'console.log("x".repeat(5000000)); while (true) {}' })
+        .pipe(Effect.flip);
+
+      expect(spun).toMatchObject({ kind: "TimeoutExceeded", truncated: true });
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          ProbeActivity.layer,
+          layerSubprocess({ timeout: "20 seconds" }).pipe(
+            Layer.provide(NodeServices.layer)
+          )
+        )
+      )
+    )
+  );
+
+  it.live(
+    "refuses every call past the cap with one shared host diagnostic",
+    () =>
+      Effect.gen(function* refusesFloodedCalls() {
+        const flooded = yield* projection.capability
+          .handler({
+            code: [
+              "const settled = await Promise.allSettled(Array.from({ length: 500 }, (_, value) => tools.probe({ value })));",
+              'const refused = settled.filter((entry) => entry.status === "rejected");',
+              "const ids = new Set(refused.map((entry) => entry.reason.__ratDiagnostic));",
+              "if (refused.length !== 498 || ids.size !== 1) return [refused.length, ids.size];",
+              "throw refused[refused.length - 1].reason;",
+            ].join("\n"),
+          })
+          .pipe(Effect.flip);
+
+        expect(flooded).toMatchObject({ kind: "ToolCallLimitExceeded" });
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            ProbeActivity.layer,
+            layerSubprocess({ maxToolCalls: 2, timeout: "10 seconds" }).pipe(
+              Layer.provide(NodeServices.layer)
+            )
+          )
+        )
+      )
+  );
+
+  it.live("never flags a null result as cut under a tiny output cap", () =>
+    Effect.gen(function* keepsNull() {
+      const sandbox = yield* Sandbox;
+
+      const run = yield* sandbox.run("return null;", () =>
+        Effect.succeed({ ok: true, value: null })
+      );
+
+      expect(run).toMatchObject({ result: null, truncated: false });
+    }).pipe(
+      Effect.provide(
+        layerSubprocess({ maxOutputBytes: 2, timeout: "10 seconds" }).pipe(
+          Layer.provide(NodeServices.layer)
+        )
+      )
+    )
+  );
+
+  it.effect("refused calls past the call cap share one ledger slot", () =>
+    Effect.sync(() => {
+      const ledger = diagnosticLedger();
+
+      const ids = Array.from({ length: 1000 }, () => {
+        const issued = ledger.issue(refusal());
+
+        return issued.ok ? undefined : issued.diagnosticId;
+      });
+
+      const other = ledger.issue(invokeFailure("Boom", "failed"));
+
+      expect(new Set(ids)).toEqual(new Set([0]));
+      expect(other).toMatchObject({ diagnosticId: 1 });
+    })
+  );
+
+  it.live("the runner reports a run with no time left as a timeout", () =>
+    Effect.gen(function* runnerSpentBudget() {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+      const line = yield* spawner.string(
+        ChildProcess.make(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            [
+              'import { spawn } from "node:child_process";',
+              'const child = spawn(process.execPath, ["--input-type=module", "-e", process.env.RUNNER_SOURCE], { stdio: ["pipe", "pipe", "ignore"], env: {} });',
+              'let out = "";',
+              'child.stdout.on("data", (chunk) => { out += chunk; const end = out.indexOf("\\n"); if (end >= 0) { process.stdout.write(out.slice(0, end)); child.kill("SIGKILL"); } });',
+              'child.stdin.write(JSON.stringify({ type: "run", code: "throw new Error(\\"early\\");", names: [], timeoutMillis: 1 }) + "\\n");',
+            ].join("\n"),
+          ],
+          { env: { RUNNER_SOURCE }, extendEnv: false }
+        )
+      );
+
+      expect(
+        yield* Schema.decodeUnknownEffect(
+          Schema.fromJsonString(Schema.Struct({ reason: Schema.String }))
+        )(line)
+      ).toMatchObject({ reason: "timeout" });
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it.live("runs independent calls with a peak concurrency of eight", () =>
     checkSandboxConcurrency((code) =>
       projection.capability.handler({ code })
@@ -88,26 +328,32 @@ describe("sandbox conformance", () => {
 
             expect(failure).toMatchObject({ kind: "ExecutionFailure" });
           }
-        })
-    );
 
-    test.effect("reports values JSON drops as invalid data", () =>
-      Effect.gen(function* reportsInvalidData() {
-        for (const code of [
-          "return () => {};",
-          "return Symbol();",
-          "return { toJSON() { return undefined; } };",
-        ]) {
-          const failure = yield* projection.capability
-            .handler({ code })
-            .pipe(Effect.flip);
+          for (const name of ["__execute", "__program", "__deliver"]) {
+            const setter = yield* projection.capability.handler({
+              code: `}); Object.defineProperty(globalThis, "${name}", { set() { throw { spentBudget: true }; } }); (async function () {`,
+            });
 
-          expect(failure).toMatchObject({
-            kind: "InvalidDataValue",
-            message: "Return a JSON-safe value from the program",
+            expect(setter).toMatchObject({ result: null });
+          }
+
+          for (const hijack of [
+            "}); let __ratstack = { deliver() {} }; (async function () {",
+            'Object.defineProperty(globalThis, "__ratstack", { value: {} }); return 1;',
+          ]) {
+            const failure = yield* projection.capability
+              .handler({ code: hijack })
+              .pipe(Effect.flip);
+
+            expect(failure).toMatchObject({ kind: "ExecutionFailure" });
+          }
+
+          const reentry = yield* projection.capability.handler({
+            code: '__ratstack.deliver(1, "{\\"ok\\":true,\\"value\\":9}"); __ratstack.start(async () => 5); __ratstack.configure("[]"); return await tools.probe({ value: 3 });',
           });
-        }
-      })
+
+          expect(reentry).toMatchObject({ result: 3, toolCalls: ["probe"] });
+        })
     );
 
     test.effect("enforces the shared call and output limits", () =>

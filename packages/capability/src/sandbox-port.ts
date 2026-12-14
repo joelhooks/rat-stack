@@ -23,6 +23,7 @@ export type Invoke = (
 
 export interface SandboxRun {
   readonly result: unknown;
+  readonly resultPrefix?: string;
   readonly logs: readonly string[];
   readonly diagnostic?: SandboxDiagnosticData | null;
   readonly toolCalls?: readonly string[];

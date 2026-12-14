@@ -10,6 +10,7 @@ import {
 } from "@rat-stack/capability/sandbox";
 import type {
   Invoke,
+  InvokeOutcome,
   SandboxDiagnostic,
   SandboxRun,
   SandboxLimits,
@@ -40,7 +41,7 @@ export interface WorkerDispatcher {
 }
 
 export interface DynamicWorkerEntrypoint extends ReleasableStub {
-  readonly run: (dispatcher: WorkerDispatcher) => Promise<GuestOutcomeWire>;
+  readonly run: (dispatcher: WorkerDispatcher) => Promise<string>;
 }
 
 export interface DynamicWorker extends ReleasableStub {
@@ -67,26 +68,60 @@ export interface WorkerLoaderSandboxOptions extends SandboxLimits {
   readonly timeout?: Duration.Input | undefined;
 }
 
-const timeoutMessage = "__RATSTACK_SANDBOX_TIMEOUT__";
-
 const GuestOutcome = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("done"),
     logs: Schema.Array(Schema.String),
-    ok: Schema.Literal(true),
-    result: Schema.Unknown,
+    result: Schema.optional(Schema.fromJsonString(Schema.Unknown)),
+    resultPrefix: Schema.optional(Schema.String),
+    truncated: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     diagnosticId: Schema.optional(Schema.Int),
+    kind: Schema.Literal("threw"),
     logs: Schema.Array(Schema.String),
     message: Schema.String,
-    ok: Schema.Literal(false),
-    timeout: Schema.Boolean,
+    truncated: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("unparsed"),
+    logs: Schema.Array(Schema.String),
+    truncated: Schema.optional(Schema.Boolean),
   }),
 ]);
 
-type GuestOutcomeWire = typeof GuestOutcome.Encoded;
+const LOG_CEILING = 4_000_000;
 
-const decodeGuestOutcome = Schema.decodeUnknownEffect(GuestOutcome);
+const RESULT_CEILING = 16_000_000;
+
+const finishedRun = (
+  outcome: Extract<typeof GuestOutcome.Type, { readonly kind: "done" }>
+): SandboxRun =>
+  outcome.resultPrefix === undefined
+    ? {
+        logs: outcome.logs,
+        result: outcome.result,
+        truncated: outcome.truncated === true,
+      }
+    : {
+        logs: outcome.logs,
+        result: null,
+        resultPrefix: outcome.resultPrefix,
+        truncated: true,
+      };
+
+const parseDiagnostic = {
+  kind: "ParseError",
+  message: "The program has invalid JavaScript syntax",
+} as const;
+
+const syntaxFailure = /SyntaxError|Unexpected token|Unexpected end/u;
+
+const runtimeTimeout = /CPU time limit|exceeded CPU|timed out|had hung/iu;
+
+const decodeGuestOutcome = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(GuestOutcome)
+);
 
 const messageOf = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);
@@ -140,7 +175,8 @@ export const WorkerRpcRuntime = Context.Reference<WorkerRpcRuntimeService>(
 const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
   function* makeRpcDispatcher(
     invoke: Invoke,
-    ledger: ReturnType<typeof diagnosticLedger>
+    ledger: ReturnType<typeof diagnosticLedger>,
+    maxToolCalls: number | undefined
   ) {
     const scope = yield* Effect.scope;
     const context = yield* Effect.context();
@@ -155,6 +191,27 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
           readonly #invoke = invoke;
 
           readonly #ledger = ledger;
+
+          #admitted = 0;
+
+          // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the input comes straight from the guest over RPC, and decodeCallInput parses it here, inside the permit.
+          #admit(name: string, input: unknown): Effect.Effect<InvokeOutcome> {
+            if (maxToolCalls !== undefined && this.#admitted >= maxToolCalls) {
+              return this.#invoke(name, null);
+            }
+
+            const json = decodeCallInput(input);
+
+            if (Option.isNone(json)) {
+              return Effect.succeed(
+                invokeFailure("InvalidInput", "Tool input must be JSON")
+              );
+            }
+
+            this.#admitted += 1;
+
+            return this.#invoke(name, json.value);
+          }
 
           // @effect-diagnostics-next-line asyncFunction:off -- Cloudflare RPC requires a Promise-returning method at this boundary. This is the sandbox's way out, so `input` arrives untrusted and is parsed as JSON before any capability sees it.
           async call(
@@ -171,18 +228,12 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
               );
             }
 
-            const json = decodeCallInput(input);
-
-            if (Option.isNone(json)) {
-              return this.#ledger.issue(
-                invokeFailure("InvalidInput", "Tool input must be JSON")
-              );
-            }
-
             try {
               const fiber = await runPromise(
                 Effect.forkIn(
-                  semaphore.withPermit(this.#invoke(name.value, json.value)),
+                  semaphore.withPermit(
+                    Effect.suspend(() => this.#admit(name.value, input))
+                  ),
                   scope
                 )
               );
@@ -202,70 +253,203 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
   }
 );
 
-const moduleSource = (
-  code: string,
-  timeoutMs: number,
-  names: readonly string[]
+const markerSource = `
+let began = false;
+export const beginProgram = () => { began = true; };
+export const programBegan = () => began;
+`;
+
+const programSource = (code: string): string =>
+  `import { beginProgram as __ratstackBegin } from "./marker.js";
+__ratstackBegin();
+export default async function (tools, console) {
+${code}
+}
+`;
+
+const executorSource = (
+  names: readonly string[],
+  caps: {
+    readonly logs: number;
+    readonly result: number;
+  }
 ): string => `
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { programBegan } from "./marker.js";
 
-const isInteger = Number.isInteger;
+const stringify = JSON.stringify;
+const parse = JSON.parse;
+const ContextError = Error;
+const ContextString = String;
+const ContextProxy = Proxy;
+const assign = Object.assign;
+const create = Object.create;
+const freeze = Object.freeze;
+const defineProperty = Object.defineProperty;
+const setPrototypeOf = Object.setPrototypeOf;
+const isSafeInteger = Number.isSafeInteger;
+const includes = Function.prototype.call.bind(Array.prototype.includes);
+const sliceText = Function.prototype.call.bind(String.prototype.slice);
+const charCodeAt = Function.prototype.call.bind(String.prototype.charCodeAt);
+const names = ${JSON.stringify(names)};
+const logCap = ${String(caps.logs)};
+const resultCap = ${String(caps.result)};
+const inputCap = 262144;
+const nameCap = 1024;
+const messageCap = 100000;
+let entered = false;
+let truncated = false;
+let logChars = 0;
+
+const render = (part) => {
+  if (typeof part === "string") return part;
+  try {
+    const text = stringify(part);
+    return typeof text === "string" ? text : "";
+  } catch {}
+  try { return ContextString(part); } catch { return ""; }
+};
+
+const emptyLogs = () => setPrototypeOf([], null);
+
+const cut = (text, end) => {
+  let stop = end;
+  if (stop > 0 && stop < text.length) {
+    const code = charCodeAt(text, stop - 1);
+    if (code >= 0xd800 && code <= 0xdbff) stop -= 1;
+  }
+  return sliceText(text, 0, stop);
+};
+
+const failure = (cause, logs) => {
+  let message = "The program failed";
+  try {
+    if (cause instanceof ContextError) {
+      const text = cause.message;
+      if (typeof text === "string") message = text;
+    } else {
+      message = ContextString(cause);
+    }
+  } catch {}
+  if (typeof message !== "string") message = "The program failed";
+  if (message.length > messageCap) message = cut(message, messageCap);
+  let claimed;
+  try { claimed = cause?.__ratDiagnostic; } catch {}
+  return isSafeInteger(claimed) && claimed >= 0
+    ? { __proto__: null, kind: "threw", logs, message, diagnosticId: claimed }
+    : { __proto__: null, kind: "threw", logs, message };
+};
+
+const seal = (outcome) => {
+  if (truncated) outcome.truncated = true;
+  try {
+    const text = stringify(outcome);
+    if (typeof text === "string") return text;
+  } catch {}
+  outcome.logs = emptyLogs();
+  outcome.truncated = true;
+  try {
+    const text = stringify(outcome);
+    if (typeof text === "string") return text;
+  } catch {}
+  return stringify({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The program output was too large to return", truncated: true });
+};
 
 export default class CodeExecutor extends WorkerEntrypoint {
   async run(dispatcher) {
-    const logs = [];
-    const render = (part) => {
-      if (typeof part === "string") return part;
-      try { return JSON.stringify(part); } catch { return String(part); }
+    if (entered) return seal({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The executor already ran" });
+    entered = true;
+    const logs = emptyLogs();
+    const append = (text) => {
+      defineProperty(logs, logs.length, { __proto__: null, configurable: true, enumerable: true, value: text, writable: true });
     };
-    const capture = (level) => (...parts) =>
-      logs.push(level + ": " + parts.map(render).join(" "));
-    const console = {
+    const capture = (level) => (...parts) => {
+      try {
+        if (logChars >= logCap) {
+          truncated = true;
+          return;
+        }
+        let text = level + ": ";
+        for (let index = 0; index < parts.length && logChars + text.length <= logCap; index++) {
+          text += (index === 0 ? "" : " ") + render(parts[index]);
+        }
+        if (logChars + text.length > logCap) {
+          text = cut(text, logCap - logChars);
+          truncated = true;
+        }
+        logChars += text.length;
+        append(text);
+      } catch {
+        truncated = true;
+      }
+    };
+    const console = freeze({
+      __proto__: null,
       debug: capture("debug"), error: capture("error"),
       info: capture("info"), log: capture("log"), warn: capture("warn")
-    };
-    const names = ${JSON.stringify(names)};
-    const tools = new Proxy(Object.create(null), {
+    });
+    const tools = new ContextProxy(create(null), {
+      __proto__: null,
       ownKeys: () => names,
       getOwnPropertyDescriptor: (_target, name) =>
-        names.includes(name) ? { configurable: true, enumerable: true } : undefined,
-      get: (_target, name) => name === "$codemode"
-        ? Object.freeze({ search: (input) => tools["$codemode.search"](input) })
-        : async (input = {}) => {
-        const outcome = await dispatcher.call(String(name), input);
-        if (outcome.ok) return outcome.value;
-        const error = new Error(outcome.error?.message ?? "capability failed");
-        Object.assign(error, outcome.error);
-        Object.assign(error, { __ratDiagnostic: outcome.diagnosticId });
-        throw error;
+        includes(names, name) ? { __proto__: null, configurable: true, enumerable: true } : undefined,
+      get: (_target, name) => {
+        if (typeof name !== "string") return undefined;
+        if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
+        return async (input = {}) => {
+          if (name.length > nameCap) throw new ContextError("Tool name is too long");
+          const encoded = stringify(input);
+          if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
+          if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
+          const outcome = await dispatcher.call(name, parse(encoded));
+          if (outcome.ok) return outcome.value;
+          const error = new ContextError(outcome.error?.message ?? "capability failed");
+          assign(error, outcome.error);
+          assign(error, { __ratDiagnostic: outcome.diagnosticId });
+          throw error;
+        };
       }
     });
 
+    let program;
     try {
-      const value = await Promise.race([
-        (async (tools, console) => { ${code} })(tools, console),
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error("${timeoutMessage}")), ${timeoutMs}
-        ))
-      ]);
-      const result = JSON.parse(JSON.stringify(value === undefined ? null : value));
-      return { ok: true, result, logs };
+      program = (await import("./program.js")).default;
     } catch (cause) {
-      let message = "The program failed";
-      try { message = cause instanceof Error ? cause.message : String(cause); } catch {}
-      let claimed;
-      try { claimed = cause?.__ratDiagnostic; } catch {}
-      return {
-        ok: false,
-        diagnosticId: isInteger(claimed) ? claimed : undefined,
-        message,
-        logs,
-        timeout: message === "${timeoutMessage}"
-      };
+      return seal(programBegan() ? failure(cause, logs) : { __proto__: null, kind: "unparsed", logs: emptyLogs() });
     }
+    let value;
+    try { value = await program(tools, console); } catch (cause) { return seal(failure(cause, logs)); }
+    let encoded;
+    try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return seal(failure(cause, logs)); }
+    if (typeof encoded !== "string") return seal({ __proto__: null, kind: "done", logs });
+    if (encoded.length > resultCap && encoded !== "null") {
+      truncated = true;
+      return seal({ __proto__: null, kind: "done", logs, resultPrefix: cut(encoded, resultCap) });
+    }
+    return seal({ __proto__: null, kind: "done", logs, result: encoded });
   }
 }
 `;
+
+const rejectionOf = (cause: unknown, timeout: Duration.Duration) => {
+  const message = messageOf(cause);
+
+  if (syntaxFailure.test(message)) {
+    return sandboxError("exited", message, [], parseDiagnostic);
+  }
+
+  return runtimeTimeout.test(message)
+    ? sandboxError(
+        "timeout",
+        `The program did not finish within ${Duration.format(timeout)}`
+      )
+    : sandboxError("exited", message);
+};
+
+const capsFor = (limits: SandboxLimits) => ({
+  logs: Math.min(LOG_CEILING, limits.maxOutputBytes ?? LOG_CEILING),
+  result: Math.min(RESULT_CEILING, limits.maxOutputBytes ?? RESULT_CEILING),
+});
 
 export const layerWorkerLoader = (
   loader: WorkerLoaderBinding,
@@ -273,18 +457,20 @@ export const layerWorkerLoader = (
 ): Layer.Layer<Sandbox> => {
   const timeout = Duration.fromInputUnsafe(options.timeout ?? "10 seconds");
   const timeoutMs = Duration.toMillis(timeout);
+
   const compatibilityDate = options.compatibilityDate ?? "2026-05-28";
 
-  const run = (code: string, invoke: Invoke, names: readonly string[] = []) => {
+  const run = (
+    code: string,
+    invoke: Invoke,
+    names: readonly string[],
+    limits: SandboxLimits
+  ) => {
     const ledger = diagnosticLedger();
 
     const execute = Effect.acquireUseRelease(
       Effect.try({
-        catch: (cause) =>
-          sandboxError(
-            "exited",
-            `Unable to start Dynamic Worker: ${messageOf(cause)}`
-          ),
+        catch: (cause) => rejectionOf(cause, timeout),
         try: () =>
           loader.load({
             compatibilityDate,
@@ -294,43 +480,24 @@ export const layerWorkerLoader = (
               subRequests: options.subRequests ?? 5,
             },
             mainModule: "executor.js",
-            modules: { "executor.js": moduleSource(code, timeoutMs, names) },
+            modules: {
+              "executor.js": executorSource(names, capsFor(limits)),
+              "marker.js": markerSource,
+              "program.js": programSource(code),
+            },
           }),
       }),
       (worker) =>
         Effect.acquireUseRelease(
           Effect.try({
-            catch: (cause) =>
-              sandboxError(
-                "exited",
-                `Unable to open Dynamic Worker entrypoint: ${messageOf(cause)}`
-              ),
+            catch: (cause) => rejectionOf(cause, timeout),
             try: () => worker.getEntrypoint(),
           }),
           (entrypoint) =>
-            makeRpcDispatcher(invoke, ledger).pipe(
+            makeRpcDispatcher(invoke, ledger, limits.maxToolCalls).pipe(
               Effect.flatMap((dispatcher) =>
                 Effect.tryPromise({
-                  catch: (cause) => {
-                    const message = messageOf(cause);
-
-                    return sandboxError(
-                      /CPU time limit|timed out/iu.test(message)
-                        ? "timeout"
-                        : "exited",
-                      message,
-                      [],
-                      /SyntaxError|Unexpected token|Unexpected end/iu.test(
-                        message
-                      )
-                        ? {
-                            kind: "ParseError",
-                            message:
-                              "The program has invalid JavaScript syntax",
-                          }
-                        : undefined
-                    );
-                  },
+                  catch: (cause) => rejectionOf(cause, timeout),
                   try: () => entrypoint.run(dispatcher),
                 })
               ),
@@ -346,22 +513,29 @@ export const layerWorkerLoader = (
                 )
               ),
               Effect.flatMap((outcome) => {
-                if (outcome.ok) {
-                  return Effect.succeed<SandboxRun>({
-                    logs: outcome.logs,
-                    result: outcome.result,
-                  });
+                if (outcome.kind === "done") {
+                  return Effect.succeed(finishedRun(outcome));
+                }
+
+                if (outcome.kind === "unparsed") {
+                  return Effect.fail(
+                    sandboxError(
+                      "exited",
+                      parseDiagnostic.message,
+                      [],
+                      parseDiagnostic
+                    )
+                  );
                 }
 
                 return Effect.fail(
-                  sandboxError(
-                    outcome.timeout ? "timeout" : "threw",
-                    outcome.timeout
-                      ? `The program did not finish within ${Duration.format(timeout)}`
-                      : outcome.message,
-                    outcome.logs,
-                    ledger.resolve(outcome.diagnosticId)
-                  )
+                  new SandboxError({
+                    diagnostic: ledger.resolve(outcome.diagnosticId),
+                    logs: outcome.logs,
+                    message: outcome.message,
+                    reason: "threw",
+                    truncated: outcome.truncated === true,
+                  })
                 );
               })
             ),
@@ -372,7 +546,7 @@ export const layerWorkerLoader = (
 
     return execute.pipe(
       Effect.timeoutOrElse({
-        duration: Duration.millis(timeoutMs + 1000),
+        duration: timeout,
         orElse: () =>
           Effect.fail(
             sandboxError(

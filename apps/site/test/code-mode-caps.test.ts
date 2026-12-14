@@ -57,7 +57,6 @@ type GuestReply =
       readonly logs: readonly string[];
       readonly message: string;
       readonly ok: false;
-      readonly timeout: false;
     };
 
 const scriptedReplies = new Map<string, GuestReply>();
@@ -77,7 +76,6 @@ const floodCalls = async (
       logs: [],
       message: "refused",
       ok: false,
-      timeout: false,
     };
   }
 
@@ -105,7 +103,6 @@ const callWithName = async (
         logs: [],
         message: "refused",
         ok: false,
-        timeout: false,
       };
 };
 
@@ -130,15 +127,30 @@ const scriptedGuest = (source: string, dispatcher: WorkerDispatcher) => {
     logs: [],
     message: "unscripted program",
     ok: false,
-    timeout: false,
   });
 };
+
+const toWire = (reply: GuestReply) =>
+  JSON.stringify(
+    reply.ok
+      ? {
+          kind: "done",
+          logs: reply.logs,
+          result: JSON.stringify(reply.result),
+        }
+      : {
+          diagnosticId: reply.diagnosticId,
+          kind: "threw",
+          logs: reply.logs,
+          message: reply.message,
+        }
+  );
 
 const scriptedLoader: WorkerLoaderBinding = {
   load: ({ modules }) => ({
     getEntrypoint: () => ({
       run: (dispatcher) =>
-        scriptedGuest(modules["executor.js"] ?? "", dispatcher),
+        scriptedGuest(modules["program.js"] ?? "", dispatcher).then(toWire),
     }),
   }),
 };

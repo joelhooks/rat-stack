@@ -68,9 +68,37 @@ const jsonBytes = (value: SandboxRun | string): number =>
 
 const NULL_BYTES = 4;
 
-export const boundOutput = (run: SandboxRun, budget?: number): SandboxRun => {
+const unbounded = (
+  run: SandboxRun,
+  resultPrefix: string | undefined
+): SandboxRun =>
+  resultPrefix === undefined
+    ? { ...run, truncated: run.truncated ?? false }
+    : { ...run, result: resultPrefix, truncated: true };
+
+const resultCost = (
+  run: SandboxRun,
+  resultPrefix: string | undefined,
+  room: number
+) => {
+  if (resultPrefix !== undefined) {
+    return { encoded: resultPrefix, size: Number.POSITIVE_INFINITY };
+  }
+
+  const encoded = JSON.stringify(run.result) ?? "null";
+
+  return {
+    encoded,
+    size: encoded.length > room ? Number.POSITIVE_INFINITY : bytes(encoded),
+  };
+};
+
+export const boundOutput = (
+  { resultPrefix, ...run }: SandboxRun,
+  budget?: number
+): SandboxRun => {
   if (budget === undefined) {
-    return { ...run, truncated: run.truncated ?? false };
+    return unbounded(run, resultPrefix);
   }
 
   const base =
@@ -78,22 +106,23 @@ export const boundOutput = (run: SandboxRun, budget?: number): SandboxRun => {
     NULL_BYTES;
 
   const room = budget - base;
-  const encoded = JSON.stringify(run.result) ?? "null";
-
-  const size =
-    encoded.length > room ? Number.POSITIVE_INFINITY : bytes(encoded);
+  const { encoded, size } = resultCost(run, resultPrefix, room);
 
   let truncated = run.truncated ?? false;
   let { result } = run;
   let remaining = room - size;
 
   if (size > room) {
-    if (result === null || room < 2) {
+    if ((resultPrefix === undefined && result === null) || room < 2) {
       return {
         ...run,
         logs: [],
         result: null,
-        truncated: truncated || result !== null || run.logs.length > 0,
+        truncated:
+          truncated ||
+          resultPrefix !== undefined ||
+          result !== null ||
+          run.logs.length > 0,
       };
     }
 

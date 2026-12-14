@@ -29,6 +29,17 @@ export type WireOutcome =
 
 export const diagnosticLedger = () => {
   const issued: SandboxDiagnosticData[] = [];
+  let limitSlot: number | undefined;
+
+  const slotFor = (diagnostic: SandboxDiagnosticData): number => {
+    if (diagnostic.kind !== "ToolCallLimitExceeded") {
+      return issued.push(diagnostic) - 1;
+    }
+
+    limitSlot ??= issued.push(diagnostic) - 1;
+
+    return limitSlot;
+  };
 
   return {
     issue: (outcome: InvokeOutcome): WireOutcome => {
@@ -41,7 +52,7 @@ export const diagnosticLedger = () => {
       }
 
       return {
-        diagnosticId: issued.push(outcome.diagnostic) - 1,
+        diagnosticId: slotFor(outcome.diagnostic),
         error: outcome.error,
         ok: false,
       };

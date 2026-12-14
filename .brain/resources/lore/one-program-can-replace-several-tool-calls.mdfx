@@ -117,7 +117,9 @@ That code encodes the output or declared failure.
 - An output cap. Longer results and logs come back cut, with `truncated: true`.
 - A tool-call cap. The first call past it fails with `ToolCallLimitExceeded`.
 
-Imports, exports, and fetch are unavailable.
+Fetch is unavailable, and the program can import only the sandbox's own modules and built-in runtime modules such as `cloudflare:workers`, with an empty `env`.
+The program runs as its own module, apart from the code that reports its result.
+The host, not the program, decides whether a run timed out or failed to parse.
 
 The [HTTP and MCP rate-limit checks](https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/app.ts) use [native rate limits](https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/rate-limits.ts):
 
