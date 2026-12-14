@@ -1,6 +1,7 @@
 import { implement } from "@rat-stack/capability/implement";
 import { Context, DateTime, Effect, Match } from "effect";
 import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import {
   FEEDBACK_BUSY,
@@ -11,6 +12,7 @@ import {
   sendFeedbackContract,
 } from "./feedback-contracts.js";
 import type {
+  FeedbackUnconfirmed,
   FeedbackReceipt,
   SendFeedbackInput,
 } from "./feedback-contracts.js";
@@ -28,6 +30,8 @@ export {
   FeedbackKind,
   FeedbackOffline,
   FeedbackReceipt,
+  FEEDBACK_UNCONFIRMED,
+  FeedbackUnconfirmed,
   SendFeedbackInput,
   sendFeedbackContract,
 } from "./feedback-contracts.js";
@@ -38,6 +42,7 @@ type Receipt = typeof FeedbackReceipt.Type;
 
 export interface QueuedFeedback {
   readonly id: string;
+  readonly submission: string;
   readonly report: Report;
   readonly observedAt: DateTime.Utc;
 }
@@ -46,7 +51,10 @@ export const FeedbackInbox = Context.Reference<{
   readonly available: boolean;
   readonly record: (
     feedback: QueuedFeedback
-  ) => Effect.Effect<{ readonly outcome: Receipt["outcome"] }, FeedbackOffline>;
+  ) => Effect.Effect<
+    { readonly outcome: Receipt["outcome"] },
+    FeedbackOffline | FeedbackUnconfirmed
+  >;
 }>("@rat-stack/core/FeedbackInbox", {
   defaultValue: () => ({
     available: false,
@@ -130,8 +138,14 @@ export const sendFeedback = implement(
     const report = normalizeFeedback(input);
     const id = yield* feedbackId(report);
 
+    const submission = yield* SecureRandom.SecureRandom.pipe(
+      Effect.flatMap((random) => random.uuidV7()),
+      Effect.provide(SecureRandom.layerWebCrypto)
+    );
+
     const { outcome } = yield* inbox.record({
       id,
+      submission,
       observedAt: yield* DateTime.now,
       report,
     });

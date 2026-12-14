@@ -177,34 +177,59 @@ it.effect(
     }).pipe(Effect.scoped)
 );
 
-it.effect("without a catalog the tool is offline and leaks no token", () =>
-  Effect.gen(function* offlineInbox() {
-    const unconfigured = yield* serve({
-      rateLimits: { limit: () => Effect.succeed(true) },
-    });
+it.effect(
+  "without a catalog or a limiter the tool is offline, an unanswered write is unconfirmed, and no token leaks",
+  () =>
+    Effect.gen(function* offlineInbox() {
+      const unconfigured = yield* serve({
+        rateLimits: { limit: () => Effect.succeed(true) },
+      });
 
-    const offline = yield* unconfigured(
-      post("https://ratstack.sh/api/send_feedback", report)
-    );
+      const offline = yield* unconfigured(
+        post("https://ratstack.sh/api/send_feedback", report)
+      );
 
-    expect(offline.status).toBeGreaterThanOrEqual(400);
-    expect(offline.body).toContain("FeedbackOffline");
+      expect(offline.status).toBeGreaterThanOrEqual(400);
+      expect(offline.body).toContain("FeedbackOffline");
 
-    const unreachable = yield* serve({
-      agentFeedback: {
-        inbox: catalogFeedbackInbox(
-          { fetch: () => Promise.reject(new Error(`refused ${token}`)) },
-          Redacted.make(token)
-        ),
-      },
-      rateLimits: { limit: () => Effect.succeed(true) },
-    });
+      const unreachable = yield* serve({
+        agentFeedback: {
+          inbox: catalogFeedbackInbox(
+            { fetch: () => Promise.reject(new Error(`refused ${token}`)) },
+            Redacted.make(token)
+          ),
+        },
+        rateLimits: { limit: () => Effect.succeed(true) },
+      });
 
-    const failed = yield* unreachable(
-      post("https://ratstack.sh/api/send_feedback", report)
-    );
+      const failed = yield* unreachable(
+        post("https://ratstack.sh/api/send_feedback", report)
+      );
 
-    expect(failed.body).toContain("FeedbackOffline");
-    expect(failed.body).not.toContain(token);
-  }).pipe(Effect.scoped)
+      expect(failed.body).toContain("FeedbackUnconfirmed");
+      expect(failed.body).not.toContain(token);
+
+      const limiterDown = yield* serve({
+        agentFeedback: {
+          inbox: {
+            available: true,
+            record: () =>
+              Effect.die("an unavailable limiter must stop recording"),
+          },
+        },
+        rateLimits: {
+          limit: (name) =>
+            name === "INTEREST_PER_IP"
+              ? Effect.die("limiter binding rejected")
+              : Effect.succeed(true),
+        },
+      });
+
+      const gated = yield* limiterDown(
+        post("https://ratstack.sh/api/send_feedback", report)
+      );
+
+      expect(gated.status).toBeGreaterThanOrEqual(400);
+      expect(gated.body).toContain("FeedbackOffline");
+    }).pipe(Effect.scoped)
 );

@@ -145,6 +145,7 @@ it.effect.prop(
             id,
             new RecordFeedback({
               feedback: detail,
+              submission: `minute-${step.minute}`,
               observedAt: DateTime.makeUnsafe(epoch + step.minute * minute),
             })
           );

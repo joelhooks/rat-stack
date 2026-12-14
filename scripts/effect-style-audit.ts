@@ -473,7 +473,7 @@ const render = (result: RepoAudit) => {
       result.matchEveryVariant,
       matchRuleName
     ),
-    `  ${result.sendFeedback === null ? "gap " : "ok  "} feedback   ${result.sendFeedback ?? "no `send_feedback` tool in tracked runtime sources. Fix: follow rat-stack `skills/rat-stack-mode/principles/every-app-takes-agent-feedback.md`"}`,
+    `  ${result.sendFeedback === null ? "gap " : "seen"} feedback   ${result.sendFeedback === null ? "no `send_feedback` name in tracked runtime sources. Fix: follow rat-stack `skills/rat-stack-mode/principles/every-app-takes-agent-feedback.md`" : `\`send_feedback\` named in ${result.sendFeedback}; registration on MCP and HTTP is not checked`}`,
     `       lint config ${result.lintConfig ?? "none tracked at the root"}`,
     `       dry run    ${result.runtimeFiles} runtime files, ${result.taggedErrorFiles} with TaggedError${result.skipped.length > 0 ? `, ${result.skipped.length} skipped (symlink, missing or over 1 MiB)` : ""}`,
     ...result.findings.map(

@@ -28,6 +28,11 @@ export const feedbackRequestMiddleware = (options: AgentFeedbackOptions) =>
                     .pipe(
                       Effect.map((allowed) =>
                         allowed ? ("allowed" as const) : ("limited" as const)
+                      ),
+                      Effect.catchCause(() =>
+                        Effect.logWarning(
+                          "feedback rate gate unavailable"
+                        ).pipe(Effect.as("unavailable" as const))
                       )
                     ),
           })

@@ -54,8 +54,9 @@ const feedback = {
   agent: "synthetic-agent",
 } satisfies typeof FeedbackDetail.Type;
 
-const report = (at: string) => ({
+const report = (at: string, submission = at) => ({
   feedback,
+  submission,
   observedAt: DateTime.makeUnsafe(at),
 });
 
@@ -79,14 +80,21 @@ it.live(
 
       const second = yield* api.RecordFeedback(
         feedbackId,
-        report("2026-01-02T13:00:00Z"),
+        report("2026-01-02T12:00:00Z", "second-agent"),
         authorized
       );
 
-      expect([first.reply.outcome, second.reply.outcome]).toEqual([
-        "new",
-        "merged",
-      ]);
+      const retried = yield* api.RecordFeedback(
+        feedbackId,
+        report("2026-01-02T12:00:00Z", "second-agent"),
+        authorized
+      );
+
+      expect([
+        first.reply.outcome,
+        second.reply.outcome,
+        retried.reply.outcome,
+      ]).toEqual(["new", "merged", "merged"]);
 
       const open = yield* api.FeedbackInbox(
         {},
@@ -100,7 +108,7 @@ it.live(
             detail: feedback,
             reports: 2,
             firstReportedAt: DateTime.makeUnsafe("2026-01-02T12:00:00Z"),
-            lastReportedAt: DateTime.makeUnsafe("2026-01-02T13:00:00Z"),
+            lastReportedAt: DateTime.makeUnsafe("2026-01-02T12:00:00Z"),
             status: "open",
           },
         ],

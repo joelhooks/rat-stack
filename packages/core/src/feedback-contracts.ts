@@ -3,11 +3,17 @@ import { Schema } from "effect";
 
 import { FeedbackBusy } from "./feedback-busy.js";
 import { FeedbackOffline } from "./feedback-offline.js";
+import { FeedbackUnconfirmed } from "./feedback-unconfirmed.js";
 import { hasUnsafeReasonCharacter } from "./suggest-contracts.js";
 
 export { FEEDBACK_BUSY, FeedbackBusy } from "./feedback-busy.js";
 
 export { FEEDBACK_OFFLINE, FeedbackOffline } from "./feedback-offline.js";
+
+export {
+  FEEDBACK_UNCONFIRMED,
+  FeedbackUnconfirmed,
+} from "./feedback-unconfirmed.js";
 
 export const FEEDBACK_RECEIVED =
   "Thanks. The report is in a private inbox that the app's owners triage. Nothing from it is published.";
@@ -78,11 +84,15 @@ export const FeedbackReceipt = Schema.Struct({
   message: Schema.Literal(FEEDBACK_RECEIVED),
 });
 
-export const FeedbackFailure = Schema.Union([FeedbackOffline, FeedbackBusy]);
+export const FeedbackFailure = Schema.Union([
+  FeedbackOffline,
+  FeedbackBusy,
+  FeedbackUnconfirmed,
+]);
 
 export const sendFeedbackContract = defineContract("send_feedback", {
   annotations: {
-    idempotent: true,
+    idempotent: false,
     openWorld: false,
     readOnly: false,
     title: "Send feedback",

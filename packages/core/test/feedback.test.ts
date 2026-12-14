@@ -6,6 +6,7 @@ import {
   FEEDBACK_BUSY,
   FEEDBACK_OFFLINE,
   FEEDBACK_RECEIVED,
+  FEEDBACK_UNCONFIRMED,
   FeedbackBusy,
   FeedbackGate,
   FeedbackInbox,
@@ -89,6 +90,7 @@ describe("send_feedback", () => {
         expect(first.outcome).toBe("new");
         expect(second.outcome).toBe("merged");
         expect(second.id).toBe(first.id);
+        expect(all[0]?.submission).not.toBe(all[1]?.submission);
         expect(first.message).toBe(FEEDBACK_RECEIVED);
         expect(all.map((entry) => entry.id)).toEqual([first.id, first.id]);
         expect(all[1]?.report.expected).toBe(report.expected);
@@ -175,7 +177,11 @@ describe("send_feedback", () => {
   it("names the tool send_feedback and writes fence-grammar failures", () => {
     expect(sendFeedbackContract.name).toBe("send_feedback");
 
-    for (const message of [FEEDBACK_OFFLINE, FEEDBACK_BUSY]) {
+    for (const message of [
+      FEEDBACK_OFFLINE,
+      FEEDBACK_BUSY,
+      FEEDBACK_UNCONFIRMED,
+    ]) {
       expect(fenceMessage(message), message).toBeDefined();
     }
   });

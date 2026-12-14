@@ -74,6 +74,7 @@ const rowsOf = (changes: typeof Changes.Type) =>
           expected: "a clear answer",
           actual: "an unclear answer",
         },
+        submission: `minute-${change.change.minute}`,
         observedAt: DateTime.makeUnsafe(epoch + change.change.minute * minute),
       }),
     };

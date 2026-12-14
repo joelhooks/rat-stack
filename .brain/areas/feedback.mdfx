@@ -39,7 +39,9 @@ A later identical report reopens it.
 - Nothing a caller sends is published. Reports are private observations for the owners.
 - The tool description tells agents to leave out secrets, credentials, personal data and text copied from the person they work for.
 - Every field is plain text with a length cap. Control and text-direction characters are refused.
-- Missing configuration fails closed. Without the catalog binding and token the tool returns `FeedbackOffline` and records nothing.
+- Missing configuration fails closed. Without the catalog binding and token, or when the rate limiter is unavailable, the tool returns `FeedbackOffline` and records nothing.
+- When the catalog takes the report but its answer is lost, the tool returns `FeedbackUnconfirmed`, because the report may or may not be recorded. Each send carries its own submission id, so the catalog never counts one send twice, and a resend merges onto the same entry.
+- The tool also appears on the legacy MCP endpoint, which has no catalog binding or rate limiter. There it always returns `FeedbackOffline`, like the suggestion tools and `joinInterest`.
 - Each address may send five reports a minute. Past that the tool returns `FeedbackBusy`.
 - The site reaches the catalog over a private service binding. The catalog's operator Api stays off the public site.
 - Every report has a way out. Resolve and dismiss each need a reason, and every state shows in `FeedbackInbox`.
@@ -49,6 +51,6 @@ A later identical report reopens it.
 Run `pnpm --filter @rat-stack/core test` for the handler: merging of identical reports, distinct ids for different reports, the rate gate, the offline default and input refusals.
 Run `pnpm --filter @rat-stack/catalog test` for generated report, resolve and dismiss histories checked against an independent model.
 Run `pnpm --filter @rat-stack/catalog-server test` to compare the memory and D1 `FeedbackInbox` Query against the same model.
-Run `node scripts/effect-style-audit.ts <checkout>` to see whether a fleet app exposes `send_feedback`.
+Run `node scripts/effect-style-audit.ts <checkout>` to see whether a fleet app's tracked runtime source names `send_feedback`. The audit finds the name; it does not prove the tool is registered on MCP or HTTP, so call the app's tool list to confirm.
 
 After a deploy, call `send_feedback` over `https://ratstack.sh/mcp` and find the report in `FeedbackInbox`.

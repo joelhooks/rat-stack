@@ -1,5 +1,4 @@
 import * as Domain from "@alchemy.run/domain";
-import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import {
@@ -13,9 +12,6 @@ import {
   ResolveFeedback,
 } from "./ResolveFeedback.command.ts";
 import { UnreportedFeedback } from "./UnreportedFeedback.rejection.ts";
-
-const reportKeyOf = (observedAt: DateTime.Utc) =>
-  String(DateTime.toEpochMillis(observedAt));
 
 const FeedbackState = Schema.Struct({
   status: Schema.Literals(["unreported", "open", "resolved", "dismissed"]),
@@ -31,11 +27,12 @@ export class Feedback extends Domain.Aggregate(
     commands: [RecordFeedback, ResolveFeedback, DismissFeedback],
     decide: {
       RecordFeedback: (state, command) =>
-        state.reportKeys.includes(reportKeyOf(command.observedAt))
+        state.reportKeys.includes(command.submission)
           ? []
           : [
               new FeedbackReported({
                 feedback: command.feedback,
+                submission: command.submission,
                 observedAt: command.observedAt,
               }),
             ],
@@ -61,7 +58,7 @@ export class Feedback extends Domain.Aggregate(
     evolve: {
       FeedbackReported: (state, event): typeof FeedbackState.Type => ({
         status: "open",
-        reportKeys: [...state.reportKeys, reportKeyOf(event.observedAt)],
+        reportKeys: [...state.reportKeys, event.submission],
       }),
       FeedbackResolved: (state): typeof FeedbackState.Type => ({
         ...state,

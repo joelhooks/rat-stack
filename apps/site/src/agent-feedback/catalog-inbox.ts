@@ -1,6 +1,9 @@
 import { FeedbackId } from "@rat-stack/catalog/Feedback/Feedback.id";
 import { OperatorApi } from "@rat-stack/catalog/OperatorApi.api";
-import { FEEDBACK_OFFLINE, FeedbackOffline } from "@rat-stack/core/feedback";
+import {
+  FEEDBACK_UNCONFIRMED,
+  FeedbackUnconfirmed,
+} from "@rat-stack/core/feedback";
 import type { FeedbackInbox, QueuedFeedback } from "@rat-stack/core/feedback";
 import { Effect, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -8,7 +11,8 @@ import { FetchHttpClient } from "effect/http";
 import { CATALOG_SERVICE_ORIGIN } from "../suggestions/catalog-queue.js";
 import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
 
-const offline = () => new FeedbackOffline({ message: FEEDBACK_OFFLINE });
+const unconfirmed = () =>
+  new FeedbackUnconfirmed({ message: FEEDBACK_UNCONFIRMED });
 
 export const catalogFeedbackInbox = (
   fetcher: ServiceFetcher,
@@ -22,7 +26,11 @@ export const catalogFeedbackInbox = (
 
       const receipt = yield* api.RecordFeedback(
         id,
-        { feedback: feedback.report, observedAt: feedback.observedAt },
+        {
+          feedback: feedback.report,
+          observedAt: feedback.observedAt,
+          submission: feedback.submission,
+        },
         { headers: { authorization: `Bearer ${Redacted.value(token)}` } }
       );
 
@@ -35,6 +43,6 @@ export const catalogFeedbackInbox = (
       fetcher.fetch(new Request(input, init))
     ),
     Effect.tapCause(() => Effect.logWarning("feedback inbox write failed")),
-    Effect.catchCause(() => Effect.fail(offline()))
+    Effect.catchCause(() => Effect.fail(unconfirmed()))
   ),
 });
