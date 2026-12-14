@@ -33,7 +33,7 @@ sources:
     publisher: "rat-stack"
     note: "The migration adapter constructs and connects the client inside acquisition, uses it, then closes it."
     accessed: "2026-10-06"
-  - url: https://github.com/joelhooks/rat-stack/blob/4019cffbcbdb282d6f006854ff5b1f26d3b407e0/packages/core/test/scoped-resource.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/c7b6510e2ec09c041b4e5355f77f86a5c1279d38/packages/core/test/scoped-resource.test.ts
     title: "rat-stack contributors. 2026. Scoped resource exit fixture."
     publisher: "rat-stack"
     note: "Counts one acquisition and one release after successful use, expected failure, and fiber interruption."
@@ -84,13 +84,13 @@ Callers must not retain the handle after its Scope closes.
 The checked fixture creates a counted handle inside `Effect.sync`.
 Its finalizer increments a separate release counter.
 
-```ts repo=rat-stack path=packages/core/test/scoped-resource.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=8-18
+```ts repo=rat-stack path=packages/core/test/scoped-resource.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=8-18
 ```
 
 The test cases exercise success, [expected failure](/lore/error-model), and interruption.
 Each case must acquire once and release once. It also checks that the selected exit actually occurred.
 
-```ts repo=rat-stack path=packages/core/test/scoped-resource.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=37-55
+```ts repo=rat-stack path=packages/core/test/scoped-resource.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=37-55
 ```
 
 Interrupting a fiber does not bypass its registered finalizer.

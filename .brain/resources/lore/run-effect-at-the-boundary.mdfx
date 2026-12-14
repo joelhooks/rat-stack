@@ -35,7 +35,7 @@ sources:
     publisher: "rat-stack"
     note: "The backend uses HttpRouter.toWebHandler rather than creating its own ManagedRuntime. The excerpt does not establish explicit shutdown handling."
     accessed: "2026-10-06"
-  - url: https://github.com/joelhooks/rat-stack/blob/4019cffbcbdb282d6f006854ff5b1f26d3b407e0/packages/capability/test/runtime-boundary.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/c7b6510e2ec09c041b4e5355f77f86a5c1279d38/packages/capability/test/runtime-boundary.test.ts
     title: "rat-stack contributors. 2026. Foreign runtime boundary fixture."
     publisher: "rat-stack"
     note: "Checks lazy construction, repeated calls sharing one service, one release, and rejection after disposal through a Promise-facing test subject."
@@ -86,7 +86,7 @@ Do not present that missing shutdown check as established resource cleanup.
 The checked adapter exposes a small Promise API to a hypothetical foreign framework.
 It creates one managed runtime from a counted resource Layer.
 
-```ts repo=rat-stack path=packages/capability/test/fixtures/wiki/foreign-runtime-boundary.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=6-23
+```ts repo=rat-stack path=packages/capability/test/fixtures/wiki/foreign-runtime-boundary.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=6-23
 ```
 
 Effect stays inside the adapter. Callers receive a Promise-facing `read` and an explicit `close`.
@@ -102,7 +102,7 @@ Keep native async functions at the foreign boundary. Domain methods return Effec
 The fixture's test harness uses `it.effect`.
 The adapter under test owns the manual runtime.
 
-```ts repo=rat-stack path=packages/capability/test/runtime-boundary.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=10-30
+```ts repo=rat-stack path=packages/capability/test/runtime-boundary.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=10-30
 ```
 
 The test wraps the subject's native Promises with Effect adapters.

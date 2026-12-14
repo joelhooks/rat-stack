@@ -313,6 +313,13 @@
         "source": "https://github.com/ankurmans",
         "url": "https://github.com/ankurmans",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "ankurmans",
+        "kind": "x",
+        "url": "https://x.com/ankurmans",
+        "source": "https://github.com/ankurmans",
+        "verified": "2026-12-14"
       }
     ],
     "id": "ankurmans",
@@ -335,7 +342,64 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/aozorae.jpg",
+      "source": "https://github.com/aozorae.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/aozorae/worker-purge#readme",
+        "text": "The README describes worker-purge as a self-hosted AI gateway that runs on your own Cloudflare Workers.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/aozorae/worker-purge/blob/main/package.json",
+        "text": "The package.json lists wrangler 4.169.1 and @cloudflare/workers-types among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/aozorae/worker-purge",
+      "source": "https://github.com/aozorae/worker-purge/blob/main/package.json",
+      "verified": "2026-12-14"
+    },
+    "handles": [
+      {
+        "handle": "aozorae",
+        "kind": "github",
+        "url": "https://github.com/aozorae",
+        "source": "https://github.com/aozorae",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "azora.top",
+        "kind": "site",
+        "url": "https://azora.top",
+        "source": "https://github.com/aozorae",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "aozorae",
+    "kind": "person",
+    "name": "Aozora",
+    "repos": [
+      {
+        "description": "Worker PURGE: Self-hosted AI gateway with one-click deployment to Cloudflare Workers.",
+        "packages": [],
+        "repo": "aozorae/worker-purge",
+        "stars": 90,
+        "source": "https://github.com/aozorae/worker-purge",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -568,6 +632,63 @@
   },
   {
     "avatar": {
+      "path": "/avatars/checkfu.png",
+      "source": "https://github.com/checkfu.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/checkfu/uicontext#readme",
+        "text": "The README describes UiContext as \"Components and app templates for Effect UI and StyleX.\"",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/checkfu/uicontext/blob/main/package.json",
+        "text": "The package.json lists effect 4.2.1 and @effect/ui-native 4.2.1 among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/checkfu/uicontext",
+      "source": "https://github.com/checkfu/uicontext/blob/main/package.json",
+      "verified": "2026-12-14"
+    },
+    "handles": [
+      {
+        "handle": "checkfu",
+        "kind": "github",
+        "url": "https://github.com/checkfu",
+        "source": "https://github.com/checkfu",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "checkfu.com",
+        "kind": "site",
+        "url": "https://checkfu.com",
+        "source": "https://github.com/checkfu",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "checkfu",
+    "kind": "channel",
+    "name": "Checkfu",
+    "repos": [
+      {
+        "description": "Components and app templates for Effect UI and Effect UI Native",
+        "packages": [],
+        "repo": "checkfu/uicontext",
+        "stars": 24,
+        "source": "https://github.com/checkfu/uicontext",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/code-hex.jpg",
       "source": "https://github.com/Code-Hex.png?size=240",
       "verified": "2026-12-07"
@@ -597,6 +718,13 @@
         "source": "https://github.com/Code-Hex",
         "url": "https://github.com/Code-Hex",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "codehex",
+        "kind": "x",
+        "url": "https://x.com/codehex",
+        "source": "https://github.com/Code-Hex",
+        "verified": "2026-12-14"
       }
     ],
     "id": "code-hex",
@@ -619,7 +747,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -1030,6 +1158,13 @@
         "source": "https://devtools.fm/",
         "url": "https://www.youtube.com/channel/UCFsRlOn7gODgv6WUriLrzXg",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "DevtoolsFM",
+        "kind": "x",
+        "url": "https://x.com/DevtoolsFM",
+        "source": "https://github.com/devtools-fm",
+        "verified": "2026-12-14"
       }
     ],
     "id": "devtools-fm",
@@ -1043,7 +1178,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": [
       {
         "date": "2026-11-30",
@@ -1214,6 +1349,20 @@
         "source": "https://github.com/eersnington",
         "url": "https://github.com/eersnington",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "eersnington",
+        "kind": "x",
+        "url": "https://x.com/eersnington",
+        "source": "https://github.com/eersnington",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "@CrazyDanTHEMinecrafter",
+        "kind": "youtube",
+        "url": "https://www.youtube.com/@CrazyDanTHEMinecrafter",
+        "source": "https://eers.dev",
+        "verified": "2026-12-14"
       }
     ],
     "id": "eersnington",
@@ -1241,7 +1390,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -1539,6 +1688,109 @@
   },
   {
     "avatar": {
+      "path": "/avatars/fayimora.jpg",
+      "source": "https://github.com/fayimora.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/fayimora/alchemy-dokploy#readme",
+        "text": "The README describes alchemy-dokploy as a Dokploy provider for Alchemy, built on the @distilled.cloud/dokploy SDK.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/fayimora/demo-alchemy-dokploy-http-service",
+        "text": "GitHub describes the demo repository as \"An Effect HTTP service bound to Postgres on Dokploy\".",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/fayimora/alchemy-dokploy"]
+    },
+    "handles": [
+      {
+        "handle": "fayimora",
+        "kind": "github",
+        "url": "https://github.com/fayimora",
+        "source": "https://github.com/fayimora",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "fayimora",
+    "kind": "person",
+    "name": "Fayi FB",
+    "repos": [
+      {
+        "description": "Dokploy provider for Alchemy (alchemy.run)",
+        "packages": [],
+        "repo": "fayimora/alchemy-dokploy",
+        "stars": 4,
+        "source": "https://github.com/fayimora/alchemy-dokploy",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/fedeya.jpg",
+      "source": "https://github.com/fedeya.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/fedeya/corte#readme",
+        "text": "The README opens with \"Give your coding agent a film studio.\" It makes pictures, 3D, voices, music and captions in TypeScript.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/fedeya/corte/blob/main/package.json",
+        "text": "The workspace package.json lists effect 4.2.0 and @effect/platform-bun 4.2.0 among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/fedeya/corte"]
+    },
+    "handles": [
+      {
+        "handle": "fedeya",
+        "kind": "github",
+        "url": "https://github.com/fedeya",
+        "source": "https://github.com/fedeya",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "fedeminaya",
+        "kind": "x",
+        "url": "https://x.com/fedeminaya",
+        "source": "https://github.com/fedeya",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "fedeya",
+    "kind": "person",
+    "name": "Federico Minaya",
+    "repos": [
+      {
+        "description": "A film studio for your coding agent: picture, 3D, voices, music and captions in TypeScript, rendered natively.",
+        "packages": [],
+        "repo": "fedeya/corte",
+        "stars": 37,
+        "source": "https://github.com/fedeya/corte",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/filipfalcon.jpg",
       "source": "https://github.com/filipfalcon.png?size=240",
       "verified": "2026-11-04"
@@ -1579,7 +1831,16 @@
     "id": "filipfalcon",
     "kind": "person",
     "name": "Filip Falcon",
-    "repos": [],
+    "repos": [
+      {
+        "description": "three.js host and vocabulary for Effect UI (experimental)",
+        "packages": [],
+        "repo": "filipfalcon/effect-ui-three",
+        "stars": 6,
+        "source": "https://github.com/filipfalcon/effect-ui-three",
+        "verified": "2026-12-14"
+      }
+    ],
     "topics": [
       {
         "topic": "foldkit",
@@ -1587,7 +1848,7 @@
         "verified": "2026-11-04"
       }
     ],
-    "updated": "2026-11-16",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -1853,6 +2114,13 @@
         "source": "https://github.com/hieunc229",
         "url": "https://github.com/hieunc229",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "hieuSSR",
+        "kind": "x",
+        "url": "https://x.com/hieuSSR",
+        "source": "https://github.com/hieunc229",
+        "verified": "2026-12-14"
       }
     ],
     "id": "hieunc229",
@@ -1875,7 +2143,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -2036,6 +2304,13 @@
         "source": "https://github.com/jaypopat",
         "url": "https://github.com/jaypopat",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "jaypopat0",
+        "kind": "x",
+        "url": "https://x.com/jaypopat0",
+        "source": "https://github.com/jaypopat",
+        "verified": "2026-12-14"
       }
     ],
     "id": "jaypopat",
@@ -2063,7 +2338,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -2095,6 +2370,13 @@
         "source": "https://github.com/jdegoes",
         "url": "https://github.com/jdegoes",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "jdegoes",
+        "kind": "x",
+        "url": "https://x.com/jdegoes",
+        "source": "https://github.com/jdegoes",
+        "verified": "2026-12-14"
       }
     ],
     "id": "jdegoes",
@@ -2108,7 +2390,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": [
       {
         "date": "2026-11-28",
@@ -3314,6 +3596,13 @@
         "source": "https://github.com/mattzcarey",
         "url": "https://github.com/mattzcarey",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "mattzcarey",
+        "kind": "x",
+        "url": "https://x.com/mattzcarey",
+        "source": "https://github.com/mattzcarey",
+        "verified": "2026-12-14"
       }
     ],
     "id": "mattzcarey",
@@ -3330,7 +3619,7 @@
       }
     ],
     "topics": [],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -3576,6 +3865,61 @@
   },
   {
     "avatar": {
+      "path": "/avatars/nickbreaton.jpg",
+      "source": "https://github.com/nickbreaton.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/nickbreaton/effect-ui-react",
+        "text": "GitHub describes the repository as \"A React host for Effect UI. Write Effect UI, render React.\"",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/nickbreaton/effect-ui-react/blob/main/packages/effect-ui-react/README.md",
+        "text": "The README says the library is still unstable, like Effect UI.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/nickbreaton/effect-ui-react"]
+    },
+    "handles": [
+      {
+        "handle": "nickbreaton",
+        "kind": "github",
+        "url": "https://github.com/nickbreaton",
+        "source": "https://github.com/nickbreaton",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "nickbreaton",
+        "kind": "x",
+        "url": "https://x.com/nickbreaton",
+        "source": "https://github.com/nickbreaton",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "nickbreaton",
+    "kind": "person",
+    "name": "Nick Breaton",
+    "repos": [
+      {
+        "description": "A React host for Effect UI. Write Effect UI, render React.",
+        "packages": [],
+        "repo": "nickbreaton/effect-ui-react",
+        "stars": 9,
+        "source": "https://github.com/nickbreaton/effect-ui-react",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/nstudio.jpg",
       "source": "https://github.com/nstudio.png?size=240",
       "verified": "2026-12-07"
@@ -3627,6 +3971,108 @@
     ],
     "updated": "2026-12-07",
     "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/nyacg.jpg",
+      "source": "https://github.com/nyacg.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/nyacg/computer-made-of-pages#readme",
+        "text": "The README describes a real Linux computer inside one Cloudflare Durable Object, whose 100 GB disk is 64 KiB pages in R2.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/nyacg/computer-made-of-pages/blob/main/package.json",
+        "text": "The package.json lists wrangler 4.169.0 and @cloudflare/workers-types among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/nyacg/computer-made-of-pages"]
+    },
+    "handles": [
+      {
+        "handle": "nyacg",
+        "kind": "github",
+        "url": "https://github.com/nyacg",
+        "source": "https://github.com/nyacg",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "nyacg",
+    "kind": "person",
+    "name": "Robert Chandler",
+    "repos": [
+      {
+        "description": "A Linux computer in one Cloudflare Durable Object, its 4 GiB disk made of 64 KiB pages in R2. Fork it while it runs.",
+        "packages": [],
+        "repo": "nyacg/computer-made-of-pages",
+        "stars": 100,
+        "source": "https://github.com/nyacg/computer-made-of-pages",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/pentiminax.jpg",
+      "source": "https://yt3.googleusercontent.com/zllLooZy3lyoly8r2QVqBSgkUf6XL5TGpRvb6t9rEwtv1SkcQ5jEevZqObYd7QNSNhQLtdmn=s900-c-k-c0x00ffffff-no-rj",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://www.youtube.com/watch?v=oSiQJbg2_5A",
+        "text": "Its video of 9 Dec 2026, \"TypeScript ne suffit plus : découvrez Effect TS\", introduces Effect in French.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://www.youtube.com/watch?v=oSiQJbg2_5A",
+        "text": "The video description covers typed errors, dependency injection, concurrency and observability in Effect.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://www.youtube.com/watch?v=oSiQJbg2_5A"]
+    },
+    "handles": [
+      {
+        "handle": "@Pentiminax",
+        "kind": "youtube",
+        "url": "https://www.youtube.com/@Pentiminax",
+        "source": "https://www.youtube.com/watch?v=oSiQJbg2_5A",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "Pentiminax",
+        "kind": "x",
+        "url": "https://x.com/Pentiminax",
+        "source": "https://x.com/Pentiminax/status/2130653699793911981",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "pentiminax",
+    "kind": "channel",
+    "name": "Pentiminax",
+    "repos": [],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": [
+      {
+        "date": "2026-12-09",
+        "title": "TypeScript ne suffit plus : découvrez Effect TS",
+        "url": "https://www.youtube.com/watch?v=oSiQJbg2_5A",
+        "verified": "2026-12-14",
+        "source": "https://www.youtube.com/watch?v=oSiQJbg2_5A"
+      }
+    ]
   },
   {
     "avatar": {
@@ -3748,6 +4194,111 @@
   },
   {
     "avatar": {
+      "path": "/avatars/potion-run.png",
+      "source": "https://github.com/potion-run.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/potion-run/emulate#readme",
+        "text": "The README describes local API emulators for Alchemy and Effect, run in tests and under alchemy dev.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/potion-run/emulate/blob/main/package.json",
+        "text": "The package.json lists alchemy ^2.0.0-beta.87 and effect 4.1.4 among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/potion-run/emulate"]
+    },
+    "handles": [
+      {
+        "handle": "potion-run",
+        "kind": "github",
+        "url": "https://github.com/potion-run",
+        "source": "https://github.com/potion-run",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "potion-run",
+    "kind": "channel",
+    "name": "potion-run",
+    "repos": [
+      {
+        "description": "Run GitHub, Vercel, Google, Slack, Stripe and other third-party APIs locally in tests and under alchemy dev. Ships as Effect platform layers with typed errors.",
+        "packages": [],
+        "repo": "potion-run/emulate",
+        "stars": 7,
+        "source": "https://github.com/potion-run/emulate",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/priemskiyyy.jpg",
+      "source": "https://github.com/priemskiyyy.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/priemskiyyy/effect-ui-tsx#readme",
+        "text": "The README describes effect-ui-tsx: write Effect UI components as a model, a controller and a plain TSX view.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/priemskiyyy/effect-ui-tsx/blob/main/package.json",
+        "text": "The workspace package.json lists effect 4.1.7 and several @effect/ui packages among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/priemskiyyy/effect-ui-tsx",
+      "source": "https://github.com/priemskiyyy/effect-ui-tsx/blob/main/package.json",
+      "verified": "2026-12-14"
+    },
+    "handles": [
+      {
+        "handle": "priemskiyyy",
+        "kind": "github",
+        "url": "https://github.com/priemskiyyy",
+        "source": "https://github.com/priemskiyyy",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "priemskiyyy",
+        "kind": "x",
+        "url": "https://x.com/priemskiyyy",
+        "source": "https://github.com/priemskiyyy",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "priemskiyyy",
+    "kind": "person",
+    "name": "Eugene",
+    "repos": [
+      {
+        "description": "Write Effect UI components as a model, a controller and a plain TSX view.",
+        "packages": [],
+        "repo": "priemskiyyy/effect-ui-tsx",
+        "stars": 21,
+        "source": "https://github.com/priemskiyyy/effect-ui-tsx",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/ptn1411.jpg",
       "source": "https://github.com/ptn1411.png?size=240",
       "verified": "2026-12-07"
@@ -3854,6 +4405,56 @@
       }
     ],
     "updated": "2026-11-16",
+    "videos": []
+  },
+  {
+    "avatar": {
+      "path": "/avatars/renruyi.png",
+      "source": "https://github.com/renruyi.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/renruyi/edge-search#readme",
+        "text": "The README describes full-text search for Cloudflare Workers, Node.js and Browsers, from 1,000 to 100M+ documents.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/renruyi/edge-search/blob/master/package.json",
+        "text": "The root package.json lists wrangler and @cloudflare/vitest-pool-workers among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/renruyi/edge-search",
+      "source": "https://github.com/renruyi/edge-search/blob/master/package.json",
+      "verified": "2026-12-14"
+    },
+    "handles": [
+      {
+        "handle": "renruyi",
+        "kind": "github",
+        "url": "https://github.com/renruyi",
+        "source": "https://github.com/renruyi",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "renruyi",
+    "kind": "person",
+    "name": "renruyi",
+    "repos": [
+      {
+        "description": "Full-text search for Cloudflare Workers, Node.js, and Browsers — 1k to 100M+ docs on R2, D1, and Zero-Worker CDN with zero always-on servers.",
+        "packages": [],
+        "repo": "renruyi/edge-search",
+        "stars": 198,
+        "source": "https://github.com/renruyi/edge-search",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -4113,6 +4714,63 @@
   },
   {
     "avatar": {
+      "path": "/avatars/samebase.png",
+      "source": "https://github.com/samebase.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/samebase/samebase#readme",
+        "text": "The README describes samebase.com as an Alchemy dashboard for your deployments.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/samebase/samebase/blob/main/packages/identity-broker/package.json",
+        "text": "The identity-broker package.json lists alchemy, @alchemy.run/cloudflare and effect among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "work",
+      "project": "https://github.com/samebase/samebase",
+      "source": "https://github.com/samebase/samebase/blob/main/packages/identity-broker/package.json",
+      "verified": "2026-12-14"
+    },
+    "handles": [
+      {
+        "handle": "samebase",
+        "kind": "github",
+        "url": "https://github.com/samebase",
+        "source": "https://github.com/samebase",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "samebase.com",
+        "kind": "site",
+        "url": "https://samebase.com",
+        "source": "https://github.com/samebase",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "samebase",
+    "kind": "channel",
+    "name": "Samebase",
+    "repos": [
+      {
+        "description": "A dashboard for Alchemy. Shows every app you deploy: its URL, the deployed commit, its checks, and the preview of each pull request.",
+        "packages": [],
+        "repo": "samebase/samebase",
+        "stars": 12,
+        "source": "https://github.com/samebase/samebase",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/sandromaglione.png",
       "source": "https://github.com/SandroMaglione.png?size=240",
       "verified": "2026-11-04"
@@ -4255,6 +4913,13 @@
         "source": "https://github.com/southpolesteve",
         "url": "https://github.com/southpolesteve",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "southpolesteve",
+        "kind": "x",
+        "url": "https://x.com/southpolesteve",
+        "source": "https://github.com/southpolesteve",
+        "verified": "2026-12-14"
       }
     ],
     "id": "southpolesteve",
@@ -4282,7 +4947,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -4316,6 +4981,13 @@
         "source": "https://github.com/sshkeda",
         "url": "https://github.com/sshkeda",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "sshkeda",
+        "kind": "x",
+        "url": "https://x.com/sshkeda",
+        "source": "https://github.com/sshkeda",
+        "verified": "2026-12-14"
       }
     ],
     "id": "sshkeda",
@@ -4338,7 +5010,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -4518,6 +5190,13 @@
         "source": "https://github.com/tianma-if",
         "url": "https://github.com/tianma-if",
         "verified": "2026-12-07"
+      },
+      {
+        "handle": "tianma_if",
+        "kind": "x",
+        "url": "https://x.com/tianma_if",
+        "source": "https://github.com/tianma-if",
+        "verified": "2026-12-14"
       }
     ],
     "id": "tianma-if",
@@ -4540,7 +5219,7 @@
         "verified": "2026-12-07"
       }
     ],
-    "updated": "2026-12-07",
+    "updated": "2026-12-14",
     "videos": []
   },
   {
@@ -4590,6 +5269,61 @@
   },
   {
     "avatar": {
+      "path": "/avatars/timhanlon.jpg",
+      "source": "https://github.com/timhanlon.png?size=240",
+      "verified": "2026-12-14"
+    },
+    "bio": [
+      {
+        "source": "https://github.com/timhanlon/fluid-functionalism-foldkit#readme",
+        "text": "The README describes a port of Micka Touillaud's Fluid Functionalism to Effect UI and Foldkit.",
+        "verified": "2026-12-14"
+      },
+      {
+        "source": "https://github.com/timhanlon/fluid-functionalism-foldkit/blob/main/package.json",
+        "text": "The package.json lists effect 4.2.0 and foldkit 0.171.0 among its dependencies.",
+        "verified": "2026-12-14"
+      }
+    ],
+    "entry": {
+      "kind": "news",
+      "rows": ["https://github.com/timhanlon/fluid-functionalism-foldkit"]
+    },
+    "handles": [
+      {
+        "handle": "timhanlon",
+        "kind": "github",
+        "url": "https://github.com/timhanlon",
+        "source": "https://github.com/timhanlon",
+        "verified": "2026-12-14"
+      },
+      {
+        "handle": "timhnln",
+        "kind": "x",
+        "url": "https://x.com/timhnln",
+        "source": "https://github.com/timhanlon",
+        "verified": "2026-12-14"
+      }
+    ],
+    "id": "timhanlon",
+    "kind": "person",
+    "name": "timhanlon",
+    "repos": [
+      {
+        "description": "Effect UI components adapted from Fluid Functionalism",
+        "packages": [],
+        "repo": "timhanlon/fluid-functionalism-foldkit",
+        "stars": 21,
+        "source": "https://github.com/timhanlon/fluid-functionalism-foldkit",
+        "verified": "2026-12-14"
+      }
+    ],
+    "topics": [],
+    "updated": "2026-12-14",
+    "videos": []
+  },
+  {
+    "avatar": {
       "path": "/avatars/wking-io.jpg",
       "source": "https://github.com/wking-io.png?size=240",
       "verified": "2026-11-04"
@@ -4631,7 +5365,16 @@
     "id": "wking-io",
     "kind": "person",
     "name": "Will King",
-    "repos": [],
+    "repos": [
+      {
+        "description": "Open-source podcast hosting on your Cloudflare account, with agent-driven task interfaces.",
+        "packages": [],
+        "repo": "wking-io/podstead",
+        "stars": 2,
+        "source": "https://github.com/wking-io/podstead",
+        "verified": "2026-12-14"
+      }
+    ],
     "topics": [
       {
         "topic": "effect",
@@ -4644,7 +5387,7 @@
         "verified": "2026-11-04"
       }
     ],
-    "updated": "2026-11-16",
+    "updated": "2026-12-14",
     "videos": []
   },
   {

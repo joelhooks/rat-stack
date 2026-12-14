@@ -38,7 +38,7 @@ sources:
     publisher: "rat-stack"
     note: "A protocol check validates response status and schema-decoded tool discovery before reporting behavior-confirmed."
     accessed: "2026-10-06"
-  - url: https://github.com/joelhooks/rat-stack/blob/4019cffbcbdb282d6f006854ff5b1f26d3b407e0/packages/deploy/test/http-response.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/c7b6510e2ec09c041b4e5355f77f86a5c1279d38/packages/deploy/test/http-response.test.ts
     title: "rat-stack contributors. 2026. HTTP response fixture."
     publisher: "rat-stack"
     note: "A supplied in-memory client exercises valid data, non-2xx status, malformed JSON, and a wrong decoded field type."
@@ -73,7 +73,7 @@ Use the in-memory fixture below when learning.
 An adapter can require a narrower status when its protocol needs one.
 The fixture applies the filter before decoding a version response.
 
-```ts repo=rat-stack path=packages/deploy/test/fixtures/validated-http-response.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=13-30
+```ts repo=rat-stack path=packages/deploy/test/fixtures/validated-http-response.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=13-30
 ```
 
 `schemaBodyJson` handles JSON parsing and schema decoding. `ResponseFixtureError` retains the cause and names the failed phase.
@@ -87,7 +87,7 @@ A production adapter should choose failure names that match its job and repair p
 The test supplies a client that creates responses in memory.
 It does not start an HTTP server or call a provider.
 
-```ts repo=rat-stack path=packages/deploy/test/http-response.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=15-30
+```ts repo=rat-stack path=packages/deploy/test/http-response.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=15-30
 ```
 
 - **200, integer version**: Decoded version
