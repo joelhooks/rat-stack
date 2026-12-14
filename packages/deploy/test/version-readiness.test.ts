@@ -10,7 +10,25 @@ import {
   settledReadinessCheck,
 } from "../src/checks.js";
 
-const Signal = Schema.Literals(["pass", "site-error", "stale", "missing-time"]);
+const Signal = Schema.Literals([
+  "pass",
+  "site-error",
+  "stale-site-error",
+  "stale",
+  "missing-time",
+  "level-4",
+  "non-200",
+]);
+
+const holdReason = {
+  "level-4": "behavior-mismatch",
+  "missing-time": "readiness-scan-freshness-unverified",
+  "non-200": "behavior-mismatch",
+  pass: "behavior-confirmed",
+  "site-error": "scanner-reported-site-error",
+  stale: "readiness-scan-freshness-unverified",
+  "stale-site-error": "readiness-scan-freshness-unverified",
+} as const;
 
 const appliedAt = DateTime.toEpochMillis(
   DateTime.makeUnsafe("2026-10-06T06:00:00.000Z")
@@ -24,27 +42,28 @@ interface GeneratedScanDocument {
 }
 
 const observation = (signal: typeof Signal.Type) => {
+  const stale = signal === "stale" || signal === "stale-site-error";
+
   const document: GeneratedScanDocument = {
-    cacheHit: signal === "stale",
-    level: 5,
+    cacheHit: stale,
+    level: signal === "level-4" ? 4 : 5,
   };
 
   if (signal !== "missing-time") {
-    document.scannedAt =
-      signal === "stale"
-        ? "2026-10-06T05:00:00.000Z"
-        : "2026-10-06T06:01:00.000Z";
+    document.scannedAt = stale
+      ? "2026-10-06T05:00:00.000Z"
+      : "2026-10-06T06:01:00.000Z";
   }
 
-  if (signal === "site-error") {
+  if (signal === "site-error" || signal === "stale-site-error") {
     document.siteError = { httpStatus: 500 };
   }
 
-  return { document, status: 200 };
+  return { document, status: signal === "non-200" ? 503 : 200 };
 };
 
 it.effect.prop(
-  "one fresh passing scan settles; other histories get exactly one retry and keep the first failure",
+  "one fresh passing scan settles; other histories get exactly one retry, and a scan that does not pass holds with its reason and never measures failed",
   { first: Signal, second: Signal },
   ({ first, second }) =>
     Effect.gen(function* test() {
@@ -62,6 +81,8 @@ it.effect.prop(
 
       const passed = first === "pass" || second === "pass";
       expect(gateOutcome(result) === "pass").toBe(passed);
+      expect(result.outcome).toBe(passed ? "passed" : "errored");
+      expect(result.reason).toBe(holdReason[first === "pass" ? first : second]);
       expect(calls).toStrictEqual(first === "pass" ? [first] : [first, second]);
       expect(result.counts.attempts).toBe(calls.length);
       expect(
@@ -79,14 +100,14 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "content identity accepts weak and strong ETags, but never a missing, stale or failed response",
+  "content identity accepts weak and strong ETags; a failed response is measured red, and a 429 or a missing ETag on a 200 holds",
   {
     matches: Schema.Boolean,
     missing: Schema.Boolean,
-    ok: Schema.Boolean,
+    status: Schema.Literals([200, 503, 429]),
     weak: Schema.Boolean,
   },
-  ({ matches, missing, ok, weak }) =>
+  ({ matches, missing, status, weak }) =>
     Effect.gen(function* test() {
       const etag = `${weak ? "W/" : ""}"${matches ? "expected-generation" : "old-generation"}:default:%2Findex.md"`;
 
@@ -101,7 +122,7 @@ it.effect.prop(
             request,
             new Response("content", {
               headers: missing ? {} : { etag },
-              status: ok ? 200 : 503,
+              status,
             })
           )
         );
@@ -113,12 +134,19 @@ it.effect.prop(
         "expected-generation"
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
+      const ok = status === 200;
       expect(gateOutcome(result) === "pass").toBe(ok && matches && !missing);
       expect(result.provenance?.[0]?.status).toBe(
-        `http=${ok ? 200 : 503};etag=${missing ? "missing" : etag}`
+        `http=${status};etag=${missing ? "missing" : etag}`
       );
 
-      if (missing) {
+      if (status === 429) {
+        expect(result.status).toBe("hold");
+        expect(result.reason).toBe("first-party-rate-limited");
+      } else if (!ok) {
+        expect(result.status).toBe("red");
+        expect(result.reason).toBe("content-version-http-status");
+      } else if (missing) {
         expect(result.control).toBe(0);
         expect(result.status).toBe("hold");
       }
@@ -127,13 +155,13 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "served HTML must carry the current generation; a stale, missing or failed page never passes",
+  "served HTML must carry the current generation; a failed page is measured red, and a 429 or a missing header on a 200 holds",
   {
     matches: Schema.Boolean,
     missing: Schema.Boolean,
-    ok: Schema.Boolean,
+    status: Schema.Literals([200, 503, 429]),
   },
-  ({ matches, missing, ok }) =>
+  ({ matches, missing, status }) =>
     Effect.gen(function* test() {
       const client = HttpClient.make((request) => {
         expect(request.headers.accept).toBe("text/html");
@@ -145,7 +173,7 @@ it.effect.prop(
             request,
             new Response("<html></html>", {
               headers: missing ? {} : { "x-content-generation": generation },
-              status: ok ? 200 : 503,
+              status,
             })
           )
         );
@@ -157,9 +185,16 @@ it.effect.prop(
         "expected-generation"
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
+      const ok = status === 200;
       expect(gateOutcome(result) === "pass").toBe(ok && matches && !missing);
 
-      if (missing) {
+      if (status === 429) {
+        expect(result.status).toBe("hold");
+        expect(result.reason).toBe("first-party-rate-limited");
+      } else if (!ok) {
+        expect(result.status).toBe("red");
+        expect(result.reason).toBe("content-version-http-status");
+      } else if (missing) {
         expect(result.status).toBe("hold");
       } else if (!matches) {
         expect(result.reason).toBe("content-version-mismatch");

@@ -14,10 +14,9 @@ import {
 import { TestClock } from "effect/testing";
 
 import { DeployStepError } from "../src/contracts.js";
-import type { ApplyReceipt } from "../src/contracts.js";
+import type { ApplyReceipt, RollbackReceipt } from "../src/contracts.js";
 import { DeployRunner } from "../src/deploy-runner.js";
 import { runDeploy } from "../src/machine.js";
-import type { RollbackReceipt } from "../src/rollback-contracts.js";
 import { RollbackFailed } from "../src/rollback-failed.js";
 import { RollbackRefused } from "../src/rollback-refused.js";
 import { RollbackRunner } from "../src/rollback-runner.js";
@@ -37,6 +36,7 @@ const RollbackSignal = Schema.Literals([
   "restored",
   "failed",
   "refused",
+  "other-apply",
   "denied",
   "crash",
 ]);
@@ -123,6 +123,11 @@ const finishedOutcome = (scenario: ScenarioCase): WatchOutcome => {
 
 const completed = (scenario: ScenarioCase) => ({
   outcome: finishedOutcome(scenario),
+  restores:
+    scenario.watch === "fail" &&
+    (scenario.rollback === "restored" || scenario.rollback === "failed")
+      ? 1
+      : 0,
   rollbackLoads:
     scenario.watch === "fail" && scenario.rollback !== "denied" ? 1 : 0,
 });
@@ -130,6 +135,7 @@ const completed = (scenario: ScenarioCase) => ({
 interface Expected {
   readonly interrupted: boolean;
   readonly outcome: WatchOutcome;
+  readonly restores: number;
   readonly rollbackLoads: number;
 }
 
@@ -139,7 +145,12 @@ const model = (scenario: ScenarioCase): Expected => {
   for (const command of scenario.commands) {
     if (command.type === "interrupt") {
       return elapsed < scenario.watchMs
-        ? { interrupted: true, outcome: "interrupted", rollbackLoads: 0 }
+        ? {
+            interrupted: true,
+            outcome: "interrupted",
+            restores: 0,
+            rollbackLoads: 0,
+          }
         : { ...completed(scenario), interrupted: true };
     }
 
@@ -168,6 +179,7 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
   const recorded: WatchReceipt[] = [];
   const calls: string[] = [];
   let rollbackLoads = 0;
+  let restores = 0;
 
   const runner = DeployRunner.of({
     apply: Effect.fn("DeployRunner.apply")(() => Effect.succeed(applied)),
@@ -236,7 +248,10 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
           : Effect.succeed({
               path: "last-apply.json",
               profile: "fixture",
-              receipt: applied,
+              receipt:
+                scenario.rollback === "other-apply"
+                  ? { ...applied, appliedAt: 1 }
+                  : applied,
             });
       })
     ),
@@ -244,6 +259,8 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
       Effect.succeed(receipt)
     ),
     restore: Effect.fn("RollbackRunner.restore")(function* restore() {
+      restores += 1;
+
       if (scenario.rollback === "failed") {
         return yield* new RollbackFailed({
           receipt: rollbackReceipt("failed"),
@@ -324,6 +341,7 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
     expected.outcome,
   ]);
   expect(rollbackLoads).toBe(expected.rollbackLoads);
+  expect(restores).toBe(expected.restores);
 
   if (expected.outcome !== "interrupted") {
     expect(calls).toStrictEqual(["watch"]);
@@ -347,6 +365,9 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
   expect(receipt.rollback !== undefined).toBe(
     receipt.outcome === "rolled-back" ||
       (receipt.outcome === "rollback-failed" && scenario.rollback === "failed")
+  );
+  expect(receipt.rollbackReason === "recovery-receipt-not-this-apply").toBe(
+    receipt.outcome === "rollback-failed" && scenario.rollback === "other-apply"
   );
   expect(JSON.stringify(receipt)).not.toContain("defect");
 });

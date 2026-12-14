@@ -14,12 +14,12 @@ import {
   RollbackInputSchema,
   RollbackReceiptSchema,
   RollbackSourceSchema,
-} from "./rollback-contracts.js";
+} from "./contracts.js";
 import type {
   RollbackInput,
   RollbackReceipt,
   RollbackSource,
-} from "./rollback-contracts.js";
+} from "./contracts.js";
 import { RollbackFailed } from "./rollback-failed.js";
 import { RollbackRefused } from "./rollback-refused.js";
 import { RollbackRunner } from "./rollback-runner.js";

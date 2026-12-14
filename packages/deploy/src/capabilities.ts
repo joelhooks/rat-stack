@@ -24,7 +24,10 @@ export class DeployNotHealthy extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("DeployNotHealthy", { report: DeployReportSchema }) {
   override get [Runtime.errorExitCode]() {
-    if (this.report.outcome === "partial") {
+    if (
+      this.report.outcome === "partial" ||
+      this.report.rollback?.outcome === "rollback-failed"
+    ) {
       return 4;
     }
 

@@ -192,6 +192,12 @@ it.layer(NodeServices.layer)("receipt privacy", (test) => {
           rows: [],
           step: step.step,
           receipt: apply,
+          rollback: {
+            cause: diagnostic,
+            outcome: "rollback-failed" as const,
+            reason: "rollback-failed",
+            receipt: rollback,
+          },
         };
 
         const watchInput = {
@@ -220,6 +226,8 @@ it.layer(NodeServices.layer)("receipt privacy", (test) => {
         expect(verdict).toContain(step.reason);
         expect(verdict).toContain(step.step);
         expect(verdict).toContain("ALCHEMY_PROFILE");
+        expect(verdict).toContain('"rollback-failed"');
+        expect(verdict).toContain('"targets"');
       }),
     { arbitrary: { runs: 10 } }
   );
