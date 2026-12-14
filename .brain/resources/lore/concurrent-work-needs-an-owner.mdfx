@@ -38,7 +38,7 @@ sources:
     publisher: "rat-stack"
     note: "A scoped stdin writer and decoded stdout stream; its producer queue is explicitly unbounded."
     accessed: "2026-10-06"
-  - url: https://github.com/joelhooks/rat-stack/blob/4019cffbcbdb282d6f006854ff5b1f26d3b407e0/packages/capability/test/concurrency-ownership.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/c7b6510e2ec09c041b4e5355f77f86a5c1279d38/packages/capability/test/concurrency-ownership.test.ts
     title: "rat-stack contributors. 2026. Traversal and child-ownership fixtures."
     publisher: "rat-stack"
     note: "Generated traversals check peak active work, completion and order. A separate seam proves scoped child interruption. The bound property catches a planted unbounded traversal."
@@ -67,13 +67,13 @@ Its concurrency option bounds active operations.
 The input collection can be larger than that bound.
 The checked fixture measures active work with a Ref, an Effect value that stores mutable state.
 
-```ts repo=rat-stack path=packages/capability/test/fixtures/wiki/bounded-traversal.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=8-30
+```ts repo=rat-stack path=packages/capability/test/fixtures/wiki/bounded-traversal.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=8-30
 ```
 
 The generated test varies both the input count and the bound.
 It requires completed work, no remaining activity, input-order results, and a peak that does not exceed the supplied bound.
 
-```ts repo=rat-stack path=packages/capability/test/concurrency-ownership.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=7-26
+```ts repo=rat-stack path=packages/capability/test/concurrency-ownership.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=7-26
 ```
 
 The expectation uses the supplied bound. It is independent of the traversal's scheduling algorithm.
@@ -93,7 +93,7 @@ A fiber is an independently running Effect. A Scope owns cleanup.
 The checked ownership test starts a child that waits indefinitely.
 When the owner closes, the child must observe interruption before the enclosing Effect returns.
 
-```ts repo=rat-stack path=packages/capability/test/concurrency-ownership.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=30-46
+```ts repo=rat-stack path=packages/capability/test/concurrency-ownership.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=30-46
 ```
 
 A Deferred is an Effect value completed once to signal that work started. The test does not depend on an arbitrary sleep.

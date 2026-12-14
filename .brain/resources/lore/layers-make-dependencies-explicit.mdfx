@@ -29,7 +29,7 @@ sources:
     publisher: "rat-stack"
     note: "The CLI provides FileInspector and platform services before NodeRuntime.runMain."
     accessed: "2026-10-06"
-  - url: https://github.com/joelhooks/rat-stack/blob/72306d84e9b57f068f8e293c0d2f0c7b934338e1/packages/core/test/layer-composition.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/6c9c25d9cd67ac30ea6a3e83f7668ddf29eb95f4/packages/core/test/layer-composition.test.ts
     title: "rat-stack contributors. 2026. Layer identity fixture."
     publisher: "rat-stack"
     note: "A checked seam fixture counts one construction for shared identity and two for separate Layer instances."
@@ -70,14 +70,14 @@ Sharing is limited to that construction context.
 
 The fixture gives two consumers a resource. One case shares a Layer value; the other calls the Layer factory again.
 
-```ts repo=rat-stack path=packages/core/test/layer-composition.test.ts at=72306d84e9b57f068f8e293c0d2f0c7b934338e1 lines=16-23
+```ts repo=rat-stack path=packages/core/test/layer-composition.test.ts at=6c9c25d9cd67ac30ea6a3e83f7668ddf29eb95f4 lines=16-23
 ```
 
 `Resource.layer()` creates a new Layer value. Reusing `resource` lets the two branches share construction.
 
 The fixture counts constructions and compares service ids:
 
-```ts repo=rat-stack path=packages/core/test/layer-composition.test.ts at=72306d84e9b57f068f8e293c0d2f0c7b934338e1 lines=25-32
+```ts repo=rat-stack path=packages/core/test/layer-composition.test.ts at=6c9c25d9cd67ac30ea6a3e83f7668ddf29eb95f4 lines=25-32
 ```
 
 Independent application runtimes do not share instances merely because they import the same Layer value.

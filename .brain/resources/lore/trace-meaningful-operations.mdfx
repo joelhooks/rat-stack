@@ -45,7 +45,7 @@ sources:
     publisher: "rat-stack"
     note: "FileInspector.inspect names a useful operation with Effect.fn rather than tracing every expression."
     accessed: "2026-10-06"
-  - url: https://github.com/joelhooks/rat-stack/blob/4019cffbcbdb282d6f006854ff5b1f26d3b407e0/packages/core/test/trace-export.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/c7b6510e2ec09c041b4e5355f77f86a5c1279d38/packages/core/test/trace-export.test.ts
     title: "rat-stack contributors. 2026. Trace export fixture."
     publisher: "rat-stack"
     note: "A supplied in-memory HTTP transport decodes the emitted OTLP JSON and checks the operation name and attribute key after scope shutdown."
@@ -169,7 +169,7 @@ OTLP means OpenTelemetry Protocol. A collector receives trace data.
 
 The checked fixture composes the OTLP tracer with JSON serialization and an in-memory HTTP client:
 
-```ts repo=rat-stack path=packages/core/test/trace-export.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=51-65
+```ts repo=rat-stack path=packages/core/test/trace-export.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=51-65
 ```
 
 These observability modules are marked unstable in the exact 4.0.0 source.
@@ -182,7 +182,7 @@ The fixture's transport decodes outbound JSON through a small Schema.
 It records the payload in a Ref instead of contacting a collector.
 After shutdown, the test requires the operation name and the annotation key.
 
-```ts repo=rat-stack path=packages/core/test/trace-export.test.ts at=4019cffbcbdb282d6f006854ff5b1f26d3b407e0 lines=66-79
+```ts repo=rat-stack path=packages/core/test/trace-export.test.ts at=c7b6510e2ec09c041b4e5355f77f86a5c1279d38 lines=66-79
 ```
 
 The fixture observes a serialized export request. It does not prove backend acceptance, storage, or a production exporter configuration.
