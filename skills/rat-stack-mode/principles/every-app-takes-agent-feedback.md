@@ -18,4 +18,4 @@ Adapt the store to the app. rat-stack records reports in the private catalog Dom
 
 **Example:** `packages/core/src/feedback-contracts.ts` defines the contract. `packages/core/src/feedback.ts` holds the handler, rate gate and inbox port. `apps/site/src/agent-feedback/` wires the site to the catalog's `RecordFeedback` command.
 
-**Held by:** `packages/core/test/feedback.test.ts`; the tool lists in `apps/site/test/worker.test.ts`; `node scripts/effect-style-audit.ts <checkout>...`, which reports whether each fleet checkout's runtime source names `send_feedback`. It does not check registration, so confirm with the app's MCP tool list.
+**Held by:** `packages/core/test/feedback.test.ts`; the tool lists in `apps/site/test/worker.test.ts`; `node scripts/effect-style-audit.ts <checkout>...`, which reports whether each fleet checkout's runtime source names `send_feedback`. It does not check registration, so confirm each surface the app serves: `send_feedback` in its MCP `tools/list`, and a `POST` to its HTTP route that returns a receipt or a named failure.
