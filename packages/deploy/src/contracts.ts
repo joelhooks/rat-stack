@@ -304,7 +304,8 @@ export const deployReport = (
 
   const withReceipt =
     verdict.receipt?.profile === undefined ||
-    Object.keys(verdict.receipt.previousVersions ?? {}).length === 0
+    Object.keys(verdict.receipt.previousVersions ?? {}).length === 0 ||
+    verdict.rollback?.reason === "no-worker-version-changed"
       ? withResources
       : {
           ...withResources,

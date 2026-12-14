@@ -194,8 +194,11 @@ const sameVersions = (
 };
 
 export const isThisApply = (loaded: ApplyReceipt, applied: ApplyReceipt) =>
+  applied.appliedAt !== undefined &&
   loaded.appliedAt === applied.appliedAt &&
+  loaded.outcome === applied.outcome &&
   loaded.contentGeneration === applied.contentGeneration &&
+  loaded.previousContentGeneration === applied.previousContentGeneration &&
   sameVersions(loaded.previousVersions, applied.previousVersions);
 
 const boundToApply = (applied: ApplyReceipt | undefined) =>

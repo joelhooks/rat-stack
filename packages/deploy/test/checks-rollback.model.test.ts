@@ -349,7 +349,7 @@ const model = (route: Omit<Route, "end">): Expected => {
       attempted: false,
       end: "verdict",
       exitCode: 2,
-      hint: hasPriorVersions(route.apply),
+      hint: false,
       outcome: "failed",
       reason: "post-deploy-checks-no-rollback-point",
       rollback: "not-attempted",

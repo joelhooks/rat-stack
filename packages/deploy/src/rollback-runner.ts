@@ -145,7 +145,7 @@ export class RollbackRunner extends Context.Service<
                   baseUrl,
                   generation,
                   receipt.observedAt,
-                  { thirdParty: "exclude" }
+                  { rateLimit: "wait-once", thirdParty: "exclude" }
                 ).pipe(
                   Effect.mapError(
                     () =>

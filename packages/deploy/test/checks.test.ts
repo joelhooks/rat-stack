@@ -1,9 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { ExecuteError } from "@rat-stack/capability";
 import { gateOutcome } from "@rat-stack/check-harness";
-import { Effect, Predicate, Schema } from "effect";
+import { Clock, Effect, Predicate, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
@@ -11,13 +12,17 @@ import {
   postDeployChecks,
   rpcSearchCheck,
 } from "../src/checks.js";
+import { runOnActorClock } from "./actor-clock.js";
 import {
   answerRpc,
   bodyFor,
+  healthySite,
   isRpcUrl,
   sandboxStatus,
   searchServer,
 } from "./fixtures/site-fake.js";
+
+const noRetry = { deadlineMs: 0, initialDelayMs: 0, maximumDelayMs: 0 };
 
 const markdownCanonicalHeader = (path: string, absolute: boolean) =>
   `<${absolute ? "https://example.com" : ""}${path === "/log.md" ? "/log" : path}>; rel="canonical"`;
@@ -115,7 +120,10 @@ it.effect.prop(
         "https://example.com",
         "test-generation",
         0,
-        { contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 } }
+        {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          protocolRetry: noRetry,
+        }
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
       expect(results.every((result) => gateOutcome(result) === "pass")).toBe(
@@ -216,7 +224,10 @@ it.effect.prop(
         "https://example.com",
         "test-generation",
         0,
-        { contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 } }
+        {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          protocolRetry: noRetry,
+        }
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
       const timeout = results.find((row) => row.check === "sandbox-timeout");
@@ -274,9 +285,10 @@ it.effect.prop(
             );
       });
 
-      const verdict = yield* rpcSearchCheck("https://example.com").pipe(
-        Effect.provideService(HttpClient.HttpClient, client)
-      );
+      const verdict = yield* rpcSearchCheck(
+        "https://example.com",
+        noRetry
+      ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
       expect(seen).toStrictEqual(["POST rpc"]);
       expect(gateOutcome(verdict) === "pass").toBe(
@@ -378,6 +390,7 @@ it.effect.prop(
         0,
         {
           contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          protocolRetry: noRetry,
           thirdParty,
         }
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
@@ -404,4 +417,283 @@ it.effect.prop(
       );
     }).pipe(Effect.scoped),
   { arbitrary: { runs: 100 } }
+);
+
+const Transient = Schema.Literals([
+  "ok",
+  "bad-gateway",
+  "unavailable",
+  "worker-exception",
+  "rate-limited",
+  "malformed",
+  "unreachable",
+]);
+
+type TransientAnswer = typeof Transient.Type;
+
+const transientTargets = {
+  "/api/execute": "execute-round-trip",
+  "/rpc": "rpc-search",
+  "/sitemap.xml": "tokenmaxx-sitemap",
+  "/swag": "swag-page",
+  "/tokenmaxx/interest": "tokenmaxx-noindex:/tokenmaxx/interest",
+} as const;
+
+const RetryAfter = Schema.Literals(["absent", "0", "30", "120"]);
+
+const expectedWaitMs = {
+  "0": 0,
+  "120": 65_000,
+  "30": 30_000,
+  absent: 65_000,
+} as const;
+
+const retried = new Set<TransientAnswer>(["bad-gateway", "unavailable"]);
+
+const transientModel = (
+  history: readonly TransientAnswer[],
+  rateLimit: "hold" | "wait-once"
+) => {
+  const answerAt = (index: number) => history[index] ?? "unavailable";
+
+  const settle = (start: number) => {
+    const tries = [1, 2, 3].find(
+      (count) => count === 3 || !retried.has(answerAt(start + count - 1))
+    );
+
+    const next = start + (tries ?? 3);
+
+    return { last: answerAt(next - 1), next };
+  };
+
+  const first = settle(0);
+
+  const final =
+    rateLimit === "wait-once" && first.last === "rate-limited"
+      ? settle(first.next)
+      : first;
+
+  const outcome = {
+    "bad-gateway": "failed",
+    malformed: "failed",
+    ok: "passed",
+    "rate-limited": "errored",
+    unavailable: "failed",
+    unreachable: "errored",
+    "worker-exception": "failed",
+  }[final.last];
+
+  return {
+    outcome,
+    rateLimited: final.last === "rate-limited",
+    tries: final.next,
+    waitedAfter: final === first ? undefined : first.next,
+  };
+};
+
+const transientResponse = (
+  request: HttpClientRequest.HttpClientRequest,
+  answer: TransientAnswer,
+  retryAfter: typeof RetryAfter.Type,
+  site: HttpClient.HttpClient
+) => {
+  if (answer === "ok") {
+    return site.execute(request);
+  }
+
+  if (answer === "unreachable") {
+    return Effect.fail(
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({ request }),
+      })
+    );
+  }
+
+  const response = {
+    "bad-gateway": new Response("Bad gateway", { status: 502 }),
+    malformed: Response.json({ unexpected: true }),
+    "rate-limited": Response.json(
+      { error: "slow down" },
+      {
+        headers: retryAfter === "absent" ? {} : { "retry-after": retryAfter },
+        status: 429,
+      }
+    ),
+    unavailable: new Response("Unavailable", { status: 503 }),
+    "worker-exception": new Response("error code: 1101", { status: 500 }),
+  }[answer];
+
+  return Effect.succeed(HttpClientResponse.fromWeb(request, response));
+};
+
+it.effect.prop(
+  "every first-party check retries a 5xx within the budget, holds a 429 or no answer, waits out a 429 once in qualification, and fails a Worker exception or malformed body at once",
+  {
+    history: Schema.Array(Transient).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(5)
+    ),
+    rateLimit: Schema.Literals(["hold", "wait-once"]),
+    retryAfter: RetryAfter,
+    target: Schema.Literals([
+      "/api/execute",
+      "/rpc",
+      "/sitemap.xml",
+      "/swag",
+      "/tokenmaxx/interest",
+    ]),
+  },
+  ({ history, rateLimit, retryAfter, target }) =>
+    Effect.gen(function* transientAnswers() {
+      const requested: string[] = [];
+      const site = yield* healthySite("test-generation", "fresh", requested);
+      const sentAt: number[] = [];
+
+      const client = HttpClient.make((request) => {
+        const body = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "";
+
+        const path = isRpcUrl(request.url)
+          ? "/rpc"
+          : new URL(request.url).pathname;
+
+        const aimed =
+          path === target &&
+          (target !== "/api/execute" || body.includes("tools.search"));
+
+        if (!aimed) {
+          return site.execute(request);
+        }
+
+        return Clock.currentTimeMillis.pipe(
+          Effect.flatMap((now) => {
+            const answer = history[sentAt.length] ?? "unavailable";
+            sentAt.push(now);
+
+            return transientResponse(request, answer, retryAfter, site);
+          })
+        );
+      });
+
+      const results = yield* runOnActorClock(
+        postDeployChecks("https://example.com", "test-generation", 0, {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          rateLimit,
+          thirdParty: "exclude",
+        }).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+        90_000
+      );
+
+      const check = transientTargets[target];
+      const verdict = results.find((row) => row.check === check);
+      const expected = transientModel(history, rateLimit);
+
+      expect(verdict?.outcome).toBe(expected.outcome);
+      expect(sentAt).toHaveLength(expected.tries);
+      expect(verdict?.reason === "first-party-rate-limited").toBe(
+        expected.rateLimited
+      );
+      expect(
+        results
+          .filter((row) => row.check !== check)
+          .every((row) => gateOutcome(row) === "pass")
+      ).toBe(true);
+
+      if (expected.waitedAfter !== undefined) {
+        const waited =
+          (sentAt[expected.waitedAfter] ?? 0) -
+          (sentAt[expected.waitedAfter - 1] ?? 0);
+
+        expect(waited).toBeGreaterThanOrEqual(expectedWaitMs[retryAfter]);
+        expect(waited).toBeLessThan(expectedWaitMs[retryAfter] + 1000);
+      }
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 200 } }
+);
+
+const cutBody = () =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"result":'));
+      controller.error(new Error("connection reset mid-body"));
+    },
+  });
+
+it.effect.prop(
+  "a body cut off mid-stream or a crashed client holds on every first-party check, while a wrong status or garbage body is measured failed",
+  {
+    fault: Schema.Literals(["body-cut", "crash", "not-found", "garbage"]),
+    target: Schema.Literals(["/rpc", "/swag", "/api/execute"]),
+  },
+  ({ fault, target }) =>
+    Effect.gen(function* midStreamFaults() {
+      const requested: string[] = [];
+      const site = yield* healthySite("test-generation", "fresh", requested);
+
+      const client = HttpClient.make((request) => {
+        const body = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "";
+
+        const path = isRpcUrl(request.url)
+          ? "/rpc"
+          : new URL(request.url).pathname;
+
+        const aimed =
+          path === target &&
+          (target !== "/api/execute" || body.includes("tools.search"));
+
+        if (!aimed) {
+          return site.execute(request);
+        }
+
+        if (fault === "crash") {
+          return Effect.die(new Error("client defect"));
+        }
+
+        const response = {
+          "body-cut": new Response(cutBody(), {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          }),
+          garbage: new Response("<html>not the answer</html>", {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          }),
+          "not-found": new Response("Not found", { status: 404 }),
+        }[fault];
+
+        return Effect.succeed(HttpClientResponse.fromWeb(request, response));
+      });
+
+      const results = yield* postDeployChecks(
+        "https://example.com",
+        "test-generation",
+        0,
+        {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          protocolRetry: noRetry,
+          thirdParty: "exclude",
+        }
+      ).pipe(Effect.provideService(HttpClient.HttpClient, client));
+
+      const check = {
+        "/api/execute": "execute-round-trip",
+        "/rpc": "rpc-search",
+        "/swag": "swag-page",
+      }[target];
+
+      const verdict = results.find((row) => row.check === check);
+
+      expect(verdict?.outcome).toBe(
+        fault === "body-cut" || fault === "crash" ? "errored" : "failed"
+      );
+      expect(
+        results
+          .filter((row) => row.check !== check)
+          .every((row) => gateOutcome(row) === "pass")
+      ).toBe(true);
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 60 } }
 );

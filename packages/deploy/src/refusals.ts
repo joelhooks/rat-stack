@@ -155,7 +155,7 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   },
   "post-deploy-checks-held": {
     fix: "read `checks` in the verdict and run `pnpm site:smoke`; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",
-    why: "No check failed, but at least one could not decide (a hold, such as a network error or a stale third-party scan). A hold is not a measured failure, so the driver did not roll back and the release is live.",
+    why: "No check failed, but at least one could not decide (a hold, such as a network error, a 429 from the rate limiter or a stale third-party scan). A hold is not a measured failure, so the driver did not roll back and the release is live.",
   },
   "post-deploy-checks-no-rollback-point": {
     fix: "read `checks` in the verdict, fix forward, and ship the fix with `pnpm deploy:plan --profile <profile> --expectSha <fix sha>` and then `pnpm deploy:prod --profile <profile> --expectSha <fix sha> --yes`.",

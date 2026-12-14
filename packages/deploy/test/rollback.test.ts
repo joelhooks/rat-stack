@@ -1,8 +1,17 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Ref, Schema } from "effect";
+import {
+  ConfigProvider,
+  Effect,
+  FileSystem,
+  Layer,
+  Ref,
+  Result,
+  Schema,
+} from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 
+import { DeployStepError } from "../src/contracts.js";
 import type { ApplyReceipt } from "../src/contracts.js";
 import { ReceiptStore } from "../src/receipt-store.js";
 import { RollbackRunner } from "../src/rollback-runner.js";
@@ -120,16 +129,25 @@ it.layer(NodeServices.layer)("receipt boundaries", (test) => {
   );
 });
 
+const receiptFault = () =>
+  new DeployStepError({
+    keys: [],
+    reason: "recovery-receipt-unavailable-or-invalid",
+    step: "checks",
+  });
+
 it.effect.prop(
-  "rollback qualification never waits on the third-party readiness scan and fails without the prior content identity",
+  "rollback qualification never waits on the third-party readiness scan, fails without the prior content identity, and reports an unwritten receipt as unrecorded",
   {
+    fault: Schema.Literals(["none", "unwritable", "no-profile", "bad-config"]),
     knownGeneration: Schema.Boolean,
     scanner: Schema.Literals(["fresh", "stale", "down"]),
   },
-  ({ knownGeneration, scanner }) =>
+  ({ fault, knownGeneration, scanner }) =>
     Effect.gen(function* qualifyRollback() {
       const requested: string[] = [];
       const site = yield* healthySite("prior-generation", scanner, requested);
+      const profileReads = yield* Ref.make(0);
 
       const applied = {
         contentGeneration: "next-generation",
@@ -164,8 +182,14 @@ it.effect.prop(
                     saveApply: Effect.fn("ReceiptStore.saveApply")(() =>
                       Effect.succeed("apply.json")
                     ),
-                    saveRollback: Effect.fn("ReceiptStore.saveRollback")(() =>
-                      Effect.succeed("rollback.json")
+                    saveRollback: Effect.fn("ReceiptStore.saveRollback")(
+                      function* saveRollback() {
+                        if (fault === "unwritable") {
+                          return yield* receiptFault();
+                        }
+
+                        return "rollback.json";
+                      }
                     ),
                     saveVerdict: Effect.fn("ReceiptStore.saveVerdict")(() =>
                       Effect.succeed("verdict.json")
@@ -178,19 +202,31 @@ it.effect.prop(
                 Layer.succeed(
                   WorkerDeployments,
                   WorkerDeployments.of({
-                    forProfile: Effect.fn("WorkerDeployments.forProfile")(() =>
-                      Effect.succeed({
-                        current: () => Effect.succeedSome("prior"),
-                        history: () => Effect.succeed([]),
-                        restore: () => Effect.void,
-                      })
+                    forProfile: Effect.fn("WorkerDeployments.forProfile")(
+                      function* forProfile() {
+                        const restoring = yield* Ref.getAndUpdate(
+                          profileReads,
+                          (count) => count + 1
+                        );
+
+                        if (fault === "no-profile" && restoring > 0) {
+                          return yield* receiptFault();
+                        }
+
+                        return {
+                          current: () => Effect.succeedSome("prior"),
+                          history: () => Effect.succeed([]),
+                          restore: () => Effect.void,
+                        };
+                      }
                     ),
                   })
                 ),
                 Layer.succeed(HttpClient.HttpClient, site),
                 ConfigProvider.layer(
                   ConfigProvider.fromUnknown({
-                    DEPLOY_CONTENT_VERSION_DEADLINE_MS: 0,
+                    DEPLOY_CONTENT_VERSION_DEADLINE_MS:
+                      fault === "bad-config" ? -1 : 0,
                   })
                 )
               )
@@ -199,12 +235,32 @@ it.effect.prop(
         )
       );
 
-      const restored = yield* runner.restore(source);
-      const qualified = yield* runner.check(restored);
+      const settled = yield* runner
+        .restore(source)
+        .pipe(
+          Effect.flatMap(runner.check),
+          Effect.flatMap(runner.record),
+          Effect.result
+        );
 
       expect(
         requested.some((url) => url.startsWith("https://isitagentready.com"))
       ).toBe(false);
+
+      const unrecorded =
+        fault === "unwritable" ||
+        fault === "no-profile" ||
+        (fault === "bad-config" && knownGeneration);
+
+      if (Result.isFailure(settled)) {
+        expect(unrecorded).toBe(true);
+        expect(settled.failure.recorded).toBe(false);
+
+        return;
+      }
+
+      expect(unrecorded).toBe(false);
+      const qualified = settled.success;
       expect(qualified.outcome).toBe(knownGeneration ? "healthy" : "failed");
       expect(
         qualified.checks
@@ -214,5 +270,5 @@ it.effect.prop(
         knownGeneration ? [] : ["rollback-content-generation-unavailable"]
       );
     }).pipe(Effect.scoped),
-  { arbitrary: { runs: 12 } }
+  { arbitrary: { runs: 48 } }
 );

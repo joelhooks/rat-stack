@@ -10,7 +10,25 @@ import {
   settledReadinessCheck,
 } from "../src/checks.js";
 
-const Signal = Schema.Literals(["pass", "site-error", "stale", "missing-time"]);
+const Signal = Schema.Literals([
+  "pass",
+  "site-error",
+  "stale-site-error",
+  "stale",
+  "missing-time",
+  "level-4",
+  "non-200",
+]);
+
+const holdReason = {
+  "level-4": "behavior-mismatch",
+  "missing-time": "readiness-scan-freshness-unverified",
+  "non-200": "behavior-mismatch",
+  pass: "behavior-confirmed",
+  "site-error": "scanner-reported-site-error",
+  stale: "readiness-scan-freshness-unverified",
+  "stale-site-error": "readiness-scan-freshness-unverified",
+} as const;
 
 const appliedAt = DateTime.toEpochMillis(
   DateTime.makeUnsafe("2026-10-06T06:00:00.000Z")
@@ -24,27 +42,28 @@ interface GeneratedScanDocument {
 }
 
 const observation = (signal: typeof Signal.Type) => {
+  const stale = signal === "stale" || signal === "stale-site-error";
+
   const document: GeneratedScanDocument = {
-    cacheHit: signal === "stale",
-    level: 5,
+    cacheHit: stale,
+    level: signal === "level-4" ? 4 : 5,
   };
 
   if (signal !== "missing-time") {
-    document.scannedAt =
-      signal === "stale"
-        ? "2026-10-06T05:00:00.000Z"
-        : "2026-10-06T06:01:00.000Z";
+    document.scannedAt = stale
+      ? "2026-10-06T05:00:00.000Z"
+      : "2026-10-06T06:01:00.000Z";
   }
 
-  if (signal === "site-error") {
+  if (signal === "site-error" || signal === "stale-site-error") {
     document.siteError = { httpStatus: 500 };
   }
 
-  return { document, status: 200 };
+  return { document, status: signal === "non-200" ? 503 : 200 };
 };
 
 it.effect.prop(
-  "one fresh passing scan settles; other histories get exactly one retry and keep the first failure",
+  "one fresh passing scan settles; other histories get exactly one retry, and a scan that does not pass holds with its reason and never measures failed",
   { first: Signal, second: Signal },
   ({ first, second }) =>
     Effect.gen(function* test() {
@@ -62,6 +81,8 @@ it.effect.prop(
 
       const passed = first === "pass" || second === "pass";
       expect(gateOutcome(result) === "pass").toBe(passed);
+      expect(result.outcome).toBe(passed ? "passed" : "errored");
+      expect(result.reason).toBe(holdReason[first === "pass" ? first : second]);
       expect(calls).toStrictEqual(first === "pass" ? [first] : [first, second]);
       expect(result.counts.attempts).toBe(calls.length);
       expect(
