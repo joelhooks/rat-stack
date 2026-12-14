@@ -106,11 +106,20 @@ const bridgeFactory = () => {
   const min = Math.min;
   const includes = Function.prototype.call.bind(Array.prototype.includes);
   const sliceText = Function.prototype.call.bind(String.prototype.slice);
+  const charCodeAt = Function.prototype.call.bind(String.prototype.charCodeAt);
+  const cut = (text, end) => {
+    let stop = end;
+    if (stop > 0 && stop < text.length) {
+      const code = charCodeAt(text, stop - 1);
+      if (code >= 0xd800 && code <= 0xdbff) stop -= 1;
+    }
+    return sliceText(text, 0, stop);
+  };
   const line = (fields) => assign(create(null), fields);
   const logCeiling = 4000000;
   const resultCeiling = 16000000;
   const outboxCap = 32000000;
-  const inputCap = 4000000;
+  const inputCap = 262144;
   const nameCap = 1024;
   const messageCap = 100000;
   let logCap = logCeiling;
@@ -143,32 +152,89 @@ const bridgeFactory = () => {
     }
   };
   const takeTerminal = () => terminal;
+  const takeTruncated = () => truncated;
   const pending = create(null);
   let nextId = 1;
   let names = [];
   let configured = false;
-  const configure = (encoded, outputCap) => {
+  let callCap;
+  let forwarded = 0;
+  let inFlight = 0;
+  let limitReply;
+  const waiting = create(null);
+  let waitHead = 0;
+  let waitTail = 0;
+  const configure = (encoded, outputCap, toolCap) => {
     if (configured) return;
     configured = true;
     names = parse(encoded);
     logCap = min(logCeiling, outputCap);
     resultCap = min(resultCeiling, outputCap);
+    if (toolCap >= 0) callCap = toolCap;
   };
+  const refusal = (reply) => {
+    const error = new ContextError((reply.error && reply.error.message) || "capability failed");
+    assign(error, reply.error);
+    assign(error, { __ratDiagnostic: reply.diagnosticId });
+    return error;
+  };
+  const admit = () => {
+    if (callCap === undefined || forwarded <= callCap) {
+      forwarded += 1;
+      inFlight += 1;
+      return true;
+    }
+    return new ContextPromise((resolve) => {
+      waiting[waitTail] = resolve;
+      waitTail += 1;
+    });
+  };
+  const release = () => {
+    inFlight -= 1;
+    while (waitHead < waitTail && (limitReply !== undefined || inFlight === 0)) {
+      const resolve = waiting[waitHead];
+      delete waiting[waitHead];
+      waitHead += 1;
+      if (limitReply === undefined) {
+        forwarded += 1;
+        inFlight += 1;
+        resolve(true);
+        return;
+      }
+      resolve(false);
+    }
+  };
+  const forward = (name, encoded) => new ContextPromise((resolve) => {
+    const id = nextId++;
+    if (!emit({ type: "call", id, name, input: encoded })) throw new ContextError("The program sent too much output at once");
+    pending[id] = resolve;
+  });
   const tools = new ContextProxy(create(null), line({
     ownKeys: () => names,
     getOwnPropertyDescriptor: (_target, name) => includes(names, name) ? line({ configurable: true, enumerable: true }) : undefined,
     get: (_target, name) => {
       if (typeof name !== "string") return undefined;
       if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
-      return (input) => new ContextPromise((resolve, reject) => {
+      return async (input) => {
         if (name.length > nameCap) throw new ContextError("Tool name is too long");
         const encoded = stringify(input === undefined ? {} : input);
         if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
         if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
-        const id = nextId++;
-        if (!emit({ type: "call", id, name, input: encoded })) throw new ContextError("The program sent too much output at once");
-        pending[id] = line({ resolve, reject });
-      });
+        if (limitReply !== undefined) throw refusal(limitReply);
+        const admitted = admit();
+        if (admitted !== true && !(await admitted)) throw refusal(limitReply);
+        let reply;
+        try {
+          reply = await forward(name, encoded);
+        } catch (error) {
+          release();
+          throw error;
+        }
+        if (!reply.ok && limitReply === undefined && reply.error && reply.error._tag === "ToolCallLimitExceeded") limitReply = reply;
+        release();
+        if (reply.ok) return reply.value;
+        throw refusal(reply);
+      };
     },
   }));
   const render = (part) => {
@@ -190,7 +256,7 @@ const bridgeFactory = () => {
         text += (index === 0 ? "" : " ") + render(parts[index]);
       }
       if (logChars + text.length > logCap) {
-        text = sliceText(text, 0, logCap - logChars);
+        text = cut(text, logCap - logChars);
         truncated = true;
       }
       logChars += text.length;
@@ -204,14 +270,7 @@ const bridgeFactory = () => {
     const waiter = pending[id];
     delete pending[id];
     if (waiter === undefined) return;
-    const message = parse(encoded);
-    if (message.ok) waiter.resolve(message.value);
-    else {
-      const error = new ContextError((message.error && message.error.message) || "capability failed");
-      assign(error, message.error);
-      assign(error, { __ratDiagnostic: message.diagnosticId });
-      waiter.reject(error);
-    }
+    waiter(parse(encoded));
   };
   const fail = (error) => {
     let message = "The program failed";
@@ -226,7 +285,7 @@ const bridgeFactory = () => {
     } catch {}
     try { claimed = error?.__ratDiagnostic; } catch {}
     if (typeof message !== "string") message = "The program failed";
-    if (message.length > messageCap) message = sliceText(message, 0, messageCap);
+    if (message.length > messageCap) message = cut(message, messageCap);
     conclude({ type: "error", message, diagnosticId: isSafeInteger(claimed) && claimed >= 0 ? claimed : undefined });
   };
   const execute = async (program) => {
@@ -239,9 +298,9 @@ const bridgeFactory = () => {
         conclude({ type: "done" });
         return;
       }
-      if (encoded.length > resultCap) {
+      if (encoded.length > resultCap && encoded !== "null") {
         truncated = true;
-        conclude({ type: "done", resultPrefix: sliceText(encoded, 0, resultCap) });
+        conclude({ type: "done", resultPrefix: cut(encoded, resultCap) });
         return;
       }
       conclude({ type: "done", result: encoded });
@@ -261,11 +320,12 @@ const bridgeFactory = () => {
     value: freeze(line({ configure, deliver, start })),
     writable: false,
   });
-  return freeze(line({ drain, takeTerminal }));
+  return freeze(line({ drain, takeTerminal, takeTruncated }));
 };
 const bridge = new Script("(" + bridgeFactory.toString() + ")()").runInContext(context, { timeout: evaluationCap });
 const drain = bridge.drain;
 const takeTerminal = bridge.takeTerminal;
+const takeTruncated = bridge.takeTruncated;
 const accept = (text, complete) => {
   if (finished) return;
   let message;
@@ -304,6 +364,7 @@ const accept = (text, complete) => {
   }
 };
 const flush = (complete) => {
+  try { if (takeTruncated() === true) truncated = true; } catch {}
   let text = "";
   try { text = drain(); } catch { return; }
   if (typeof text !== "string") return;
@@ -370,7 +431,8 @@ rl.on("line", (text) => {
   }
   const outputCap = isSafeInteger(message.outputCap) && message.outputCap >= 0 ? message.outputCap : resultCeiling;
   hostLogCap = Math.min(logCeiling, outputCap);
-  const configured = runTimed(new Script("__ratstack.configure(" + stringify(stringify(message.names)) + ", " + String(outputCap) + ")"));
+  const callCap = isSafeInteger(message.maxToolCalls) && message.maxToolCalls >= 0 ? message.maxToolCalls : -1;
+  const configured = runTimed(new Script("__ratstack.configure(" + stringify(stringify(message.names)) + ", " + String(outputCap) + ", " + String(callCap) + ")"));
   if (configured !== undefined) {
     if (configured.timedOut) settle(configured);
     else finish({ type: "error", reason: "threw", message: "The sandbox could not configure the program" });
@@ -432,6 +494,7 @@ const decodeChildMessage = Schema.decodeUnknownEffect(
 type HostMessage =
   | {
       readonly code: string;
+      readonly maxToolCalls: number | undefined;
       readonly names: readonly string[];
       readonly outputCap: number | undefined;
       readonly timeoutMillis: number;
@@ -476,7 +539,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
     const run = Effect.fn("Sandbox.run")(function* run(
       code: string,
       invoke: Invoke,
-      names: readonly string[]
+      names: readonly string[],
+      limits: SandboxLimits
     ) {
       const handle = yield* spawner.spawn(command).pipe(
         Effect.mapError(
@@ -504,7 +568,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
       yield* send({
         code,
         names,
-        outputCap: options?.maxOutputBytes,
+        maxToolCalls: limits.maxToolCalls,
+        outputCap: limits.maxOutputBytes,
         timeoutMillis: Duration.toMillis(timeout),
         type: "run",
       });
@@ -587,8 +652,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
 
     return {
       run: sandboxRunner(
-        (code, invoke, names) =>
-          run(code, invoke, names).pipe(
+        (code, invoke, names, limits) =>
+          run(code, invoke, names, limits).pipe(
             Effect.timeoutOrElse({
               duration: timeout,
               orElse: () =>

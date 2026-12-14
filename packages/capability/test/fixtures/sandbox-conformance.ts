@@ -257,6 +257,15 @@ export const checkSandboxLabels = Effect.fnUntraced(
     expect(silentSetter).toMatchObject({ truncated: true });
     expect(silentSetter.result).toEqual(expect.stringMatching(/^"xxx/u));
 
+    const truncatedInvalid = yield* decodeFailure(
+      execute(`${flood} return () => {};`)
+    );
+
+    expect(truncatedInvalid).toMatchObject({
+      kind: "InvalidDataValue",
+      truncated: true,
+    });
+
     const truncatedFailure = yield* decodeFailure(
       execute(`${flood} throw new Error("after");`)
     );

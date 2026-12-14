@@ -10,6 +10,7 @@ import {
 } from "@rat-stack/capability/sandbox";
 import type {
   Invoke,
+  InvokeOutcome,
   SandboxDiagnostic,
   SandboxRun,
   SandboxLimits,
@@ -174,7 +175,8 @@ export const WorkerRpcRuntime = Context.Reference<WorkerRpcRuntimeService>(
 const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
   function* makeRpcDispatcher(
     invoke: Invoke,
-    ledger: ReturnType<typeof diagnosticLedger>
+    ledger: ReturnType<typeof diagnosticLedger>,
+    maxToolCalls: number | undefined
   ) {
     const scope = yield* Effect.scope;
     const context = yield* Effect.context();
@@ -189,6 +191,27 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
           readonly #invoke = invoke;
 
           readonly #ledger = ledger;
+
+          #admitted = 0;
+
+          // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the input comes straight from the guest over RPC, and decodeCallInput parses it here, inside the permit.
+          admit(name: string, input: unknown): Effect.Effect<InvokeOutcome> {
+            if (maxToolCalls !== undefined && this.#admitted >= maxToolCalls) {
+              return this.#invoke(name, null);
+            }
+
+            const json = decodeCallInput(input);
+
+            if (Option.isNone(json)) {
+              return Effect.succeed(
+                invokeFailure("InvalidInput", "Tool input must be JSON")
+              );
+            }
+
+            this.#admitted += 1;
+
+            return this.#invoke(name, json.value);
+          }
 
           // @effect-diagnostics-next-line asyncFunction:off -- Cloudflare RPC requires a Promise-returning method at this boundary. This is the sandbox's way out, so `input` arrives untrusted and is parsed as JSON before any capability sees it.
           async call(
@@ -205,18 +228,12 @@ const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
               );
             }
 
-            const json = decodeCallInput(input);
-
-            if (Option.isNone(json)) {
-              return this.#ledger.issue(
-                invokeFailure("InvalidInput", "Tool input must be JSON")
-              );
-            }
-
             try {
               const fiber = await runPromise(
                 Effect.forkIn(
-                  semaphore.withPermit(this.#invoke(name.value, json.value)),
+                  semaphore.withPermit(
+                    Effect.suspend(() => this.admit(name.value, input))
+                  ),
                   scope
                 )
               );
@@ -252,7 +269,11 @@ ${code}
 
 const executorSource = (
   names: readonly string[],
-  caps: { readonly logs: number; readonly result: number }
+  caps: {
+    readonly calls: number;
+    readonly logs: number;
+    readonly result: number;
+  }
 ): string => `
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { programBegan } from "./marker.js";
@@ -262,6 +283,7 @@ const parse = JSON.parse;
 const ContextError = Error;
 const ContextString = String;
 const ContextProxy = Proxy;
+const ContextPromise = Promise;
 const assign = Object.assign;
 const create = Object.create;
 const freeze = Object.freeze;
@@ -270,10 +292,12 @@ const setPrototypeOf = Object.setPrototypeOf;
 const isSafeInteger = Number.isSafeInteger;
 const includes = Function.prototype.call.bind(Array.prototype.includes);
 const sliceText = Function.prototype.call.bind(String.prototype.slice);
+const charCodeAt = Function.prototype.call.bind(String.prototype.charCodeAt);
 const names = ${JSON.stringify(names)};
 const logCap = ${String(caps.logs)};
 const resultCap = ${String(caps.result)};
-const inputCap = 4000000;
+const inputCap = 262144;
+const callCap = ${String(caps.calls)};
 const nameCap = 1024;
 const messageCap = 100000;
 let entered = false;
@@ -291,6 +315,57 @@ const render = (part) => {
 
 const emptyLogs = () => setPrototypeOf([], null);
 
+const cut = (text, end) => {
+  let stop = end;
+  if (stop > 0 && stop < text.length) {
+    const code = charCodeAt(text, stop - 1);
+    if (code >= 0xd800 && code <= 0xdbff) stop -= 1;
+  }
+  return sliceText(text, 0, stop);
+};
+
+let forwarded = 0;
+let inFlight = 0;
+let limitReply;
+const waiting = create(null);
+let waitHead = 0;
+let waitTail = 0;
+
+const refusal = (reply) => {
+  const error = new ContextError(reply.error?.message ?? "capability failed");
+  assign(error, reply.error);
+  assign(error, { __ratDiagnostic: reply.diagnosticId });
+  return error;
+};
+
+const admit = () => {
+  if (callCap < 0 || forwarded <= callCap) {
+    forwarded += 1;
+    inFlight += 1;
+    return true;
+  }
+  return new ContextPromise((resolve) => {
+    waiting[waitTail] = resolve;
+    waitTail += 1;
+  });
+};
+
+const release = () => {
+  inFlight -= 1;
+  while (waitHead < waitTail && (limitReply !== undefined || inFlight === 0)) {
+    const resolve = waiting[waitHead];
+    delete waiting[waitHead];
+    waitHead += 1;
+    if (limitReply === undefined) {
+      forwarded += 1;
+      inFlight += 1;
+      resolve(true);
+      return;
+    }
+    resolve(false);
+  }
+};
+
 const failure = (cause, logs) => {
   let message = "The program failed";
   try {
@@ -302,7 +377,7 @@ const failure = (cause, logs) => {
     }
   } catch {}
   if (typeof message !== "string") message = "The program failed";
-  if (message.length > messageCap) message = sliceText(message, 0, messageCap);
+  if (message.length > messageCap) message = cut(message, messageCap);
   let claimed;
   try { claimed = cause?.__ratDiagnostic; } catch {}
   return isSafeInteger(claimed) && claimed >= 0
@@ -344,7 +419,7 @@ export default class CodeExecutor extends WorkerEntrypoint {
           text += (index === 0 ? "" : " ") + render(parts[index]);
         }
         if (logChars + text.length > logCap) {
-          text = sliceText(text, 0, logCap - logChars);
+          text = cut(text, logCap - logChars);
           truncated = true;
         }
         logChars += text.length;
@@ -371,12 +446,20 @@ export default class CodeExecutor extends WorkerEntrypoint {
           const encoded = stringify(input);
           if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
           if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
-          const outcome = await dispatcher.call(name, parse(encoded));
+          if (limitReply !== undefined) throw refusal(limitReply);
+          const admitted = admit();
+          if (admitted !== true && !(await admitted)) throw refusal(limitReply);
+          let outcome;
+          try {
+            outcome = await dispatcher.call(name, parse(encoded));
+          } catch (cause) {
+            release();
+            throw cause;
+          }
+          if (!outcome.ok && limitReply === undefined && outcome.error?._tag === "ToolCallLimitExceeded") limitReply = outcome;
+          release();
           if (outcome.ok) return outcome.value;
-          const error = new ContextError(outcome.error?.message ?? "capability failed");
-          assign(error, outcome.error);
-          assign(error, { __ratDiagnostic: outcome.diagnosticId });
-          throw error;
+          throw refusal(outcome);
         };
       }
     });
@@ -392,9 +475,9 @@ export default class CodeExecutor extends WorkerEntrypoint {
     let encoded;
     try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return seal(failure(cause, logs)); }
     if (typeof encoded !== "string") return seal({ __proto__: null, kind: "done", logs });
-    if (encoded.length > resultCap) {
+    if (encoded.length > resultCap && encoded !== "null") {
       truncated = true;
-      return seal({ __proto__: null, kind: "done", logs, resultPrefix: sliceText(encoded, 0, resultCap) });
+      return seal({ __proto__: null, kind: "done", logs, resultPrefix: cut(encoded, resultCap) });
     }
     return seal({ __proto__: null, kind: "done", logs, result: encoded });
   }
@@ -416,6 +499,12 @@ const rejectionOf = (cause: unknown, timeout: Duration.Duration) => {
     : sandboxError("exited", message);
 };
 
+const capsFor = (limits: SandboxLimits) => ({
+  calls: limits.maxToolCalls ?? -1,
+  logs: Math.min(LOG_CEILING, limits.maxOutputBytes ?? LOG_CEILING),
+  result: Math.min(RESULT_CEILING, limits.maxOutputBytes ?? RESULT_CEILING),
+});
+
 export const layerWorkerLoader = (
   loader: WorkerLoaderBinding,
   options: WorkerLoaderSandboxOptions = {}
@@ -423,14 +512,14 @@ export const layerWorkerLoader = (
   const timeout = Duration.fromInputUnsafe(options.timeout ?? "10 seconds");
   const timeoutMs = Duration.toMillis(timeout);
 
-  const caps = {
-    logs: Math.min(LOG_CEILING, options.maxOutputBytes ?? LOG_CEILING),
-    result: Math.min(RESULT_CEILING, options.maxOutputBytes ?? RESULT_CEILING),
-  };
-
   const compatibilityDate = options.compatibilityDate ?? "2026-05-28";
 
-  const run = (code: string, invoke: Invoke, names: readonly string[] = []) => {
+  const run = (
+    code: string,
+    invoke: Invoke,
+    names: readonly string[],
+    limits: SandboxLimits
+  ) => {
     const ledger = diagnosticLedger();
 
     const execute = Effect.acquireUseRelease(
@@ -446,7 +535,7 @@ export const layerWorkerLoader = (
             },
             mainModule: "executor.js",
             modules: {
-              "executor.js": executorSource(names, caps),
+              "executor.js": executorSource(names, capsFor(limits)),
               "marker.js": markerSource,
               "program.js": programSource(code),
             },
@@ -459,7 +548,7 @@ export const layerWorkerLoader = (
             try: () => worker.getEntrypoint(),
           }),
           (entrypoint) =>
-            makeRpcDispatcher(invoke, ledger).pipe(
+            makeRpcDispatcher(invoke, ledger, limits.maxToolCalls).pipe(
               Effect.flatMap((dispatcher) =>
                 Effect.tryPromise({
                   catch: (cause) => rejectionOf(cause, timeout),

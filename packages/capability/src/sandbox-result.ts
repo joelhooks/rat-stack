@@ -58,7 +58,8 @@ export const sandboxRunner = (
   run: (
     code: string,
     invoke: Invoke,
-    names: readonly string[]
+    names: readonly string[],
+    limits: SandboxLimits
   ) => Effect.Effect<SandboxRun, SandboxError>,
   defaults: SandboxLimits = {}
 ) => {
@@ -105,7 +106,7 @@ export const sandboxRunner = (
         return invoke(name, input);
       };
 
-      const outcome = yield* run(code, admitted, names).pipe(
+      const outcome = yield* run(code, admitted, names, limits).pipe(
         Effect.flatMap((value) =>
           Schema.decodeUnknownEffect(Schema.Json)(value.result).pipe(
             Effect.map((result): SandboxRun => ({
@@ -122,6 +123,7 @@ export const sandboxRunner = (
               logs: value.logs,
               result: null,
               toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
+              truncated: value.truncated === true,
             }))
           )
         ),

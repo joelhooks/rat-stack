@@ -150,6 +150,22 @@ describe("sandbox conformance", () => {
         kind: "ExecutionFailure",
         message: "Tool input is too large",
       });
+
+      const emoji = yield* projection.capability.handler({
+        code: 'return "\\u{1F600}".repeat(9000000);',
+      });
+
+      expect(emoji).toMatchObject({ truncated: true });
+      expect(emoji.result).toEqual(
+        expect.not.stringMatching(/[\uD800-\uDBFF]$/u)
+      );
+      expect(emoji.result).toEqual(expect.stringMatching(/^"/u));
+
+      const spun = yield* projection.capability
+        .handler({ code: 'console.log("x".repeat(5000000)); while (true) {}' })
+        .pipe(Effect.flip);
+
+      expect(spun).toMatchObject({ kind: "TimeoutExceeded", truncated: true });
     }).pipe(
       Effect.provide(
         Layer.merge(
@@ -157,6 +173,52 @@ describe("sandbox conformance", () => {
           layerSubprocess({ timeout: "20 seconds" }).pipe(
             Layer.provide(NodeServices.layer)
           )
+        )
+      )
+    )
+  );
+
+  it.live(
+    "refuses calls past the call cap with the host's own diagnostic",
+    () =>
+      Effect.gen(function* refusesFloodedCalls() {
+        const flooded = yield* projection.capability
+          .handler({
+            code: [
+              "const settled = await Promise.allSettled(Array.from({ length: 500 }, (_, value) => tools.probe({ value })));",
+              'const refused = settled.filter((entry) => entry.status === "rejected");',
+              "if (refused.length !== 498) return refused.length;",
+              "throw refused[refused.length - 1].reason;",
+            ].join("\n"),
+          })
+          .pipe(Effect.flip);
+
+        expect(flooded).toMatchObject({ kind: "ToolCallLimitExceeded" });
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            ProbeActivity.layer,
+            layerSubprocess({ maxToolCalls: 2, timeout: "10 seconds" }).pipe(
+              Layer.provide(NodeServices.layer)
+            )
+          )
+        )
+      )
+  );
+
+  it.live("never flags a null result as cut under a tiny output cap", () =>
+    Effect.gen(function* keepsNull() {
+      const sandbox = yield* Sandbox;
+
+      const run = yield* sandbox.run("return null;", () =>
+        Effect.succeed({ ok: true, value: null })
+      );
+
+      expect(run).toMatchObject({ result: null, truncated: false });
+    }).pipe(
+      Effect.provide(
+        layerSubprocess({ maxOutputBytes: 2, timeout: "10 seconds" }).pipe(
+          Layer.provide(NodeServices.layer)
         )
       )
     )

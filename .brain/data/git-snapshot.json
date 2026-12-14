@@ -187,7 +187,7 @@
     "apps/web/src/dev/backend.ts": "49c825053fcccdc9fd8422cf581274a399ce632fb31554afb3b5d644af812918",
     "apps/web/test/reader-effect-ui.test.ts": "d901cf8e58915f36fc53a9b3c5f1672d63eea0f202963aa5e9718557cc5f968e",
     "packages/basin/src/index.ts": "5cf375f65d90fc161a005be011755a318f9b49f64aa5531aff9c463f6c38fc0b",
-    "packages/capability/src/sandbox-subprocess.ts": "c4972c923aa8da8e3136d8d4a6f1f02e46ac0ddb73d3d4df06b171f2b21fbe95",
+    "packages/capability/src/sandbox-subprocess.ts": "b9e76c3b0f35af32a91b7383d4bb6304f8693520aa9949b2c76ab8e0261ae60d",
     "packages/capability/src/to-code-mode.ts": "280d60141b0be2f5206ea0be557e62f2038b5c4395d2049e887c58b3ccf0c8e7",
     "packages/capability/src/to-rpc.ts": "7a96f85e160da504a3433c2240b5093e95c90f5939288ae41bed5843388eed3f",
     "packages/capability/test/concurrency-ownership.test.ts": "31d46d6b0625c1799c01e3195f992af41512d044bf04140613880c5090b83cf9",
