@@ -40,7 +40,7 @@ A later identical report reopens it.
 - The tool description tells agents to leave out secrets, credentials, personal data and text copied from the person they work for.
 - Every field is plain text with a length cap. Control and text-direction characters are refused.
 - Missing configuration fails closed. Without the catalog binding and token, or when the rate limiter is unavailable, the tool returns `FeedbackOffline` and records nothing.
-- When the catalog takes the report but its answer is lost, the tool returns `FeedbackUnconfirmed`, because the report may or may not be recorded. Each send carries its own submission id, so the catalog never counts one send twice, and a resend merges onto the same entry.
+- When the catalog refuses the operator token, the tool returns `FeedbackOffline`. When the catalog may have taken the report but its answer is lost, the tool returns `FeedbackUnconfirmed`, because the report may or may not be recorded. Each send carries its own submission id, so the catalog never counts one send twice, and a resend merges onto the same entry.
 - The tool also appears on the legacy MCP endpoint, which has no catalog binding or rate limiter. There it always returns `FeedbackOffline`, like the suggestion tools and `joinInterest`.
 - Each address may send five reports a minute. Past that the tool returns `FeedbackBusy`.
 - The site reaches the catalog over a private service binding. The catalog's operator Api stays off the public site.

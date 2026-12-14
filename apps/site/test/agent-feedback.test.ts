@@ -178,7 +178,7 @@ it.effect(
 );
 
 it.effect(
-  "without a catalog or a limiter the tool is offline, an unanswered write is unconfirmed, and no token leaks",
+  "without a catalog or a limiter the tool is offline, a refused token is offline, an unanswered write is unconfirmed, and no token leaks",
   () =>
     Effect.gen(function* offlineInbox() {
       const unconfigured = yield* serve({
@@ -208,6 +208,24 @@ it.effect(
 
       expect(failed.body).toContain("FeedbackUnconfirmed");
       expect(failed.body).not.toContain(token);
+
+      const catalog = yield* catalogService;
+
+      const wrongToken = yield* serve({
+        agentFeedback: {
+          inbox: catalogFeedbackInbox(
+            catalog,
+            Redacted.make("synthetic-wrong-token")
+          ),
+        },
+        rateLimits: { limit: () => Effect.succeed(true) },
+      });
+
+      const refused = yield* wrongToken(
+        post("https://ratstack.sh/api/send_feedback", report)
+      );
+
+      expect(refused.body).toContain("FeedbackOffline");
 
       const limiterDown = yield* serve({
         agentFeedback: {
