@@ -5,6 +5,7 @@ import type { Verdict } from "@rat-stack/check-harness";
 import { searchContract } from "@rat-stack/core/contracts";
 import { SwagOffline, SwagStockOutput } from "@rat-stack/core/swag";
 import {
+  Cause,
   Clock,
   Config,
   DateTime,
@@ -12,6 +13,7 @@ import {
   Layer,
   Match,
   Option,
+  Ref,
   Result,
   Schema,
 } from "effect";
@@ -106,9 +108,21 @@ export const protocolRetryDefaults: PollOptions = {
 
 export const rateLimitWaitCapMs = 65_000;
 
-export type RateLimitPolicy = "hold" | "wait-once";
+export const firstAttemptTimeoutMs = 15_000;
 
-const workerExceptionPage = /error code: 1101/u;
+export interface RateLimitBudget {
+  readonly policy: "hold" | "wait-once";
+  readonly waited: Ref.Ref<boolean>;
+}
+
+export const rateLimitBudget = (policy: RateLimitBudget["policy"]) =>
+  Ref.make(false).pipe(
+    Effect.map((waited): RateLimitBudget => ({ policy, waited }))
+  );
+
+const workerExceptionPage = /error(?: code)?:?\s*1101/iu;
+
+const retryAfterSeconds = /^\d+(?:\.\d+)?$/u;
 
 interface BufferedAnswer {
   readonly body: ArrayBuffer;
@@ -118,11 +132,11 @@ interface BufferedAnswer {
 export const retriesServerError = (status: number, body: ArrayBuffer) =>
   status >= 500 && !workerExceptionPage.test(new TextDecoder().decode(body));
 
-const rateLimitWaitMs = (response: HttpClientResponse.HttpClientResponse) => {
-  const seconds = Number(response.headers["retry-after"]);
+export const rateLimitWaitMs = (retryAfter: string | undefined) => {
+  const raw = retryAfter?.trim() ?? "";
 
-  return Number.isFinite(seconds) && seconds >= 0
-    ? Math.min(seconds * 1000, rateLimitWaitCapMs)
+  return retryAfterSeconds.test(raw)
+    ? Math.min(Number(raw) * 1000, rateLimitWaitCapMs)
     : rateLimitWaitCapMs;
 };
 
@@ -141,19 +155,41 @@ const sendPatiently = Effect.fn("firstPartyClient.send")(
       HttpClientResponse.HttpClientResponse,
       HttpClientError.HttpClientError
     >,
+    request: HttpClientRequest.HttpClientRequest,
     retry: PollOptions
   ) {
+    const tries = yield* Ref.make(0);
+
     const { attempts } = yield* runPoll(
-      () =>
-        Effect.result(
-          send.pipe(
-            Effect.flatMap((response) =>
-              response.arrayBuffer.pipe(
-                Effect.map((body): BufferedAnswer => ({ body, response }))
-              )
+      (remainingMs) =>
+        Effect.gen(function* boundedAttempt() {
+          const earlier = yield* Ref.getAndUpdate(tries, (count) => count + 1);
+
+          return yield* Effect.result(
+            send.pipe(
+              Effect.flatMap((response) =>
+                response.arrayBuffer.pipe(
+                  Effect.map((body): BufferedAnswer => ({ body, response }))
+                )
+              ),
+              Effect.timeoutOrElse({
+                duration:
+                  earlier === 0
+                    ? firstAttemptTimeoutMs
+                    : Math.max(1, remainingMs),
+                orElse: () =>
+                  Effect.fail(
+                    new HttpClientError.HttpClientError({
+                      reason: new HttpClientError.TransportError({
+                        description: "first-party-attempt-timeout",
+                        request,
+                      }),
+                    })
+                  ),
+              })
             )
-          )
-        ).pipe(
+          );
+        }).pipe(
           Effect.map((observation) => ({
             observation,
             settled:
@@ -181,23 +217,33 @@ const isRateLimited = (
   answer: Result.Result<BufferedAnswer, HttpClientError.HttpClientError>
 ) => Result.isSuccess(answer) && answer.success.response.status === 429;
 
+const waitsOut = Effect.fn("firstPartyClient.waitsOut")(function* waitsOut(
+  budget: RateLimitBudget,
+  answer: Result.Result<BufferedAnswer, HttpClientError.HttpClientError>
+) {
+  if (budget.policy === "hold" || !isRateLimited(answer)) {
+    return false;
+  }
+
+  return !(yield* Ref.getAndSet(budget.waited, true));
+});
+
 export const firstPartyClient = (
   client: HttpClient.HttpClient,
   retry: PollOptions,
-  rateLimit: RateLimitPolicy
+  rateLimit: RateLimitBudget
 ) =>
-  HttpClient.transformResponse(client, (send) =>
+  HttpClient.transform(client, (send, request) =>
     Effect.gen(function* patientAnswer() {
-      const first = yield* sendPatiently(send, retry);
+      const first = yield* sendPatiently(send, request, retry);
 
-      const answer =
-        rateLimit === "wait-once" && isRateLimited(first)
-          ? yield* Effect.sleep(
-              Result.isSuccess(first)
-                ? rateLimitWaitMs(first.success.response)
-                : rateLimitWaitCapMs
-            ).pipe(Effect.andThen(sendPatiently(send, retry)))
-          : first;
+      const answer = (yield* waitsOut(rateLimit, first))
+        ? yield* Effect.sleep(
+            Result.isSuccess(first)
+              ? rateLimitWaitMs(first.success.response.headers["retry-after"])
+              : rateLimitWaitCapMs
+          ).pipe(Effect.andThen(sendPatiently(send, request, retry)))
+        : first;
 
       if (Result.isFailure(answer)) {
         return yield* answer.failure;
@@ -339,15 +385,22 @@ export const firstPartyCheck = <R>(
 export const rpcSearchCheck = (
   url: string,
   retry: PollOptions = protocolRetryDefaults,
-  rateLimit: RateLimitPolicy = "hold"
+  rateLimit?: RateLimitBudget
 ) =>
   firstPartyCheck(
     "rpc-search",
     Effect.gen(function* browserSearch() {
-      const client = firstPartyClient(
-        yield* HttpClient.HttpClient,
-        retry,
-        rateLimit
+      const answered = yield* Ref.make(false);
+
+      const client = HttpClient.transformResponse(
+        HttpClient.filterStatusOk(
+          firstPartyClient(
+            yield* HttpClient.HttpClient,
+            retry,
+            rateLimit ?? (yield* rateLimitBudget("hold"))
+          )
+        ),
+        Effect.tap(() => Ref.set(answered, true))
       );
 
       return yield* Effect.gen(function* searchOverRpc() {
@@ -360,16 +413,27 @@ export const rpcSearchCheck = (
           RpcClient.layerProtocolHttp({ url: `${url}/rpc` }).pipe(
             Layer.provide([
               RpcSerialization.layerJson,
-              Layer.succeed(
-                HttpClient.HttpClient,
-                HttpClient.filterStatusOk(client)
-              ),
+              Layer.succeed(HttpClient.HttpClient, client),
             ])
           )
         ),
         Effect.scoped,
         Effect.catchTag("AssetReadError", () => Effect.succeed(false)),
-        Effect.catchIf(rpcAnsweredWrongly, () => Effect.succeed(false))
+        Effect.catchIf(rpcAnsweredWrongly, () => Effect.succeed(false)),
+        Effect.catchCause((cause) =>
+          Effect.gen(function* defectAfterAnswer() {
+            const brokenAnswer =
+              Cause.hasDies(cause) &&
+              !Cause.hasInterrupts(cause) &&
+              (yield* Ref.get(answered));
+
+            if (brokenAnswer) {
+              return false;
+            }
+
+            return yield* Effect.failCause(cause);
+          })
+        )
       );
     })
   );
@@ -518,6 +582,17 @@ export const contentVersionCheck = Effect.fn("contentVersionCheck")(
           ],
         };
 
+        if (response.status === 429) {
+          return {
+            ...evidence,
+            control: 0,
+            exitCode: 3,
+            outcome: "errored",
+            reason: "first-party-rate-limited",
+            status: "hold",
+          } satisfies Verdict;
+        }
+
         if (response.status !== 200) {
           return {
             ...evidence,
@@ -599,6 +674,17 @@ export const htmlContentVersionCheck = Effect.fn("htmlContentVersionCheck")(
             },
           ],
         };
+
+        if (response.status === 429) {
+          return {
+            ...evidence,
+            control: 0,
+            exitCode: 3,
+            outcome: "errored",
+            reason: "first-party-rate-limited",
+            status: "hold",
+          } satisfies Verdict;
+        }
 
         if (response.status !== 200) {
           return {
@@ -705,7 +791,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     options: {
       readonly contentRetry?: typeof contentVersionRetryDefaults;
       readonly protocolRetry?: PollOptions;
-      readonly rateLimit?: RateLimitPolicy;
+      readonly rateLimit?: RateLimitBudget["policy"];
       readonly thirdParty?: ThirdPartyChecks;
     } = {}
   ) {
@@ -728,7 +814,8 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
     )(retry.deadlineMs);
 
     const thirdPartyClient = yield* HttpClient.HttpClient;
-    const client = firstPartyClient(thirdPartyClient, protocolRetry, rateLimit);
+    const budget = yield* rateLimitBudget(rateLimit);
+    const client = firstPartyClient(thirdPartyClient, protocolRetry, budget);
     const url = base.replace(/\/$/u, "");
 
     const verdicts: Verdict[] = [
@@ -1052,7 +1139,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
           )
         )
       ),
-      yield* rpcSearchCheck(url, protocolRetry, rateLimit),
+      yield* rpcSearchCheck(url, protocolRetry, budget),
       yield* firstPartyCheck(
         "execute-429-document",
         client

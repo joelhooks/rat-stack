@@ -9,7 +9,11 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
   contentVersionRetryDefaults,
+  firstAttemptTimeoutMs,
   postDeployChecks,
+  protocolRetryDefaults,
+  rateLimitWaitCapMs,
+  rateLimitWaitMs,
   rpcSearchCheck,
 } from "../src/checks.js";
 import { runOnActorClock } from "./actor-clock.js";
@@ -424,6 +428,7 @@ const Transient = Schema.Literals([
   "bad-gateway",
   "unavailable",
   "worker-exception",
+  "worker-exception-html",
   "rate-limited",
   "malformed",
   "unreachable",
@@ -439,9 +444,10 @@ const transientTargets = {
   "/tokenmaxx/interest": "tokenmaxx-noindex:/tokenmaxx/interest",
 } as const;
 
-const RetryAfter = Schema.Literals(["absent", "0", "30", "120"]);
+const RetryAfter = Schema.Literals(["absent", "", "0", "30", "120"]);
 
 const expectedWaitMs = {
+  "": 65_000,
   "0": 0,
   "120": 65_000,
   "30": 30_000,
@@ -481,6 +487,7 @@ const transientModel = (
     unavailable: "failed",
     unreachable: "errored",
     "worker-exception": "failed",
+    "worker-exception-html": "failed",
   }[final.last];
 
   return {
@@ -521,6 +528,10 @@ const transientResponse = (
     ),
     unavailable: new Response("Unavailable", { status: 503 }),
     "worker-exception": new Response("error code: 1101", { status: 500 }),
+    "worker-exception-html": new Response(
+      "<title>Worker threw exception | example.com | Cloudflare</title><h1>Error 1101</h1>",
+      { headers: { "content-type": "text/html" }, status: 500 }
+    ),
   }[answer];
 
   return Effect.succeed(HttpClientResponse.fromWeb(request, response));
@@ -696,4 +707,195 @@ it.effect.prop(
       ).toBe(true);
     }).pipe(Effect.scoped),
   { arbitrary: { runs: 60 } }
+);
+
+it.prop(
+  "Retry-After waits only for plain non-negative seconds, capped at 65 s; anything else waits the full cap",
+  {
+    junk: Schema.Literals([
+      "",
+      "   ",
+      "-5",
+      "1e308",
+      "Infinity",
+      "Wed, 21 Oct 2026 07:28:00 GMT",
+      "soon",
+    ]),
+    seconds: Schema.Int.check(Schema.isBetween({ maximum: 200, minimum: 0 })),
+  },
+  ({ junk, seconds }) => {
+    expect(rateLimitWaitMs(` ${seconds} `)).toBe(
+      Math.min(seconds * 1000, rateLimitWaitCapMs)
+    );
+    expect(rateLimitWaitMs(`${seconds}.5`)).toBe(
+      Math.min(seconds * 1000 + 500, rateLimitWaitCapMs)
+    );
+    expect(rateLimitWaitMs(junk)).toBe(rateLimitWaitCapMs);
+  }
+);
+
+it.effect.prop(
+  "a site-wide 429 in qualification waits out one window per run, then every first-party check holds",
+  { retryAfter: Schema.Literals(["absent", "10", "120"]) },
+  ({ retryAfter }) =>
+    Effect.gen(function* oneWindowPerRun() {
+      const requested: string[] = [];
+      const site = yield* healthySite("test-generation", "fresh", requested);
+
+      const client = HttpClient.make((request) => {
+        const path = new URL(request.url).pathname;
+        const content = new URL(request.url).searchParams.has("__rat_version");
+
+        if (content || path === "/") {
+          return site.execute(request);
+        }
+
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            Response.json(
+              { error: "slow down" },
+              {
+                headers:
+                  retryAfter === "absent" ? {} : { "retry-after": retryAfter },
+                status: 429,
+              }
+            )
+          )
+        );
+      });
+
+      const started = yield* Clock.currentTimeMillis;
+
+      const results = yield* runOnActorClock(
+        postDeployChecks("https://example.com", "test-generation", 0, {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          rateLimit: "wait-once",
+          thirdParty: "exclude",
+        }).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.zip(Clock.currentTimeMillis)
+        ),
+        rateLimitWaitCapMs + 30_000
+      );
+
+      const [verdicts, finished] = results;
+
+      const firstParty = verdicts.filter(
+        (row) =>
+          !row.check.includes("content-version") && row.check !== "route:/"
+      );
+
+      expect(finished - started).toBe(
+        rateLimitWaitMs(retryAfter === "absent" ? undefined : retryAfter)
+      );
+      expect(firstParty.length).toBeGreaterThan(20);
+      expect(
+        firstParty.every((row) => row.reason === "first-party-rate-limited")
+      ).toBe(true);
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 6 } }
+);
+
+it.effect.prop(
+  "a try that never answers is cut off at 15 s, a retry at the time left in its budget, and both hold",
+  { stall: Schema.Literals(["first-try", "retry"]) },
+  ({ stall }) =>
+    Effect.gen(function* boundedTries() {
+      const requested: string[] = [];
+      const site = yield* healthySite("test-generation", "fresh", requested);
+      let tries = 0;
+
+      const client = HttpClient.make((request) => {
+        if (new URL(request.url).pathname !== "/swag") {
+          return site.execute(request);
+        }
+
+        tries += 1;
+
+        if (stall === "retry" && tries === 1) {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response("Unavailable", { status: 503 })
+            )
+          );
+        }
+
+        return Effect.never;
+      });
+
+      const started = yield* Clock.currentTimeMillis;
+
+      const [verdicts, finished] = yield* runOnActorClock(
+        postDeployChecks("https://example.com", "test-generation", 0, {
+          contentRetry: { ...contentVersionRetryDefaults, deadlineMs: 0 },
+          thirdParty: "exclude",
+        }).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.zip(Clock.currentTimeMillis)
+        ),
+        30_000
+      );
+
+      const swag = verdicts.find((row) => row.check === "swag-page");
+
+      expect(swag?.outcome).toBe("errored");
+      expect(tries).toBe(stall === "first-try" ? 1 : 2);
+      expect(finished - started).toBe(
+        stall === "first-try"
+          ? firstAttemptTimeoutMs
+          : protocolRetryDefaults.deadlineMs
+      );
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 4 } }
+);
+
+it.effect.prop(
+  "an /rpc answer that arrives as a defect frame or breaks the search schema is measured failed",
+  { answer: Schema.Literals(["healthy", "defect-frame", "schema-invalid"]) },
+  ({ answer }) =>
+    Effect.gen(function* brokenRpcAnswers() {
+      const healthy = yield* searchServer(1);
+      const dying = yield* searchServer(1, "dies");
+
+      const client = HttpClient.make((request) => {
+        const body = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "";
+
+        if (answer === "defect-frame") {
+          return answerRpc(dying, request, body);
+        }
+
+        const served = answerRpc(healthy, request, body);
+
+        if (answer === "healthy") {
+          return served;
+        }
+
+        return served.pipe(
+          Effect.flatMap((response) => response.text),
+          Effect.map((text) => {
+            expect(text).toContain('"total":1');
+
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(text.replace('"total":1', '"total":"one"'), {
+                headers: { "content-type": "application/json" },
+                status: 200,
+              })
+            );
+          })
+        );
+      });
+
+      const verdict = yield* rpcSearchCheck(
+        "https://example.com",
+        noRetry
+      ).pipe(Effect.provideService(HttpClient.HttpClient, client));
+
+      expect(verdict.outcome).toBe(answer === "healthy" ? "passed" : "failed");
+    }).pipe(Effect.scoped),
+  { arbitrary: { runs: 9 } }
 );

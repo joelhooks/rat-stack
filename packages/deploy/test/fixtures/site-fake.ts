@@ -13,25 +13,30 @@ import * as RpcServer from "effect/rpc/RpcServer";
 
 const { group: searchGroup } = toRpcGroup([searchContract]);
 
-export const searchServer = (matchCount: number) =>
+export const searchServer = (
+  matchCount: number,
+  handler: "answers" | "dies" = "answers"
+) =>
   RpcServer.toHttpEffect(searchGroup).pipe(
     Effect.provide(
       Layer.mergeAll(
         searchGroup.toLayer({
           search: ({ query }) =>
-            Effect.succeed({
-              matches: Array.from({ length: matchCount }, (_, index) => ({
-                description: `Match ${index} for ${query}`,
-                digest: `digest-${index}`,
-                excerpt: query,
-                id: `ratstack://lore/match-${index}`,
-                kind: "lore" as const,
-                routePath: `/lore/match-${index}`,
-                score: 1,
-                title: `Match ${index}`,
-              })),
-              total: matchCount,
-            }),
+            handler === "dies"
+              ? Effect.die(new Error("search handler crashed"))
+              : Effect.succeed({
+                  matches: Array.from({ length: matchCount }, (_, index) => ({
+                    description: `Match ${index} for ${query}`,
+                    digest: `digest-${index}`,
+                    excerpt: query,
+                    id: `ratstack://lore/match-${index}`,
+                    kind: "lore" as const,
+                    routePath: `/lore/match-${index}`,
+                    score: 1,
+                    title: `Match ${index}`,
+                  })),
+                  total: matchCount,
+                }),
         }),
         RpcSerialization.layerJson
       )

@@ -100,14 +100,14 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "content identity accepts weak and strong ETags; a failed response is measured red and a missing ETag on a 200 holds",
+  "content identity accepts weak and strong ETags; a failed response is measured red, and a 429 or a missing ETag on a 200 holds",
   {
     matches: Schema.Boolean,
     missing: Schema.Boolean,
-    ok: Schema.Boolean,
+    status: Schema.Literals([200, 503, 429]),
     weak: Schema.Boolean,
   },
-  ({ matches, missing, ok, weak }) =>
+  ({ matches, missing, status, weak }) =>
     Effect.gen(function* test() {
       const etag = `${weak ? "W/" : ""}"${matches ? "expected-generation" : "old-generation"}:default:%2Findex.md"`;
 
@@ -122,7 +122,7 @@ it.effect.prop(
             request,
             new Response("content", {
               headers: missing ? {} : { etag },
-              status: ok ? 200 : 503,
+              status,
             })
           )
         );
@@ -134,12 +134,16 @@ it.effect.prop(
         "expected-generation"
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
+      const ok = status === 200;
       expect(gateOutcome(result) === "pass").toBe(ok && matches && !missing);
       expect(result.provenance?.[0]?.status).toBe(
-        `http=${ok ? 200 : 503};etag=${missing ? "missing" : etag}`
+        `http=${status};etag=${missing ? "missing" : etag}`
       );
 
-      if (!ok) {
+      if (status === 429) {
+        expect(result.status).toBe("hold");
+        expect(result.reason).toBe("first-party-rate-limited");
+      } else if (!ok) {
         expect(result.status).toBe("red");
         expect(result.reason).toBe("content-version-http-status");
       } else if (missing) {
@@ -151,13 +155,13 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "served HTML must carry the current generation; a failed page is measured red and a missing header on a 200 holds",
+  "served HTML must carry the current generation; a failed page is measured red, and a 429 or a missing header on a 200 holds",
   {
     matches: Schema.Boolean,
     missing: Schema.Boolean,
-    ok: Schema.Boolean,
+    status: Schema.Literals([200, 503, 429]),
   },
-  ({ matches, missing, ok }) =>
+  ({ matches, missing, status }) =>
     Effect.gen(function* test() {
       const client = HttpClient.make((request) => {
         expect(request.headers.accept).toBe("text/html");
@@ -169,7 +173,7 @@ it.effect.prop(
             request,
             new Response("<html></html>", {
               headers: missing ? {} : { "x-content-generation": generation },
-              status: ok ? 200 : 503,
+              status,
             })
           )
         );
@@ -181,9 +185,13 @@ it.effect.prop(
         "expected-generation"
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
+      const ok = status === 200;
       expect(gateOutcome(result) === "pass").toBe(ok && matches && !missing);
 
-      if (!ok) {
+      if (status === 429) {
+        expect(result.status).toBe("hold");
+        expect(result.reason).toBe("first-party-rate-limited");
+      } else if (!ok) {
         expect(result.status).toBe("red");
         expect(result.reason).toBe("content-version-http-status");
       } else if (missing) {

@@ -166,7 +166,7 @@ const guides: Record<RefusalReason, RefusalGuide> = {
     why: "The checks failed after apply and the automatic rollback did not restore and qualify every prior version, so live traffic may be mixed.",
   },
   "post-deploy-checks-rolled-back": {
-    fix: "read `checks` in the verdict. If the commit caused the failure, ship a fix commit through the normal `pnpm deploy:plan --profile <profile> --expectSha <fix sha>` and `pnpm deploy:prod`; the plan refuses with `worker-live-version-differs-from-state` while a rolled-back Worker the fix leaves alone still needs redeploying. Use `--redeployRolledBack` only to redeploy this same commit after a transient failure, as in Redeploy after a rollback in `skills/ship/references/project.md`.",
+    fix: "read `checks` in the verdict. If the commit caused the failure, ship a fix commit through the normal `pnpm deploy:plan --profile <profile> --expectSha <fix sha>` and `pnpm deploy:prod`, and read the plan's warnings first: a rolled-back Worker the fix leaves alone refuses with `worker-live-version-differs-from-state` only when state records its version ID, and otherwise warns `worker-expected-version-unknown`. Never pass `--redeployRolledBack` on the fix commit, because it turns that refusal into a warning and ships with the Worker still rolled back. Use it only to redeploy this same commit after a transient failure, as in Redeploy after a rollback in `skills/ship/references/project.md`.",
     why: "The checks failed after apply, so the driver restored the prior Worker versions under the deploy's approval. The release did not ship.",
   },
   "post-deploy-watch-crashed": {
