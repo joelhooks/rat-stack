@@ -10,4 +10,5 @@ export class SandboxError extends Schema.TaggedError<
   logs: Schema.Array(Schema.String),
   message: Schema.String,
   reason: Schema.Literals(["exited", "protocol", "threw", "timeout"]),
+  truncated: Schema.optional(Schema.Boolean),
 }) {}

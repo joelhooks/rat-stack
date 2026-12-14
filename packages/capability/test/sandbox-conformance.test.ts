@@ -1,9 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, Effect, Exit, Layer, Schema } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { Sandbox } from "../src/sandbox-service.js";
-import { layerSubprocess } from "../src/sandbox-subprocess.js";
+import { invokeFailure } from "../src/sandbox-invoke.js";
+import { Sandbox, diagnosticLedger } from "../src/sandbox-service.js";
+import { RUNNER_SOURCE, layerSubprocess } from "../src/sandbox-subprocess.js";
 import { toExecuteCapability } from "../src/to-code-mode.js";
 import {
   checkSandboxConformance,
@@ -17,6 +19,14 @@ import {
   probe,
   probeMetrics,
 } from "./fixtures/sandbox-probe.js";
+
+const refusal = () => ({
+  ...invokeFailure("ToolCallLimitExceeded", "limit"),
+  diagnostic: {
+    kind: "ToolCallLimitExceeded" as const,
+    message: "limit",
+  },
+});
 
 const projection = toExecuteCapability([probe, probeMetrics]);
 
@@ -150,6 +160,53 @@ describe("sandbox conformance", () => {
         )
       )
     )
+  );
+
+  it.effect("refused calls past the call cap share one ledger slot", () =>
+    Effect.sync(() => {
+      const ledger = diagnosticLedger();
+
+      const ids = Array.from({ length: 1000 }, () => {
+        const issued = ledger.issue(refusal());
+
+        return issued.ok ? undefined : issued.diagnosticId;
+      });
+
+      const other = ledger.issue(invokeFailure("Boom", "failed"));
+
+      expect(new Set(ids)).toEqual(new Set([0]));
+      expect(other).toMatchObject({ diagnosticId: 1 });
+    })
+  );
+
+  it.live("the runner reports a run with no time left as a timeout", () =>
+    Effect.gen(function* runnerSpentBudget() {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+      const line = yield* spawner.string(
+        ChildProcess.make(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            [
+              'import { spawn } from "node:child_process";',
+              'const child = spawn(process.execPath, ["--input-type=module", "-e", process.env.RUNNER_SOURCE], { stdio: ["pipe", "pipe", "ignore"], env: {} });',
+              'let out = "";',
+              'child.stdout.on("data", (chunk) => { out += chunk; const end = out.indexOf("\\n"); if (end >= 0) { process.stdout.write(out.slice(0, end)); child.kill("SIGKILL"); } });',
+              'child.stdin.write(JSON.stringify({ type: "run", code: "throw new Error(\\"early\\");", names: [], timeoutMillis: 1 }) + "\\n");',
+            ].join("\n"),
+          ],
+          { env: { RUNNER_SOURCE }, extendEnv: false }
+        )
+      );
+
+      expect(
+        yield* Schema.decodeUnknownEffect(
+          Schema.fromJsonString(Schema.Struct({ reason: Schema.String }))
+        )(line)
+      ).toMatchObject({ reason: "timeout" });
+    }).pipe(Effect.provide(NodeServices.layer))
   );
 
   it.live("runs independent calls with a peak concurrency of eight", () =>

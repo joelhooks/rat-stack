@@ -154,6 +154,10 @@ export const sandboxRunner = (
               }),
               result: null,
               toolCalls: [...toolCalls],
+              truncated: Option.match(error, {
+                onNone: () => false,
+                onSome: (failure) => failure.truncated === true,
+              }),
             });
           }
         )

@@ -19,6 +19,7 @@ import { createContext, Script } from "node:vm";
 const stringify = JSON.stringify;
 const parse = JSON.parse;
 const isInteger = Number.isInteger;
+const isSafeInteger = Number.isSafeInteger;
 const assign = Object.assign;
 const createRecord = Object.create;
 const ownDescriptor = Object.getOwnPropertyDescriptor;
@@ -37,7 +38,9 @@ process.stdin.on("end", () => exit(1));
 process.stdin.on("close", () => exit(1));
 process.on("unhandledRejection", () => {});
 const evaluationCap = 1000;
-const hostLogCap = 4000000;
+const logCeiling = 4000000;
+const resultCeiling = 16000000;
+let hostLogCap = logCeiling;
 let deadline;
 let expiresAt = 0;
 let logChars = 0;
@@ -99,15 +102,19 @@ const bridgeFactory = () => {
   const create = Object.create;
   const freeze = Object.freeze;
   const defineProperty = Object.defineProperty;
-  const isInteger = Number.isInteger;
+  const isSafeInteger = Number.isSafeInteger;
+  const min = Math.min;
   const includes = Function.prototype.call.bind(Array.prototype.includes);
   const sliceText = Function.prototype.call.bind(String.prototype.slice);
   const line = (fields) => assign(create(null), fields);
-  const logCap = 4000000;
+  const logCeiling = 4000000;
+  const resultCeiling = 16000000;
   const outboxCap = 32000000;
   const inputCap = 4000000;
+  const nameCap = 1024;
   const messageCap = 100000;
-  const resultCap = 16000000;
+  let logCap = logCeiling;
+  let resultCap = resultCeiling;
   let outbox = "";
   let terminal = "";
   let logChars = 0;
@@ -125,11 +132,14 @@ const bridgeFactory = () => {
   };
   const conclude = (fields) => {
     if (terminal !== "") return;
-    if (truncated) fields.truncated = true;
     try {
-      terminal = stringify(line(fields));
+      const record = line(fields);
+      if (truncated) record.truncated = true;
+      terminal = stringify(record);
     } catch {
-      terminal = stringify(line({ type: "error", message: "The program failed" }));
+      const fallback = line({ type: "error", message: "The program failed" });
+      if (truncated) fallback.truncated = true;
+      terminal = stringify(fallback);
     }
   };
   const takeTerminal = () => terminal;
@@ -137,10 +147,12 @@ const bridgeFactory = () => {
   let nextId = 1;
   let names = [];
   let configured = false;
-  const configure = (encoded) => {
+  const configure = (encoded, outputCap) => {
     if (configured) return;
     configured = true;
     names = parse(encoded);
+    logCap = min(logCeiling, outputCap);
+    resultCap = min(resultCeiling, outputCap);
   };
   const tools = new ContextProxy(create(null), line({
     ownKeys: () => names,
@@ -149,6 +161,7 @@ const bridgeFactory = () => {
       if (typeof name !== "string") return undefined;
       if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
       return (input) => new ContextPromise((resolve, reject) => {
+        if (name.length > nameCap) throw new ContextError("Tool name is too long");
         const encoded = stringify(input === undefined ? {} : input);
         if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
         if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
@@ -214,7 +227,7 @@ const bridgeFactory = () => {
     try { claimed = error?.__ratDiagnostic; } catch {}
     if (typeof message !== "string") message = "The program failed";
     if (message.length > messageCap) message = sliceText(message, 0, messageCap);
-    conclude({ type: "error", message, diagnosticId: isInteger(claimed) ? claimed : undefined });
+    conclude({ type: "error", message, diagnosticId: isSafeInteger(claimed) && claimed >= 0 ? claimed : undefined });
   };
   const execute = async (program) => {
     try {
@@ -228,7 +241,8 @@ const bridgeFactory = () => {
       }
       if (encoded.length > resultCap) {
         truncated = true;
-        encoded = stringify(sliceText(encoded, 0, resultCap));
+        conclude({ type: "done", resultPrefix: sliceText(encoded, 0, resultCap) });
+        return;
       }
       conclude({ type: "done", result: encoded });
     } catch {
@@ -275,14 +289,16 @@ const accept = (text, complete) => {
   if (!complete) return;
   if (message.truncated === true) truncated = true;
   if (message.type === "done") {
-    finish({ type: "done", result: typeof message.result === "string" ? message.result : undefined });
+    finish(typeof message.resultPrefix === "string"
+      ? { type: "done", resultPrefix: message.resultPrefix }
+      : { type: "done", result: typeof message.result === "string" ? message.result : undefined });
     return;
   }
   if (message.type === "error") {
     finish({
       type: "error",
       reason: "threw",
-      diagnosticId: isInteger(message.diagnosticId) ? message.diagnosticId : undefined,
+      diagnosticId: isSafeInteger(message.diagnosticId) && message.diagnosticId >= 0 ? message.diagnosticId : undefined,
       message: typeof message.message === "string" ? message.message : "The program failed",
     });
   }
@@ -352,7 +368,9 @@ rl.on("line", (text) => {
     finish({ type: "error", reason: "parse", message: "The program has invalid JavaScript syntax" });
     return;
   }
-  const configured = runTimed(new Script("__ratstack.configure(" + stringify(stringify(message.names)) + ")"));
+  const outputCap = isSafeInteger(message.outputCap) && message.outputCap >= 0 ? message.outputCap : resultCeiling;
+  hostLogCap = Math.min(logCeiling, outputCap);
+  const configured = runTimed(new Script("__ratstack.configure(" + stringify(stringify(message.names)) + ", " + String(outputCap) + ")"));
   if (configured !== undefined) {
     if (configured.timedOut) settle(configured);
     else finish({ type: "error", reason: "threw", message: "The sandbox could not configure the program" });
@@ -372,6 +390,7 @@ const ChildMessage = Schema.Union([
   Schema.Struct({
     logs: Schema.Array(Schema.String),
     result: Schema.optionalKey(Schema.fromJsonString(Schema.Unknown)),
+    resultPrefix: Schema.optionalKey(Schema.String),
     truncated: Schema.optionalKey(Schema.Boolean),
     type: Schema.Literal("done"),
   }),
@@ -384,6 +403,22 @@ const ChildMessage = Schema.Union([
     type: Schema.Literal("error"),
   }),
 ]);
+
+const finishedRun = (
+  message: Extract<typeof ChildMessage.Type, { readonly type: "done" }>
+): SandboxRun =>
+  message.resultPrefix === undefined
+    ? {
+        logs: message.logs,
+        result: message.result,
+        truncated: message.truncated === true,
+      }
+    : {
+        logs: message.logs,
+        result: null,
+        resultPrefix: message.resultPrefix,
+        truncated: true,
+      };
 
 const parseDiagnostic = {
   kind: "ParseError",
@@ -398,6 +433,7 @@ type HostMessage =
   | {
       readonly code: string;
       readonly names: readonly string[];
+      readonly outputCap: number | undefined;
       readonly timeoutMillis: number;
       readonly type: "run";
     }
@@ -468,6 +504,7 @@ const makeSubprocess = (options?: SubprocessOptions) =>
       yield* send({
         code,
         names,
+        outputCap: options?.maxOutputBytes,
         timeoutMillis: Duration.toMillis(timeout),
         type: "run",
       });
@@ -502,11 +539,7 @@ const makeSubprocess = (options?: SubprocessOptions) =>
 
                 return Effect.succeedSome<SandboxRun | SandboxError>(
                   message.type === "done"
-                    ? {
-                        logs: message.logs,
-                        result: message.result,
-                        truncated: message.truncated === true,
-                      }
+                    ? finishedRun(message)
                     : new SandboxError({
                         diagnostic:
                           message.reason === "parse"
@@ -516,6 +549,7 @@ const makeSubprocess = (options?: SubprocessOptions) =>
                         message: message.message,
                         reason:
                           message.reason === "timeout" ? "timeout" : "threw",
+                        truncated: message.truncated === true,
                       })
                 );
               })

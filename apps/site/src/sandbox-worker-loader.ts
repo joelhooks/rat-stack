@@ -72,18 +72,42 @@ const GuestOutcome = Schema.Union([
     kind: Schema.Literal("done"),
     logs: Schema.Array(Schema.String),
     result: Schema.optional(Schema.fromJsonString(Schema.Unknown)),
+    resultPrefix: Schema.optional(Schema.String),
+    truncated: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     diagnosticId: Schema.optional(Schema.Int),
     kind: Schema.Literal("threw"),
     logs: Schema.Array(Schema.String),
     message: Schema.String,
+    truncated: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("unparsed"),
     logs: Schema.Array(Schema.String),
+    truncated: Schema.optional(Schema.Boolean),
   }),
 ]);
+
+const LOG_CEILING = 4_000_000;
+
+const RESULT_CEILING = 16_000_000;
+
+const finishedRun = (
+  outcome: Extract<typeof GuestOutcome.Type, { readonly kind: "done" }>
+): SandboxRun =>
+  outcome.resultPrefix === undefined
+    ? {
+        logs: outcome.logs,
+        result: outcome.result,
+        truncated: outcome.truncated === true,
+      }
+    : {
+        logs: outcome.logs,
+        result: null,
+        resultPrefix: outcome.resultPrefix,
+        truncated: true,
+      };
 
 const parseDiagnostic = {
   kind: "ParseError",
@@ -226,11 +250,15 @@ ${code}
 }
 `;
 
-const executorSource = (names: readonly string[]): string => `
+const executorSource = (
+  names: readonly string[],
+  caps: { readonly logs: number; readonly result: number }
+): string => `
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { programBegan } from "./marker.js";
 
 const stringify = JSON.stringify;
+const parse = JSON.parse;
 const ContextError = Error;
 const ContextString = String;
 const ContextProxy = Proxy;
@@ -239,10 +267,18 @@ const create = Object.create;
 const freeze = Object.freeze;
 const defineProperty = Object.defineProperty;
 const setPrototypeOf = Object.setPrototypeOf;
+const isSafeInteger = Number.isSafeInteger;
 const includes = Function.prototype.call.bind(Array.prototype.includes);
-const isInteger = Number.isInteger;
+const sliceText = Function.prototype.call.bind(String.prototype.slice);
 const names = ${JSON.stringify(names)};
+const logCap = ${String(caps.logs)};
+const resultCap = ${String(caps.result)};
+const inputCap = 4000000;
+const nameCap = 1024;
+const messageCap = 100000;
 let entered = false;
+let truncated = false;
+let logChars = 0;
 
 const render = (part) => {
   if (typeof part === "string") return part;
@@ -252,6 +288,8 @@ const render = (part) => {
   } catch {}
   try { return ContextString(part); } catch { return ""; }
 };
+
+const emptyLogs = () => setPrototypeOf([], null);
 
 const failure = (cause, logs) => {
   let message = "The program failed";
@@ -263,35 +301,57 @@ const failure = (cause, logs) => {
       message = ContextString(cause);
     }
   } catch {}
+  if (typeof message !== "string") message = "The program failed";
+  if (message.length > messageCap) message = sliceText(message, 0, messageCap);
   let claimed;
   try { claimed = cause?.__ratDiagnostic; } catch {}
-  return isInteger(claimed)
+  return isSafeInteger(claimed) && claimed >= 0
     ? { __proto__: null, kind: "threw", logs, message, diagnosticId: claimed }
     : { __proto__: null, kind: "threw", logs, message };
 };
 
 const seal = (outcome) => {
+  if (truncated) outcome.truncated = true;
   try {
     const text = stringify(outcome);
     if (typeof text === "string") return text;
   } catch {}
-  return stringify({ __proto__: null, kind: "threw", logs: setPrototypeOf([], null), message: "The program output was too large to return" });
+  outcome.logs = emptyLogs();
+  outcome.truncated = true;
+  try {
+    const text = stringify(outcome);
+    if (typeof text === "string") return text;
+  } catch {}
+  return stringify({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The program output was too large to return", truncated: true });
 };
 
 export default class CodeExecutor extends WorkerEntrypoint {
   async run(dispatcher) {
-    if (entered) return seal({ __proto__: null, kind: "threw", logs: setPrototypeOf([], null), message: "The executor already ran" });
+    if (entered) return seal({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The executor already ran" });
     entered = true;
-    const logs = setPrototypeOf([], null);
+    const logs = emptyLogs();
     const append = (text) => {
       defineProperty(logs, logs.length, { __proto__: null, configurable: true, enumerable: true, value: text, writable: true });
     };
     const capture = (level) => (...parts) => {
-      let text = "";
-      for (let index = 0; index < parts.length; index++) {
-        text += (index === 0 ? "" : " ") + render(parts[index]);
+      try {
+        if (logChars >= logCap) {
+          truncated = true;
+          return;
+        }
+        let text = level + ": ";
+        for (let index = 0; index < parts.length && logChars + text.length <= logCap; index++) {
+          text += (index === 0 ? "" : " ") + render(parts[index]);
+        }
+        if (logChars + text.length > logCap) {
+          text = sliceText(text, 0, logCap - logChars);
+          truncated = true;
+        }
+        logChars += text.length;
+        append(text);
+      } catch {
+        truncated = true;
       }
-      append(level + ": " + text);
     };
     const console = freeze({
       __proto__: null,
@@ -307,7 +367,11 @@ export default class CodeExecutor extends WorkerEntrypoint {
         if (typeof name !== "string") return undefined;
         if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
         return async (input = {}) => {
-          const outcome = await dispatcher.call(name, input);
+          if (name.length > nameCap) throw new ContextError("Tool name is too long");
+          const encoded = stringify(input);
+          if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
+          if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
+          const outcome = await dispatcher.call(name, parse(encoded));
           if (outcome.ok) return outcome.value;
           const error = new ContextError(outcome.error?.message ?? "capability failed");
           assign(error, outcome.error);
@@ -321,13 +385,18 @@ export default class CodeExecutor extends WorkerEntrypoint {
     try {
       program = (await import("./program.js")).default;
     } catch (cause) {
-      return seal(programBegan() ? failure(cause, logs) : { __proto__: null, kind: "unparsed", logs: setPrototypeOf([], null) });
+      return seal(programBegan() ? failure(cause, logs) : { __proto__: null, kind: "unparsed", logs: emptyLogs() });
     }
     let value;
     try { value = await program(tools, console); } catch (cause) { return seal(failure(cause, logs)); }
     let encoded;
     try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return seal(failure(cause, logs)); }
-    return seal(typeof encoded === "string" ? { __proto__: null, kind: "done", logs, result: encoded } : { __proto__: null, kind: "done", logs });
+    if (typeof encoded !== "string") return seal({ __proto__: null, kind: "done", logs });
+    if (encoded.length > resultCap) {
+      truncated = true;
+      return seal({ __proto__: null, kind: "done", logs, resultPrefix: sliceText(encoded, 0, resultCap) });
+    }
+    return seal({ __proto__: null, kind: "done", logs, result: encoded });
   }
 }
 `;
@@ -353,6 +422,12 @@ export const layerWorkerLoader = (
 ): Layer.Layer<Sandbox> => {
   const timeout = Duration.fromInputUnsafe(options.timeout ?? "10 seconds");
   const timeoutMs = Duration.toMillis(timeout);
+
+  const caps = {
+    logs: Math.min(LOG_CEILING, options.maxOutputBytes ?? LOG_CEILING),
+    result: Math.min(RESULT_CEILING, options.maxOutputBytes ?? RESULT_CEILING),
+  };
+
   const compatibilityDate = options.compatibilityDate ?? "2026-05-28";
 
   const run = (code: string, invoke: Invoke, names: readonly string[] = []) => {
@@ -371,7 +446,7 @@ export const layerWorkerLoader = (
             },
             mainModule: "executor.js",
             modules: {
-              "executor.js": executorSource(names),
+              "executor.js": executorSource(names, caps),
               "marker.js": markerSource,
               "program.js": programSource(code),
             },
@@ -404,10 +479,7 @@ export const layerWorkerLoader = (
               ),
               Effect.flatMap((outcome) => {
                 if (outcome.kind === "done") {
-                  return Effect.succeed<SandboxRun>({
-                    logs: outcome.logs,
-                    result: outcome.result,
-                  });
+                  return Effect.succeed(finishedRun(outcome));
                 }
 
                 if (outcome.kind === "unparsed") {
@@ -422,12 +494,13 @@ export const layerWorkerLoader = (
                 }
 
                 return Effect.fail(
-                  sandboxError(
-                    "threw",
-                    outcome.message,
-                    outcome.logs,
-                    ledger.resolve(outcome.diagnosticId)
-                  )
+                  new SandboxError({
+                    diagnostic: ledger.resolve(outcome.diagnosticId),
+                    logs: outcome.logs,
+                    message: outcome.message,
+                    reason: "threw",
+                    truncated: outcome.truncated === true,
+                  })
                 );
               })
             ),

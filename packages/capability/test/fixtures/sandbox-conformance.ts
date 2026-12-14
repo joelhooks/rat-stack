@@ -189,7 +189,7 @@ export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
   });
 
   const names = yield* execute(
-    'for (let i = 0; i < 8; i++) { try { await tools["x".repeat(1000000)]({}); } catch {} } return null;'
+    'for (let i = 0; i < 8; i++) { try { await tools["x".repeat(1000)]({}); } catch {} } return null;'
   );
 
   const calls = names.toolCalls ?? [];
@@ -233,6 +233,51 @@ export const checkSandboxLabels = Effect.fnUntraced(
     );
 
     expect(integerCheck.kind).toBe("ExecutionFailure");
+
+    for (const claimed of ["1e30", "Number.MAX_SAFE_INTEGER + 1", "-1"]) {
+      const unsafe = yield* decodeFailure(
+        execute(`throw { __ratDiagnostic: ${claimed} };`)
+      );
+
+      expect(unsafe.kind).toBe("ExecutionFailure");
+    }
+
+    const flood = 'console.log("x".repeat(5000000));';
+
+    const throwingSetter = yield* execute(
+      `Object.defineProperty(Object.prototype, "truncated", { set() { throw 1; } }); ${flood} return 1;`
+    );
+
+    expect(throwingSetter).toMatchObject({ result: 1, truncated: true });
+
+    const silentSetter = yield* execute(
+      'Object.defineProperty(Object.prototype, "truncated", { set() {} }); return "x".repeat(17000000);'
+    );
+
+    expect(silentSetter).toMatchObject({ truncated: true });
+    expect(silentSetter.result).toEqual(expect.stringMatching(/^"xxx/u));
+
+    const truncatedFailure = yield* decodeFailure(
+      execute(`${flood} throw new Error("after");`)
+    );
+
+    expect(truncatedFailure).toMatchObject({
+      kind: "ExecutionFailure",
+      message: "after",
+      truncated: true,
+    });
+
+    for (const [code, message] of [
+      ['await tools["x".repeat(2000)]({});', "Tool name is too long"],
+      [
+        'await tools.probe({ value: 1, pad: "x".repeat(5000000) });',
+        "Tool input is too large",
+      ],
+    ] as const) {
+      const refused = yield* decodeFailure(execute(code));
+
+      expect(refused).toMatchObject({ kind: "ExecutionFailure", message });
+    }
 
     const bridgeLogs = yield* decodeFailure(
       execute("logs.push(123); return null;")
