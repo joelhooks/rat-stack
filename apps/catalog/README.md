@@ -1,6 +1,6 @@
 # Catalog server
 
-This private Worker hosts the Catalog Domain model and its D1 index. The Item event log is authoritative. `CatalogIndex` projects committed sightings and decisions through `CatalogStore`; D1 is a replaceable copy.
+This private Worker hosts the Catalog Domain model and its D1 index. The Item and Feedback event logs are authoritative. `CatalogIndex` projects committed sightings and decisions, and `FeedbackIndex` projects agent feedback reports and resolutions, through `CatalogStore`; D1 is a replaceable copy.
 
 ## Provision the operator token
 
@@ -43,10 +43,11 @@ Group keys never reach the Api. An unseen decision is tallied and does not stop 
 ## Index and query contract
 
 - Rows are immutable event copies keyed by `stream:seq`. Identical replay is harmless; divergent `event_json` at that position fails loudly without overwriting the original.
-- The D1 migration lives in `migrations/`; the owning `D1CatalogStore` Layer declares the database and binding.
+- The D1 migrations live in `migrations/`, applied in filename order; the owning `D1CatalogStore` Layer declares the database and binding. `0002_feedback.sql` adds `feedback_events`, which shares `catalog_quarantine`.
 - Production retains the database. Existing Item and ItemHistory resource identities do not change.
 - Domain advances its checkpoint after the complete handler batch succeeds. A crash between writes and that checkpoint replays the same row identities. Permanent invalid input is durably recorded in `catalog_quarantine` with its source position and reason; quarantine failure keeps the checkpoint held.
-- Queries use an explicit half-open observation-time window, up to 30 days. They default to 50 output rows and cap pages at 200.
+- Rising, RepeatAuthors and Suggestions use an explicit half-open observation-time window, up to 30 days. They default to 50 output rows and cap pages at 200.
+- FeedbackInbox lists one status, `open` by default, ordered by latest report time then id. It has no window, defaults to 20 rows and caps pages at 50. The latest report supplies the detail; the latest event by sequence supplies the status, so a report after `ResolveFeedback` or `DismissFeedback` reopens it.
 - Rising compares known measurements from the same source, ranks positive absolute gain, and returns the strongest source per item.
 - Rising rows carry measured counts, relative gain, times, and the latest indexed editorial decision. A zero baseline has null relative gain.
 - RepeatAuthors counts N distinct canonical URLs per `(source, lowercased handle)`. `RecordSighting` lowercases new handles; the index also normalizes historical handles. Output includes the source. Up to 500 exclusions use `{ source, author }`; handle comparison is case-insensitive. Automatic admission exclusion waits for Person.

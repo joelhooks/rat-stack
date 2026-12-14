@@ -4,6 +4,7 @@ import {
 } from "@rat-stack/catalog/Catalog/AuthorIdentity";
 import {
   catalogPage,
+  feedbackInboxScope,
   risingScope,
   repeatAuthorsScope,
   suggestionsScope,
@@ -24,6 +25,13 @@ import {
   validateSuggestionsInput,
 } from "@rat-stack/catalog/Catalog/CatalogValues";
 import type { InvalidCatalogInput } from "@rat-stack/catalog/Catalog/InvalidCatalogInput.rejection";
+import {
+  FeedbackEventRow,
+  FeedbackStatus,
+  feedbackStatusOf,
+  validateFeedbackInboxInput,
+  validateFeedbackRows,
+} from "@rat-stack/catalog/Feedback/FeedbackValues";
 import { Effect } from "effect";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
@@ -46,7 +54,7 @@ export interface CatalogSqlStatement {
 
 export interface CatalogSql {
   readonly query: (
-    operation: "rising" | "repeatAuthors" | "suggestions",
+    operation: "rising" | "repeatAuthors" | "suggestions" | "feedbackInbox",
     statement: CatalogSqlStatement
   ) => Effect.Effect<typeof CatalogSqlRows.Type, CatalogUnavailable>;
   readonly batch: (
@@ -112,6 +120,49 @@ SELECT item_id AS item, event_json AS row, suggestions, first_at AS firstAt,
 FROM suggested
 WHERE position = 1 AND (? IS NULL OR observed_at < ? OR (observed_at = ? AND item_id > ?))
 ORDER BY observed_at DESC, item_id LIMIT ?`;
+
+export const feedbackInboxSql = `
+WITH reported AS (
+  SELECT feedback_id, reported_at, event_json,
+    ROW_NUMBER() OVER (PARTITION BY feedback_id ORDER BY reported_at DESC, seq DESC) AS position,
+    COUNT(*) OVER (PARTITION BY feedback_id) AS reports,
+    MIN(reported_at) OVER (PARTITION BY feedback_id) AS first_at
+  FROM feedback_events
+  WHERE reported_at IS NOT NULL
+), summaries AS (
+  SELECT feedback_id, event_json, reports, first_at, reported_at AS last_at,
+    (SELECT status FROM feedback_events AS latest
+      WHERE latest.feedback_id = reported.feedback_id
+      ORDER BY seq DESC LIMIT 1) AS status
+  FROM reported
+  WHERE position = 1
+)
+SELECT event_json AS row, reports, first_at AS firstReportedAt,
+  last_at AS lastReportedAt, status
+FROM summaries
+WHERE status = ? AND (? IS NULL OR last_at < ? OR (last_at = ? AND feedback_id > ?))
+ORDER BY last_at DESC, feedback_id LIMIT ?`;
+
+const SqlFeedbackRow = Schema.Struct({
+  row: Schema.fromJsonString(FeedbackEventRow),
+  reports: Schema.Int.check(Schema.isGreaterThan(0)),
+  firstReportedAt: Schema.DateTimeUtcFromMillis,
+  lastReportedAt: Schema.DateTimeUtcFromMillis,
+  status: FeedbackStatus,
+});
+
+const decodeFeedbackRows = Schema.decodeUnknownEffect(
+  Schema.Array(SqlFeedbackRow)
+);
+
+const encodeFeedbackEventRowJson = Schema.encodeEffect(
+  Schema.fromJsonString(FeedbackEventRow)
+);
+
+const insertFeedbackSql = `INSERT INTO feedback_events
+(id, feedback_id, stream, seq, recorded_at, event_json, reported_at, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO NOTHING`;
 
 const SqlSuggestionRow = Schema.Struct({
   row: Schema.fromJsonString(CatalogEventRow),
@@ -216,6 +267,106 @@ const makeCatalogSqlStore = (sql: CatalogSql) =>
         }
       }
     }),
+    recordFeedback: Effect.fn("CatalogSql.recordFeedback")(
+      function* recordFeedback(rows) {
+        const parsed = yield* validateFeedbackRows(rows);
+
+        const statements = yield* Effect.forEach(
+          (row: typeof FeedbackEventRow.Type) =>
+            encodeFeedbackEventRowJson(row).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new CatalogUnavailable({ operation: "record", cause })
+              ),
+              Effect.map((encoded): CatalogSqlStatement => ({
+                sql: insertFeedbackSql,
+                parameters: [
+                  `${row.stream}:${row.seq}`,
+                  row.feedback,
+                  row.stream,
+                  row.seq,
+                  DateTime.toEpochMillis(row.recordedAt),
+                  encoded,
+                  Predicate.isTagged(row.event, "FeedbackReported")
+                    ? DateTime.toEpochMillis(row.event.observedAt)
+                    : null,
+                  feedbackStatusOf(row.event),
+                ],
+              }))
+            )
+        )(parsed);
+
+        for (let start = 0; start < statements.length; start += 25) {
+          yield* sql.batch(statements.slice(start, start + 25));
+        }
+      }
+    ),
+    feedbackInbox: Effect.fn("CatalogSql.feedbackInbox")(
+      function* feedbackInbox(input, page) {
+        yield* validateFeedbackInboxInput(input);
+        yield* validateCatalogPage(page, "feedbackInbox");
+        const scope = feedbackInboxScope(input);
+
+        const cursor = yield* readCatalogCursor(
+          "FeedbackInbox",
+          scope,
+          page.after
+        );
+
+        const rank = cursor?.rank ?? null;
+
+        const rows = yield* sql.query("feedbackInbox", {
+          sql: feedbackInboxSql,
+          parameters: [
+            input.status ?? "open",
+            rank,
+            rank,
+            rank,
+            cursor?.key ?? null,
+            page.take + 1,
+          ],
+        });
+
+        const decoded = yield* decodeFeedbackRows(rows).pipe(
+          Effect.mapError(
+            (cause) =>
+              new CatalogUnavailable({ operation: "feedbackInbox", cause })
+          )
+        );
+
+        const entries = yield* Effect.forEach(
+          ({
+            row,
+            reports,
+            firstReportedAt,
+            lastReportedAt,
+            status,
+          }: (typeof decoded)[number]) =>
+            Predicate.isTagged(row.event, "FeedbackReported")
+              ? Effect.succeed({
+                  id: row.feedback,
+                  detail: row.event.feedback,
+                  reports,
+                  firstReportedAt,
+                  lastReportedAt,
+                  status,
+                })
+              : Effect.fail(
+                  new CatalogUnavailable({
+                    operation: "feedbackInbox",
+                    cause: new Error(
+                      `Indexed feedback row for ${row.feedback} is not a report`
+                    ),
+                  })
+                )
+        )(decoded);
+
+        return catalogPage("FeedbackInbox", scope, entries, page, (entry) => ({
+          rank: DateTime.toEpochMillis(entry.lastReportedAt),
+          key: entry.id,
+        }));
+      }
+    ),
     rising: Effect.fn("CatalogSql.rising")(function* rising(input, page) {
       yield* validateRisingInput(input);
       yield* validateCatalogPage(page, "rising");

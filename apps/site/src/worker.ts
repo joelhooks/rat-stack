@@ -22,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
+import { catalogFeedbackInbox } from "./agent-feedback/catalog-inbox.js";
 import { mischiefRoutes, readerResponseHeaders } from "./app.js";
 import type { MischiefRouteOptions } from "./app.js";
 import { contentAssetsForBuild } from "./asset-deployment.js";
@@ -300,6 +301,14 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
         )
       : undefined;
 
+  const feedbackInbox =
+    Option.isSome(catalogBinding) && Option.isSome(catalogToken)
+      ? catalogFeedbackInbox(
+          catalogBinding.value,
+          Redacted.make(catalogToken.value)
+        )
+      : undefined;
+
   const swag = yield* swagOptionsFrom(
     {
       service: environment.SWAG,
@@ -321,6 +330,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     rateLimits,
     staticCache: cloudflareStaticCache,
     suggestions: { queue: suggestionQueue },
+    agentFeedback: { inbox: feedbackInbox },
     swag: Option.getOrUndefined(swag),
     webBotAuth: {
       enabled: webBotAuthEnabled,

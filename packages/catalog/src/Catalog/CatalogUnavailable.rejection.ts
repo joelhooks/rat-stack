@@ -9,6 +9,7 @@ export class CatalogUnavailable extends Domain.Rejection(
       "rising",
       "repeatAuthors",
       "suggestions",
+      "feedbackInbox",
     ]),
     cause: Schema.Defect(),
   },

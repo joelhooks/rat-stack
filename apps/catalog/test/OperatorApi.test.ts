@@ -2,6 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import { it } from "@effect/vitest";
 import { Catalog, CatalogHandlers } from "@rat-stack/catalog/Catalog.model";
 import { CatalogMemory } from "@rat-stack/catalog/Catalog/CatalogMemory";
+import { FeedbackId } from "@rat-stack/catalog/Feedback/Feedback.id";
+import type { FeedbackDetail } from "@rat-stack/catalog/Feedback/FeedbackDetail";
 import { ItemId } from "@rat-stack/catalog/Item/Item.id";
 import type { Sighting } from "@rat-stack/catalog/Item/Sighting";
 import { OperatorApi } from "@rat-stack/catalog/OperatorApi.api";
@@ -41,6 +43,108 @@ const observation = {
   observedAt: DateTime.makeUnsafe("2026-01-02T12:00:00Z"),
   metrics: { stars: 10 },
 } satisfies typeof Sighting.Type;
+
+const feedbackId = FeedbackId.make(`feedback:${"a".repeat(64)}`);
+
+const feedback = {
+  kind: "wrong_docs",
+  subject: "send_feedback",
+  expected: "The docs name the tool.",
+  actual: "The docs name an old tool.",
+  agent: "synthetic-agent",
+} satisfies typeof FeedbackDetail.Type;
+
+const report = (at: string, submission = at) => ({
+  feedback,
+  submission,
+  observedAt: DateTime.makeUnsafe(at),
+});
+
+it.live(
+  "merges feedback reports, lists open feedback by default, and reopens resolved feedback on a later report",
+  () =>
+    Effect.gen(function* roundTripFeedback() {
+      const api = yield* OperatorApi.clientInProcess;
+
+      const refused = yield* api
+        .ResolveFeedback(feedbackId, { why: "Synthetic fix" }, authorized)
+        .pipe(Effect.flip);
+
+      expect(refused._tag).toBe("UnreportedFeedback");
+
+      const first = yield* api.RecordFeedback(
+        feedbackId,
+        report("2026-01-02T12:00:00Z"),
+        authorized
+      );
+
+      const second = yield* api.RecordFeedback(
+        feedbackId,
+        report("2026-01-02T12:00:00Z", "second-agent"),
+        authorized
+      );
+
+      const retried = yield* api.RecordFeedback(
+        feedbackId,
+        report("2026-01-02T12:00:00Z", "second-agent"),
+        authorized
+      );
+
+      expect([
+        first.reply.outcome,
+        second.reply.outcome,
+        retried.reply.outcome,
+      ]).toEqual(["new", "merged", "merged"]);
+
+      const open = yield* api.FeedbackInbox(
+        {},
+        { ...authorized, atLeast: second }
+      );
+
+      expect(open).toEqual({
+        entries: [
+          {
+            id: feedbackId,
+            detail: feedback,
+            reports: 2,
+            firstReportedAt: DateTime.makeUnsafe("2026-01-02T12:00:00Z"),
+            lastReportedAt: DateTime.makeUnsafe("2026-01-02T12:00:00Z"),
+            status: "open",
+          },
+        ],
+        cursor: null,
+      });
+
+      const resolved = yield* api.ResolveFeedback(
+        feedbackId,
+        { why: "Synthetic fix" },
+        authorized
+      );
+
+      const afterResolve = { ...authorized, atLeast: resolved };
+      expect((yield* api.FeedbackInbox({}, afterResolve)).entries).toEqual([]);
+      expect(
+        (yield* api.FeedbackInbox({ status: "resolved" }, afterResolve)).entries
+      ).toHaveLength(1);
+
+      const reopened = yield* api.RecordFeedback(
+        feedbackId,
+        report("2026-01-03T12:00:00Z"),
+        authorized
+      );
+
+      expect(reopened.reply.outcome).toBe("merged");
+
+      const reopenedInbox = yield* api.FeedbackInbox(
+        {},
+        { ...authorized, atLeast: reopened }
+      );
+
+      expect(reopenedInbox.entries).toMatchObject([
+        { id: feedbackId, reports: 3, status: "open" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(world))
+);
 
 it.live(
   "authenticates commands and history reads and preserves command-id receipts",
@@ -134,6 +238,32 @@ for (const authorization of [
           (yield* api
             .Drop(id, { why: "Unauthorized change" }, options)
             .pipe(Effect.flip))._tag
+        ).toBe("Unauthorized");
+        expect(
+          (yield* api
+            .RecordFeedback(feedbackId, report("2026-01-02T12:00:00Z"), options)
+            .pipe(Effect.flip))._tag
+        ).toBe("Unauthorized");
+        expect(
+          (yield* api
+            .ResolveFeedback(
+              feedbackId,
+              { why: "Unauthorized change" },
+              options
+            )
+            .pipe(Effect.flip))._tag
+        ).toBe("Unauthorized");
+        expect(
+          (yield* api
+            .DismissFeedback(
+              feedbackId,
+              { why: "Unauthorized change" },
+              options
+            )
+            .pipe(Effect.flip))._tag
+        ).toBe("Unauthorized");
+        expect(
+          (yield* api.FeedbackInbox({}, options).pipe(Effect.flip))._tag
         ).toBe("Unauthorized");
         expect(
           (yield* api.ItemHistory.get(id, options).pipe(Effect.flip))._tag

@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import type { FeedbackInboxInput } from "../Feedback/FeedbackValues.ts";
 import { authorIdentityKey } from "./AuthorIdentity.ts";
 import { queryTake } from "./CatalogValues.ts";
 import type {
@@ -13,13 +14,26 @@ import type {
 import { InvalidCatalogCursor } from "./InvalidCatalogCursor.rejection.ts";
 import { InvalidCatalogInput } from "./InvalidCatalogInput.rejection.ts";
 
-type CatalogQueryName = "Rising" | "RepeatAuthors" | "Suggestions";
+type CatalogQueryName =
+  | "Rising"
+  | "RepeatAuthors"
+  | "Suggestions"
+  | "FeedbackInbox";
 
-type CatalogReadOperation = "rising" | "repeatAuthors" | "suggestions";
+type CatalogReadOperation =
+  | "rising"
+  | "repeatAuthors"
+  | "suggestions"
+  | "feedbackInbox";
 
 const Cursor = Schema.fromJsonString(
   Schema.Struct({
-    query: Schema.Literals(["Rising", "RepeatAuthors", "Suggestions"]),
+    query: Schema.Literals([
+      "Rising",
+      "RepeatAuthors",
+      "Suggestions",
+      "FeedbackInbox",
+    ]),
     scope: Schema.String,
     rank: Schema.Natural,
     key: Schema.NonEmptyString,
@@ -63,6 +77,9 @@ export const suggestionsScope = (input: typeof SuggestionsInput.Type) =>
     from: DateTime.toEpochMillis(input.from),
     until: DateTime.toEpochMillis(input.until),
   });
+
+export const feedbackInboxScope = (input: typeof FeedbackInboxInput.Type) =>
+  JSON.stringify({ status: input.status ?? "open" });
 
 export const readCatalogCursor = Effect.fn("readCatalogCursor")(
   function* readCatalogCursor(
