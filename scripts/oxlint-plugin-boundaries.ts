@@ -70,7 +70,10 @@ const workspacePath = (filename: string) => {
 const isWithin = (filename: string, directory: string) =>
   filename === directory || filename.startsWith(`${directory}/`);
 
-const EVENTS_SEAM = "apps/site/src/events.ts";
+const siteCartridges = [
+  { name: "events", messageId: "eventsSeam" },
+  { name: "flags", messageId: "flagsSeam" },
+] as const;
 
 const isPackage = (filename: string) => isWithin(filename, "packages");
 
@@ -162,7 +165,12 @@ const normalizeWorkspacePath = (
     return appPackage;
   }
 
-  if (existsSync(path.join(repoRoot, "packages", name))) {
+  if (
+    siteCartridges.some((cartridge) =>
+      isWithin(specifier, `@rat-stack/${cartridge.name}`)
+    ) ||
+    existsSync(path.join(repoRoot, "packages", name))
+  ) {
     return libraryPackage;
   }
 
@@ -186,13 +194,17 @@ const importModule = (
     context.report({ messageId: "eventsBasinOwner", node });
   }
 
-  if (
-    target !== null &&
-    isWithin(target, "packages/events") &&
-    !isWithin(filename, "packages/events") &&
-    filename !== EVENTS_SEAM
-  ) {
-    context.report({ messageId: "eventsSeam", node });
+  for (const { name, messageId } of siteCartridges) {
+    const owner = `packages/${name}`;
+
+    if (
+      target !== null &&
+      isWithin(target, owner) &&
+      !isWithin(filename, owner) &&
+      filename !== `apps/site/src/${name}.ts`
+    ) {
+      context.report({ messageId, node });
+    }
   }
 
   if (target !== null && isPackage(filename) && isWithin(target, "apps")) {
@@ -912,6 +924,8 @@ const noCrossLayerImports = defineRule({
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
+      flagsSeam:
+        "This module reaches the flags cartridge directly. Removing the adapter would leave this import unresolved. Fix: use `@rat-stack/core/flags` for the port and wire adapters only in `apps/site/src/flags.ts`.",
       infraOwner:
         "This module imports Stack wiring from apps/infra. The Stack owns its wiring, and outside imports braid deploy code into runtime code. Fix: import the capability or service contract the Stack provides, for example from `@rat-stack/core/contracts`.",
       packageApp:

@@ -1,12 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { FlagJournal, FlagLedger } from "@rat-stack/core/flag-control";
 import { Flags } from "@rat-stack/core/flags";
-import {
-  cloudflareFlagControlLayer,
-  cloudflareFlagsLayer,
-  defineFlagLedger,
-} from "@rat-stack/flags/cloudflare";
-import { configFlagsLayer } from "@rat-stack/flags/config";
 import * as Namespace from "alchemy/Namespace";
 import { retain } from "alchemy/RemovalPolicy";
 import * as RuntimeContext from "alchemy/RuntimeContext";
@@ -25,6 +19,12 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import {
+  cloudflareFlagControlLayer,
+  cloudflareFlagsLayer,
+  configFlagsLayer,
+  defineFlagLedger,
+} from "../../src/flags.js";
 import {
   LedgerCommand,
   LedgerFailure,

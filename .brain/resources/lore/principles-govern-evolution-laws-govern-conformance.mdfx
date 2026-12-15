@@ -15,6 +15,7 @@ terms:
   - "principles and laws"
   - "conformance evidence"
   - "pstack"
+  - "Compound Packs"
 sources:
   - url: https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/README.md
     title: "Lauren Tan's pstack"
@@ -25,6 +26,16 @@ sources:
     title: "Create a formal verification skill"
     publisher: "GitHub cursor/plugins"
     note: "The skill targets costly failures and limits each claim to the scope of its check."
+    accessed: "2026-12-15"
+  - url: https://every.to/compound-engineering/guides/packs
+    title: "Compound Engineering Packs"
+    publisher: "Every"
+    note: "Teams can share Markdown rules pinned to a Git revision. Each rule declares applies_when conditions and can cite sources without checking them."
+    accessed: "2026-12-15"
+  - url: https://github.com/EveryInc/compound-engineering-plugin
+    title: "compound-engineering-plugin"
+    publisher: "GitHub EveryInc"
+    note: "The open-source plugin includes evaluations that compare agent behaviour with and without Compound Packs."
     accessed: "2026-12-15"
   - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/principles/make-operations-idempotent.md
     title: "Make retryable operations idempotent"
@@ -68,6 +79,10 @@ Reserve laws for cases where you can name the harm and show a violation.
 Rat Stack adapts [Lauren Tan's](/lore/poteto-lauren-tan-2500-prs-dune) [pstack](https://github.com/cursor/plugins/tree/main/pstack) under the [MIT license](https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/LICENSE).
 Its playbooks select skills for a task. Its [formal verification skill](https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/skills/create-formal-verification-skill/SKILL.md) focuses on costly mistakes that tests struggle to reach.
 
+Every's [Compound Packs](https://every.to/compound-engineering/guides/packs) let teams share Markdown rules pinned to a Git revision.
+An operations team could set `applies_when` to “reviewing a shift handover” and require a list of open incidents.
+The rule's `evidence` field records its source without running a check.
+
 [Rat Stack mode](/skills/rat-stack-mode) keeps the principles in [one directory](https://github.com/joelhooks/rat-stack/tree/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/principles).
 Each principle names its support under **Held by**.
 The [retry principle](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/principles/make-operations-idempotent.md) names two tests and leaves other operations to review.
@@ -84,6 +99,10 @@ Start with the failure the specification rules out. Choose the smallest [fence](
 If two designs keep the same promise, let both through. Add a rule when you can show the failure it prevents.
 
 ## What the evidence covers {#evidence}
+
+Rat Stack pairs principles with behaviour checks that fail on a counterexample.
+The [verification ledger](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) shows which checks catch a changed retry key.
+Whether the recipient removes duplicates remains unchecked.
 
 Label each claim separately. Record the revision, conditions and result alongside the method.
 
