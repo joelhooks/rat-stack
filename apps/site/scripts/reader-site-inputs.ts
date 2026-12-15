@@ -76,7 +76,15 @@ export const documentMetadata = (path: string, html: string) => {
   const image = tags.find((tag) => tag.attribs.property === "og:image")?.attribs
     .content;
 
-  if (title === undefined || description === undefined || image === undefined) {
+  const ogImageAlt = tags.find((tag) => tag.attribs.property === "og:image:alt")
+    ?.attribs.content;
+
+  if (
+    ogImageAlt === undefined ||
+    title === undefined ||
+    description === undefined ||
+    image === undefined
+  ) {
     throw new Error(`Reader metadata is incomplete at ${path}`);
   }
 
@@ -98,6 +106,7 @@ export const documentMetadata = (path: string, html: string) => {
     description,
     discoveryLinks: markdownDiscoveryLinks(path),
     jsonLd: jsonLdPolicy(path),
+    ogImageAlt,
     ogImagePath: image.replace("__RATSTACK_ORIGIN__", ""),
     robots: tags.some(
       (tag) =>
