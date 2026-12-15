@@ -1,0 +1,113 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http:&#47;&#47;www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="title desc">
+  <title id="title">Request lifetimes and the isolate cache</title>
+  <desc id="desc">Request B fails when it awaits A’s pending read. Independent reads let both finish and give C a cache hit. Two reads are safe. Share the value only after decoding succeeds.</desc>
+  <defs>
+    <style>text {
+        font-family: 'DejaVu Sans Mono', monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#e2e8f0" />
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#ff70b9" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="800" fill="#181825" />
+
+  <g id="section-broken">
+
+    <rect x="64" y="52" width="92" height="28" fill="#ff70b9" />
+    <text x="110" y="71" font-size="18" font-weight="700" fill="#181825" text-anchor="middle" letter-spacing="0.6">BROKEN</text>
+    <text x="172" y="71" font-size="19" font-weight="700" fill="#e2e8f0" letter-spacing="0.5">CACHING PENDING ASSET READ</text>
+
+    <text x="64" y="132" font-size="17" font-weight="700" fill="#e2e8f0">ISOLATE</text>
+    <text x="64" y="150" font-size="17" font-weight="700" fill="#e2e8f0">CACHE</text>
+
+    <rect x="220" y="106" width="916" height="52" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="262" y="137" font-size="15" font-weight="500" fill="#e2e8f0" text-anchor="middle">EMPTY</text>
+
+    <rect x="310" y="112" width="820" height="40" fill="#181825" stroke="#ff70b9" stroke-width="1.5" stroke-dasharray="6 4" />
+    <text x="720" y="137" font-size="17" font-weight="700" fill="#ff70b9" text-anchor="middle">PENDING ASSET READ (UNFINISHED I/O)</text>
+
+    <text x="64" y="227" font-size="18" font-weight="700" fill="#e2e8f0">REQUEST A</text>
+
+    <rect x="240" y="198" width="760" height="46" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <line x1="310" y1="198" x2="310" y2="244" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="275" y="226" font-size="17" font-weight="700" fill="#e2e8f0" text-anchor="middle">MISS</text>
+    <text x="655" y="226" font-size="17" font-weight="500" fill="#e2e8f0" text-anchor="middle">ASSET READ (I/O IN PROGRESS)</text>
+
+    <polyline points="310,198 310,161" fill="none" stroke="#ff70b9" stroke-width="1.5" marker-end="url(#arrow-pink)" />
+    <text x="322" y="182" font-size="14" font-weight="700" fill="#ff70b9">CACHE PENDING</text>
+
+    <text x="64" y="307" font-size="18" font-weight="700" fill="#e2e8f0">REQUEST B</text>
+
+    <rect x="490" y="278" width="350" height="46" fill="#181825" stroke="#ff70b9" stroke-width="1.5" />
+    <line x1="740" y1="278" x2="740" y2="324" stroke="#ff70b9" stroke-width="1.5" />
+    <text x="615" y="306" font-size="17" font-weight="500" fill="#e2e8f0" text-anchor="middle">AWAITS A’S I/O</text>
+
+    <rect x="740" y="278" width="100" height="46" fill="#ff70b9" />
+    <text x="790" y="307" font-size="19" font-weight="700" fill="#181825" text-anchor="middle">1101</text>
+
+    <polyline points="490,152 490,274" fill="none" stroke="#ff70b9" stroke-width="1.5" marker-end="url(#arrow-pink)" />
+    <text x="502" y="182" font-size="14" font-weight="700" fill="#ff70b9">READS PENDING</text>
+
+    <line x1="220" y1="354" x2="1088" y2="354" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+    <text x="1136" y="358" font-size="14" font-weight="700" fill="#e2e8f0" text-anchor="end">TIME</text>
+  </g>
+
+  <line x1="64" y1="388" x2="1136" y2="388" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4 4" />
+
+  <g id="section-correct">
+
+    <rect x="64" y="416" width="92" height="28" fill="#e2e8f0" />
+    <text x="110" y="435" font-size="18" font-weight="700" fill="#181825" text-anchor="middle" letter-spacing="0.6">CORRECT</text>
+    <text x="172" y="435" font-size="19" font-weight="700" fill="#e2e8f0" letter-spacing="0.5">CACHE COMPLETED VALUE</text>
+    <text x="1136" y="435" font-size="18" font-weight="700" fill="#ff70b9" text-anchor="end">TWO READS ARE SAFE</text>
+
+    <text x="64" y="494" font-size="17" font-weight="700" fill="#e2e8f0">ISOLATE</text>
+    <text x="64" y="512" font-size="17" font-weight="700" fill="#e2e8f0">CACHE</text>
+
+    <rect x="220" y="468" width="916" height="52" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="480" y="499" font-size="17" font-weight="500" fill="#e2e8f0" text-anchor="middle">EMPTY (NO PENDING ENTRY)</text>
+
+    <rect x="740" y="474" width="390" height="40" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="935" y="499" font-size="17" font-weight="700" fill="#e2e8f0" text-anchor="middle">COMPLETED VALUE</text>
+
+    <text x="64" y="582" font-size="18" font-weight="700" fill="#e2e8f0">REQUEST A</text>
+    <rect x="240" y="554" width="500" height="44" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <line x1="310" y1="554" x2="310" y2="598" stroke="#e2e8f0" stroke-width="1.5" />
+    <line x1="590" y1="554" x2="590" y2="598" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="275" y="581" font-size="17" font-weight="700" fill="#e2e8f0" text-anchor="middle">MISS</text>
+    <text x="450" y="581" font-size="17" font-weight="500" fill="#e2e8f0" text-anchor="middle">ASSET READ</text>
+    <text x="665" y="581" font-size="17" font-weight="700" fill="#e2e8f0" text-anchor="middle">DECODE OK</text>
+
+    <polyline points="740,554 740,523" fill="none" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+    <text x="728" y="542" font-size="14" font-weight="700" fill="#e2e8f0" text-anchor="end">CACHE VALUE</text>
+
+    <text x="64" y="646" font-size="18" font-weight="700" fill="#e2e8f0">REQUEST B</text>
+    <rect x="340" y="618" width="500" height="44" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <line x1="410" y1="618" x2="410" y2="662" stroke="#e2e8f0" stroke-width="1.5" />
+    <line x1="690" y1="618" x2="690" y2="662" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="375" y="645" font-size="17" font-weight="700" fill="#e2e8f0" text-anchor="middle">MISS</text>
+    <text x="550" y="645" font-size="17" font-weight="500" fill="#e2e8f0" text-anchor="middle">OWN ASSET READ</text>
+    <text x="765" y="645" font-size="17" font-weight="700" fill="#e2e8f0" text-anchor="middle">DECODE OK</text>
+
+    <polyline points="840,618 840,523" fill="none" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+    <text x="64" y="710" font-size="18" font-weight="700" fill="#e2e8f0">REQUEST C</text>
+    <rect x="910" y="682" width="190" height="44" fill="#181825" stroke="#ff70b9" stroke-width="1.5" />
+    <line x1="976" y1="682" x2="976" y2="726" stroke="#ff70b9" stroke-width="1.5" />
+    <text x="943" y="709" font-size="17" font-weight="700" fill="#ff70b9" text-anchor="middle">HIT</text>
+    <text x="1038" y="709" font-size="17" font-weight="500" fill="#e2e8f0" text-anchor="middle">CACHED</text>
+
+    <polyline points="910,514 910,678" fill="none" stroke="#ff70b9" stroke-width="1.5" marker-end="url(#arrow-pink)" />
+    <text x="922" y="542" font-size="14" font-weight="700" fill="#ff70b9">CACHE HIT</text>
+
+    <line x1="220" y1="752" x2="1088" y2="752" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+    <text x="1136" y="756" font-size="14" font-weight="700" fill="#e2e8f0" text-anchor="end">TIME</text>
+  </g>
+</svg>

@@ -50,11 +50,25 @@ The cold-isolate 1101 failure in [PR #64](https://github.com/joelhooks/rat-stack
 
 Concurrent misses can repeat a read. They do not wait for another request's unfinished read.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/cache-completed-values-dark.svg" width="1200" height="800" />
+<img src="/diagrams/cache-completed-values-light.svg" width="1200" height="800" alt="Request B fails when it awaits A’s pending read. Independent reads let both finish and give C a cache hit." loading="lazy" />
+</picture>
+<figcaption>Two reads are safe. Share the value only after decoding succeeds.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Two reads are safe. Share the value only after decoding succeeds.
+
 ```text
 request A ── cache miss ── asset read ── completed value ── cache
 request B ── cache miss ── asset read ── completed value ── cache
 request C ── cache hit  ──────────────────────────────── value
 ```
+</AgentOnly>
 
 The cache is a derived copy of generated content assets. The content build writes those assets; requests store only successfully decoded values.
 

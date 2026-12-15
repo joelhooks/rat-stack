@@ -1,0 +1,109 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http:&#47;&#47;www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" role="img" aria-labelledby="title desc">
+  <title id="title">Worker initialization at deploy and runtime</title>
+  <desc id="desc">The runtime guard separates deploy-time Stage access from request handling. The old unguarded lookup failed with error 1101. Check the runtime flag before asking for Stage. Only deployment declares the rate limits and WorkerLoader.</desc>
+  <defs>
+    <style>text {
+        font-family: 'DejaVu Sans Mono', monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#1e293b" />
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#bd0067" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1500" height="1000" fill="#ffffff" />
+
+  <g id="header">
+    <text x="70" y="74" font-size="25" font-weight="700" fill="#1e293b" letter-spacing="0.08em">WORKER INIT EFFECT</text>
+    <line x1="70" y1="96" x2="1430" y2="96" stroke="#1e293b" stroke-width="1" />
+
+    <line x1="1030" y1="67" x2="1075" y2="67" stroke="#1e293b" stroke-width="2" marker-end="url(#arrow-slate)" />
+    <text x="1088" y="72" font-size="17" font-weight="500" fill="#1e293b">Normal path</text>
+
+    <line x1="1225" y1="67" x2="1270" y2="67" stroke="#ff1493" stroke-width="2" marker-end="url(#arrow-pink)" />
+    <text x="1283" y="72" font-size="17" font-weight="600" fill="#bd0067">Historical bypass</text>
+  </g>
+
+  <g id="zones">
+
+    <rect x="780" y="145" width="650" height="190" fill="#ffffff" stroke="#1e293b" stroke-width="1.25" stroke-dasharray="6 4" />
+    <rect x="798" y="135" width="100" height="20" fill="#ffffff" />
+    <text x="808" y="150" font-size="17" font-weight="700" fill="#1e293b" letter-spacing="0.12em">DEPLOY</text>
+
+    <rect x="780" y="385" width="650" height="495" fill="#ffffff" stroke="#1e293b" stroke-width="1.25" stroke-dasharray="6 4" />
+    <rect x="798" y="375" width="205" height="20" fill="#ffffff" />
+    <text x="808" y="390" font-size="17" font-weight="700" fill="#1e293b" letter-spacing="0.12em">RUNTIME ISOLATE</text>
+
+    <text x="810" y="612" font-size="15" font-weight="600" fill="#bd0067" letter-spacing="0.1em">HISTORICAL BYPASS PATH</text>
+    <line x1="1060" y1="608" x2="1400" y2="608" stroke="#ff1493" stroke-width="1" stroke-dasharray="4 4" />
+  </g>
+
+  <g id="connectors">
+
+    <line x1="280" y1="490" x2="352" y2="490" stroke="#1e293b" stroke-width="1.75" marker-end="url(#arrow-slate)" />
+
+    <polyline points="502,432 502,240 806,240" fill="none" stroke="#1e293b" stroke-width="1.75" marker-end="url(#arrow-slate)" />
+    <rect x="615" y="226" width="68" height="28" fill="#ffffff" />
+    <text x="649" y="245" font-size="17" font-weight="600" fill="#1e293b" text-anchor="middle">false</text>
+
+    <line x1="1020" y1="240" x2="1068" y2="240" stroke="#1e293b" stroke-width="1.75" marker-end="url(#arrow-slate)" />
+
+    <line x1="650" y1="490" x2="806" y2="490" stroke="#1e293b" stroke-width="1.75" marker-end="url(#arrow-slate)" />
+    <rect x="692" y="476" width="56" height="28" fill="#ffffff" />
+    <text x="720" y="495" font-size="17" font-weight="600" fill="#1e293b" text-anchor="middle">true</text>
+
+    <line x1="1040" y1="490" x2="1102" y2="490" stroke="#1e293b" stroke-width="1.75" marker-end="url(#arrow-slate)" />
+
+    <polyline points="502,548 502,745 804,745" fill="none" stroke="#ff1493" stroke-width="2" marker-end="url(#arrow-pink)" />
+    <rect x="556" y="731" width="184" height="28" fill="#ffffff" />
+    <text x="648" y="750" font-size="17" font-weight="600" fill="#bd0067" text-anchor="middle">historical bypass</text>
+
+    <line x1="1010" y1="745" x2="1046" y2="745" stroke="#ff1493" stroke-width="2" marker-end="url(#arrow-pink)" />
+
+    <line x1="1264" y1="745" x2="1298" y2="745" stroke="#ff1493" stroke-width="2" marker-end="url(#arrow-pink)" />
+  </g>
+
+  <g id="nodes">
+
+    <rect x="70" y="445" width="210" height="90" fill="#ffffff" stroke="#1e293b" stroke-width="1.75" />
+    <text x="175" y="484" font-size="22" font-weight="600" fill="#1e293b" text-anchor="middle">Worker init</text>
+    <text x="175" y="508" font-size="22" font-weight="600" fill="#1e293b" text-anchor="middle">effect</text>
+
+    <rect x="355" y="432" width="295" height="116" fill="#ffffff" stroke="#1e293b" stroke-width="2" />
+    <rect x="466" y="422" width="72" height="20" fill="#ffffff" />
+    <text x="502" y="437" font-size="15" font-weight="700" fill="#1e293b" text-anchor="middle" letter-spacing="0.14em">GUARD</text>
+    <text x="502" y="484" font-size="20" font-weight="700" fill="#1e293b" text-anchor="middle">__ALCHEMY_RUNTIME__</text>
+    <text x="502" y="510" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">=== true</text>
+
+    <rect x="810" y="195" width="210" height="90" fill="#ffffff" stroke="#1e293b" stroke-width="1.75" />
+    <text x="915" y="234" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">Stage</text>
+    <text x="915" y="258" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">available</text>
+
+    <rect x="1072" y="195" width="328" height="90" fill="#ffffff" stroke="#1e293b" stroke-width="1.75" />
+    <text x="1236" y="234" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">Declare rate-limit</text>
+    <text x="1236" y="258" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">namespaces &amp; WorkerLoader</text>
+
+    <rect x="810" y="445" width="230" height="90" fill="#ffffff" stroke="#1e293b" stroke-width="1.75" />
+    <text x="925" y="484" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">Skip</text>
+    <text x="925" y="508" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">declarations</text>
+
+    <rect x="1106" y="445" width="294" height="90" fill="#ffffff" stroke="#1e293b" stroke-width="1.75" />
+    <text x="1253" y="496" font-size="20" font-weight="600" fill="#1e293b" text-anchor="middle">Serve requests</text>
+
+    <rect x="808" y="700" width="202" height="90" fill="#ffffff" stroke="#ff1493" stroke-width="2" />
+    <text x="909" y="739" font-size="20" font-weight="600" fill="#bd0067" text-anchor="middle">unguarded</text>
+    <text x="909" y="763" font-size="20" font-weight="600" fill="#bd0067" text-anchor="middle">yield* Stage</text>
+
+    <rect x="1050" y="700" width="214" height="90" fill="#ffffff" stroke="#ff1493" stroke-width="2" />
+    <text x="1157" y="739" font-size="17" font-weight="600" fill="#bd0067" text-anchor="middle">Service not found:</text>
+    <text x="1157" y="763" font-size="20" font-weight="600" fill="#bd0067" text-anchor="middle">Stage</text>
+
+    <rect x="1302" y="700" width="98" height="90" fill="#ffffff" stroke="#ff1493" stroke-width="2.25" />
+    <text x="1351" y="753" font-size="28" font-weight="700" fill="#bd0067" text-anchor="middle">1101</text>
+  </g>
+</svg>
