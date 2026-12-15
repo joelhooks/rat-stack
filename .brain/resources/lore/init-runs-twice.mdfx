@@ -40,6 +40,20 @@ A Cloudflare Worker's initialization effect runs twice. It runs when Alchemy dec
 
 On 2026-09-24, stage-specific rate-limit declarations used `yield* Stage` in the Worker initializer. The runtime did not have that deploy-time service, so production returned error 1101 for about three minutes.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/init-runs-twice-dark.svg" width="1200" height="800" />
+<img src="/diagrams/init-runs-twice-light.svg" width="1200" height="800" alt="The runtime guard separates deploy-time Stage access from request handling. The old unguarded lookup failed with error 1101." loading="lazy" />
+</picture>
+<figcaption>Check the runtime flag before asking for Stage. Only deployment declares the rate limits and WorkerLoader.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Check the runtime flag before asking for Stage. Only deployment declares the rate limits and WorkerLoader.
+</AgentOnly>
+
 The first change, [commit 95687ec](https://github.com/joelhooks/rat-stack/commit/95687ec906a6b4cde99a5b8e5df77115695833a8), added stage-specific rate-limit namespaces but evaluated them during Worker initialization. [A revert](https://github.com/joelhooks/rat-stack/commit/9da5f9d) backed it out; [commit 6e85432](https://github.com/joelhooks/rat-stack/commit/6e85432034400df8e49a9354a4cab1246d7cece0) fixed it by declaring the resources only when `globalThis.__ALCHEMY_RUNTIME__ !== true`. The check now surrounds the rate-limit declarations and WorkerLoader declaration; the request-serving handler remains available at runtime.
 
 `apps/site/src/worker.ts` shows the boundary. `apps/site/test/worker-runtime-init.test.ts` sets the runtime flag and provides only runtime bindings. It starts the worker and checks that a request returns 404 rather than crashing.

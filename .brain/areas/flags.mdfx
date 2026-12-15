@@ -113,6 +113,20 @@ An alarm projects that committed value to KV. Failed projection keeps the marker
 
 Readers use KV and never call the Durable Object.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/flags-dark.svg" width="1200" height="800" />
+<img src="/diagrams/flags-light.svg" width="1200" height="800" alt="An optional operator ledger commits each change and projects it to KV. Production readers use KV, which can lag by 60 seconds or more." loading="lazy" />
+</picture>
+<figcaption>With the ledger enabled, the Durable Object decides which writes succeed. Readers can still see an older value in KV.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+With the ledger enabled, the Durable Object decides which writes succeed. Readers can still see an older value in KV.
+</AgentOnly>
+
 KV changes may take 60 seconds or more to reach another location.
 The observed old value in an attempt may be stale. Climb validation uses the DO's authoritative position.
 Use deployment settings or a stronger control path for kill switches and safety stops.
