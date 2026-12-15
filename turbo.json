@@ -69,6 +69,17 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
+    "@rat-stack/swag#test:lean": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["GITHUB_ACTIONS"],
+      "outputs": []
+    },
+    "@rat-stack/swag#test": {
+      "dependsOn": ["build", "test:lean"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
+    },
     "//#lint": {
       "dependsOn": ["@rat-stack/site#generate"],
       "outputs": []
@@ -160,6 +171,8 @@
         "!$TURBO_ROOT$/packages/**/node_modules/**",
         "!$TURBO_ROOT$/apps/**/dist/**",
         "!$TURBO_ROOT$/packages/**/dist/**",
+        "!$TURBO_ROOT$/packages/swag/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/swag/formal/lake-manifest.json",
         "!$TURBO_ROOT$/apps/**/.turbo/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "!$TURBO_ROOT$/apps/**/*.generated.ts",
@@ -194,6 +207,8 @@
         "!$TURBO_ROOT$/packages/**/node_modules/**",
         "!$TURBO_ROOT$/apps/**/dist/**",
         "!$TURBO_ROOT$/packages/**/dist/**",
+        "!$TURBO_ROOT$/packages/swag/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/swag/formal/lake-manifest.json",
         "!$TURBO_ROOT$/apps/**/.turbo/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "!$TURBO_ROOT$/apps/**/*.generated.ts",
@@ -233,6 +248,8 @@
         "!$TURBO_ROOT$/packages/**/node_modules/**",
         "!$TURBO_ROOT$/apps/**/dist/**",
         "!$TURBO_ROOT$/packages/**/dist/**",
+        "!$TURBO_ROOT$/packages/swag/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/swag/formal/lake-manifest.json",
         "!$TURBO_ROOT$/apps/**/.turbo/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "!$TURBO_ROOT$/apps/**/*.generated.ts",
@@ -285,6 +302,8 @@
         "!$TURBO_ROOT$/packages/**/node_modules/**",
         "!$TURBO_ROOT$/apps/**/dist/**",
         "!$TURBO_ROOT$/packages/**/dist/**",
+        "!$TURBO_ROOT$/packages/swag/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/swag/formal/lake-manifest.json",
         "!$TURBO_ROOT$/apps/**/.turbo/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "!$TURBO_ROOT$/apps/**/*.generated.ts",
@@ -351,6 +370,8 @@
         "!$TURBO_ROOT$/packages/**/node_modules/**",
         "!$TURBO_ROOT$/apps/**/dist/**",
         "!$TURBO_ROOT$/packages/**/dist/**",
+        "!$TURBO_ROOT$/packages/swag/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/swag/formal/lake-manifest.json",
         "!$TURBO_ROOT$/apps/**/.turbo/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "!$TURBO_ROOT$/apps/**/*.generated.ts",
