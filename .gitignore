@@ -36,3 +36,6 @@ apps/site/src/.bundled-content.*/
 
 # Muster packet reports and notes in worker clones
 .pi/muster/
+
+packages/swag/formal/.lake/
+packages/swag/formal/lake-manifest.json
