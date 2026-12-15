@@ -25,10 +25,6 @@ export interface AgentSignupOptions {
   readonly contacts: (submissionId: string) => JoinContactStub;
   readonly applicationIds: () => Effect.Effect<readonly string[]>;
   readonly noteApplication?: (submissionId: string) => Effect.Effect<void>;
-  readonly markPending?: (
-    submissionId: string,
-    pending: boolean
-  ) => Effect.Effect<void>;
   readonly sweep?: {
     readonly ids: () => Effect.Effect<readonly string[]>;
     readonly schedule: (run: Effect.Effect<void>) => Effect.Effect<void>;
@@ -49,11 +45,7 @@ export const agentSignupLayer = (
     joinRetentionBackfillLayer(options.applicationIds)
   ).pipe(
     Layer.provideMerge(
-      joinContactStoreLayer(
-        options.contacts,
-        options.noteApplication,
-        options.markPending
-      ).pipe(
+      joinContactStoreLayer(options.contacts, options.noteApplication).pipe(
         Layer.provideMerge(
           Layer.mergeAll(
             options.intake,

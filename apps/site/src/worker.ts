@@ -434,8 +434,6 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
           tokenSecret: tokenSecret.value,
           typesafeApiKey,
         }).pipe(Layer.provide(FetchHttpClient.layer)),
-        markPending: (submissionId, pending) =>
-          interestIndex.getByName("index").markPending(submissionId, pending),
         noteApplication: (submissionId) =>
           interestIndex.getByName("index").noteApplication(submissionId),
         sweep: {

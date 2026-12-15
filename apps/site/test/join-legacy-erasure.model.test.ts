@@ -13,6 +13,10 @@ import {
 import { Effect, Layer, Redacted, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import {
+  memoryStorage,
+  memoryIndex,
+} from "../../../packages/core/test/fixtures/join-memory.js";
 import { makeScriptedIntakeEvents } from "../../../packages/core/test/fixtures/scripted-intake-events.js";
 import { scriptedIntakeLayer } from "../../../packages/core/test/fixtures/scripted-intake.js";
 import {
@@ -31,30 +35,15 @@ it.effect.prop(
   ({ failDelete, legacy, state }) =>
     Effect.gen(function* eraseHistory() {
       const entries = new Map<string, unknown>();
-      const pending = new Set<string>();
-      const orphanedMarkers: string[] = [];
+      const index = memoryIndex();
       const id = "synthetic-legacy-submission";
       let deleteUnavailable = false;
 
-      const cell = joinContactCell({
-        get: (key) => Effect.sync(() => entries.get(key)),
-        put: (key, value) =>
-          Effect.sync(() => {
-            entries.set(key, value);
-
-            if (key === "join-erase-request" && !pending.has(id)) {
-              orphanedMarkers.push(id);
-            }
-          }),
-        delete: (key) =>
-          Effect.suspend(() =>
-            key === JOIN_CONTACT_KEY && deleteUnavailable
-              ? Effect.die("synthetic payload delete unavailable")
-              : Effect.sync(() => entries.delete(key))
-          ),
-        setAlarm: () => Effect.void,
+      const storage = memoryStorage(entries, {
+        rejectDelete: (key) => key === JOIN_CONTACT_KEY && deleteUnavailable,
       });
 
+      const cell = joinContactCell(storage, index.apply);
       const vault = yield* makeMemoryIntakeVault;
 
       const originalEvents = yield* IntakeEvents.pipe(
@@ -63,18 +52,7 @@ it.effect.prop(
 
       const contacts = yield* JoinContactStore.pipe(
         Effect.provide(
-          joinContactStoreLayer(
-            () => cell,
-            () => Effect.void,
-            (submissionId, marked) =>
-              Effect.sync(() => {
-                if (marked) {
-                  pending.add(submissionId);
-                } else {
-                  pending.delete(submissionId);
-                }
-              })
-          ).pipe(
+          joinContactStoreLayer(() => cell).pipe(
             Layer.provide(
               InterestTokens.layer(Redacted.make("synthetic-legacy-secret"))
             )
@@ -106,9 +84,10 @@ it.effect.prop(
 
         entries.set(JOIN_CONTACT_KEY, stored.sealed);
         entries.delete("join-contact-meta");
+        entries.delete("join-index-id");
+        entries.delete("join-index-outbox");
       }
 
-      pending.clear();
       yield* originalEvents.record([
         {
           actor,
@@ -149,7 +128,12 @@ it.effect.prop(
         eraser.erase([id])
       ).pipe(Effect.provide(IntakeErasure.layer.pipe(Layer.provide(services))));
 
-      expect(orphanedMarkers).toEqual([]);
+      if (failDelete) {
+        expect(storage.alarm).toBeDefined();
+      }
+
+      yield* cell.alarm();
+      const pending = new Set(index.ids());
       expect(yield* events.eraseCalls).toContain(actor);
       expect((yield* vault.contents).size).toBe(0);
       expect(result).toMatchObject({
@@ -170,7 +154,8 @@ it.effect.prop(
 
       expect(entries.has(JOIN_CONTACT_KEY)).toBe(false);
       expect(entries.has("join-erase-request")).toBe(false);
-      expect(pending.size).toBe(0);
+      yield* cell.alarm();
+      expect(index.ids()).toEqual([]);
       expect((yield* vault.contents).size).toBe(0);
     }),
   { arbitrary: { runs: 100 } }

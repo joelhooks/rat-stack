@@ -1,14 +1,17 @@
 import { expect, it } from "@effect/vitest";
-import { JOIN_CONTACT_RETENTION_MILLIS } from "@rat-stack/core/join-interest";
-import { Clock, DateTime, Effect, Option, Ref, Schema } from "effect";
+import {
+  JOIN_CONTACT_RETENTION_MILLIS,
+  JoinOutbox,
+} from "@rat-stack/core/join-interest";
+import { Clock, DateTime, Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 
+import { memoryStorage } from "../../../packages/core/test/fixtures/join-memory.js";
 import {
   JOIN_CONTACT_KEY,
   joinContactCell,
 } from "../src/interest/join-contact-cell.js";
-import type { JoinCellStorage } from "../src/interest/join-contact-cell.js";
 
 const Command = Schema.Struct({
   advance: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_401 })),
@@ -33,25 +36,18 @@ it.effect.prop(
   },
   ({ commands }) =>
     Effect.gen(function* retentionHistory() {
-      const entries = yield* Ref.make<ReadonlyMap<string, unknown>>(new Map());
-      const alarm = yield* Ref.make(Option.none<number>());
+      const storage = memoryStorage();
+      const { entries } = storage;
+      const id = "synthetic-retention";
 
-      const storage: JoinCellStorage = {
-        delete: (key) =>
-          Ref.update(entries, (held) => {
-            const next = new Map(held);
-            next.delete(key);
-
-            return next;
-          }),
-        get: (key) =>
-          Ref.get(entries).pipe(Effect.map((held) => held.get(key))),
-        put: (key, value) =>
-          Ref.update(entries, (held) => new Map(held).set(key, value)),
-        setAlarm: (at) => Ref.set(alarm, Option.some(at)),
+      const options = {
+        submissionId: id,
+        contactRef: "synthetic-retention-contact",
+        pending: undefined,
+        retentionDeadlineAt: undefined,
       };
 
-      let cell = joinContactCell(storage);
+      let cell = joinContactCell(storage, () => Effect.void);
 
       const deadline =
         (yield* Clock.currentTimeMillis) + JOIN_CONTACT_RETENTION_MILLIS;
@@ -61,26 +57,23 @@ it.effect.prop(
       let handedToDrovr = false;
       let handedToDrovrAt: string | null = null;
       let sealed = "first-sealed-contact";
-      yield* cell.joinSave(
-        sealed,
-        false,
-        deadline,
-        "synthetic-retention-contact"
-      );
+      yield* cell.joinSave(sealed, {
+        ...options,
+        retentionDeadlineAt: deadline,
+      });
 
       for (const [index, command] of commands.entries()) {
         yield* TestClock.adjust(command.advance * 1000);
         const now = yield* Clock.currentTimeMillis;
-        const alarmAt = Option.getOrUndefined(yield* Ref.get(alarm));
+        const alarmAt = storage.alarm;
 
         if (alarmAt !== undefined && alarmAt <= now) {
           yield* cell.alarm();
-
-          erased = true;
+          erased ||= now >= deadline;
         }
 
         if (command.kind === "restart") {
-          cell = joinContactCell(storage);
+          cell = joinContactCell(storage, () => Effect.void);
         } else if (command.kind === "erase" || command.kind === "accepted") {
           if (command.kind === "accepted") {
             if (!handedToDrovr) {
@@ -91,25 +84,24 @@ it.effect.prop(
             handedToDrovr = true;
           }
 
-          yield* cell.joinErase();
+          yield* cell.joinErase(id);
           erased = true;
         } else if (command.kind === "requestErase") {
-          yield* cell.joinRequestErase();
-          yield* cell.joinErase();
+          yield* cell.joinRequestErase(id);
+          yield* cell.joinErase(id);
           marker = true;
           erased = true;
         } else if (command.kind === "tombstone") {
-          yield* cell.joinCompleteErasure();
+          yield* cell.joinCompleteErasure(id);
           marker = false;
         } else if (command.kind === "alarm") {
           yield* cell.alarm();
         } else {
           sealed = `sealed-contact-${index}`;
-          yield* cell.joinSave(
-            sealed,
-            false,
-            now + JOIN_CONTACT_RETENTION_MILLIS
-          );
+          yield* cell.joinSave(sealed, {
+            ...options,
+            retentionDeadlineAt: now + JOIN_CONTACT_RETENTION_MILLIS,
+          });
         }
 
         expect(yield* cell.joinRead()).toBe(erased ? undefined : sealed);
@@ -123,10 +115,23 @@ it.effect.prop(
               }
             : undefined
         );
-        expect(Option.getOrUndefined(yield* Ref.get(alarm))).toBe(deadline);
+
+        const row = yield* Schema.decodeUnknownEffect(JoinOutbox)(
+          entries.get("join-index-outbox")
+        );
+
+        if (row.seq > row.ackedSeq) {
+          expect(storage.alarm).toBeGreaterThan(now);
+
+          if (!erased) {
+            expect(storage.alarm).toBeLessThanOrEqual(deadline);
+          }
+        } else {
+          expect(storage.alarm).toBe(erased ? undefined : deadline);
+        }
 
         if (erased) {
-          expect((yield* Ref.get(entries)).has(JOIN_CONTACT_KEY)).toBe(false);
+          expect(entries.has(JOIN_CONTACT_KEY)).toBe(false);
         }
       }
 
@@ -134,8 +139,8 @@ it.effect.prop(
       yield* TestClock.adjust(Math.max(0, deadline - now));
       yield* cell.alarm();
 
-      expect((yield* Ref.get(entries)).has(JOIN_CONTACT_KEY)).toBe(false);
-      yield* cell.joinSave("late-result", false);
+      expect(entries.has(JOIN_CONTACT_KEY)).toBe(false);
+      yield* cell.joinSave("late-result", options);
       expect(yield* cell.joinRead()).toBeUndefined();
       expect((yield* cell.joinReadErasure()) !== undefined).toBe(marker);
     }),
