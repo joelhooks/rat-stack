@@ -3,6 +3,7 @@ import type { Layer } from "effect";
 import { Effect, Match, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
+import { CurrentSurface } from "./authorize.js";
 import {
   discoverCatalog,
   toCatalog,
@@ -146,8 +147,13 @@ export interface CodeModeOptions extends ExecuteOptions {
   readonly searchLimit?: number | undefined;
 }
 
-type NeedsApprovalOf<Caps extends readonly AnyCapability[]> =
-  true extends ContractOf<Caps[number]>["needsApproval"] ? true : false;
+type NeedsApprovalOf<Caps extends readonly AnyCapability[]> = ContractOf<
+  Caps[number]
+>["authorization"] extends undefined
+  ? true extends ContractOf<Caps[number]>["needsApproval"]
+    ? true
+    : false
+  : false;
 
 export interface CodeModeProjection<Caps extends readonly AnyCapability[]> {
   readonly catalog: Catalog;
@@ -231,6 +237,7 @@ export const invokerFor = <const Caps extends readonly AnyCapability[]>(
             ),
           onSuccess: (decoded) =>
             run(decoded).pipe(
+              Effect.provideService(CurrentSurface, "code-mode"),
               Effect.provideContext(context),
               Effect.matchEffect({
                 onFailure: (error) =>
@@ -306,9 +313,12 @@ export const toExecuteCapability = <
       searchPage(catalog, query, limit ?? 5, offset ?? 0)
   );
 
-  const hasApproval = capabilities.some((item) => item.contract.needsApproval);
-  // SAFETY: Caps preserves the literal approval flag for the generated capability, and `some` over the same array computes exactly that flag.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- some over the same array computes the literal approval flag Caps carries.
+  const hasApproval =
+    capabilities.every((item) => item.contract.authorization === undefined) &&
+    capabilities.some((item) => item.contract.needsApproval);
+
+  // SAFETY: NeedsApprovalOf checks the same tuple for absent authorization and at least one approval requirement.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- every and some mirror the two conditions in NeedsApprovalOf.
   const needsApproval = hasApproval as NeedsApprovalOf<Caps>;
 
   const executeContract = defineContract("execute", {

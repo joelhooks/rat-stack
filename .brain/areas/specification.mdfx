@@ -13,6 +13,9 @@ group: system
 terms:
   - "Rat Stack Specification"
   - "conditional conformance laws"
+  - "authority boundary"
+  - "grant revocation"
+  - "role downgrade"
   - "owed work stays findable"
 sources:
   - url: https://github.com/joelhooks/rat-stack/blob/main/SPEC.md
@@ -34,6 +37,16 @@ sources:
     title: "Oxlint configuration"
     publisher: "rat-stack"
     note: "The rules that check imports and the files they cover."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md
+    title: "Authority boundary model and results"
+    publisher: "rat-stack"
+    note: "The assumptions, state counts and replay results for grant revocation and role downgrade."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b2420156c831cf56e2986857/packages/spec/README.md
+    title: "Checking a protocol and replaying a race"
+    publisher: "rat-stack"
+    note: "How the checker records a failing sequence and the test repeats it step by step."
     accessed: "2026-12-15"
   - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md
     title: "Join intake model and results"
@@ -58,6 +71,8 @@ In the [signup model](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a
 
 [Law 5](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#l5-owed-work-stays-findable) calls this a failure. Once the application accepts work, recovery must be able to find it until the application settles it.
 
+The [authority boundary model](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md) asks what happens when a caller loses permission during a request. A member starts a post. The owner revokes the grant before the write. If the request trusts its first check, the post still goes through.
+
 The [vision](/VISION.md) explains what to preserve when the design changes. The [specification](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) names the guarantees and shows what would break each one. [Rat Stack mode](/skills/rat-stack-mode) gives contributors the steps for this repository.
 
 ## The standard
@@ -76,8 +91,23 @@ Match the evidence to the claim. The [fence](/glossary#f) includes [lint rules](
 
 ## How to check
 
+Build the checker with `pnpm --filter @rat-stack/spec build`.
+
+### Check a permission change
+
+1. Run `pnpm --filter @rat-stack/core test test/authority-boundary-spec.test.ts`.
+2. Read the [model assumptions](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#bounds-and-assumptions). The final permission check and the start of the write happen together.
+3. Follow the [two replays](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#action-map). One repeats the grant revocation. The other refreshes a token after a role downgrade.
+4. Compare the write counts. In each case, the old permission allows one write. The current permission blocks it.
+
+The checker explores 12,968 distinct states for one request. It compares decisions across session, HTTP and [MCP](/lore/mcp-is-another-surface). A missing lookup stops the write.
+
+The [replays](https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b2420156c831cf56e2986857/packages/spec/README.md#replay-a-race) run in memory. A deployment needs its own checks.
+
+### Check recovery after a crash
+
 1. Read the [join model assumptions](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#assumptions). The base model saves the record and index together.
-2. Build the checker with `pnpm --filter @rat-stack/spec build`. Run `pnpm --filter @rat-stack/core exec vitest run test/join-intake-spec.test.ts`.
+2. Run `pnpm --filter @rat-stack/core exec vitest run test/join-intake-spec.test.ts`.
 3. Find the [test for separate writes](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts#L42-L49). It passes when the checker finds a violation of `OwedIsFindable`.
 4. Read the [counterexample](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#weaker-environments). Find the gap between marking the record and updating the index.
 5. Check the warnings. If the checker stops early, leave that claim open.

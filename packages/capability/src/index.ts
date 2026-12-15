@@ -16,6 +16,7 @@ export {
   type AnyCapability,
   type AnyContract,
   type ApprovalRequirement,
+  type AuthorizationRequirement,
   type Capability,
   type Contract,
   type ContractFailureOf,
@@ -113,3 +114,30 @@ export {
   type RpcOf,
   type RpcsOf,
 } from "./to-rpc-group.js";
+
+export {
+  Authorize,
+  AuthorizationDenied,
+  type AuthorizationRequest,
+  type AuthorizationSpec,
+  type AuthorizeService,
+} from "./authorize.js";
+
+export {
+  PrincipalKind,
+  TrustTier,
+  ResourceKind,
+  ActionClass,
+  SurfaceKind,
+  AuthorityVerdict,
+  AuthorityInput,
+  AuthorityVector,
+  AuthorityVectors,
+  evaluateAuthority,
+  verifyAuthorityPdp,
+  type AuthorityFacts,
+  type AuthorityCase,
+  type Verdict,
+  type AuthorityPdp,
+  type AuthorityMismatch,
+} from "./authority-matrix.js";

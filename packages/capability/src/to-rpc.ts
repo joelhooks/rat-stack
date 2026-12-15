@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
+import { CurrentSurface } from "./authorize.js";
 import type { AnyCapability, ContractOf, RequirementsOf } from "./contract.js";
 import { toRpcGroup } from "./to-rpc-group.js";
 import type { RpcsOf } from "./to-rpc-group.js";
@@ -51,7 +52,10 @@ export const toRpc = <const Caps extends readonly AnyCapability[]>(
         ) => Effect.Effect<unknown, unknown, RequirementsOf<Caps>>;
 
         handlers[capability.contract.name] = (payload) =>
-          run(payload).pipe(Effect.provideContext(context));
+          run(payload).pipe(
+            Effect.provideService(CurrentSurface, "rpc"),
+            Effect.provideContext(context)
+          );
       }
 
       // SAFETY: the loop uses each capability contract's exact name, and its handler dispatches through that contract's schema-backed RPC definition.

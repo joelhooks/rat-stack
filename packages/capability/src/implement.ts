@@ -1,6 +1,7 @@
 import { Data, Effect } from "effect";
 
 import { Approval } from "./approval.js";
+import { AuthorizationDenied, Authorize, CurrentSurface } from "./authorize.js";
 import { CallWatch } from "./call-watch.js";
 import type { Around } from "./call-watch.js";
 import type {
@@ -33,14 +34,41 @@ export const implement = <
     function* implementationHandler(input: never) {
       const watch = yield* CallWatch;
 
-      const run = contract.needsApproval
-        ? Effect.gen(function* approvedHandler() {
-            const approval = yield* Approval;
-            yield* approval.approve(contract.name, input);
+      const run = Effect.gen(function* gatedHandler() {
+        const { authorization, name } = contract;
 
-            return yield* handler(input);
-          })
-        : handler(input);
+        if (authorization !== undefined) {
+          const surface = yield* CurrentSurface;
+
+          if (
+            authorization.surfaces !== undefined &&
+            !authorization.surfaces.includes(surface)
+          ) {
+            return yield* AuthorizationDenied.refusal(name, "forbidden");
+          }
+
+          const policy = yield* Authorize;
+          yield* policy
+            .authorize({
+              ...authorization,
+              capabilityName: name,
+              input,
+              surface,
+            })
+            .pipe(
+              Effect.mapError(({ verdict }) =>
+                AuthorizationDenied.refusal(name, verdict)
+              )
+            );
+        }
+
+        if (contract.needsApproval) {
+          const approval = yield* Approval;
+          yield* approval.approve(name, input);
+        }
+
+        return yield* handler(input);
+      });
 
       return yield* watch.around(contract, input, run);
     }
@@ -51,7 +79,7 @@ export const implement = <
     handler: implementationHandler,
   });
 
-  // SAFETY: the runtime branch uses the same literal approval flag stored on the contract type and adds only the corresponding Approval requirement and ApprovalDenied failure.
+  // SAFETY: the wrapper reads the same authorization and approval fields that determine the service requirements and typed failures of Capability.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- The heterogeneous record erases its handler channels until the public generic type is restored.
   return capability as unknown as Capability<ContractType, Requirements>;
 };

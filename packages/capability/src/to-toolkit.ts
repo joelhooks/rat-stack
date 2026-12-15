@@ -3,6 +3,7 @@ import type { Layer } from "effect";
 import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
+import { CurrentSurface } from "./authorize.js";
 import { failureSchemaOf } from "./contract.js";
 import type {
   AnyCapability,
@@ -123,10 +124,14 @@ export const toToolkit = <const Caps extends readonly AnyCapability[]>(
               decodeEmptyInput(parameters).pipe(
                 Effect.orDie,
                 Effect.flatMap(run),
+                Effect.provideService(CurrentSurface, "mcp"),
                 Effect.provideContext(context)
               )
           : (parameters) =>
-              run(parameters).pipe(Effect.provideContext(context));
+              run(parameters).pipe(
+                Effect.provideService(CurrentSurface, "mcp"),
+                Effect.provideContext(context)
+              );
       }
 
       // SAFETY: same boundary as the toolkit cast: the record is keyed by the capabilities' names, which is exactly `HandlersFrom<ToolsOf<Caps>>`.
