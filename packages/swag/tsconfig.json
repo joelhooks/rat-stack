@@ -8,7 +8,11 @@
         "allowedUnstableApis": [
           "@effect/vitest",
           "@effect/platform-node/NodeServices",
+          "@effect/platform-node/NodeRuntime",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
           "effect/FileSystem",
+          "effect/Path",
           "effect/rpc/RpcMiddleware",
           "effect/Arbitrary",
           "effect/crypto/Digest",
@@ -17,5 +21,10 @@
       }
     ]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.lean.config.ts"
+  ]
 }
