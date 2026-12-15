@@ -1122,9 +1122,14 @@ it.effect("sets security headers on every response", () =>
       expect(Object.keys(executeResponses ?? {})).toContain("429");
 
       const imageResponse = yield* Effect.promise(
-        handler.bind(undefined, new Request("http://localhost/og/home.png"))
+        handler.bind(
+          undefined,
+          new Request(`http://localhost/og/home.png?v=${"a".repeat(64)}`)
+        )
       );
 
+      expect(imageResponse.status).toBe(200);
+      expect(imageResponse.headers.get("content-type")).toBe("image/png");
       expect(imageResponse.headers.get("cross-origin-resource-policy")).toBe(
         "cross-origin"
       );

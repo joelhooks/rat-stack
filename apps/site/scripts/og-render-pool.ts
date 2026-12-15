@@ -1,7 +1,7 @@
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 
-import { renderOgEmojiDataUrl, renderOgPng, renderOgSvg } from "@rat-stack/og";
+import { renderMarks, renderOgPng, renderOgSvg } from "@rat-stack/og";
 import type { OgPage } from "@rat-stack/og";
 import { Cause, Effect, Exit, Schema } from "effect";
 
@@ -11,14 +11,11 @@ import { OgWorkerMessage, reviveOgCause } from "./og-worker-protocol.ts";
 
 const defaultWorkerUrl = new URL("og-worker.ts", import.meta.url);
 
-const ogStepStage = (step: "emoji" | "input" | "png" | "svg") =>
+const ogStepStage = (step: "rat" | "input" | "png" | "svg") =>
   `og image ${step} step`;
 
-interface IndexedOgPage {
-  readonly description: string;
+interface IndexedOgPage extends OgPage {
   readonly index: number;
-  readonly routePath: `/${string}`;
-  readonly title: string;
 }
 
 interface RenderedCard {
@@ -30,7 +27,8 @@ interface RenderedCard {
 const runWorkerChunk = (
   workerUrl: URL,
   pages: readonly IndexedOgPage[],
-  emojiDataUrl: string,
+  marks: ReturnType<typeof renderMarks>,
+  displayFont: Buffer,
   regularFont: Buffer,
   boldFont: Buffer
 ) =>
@@ -58,13 +56,9 @@ const runWorkerChunk = (
     const worker = new Worker(workerUrl, {
       workerData: {
         boldFont,
-        emojiDataUrl,
-        pages: pages.map(({ description, index, routePath, title }) => ({
-          description,
-          index,
-          routePath,
-          title,
-        })),
+        marks,
+        displayFont,
+        pages,
         regularFont,
       },
     });
@@ -149,23 +143,22 @@ const runWorkerChunk = (
 export const renderOgCards = Effect.fn("renderOgCards")(
   function* renderOgCards(options: {
     readonly boldFont: Buffer;
-    readonly emojiSvg: string;
+    readonly ratSvg: string;
+    readonly displayFont: Buffer;
     readonly pages: readonly OgPage[];
     readonly regularFont: Buffer;
     readonly workerUrl?: URL;
   }) {
     const indexed: readonly IndexedOgPage[] = options.pages.map(
       (page, index) => ({
-        description: page.description,
+        ...page,
         index,
-        routePath: page.routePath,
-        title: page.title,
       })
     );
 
-    const emojiDataUrl = yield* Effect.try({
-      catch: (cause) => buildError(ogStepStage("emoji"), "og emoji", cause),
-      try: () => renderOgEmojiDataUrl(options.emojiSvg),
+    const marks = yield* Effect.try({
+      catch: (cause) => buildError(ogStepStage("rat"), "og rat", cause),
+      try: () => renderMarks(options.ratSvg),
     });
 
     const rendered: (
@@ -181,10 +174,10 @@ export const renderOgCards = Effect.fn("renderOgCards")(
           try: () =>
             renderOgSvg(
               entry,
-              options.emojiSvg,
+              options.displayFont,
               options.regularFont,
               options.boldFont,
-              emojiDataUrl
+              marks
             ),
         });
 
@@ -221,7 +214,8 @@ export const renderOgCards = Effect.fn("renderOgCards")(
           runWorkerChunk(
             options.workerUrl ?? defaultWorkerUrl,
             chunk,
-            emojiDataUrl,
+            marks,
+            options.displayFont,
             options.regularFont,
             options.boldFont
           ),

@@ -8,10 +8,17 @@
     "./coverage": "./src/coverage.ts"
   },
   "scripts": {
-    "check": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check"
+    "check": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "test": "vitest run"
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
+    "effect": "4.2.0",
     "satori": "0.64.3"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "vitest": "5.1.2"
   }
 }
