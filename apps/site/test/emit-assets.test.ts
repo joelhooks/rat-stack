@@ -272,6 +272,32 @@ it.effect(
           base64: cartridgesImageJpegBase64,
           path: "/lore/cartridges/snes-sfam-cartridges.jpg",
         },
+        ...[
+          "cartridges-hardware-light.webp",
+          "cartridges-hardware-dark.webp",
+        ].map((fileName) => {
+          const imagePath = `/lore/cartridges/${fileName}`;
+
+          return {
+            base64: fixtureBytes(imagePath).toString("base64"),
+            path: imagePath,
+          };
+        }),
+        ...[
+          "one-typed-program-light.webp",
+          "one-typed-program-dark.webp",
+          "removable-cartridges-light.webp",
+          "removable-cartridges-dark.webp",
+          "the-fence-light.webp",
+          "the-fence-dark.webp",
+        ].map((fileName) => {
+          const imagePath = `/home/${fileName}`;
+
+          return {
+            base64: fixtureBytes(imagePath).toString("base64"),
+            path: imagePath,
+          };
+        }),
         ...["landscape", "portrait"].map((orientation) => {
           const imagePath = `/lore/infrastructure-as-effects/${orientation}.svg`;
 

@@ -292,6 +292,10 @@ const assetImageContentType = (path: string) => {
     return "image/jpeg";
   }
 
+  if (path.endsWith(".webp")) {
+    return "image/webp";
+  }
+
   if (path.endsWith(".ico")) {
     return "image/x-icon";
   }
@@ -314,7 +318,9 @@ const assetImageResponse = (
   let headers = HttpHeaders.set(
     staticHeaders(path, etag, revalidated ? "REVALIDATED" : "MISS"),
     "cache-control",
-    path.endsWith(".jpg") ? "public, max-age=86400" : assetCacheControl
+    path.endsWith(".jpg") || path.endsWith(".webp")
+      ? "public, max-age=86400"
+      : assetCacheControl
   );
 
   if (path.startsWith("/tokenmaxx/")) {

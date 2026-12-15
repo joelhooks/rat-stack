@@ -1,4 +1,5 @@
 import { Data, Predicate } from "effect";
+import { DomUtils, parseDocument } from "htmlparser2";
 import type { PhrasingContent, RootContent } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -25,6 +26,14 @@ type HomeBlock = Data.TaggedEnum<{
   };
   CopyPrompt: { readonly id: string };
   Diagram: { readonly alt: string; readonly value: string };
+  Figure: {
+    readonly alt: string;
+    readonly className?: string;
+    readonly darkSrc?: string;
+    readonly height: number;
+    readonly src: string;
+    readonly width: number;
+  };
   Heading: {
     readonly id: string;
     readonly level: number;
@@ -282,6 +291,108 @@ const humanReaderNodes = (nodes: readonly RootContent[]) => {
   return visible;
 };
 
+const nonEmptyAttr = (value: string | undefined): string | undefined => {
+  const trimmed = value?.trim();
+
+  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
+};
+
+const positiveIntAttr = (value: string | undefined): number | undefined => {
+  const trimmed = nonEmptyAttr(value);
+
+  if (trimmed === undefined || !/^\d+$/u.test(trimmed)) {
+    return undefined;
+  }
+
+  const parsed = Number(trimmed);
+
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+};
+
+const parseFigureBlock = (html: string): HomeBlock | undefined => {
+  if (!html.startsWith("<figure") || !html.endsWith("</figure>")) {
+    return undefined;
+  }
+
+  const document = parseDocument(html);
+
+  const figure = DomUtils.getElementsByTagName("figure", document.children).at(
+    0
+  );
+
+  if (figure === undefined) {
+    return undefined;
+  }
+
+  const image = DomUtils.getElementsByTagName("img", figure.children).at(0);
+  const src = nonEmptyAttr(image?.attribs.src);
+  const alt = nonEmptyAttr(image?.attribs.alt);
+  const width = positiveIntAttr(image?.attribs.width);
+  const height = positiveIntAttr(image?.attribs.height);
+
+  if (
+    src === undefined ||
+    alt === undefined ||
+    width === undefined ||
+    height === undefined
+  ) {
+    return undefined;
+  }
+
+  const darkSrc = nonEmptyAttr(
+    DomUtils.getElementsByTagName("source", figure.children).find(
+      (source) => source.attribs.media === "(prefers-color-scheme: dark)"
+    )?.attribs.srcset
+  );
+
+  const className = nonEmptyAttr(figure.attribs.class);
+  const base = { alt, height, src, width };
+  const withClass = className === undefined ? base : { ...base, className };
+
+  return Block.Figure(
+    darkSrc === undefined ? withClass : { ...withClass, darkSrc }
+  );
+};
+
+const parseHtmlHomeBlock = (
+  nodes: readonly RootContent[],
+  index: number,
+  rawHtml: string
+): { readonly advance: number; readonly block: HomeBlock } | undefined => {
+  const prompt =
+    /^<CopyPrompt id="(?<id>connect|mcp|cursor|skills|learn)" \/>$/u.exec(
+      rawHtml
+    );
+
+  if (prompt?.groups?.id !== undefined) {
+    return { advance: 0, block: Block.CopyPrompt({ id: prompt.groups.id }) };
+  }
+
+  const figure = parseFigureBlock(rawHtml);
+
+  if (figure !== undefined) {
+    return { advance: 0, block: figure };
+  }
+
+  const diagram = /^<Diagram alt="(?<alt>[^"]+)">$/u.exec(rawHtml);
+  const code = nodes[index + 1];
+  const closing = nodes[index + 2];
+
+  if (
+    diagram?.groups?.alt !== undefined &&
+    code?.type === "code" &&
+    closing?.type === "html" &&
+    closing.value.trim() === "</Diagram>"
+  ) {
+    return {
+      advance: 2,
+      block: Block.Diagram({ alt: diagram.groups.alt, value: code.value }),
+    };
+  }
+
+  return undefined;
+};
+
 export const compileReaderDocument = (
   source: string,
   targets: readonly LoreTermTarget[],
@@ -315,36 +426,16 @@ export const compileReaderDocument = (
       continue;
     }
 
-    const prompt =
-      /^<CopyPrompt id="(?<id>connect|mcp|cursor|skills|learn)" \/>$/u.exec(
-        node.value.trim()
-      );
+    const parsed = parseHtmlHomeBlock(nodes, index, node.value.trim());
 
-    if (prompt?.groups?.id !== undefined) {
-      blocks.push(Block.CopyPrompt({ id: prompt.groups.id }));
-      continue;
+    if (parsed === undefined) {
+      throw new Error(
+        `Unsupported home component at line ${node.position?.start.line}; add an explicit typed component before building`
+      );
     }
 
-    const diagram = /^<Diagram alt="(?<alt>[^"]+)">$/u.exec(node.value.trim());
-    const code = nodes[index + 1];
-    const closing = nodes[index + 2];
-
-    if (
-      diagram?.groups?.alt !== undefined &&
-      code?.type === "code" &&
-      closing?.type === "html" &&
-      closing.value.trim() === "</Diagram>"
-    ) {
-      blocks.push(
-        Block.Diagram({ alt: diagram.groups.alt, value: code.value })
-      );
-      index += 2;
-      continue;
-    }
-
-    throw new Error(
-      `Unsupported home component at line ${node.position?.start.line}; add an explicit typed component before building`
-    );
+    blocks.push(parsed.block);
+    index += parsed.advance;
   }
 
   return { blocks: weaveHomeTerms(blocks, targets, page.route) };

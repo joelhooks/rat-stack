@@ -156,6 +156,55 @@ it.effect(
     })
 );
 
+it.effect(
+  "projected Figure blocks render adaptive pictures and plain figures",
+  () =>
+    Effect.gen(function* figureProjection() {
+      const input = {
+        ...readerFlagsFixture,
+        blocks: [
+          ReaderBlock.cases.Figure.make({
+            alt: "Light and dark sketch",
+            className: "home-sketch",
+            darkSrc: "/home/one-typed-program-dark.webp",
+            height: 1024,
+            src: "/home/one-typed-program-light.webp",
+            width: 1536,
+          }),
+          ReaderBlock.cases.Figure.make({
+            alt: "Cartridges photo",
+            height: 745,
+            src: "/lore/cartridges/snes-sfam-cartridges.jpg",
+            width: 1400,
+          }),
+        ],
+      };
+
+      const projected = yield* compileLegacyReaderPage(input);
+
+      const { html } = yield* HtmlServer.renderToHtml(
+        ReaderPage,
+        readerProps(projected)
+      );
+
+      const document = new DOMParser().parseFromString(html, "text/html");
+      const figures = [...document.querySelectorAll("figure")];
+
+      expect(figures).toHaveLength(2);
+      expect(figures[0]?.getAttribute("class")).toBe("home-sketch");
+      expect(
+        figures[0]?.querySelector("picture > source")?.getAttribute("srcset")
+      ).toBe("/home/one-typed-program-dark.webp");
+      expect(
+        figures[0]?.querySelector("picture > img")?.getAttribute("src")
+      ).toBe("/home/one-typed-program-light.webp");
+      expect(figures[1]?.querySelector("picture")).toBeNull();
+      expect(figures[1]?.querySelector("img")?.getAttribute("src")).toBe(
+        "/lore/cartridges/snes-sfam-cartridges.jpg"
+      );
+    })
+);
+
 const readReaderFlags = Effect.fnUntraced(function* readReaderFlags(
   file: string
 ) {

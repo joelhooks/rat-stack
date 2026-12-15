@@ -210,6 +210,12 @@ it.effect(
             "image/jpeg",
             "public, max-age=86400",
           ],
+          [
+            "/home/one-typed-program-light.webp",
+            "image/webp",
+            "public, max-age=86400",
+          ],
+          ["/home/the-fence-dark.webp", "image/webp", "public, max-age=86400"],
           ["/favicon.ico", "image/x-icon", standard],
           ["/", "text/markdown", standard],
         ]) {

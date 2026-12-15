@@ -549,15 +549,23 @@ it.effect(
           markdown.indexOf("## For agents")
         );
         expect(markdown.indexOf("## For agents")).toBeLessThan(
-          markdown.indexOf("## Questions this code answers")
+          markdown.indexOf("## Highlights")
         );
+        expect(markdown).not.toContain("<picture>");
+        expect(markdown).not.toContain("<figure");
         expect(html).toContain(`data-text="${connectPrompt}"`);
         expect(html.indexOf("Rat Stack is a working reference")).toBeLessThan(
           html.indexOf(`data-text="${connectPrompt}"`)
         );
         expect(html.indexOf(`data-text="${connectPrompt}"`)).toBeLessThan(
-          html.indexOf("Questions this code answers")
+          html.indexOf("Highlights")
         );
+        expect(html).toContain("/home/one-typed-program-light.webp");
+        expect(html).toContain("/home/one-typed-program-dark.webp");
+        expect(html).toContain("/home/removable-cartridges-light.webp");
+        expect(html).toContain("/home/removable-cartridges-dark.webp");
+        expect(html).toContain("/home/the-fence-light.webp");
+        expect(html).toContain("/home/the-fence-dark.webp");
         expect(markdown).toContain(
           "[MCP](https://ratstack.sh/skills/learn-rat-stack#connect-an-agent)"
         );
@@ -691,7 +699,7 @@ it.effect(
         expect(html).toMatch(/figure pre[^{]*\{[^}]*font-size:\s*clamp\(/u);
         expect(html).toMatch(/\.table-wrapper\s*\{[^}]*overflow-x:\s*auto;/u);
         expect(html).not.toContain('rel="stylesheet"');
-        expect(html).not.toContain("<img");
+        expect(html.match(/<img\b/gu)).toHaveLength(3);
         expect(html).toMatch(
           /<meta property="og:image" content="https:\/\/ratstack\.sh\/og\/[\w./-]+\.png\?v=[0-9a-f]+"/u
         );

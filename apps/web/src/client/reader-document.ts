@@ -36,6 +36,14 @@ export const ReaderBlock = Schema.TaggedUnion({
   },
   CopyPrompt: { id: Schema.String },
   Diagram: { alt: Schema.String, value: Schema.String },
+  Figure: {
+    alt: Schema.String,
+    className: Schema.optional(Schema.String),
+    darkSrc: Schema.optional(Schema.String),
+    height: Schema.Int,
+    src: Schema.String,
+    width: Schema.Int,
+  },
   Heading: {
     id: Schema.String,
     level: Schema.optional(Schema.Literals([2, 3, 4])),
