@@ -27,9 +27,15 @@ export { events, memoryEvents } from "@rat-stack/events/site";
 
 2. Delete `packages/events`.
 3. Delete the `@rat-stack/events` line in `apps/site/package.json`.
-4. Run `pnpm install`, `pnpm git-snapshot`, then `pnpm turbo run check test build`.
+4. Run `pnpm install`, `pnpm git-snapshot`, then `pnpm turbo run check test build --summarize`.
 
-The Worker builds and serves with capture off. Tests that read `memoryEvents` still run. They assert that telemetry never holds private values, which holds with nothing recorded. The Basin resources leave the Stack, and the retained R2 bucket, stream, and salt stay in the cloud account until someone deletes them.
+The Worker builds and serves with capture off. Tests that read `memoryEvents` still run. They assert that telemetry never holds private values, which holds with nothing recorded.
+
+### State disposition
+
+- **Disabled:** `EVENTS_ENABLED` is false while `@rat-stack/events` stays installed. The Worker serves with capture off and emits no visitor cookie, while the Stack keeps declaring the R2 bucket, Basin stream, and visitor salt so existing state survives.
+- **Removed:** `@rat-stack/events` leaves the repository and `apps/site/src/events.ts` points at `@rat-stack/core/events-off`. Capture, visitor cookies, and Basin declarations leave the running application, while the retained R2 bucket, Basin stream, and visitor salt stay in the cloud account under their production retention policy until explicitly destroyed.
+- **Destroyed:** An operator explicitly deletes the retained R2 bucket, Basin stream, and visitor salt in the cloud account and verifies deletion. Removing the cartridge never authorizes destruction on its own.
 
 ## Check
 
