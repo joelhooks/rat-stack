@@ -31,7 +31,7 @@ import {
 import type { JoinContactState } from "../src/join-interest.js";
 import { scriptedIntakeLayer } from "./fixtures/scripted-intake.js";
 
-const DrovrOutcomeSchema = Schema.Union([
+const ProviderOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("accepted") }),
   Schema.Struct({ kind: Schema.Literal("refused") }),
   Schema.Struct({
@@ -43,13 +43,13 @@ const DrovrOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("defect") }),
 ]);
 
-type DrovrOutcome = typeof DrovrOutcomeSchema.Type;
+type ProviderOutcome = typeof ProviderOutcomeSchema.Type;
 
 const AttemptSchema = Schema.Struct({
   latencySeconds: Schema.Int.check(
     Schema.isBetween({ maximum: 30, minimum: 0 })
   ),
-  outcome: DrovrOutcomeSchema,
+  outcome: ProviderOutcomeSchema,
 });
 
 type Attempt = typeof AttemptSchema.Type;
@@ -70,7 +70,7 @@ const latencyMillis = (attempt: Attempt | undefined) =>
 const settledBy = (attempts: readonly Attempt[], from: number) => {
   const attempt = attempts[from];
 
-  const outcome: DrovrOutcome =
+  const outcome: ProviderOutcome =
     latencyMillis(attempt) >= DEADLINE_MILLIS
       ? { afterSeconds: 0, kind: "retry" }
       : (attempt?.outcome ?? { kind: "accepted" });
@@ -89,7 +89,7 @@ const card = {
 } as const;
 
 it.effect.prop(
-  "join answers at commit before drovr is called, and waitUntil or the redelivery backstop settles the same submission id",
+  "join answers at commit before the provider is called, and waitUntil or the redelivery backstop settles the same submission id",
   {
     attempts: Arbitrary.array(Arbitrary.schema(AttemptSchema), {
       maxLength: 6,
@@ -101,22 +101,22 @@ it.effect.prop(
     Effect.gen(function* answerAtCommit() {
       const sent: AgentIntakeRequest[] = [];
       const afterResponse: Effect.Effect<void>[] = [];
-      const drovrCalled = yield* Deferred.make<"drovr called first">();
+      const providerCalled = yield* Deferred.make<"provider called first">();
 
-      const drovr = scriptedIntakeLayer({
+      const provider = scriptedIntakeLayer({
         agent: {
-          submit: Effect.fnUntraced(function* slowDrovr(
+          submit: Effect.fnUntraced(function* slowProvider(
             input: AgentIntakeRequest
           ) {
             const attempt = attempts[sent.length];
             sent.push(input);
-            yield* Deferred.succeed(drovrCalled, "drovr called first");
+            yield* Deferred.succeed(providerCalled, "provider called first");
             yield* Effect.sleep(Duration.millis(latencyMillis(attempt)));
 
             const outcome = attempt?.outcome ?? { kind: "accepted" };
 
             if (outcome.kind === "defect") {
-              return yield* Effect.die("generated drovr defect");
+              return yield* Effect.die("generated provider defect");
             }
 
             return outcome;
@@ -134,7 +134,7 @@ it.effect.prop(
               NodeCrypto.layer,
               IntakeEvents.testLayer,
               AbuseScore.testLayer(),
-              drovr
+              provider
             )
           )
         )
@@ -155,12 +155,12 @@ it.effect.prop(
           ip: "203.0.113.17",
           userAgent: "model-test",
         }),
-        Effect.raceFirst(Deferred.await(drovrCalled))
+        Effect.raceFirst(Deferred.await(providerCalled))
       );
 
-      expect(answer).not.toBe("drovr called first");
+      expect(answer).not.toBe("provider called first");
 
-      if (answer === "drovr called first") {
+      if (answer === "provider called first") {
         return;
       }
 
@@ -184,7 +184,7 @@ it.effect.prop(
         for (
           let turn = 0;
           turn < ACTOR_SETTLEMENT_TURNS &&
-          !Deferred.isDoneUnsafe(drovrCalled) &&
+          !Deferred.isDoneUnsafe(providerCalled) &&
           work.pollUnsafe() === undefined;
           turn += 1
         ) {

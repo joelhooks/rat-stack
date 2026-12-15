@@ -1,8 +1,12 @@
 # Vision
 
-rat-stack is the reference for how we build: an app and its cloud as one typed program. Effect owns the hard parts, Alchemy infers the infrastructure from the code, and the fence raises the floor, so an agent can build it reliably with high-trust.
+Rat Stack is an [evolving specification](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) for building applications. **Principles govern evolution. Laws govern conformance.**
 
-_An Effect stack so pure (aspirational) Kit Langton will blush._
+Principles tell you what to preserve when everything else changes. Laws tell you what a conforming application must guarantee. Reference implementations show one way to do it. Evidence tells you whether it actually does.
+
+Keep the laws few. Name the harm and show a case that breaks the law. That's where we electrify the fence with lint rules, type checks, hooks, and protocol models.
+
+TypeScript, Effect, Alchemy, and Effect UI are our reference implementation. The app and its cloud are one typed program.
 
 The goal is to **build the best Effect + Alchemy application that we can**, as close to a perfect Effect application as we can get. Every change here moves toward that, and projects that grow out of rat-stack move toward it too. In practice:
 
@@ -32,7 +36,7 @@ Some of it's still fuckin' pre-release. It's fine. Keep track 🙏
 
 Agents will take the shortest path. Lazy mfers.
 
-A skeleton without commandments chiseled in stone produces a ball of mud. A pile of prose without a strong fence is legacy documentation.
+A pile of prose without a strong fence is legacy documentation. A fence around every preference leaves no room to grow.
 
 This reference gives a project:
 

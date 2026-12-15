@@ -1,0 +1,100 @@
+---
+title: "Principles govern evolution, laws govern conformance"
+description: "Principles guide design changes while laws name promises that one counterexample can break."
+plain: "You can replace the delivery system. Every retry must still carry the original submission ID."
+diagram: |-
+  Principle: keep retries safe
+        │
+        ▼
+  Law: one delivery per key
+    ├─ Model: ID stays fixed?
+    └─ Live: one send arrived?
+group: idea
+terms:
+  - "application specification"
+  - "principles and laws"
+  - "conformance evidence"
+  - "pstack"
+sources:
+  - url: https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/README.md
+    title: "Lauren Tan's pstack"
+    publisher: "GitHub cursor/plugins"
+    note: "The MIT-licensed plugin organizes engineering work into principles, playbooks and skills."
+    accessed: "2026-12-15"
+  - url: https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/skills/create-formal-verification-skill/SKILL.md
+    title: "Create a formal verification skill"
+    publisher: "GitHub cursor/plugins"
+    note: "The skill targets costly failures and limits each claim to the scope of its check."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/principles/make-operations-idempotent.md
+    title: "Make retryable operations idempotent"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The principle credits pstack and identifies the tests and review that support it."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla
+    title: "JoinIntake delivery keys"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "SameKey restricts every delivery attempt to the submission ID."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts
+    title: "JoinIntake guard checks"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The SameKey mutation substitutes the deliverer's identity and links the guard to a behaviour test."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/scripts/oxlint-plugin-boundaries.ts
+    title: "Rat Stack import boundaries"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The cross-layer import rule limits where the site can reach the events package."
+    accessed: "2026-12-15"
+---
+
+A delivery times out. The provider might have accepted the request before the reply went missing.
+A background job picks up the retry. Which ID should it send?
+
+**The principle** is to keep retries safe. It guides the design even if a queue replaces the background job.
+
+**The law** concerns the recipient. Replaying a saved decision must never produce a second delivery.
+Two copies of one message in the same inbox disprove the claim.
+
+Rat Stack sends the original submission ID on every attempt. That gives the provider a key to recognize a duplicate.
+The key alone cannot tell you how many messages reached the inbox.
+
+## What survives a redesign {#redesign}
+
+Put principles first in an evolving [application specification](/systems/specification).
+They explain what the next design must preserve when the current implementation disappears.
+Reserve laws for cases where you can name the harm and show a violation.
+
+Rat Stack adapts [Lauren Tan's](/lore/poteto-lauren-tan-2500-prs-dune) [pstack](https://github.com/cursor/plugins/tree/main/pstack) under the [MIT license](https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/LICENSE).
+Its playbooks select skills for a task. Its [formal verification skill](https://github.com/cursor/plugins/blob/f99500fad55ea7f3fd1e54fc392364c0762321bc/pstack/skills/create-formal-verification-skill/SKILL.md) focuses on costly mistakes that tests struggle to reach.
+
+[Rat Stack mode](/skills/rat-stack-mode) keeps the principles in [one directory](https://github.com/joelhooks/rat-stack/tree/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/principles).
+Each principle names its support under **Held by**.
+The [retry principle](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/principles/make-operations-idempotent.md) names two tests and leaves other operations to review.
+
+## Where to put the fence {#enforcement}
+
+Start with the failure the specification rules out. Choose the smallest [fence](/glossary#f) that catches it.
+
+- A compiler diagnostic catches code that creates an [Effect](/glossary#e) for a write and drops it.
+- A lint rule limits imports of the events [cartridge](/glossary#c) to [one file](/lore/cartridges) outside its package.
+- A commit hook runs checks on the staged changes.
+- A [protocol model](/lore/model-check-protocols-before-shipping) explores retries after a crash.
+
+If two designs keep the same promise, let both through. Add a rule when you can show the failure it prevents.
+
+## What the evidence covers {#evidence}
+
+Label each claim separately. Record the revision, conditions and result alongside the method.
+
+- **Proved** means a proof checker accepts a theorem under stated assumptions.
+- **Bounded-checked** means a checker explored the model within stated limits.
+- **Property-tested** means a test compared generated cases with an independent expectation.
+- **Lint-fenced** means a rule rejects a specific code pattern.
+- **Review-only** means the claim rests on inspection.
+- **Not checked** (`not-checked`) means there is no completed check to report.
+- **Inapplicable** means the condition that activates the law is absent.
+
+The [delivery model](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla#L60) checks the key that leaves the application.
+[Plant a wrong key](/lore/model-check-protocols-before-shipping#guard-flips) to check that the model catches it.
+Observe the recipient to check whether a retry delivers a duplicate.

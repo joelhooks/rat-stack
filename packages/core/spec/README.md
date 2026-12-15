@@ -1,6 +1,6 @@
 # The join-intake model
 
-`JoinIntake.tla` models one agent application from the commit that answers it to a delivered or erased contact. The model covers background delivery, the five-minute intake sweep, operator erase, crashes, provider retries, and an outage of the event store (Basin). `packages/core/test/join-intake-spec.test.ts` checks it through the exact `tla-ts` pin in `packages/core/package.json`. The skill is [model a protocol](../../../skills/model-a-protocol/SKILL.md).
+`JoinIntake.tla` models one agent application from the commit that answers it to a delivered or erased contact. The model covers background delivery, the five-minute intake sweep, operator erase, crashes, provider retries, and an outage of the event store (Basin). `packages/core/test/join-intake-spec.test.ts` checks it through the [Node checker](../../spec/README.md). Core pins the same `tla-ts` version for the manual CLI. The skill is [model a protocol](../../../skills/model-a-protocol/SKILL.md).
 
 Results hold at these bounds only. They are checked results, not a proof.
 
@@ -11,6 +11,7 @@ The runtime histories in `test/join-delivery-machine.model.test.ts` and `test/jo
 ## Run it
 
 ```sh
+pnpm --filter @rat-stack/spec build
 pnpm --filter @rat-stack/core exec vitest run test/join-intake-spec.test.ts
 pnpm --filter @rat-stack/core exec tla-ts -config spec/JoinIntake.cfg spec/JoinIntake.tla
 ```
@@ -72,7 +73,7 @@ The original work-record protocol splits the following awaits into steps. A cras
 
 ## Invariants
 
-Each invariant has one guard flip that fails it alone.
+Each safety invariant except `TypeOK` has at least one guard flip that fails it alone.
 
 - `AnswerAtCommit`: the person hears "check your email" only after the contact is committed as ready, or after it was erased.
 - `SameKey`: every provider call carries the submission id that the person was answered with, so the provider can deduplicate.
@@ -86,7 +87,7 @@ Each invariant has one guard flip that fails it alone.
 
 ## Guard flips
 
-Each flip replaces one line of the spec. Checked against only its own invariant, the flipped spec must exit 12 and name that invariant. Each flip has a twin: a behaviour test that runs the real code. On 2026-11-07, at base commit `2d139ba`, the matching code guard was broken by hand and the twin failed. The code was then restored.
+Each flip replaces one line of the spec. Checked against only its own invariant, the flipped spec must return an invariant violation with that name and a nonempty trace. Each flip has a twin: a behaviour test that runs the real code. On 2026-11-07, at base commit `2d139ba`, the matching code guard was broken by hand and the twin failed. The code was then restored.
 
 | Invariant | Flip | Twin | Code broken by hand | Twin failure |
 | --- | --- | --- | --- | --- |
@@ -130,7 +131,7 @@ The Durable Object adapter's `save` writes the record (`joinSave`) and then the 
 
 - **Harm:** a person told "check your email" never gets the email, or an erase reported as `pending` never completes.
 - **Backstop:** `rat-stack intake list` shows the contact's state, and `rat-stack intake redeliver` or `rat-stack intake erase` re-drives it by id.
-- **Open:** [join intake index outbox](../../../.brain/projects/join-intake-index-outbox.svx).
+- **Open:** [join intake index outbox](../../../.brain/projects/join-intake-index-outbox.mdfx).
 
 ### `JoinIntakeMarkBeforeSave.cfg`: `OwedIsFindable`
 
@@ -162,7 +163,7 @@ With the sticky erase guard, the Durable Object refuses the commit instead, and 
 
 - **Harm:** the same as above, plus a delivery the person asked to undo.
 - **Backstop:** rerunning `rat-stack intake erase` for the id.
-- **Open:** [join intake early erase](../../../.brain/projects/join-intake-early-erase.svx).
+- **Open:** [join intake early erase](../../../.brain/projects/join-intake-early-erase.mdfx).
 
 ## Operator migration and erasure
 
