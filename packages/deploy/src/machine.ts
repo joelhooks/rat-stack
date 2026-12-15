@@ -24,6 +24,7 @@ import type {
 import { DeployRunner } from "./deploy-runner.js";
 import { classifyRows, PlanRowsSchema } from "./plan.js";
 import type { PlanRow } from "./plan.js";
+import { ProfileNameSchema } from "./profile-name.js";
 import { RollbackFailed } from "./rollback-failed.js";
 import { RollbackRefused } from "./rollback-refused.js";
 import { RollbackRunner } from "./rollback-runner.js";
@@ -273,7 +274,7 @@ const rollback = createEffectLogic({
   schemas: {
     input: Schema.Struct({
       applied: Schema.UndefinedOr(ApplyReceiptSchema),
-      profile: Schema.NonEmptyString,
+      profile: ProfileNameSchema,
       trigger: Schema.Literals(["post-deploy-checks", "post-deploy-watch"]),
     }),
   },
