@@ -133,9 +133,15 @@ it.layer(NodeServices.layer)((test) => {
           expect(meta("name", "twitter:description"), path).toEqual([
             metadata.description,
           ]);
+          expect(meta("property", "og:image:alt"), path).toEqual([
+            metadata.ogImageAlt,
+          ]);
+          expect(meta("name", "twitter:image:alt"), path).toEqual([
+            metadata.ogImageAlt,
+          ]);
           const twitterImage = meta("name", "twitter:image");
           expect(twitterImage, path).toEqual([
-            expect.stringMatching(/^https:\/\//u),
+            expect.stringMatching(/^https:\/\/.+\.png\?v=[a-f0-9]{64}$/u),
           ]);
           expect(twitterImage, path).toEqual(meta("property", "og:image"));
 

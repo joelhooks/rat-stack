@@ -91,6 +91,7 @@ export const validateOgRoutes = Effect.fnUntraced(function* validateOgRoutes<
         const problems = ogMetadataProblems(
           route,
           input.origin,
+          bytes,
           (attribute, key) =>
             tags.flatMap(({ attribs }) =>
               attribs[attribute] === key ? [attribs.content ?? ""] : []

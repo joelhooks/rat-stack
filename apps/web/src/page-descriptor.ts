@@ -25,6 +25,7 @@ export const ReaderMetadata = Schema.Struct({
     })
   ),
   jsonLd: Schema.Literals(["WebSite", "TechArticle", "none"]),
+  ogImageAlt: Schema.NonEmptyString,
   ogImagePath: Schema.String,
   robots: Schema.Literals(["index", "noindex"]),
   title: Schema.String,

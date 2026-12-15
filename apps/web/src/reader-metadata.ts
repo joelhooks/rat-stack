@@ -91,11 +91,12 @@ export const readerMetadataHead = (
     propertyMeta("og:image:width", "1200"),
     propertyMeta("og:image:height", "630"),
     propertyMeta("og:image:type", "image/png"),
-    propertyMeta("og:image:alt", metadata.description),
+    propertyMeta("og:image:alt", metadata.ogImageAlt),
     nameMeta("twitter:card", "summary_large_image"),
     nameMeta("twitter:title", metadata.title),
     nameMeta("twitter:description", metadata.description),
     nameMeta("twitter:image", image),
+    nameMeta("twitter:image:alt", metadata.ogImageAlt),
     ...metadata.discoveryLinks.map(
       (link) =>
         `<link rel="${escapeAttribute(link.rel)}" type="${escapeAttribute(link.type)}" href="${escapeAttribute(link.href)}">`

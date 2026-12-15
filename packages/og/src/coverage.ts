@@ -1,3 +1,5 @@
+import { cardDigest, contextualAlt } from "./brief.ts";
+
 export const ogImagePath = (route: string): `/${string}` =>
   `/og${route === "/" ? "/home" : route}.png`;
 
@@ -9,9 +11,11 @@ export type OgMetaContents = (
 export const ogMetadataProblems = (
   route: string,
   origin: string,
+  bytes: Uint8Array,
   contents: OgMetaContents
 ) => {
   const [image] = contents("property", "og:image");
+  const [alt] = contents("property", "og:image:alt");
   const prefix = `${origin}${ogImagePath(route)}?v=`;
 
   const expected = [
@@ -20,22 +24,20 @@ export const ogMetadataProblems = (
     ["property", "og:image:type", "image/png"],
     ["name", "twitter:card", "summary_large_image"],
     ["name", "twitter:image", image],
+    ["name", "twitter:image:alt", alt],
   ] as const;
-
-  const [alt] = contents("property", "og:image:alt");
 
   return [
     ...(!/^https?:\/\//u.test(origin) ||
     image === undefined ||
-    !image.startsWith(prefix) ||
-    !/^[0-9a-f]{16,64}$/u.test(image.slice(prefix.length)) ||
+    image !== prefix + cardDigest(bytes) ||
     contents("property", "og:image").length !== 1
       ? ["og:image (absolute route image URL with ?v= hash)"]
       : []),
     ...(alt === undefined ||
-    alt.trim() === "" ||
+    !contextualAlt(alt) ||
     contents("property", "og:image:alt").length !== 1
-      ? ["og:image:alt (nonempty)"]
+      ? ["og:image:alt (contextual text)"]
       : []),
     ...expected.flatMap(([attribute, key, value]) => {
       const values = contents(attribute, key);

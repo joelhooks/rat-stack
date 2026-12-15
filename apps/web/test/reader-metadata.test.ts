@@ -34,6 +34,7 @@ it.prop(
       description: title,
       discoveryLinks: [],
       jsonLd: "TechArticle" as const,
+      ogImageAlt: "A rat beside the page title.",
       ogImagePath: "/og.png",
       robots: "index" as const,
       title: `${heading} | rat-stack`,
