@@ -6,11 +6,11 @@ diagram: |-
   design note
     │
   spec + cfgs
-    ├ safety ── exit 0, floor
-    ├ liveness ── exit 0 or warn
-    └ weaker ── exit 12, named
+    ├ safety ── checked, floor
+    ├ liveness ─ checked or warn
+    └ weaker ─ named violation
     │
-  flip guard ── exit 12
+  flip guard ─ named violation
   break code ── twin fails
     ▼
   review, then build
@@ -37,27 +37,27 @@ A fix to a protocol that has no model does not wait for one. Land the fix with i
 
 ## How to model
 
-1. **Use the pinned checker.** `tla-ts` is exact-pinned in `packages/core/package.json` and is not vendored. The test runs its CLI as a child process, and you run the same binary by hand: `pnpm --filter @rat-stack/core exec tla-ts -config spec/<Name>.cfg spec/<Name>.tla`. Keep the spec to plain TLA+ that TLC also accepts.
+1. **Use the pinned checker.** The tests call the `tla-ts` API through `@rat-stack/spec` in a scoped Node child process. Build it with `pnpm --filter @rat-stack/spec build` before running Vitest directly. Core pins the same version for manual CLI runs. Run `pnpm --filter @rat-stack/core exec tla-ts -config spec/<Name>.cfg spec/<Name>.tla`. Keep the spec to plain TLA+ that TLC also accepts.
 2. **Make every await a step.** A crash can land between any two steps. Model the store's real atomicity. If one call writes a record and a second call writes its index, the model needs two steps for that.
 3. **Write the assumptions down.** List each platform or provider behaviour the model relies on in the spec's `README.md`. Each one needs a test, or a weaker config that shows what happens without it.
 4. **State each invariant in words.** Reviewers check the words against the formula. A protocol that owes work later (an alarm, a sweep) needs an invariant that the owed work stays findable, such as `OwedIsFindable`.
 5. **Write the configs.** There are three kinds:
-   - **safety:** `INVARIANTS`, small bounds. It must exit 0 and reach a minimum distinct-state count. A smaller count means the model stopped exploring.
+   - **safety:** `INVARIANTS`, small bounds. The checker must finish and reach a minimum distinct-state count. A smaller count can signal that part of the model became unreachable.
    - **liveness:** `PROPERTY` only, under fairness and a finite crash budget. Every invariant also belongs to a safety config.
-   - **weaker:** an environment the code does not rule out. The test expects exit 12 and the named invariant. The README records the harm and the backstop. Where the invariant can be counted, the backstop includes a balance alarm in production. For join intake, accepted = delivered + pending + erased; a stranded pending key shows up as a gap. The model proves the gap can happen at these bounds, and the alarm shows when it does. The alarm never blocks.
-6. **Flip every guard.** For each invariant except `TypeOK`, replace one line of the spec so the guard is gone. Checked against only that invariant, the flipped spec must exit 12 and name it. Any other result means the flip tests nothing.
+   - **weaker:** an environment the code does not rule out. The test expects an invariant violation with the right name and a nonempty trace. The README records the harm and the backstop. Where the invariant can be counted, the backstop includes a balance alarm in production. For join intake, accepted = delivered + pending + erased; a stranded pending key shows up as a gap. The model proves the gap can happen at these bounds, and the alarm shows when it does. The alarm never blocks.
+6. **Flip every guard.** For each invariant except `TypeOK`, replace one line of the spec so the guard is gone. Checked against only that invariant, the flipped spec must produce a trace that violates it by name. Any other result means the flip tests nothing.
 7. **Give each flip a twin.** A twin is a behaviour test that runs the real code through the same counterexample. Break the real guard once by hand, watch the twin fail, restore it, and record the date and failure in the README. The test checks that the twin's title and the code guard still exist. That check is a tie, not proof. Only a mutation proves the twin.
 8. **Map actions to code.** The README's action map names the function and await behind each spec action.
 
-## Read the exit code
+## Read the result
 
-The classifier in `packages/core/test/fixtures/protocol-spec.ts` covers every exit code:
+`packages/spec/src/runner.ts` classifies the checker result. The parent process in `packages/spec/src/service.ts` enforces the budget and validates the response.
 
-| Exit | Meaning |
+| Result | Meaning |
 | --- | --- |
-| 0, with a completed state count | pass |
-| 10 to 14 (assumption, deadlock, invariant, liveness, assert) | counterexample |
-| anything else: 150, 151, 255, a signal, the budget kill | not checked |
+| `checked` | Search completed with at least one distinct state and an empty queue |
+| `counterexample` | A violation, such as a failed invariant or a deadlock, with the available trace |
+| `notChecked` | Invalid input, incomplete or empty search, timeout or runner failure |
 
 **Not checked is never a pass.** On a safety config it fails the test. On a liveness config it prints a `::warning::not checked: <reason>` annotation and the suite continues; a counterexample still fails. Results hold at the stated bounds. Write "checked at these bounds", never "proved".
 
@@ -75,7 +75,7 @@ No rule forces a model onto every protocol yet. Reviewers ask for one when a cha
 
 ## What it found
 
-On its first run, the join-intake model found three ways to lose owed work or an erase marker. The Durable Object store writes a record and its sweep index in two calls. Its `setState` reads and writes in two calls. And an erase can land inside the request's commit. Each is a weaker config with its harm and backstop in the README.
+On its first run, the join-intake model found three ways to lose owed work or an erase marker. The [Durable Object](/glossary#d) store writes a record and its sweep index in two calls. Its `setState` reads and writes in two calls. And an erase can land inside the request's commit. Each is a weaker config with its harm and backstop in the README.
 
 Then it checked candidate fixes. Making the erase marker sticky passed the `JoinIntakeEraseSticky.cfg` invariants for late delivery writes, and that fix shipped with a twin. It does not settle `JoinIntakeEarlyErase.cfg`: an erase inside the request's commit can prevent the ready save while the uniform answer still leaves. The early-erase and sweep-index gaps remain open in `packages/core/spec/README.md`.
 

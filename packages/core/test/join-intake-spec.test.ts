@@ -1,10 +1,10 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Path } from "effect";
 
 import {
   checkSpec,
   onlyInvariant,
+  protocolLayer,
   warnNotChecked,
 } from "./fixtures/protocol-spec.js";
 
@@ -108,7 +108,7 @@ const flips = [
     twin: {
       file: "packages/core/test/join-answer-at-commit.model.test.ts",
       title:
-        "join answers at commit before drovr is called, and waitUntil or the redelivery backstop settles the same submission id",
+        "join answers at commit before the provider is called, and waitUntil or the redelivery backstop settles the same submission id",
     },
   },
   {
@@ -126,7 +126,7 @@ const flips = [
     twin: {
       file: "packages/core/test/join-answer-at-commit.model.test.ts",
       title:
-        "join answers at commit before drovr is called, and waitUntil or the redelivery backstop settles the same submission id",
+        "join answers at commit before the provider is called, and waitUntil or the redelivery backstop settles the same submission id",
     },
   },
   {
@@ -205,7 +205,7 @@ const flips = [
   },
 ] as const;
 
-it.layer(NodeServices.layer, { excludeTestServices: true })(
+it.layer(protocolLayer, { excludeTestServices: true })(
   "join intake model",
   (test) => {
     for (const { cfg: name, holds } of safety) {
@@ -220,10 +220,10 @@ it.layer(NodeServices.layer, { excludeTestServices: true })(
             spec,
           });
 
-          expect(outcome).toMatchObject({ kind: "pass" });
-          expect(outcome.kind === "pass" && outcome.distinct).toBeGreaterThan(
-            100_000
-          );
+          expect(outcome).toMatchObject({ kind: "checked" });
+          expect(
+            outcome.kind === "checked" && outcome.distinct
+          ).toBeGreaterThan(100_000);
         })
       );
     }
@@ -258,11 +258,14 @@ it.layer(NodeServices.layer, { excludeTestServices: true })(
             spec,
           });
 
-          expect(outcome).toEqual({
-            exit: 12,
+          expect(outcome).toMatchObject({
+            kindDetail: "invariant-violation",
             kind: "counterexample",
             violated: violates,
           });
+          expect(
+            outcome.kind === "counterexample" && outcome.trace.length
+          ).toBeGreaterThan(0);
         })
       );
     }
@@ -298,11 +301,14 @@ it.layer(NodeServices.layer, { excludeTestServices: true })(
             spec: spec.replace(guard, seeded),
           });
 
-          expect(outcome).toEqual({
-            exit: 12,
+          expect(outcome).toMatchObject({
+            kindDetail: "invariant-violation",
             kind: "counterexample",
             violated: invariant,
           });
+          expect(
+            outcome.kind === "counterexample" && outcome.trace.length
+          ).toBeGreaterThan(0);
         })
       );
     }
@@ -320,7 +326,7 @@ it.layer(NodeServices.layer, { excludeTestServices: true })(
 
         expect(outcome.kind).toBe("notChecked");
         expect(outcome.kind === "notChecked" ? outcome.reason : "").toContain(
-          "tla-ts exited 150"
+          "TlaSyntaxError"
         );
       })
     );
