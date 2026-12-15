@@ -1,5 +1,7 @@
 # The join-intake model
 
+[JoinIntakeOutbox](JoinIntakeOutbox.md) checks the current transactional adapter, recovery alarm and versioned index. The original model below retains the historical counterexamples.
+
 `JoinIntake.tla` models one agent application from the commit that answers it to a delivered or erased contact. The model covers background delivery, the five-minute intake sweep, operator erase, crashes, provider retries, and an outage of the event store (Basin). `packages/core/test/join-intake-spec.test.ts` checks it through the [Node checker](../../spec/README.md). Core pins the same `tla-ts` version for the manual CLI. The skill is [model a protocol](../../../skills/model-a-protocol/SKILL.md).
 
 Results hold at these bounds only. They are checked results, not a proof.
@@ -51,13 +53,13 @@ The original work-record protocol splits the following awaits into steps. A cras
 | `RecordEvents` | `joinIntakeLayer`: `events.record(statements)` |
 | `CommitRead`, `CommitWrite` | `joinIntakeLayer`: `contacts.read(statusRef)`, then the `ready` + `delivery` save |
 | `Answer` | `joinIntakeLayer`: `request.afterResponse(...)`, then `return answer` |
-| `SweepVisit` | `IntakeSweep.settle`; `sweepPendingIntake` clears an index entry with no marker |
+| `SweepVisit` | `IntakeSweep.settle`; `sweepPendingIntake` now only reads the index |
 | `DeliveryRead`, `DeliverySend` | `attempt` in `join-delivery-machine.ts`: `contacts.read`, then `intake.agent.submit` |
 | `SettleRead`, `SettleWrite` | `settle` reads the contact; accepted and refused results erase its payload, while retries save their due time with the same submission ID. The original work-record abstraction does not model these split payload writes. |
 | `EraseRead`, `EraseMark` | `settleErase`: `contacts.requestErase` retains the contact reference in a separate marker |
 | `Tombstone` | `settleErase`: `events.erase(marker.contactRef)` with bounded retry; Basin down → `pending` |
 | `Remove` | `contacts.completeErasure` deletes only the marker after its event tombstone; sealed-contact deletion is separate |
-| `FlushIndex` | `markPending` in `joinContactStoreLayer`, when the index write is a separate step |
+| `FlushIndex` | the former unversioned index write after a save |
 | `PreMark` | a `markPending(true)` before `joinSave`; no code does this, see `JoinIntakeMarkBeforeSave.cfg` |
 | `Refused` in `Save` | `joinContactCell`'s `joinSave`: the erased key, and with `EraseSticky` a stored erase marker |
 | `Crash` | a request, `waitUntil`, sweep run, or operator call that dies between two awaits |
@@ -65,7 +67,7 @@ The original work-record protocol splits the following awaits into steps. A cras
 
 ## Assumptions
 
-- **The store writes atomically.** One save writes the record and its sweep-index entry together, and `setState` reads and writes in one step. `JoinContactStore.testLayer` does both. The Durable Object adapter does neither. `JoinIntakeEraseSticky.cfg` checks the adapter's split `setState` against its sticky erase guard; the split index write is still open, see the weaker environments below.
+- **The store writes atomically.** One save writes the record and its sweep-index entry together, and `setState` reads and writes in one step. `JoinContactStore.testLayer` does both. The Durable Object adapter guards split `setState` calls with sticky erasure. Its atomic save includes a versioned outbox. The alarm projects that decision to the separate index.
 - **An erase starts after the request ends.** An operator erases a submission only after its request has answered or died. Nothing enforces this. `JoinIntakeEarlyErase.cfg` checks the case where the assumption fails.
 - **Erased stays erased.** A save after `Remove` is dropped. The Durable Object checks its erased key; the test store keeps an `erased` set.
 - **The sweep keeps running,** and Basin comes back. These are the fairness conditions in `Spec`.
@@ -96,7 +98,7 @@ Each flip replaces one line of the spec. Checked against only its own invariant,
 | `NoSendAfterErase` | delivery ignores the erase marker | `test/intake-sweep.model.test.ts` | `join-delivery-machine.ts`: the `pending === "erase"` refusal removed | a send after the erase request |
 | `TombstoneBeforeRemove` | the contact is removed before its tombstone | `test/intake-sweep.model.test.ts` | `intake-erase.ts`: `contacts.erase` before `events.erase` | the erased contact is still stored |
 | `EraseWins` | a delivery result drops the erase marker | `test/intake-sweep.model.test.ts` | `join-contact-store.ts`: `withState` drops `pending === "erase"` | the erase marker gone after a step |
-| `OwedIsFindable` | the store indexes only pending deliveries | `apps/site/test/join-contact-erase.test.ts` | `apps/site/.../join-contact-store.ts`: `markPending` only for `"delivery"` | `expected Set{} to deeply equal Set{ … }` |
+| `OwedIsFindable` | the store indexes only pending deliveries | `apps/site/test/join-contact-erase.test.ts` | `apps/site/.../join-contact-cell.ts`: ignore erase requests in `project` | `expected Set{} to deeply equal Set{ … }` |
 | `EraseWins`, in `JoinIntakeEraseSticky.cfg` | a late delivery result overwrites the erase marker | `apps/site/test/join-contact-cell.test.ts` | `join-contact-cell.ts`: the stored-marker refusal disabled; separately, `join-contact-store.ts`: `false` passed for `erase` | `expected undefined to be 'erase'`, both times |
 
 The sticky-erase row was mutated on 2026-11-07 at commit `1cf8040`. Disabling the refusal also fails the cell's property, `expected 'sealed-1' to be 'sealed-0'`.
@@ -123,15 +125,15 @@ The test checks that each flip's guard occurs once in the spec, that each twin's
 
 ## Weaker environments
 
-Each weaker config checks a case the code does not rule out. The test expects each one to fail with its named invariant.
+Each weaker config checks a failure mode of the original protocol. The test expects each one to fail with its named invariant.
 
 ### `JoinIntakeIndexAfterRecord.cfg`: `OwedIsFindable`
 
-The Durable Object adapter's `save` writes the record (`joinSave`) and then the sweep index (`markPending`) in two calls. If the index call fails, the submit path catches the failure and still returns the uniform answer, and no background delivery is queued. The contact then stays `ready` with a delivery marker that the sweep never finds. The erase path has the same gap: the operator sees `pending` for an erase that the sweep never finishes.
+The original adapter's `save` wrote the record (`joinSave`) and then the sweep index (`markPending`) in two calls. If the index call fails, the submit path catches the failure and still returns the uniform answer, and no background delivery is queued. The contact then stays `ready` with a delivery marker that the sweep never finds. The erase path has the same gap: the operator sees `pending` for an erase that the sweep never finishes.
 
 - **Harm:** a person told "check your email" never gets the email, or an erase reported as `pending` never completes.
 - **Backstop:** `rat-stack intake list` shows the contact's state, and `rat-stack intake redeliver` or `rat-stack intake erase` re-drives it by id.
-- **Open:** [join intake index outbox](../../../.brain/projects/join-intake-index-outbox.mdfx).
+- [The outbox model](JoinIntakeOutbox.md) checks recovery from this gap.
 
 ### `JoinIntakeMarkBeforeSave.cfg`: `OwedIsFindable`
 
@@ -142,7 +144,7 @@ The obvious fix for the gap above is to call `markPending(true)` before `joinSav
 3. The sweep reads the record, finds no marker, and clears the index entry.
 4. The eraser writes the erase marker. The work is owed, and the sweep cannot find it.
 
-`sweepPendingIntake` does exactly step 3: it reads the contact, then calls `markPending(false)`. Marking again after the save still loses to a crash between the save and the second mark. The record and the index live in two Durable Objects, and no transaction spans them, so no ordering of the two calls keeps `OwedIsFindable` true at every step. The fix that holds keeps an outbox beside the record; the card above has its shape.
+The old sweep performed step 3. The current sweep leaves membership changes to the contact outbox. A single transaction cannot span the two Durable Objects.
 
 - **Harm and backstop:** as above.
 
@@ -181,7 +183,7 @@ After reviewing the preview, run `pnpm --filter @rat-stack/site retention:backfi
 
 The backfill erases completed accepted/refused contacts, converts legacy erasures to separate markers, and gives legacy pending and held contacts one 24-hour window. Abuse-held contacts remain sealed and listed as `held` until their deadline. The sweep and delivery machine do not dispatch or erase a hold. `IntakeRedeliver` requires `releaseHeld: true` (`--release-held` in the CLI) to release an abuse hold, then delivers with the original submission ID. A held contact with `hold: false`, including event-capture outages, remains eligible without that flag. Dry-run and live rows expose the pre-run `hold` value; `null` means the contact is missing. An event-capture outage leaves the initial held commit available for that same operator release; a missing event history is listed honestly as `held`, not `erased`. The intake's `statusRef` is the `submissionId` used as the store key. A missing intake agent is a configuration outage, not a refusal: it leaves a contact pending until recovery or its original deadline.
 
-No migration path deletes a row because decryption failed, including explicit apply. Unreadable legacy rows keep their bytes, index entry and any existing deadline for operator key recovery. Implicit reads fail with the typed `JoinContactUnreadable` and a fixed reason. The error retains no underlying schema error, crypto error or decoded plaintext. Both sweep phases isolate errors per ID and leave the damaged row pending. The operator listing catches only that tag and returns an `unreadable` row alongside readable rows. Storage outages and other failures fail the request. Backfill counts unreadable rows without changing them. A legacy unreadable row without a deadline is an exception to the 24-hour bound, pending the owner's decision after real production counts. Explicit subject erasure first reads/migrates a readable row to recover its contact reference and independent metadata before deleting the payload. It catches only `JoinContactUnreadable` at that step. Unreadable payloads still take the payload-independent deletion path. Without metadata, unreadable ciphertext cannot recover the event actor: its payload is erased, its pending-index entry is removed, and unknown handoff remains conservative. Storage failures do not become unreadable data. The pending index is set before the cell writes its erase marker and deletes the payload. If deletion fails after a durable marker was written, the store returns that marker so event tombstoning proceeds; the indexed marker lets the sweep retry payload deletion and finish erasure. A readable sentinel is not permission to destroy ciphertext encrypted under an older key.
+No migration path deletes a row because decryption failed, including explicit apply. Unreadable legacy rows keep their bytes, index entry and any existing deadline for operator key recovery. Implicit reads fail with the typed `JoinContactUnreadable` and a fixed reason. The error retains no underlying schema error, crypto error or decoded plaintext. Both sweep phases isolate errors per ID and leave the damaged row pending. The operator listing catches only that tag and returns an `unreadable` row alongside readable rows. Storage outages and other failures fail the request. Backfill counts unreadable rows without changing them. A legacy unreadable row without a deadline is an exception to the 24-hour bound, pending the owner's decision after real production counts. Explicit subject erasure first reads/migrates a readable row to recover its contact reference and independent metadata before deleting the payload. It catches only `JoinContactUnreadable` at that step. Unreadable payloads still take the payload-independent deletion path. Without metadata, unreadable ciphertext cannot recover the event actor: its payload is erased, its pending-index entry is removed, and unknown handoff remains conservative. Storage failures do not become unreadable data. The erase marker and its armed outbox revision commit before the payload delete. If deletion fails after a durable marker was written, the store returns that marker so event tombstoning proceeds; the recoverable marker lets the sweep retry payload deletion and finish erasure. A readable sentinel is not permission to destroy ciphertext encrypted under an older key.
 
 The cell's deadline is authoritative, not the encrypted plaintext's optional copy. One `joinReadSnapshot` RPC returns the sealed value and its deadline together. No second read compares ciphertext or treats a concurrent rewrite as missing. No save extends the cell deadline. The real-adapter concurrency model overlaps legacy migration, delivery and sweep against the actual cell; the deadline model covers expiry and absent/extended plaintext dates.
 

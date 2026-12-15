@@ -4,6 +4,7 @@ import { InterestTokens } from "@rat-stack/core/interest";
 import { JoinContactStore } from "@rat-stack/core/join-interest";
 import { Cause, Effect, Exit, Layer, Redacted, Result, Schema } from "effect";
 
+import { memoryStorage } from "../../../packages/core/test/fixtures/join-memory.js";
 import {
   JOIN_CONTACT_KEY,
   joinContactCell,
@@ -73,15 +74,7 @@ it.effect.prop(
         ],
       ]);
 
-      const cell = joinContactCell({
-        get: (name) => Effect.sync(() => entries.get(name)),
-        put: (name, item) =>
-          Effect.sync(() => {
-            entries.set(name, item);
-          }),
-        delete: (name) => Effect.sync(() => entries.delete(name)),
-        setAlarm: () => Effect.void,
-      });
+      const cell = joinContactCell(memoryStorage(entries), () => Effect.void);
 
       const result = yield* JoinContactStore.use((contacts) =>
         contacts.read(id)

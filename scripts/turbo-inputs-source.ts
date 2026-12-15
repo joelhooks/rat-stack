@@ -232,6 +232,9 @@ const parameterizedReadBoundaries = new Map(
       "apps/*/package.json",
       "packages/*/package.json"
     ),
+    "packages/core/test/join-intake-outbox-spec.test.ts": hashed(
+      "packages/core/spec/JoinIntakeOutbox*"
+    ),
     "packages/core/test/join-intake-spec.test.ts": hashed(
       "packages/core/spec/**",
       "packages/core/src/**",

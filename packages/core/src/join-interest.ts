@@ -180,3 +180,20 @@ export {
 } from "./join-interest-contract.js";
 
 export type { JoinInput, JoinOutput } from "./join-interest-contract.js";
+
+export {
+  applyPendingRevision,
+  commitPending,
+  INDEX_ID_KEY,
+  JoinOutbox,
+  joinOutboxAlarm,
+  readOutbox,
+  OUTBOX_KEY,
+  PENDING_PREFIX,
+} from "./join-intake-outbox.js";
+
+export type {
+  ApplyPending,
+  JoinCellStorage,
+  JoinTransaction,
+} from "./join-intake-outbox.js";
