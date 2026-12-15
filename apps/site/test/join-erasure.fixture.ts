@@ -16,30 +16,44 @@ const wrapStub = (stub: SealedStub): JoinContactStub => {
 
   return {
     ...stub,
-    joinSave: Effect.fnUntraced(
-      function* joinSave(sealed, erase, deadline, contactRef) {
-        const candidate =
-          deadline ??
-          (yield* Clock.currentTimeMillis) + JOIN_CONTACT_RETENTION_MILLIS;
+    joinInitializeGone: () => Effect.void,
+    joinSave: Effect.fnUntraced(function* joinSave(sealed, options) {
+      const {
+        retentionDeadlineAt: deadline,
+        contactRef,
+        submissionId,
+      } = options;
 
-        retentionDeadline = Math.min(retentionDeadline ?? candidate, candidate);
+      const erase = options.pending === "erase";
 
-        if (metadata === undefined && contactRef !== undefined) {
-          metadata = yield* Schema.decodeEffect(JoinErasureSchema)({
-            contactRef,
-            handedToDrovr: false,
-            handedToDrovrAt: null,
-            pending: "erase",
-          }).pipe(Effect.orDie);
-        }
+      const candidate =
+        deadline ??
+        (yield* Clock.currentTimeMillis) + JOIN_CONTACT_RETENTION_MILLIS;
 
-        if (erase) {
-          marker = metadata;
-        }
+      retentionDeadline = Math.min(retentionDeadline ?? candidate, candidate);
 
-        yield* stub.joinSave(sealed, erase, deadline, contactRef);
+      if (metadata === undefined && contactRef !== undefined) {
+        metadata = yield* Schema.decodeEffect(JoinErasureSchema)({
+          contactRef,
+          handedToDrovr: false,
+          handedToDrovrAt: null,
+          pending: "erase",
+        }).pipe(Effect.orDie);
       }
-    ),
+
+      if (erase) {
+        marker = metadata;
+      }
+
+      yield* stub.joinSave(sealed, options);
+
+      if (
+        options.migration?.finished === true ||
+        (options.migration !== undefined && erase)
+      ) {
+        yield* stub.joinErase(submissionId);
+      }
+    }),
     joinReadSnapshot: () =>
       stub.joinRead().pipe(
         Effect.map((sealed) => {
@@ -55,9 +69,9 @@ const wrapStub = (stub: SealedStub): JoinContactStub => {
     joinReadErasure: () => Effect.sync(() => marker),
     joinReadRetentionDeadline: () => Effect.sync(() => retentionDeadline),
     joinReadHandoff: () => Effect.sync(() => metadata),
-    joinRequestErase: Effect.fnUntraced(function* joinRequestErase() {
+    joinRequestErase: Effect.fnUntraced(function* joinRequestErase(id) {
       marker = metadata;
-      yield* stub.joinErase();
+      yield* stub.joinErase(id);
 
       return marker;
     }),

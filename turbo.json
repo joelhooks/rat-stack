@@ -314,7 +314,7 @@
         "!$TURBO_ROOT$/packages/*/.alchemy/local/**",
         "!$TURBO_ROOT$/packages/*/.alchemy/bundles/**",
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json",
-        "!test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,workshop-help-desk-runtime}.test.ts"
+        "!test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts"
       ]
     },
     "@rat-stack/site#test:runtime": {
@@ -331,7 +331,7 @@
         "src/**",
         "!src/**/*.generated.*",
         "test/fixtures/**",
-        "test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,workshop-help-desk-runtime}.test.ts",
+        "test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts",
         ".env.schema",
         "$TURBO_ROOT$/.env.schema",
         "$TURBO_ROOT$/package.json",

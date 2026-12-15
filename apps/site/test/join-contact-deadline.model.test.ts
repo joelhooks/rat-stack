@@ -9,6 +9,7 @@ import {
 import { Clock, Effect, Layer, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
+import { memoryStorage } from "../../../packages/core/test/fixtures/join-memory.js";
 import { joinContactCell } from "../src/interest/join-contact-cell.js";
 import { joinContactStoreLayer } from "../src/interest/join-contact-store.js";
 import { joinRetentionBackfillLayer } from "../src/interest/join-retention-backfill.js";
@@ -27,21 +28,8 @@ it.effect.prop(
   ({ extension, elapsed, expireDuringRead }) =>
     Effect.gen(function* deadlineAuthority() {
       const entries = new Map<string, unknown>();
-      let alarm = 0;
-
-      const cell = joinContactCell({
-        get: (key) => Effect.sync(() => entries.get(key)),
-        put: (key, value) =>
-          Effect.sync(() => {
-            entries.set(key, value);
-          }),
-        delete: (key) => Effect.sync(() => entries.delete(key)),
-        setAlarm: (at) =>
-          Effect.sync(() => {
-            alarm = at;
-          }),
-      });
-
+      const storage = memoryStorage(entries);
+      const cell = joinContactCell(storage, () => Effect.void);
       let expireAtDeadlineRead = false;
 
       const stub = {
@@ -50,7 +38,7 @@ it.effect.prop(
           if (expireAtDeadlineRead) {
             expireAtDeadlineRead = false;
             yield* TestClock.adjust(
-              Math.max(0, alarm - (yield* Clock.currentTimeMillis))
+              Math.max(0, deadline - (yield* Clock.currentTimeMillis))
             );
             yield* cell.alarm();
           }
@@ -105,7 +93,9 @@ it.effect.prop(
       expect(
         (yield* contacts.read(contact.submissionId))?.retentionDeadlineAt
       ).toBe(deadline);
-      expect(alarm).toBe(deadline);
+      expect(storage.alarm).toBeLessThan(deadline);
+      yield* cell.alarm();
+      expect(storage.alarm).toBe(deadline);
       yield* TestClock.adjust(elapsed * 1000);
 
       const preview = yield* JoinRetentionBackfill.pipe(

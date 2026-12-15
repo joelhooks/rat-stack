@@ -9,6 +9,10 @@ import {
 } from "@rat-stack/core/join-interest";
 import { Deferred, Effect, Fiber, Layer, Redacted, Schema } from "effect";
 
+import {
+  memoryStorage,
+  memoryIndex,
+} from "../../../packages/core/test/fixtures/join-memory.js";
 import { scriptedIntakeEventsLayer } from "../../../packages/core/test/fixtures/scripted-intake-events.js";
 import { makeScriptedIntake } from "../../../packages/core/test/fixtures/scripted-intake.js";
 import { sweepPendingIntake } from "../src/interest/intake-sweep.js";
@@ -26,22 +30,15 @@ it.effect.prop(
     Effect.gen(function* migrationOverlap() {
       const entries = new Map<string, unknown>();
       const noted = new Set<string>();
-      const pending = new Set<string>();
+
       const id = "synthetic-migration-race";
       const captured = yield* Deferred.make<boolean>();
       const release = yield* Deferred.make<boolean>();
       let reads = 0;
       let armed = false;
 
-      const cell = joinContactCell({
-        get: (key) => Effect.sync(() => entries.get(key)),
-        put: (key, value) =>
-          Effect.sync(() => {
-            entries.set(key, value);
-          }),
-        delete: (key) => Effect.sync(() => entries.delete(key)),
-        setAlarm: () => Effect.void,
-      });
+      const index = memoryIndex();
+      const cell = joinContactCell(memoryStorage(entries), index.apply);
 
       const stub = {
         ...cell,
@@ -65,15 +62,6 @@ it.effect.prop(
         }),
       };
 
-      const markPending = (submissionId: string, value: boolean) =>
-        Effect.sync(() => {
-          if (value) {
-            pending.add(submissionId);
-          } else {
-            pending.delete(submissionId);
-          }
-        });
-
       const contacts = yield* JoinContactStore.pipe(
         Effect.provide(
           joinContactStoreLayer(
@@ -81,8 +69,7 @@ it.effect.prop(
             (submissionId) =>
               Effect.sync(() => {
                 noted.add(submissionId);
-              }),
-            markPending
+              })
           ).pipe(
             Layer.provide(
               InterestTokens.layer(Redacted.make("synthetic-race-key"))
@@ -106,10 +93,13 @@ it.effect.prop(
         submissionId: id,
         ticket: "synthetic-ticket",
       });
+      yield* cell.alarm();
       const sealed = yield* cell.joinRead();
       expect(sealed).toBeDefined();
       entries.set(JOIN_CONTACT_KEY, sealed);
       entries.delete("join-contact-meta");
+      entries.delete("join-index-id");
+      entries.delete("join-index-outbox");
 
       const intake = yield* makeScriptedIntake({
         agent: {
@@ -131,13 +121,7 @@ it.effect.prop(
         Effect.provide(IntakeSweep.layer.pipe(Layer.provide(base)))
       );
 
-      const sweep = sweepPendingIntake(
-        () => Effect.sync(() => [...pending]),
-        sweeper,
-        contacts,
-        markPending
-      );
-
+      const sweep = sweepPendingIntake(() => Effect.sync(index.ids), sweeper);
       armed = true;
 
       const first = yield* Effect.forkChild(
@@ -161,7 +145,8 @@ it.effect.prop(
       yield* Fiber.join(second);
       expect((yield* contacts.read(id))?.pending).toBe("delivery");
       expect((yield* contacts.read(id))?.state).toBe("ready");
-      expect(pending.has(id)).toBe(true);
+      yield* cell.alarm();
+      expect(index.ids()).toContain(id);
       expect(entries.get("join-erased")).not.toBe(true);
       const sent = yield* intake.agentCalls;
       expect(sent.length).toBeGreaterThan(0);

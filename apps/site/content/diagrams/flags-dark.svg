@@ -1,0 +1,139 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http:&#47;&#47;www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" role="img" aria-labelledby="title desc">
+  <title id="title">Feature flag writes and replica reads</title>
+  <desc id="desc">An optional operator ledger commits each change and projects it to KV. Production readers use KV, which can lag by 60 seconds or more. With the ledger enabled, the Durable Object decides which writes succeed. Readers can still see an older value in KV.</desc>
+  <defs>
+    <style>text {
+        font-family: 'DejaVu Sans Mono', monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <polygon points="0,1.5 10,5 0,8.5" fill="#e2e8f0" />
+    </marker>
+
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <polygon points="0,1.5 10,5 0,8.5" fill="#ff70b9" />
+    </marker>
+  </defs>
+
+  <rect id="bg" x="0" y="0" width="1500" height="1000" fill="#181825" />
+
+  <g id="layer-header">
+    <text x="60" y="76" font-size="35" font-weight="700" fill="#e2e8f0" letter-spacing="1">OPTIONAL FLAG LEDGER</text>
+    <rect x="60" y="92" width="72" height="3" fill="#ff70b9" />
+
+    <line x1="1060" y1="70" x2="1100" y2="70" stroke="#e2e8f0" stroke-width="2" marker-end="url(#arrow-slate)" />
+    <text x="1114" y="75" font-size="16" font-weight="600" fill="#e2e8f0">PRIMARY FLOW</text>
+
+    <line x1="1250" y1="70" x2="1290" y2="70" stroke="#ff70b9" stroke-width="2" marker-end="url(#arrow-pink)" />
+    <text x="1304" y="75" font-size="16" font-weight="600" fill="#ff70b9">BYPASS / FAILURE</text>
+  </g>
+
+  <g id="layer-zones">
+    <text x="60" y="148" font-size="18" font-weight="700" fill="#ff70b9" letter-spacing="2">01 / WRITE PATH</text>
+    <text x="60" y="405" font-size="18" font-weight="700" fill="#ff70b9" letter-spacing="2">02 / REPLICATION</text>
+    <text x="460" y="635" font-size="18" font-weight="700" fill="#ff70b9" letter-spacing="2">03 / READ PATH</text>
+    <text x="60" y="635" font-size="18" font-weight="700" fill="#ff70b9" letter-spacing="2">DEPLOY-TIME CONFIG</text>
+  </g>
+
+  <g id="layer-connectors" fill="none" stroke-width="2">
+
+    <line x1="280" y1="235" x2="360" y2="235" stroke="#e2e8f0" marker-end="url(#arrow-slate)" />
+    <line x1="620" y1="235" x2="720" y2="235" stroke="#e2e8f0" marker-end="url(#arrow-slate)" />
+
+    <polyline points="320,235 320,326 660,326 660,235" stroke="#ff70b9" stroke-dasharray="6 4" />
+    <circle cx="320" cy="235" r="3.5" fill="#ff70b9" stroke="none" />
+    <circle cx="660" cy="235" r="3.5" fill="#ff70b9" stroke="none" />
+
+    <polyline points="1057,315 1057,372 835,372 835,430" stroke="#e2e8f0" marker-end="url(#arrow-slate)" />
+
+    <line x1="950" y1="480" x2="1120" y2="480" stroke="#e2e8f0" marker-end="url(#arrow-slate)" />
+
+    <polyline points="1120,515 1035,515 1035,558 835,558 835,530" stroke="#ff70b9" marker-end="url(#arrow-pink)" />
+
+    <polyline points="1280,540 1280,606 835,606 835,840 750,840" stroke="#e2e8f0" marker-end="url(#arrow-slate)" />
+    <line x1="835" y1="710" x2="750" y2="710" stroke="#e2e8f0" marker-end="url(#arrow-slate)" />
+    <circle cx="835" cy="710" r="3.5" fill="#e2e8f0" stroke="none" />
+
+    <line x1="835" y1="710" x2="980" y2="710" stroke="#e2e8f0" stroke-dasharray="5 4" marker-end="url(#arrow-slate)" />
+    <line x1="835" y1="840" x2="980" y2="840" stroke="#ff70b9" stroke-dasharray="5 4" marker-end="url(#arrow-pink)" />
+    <circle cx="835" cy="840" r="3.5" fill="#ff70b9" stroke="none" />
+  </g>
+
+  <g id="layer-nodes">
+
+    <rect x="60" y="185" width="220" height="100" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+
+    <rect x="360" y="185" width="260" height="100" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+
+    <rect x="720" y="165" width="420" height="150" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+    <rect x="720" y="165" width="5" height="150" fill="#ff70b9" />
+    <line x1="744" y1="212" x2="1120" y2="212" stroke="#e2e8f0" stroke-width="1.5" />
+
+    <rect x="744" y="252" width="104" height="40" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <rect x="862" y="252" width="114" height="40" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <rect x="990" y="252" width="134" height="40" fill="#181825" stroke="#ff70b9" stroke-width="2" />
+
+    <rect x="720" y="430" width="230" height="100" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+
+    <rect x="1120" y="420" width="320" height="120" fill="#181825" stroke="#e2e8f0" stroke-width="2.5" />
+    <rect x="1120" y="420" width="5" height="120" fill="#ff70b9" />
+
+    <rect x="460" y="660" width="290" height="100" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+
+    <rect x="460" y="790" width="290" height="100" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+
+    <rect x="980" y="660" width="340" height="100" fill="#181825" stroke="#e2e8f0" stroke-width="2" />
+
+    <rect x="980" y="790" width="340" height="100" fill="#181825" stroke="#ff70b9" stroke-width="2" />
+
+    <rect x="60" y="660" width="330" height="230" fill="#181825" stroke="#e2e8f0" stroke-width="2" stroke-dasharray="6 4" />
+    <rect x="95" y="736" width="260" height="64" fill="#181825" stroke="#ff70b9" stroke-width="2" />
+  </g>
+
+  <g id="layer-labels">
+
+    <text x="170" y="228" font-size="22" font-weight="700" fill="#e2e8f0" text-anchor="middle">OPERATOR CLI</text>
+    <text x="170" y="254" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">WRITE REQUEST</text>
+
+    <text x="490" y="228" font-size="22" font-weight="700" fill="#e2e8f0" text-anchor="middle">APPROVAL</text>
+    <text x="490" y="254" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">FOR CLIMBS</text>
+    <text x="490" y="348" font-size="16" font-weight="600" fill="#ff70b9" text-anchor="middle">off bypasses approval (audited)</text>
+
+    <text x="744" y="196" font-size="22" font-weight="700" fill="#e2e8f0">DURABLE OBJECT</text>
+    <text x="1124" y="196" font-size="16" font-weight="600" fill="#ff70b9" text-anchor="end">PER FLAG + SCOPE</text>
+    <text x="744" y="236" font-size="16" font-weight="700" fill="#e2e8f0">ATOMIC COMMIT:</text>
+    <text x="796" y="277" font-size="18" font-weight="700" fill="#e2e8f0" text-anchor="middle">VALUE</text>
+    <text x="919" y="277" font-size="18" font-weight="700" fill="#e2e8f0" text-anchor="middle">RECEIPT</text>
+    <text x="1057" y="277" font-size="16" font-weight="700" fill="#ff70b9" text-anchor="middle">DIRTY MARKER</text>
+
+    <text x="835" y="472" font-size="22" font-weight="700" fill="#e2e8f0" text-anchor="middle">DO ALARM</text>
+    <text x="835" y="498" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">ASYNC REPLICATION</text>
+
+    <text x="1035" y="465" font-size="16" font-weight="600" fill="#e2e8f0" text-anchor="middle">PROJECT</text>
+    <text x="935" y="578" font-size="16" font-weight="600" fill="#ff70b9" text-anchor="middle">FAILURE KEEPS MARKER</text>
+
+    <text x="1280" y="472" font-size="25" font-weight="700" fill="#e2e8f0" text-anchor="middle">KV NAMESPACE</text>
+    <text x="1280" y="500" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">Sync: 60 seconds or more</text>
+
+    <text x="1150" y="628" font-size="16" font-weight="700" fill="#e2e8f0" text-anchor="middle">READ KV ONLY</text>
+
+    <text x="605" y="703" font-size="22" font-weight="700" fill="#e2e8f0" text-anchor="middle">PRODUCTION WORKER</text>
+    <text x="605" y="729" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">READS KV ONLY</text>
+
+    <text x="605" y="833" font-size="22" font-weight="700" fill="#e2e8f0" text-anchor="middle">CONTENT BACKEND</text>
+    <text x="605" y="859" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">READS KV ONLY</text>
+
+    <text x="1150" y="702" font-size="20" font-weight="700" fill="#e2e8f0" text-anchor="middle">EMPTY</text>
+    <text x="1150" y="730" font-size="18" font-weight="600" fill="#e2e8f0" text-anchor="middle">Config / default or refuse</text>
+
+    <text x="1150" y="832" font-size="20" font-weight="700" fill="#ff70b9" text-anchor="middle">ERROR</text>
+    <text x="1150" y="860" font-size="18" font-weight="600" fill="#e2e8f0" text-anchor="middle">Default or refuse</text>
+
+    <text x="225" y="702" font-size="16" font-weight="700" fill="#e2e8f0" text-anchor="middle">SEPARATE FROM RUNTIME</text>
+    <text x="225" y="775" font-size="24" font-weight="700" fill="#ff70b9" text-anchor="middle">EVENTS_ENABLED</text>
+    <text x="225" y="844" font-size="16" font-weight="400" fill="#e2e8f0" text-anchor="middle">STATIC DEPLOY-TIME FLAG</text>
+  </g>
+</svg>

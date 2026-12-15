@@ -97,8 +97,8 @@ See [hexagonal architecture](/lore/hexagonal-architecture). List signup is separ
 - An agent application needs a fresh page ticket, contact consent, and the person's approval of the exact application data. A ticket works once.
 - The normal path saves a ready contact before answering. Delivery runs after the response through `waitUntil`, within a default 25-second budget. The five-minute sweep retries indexed pending delivery with the same submission ID.
 - Subject erasure recovers readable legacy contact references before deleting payloads. Unreadable payloads can still be deleted without decryption. A separate marker remains until the event tombstone succeeds. Delivery refuses an erase marker.
-- Record and sweep-index writes are separate. A failed index write can strand pending delivery or erase.
-- An erase during the first request can prevent its ready commit while the uniform response still leaves. These gaps remain open. See [`packages/core/spec/README.md`](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/README.md#weaker-environments) and [Durability](/systems/durability).
+- The contact, its [versioned outbox](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/JoinIntakeOutbox.md) and an alarm commit together. The alarm retries index updates and enforces the original retention deadline.
+- An erase during the first request can prevent its ready commit while the uniform response still leaves. This race remains open. See [`packages/core/spec/README.md`](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/README.md#weaker-environments) and [Durability](/systems/durability).
 - For a stranded submission, an authorized operator can inspect its ID, then use `intake redeliver` or `intake erase`. A uniform submission response does not prove delivery or confirmation.
 
 ### Applicant identity
