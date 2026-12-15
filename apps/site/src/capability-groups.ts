@@ -10,6 +10,7 @@ import {
   listCafeProjectsContract,
   listChannelsContract,
   listFlagsContract,
+  communityNeighborsContract,
   listPeopleContract,
   listPromptsContract,
   mentionsContract,
@@ -67,6 +68,7 @@ export const capabilityGroups = [
   },
   {
     contracts: [
+      communityNeighborsContract,
       listPeopleContract,
       listChannelsContract,
       readPersonContract,

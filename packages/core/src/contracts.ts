@@ -15,6 +15,7 @@ import {
   CafeProjectList,
   CafeProjectQuery,
 } from "./cafe.js";
+import { CommunityNeighborhood, CommunityQuery } from "./community-graph.js";
 import { NoPath } from "./no-path.js";
 import { FileStatsError, FileStatsSchema } from "./stats.js";
 import { UnknownPage } from "./unknown-page.js";
@@ -447,6 +448,16 @@ export const listCafeProjectsContract = defineContract("listCafeProjects", {
   output: CafeProjectList,
 });
 
+export const communityNeighborsContract = defineContract("communityNeighbors", {
+  guide: { example: { nodeId: "profile:devinjameson", limit: 5 } },
+  annotations: { readOnly: true, idempotent: true },
+  description:
+    "Follow cited community relationships. Start with profile:<id> from listPeople, then pass a neighbor id. Filter by relation and continue with nextOffset.",
+  input: CommunityQuery,
+  output: CommunityNeighborhood,
+  failure: Schema.Union([ResourceNotFound, AssetReadError]),
+});
+
 export const listPeopleContract = defineContract("listPeople", {
   guide: { example: { limit: 5 } },
   annotations: { idempotent: true, readOnly: true },
@@ -532,3 +543,7 @@ export const readContract = defineContract("read", {
   input: Schema.Struct({ id: Schema.String }),
   output: ReadOutput,
 });
+
+export { CommunityIndex, Relation, adjacent } from "./community-graph.js";
+
+export type { NodeValue } from "./community-graph.js";

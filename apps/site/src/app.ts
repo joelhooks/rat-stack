@@ -2,6 +2,7 @@ import type { RequirementsOf } from "@rat-stack/capability/contract";
 import { measureGuide, toGuide } from "@rat-stack/capability/guide";
 import { toHttpApi } from "@rat-stack/capability/http-api";
 import { CafeDirectory } from "@rat-stack/core/cafe-directory";
+import { personProfile } from "@rat-stack/core/cafe-people";
 import { AssetReadError } from "@rat-stack/core/contracts";
 import type { ResourceNotFound } from "@rat-stack/core/contracts";
 import { Flags } from "@rat-stack/core/flags";
@@ -46,8 +47,6 @@ import {
   capabilities,
   contentCapabilities,
   listCafeNews,
-  listPeople,
-  readPerson,
   search,
 } from "./capabilities/index.js";
 import { learnLayer } from "./capabilities/learn.js";
@@ -829,14 +828,10 @@ const contentRoutes = Layer.unwrap(
         )
       ),
       HttpRouter.add("GET", "/community.xml", (request) =>
-        listPeople.handler({ limit: 100 }).pipe(
-          Effect.flatMap((list) =>
-            Effect.forEach((person: (typeof list.people)[number]) =>
-              readPerson.handler({ id: person.id })
-            )(list.people)
+        cafe.data.pipe(
+          Effect.map((data) =>
+            data.people.map((person) => personProfile(person, data.news))
           ),
-          Effect.provideService(CafeDirectory, cafe),
-          Effect.catchTag("UnknownPerson", Effect.die),
           Effect.flatMap((profiles) =>
             Effect.suspend(() => {
               const loaded = import("./all-stars-feed.js");

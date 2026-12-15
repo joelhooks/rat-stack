@@ -2,6 +2,11 @@ import {
   SkillBundle,
   skillBundlePath,
 } from "@rat-stack/capability/skill-bundle";
+import {
+  CommunityAdjacency,
+  CommunityGraph,
+} from "@rat-stack/core/community-graph";
+import type { IndexValue } from "@rat-stack/core/community-graph";
 import { CafeData, ResourceNotFound } from "@rat-stack/core/contracts";
 import type { ContentKindValue } from "@rat-stack/core/contracts";
 import { CardSchema } from "@rat-stack/core/learn";
@@ -39,6 +44,7 @@ interface ContentStoreService {
   readonly skills: Effect.Effect<typeof SkillBundle.Type, AssetReadError>;
   readonly tokenmaxx: Effect.Effect<string, AssetReadError>;
   readonly llmsFull: Effect.Effect<string, AssetReadError>;
+  readonly community: Effect.Effect<IndexValue, AssetReadError>;
   readonly cafe: Effect.Effect<typeof CafeData.Type, AssetReadError>;
   readonly learnDeck: Effect.Effect<readonly Card[], AssetReadError>;
   readonly catalog: Effect.Effect<typeof ContentCatalog.Type, AssetReadError>;
@@ -142,6 +148,26 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
 
   const tokenmaxx = yield* cacheCompletedData(
     readData(assets, "/_content/tokenmaxx.json", Schema.String, generation)
+  );
+
+  const community = yield* cacheCompletedData(
+    Effect.gen(function* readCommunity() {
+      const graph = yield* readData(
+        assets,
+        "/_content/community.json",
+        CommunityGraph,
+        generation
+      );
+
+      const adjacency = yield* readData(
+        assets,
+        "/_content/community-adjacency.json",
+        CommunityAdjacency,
+        generation
+      );
+
+      return { ...graph, adjacency };
+    })
   );
 
   const cafe = yield* cacheCompletedData(
@@ -253,6 +279,7 @@ const makeStore = Effect.fn("ContentStore.make")(function* makeStore(
 
   return {
     cafe,
+    community,
     catalog,
     graph,
     learnDeck,

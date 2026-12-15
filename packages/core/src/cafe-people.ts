@@ -21,12 +21,7 @@ const lower = (value: string) => value.toLowerCase();
 
 type Handled = Pick<typeof CafePersonSummary.Type, "handles">;
 
-const handlesOf = (person: Handled, kind: "github" | "x") =>
-  person.handles
-    .filter((entry) => entry.kind === kind)
-    .map((entry) => lower(entry.handle));
-
-const rowKeys = (row: CafeNewsItemValue) => {
+const rowKeys = (row: Pick<CafeNewsItemValue, "author" | "repo">) => {
   const owner = row.repo === null ? [] : [row.repo.split("/")[0] ?? ""];
 
   return row.author.github === null && row.author.x === null
@@ -44,16 +39,46 @@ const newestFirst = Order.combine(
   Order.mapInput(Order.String, (item: CafeNewsItemValue) => item.url)
 );
 
-export const newsRowBelongsTo = (person: Handled, row: CafeNewsItemValue) => {
-  const keys = rowKeys(row);
-  const github = handlesOf(person, "github");
-  const x = handlesOf(person, "x");
+export const matchingHandles = (
+  person: Handled,
+  platform: "github" | "x" | "youtube",
+  key: string
+) =>
+  person.handles.filter(
+    (handle) =>
+      handle.kind === platform &&
+      (lower(handle.handle) === lower(key) ||
+        (platform === "youtube" && handle.url === key))
+  );
 
-  return (
-    keys.github.some((key) => github.includes(key)) ||
-    keys.x.some((key) => x.includes(key))
+export const authorEvidence = (
+  person: Handled,
+  row: Pick<CafeNewsItemValue, "author" | "repo">,
+  fallback: boolean
+) => {
+  const keys = rowKeys(row);
+  const owner = row.author.github === null && row.author.x === null;
+
+  if (owner && !fallback) {
+    return [];
+  }
+
+  return (["github", "x"] as const).flatMap((platform) =>
+    keys[platform].flatMap((key) =>
+      matchingHandles(person, platform, key).map((handle) => ({
+        url: handle.source,
+        checked: handle.verified,
+        label: handle.handle,
+        basis: owner
+          ? "GitHub repository owner fallback"
+          : `${platform} author handle`,
+      }))
+    )
   );
 };
+
+export const newsRowBelongsTo = (person: Handled, row: CafeNewsItemValue) =>
+  authorEvidence(person, row, true).length > 0;
 
 export const personNewsRows = (
   person: CafePersonValue,
@@ -178,6 +203,9 @@ export const selectCafePeople = (
     total: matching.length,
   };
 };
+
+export const completeRoster = (data: CafeDataValue) =>
+  selectCafePeople(data, { limit: data.people.length });
 
 export const findCafePerson = (
   data: CafeDataValue,

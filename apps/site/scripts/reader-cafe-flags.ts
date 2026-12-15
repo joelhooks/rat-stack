@@ -1,5 +1,4 @@
-import { CafeDirectory, listPeople } from "@rat-stack/core/cafe-directory";
-import { profileForNewsRow } from "@rat-stack/core/cafe-people";
+import { completeRoster, profileForNewsRow } from "@rat-stack/core/cafe-people";
 import { sortCafeProjects } from "@rat-stack/core/contracts";
 import { Effect, Option } from "effect";
 
@@ -14,8 +13,6 @@ import { cafeNewsPageItems } from "./cafe-pages.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
-
-const pageLimit = 100;
 
 export const readerCafeFlags = Effect.fn("readerCafeFlags")(
   function* readerCafeFlags(
@@ -61,9 +58,7 @@ export const readerCafeFlags = Effect.fn("readerCafeFlags")(
       };
     });
 
-    const people = yield* listPeople
-      .handler({ limit: pageLimit })
-      .pipe(Effect.provide(CafeDirectory.layer(data)));
+    const people = completeRoster(data);
 
     const newsPage = (sort: keyof typeof newsOrder) => {
       const items = cafeNewsPageItems(data, sort);
@@ -96,7 +91,10 @@ export const readerCafeFlags = Effect.fn("readerCafeFlags")(
         "/community",
         allStarsCopy.heading,
         ".brain/data/cafe/people.json",
-        CafePage.cases.AllStars.make({ people: people.people })
+        CafePage.cases.AllStars.make({
+          people: people.people,
+          community: inputs.community,
+        })
       ),
       yield* page(
         "/directory",

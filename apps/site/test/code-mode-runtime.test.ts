@@ -280,6 +280,7 @@ test.provider(
             "readPerson",
             "searchPeople",
             "peopleFor",
+            "communityNeighbors",
             "swagStock",
             "swagWall",
             "learnDeck",

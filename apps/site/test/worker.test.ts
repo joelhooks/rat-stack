@@ -1863,6 +1863,7 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
       expect(JSON.stringify(openapiBody)).toContain('"lore"');
       expect(Object.keys(document.paths).toSorted()).toEqual([
         "/api/backlinks",
+        "/api/communityNeighbors",
         "/api/execute",
         "/api/getFlag",
         "/api/getPrompt",
@@ -2494,6 +2495,7 @@ it.effect(
 
         expect(toolNames?.toSorted()).toEqual([
           "backlinks",
+          "communityNeighbors",
           "execute",
           "getFlag",
           "getPrompt",

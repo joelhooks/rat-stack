@@ -49,6 +49,11 @@
       "import": "./dist/workshop-directory.js",
       "default": "./dist/workshop-directory.js"
     },
+    "./community-graph": {
+      "types": "./src/community-graph.ts",
+      "import": "./dist/community-graph.js",
+      "default": "./dist/community-graph.js"
+    },
     "./cafe-people": {
       "types": "./src/cafe-people.ts",
       "import": "./dist/cafe-people.js",

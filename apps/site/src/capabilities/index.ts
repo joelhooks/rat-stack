@@ -21,6 +21,7 @@ import { cafeDirectoryLayer } from "../cafe-directory.js";
 import { ContentStore } from "../content-store.js";
 import { flagsLayer } from "../flags.js";
 import { promptLibraryLayer } from "../prompt-library.js";
+import { communityNeighbors } from "./community.js";
 import { learnCapabilities, learnLayer } from "./learn.js";
 import { backlinks, mentions, neighbors, path } from "./lore.js";
 import { read } from "./read.js";
@@ -70,6 +71,7 @@ export const readerCapabilities = [
   listCafeNews,
   listCafeProjects,
   ...peopleCapabilities,
+  communityNeighbors,
   ...swagReadCapabilities,
 ] as const;
 

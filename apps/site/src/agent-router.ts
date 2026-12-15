@@ -296,7 +296,7 @@ ${catalog.stackPins.map((pin) => `\`${pin.name}\` ${pin.version}`).join(", ")}. 
 
 const floorSection = `## Smallest useful floor
 
-This repo is a reference, not a starting point. A new project needs five pieces before anything else. Copy these, not the whole stack:
+Start a new project with these five pieces from the reference:
 
 1. **Strict types.** [\`tsconfig.base.json\`](https://github.com/joelhooks/rat-stack/blob/main/tsconfig.base.json) turns on \`strict\`. Once the project uses Effect, add the Effect language service rules there too; \`pnpm typecheck\` then fails on a floating Effect or an Effect warning.
 2. **Type-aware lint.** [\`oxlint.config.ts\`](https://github.com/joelhooks/rat-stack/blob/main/oxlint.config.ts).
@@ -319,11 +319,11 @@ export const llmsText = (
 
   return `# ratstack.sh
 
-> Which call answers your question on ratstack.sh, and how big the answer is. Rat Stack builds an app and its cloud infrastructure in one TypeScript program.
+> Rat Stack builds an app and its cloud infrastructure in one TypeScript program.
 
 ## How to read this site
 
-Every page is Markdown by default. A path ending in \`.md\`, and \`/resources\`, always returns Markdown; on other page paths, send \`Accept: text/html\` only when you need the human page. [${sample.routePath}](${origin}${sample.routePath}.md) is ${formatBytes(sample.markdownBytes)} as Markdown and at least ${formatBytes(sample.htmlBytes)} as HTML. Sizes below are UTF-8 bytes; divide by four for tokens.
+Pages default to Markdown. Request \`Accept: text/html\` for HTML. Routes ending in \`.md\` and \`/resources\` always return Markdown. [${sample.routePath}](${origin}${sample.routePath}.md) is ${formatBytes(sample.markdownBytes)} as Markdown and at least ${formatBytes(sample.htmlBytes)} as HTML. Divide UTF-8 bytes by four to estimate tokens.
 
 ## Choose the next action
 
@@ -331,7 +331,7 @@ ${jobsTable(facts)}
 
 ## Tools
 
-${facts.tools.length} tools, generated from the capability catalog. Call any of them over HTTP or MCP; the ${facts.codeModeTools.size} read-only content tools also run inside code mode. \`*\` marks a required input; sizes come from the example call above or a call with no input.
+${facts.tools.length} tools over HTTP or MCP. Code mode supports ${facts.codeModeTools.size} read-only tools. \`*\` marks required inputs. Sizes use the example or empty input.
 
 ${toolTable(facts)}
 
