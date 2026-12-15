@@ -24,10 +24,15 @@ export default class JoinContactWorker extends Cloudflare.Worker<JoinContactWork
           { id, sealed: "synthetic-runtime-marker" },
         ]);
         const deadline = (yield* Clock.currentTimeMillis) + 10_000;
-        yield* contact.joinSave(`unreadable-${id}`, false, deadline, id);
+        yield* contact.joinSave(`unreadable-${id}`, {
+          submissionId: id,
+          pending: undefined,
+          retentionDeadlineAt: deadline,
+          contactRef: id,
+        });
 
         if (url.searchParams.has("erase")) {
-          yield* contact.joinRequestErase();
+          yield* contact.joinRequestErase(id);
         }
 
         return HttpServerResponse.jsonUnsafe({ deadline });

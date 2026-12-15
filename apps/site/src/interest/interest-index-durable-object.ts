@@ -1,12 +1,14 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type { InterestRecord } from "@rat-stack/core/interest";
+import {
+  applyPendingRevision,
+  PENDING_PREFIX,
+} from "@rat-stack/core/join-interest";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
 import { Clock } from "effect";
 import * as Effect from "effect/Effect";
 
 const ENTRIES_KEY = "entries";
-
-const PENDING_PREFIX = "pending:";
 
 export const SWEEP_BATCH = 100;
 
@@ -77,16 +79,24 @@ export default class InterestIndex extends Cloudflare.DurableObject<InterestInde
           ),
         forget: (address: string) =>
           forget(address).pipe(Effect.provideContext(runtime)),
-        markPending: (submissionId: string, pending: boolean) =>
-          (pending
-            ? state.storage.put(
-                `${PENDING_PREFIX}${submissionId}`,
-                submissionId
+        applyPending: (submissionId: string, seq: number, wanted: boolean) =>
+          state.storage
+            .transaction((tx) =>
+              applyPendingRevision(
+                {
+                  get: (key) =>
+                    tx.get(key).pipe(Effect.provideContext(runtime)),
+                  put: (key, value) =>
+                    tx.put(key, value).pipe(Effect.provideContext(runtime)),
+                  delete: (key) =>
+                    tx.delete(key).pipe(Effect.provideContext(runtime)),
+                },
+                submissionId,
+                seq,
+                wanted
               )
-            : state.storage
-                .delete(`${PENDING_PREFIX}${submissionId}`)
-                .pipe(Effect.asVoid)
-          ).pipe(Effect.provideContext(runtime)),
+            )
+            .pipe(Effect.provideContext(runtime), Effect.orDie),
         note: (record: InterestRecord) =>
           note(record).pipe(Effect.provideContext(runtime)),
         noteApplication: (submissionId: string) =>

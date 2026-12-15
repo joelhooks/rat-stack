@@ -7,6 +7,7 @@ import {
 } from "@rat-stack/core/join-interest";
 import { Cause, Effect, Exit, Layer, Redacted, Schema } from "effect";
 
+import { memoryStorage } from "../../../packages/core/test/fixtures/join-memory.js";
 import {
   JOIN_CONTACT_KEY,
   joinContactCell,
@@ -22,28 +23,20 @@ it.effect(
       const writes: unknown[] = [];
       const reads: string[] = [];
 
-      const cell = joinContactCell({
-        get: (key) =>
-          Effect.sync(() => {
+      const cell = joinContactCell(
+        memoryStorage(entries, {
+          read: (key) => {
             reads.push(key);
-
-            return entries.get(key);
-          }),
-        put: (key, value) =>
-          Effect.sync(() => {
-            entries.set(key, value);
+          },
+          write: (key) => {
             writes.push(key);
-          }),
-        delete: (key) =>
+          },
+        }),
+        (id, _seq, pending) =>
           Effect.sync(() => {
-            entries.delete(key);
-            writes.push(key);
-          }),
-        setAlarm: (at) =>
-          Effect.sync(() => {
-            writes.push(at);
-          }),
-      });
+            writes.push([id, pending]);
+          })
+      );
 
       const storeWithKey = (secret: string) =>
         JoinContactStore.pipe(
@@ -53,10 +46,6 @@ it.effect(
               () =>
                 Effect.sync(() => {
                   writes.push("index-note");
-                }),
-              (id, pending) =>
-                Effect.sync(() => {
-                  writes.push([id, pending]);
                 })
             ).pipe(Layer.provide(InterestTokens.layer(Redacted.make(secret))))
           )
@@ -123,6 +112,7 @@ it.effect(
       ).toBeUndefined();
       expect(reads).toContain(JOIN_CONTACT_KEY);
       expect(entries.has(JOIN_CONTACT_KEY)).toBe(false);
+      yield* cell.alarm();
       expect(writes).toContainEqual(["synthetic-key-recovery", false]);
     })
 );

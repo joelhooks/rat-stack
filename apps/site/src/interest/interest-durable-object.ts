@@ -1,11 +1,39 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { InterestStore, runInterestMachine } from "@rat-stack/core/interest";
 import type { CaptureRequest, InterestRecord } from "@rat-stack/core/interest";
+import type { JoinCellStorage } from "@rat-stack/core/join-interest";
 import type { SealedRow, TicketBinding } from "@rat-stack/intake-live";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
+import type { Context } from "effect";
 import * as Effect from "effect/Effect";
 
+import InterestIndex from "./interest-index-durable-object.js";
 import { joinContactCell } from "./join-contact-cell.js";
+
+export const nativeJoinStorage = (
+  state: Cloudflare.DurableObjectState["Service"],
+  runtime: Context.Context<RuntimeContext>
+): JoinCellStorage => {
+  const storage = <A>(effect: Effect.Effect<A, never, RuntimeContext>) =>
+    effect.pipe(Effect.provideContext(runtime));
+
+  return {
+    transaction: (body) =>
+      storage(
+        state.storage
+          .transaction((tx) =>
+            body({
+              get: (key) => storage(tx.get(key)),
+              put: (key, value) => storage(tx.put(key, value)),
+              delete: (key) => storage(tx.delete(key)),
+              setAlarm: (at) => storage(tx.setAlarm(at)),
+              deleteAlarm: () => storage(tx.deleteAlarm()),
+            })
+          )
+          .pipe(Effect.orDie)
+      ),
+  };
+};
 
 const RECORD_KEY = "record";
 
@@ -23,6 +51,7 @@ interface TicketHold {
 export default class Interest extends Cloudflare.DurableObject<Interest>()(
   "Interest",
   Effect.gen(function* makeInterest() {
+    const index = yield* InterestIndex;
     const state = yield* Cloudflare.DurableObjectState;
 
     // @effect-diagnostics-next-line returnEffectInGen:off -- Alchemy's DurableObject contract returns the per-instance Effect.
@@ -118,12 +147,11 @@ export default class Interest extends Cloudflare.DurableObject<Interest>()(
             ),
           }),
         intakeStore,
-        ...joinContactCell({
-          delete: (key) => storage(state.storage.delete(key)),
-          get: (key) => storage(state.storage.get(key)),
-          put: (key, value) => storage(state.storage.put(key, value)),
-          setAlarm: (deadlineAt) => storage(state.storage.setAlarm(deadlineAt)),
-        }),
+        ...joinContactCell(
+          nativeJoinStorage(state, runtime),
+          (id, seq, wanted) =>
+            index.getByName("index").applyPending(id, seq, wanted)
+        ),
         mailFailed: (address: string) => run(address, "mailFailed"),
         register: (address: string, capture?: CaptureRequest) =>
           run(address, "register", capture),

@@ -15,23 +15,23 @@ import type {
 } from "@rat-stack/core/join-interest";
 import { Clock, Effect, Layer, Option, Schema } from "effect";
 
+import type { JoinSaveOptions, JoinSnapshot } from "./join-contact-cell.js";
+
 export interface JoinContactStub {
   readonly joinSave: (
     sealed: string,
-    erase: boolean,
-    retentionDeadlineAt?: number,
-    contactRef?: string
+    options: JoinSaveOptions
   ) => Effect.Effect<void>;
+  readonly joinInitializeGone: (id: string) => Effect.Effect<void>;
   readonly joinRead: () => Effect.Effect<string | undefined>;
-  readonly joinReadSnapshot: () => Effect.Effect<
-    | { readonly sealed: string; readonly retentionDeadlineAt?: number }
-    | undefined
-  >;
+  readonly joinReadSnapshot: () => Effect.Effect<JoinSnapshot | undefined>;
   readonly joinReadRetentionDeadline: () => Effect.Effect<number | undefined>;
-  readonly joinErase: () => Effect.Effect<void>;
-  readonly joinRequestErase: () => Effect.Effect<JoinErasure | undefined>;
+  readonly joinErase: (id: string) => Effect.Effect<void>;
+  readonly joinRequestErase: (
+    id: string
+  ) => Effect.Effect<JoinErasure | undefined>;
   readonly joinReadErasure: () => Effect.Effect<JoinErasure | undefined>;
-  readonly joinCompleteErasure: () => Effect.Effect<void>;
+  readonly joinCompleteErasure: (id: string) => Effect.Effect<void>;
   readonly joinReadHandoff: () => Effect.Effect<JoinErasure | undefined>;
   readonly joinMarkHandedToDrovr: (legacy?: boolean) => Effect.Effect<void>;
 }
@@ -72,11 +72,7 @@ const retentionGroupFor = (contact: JoinContact): JoinRetentionGroup => {
 
 export const joinContactStoreLayer = (
   stub: (submissionId: string) => JoinContactStub,
-  note: (submissionId: string) => Effect.Effect<void> = () => Effect.void,
-  markPending: (
-    submissionId: string,
-    pending: boolean
-  ) => Effect.Effect<void> = () => Effect.void
+  note: (submissionId: string) => Effect.Effect<void> = () => Effect.void
 ) =>
   Layer.effect(
     JoinContactStore,
@@ -104,8 +100,9 @@ export const joinContactStoreLayer = (
         );
       });
 
-      const save = Effect.fn("JoinContactStore.save")(function* save(
-        contact: JoinContact
+      const persist = Effect.fn("JoinContactStore.save")(function* persist(
+        contact: JoinContact,
+        migration?: JoinSaveOptions["migration"]
       ) {
         const key = yield* keyFor(contact.submissionId);
 
@@ -132,16 +129,17 @@ export const joinContactStoreLayer = (
             data: base64(new Uint8Array(data)),
             iv: base64(iv),
           }),
-          contact.pending === "erase",
-          contact.retentionDeadlineAt,
-          contact.contactRef
-        );
-        yield* markPending(
-          contact.submissionId,
-          contact.pending !== undefined ||
-            (yield* stub(contact.submissionId).joinReadErasure()) !== undefined
+          {
+            submissionId: contact.submissionId,
+            pending: contact.pending,
+            retentionDeadlineAt: contact.retentionDeadlineAt,
+            contactRef: contact.contactRef,
+            migration,
+          }
         );
       });
+
+      const save = (contact: JoinContact) => persist(contact);
 
       const load = Effect.fn("JoinContactStore.load")(function* load(
         submissionId: string
@@ -190,9 +188,13 @@ export const joinContactStoreLayer = (
         const contact = { ...decoded };
         delete contact.retentionDeadlineAt;
 
-        return retentionDeadlineAt === undefined
-          ? contact
-          : { ...contact, retentionDeadlineAt };
+        return {
+          snapshot,
+          contact:
+            retentionDeadlineAt === undefined
+              ? contact
+              : { ...contact, retentionDeadlineAt },
+        };
       });
 
       const migrateRetention = Effect.fn("JoinContactStore.migrateRetention")(
@@ -211,15 +213,21 @@ export const joinContactStoreLayer = (
             return "unreadable";
           }
 
-          const contact = loaded.value;
+          if (loaded.value === undefined) {
+            if (!dryRun) {
+              yield* stub(submissionId).joinInitializeGone(submissionId);
+            }
 
-          if (contact === undefined) {
             return "gone";
           }
 
+          const { contact, snapshot } = loaded.value;
           const group = retentionGroupFor(contact);
 
-          if (dryRun || group === "current") {
+          if (
+            dryRun ||
+            (group === "current" && snapshot.initialized !== false)
+          ) {
             return group;
           }
 
@@ -233,24 +241,12 @@ export const joinContactStoreLayer = (
           };
 
           const held = migrated.hold || migrated.state === "held";
-          yield* save(
+          yield* persist(
             group === "pending" && !held
               ? withPending(withState(migrated, "ready"), "delivery")
-              : migrated
+              : migrated,
+            { snapshot, finished: group === "finished" }
           );
-
-          if (contact.retentionDeadlineAt === undefined) {
-            yield* stub(submissionId).joinMarkHandedToDrovr(true);
-          }
-
-          if (group === "erase") {
-            yield* stub(submissionId).joinRequestErase();
-            yield* markPending(submissionId, true);
-          }
-
-          if (group === "finished" || group === "erase") {
-            yield* stub(submissionId).joinErase();
-          }
 
           return group;
         }
@@ -260,7 +256,7 @@ export const joinContactStoreLayer = (
         migrateRetention(submissionId, false).pipe(
           Effect.flatMap((group) =>
             group === "current" || group === "pending" || group === "unreadable"
-              ? load(submissionId)
+              ? load(submissionId).pipe(Effect.map((row) => row?.contact))
               : Effect.undefined
           )
         );
@@ -270,21 +266,16 @@ export const joinContactStoreLayer = (
         erase: Effect.fn("JoinContactStore.erase")(function* erase(
           submissionId: string
         ) {
-          yield* stub(submissionId).joinErase();
-          yield* markPending(
-            submissionId,
-            (yield* stub(submissionId).joinReadErasure()) !== undefined
-          );
+          yield* stub(submissionId).joinErase(submissionId);
         }),
         requestErase: Effect.fn("JoinContactStore.requestErase")(
           function* requestErase(submissionId: string) {
             yield* read(submissionId).pipe(
               Effect.catchTag("JoinContactUnreadable", () => Effect.undefined)
             );
-            yield* markPending(submissionId, true);
 
             const marker = yield* stub(submissionId)
-              .joinRequestErase()
+              .joinRequestErase(submissionId)
               .pipe(
                 Effect.catchCause((cause) =>
                   stub(submissionId)
@@ -299,8 +290,6 @@ export const joinContactStoreLayer = (
                 )
               );
 
-            yield* markPending(submissionId, marker !== undefined);
-
             return marker;
           }
         ),
@@ -312,9 +301,7 @@ export const joinContactStoreLayer = (
         ),
         completeErasure: Effect.fn("JoinContactStore.completeErasure")(
           (submissionId: string) =>
-            stub(submissionId)
-              .joinCompleteErasure()
-              .pipe(Effect.andThen(markPending(submissionId, false)))
+            stub(submissionId).joinCompleteErasure(submissionId)
         ),
         markHandedToDrovr: Effect.fn("JoinContactStore.markHandedToDrovr")(
           (submissionId: string) => stub(submissionId).joinMarkHandedToDrovr()

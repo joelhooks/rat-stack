@@ -2,11 +2,11 @@ import type { IntakeEvents } from "@rat-stack/core/intake";
 import type { SubscriberIntake } from "@rat-stack/core/interest";
 import {
   IntakeSweep,
-  JoinContactStore,
   JoinDeliveryDeadline,
-  SWEEP_CONCURRENCY,
 } from "@rat-stack/core/join-interest";
-import { Context, Duration, Effect, Layer, Option } from "effect";
+import type { JoinContactStore } from "@rat-stack/core/join-interest";
+import { Duration, Effect, Layer, Option } from "effect";
+import type { Context } from "effect";
 
 import type { AgentSignupOptions } from "./join-layer.js";
 
@@ -15,9 +15,7 @@ export const SWEEP_PENDING_INTAKE_CRON = "*/5 * * * *";
 export const sweepPendingIntake = Effect.fn("sweepPendingIntake")(
   function* sweepPendingIntake(
     ids: () => Effect.Effect<readonly string[]>,
-    sweeper: IntakeSweep["Service"],
-    contacts: JoinContactStore["Service"],
-    markPending: (submissionId: string, pending: boolean) => Effect.Effect<void>
+    sweeper: IntakeSweep["Service"]
   ) {
     const pending = yield* ids();
 
@@ -26,32 +24,6 @@ export const sweepPendingIntake = Effect.fn("sweepPendingIntake")(
     }
 
     const counts = yield* sweeper.sweep(pending);
-
-    yield* Effect.forEach(
-      pending,
-      (submissionId) =>
-        contacts.read(submissionId).pipe(
-          Effect.flatMap((contact) =>
-            contact?.pending === undefined
-              ? contacts
-                  .readErasure(submissionId)
-                  .pipe(
-                    Effect.flatMap((marker) =>
-                      marker === undefined
-                        ? markPending(submissionId, false)
-                        : Effect.void
-                    )
-                  )
-              : Effect.void
-          ),
-          Effect.catchCause(() =>
-            Effect.logWarning(
-              "intake sweep contact unavailable; its index entry stays pending"
-            )
-          )
-        ),
-      { concurrency: SWEEP_CONCURRENCY, discard: true }
-    );
 
     yield* Effect.logInfo("intake sweep", counts);
   },
@@ -85,12 +57,7 @@ export const scheduleIntakeSweep = Effect.fnUntraced(
     );
 
     yield* options.sweep.schedule(
-      sweepPendingIntake(
-        options.sweep.ids,
-        sweeper,
-        Context.get(services, JoinContactStore),
-        options.markPending ?? (() => Effect.void)
-      )
+      sweepPendingIntake(options.sweep.ids, sweeper)
     );
   }
 );

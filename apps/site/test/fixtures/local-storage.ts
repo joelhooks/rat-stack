@@ -108,6 +108,34 @@ const rejectingWrites = (database: DatabaseSync, table: string) =>
       })
   );
 
+const rejectOutbox = (database: DatabaseSync) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      database.exec(
+        "alter table _cf_KV add column planted_outbox_fault integer generated always as (key = 'join-index-outbox') virtual check(planted_outbox_fault = 0)"
+      );
+    }),
+    () =>
+      Effect.sync(() => {
+        database.exec("alter table _cf_KV drop column planted_outbox_fault");
+      })
+  );
+
+const rejectDeletes = (database: DatabaseSync) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      database.exec(
+        "create trigger planted_delete_fault before delete on _cf_KV begin select raise(abort, 'planted delete fault'); end;"
+      );
+    }),
+    () =>
+      Effect.sync(() => {
+        database.exec("drop trigger planted_delete_fault");
+      })
+  );
+
+const AlarmRow = Schema.Struct({ at: Schema.NullOr(Schema.Finite) });
+
 export const durableObjectStorage = (className: string, key: string) =>
   openHolding(
     entries(localRoot).pipe(
@@ -119,12 +147,39 @@ export const durableObjectStorage = (className: string, key: string) =>
     key
   ).pipe(
     Effect.map((database) => ({
-      alarmPending: Effect.sync(() =>
+      rejectOutbox: rejectOutbox(database),
+      rejectDeletes: rejectDeletes(database),
+      alarmAt: Effect.sync(() =>
         database
           .prepare(
-            "select 1 from _cf_METADATA where key = 1 and value is not null"
+            "select value / 1000000 as at from _cf_METADATA where key = 1"
           )
           .get()
+      ).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(AlarmRow)),
+        Effect.map((row) => row.at),
+        Effect.orDie
+      ),
+      object: <A>(entry: string, schema: Schema.Decoder<A>) =>
+        Effect.sync(() =>
+          database.prepare("select value from _cf_KV where key = ?").get(entry)
+        ).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(ValueRow)),
+          Effect.flatMap((row) =>
+            Schema.decodeUnknownEffect(schema)(deserialize(row.value))
+          ),
+          Effect.orDie
+        ),
+      alarmPending: Effect.sync(() =>
+        database
+          .prepare("select 1 from sqlite_master where name='_cf_METADATA'")
+          .get() === undefined
+          ? undefined
+          : database
+              .prepare(
+                "select 1 from _cf_METADATA where key = 1 and value is not null"
+              )
+              .get()
       ).pipe(Effect.map((row) => row !== undefined)),
       keys: (prefix: string) =>
         Effect.sync(() =>

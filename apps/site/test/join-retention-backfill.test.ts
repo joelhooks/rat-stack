@@ -10,6 +10,7 @@ import {
 import { Clock, Effect, Layer, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
+import { memoryStorage } from "../../../packages/core/test/fixtures/join-memory.js";
 import {
   JOIN_CONTACT_KEY,
   joinContactCell,
@@ -22,24 +23,14 @@ it.effect(
   () =>
     Effect.gen(function* migrationFixture() {
       const entries = new Map<string, Map<string, unknown>>();
-      const alarms = new Map<string, number>();
+      const stores = new Map<string, ReturnType<typeof memoryStorage>>();
 
       const cellFor = (id: string) => {
-        const held = entries.get(id) ?? new Map<string, unknown>();
-        entries.set(id, held);
+        const storage = stores.get(id) ?? memoryStorage();
+        stores.set(id, storage);
+        entries.set(id, storage.entries);
 
-        return joinContactCell({
-          delete: (key) => Effect.sync(() => held.delete(key)),
-          get: (key) => Effect.sync(() => held.get(key)),
-          put: (key, value) =>
-            Effect.sync(() => {
-              held.set(key, value);
-            }),
-          setAlarm: (at) =>
-            Effect.sync(() => {
-              alarms.set(id, at);
-            }),
-        });
+        return joinContactCell(storage, () => Effect.void);
       };
 
       const contacts = yield* JoinContactStore.pipe(
@@ -104,7 +95,8 @@ it.effect(
           held?.set(JOIN_CONTACT_KEY, value.sealed);
           held?.delete("join-contact-meta");
           held?.delete("join-erase-request");
-          alarms.delete(state);
+          held?.delete("join-index-id");
+          held?.delete("join-index-outbox");
         }
       }
 
@@ -174,7 +166,13 @@ it.effect(
       expect((yield* contacts.read("ready"))?.retentionDeadlineAt).toBe(
         start + JOIN_CONTACT_RETENTION_MILLIS
       );
-      expect(alarms.get("ready")).toBe(start + JOIN_CONTACT_RETENTION_MILLIS);
+      expect(stores.get("ready")?.alarm).toBeLessThan(
+        start + JOIN_CONTACT_RETENTION_MILLIS
+      );
+      yield* cellFor("ready").alarm();
+      expect(stores.get("ready")?.alarm).toBe(
+        start + JOIN_CONTACT_RETENTION_MILLIS
+      );
 
       yield* TestClock.adjust("1 hour");
       expect(yield* run(true)).toEqual({
