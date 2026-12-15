@@ -404,13 +404,19 @@ const pageAliases = new Map([
   ["/allstars", "/community"],
   ["/humans", "/community"],
   ["/all-stars.md", "/community.md"],
+  ["/all-stars.svx", "/community"],
   ["/all-stars.xml", "/community.xml"],
 ]);
 
-const pageRedirect = (path: string) =>
-  /^\/all-stars\/[^/]+$/u.test(path)
-    ? path.replace("/all-stars/", "/community/")
-    : pageAliases.get(path);
+const legacyAllStarsProfile = /^\/all-stars\/(?<slug>[^/]+?)(?:\.svx)?$/u;
+
+const pageRedirect = (path: string) => {
+  const profile = legacyAllStarsProfile.exec(path)?.groups?.slug;
+
+  return profile === undefined
+    ? pageAliases.get(path)
+    : `/community/${profile}`;
+};
 
 const assetRoutes = (
   assets: StaticAssets["Service"],

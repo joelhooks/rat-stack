@@ -3026,6 +3026,16 @@ it.effect(
         expect(feed).toContain(
           'rel="self" href="https://ratstack.sh/community.xml"'
         );
+        expect(feed).toContain(
+          'rel="alternate" href="https://ratstack.sh/community"'
+        );
+        expect(feed).toContain("<id>https://ratstack.sh/all-stars</id>");
+        expect(feed).toContain(
+          '<link href="https://ratstack.sh/community/sam-goodwin"/>'
+        );
+        expect(feed).toContain(
+          "<id>https://ratstack.sh/all-stars/sam-goodwin</id>"
+        );
         expect(index).toContain("# Ratstack community");
         expect(index).toContain("To be removed from this page");
 

@@ -18,6 +18,7 @@ interface FeedEntry {
   readonly author: string;
   readonly category: string;
   readonly date: string;
+  readonly id: string;
   readonly summary: string | null;
   readonly title: string;
   readonly url: string;
@@ -28,7 +29,7 @@ const entryXml = (entry: FeedEntry) =>
     "  <entry>",
     `    <title>${xmlText(entry.title)}</title>`,
     `    <link href="${xmlText(entry.url)}"/>`,
-    `    <id>${xmlText(entry.url)}</id>`,
+    `    <id>${xmlText(entry.id)}</id>`,
     `    <updated>${entry.date}T00:00:00Z</updated>`,
     ...(entry.summary === null
       ? []
@@ -46,6 +47,7 @@ const profileEntries = (
     author: profile.name,
     category: profile.kind,
     date: profile.updated,
+    id: `${origin}/all-stars/${profile.id}`,
     summary: profile.bio[0].text,
     title: `${profile.name} on Ratstack community`,
     url: `${origin}${profile.route}`,
@@ -54,6 +56,7 @@ const profileEntries = (
     author: profile.name,
     category: item.kind,
     date: item.date,
+    id: item.url,
     summary: item.summary,
     title: item.title,
     url: item.url,
@@ -62,6 +65,7 @@ const profileEntries = (
     author: profile.name,
     category: "video",
     date: video.date,
+    id: video.url,
     summary: null,
     title: video.title,
     url: video.url,
@@ -81,7 +85,7 @@ export const allStarsAtomFeed = (
   <title>Ratstack community</title>
   <link rel="self" href="${xmlText(origin)}/community.xml"/>
   <link rel="alternate" href="${xmlText(origin)}/community"/>
-  <id>${xmlText(origin)}/community</id>
+  <id>${xmlText(origin)}/all-stars</id>
   <updated>${entries[0]?.date ?? "1970-01-01"}T00:00:00Z</updated>
 ${entries.map(entryXml).join("\n")}
 </feed>

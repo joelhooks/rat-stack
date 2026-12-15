@@ -29,7 +29,11 @@ const redirects = [
   ["/all-stars/sam-goodwin?ref=news", "/community/sam-goodwin?ref=news"],
   ["/all-stars.xml", "/community.xml"],
   ["/all-stars.md", "/community.md"],
+  ["/all-stars.svx", "/community"],
+  ["/all-stars.svx?ref=feed", "/community?ref=feed"],
   ["/all-stars/sam-goodwin.md", "/community/sam-goodwin.md"],
+  ["/all-stars/sam-goodwin.svx", "/community/sam-goodwin"],
+  ["/all-stars/sam-goodwin.svx?ref=news", "/community/sam-goodwin?ref=news"],
 ] as const;
 
 const cases = [
