@@ -126,6 +126,16 @@ it("refuses incomplete briefs, filename alts, stale claims and changed source by
   }
 
   expect(
+    Schema.is(VisualBrief)(
+      pageBrief({
+        routePath: "/lore/search",
+        title: "/search",
+        description: "Search the published pages.",
+      })
+    )
+  ).toBe(true);
+
+  expect(
     Schema.is(VisualBrief)({ ...brief, facts: [{ claim: "missing source" }] })
   ).toBe(false);
   const bytes = Buffer.from("approved");
@@ -151,7 +161,14 @@ const diagram = (body: string) =>
   `<svg><title>Flow</title><desc>Data moves to the reader.</desc>${body}</svg>`;
 
 it("requires accessible diagram labels and rejects executable or remote content", () => {
-  expect(svgProblems(diagram('<use href="#reader"/>'), true)).toEqual([]);
+  expect(
+    svgProblems(
+      diagram(
+        `<use href= "#reader"/><rect fill="url('#reader')" stroke='url( "#reader" )' clip-path="url(#reader)"/>`
+      ),
+      true
+    )
+  ).toEqual([]);
   expect(svgProblems("<svg/>", true)).toHaveLength(2);
 
   for (const body of [
@@ -161,6 +178,7 @@ it("requires accessible diagram labels and rejects executable or remote content"
     "<script/>",
     '<g onload="run()"/>',
     '<rect fill="url(https://example.com)"/>',
+    "<rect fill=\"url('https://example.com')\"/>",
   ]) {
     expect(svgProblems(diagram(body), true)).not.toEqual([]);
   }
