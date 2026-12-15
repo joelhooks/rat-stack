@@ -37,7 +37,7 @@ it.effect(
 
       for (const person of inputs.cafe.people) {
         const page = flags.find(
-          (candidate) => candidate.page.path === `/all-stars/${person.id}`
+          (candidate) => candidate.page.path === `/community/${person.id}`
         );
 
         expect(page, person.id).toBeDefined();
@@ -60,9 +60,9 @@ it.effect(
       const index = (yield* readerCafeFlags(
         "https://ratstack.sh",
         inputs
-      )).find((candidate) => candidate.page.path === "/all-stars");
+      )).find((candidate) => candidate.page.path === "/community");
 
-      expect(index?.heading).toBe("Ratstack all stars");
+      expect(index?.heading).toBe("Ratstack community");
 
       if (index === undefined) {
         return;
@@ -83,11 +83,11 @@ it.effect(
 
       for (const person of inputs.cafe.people) {
         expect(cards.html).toContain(`src="${person.avatar.path}"`);
-        expect(cards.html).toContain(`href="/all-stars/${person.id}"`);
+        expect(cards.html).toContain(`href="/community/${person.id}"`);
         expect(cards.html).toContain(htmlText(person.bio[0].text));
       }
 
-      expect(cards.html).toContain('href="/all-stars">all stars</a>');
+      expect(cards.html).toContain('href="/community">community</a>');
     }).pipe(Effect.provide(NodeServices.layer)),
   { timeout: 30_000 }
 );

@@ -64,7 +64,7 @@ it.effect(
       ]);
       const neighbors = yield* graph.neighbors(id, 1);
       expect(neighbors.neighbors.map(({ node }) => node.slug)).toContain(
-        "all-stars/devinjameson"
+        "community/devinjameson"
       );
     }).pipe(Effect.provide(graphLayer))
 );

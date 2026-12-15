@@ -1043,7 +1043,7 @@ const program = Effect.gen(function* generateContent() {
 
   const allStarsIndexText = renderAgentPage(
     allStarsIndexMarkdown(allStarsList),
-    "/all-stars",
+    "/community",
     allStarsCopy.heading
   );
 
@@ -2347,8 +2347,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ...cafeNewsPages.map((page) => page.href),
     "/news.xml",
     "/directory",
-    "/all-stars",
-    "/all-stars.xml",
+    "/community",
+    "/community.xml",
     ...allStarsProfiles.flatMap((profile) => [
       profile.route,
       profile.avatar.path,
@@ -3067,7 +3067,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     {
       description: allStarsCopy.description,
-      routePath: "/all-stars",
+      routePath: "/community",
       title: allStarsCopy.heading,
     },
     {
@@ -3082,7 +3082,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     })),
     ...allStarsProfiles.map<OgPage>((profile) => ({
       description: profile.bio[0].text,
-      routePath: `/all-stars/${profile.id}`,
+      routePath: `/community/${profile.id}`,
       title: profile.name,
     })),
     {
@@ -3606,14 +3606,14 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     highlighter,
     emptyTargets,
     [],
-    "/all-stars"
+    "/community"
   );
 
   const allStarsIndexDocument = yield* makeDocument(
     allStarsIndexBody.bodyHtml,
     {
       description: allStarsCopy.description,
-      path: "/all-stars",
+      path: "/community",
       title: pageTitle(allStarsCopy.heading),
     },
     cafePeopleFile,
@@ -3777,7 +3777,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/prompts",
     ...cafeNewsPages.map((page) => page.href),
     "/directory",
-    "/all-stars",
+    "/community",
     ...allStarsProfiles.map((profile) => profile.route),
     tubeRoutePath,
     ...tubePages.map((video) => videoPagePath(video)),
@@ -3803,7 +3803,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     {
       documentHtml: allStarsIndexDocument,
-      routePath: "/all-stars",
+      routePath: "/community",
       text: allStarsIndexText,
     },
     ...allStarsSources,
@@ -3899,7 +3899,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ...allStarsPages.map(({ profile, text }) =>
       indexedEntry({
         description: profile.bio[0].text,
-        id: `ratstack://all-stars/${profile.id}`,
+        id: `ratstack://community/${profile.id}`,
         kind: "person",
         name: profile.id,
         routePath: rootedPath(profile.route),

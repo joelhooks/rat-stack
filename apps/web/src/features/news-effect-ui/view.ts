@@ -109,7 +109,7 @@ const itemView = (
                 h.a
                   .attrs({
                     href: profile.route,
-                    "aria-label": `${profile.name} on all stars`,
+                    "aria-label": `${profile.name} in the community`,
                   })
                   .children(allStarsCopy.profileLabel),
               ])

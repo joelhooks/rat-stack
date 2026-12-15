@@ -103,7 +103,7 @@ export const reviews: readonly Review[] = [
       {
         kind: "inspired-by",
         label: "Explore Devin Jameson’s work",
-        target: "/all-stars/devinjameson",
+        target: "/community/devinjameson",
       },
     ],
   },
@@ -296,7 +296,7 @@ export const reviews: readonly Review[] = [
       {
         kind: "related-topic",
         label: "Explore Matt Carey’s work on the everystate model checker",
-        target: "/all-stars/mattzcarey",
+        target: "/community/mattzcarey",
       },
     ],
   },

@@ -41,7 +41,7 @@ const allStarsFlags = Effect.gen(function* allStarsFlags() {
   )(source);
 
   const flags = yield* Effect.fromOption(
-    Option.fromNullishOr(pages.find((page) => page.page.path === "/all-stars"))
+    Option.fromNullishOr(pages.find((page) => page.page.path === "/community"))
   );
 
   const cafe = yield* Effect.fromOption(
@@ -83,7 +83,7 @@ it.layer(TestHost.layer())("All Stars with committed data", (test) => {
           yield* fs.readFileString(
             paths.resolve(
               import.meta.dirname,
-              "../dist/client/all-stars/index.html"
+              "../dist/client/community/index.html"
             )
           )
         );

@@ -37,7 +37,7 @@
           "verified": "2026-11-02"
         }
       ],
-      "route": "/all-stars/alchemy-run",
+      "route": "/community/alchemy-run",
       "summary": {
         "text": "GitHub describes alchemy-run/alchemy as \"Infrastructure as Effects\".",
         "source": "https://github.com/alchemy-run/alchemy",
@@ -75,7 +75,7 @@
           "verified": "2026-11-16"
         }
       ],
-      "route": "/all-stars/bjacobso",
+      "route": "/community/bjacobso",
       "summary": {
         "text": "Ben Jacobson's Forma is \"a typed, homoiconic Lisp for building domain-specific languages and portable artifacts\", built on Effect.",
         "source": "https://github.com/bjacobso/forma/blob/main/package.json",
@@ -106,7 +106,7 @@
       "name": "Adam Rankin",
       "packages": [],
       "repos": [],
-      "route": "/all-stars/rankincodes",
+      "route": "/community/rankincodes",
       "summary": {
         "text": "Adam Rankin is the leading contributor to effect-mq, an Effect v4 background-job library.",
         "source": "https://github.com/TeamWarp/effect-mq/graphs/contributors",
@@ -117,8 +117,8 @@
   ],
   "legacy": {
     "text": [
-      "🐀 Rat Stackskillsloresystemsnewsall starsglossarysearchagent guide",
-      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.Ratstack all starsPeople and channels who build with Cloudflare, Alchemy, Foldkit and Effect: they made the news, contribute to a stack package, wrote code rat-stack uses or credits, or teach the stack in public. Every fact links to its source and the date we checked it. Atom feed.PeopleBen JacobsonBen Jacobson's Forma is \"a typed, homoiconic Lisp for building domain-specific languages and portable artifacts\", built on Effect.Built: bjacobso/forma (6 stars)source, checked 2026-11-16Adam RankinAdam Rankin is the leading contributor to effect-mq, an Effect v4 background-job library.source, checked 2026-11-04ChannelsAlchemyGitHub describes alchemy-run/alchemy as \"Infrastructure as Effects\".Built: alchemy-run/alchemy (1833 stars)source, checked 2026-11-02To be removed from this page, open an issue in joelhooks/rat-stack. A removal ships with the next site update.",
+      "🐀 Rat Stackskillsloresystemsnewscommunityglossarysearchagent guide",
+      "For agents: start with the agent guide. Every page is Markdown by default; add Accept: text/html for HTML.Ratstack communityPeople and channels who build with Cloudflare, Alchemy, Foldkit and Effect: they made the news, contribute to a stack package, wrote code rat-stack uses or credits, or teach the stack in public. Every fact links to its source and the date we checked it. Atom feed.PeopleBen JacobsonBen Jacobson's Forma is \"a typed, homoiconic Lisp for building domain-specific languages and portable artifacts\", built on Effect.Built: bjacobso/forma (6 stars)source, checked 2026-11-16Adam RankinAdam Rankin is the leading contributor to effect-mq, an Effect v4 background-job library.source, checked 2026-11-04ChannelsAlchemyGitHub describes alchemy-run/alchemy as \"Infrastructure as Effects\".Built: alchemy-run/alchemy (1833 stars)source, checked 2026-11-02To be removed from this page, open an issue in joelhooks/rat-stack. A removal ships with the next site update.",
       "learn modeRatTubechange logpeerssource"
     ],
     "rows": [
@@ -129,7 +129,7 @@
     "attributes": [
       ["p", "class=agent-pointer visually-hidden"],
       ["a", "href=https://ratstack.sh/llms.txt"],
-      ["a", "href=/all-stars.xml"],
+      ["a", "href=/community.xml"],
       ["ul"],
       ["li"],
       [
@@ -140,7 +140,7 @@
         "height=64",
         "loading=lazy"
       ],
-      ["a", "href=/all-stars/bjacobso"],
+      ["a", "href=/community/bjacobso"],
       [
         "a",
         "href=https://github.com/bjacobso/forma",
@@ -161,7 +161,7 @@
         "height=64",
         "loading=lazy"
       ],
-      ["a", "href=/all-stars/rankincodes"],
+      ["a", "href=/community/rankincodes"],
       ["p"],
       [
         "a",
@@ -178,7 +178,7 @@
         "height=64",
         "loading=lazy"
       ],
-      ["a", "href=/all-stars/alchemy-run"],
+      ["a", "href=/community/alchemy-run"],
       [
         "a",
         "href=https://github.com/alchemy-run/alchemy",
@@ -192,7 +192,7 @@
       ],
       [
         "a",
-        "href=https://github.com/joelhooks/rat-stack/issues/new?title=Remove%20an%20all%20stars%20profile"
+        "href=https://github.com/joelhooks/rat-stack/issues/new?title=Remove%20a%20community%20profile"
       ]
     ]
   }

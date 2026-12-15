@@ -19,28 +19,45 @@ const website = {
     ),
 };
 
+const redirects = [
+  ["/rattube", "/tube"],
+  ["/rat-tube", "/tube"],
+  ["/all-stars", "/community"],
+  ["/allstars", "/community"],
+  ["/humans", "/community"],
+  ["/all-stars/devinjameson", "/community/devinjameson"],
+  ["/all-stars/sam-goodwin?ref=news", "/community/sam-goodwin?ref=news"],
+  ["/all-stars.xml", "/community.xml"],
+  ["/all-stars.md", "/community.md"],
+  ["/all-stars.svx", "/community"],
+  ["/all-stars.svx?ref=feed", "/community?ref=feed"],
+  ["/all-stars/sam-goodwin.md", "/community/sam-goodwin.md"],
+  ["/all-stars/sam-goodwin.svx", "/community/sam-goodwin"],
+  ["/all-stars/sam-goodwin.svx?ref=news", "/community/sam-goodwin?ref=news"],
+] as const;
+
 const cases = [
   {
-    contains: ["/all-stars/sam-goodwin", "alchemy-run/alchemy", "stars"],
-    path: "/all-stars",
+    contains: ["/community/sam-goodwin", "alchemy-run/alchemy", "stars"],
+    path: "/community",
   },
   {
-    contains: ["/all-stars/devinjameson", "foldkit/foldkit", "stars"],
-    path: "/all-stars.md",
+    contains: ["/community/devinjameson", "foldkit/foldkit", "stars"],
+    path: "/community.md",
   },
   {
     contains: ["github.com/devinjameson", "foldkit/foldkit-domains", "stars"],
-    path: "/all-stars/devinjameson",
+    path: "/community/devinjameson",
   },
   {
     contains: ["github.com/sam-goodwin", "alchemy-run/alchemy"],
-    path: "/all-stars/sam-goodwin.md",
+    path: "/community/sam-goodwin.md",
   },
 ] as const;
 
 it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
   test.effect(
-    "agents asking the production composition for all stars get Markdown, and browsers get the Website page",
+    "redirects legacy paths and serves canonical community and tube routes across content negotiation",
     () =>
       Effect.gen(function* negotiateAllStars() {
         const store = yield* ContentStore;
@@ -54,13 +71,18 @@ it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
           readerResponseHeaders(store)
         )(mischief);
 
-        const fetch = (path: string, accept: string) =>
+        const fetch = (
+          path: string,
+          accept: string | undefined,
+          method = "GET"
+        ) =>
           routed.pipe(
             Effect.provideService(
               HttpServerRequest.HttpServerRequest,
               HttpServerRequest.fromWeb(
                 new Request(`https://ratstack.sh${path}`, {
-                  headers: { accept },
+                  headers: accept === undefined ? {} : { accept },
+                  method,
                 })
               )
             ),
@@ -69,12 +91,37 @@ it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
               Effect.promise(response.text.bind(response)).pipe(
                 Effect.map((body) => ({
                   body,
+                  location: response.headers.get("location"),
                   contentType: response.headers.get("content-type"),
                   status: response.status,
                 }))
               )
             )
           );
+
+        for (const accept of ["text/html", "text/markdown", undefined]) {
+          for (const [alias, location] of redirects) {
+            for (const method of ["GET", "HEAD"]) {
+              const response = yield* fetch(alias, accept, method);
+              expect(response, `${method} ${alias} ${accept}`).toMatchObject({
+                status: 301,
+                location,
+                body: "",
+              });
+            }
+          }
+
+          for (const path of [
+            "/community",
+            "/community/devinjameson",
+            "/community.xml",
+            "/tube",
+          ]) {
+            const response = yield* fetch(path, accept);
+            expect(response.status, `${path} ${accept}`).toBe(200);
+            expect(response.location).toBeNull();
+          }
+        }
 
         for (const { contains, path } of cases) {
           const markdown = yield* fetch(path, "text/markdown");
@@ -90,7 +137,7 @@ it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
           expect(markdown.body).not.toContain("<h1>Website</h1>");
         }
 
-        const browser = yield* fetch("/all-stars", "text/html");
+        const browser = yield* fetch("/community", "text/html");
 
         expect(browser.body).toContain("<h1>Website</h1>");
       }).pipe(Effect.scoped)

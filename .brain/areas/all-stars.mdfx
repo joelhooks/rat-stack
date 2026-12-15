@@ -1,5 +1,5 @@
 ---
-title: "Ratstack all stars"
+title: "Ratstack community"
 description: "Public profiles of people and channels who build with Cloudflare, Alchemy, Foldkit and Effect, served by five read-only capabilities."
 plain: "Profiles record why public work on the stack qualifies. Pages and capabilities read the same file."
 diagram: |-
@@ -8,8 +8,8 @@ diagram: |-
     ▼
   five capabilities
     ├ MCP, HTTP, RPC, CLI
-    ├ /all-stars pages
-    └ /all-stars.xml feed
+    ├ /community pages
+    └ /community.xml feed
 group: system
 terms: ["all stars"]
 sources:
@@ -22,7 +22,7 @@ sources:
 
 ## What it does
 
-[Ratstack all stars](/all-stars) lists people and channels whose public work builds with Cloudflare, [Alchemy](/skills/learn-alchemy), Foldkit and [Effect](/lore/effect-basics).
+[Ratstack community](/community) lists people and channels whose public work builds with Cloudflare, [Alchemy](/skills/learn-alchemy), Foldkit and [Effect](/lore/effect-basics).
 A channel is a YouTube channel, a GitHub org or a blog.
 
 Each entry lives in `.brain/data/cafe/people.json`, beside the news file.
@@ -39,9 +39,9 @@ Five read-only capabilities answer every question about the data:
 `searchPeople` and `peopleFor` return 10 entries unless `limit` asks for more, and `total` counts every match.
 Each profile is also in the `search` index as kind `person`, so a docs search for a name finds the profile, and `read` opens it.
 
-The `/all-stars` index and each `/all-stars/<id>` page are built from `listPeople` and `readPerson` answers.
+The `/community` index and each `/community/<id>` page are built from `listPeople` and `readPerson` answers.
 They are Markdown by default and HTML for a browser.
-`llms.txt` lists the index and every profile, and `/all-stars.xml` is an Atom feed of the entries and their activity.
+`llms.txt` lists the index and every profile, and `/community.xml` is an Atom feed of the entries and their activity.
 
 A news row joins a profile when its GitHub login or X handle matches one of the profile's handles.
 A row with no author joins the profile that owns its repo.

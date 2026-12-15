@@ -51,7 +51,7 @@ it.layer(NodeServices.layer)((test) => {
         );
 
         const index = sources.find(
-          (page) => page.file === "all-stars/index.html"
+          (page) => page.file === "community/index.html"
         );
 
         expect(index?.images).toEqual(

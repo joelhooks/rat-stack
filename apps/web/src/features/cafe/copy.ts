@@ -110,13 +110,13 @@ export const allStarsCopy = {
   description:
     "People and channels whose public work builds with Cloudflare, Alchemy, Foldkit and Effect. Every fact links to its source.",
   feedLabel: "Atom feed",
-  heading: "Ratstack all stars",
+  heading: "Ratstack community",
   intro:
     "People and channels who build with Cloudflare, Alchemy, Foldkit and Effect: they made the news, contribute to a stack package, wrote code rat-stack uses or credits, or teach the stack in public. Every fact links to its source and the date we checked it.",
   newsHeading: "In the news",
   noNews: "Not in the news yet.",
   peopleHeading: "People",
-  profileLabel: "all stars profile",
+  profileLabel: "community profile",
 };
 
 export const allStarsTools =
@@ -125,7 +125,7 @@ export const allStarsTools =
 export const removalPromise = "A removal ships with the next site update.";
 
 export const removalIssueUrl = (id: string | null) =>
-  `https://github.com/joelhooks/rat-stack/issues/new?title=${encodeURIComponent(id === null ? "Remove an all stars profile" : `Remove all stars profile: ${id}`)}`;
+  `https://github.com/joelhooks/rat-stack/issues/new?title=${encodeURIComponent(id === null ? "Remove a community profile" : `Remove community profile: ${id}`)}`;
 
 export const removalLine = (id: string | null) =>
   `To be removed from this page, [open an issue](${removalIssueUrl(id)}) in joelhooks/rat-stack. ${removalPromise}`;

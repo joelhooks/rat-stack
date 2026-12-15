@@ -26,7 +26,7 @@ export const readerCafeFlags = Effect.fn("readerCafeFlags")(
     const data = inputs.cafe;
 
     const page = Effect.fn("readerCafeFlags.page")(function* page(
-      path: "/news" | "/news/latest" | "/directory" | "/all-stars",
+      path: "/news" | "/news/latest" | "/directory" | "/community",
       heading: string,
       sourcePath: string,
       cafe: typeof CafePage.Type
@@ -93,7 +93,7 @@ export const readerCafeFlags = Effect.fn("readerCafeFlags")(
       yield* newsPage("rank"),
       yield* newsPage("newest"),
       yield* page(
-        "/all-stars",
+        "/community",
         allStarsCopy.heading,
         ".brain/data/cafe/people.json",
         CafePage.cases.AllStars.make({ people: people.people })
