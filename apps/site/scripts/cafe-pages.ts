@@ -1,4 +1,6 @@
 import { profileForNewsRow } from "@rat-stack/core/cafe-people";
+import { adjacent } from "@rat-stack/core/community-graph";
+import type { IndexValue } from "@rat-stack/core/community-graph";
 import {
   cafeDomain,
   cafeLetterInitial,
@@ -180,14 +182,38 @@ const sourced = (fact: {
 
 const summaryLine = (person: typeof CafePersonSummary.Type) =>
   [
-    `- [${linkText(person.name)}](${person.route}) \`${person.id}\`: ${person.summary.text} ${sourced(person.summary)}`,
-    `  Links: ${person.handles.map((handle) => `[${handleLabels[handle.kind]}](${handle.url})`).join(", ")}`,
-    ...(person.repos.length === 0
-      ? []
-      : [
-          `  Built: ${person.repos.map((repo) => `[${repo.repo}](${repo.source}) (${repo.stars} stars, checked ${repo.verified})`).join(", ")}`,
-        ]),
-  ].join("\n");
+    `- [${linkText(person.name)}](${person.route}) \`profile:${person.id}\``,
+    ...person.repos
+      .slice(0, 1)
+      .map((repo) => `[${repo.repo}](${repo.source}) (${repo.stars} stars)`),
+  ].join(" · ");
+
+const relationships = (
+  graph: IndexValue,
+  id: string,
+  audience: "agent" | "human"
+) => {
+  const rows = adjacent(graph, id);
+
+  return [
+    "## Relationships",
+    "",
+    audience === "agent"
+      ? `Explore with \`communityNeighbors({ nodeId: "${id}" })\`.`
+      : `[Explore these connections](/community#${encodeURIComponent(id)})`,
+    "",
+    ...rows
+      .slice(0, 20)
+      .map(
+        ({ node, edge }) =>
+          `- ${edge.kind} · [${linkText(node.label)}](${node.url}) · \`${node.id}\` · ${edge.evidence.map((item) => `[${linkText(item.label)}](${item.url}) (${item.basis}${item.checked === undefined ? "" : `, checked ${item.checked}`})`).join(" · ")}`
+      ),
+    ...(audience === "agent" && rows.length > 20
+      ? ["", "Continue with `offset: 20`."]
+      : []),
+    "",
+  ];
+};
 
 export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
   const section = (heading: string, kind: "person" | "channel") => {
@@ -195,7 +221,18 @@ export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
 
     return entries.length === 0
       ? []
-      : [`## ${heading}`, "", ...entries.map(summaryLine), ""];
+      : [
+          `## ${heading}`,
+          "",
+          ...entries.slice(0, 100).map(summaryLine),
+          "",
+          ...(entries.length > 100
+            ? [
+                `Showing 100 of ${entries.length}. [All profiles in the feed](/community.xml).`,
+                "",
+              ]
+            : []),
+        ];
   };
 
   return [
@@ -203,7 +240,7 @@ export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
     "",
     allStarsCopy.intro,
     "",
-    `${allStarsTools} [${allStarsCopy.feedLabel}](/community.xml).`,
+    `${allStarsTools} Follow a profile ID with \`communityNeighbors\` for cited connections. [${allStarsCopy.feedLabel}](/community.xml).`,
     "",
     ...section(allStarsCopy.peopleHeading, "person"),
     ...section(allStarsCopy.channelsHeading, "channel"),
@@ -240,7 +277,8 @@ const entryBasisMarkdown = (entry: CafeProfileValue["entry"]) => {
 
 export const allStarsProfileMarkdown = (
   profile: CafeProfileValue,
-  audience: "agent" | "human" = "human"
+  audience: "agent" | "human" = "human",
+  graph?: IndexValue
 ) =>
   [
     `# ${profile.name}`,
@@ -306,5 +344,8 @@ export const allStarsProfileMarkdown = (
     "",
     `Why they're here: ${entryBasisMarkdown(profile.entry)}.`,
     "",
+    ...(graph === undefined
+      ? []
+      : relationships(graph, `profile:${profile.id}`, audience)),
     removalLine(profile.id),
   ].join("\n");

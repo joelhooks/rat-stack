@@ -14,10 +14,9 @@ import {
   cafePeopleFile,
   cafeProjectsFile,
   decodeCafeData,
-  listPeople,
   readPerson,
 } from "@rat-stack/core";
-import { unlistedAuthors } from "@rat-stack/core/cafe-people";
+import { completeRoster, unlistedAuthors } from "@rat-stack/core/cafe-people";
 import { CafeData } from "@rat-stack/core/contracts";
 import { buildLoreGraph, LoreGraphSnapshotSchema } from "@rat-stack/lore/build";
 import type { LoreBuildPage } from "@rat-stack/lore/build";
@@ -79,6 +78,7 @@ import {
 } from "./cafe-pages.ts";
 import { collectBuildFences } from "./code-inputs.ts";
 import { codeComponent } from "./code-pipeline.ts";
+import { buildCommunity } from "./community-graph.ts";
 import type { ComponentRegistry } from "./component-registry.ts";
 import {
   agentPointerHtml,
@@ -1006,10 +1006,7 @@ const program = Effect.gen(function* generateContent() {
     { discard: true }
   );
 
-  const allStarsList = yield* listPeople.handler({ limit: 100 }).pipe(
-    Effect.provide(cafeDirectory),
-    Effect.mapError((cause) => buildError("listPeople", cafePeopleFile, cause))
-  );
+  const allStarsList = completeRoster(cafeData);
 
   const allStarsProfiles = yield* Effect.forEach(
     (person: (typeof allStarsList.people)[number]) =>
@@ -1046,20 +1043,6 @@ const program = Effect.gen(function* generateContent() {
     "/community",
     allStarsCopy.heading
   );
-
-  const allStarsPages = allStarsProfiles.map((profile) => {
-    const source = allStarsProfileMarkdown(profile);
-
-    return {
-      profile,
-      source,
-      text: renderAgentPage(
-        allStarsProfileMarkdown(profile, "agent"),
-        profile.route,
-        profile.name
-      ),
-    };
-  });
 
   const encodedCafeData = yield* Schema.encodeEffect(CafeData)(cafeData).pipe(
     Effect.mapError((cause) => buildError("cafe encode", cafeNewsFile, cause))
@@ -2712,6 +2695,33 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     })
   );
 
+  const videoRoutes = new Map(
+    tubePages.map((video) => [video.url, videoPagePath(video)])
+  );
+
+  const community = yield* buildCommunity({
+    cafe: cafeData,
+    peers: peerRows,
+    videos: tubeData.videos,
+    routes: videoRoutes,
+    lore: loreTexts,
+    titles,
+  });
+
+  const allStarsPages = allStarsProfiles.map((profile) => {
+    const source = allStarsProfileMarkdown(profile, "human", community);
+
+    return {
+      profile,
+      source,
+      text: renderAgentPage(
+        allStarsProfileMarkdown(profile, "agent", community),
+        profile.route,
+        profile.name
+      ),
+    };
+  });
+
   const homeMetadata = {
     description:
       "The reference for building an app and its cloud as one typed program, with Effect, Alchemy, and a fence that raises the floor.",
@@ -3915,10 +3925,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
 
   const searchResources = [...indexedResources(resources), ...indexedEntries];
 
-  const videoRoutes = new Map(
-    tubePages.map((video) => [video.url, videoPagePath(video)])
-  );
-
   const connected = yield* resourceGraph(loreGraphSnapshot, searchResources, [
     {
       from: "/prompts/hill-climb",
@@ -4028,6 +4034,11 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     { path: "/_content/graph.json", value: loreGraphSnapshotJson },
     { path: "/_content/prompts.json", value: promptTexts },
+    {
+      path: "/_content/community.json",
+      value: { nodes: community.nodes, edges: community.edges },
+    },
+    { path: "/_content/community-adjacency.json", value: community.adjacency },
     { path: "/_content/cafe.json", value: encodedCafeData },
     { path: "/_content/workshop.json", value: workshop.data },
     { path: "/_content/tokenmaxx-help.json", value: helpGuide },
@@ -4161,6 +4172,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       readerSourcePath,
       JSON.stringify({
         cafe: encodedCafeData,
+        community,
         generation: assetManifest.generation,
         home: homeMarkdownSource,
         loreTermTargets: loreTermIndex,

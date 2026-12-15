@@ -15,10 +15,10 @@ import { renderEffectUiCafe } from "./reader-effect-ui.js";
 export const renderAllStarsPage = Effect.fn("reader.renderAllStarsPage")(
   function* renderAllStarsPage(
     page: ReaderPageFlags,
-    { people }: typeof AllStarsProps.Type,
+    { people, community }: typeof AllStarsProps.Type,
     assets: typeof EffectUiAssets.Type
   ) {
-    const props = { people };
+    const props = { people, community };
     const rendered = yield* HtmlServer.renderToHtml(AllStarsPage, props);
 
     const handoff = yield* Schema.encodeEffect(AllStarsHandoff)({

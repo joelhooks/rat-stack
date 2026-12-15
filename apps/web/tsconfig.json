@@ -60,8 +60,16 @@
             }
           },
           {
+            "include": ["src/client/all-stars-effect-ui/component.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ui/html/Html#component",
+                "effect/ui/Command#make"
+              ]
+            }
+          },
+          {
             "include": [
-              "src/client/all-stars-effect-ui/component.ts",
               "src/client/docs/component.ts",
               "src/client/motion/effect-ui.ts",
               "src/client/news-effect-ui/component.ts",
@@ -135,6 +143,7 @@
           },
           {
             "include": [
+              "src/client/all-stars-effect-ui/model.ts",
               "src/client/docs/message.ts",
               "src/client/docs/model.ts",
               "src/client/motion/effect-ui-model.ts",
@@ -254,7 +263,8 @@
                 "effect/FileSystem#FileSystem",
                 "effect/Path#Path",
                 "effect/ui/html/testing#ssr",
-                "effect/ui/testing/TestHost#layer"
+                "effect/ui/testing/TestHost#layer",
+                "effect/ui/testing/TestHost#settle"
               ]
             }
           },

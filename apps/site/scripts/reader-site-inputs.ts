@@ -1,3 +1,4 @@
+import { CommunityIndex } from "@rat-stack/core/community-graph";
 import { CafeData, Prompt } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { DomUtils, parseDocument } from "htmlparser2";
@@ -20,6 +21,7 @@ const envelope = Schema.Struct({
 
 const readerSource = Schema.Struct({
   cafe: CafeData,
+  community: CommunityIndex,
   generation: Schema.String,
   home: Schema.String,
   loreTermTargets: Schema.Array(
@@ -221,6 +223,7 @@ export const prepareReaderSiteInputs = Effect.gen(
 
     return {
       cafe: source.cafe,
+      community: source.community,
       directory,
       generation: manifest.generation,
       homeSource: source.home,
