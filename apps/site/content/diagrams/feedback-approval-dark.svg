@@ -1,0 +1,105 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000">
+  <title>Phone approval for agent feedback</title>
+  <desc>The phone keeps the Better Auth session. After approval the agent gets a token for learnFeedback alone. Mischief passes it over a private binding to LearnFeedbackAuth.</desc>
+  <defs>
+    <style>text { font-family: monospace; fill: #f4f5ff; font-size: 24px } .lane-num, .accent { fill: #ff74bb; font-weight: bold } .title { font-weight: bold; font-size: 28px }</style>
+    <marker id="arrow-navy" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 2 L 8.5 5 L 1 8 z" fill="#f4f5ff" />
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 2 L 8.5 5 L 1 8 z" fill="#ff74bb" />
+    </marker>
+    <g id="icon-agent">
+      <rect x="0" y="1" width="16" height="14" rx="2" fill="none" stroke="#f4f5ff" stroke-width="1.4" />
+      <polyline points="4,6 7,8.5 4,11" fill="none" stroke="#ff74bb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="8.5" y1="11" x2="12" y2="11" stroke="#f4f5ff" stroke-width="1.4" stroke-linecap="round" />
+    </g>
+    <g id="icon-phone">
+      <rect x="3" y="0.5" width="10" height="15" rx="2" fill="none" stroke="#f4f5ff" stroke-width="1.4" />
+      <line x1="6.5" y1="13" x2="9.5" y2="13" stroke="#ff74bb" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="3" y1="3.5" x2="13" y2="3.5" stroke="#f4f5ff" stroke-width="1.5" />
+    </g>
+    <g id="icon-lock">
+      <rect x="2.5" y="7" width="11" height="8" rx="1.5" fill="none" stroke="#ff74bb" stroke-width="1.4" />
+      <path d="M 5 7 V 4.5 A 3 3 0 0 1 11 4.5 V 7" fill="none" stroke="#ff74bb" stroke-width="1.4" />
+      <circle cx="8" cy="11" r="1" fill="#ff74bb" />
+    </g>
+    <g id="icon-mischief">
+      <polygon points="8,1 14.5,4.5 14.5,11.5 8,15 1.5,11.5 1.5,4.5" fill="none" stroke="#f4f5ff" stroke-width="1.4" />
+      <circle cx="8" cy="8" r="2.2" fill="#ff74bb" />
+    </g>
+    <g id="icon-worker">
+      <path d="M 8 1 L 14 3.5 V 8 C 14 11.8 11.2 14.2 8 15.2 C 4.8 14.2 2 11.8 2 8 V 3.5 Z" fill="none" stroke="#f4f5ff" stroke-width="1.4" />
+      <polyline points="5.5,8.2 7.3,10 10.8,6.2" fill="none" stroke="#ff74bb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g id="icon-db">
+      <ellipse cx="8" cy="3.5" rx="6" ry="2.2" fill="none" stroke="#f4f5ff" stroke-width="1.4" />
+      <path d="M 2 3.5 V 12.5 C 2 13.7 4.7 14.7 8 14.7 C 11.3 14.7 14 13.7 14 12.5 V 3.5" fill="none" stroke="#f4f5ff" stroke-width="1.4" />
+      <path d="M 2 8 C 2 9.2 4.7 10.2 8 10.2 C 11.3 10.2 14 9.2 14 8" fill="none" stroke="#ff74bb" stroke-width="1.2" />
+    </g>
+    <g id="icon-token">
+      <circle cx="5" cy="8" r="3" fill="none" stroke="#ff74bb" stroke-width="1.4" />
+      <line x1="8" y1="8" x2="15" y2="8" stroke="#ff74bb" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="12.5" y1="8" x2="12.5" y2="11" stroke="#ff74bb" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="14.5" y1="8" x2="14.5" y2="10.5" stroke="#ff74bb" stroke-width="1.4" stroke-linecap="round" />
+    </g>
+  </defs>
+  <g id="layer-background">
+    <rect x="0" y="0" width="1500" height="1000" fill="#181825" />
+  </g>
+  <g id="layer-lanes-and-lifelines">
+    <line x1="50" y1="280" x2="1450" y2="280" stroke="#94a3b8" stroke-width="1.5" />
+    <line x1="50" y1="500" x2="1450" y2="500" stroke="#94a3b8" stroke-width="1.5" />
+    <line x1="50" y1="720" x2="1450" y2="720" stroke="#94a3b8" stroke-width="1.5" />
+    <g transform="translate(56, 152)">
+      <rect x="0" y="0" width="44" height="36" rx="4" fill="#181825" stroke="#ff74bb" stroke-width="1.25" />
+      <text x="22" y="25" text-anchor="middle" text-rendering="geometricPrecision" class="lane-num">01</text>
+    </g>
+    <g transform="translate(56, 372)">
+      <rect x="0" y="0" width="44" height="36" rx="4" fill="#181825" stroke="#ff74bb" stroke-width="1.25" />
+      <text x="22" y="25" text-anchor="middle" text-rendering="geometricPrecision" class="lane-num">02</text>
+    </g>
+    <g transform="translate(56, 592)">
+      <rect x="0" y="0" width="44" height="36" rx="4" fill="#181825" stroke="#ff74bb" stroke-width="1.25" />
+      <text x="22" y="25" text-anchor="middle" text-rendering="geometricPrecision" class="lane-num">03</text>
+    </g>
+    <g transform="translate(56, 812)">
+      <rect x="0" y="0" width="44" height="36" rx="4" fill="#181825" stroke="#ff74bb" stroke-width="1.25" />
+      <text x="22" y="25" text-anchor="middle" text-rendering="geometricPrecision" class="lane-num">04</text>
+    </g>
+  </g>
+<g id="trust-walls">
+<path d="M515 80 V950" stroke="#ff74bb" stroke-width="2" stroke-dasharray="7 8"/><text x="515" y="55" class="accent" text-anchor="middle">PUBLIC EDGE</text>
+<path d="M990 80 V950" stroke="#ff74bb" stroke-width="2" stroke-dasharray="7 8"/><text x="990" y="55" class="accent" text-anchor="middle">PRIVATE BINDING</text>
+</g>
+<g id="layer-lane-01" transform="translate(0 170)">
+<rect x="135" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-agent" transform="translate(157 -42) scale(2)"/><text x="203" y="-16" class="title">Agent</text><text x="157" y="32">Request a code</text>
+<rect x="580" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-mischief" transform="translate(602 -42) scale(2)"/><text x="648" y="-16" class="title">Mischief</text><text x="602" y="32">learnFeedbackStart</text>
+<rect x="1100" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-worker" transform="translate(1122 -42) scale(2)"/><text x="1168" y="-16" class="title">Issue code</text><text x="1122" y="32">Return phone URL</text>
+<path d="M485 0 H577" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+<path d="M930 0 H1097" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+</g>
+<g id="layer-lane-02" transform="translate(0 390)">
+<rect x="135" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-phone" transform="translate(157 -42) scale(2)"/><text x="203" y="-16" class="title">Phone browser</text><text x="157" y="32">Better Auth session</text>
+<rect x="580" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-mischief" transform="translate(602 -42) scale(2)"/><text x="648" y="-16" class="title">Mischief</text><text x="602" y="32">Sign in and approve</text>
+<rect x="1100" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-worker" transform="translate(1122 -42) scale(2)"/><text x="1168" y="-16" class="title">Check approval</text><text x="1122" y="32">Session stays on phone</text>
+<path d="M485 0 H577" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+<path d="M930 0 H1097" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+</g>
+<g id="layer-lane-03" transform="translate(0 610)">
+<rect x="135" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-agent" transform="translate(157 -42) scale(2)"/><text x="203" y="-16" class="title">Agent</text><text x="157" y="32">Receive scoped token</text>
+<rect x="580" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-mischief" transform="translate(602 -42) scale(2)"/><text x="648" y="-16" class="title">Mischief</text><text x="602" y="32">learnFeedbackPoll</text>
+<rect x="1100" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-worker" transform="translate(1122 -42) scale(2)"/><text x="1168" y="-16" class="title">Issue token</text><text x="1122" y="32">Feedback only</text>
+<path d="M577 0 H485" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+<path d="M1097 0 H930" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+</g>
+<g id="layer-lane-04" transform="translate(0 830)">
+<rect x="135" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-agent" transform="translate(157 -42) scale(2)"/><text x="203" y="-16" class="title">Agent</text><text x="157" y="32">Token + feedback</text>
+<rect x="580" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-mischief" transform="translate(602 -42) scale(2)"/><text x="648" y="-16" class="title">Mischief</text><text x="602" y="32">learnFeedback</text>
+<rect x="1100" y="-65" width="350" height="130" rx="8" stroke="#f4f5ff" stroke-width="2" fill="#181825"/><use href="#icon-worker" transform="translate(1122 -42) scale(2)"/><text x="1168" y="-16" class="title">Validate token</text><text x="1122" y="32">Store feedback</text>
+<path d="M485 0 H577" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+<path d="M930 0 H1097" stroke="#f4f5ff" stroke-width="3" marker-end="url(#arrow-navy)"/>
+</g>
+<text x="1275" y="55" class="title" text-anchor="middle">LearnFeedbackAuth</text><text x="1275" y="950" class="accent" text-anchor="middle">Worker · no public route</text>
+</svg>
