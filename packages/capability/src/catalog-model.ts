@@ -2,6 +2,7 @@ import { Option, Schema } from "effect";
 import type { JsonSchema } from "effect";
 import { Tool } from "effect/ai";
 
+import type { AuthorizationSpec } from "./authorize.js";
 import { failureSchemaOf } from "./contract.js";
 import type { Annotations, AnyCapability } from "./contract.js";
 import { inputJsonSchemaOf } from "./input-json-schema.js";
@@ -11,6 +12,7 @@ export interface CatalogEntry {
   readonly description: string;
   readonly annotations: Annotations;
   readonly needsApproval: boolean;
+  readonly authorization?: AuthorizationSpec;
   readonly input: JsonSchema.JsonSchema;
   readonly output: JsonSchema.JsonSchema;
   readonly failure: JsonSchema.JsonSchema;
@@ -22,15 +24,21 @@ export interface Catalog {
 }
 
 export const toCatalog = (capabilities: readonly AnyCapability[]): Catalog => ({
-  capabilities: capabilities.map(({ contract }) => ({
-    annotations: contract.annotations,
-    description: contract.description,
-    failure: Tool.getJsonSchemaFromSchema(failureSchemaOf(contract)),
-    input: inputJsonSchemaOf(contract.input),
-    name: contract.name,
-    needsApproval: contract.needsApproval,
-    output: Tool.getJsonSchemaFromSchema(contract.output),
-  })),
+  capabilities: capabilities.map(({ contract }) => {
+    const entry = {
+      annotations: contract.annotations,
+      description: contract.description,
+      failure: Tool.getJsonSchemaFromSchema(failureSchemaOf(contract)),
+      input: inputJsonSchemaOf(contract.input),
+      name: contract.name,
+      needsApproval: contract.needsApproval,
+      output: Tool.getJsonSchemaFromSchema(contract.output),
+    };
+
+    return contract.authorization === undefined
+      ? entry
+      : { ...entry, authorization: contract.authorization };
+  }),
   version: "1",
 });
 

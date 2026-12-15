@@ -1,0 +1,101 @@
+---
+title: "One receipt can hide two wakes"
+description: "A retry can return the same mailbox receipt and still wake the recipient again."
+plain: "A mailbox can store one message and wake the agent twice. Check how many times the recipient does the work."
+diagram: |-
+  Send  → store once → wake 1
+          reply lost
+  Retry → same entry → wake 2?
+          same receipt
+group: concept
+prerequisites: ["lore.rat-king"]
+terms:
+  - "admission receipt"
+  - "wake attempt"
+  - "runtime injection"
+  - "duplicate delivery"
+  - "mailbox recovery"
+sources:
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/mailbox.ts
+    title: "Admission and replay"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "An exact replay returns the original admission receipt. Different bytes under the same key cause a conflict."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/worker.ts
+    title: "Hosted send path"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "A successful send can trigger a wake even when the mailbox returns an earlier receipt."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/hosted-wake.ts
+    title: "Hosted wake attempts"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The adapter checks the recipient and records whether the agent accepts the wake."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/README.md
+    title: "Mailbox receipts and hosted wakes"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The mailbox records delivery and acknowledgement separately. A repeat send can prompt another wake."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/expiry.test.ts
+    title: "Expired mail at the head of the queue"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The consumer skips expired mail and handles each later live message."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/agent-runtime/test/mailbox-loop.test.ts
+    title: "Failure between two valid messages"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The runtime records a bad body or seal as a failure and replies to both neighbors."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b2420156c831cf56e2986857/SPEC.md
+    title: "Rat Stack Specification"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The laws distinguish refusal, missing evidence, replay safety, recovery and verification."
+    accessed: "2026-12-15"
+---
+
+Suppose a sender asks a hosted agent for today’s rain report.
+The agent wakes. The sender never sees the mailbox receipt.
+Should it try again?
+
+## Follow one lost response
+
+1. The [Rat King](/lore/rat-king) mailbox stores the signed envelope and issues an admission receipt.
+2. The hosted [adapter](/glossary#a) [asks the agent to wake](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/hosted-wake.ts#L21-L65). The response to the sender goes missing.
+3. The sender authenticates a new request and sends the same envelope bytes to the same mailbox.
+4. The mailbox finds the sender and message ID. It [returns the original receipt](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/mailbox.ts#L461-L472) after comparing the bytes.
+5. The [hosted send path](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/worker.ts#L2419-L2425) can request another wake after that successful response.
+
+Change the bytes under the same ID and the mailbox refuses the retry.
+Keep them identical and the mailbox stores one message. How many replies reach the sender?
+
+## Count five different outcomes
+
+The [mailbox records](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/README.md) answer different questions. Follow the same message ID through the recipient’s runtime.
+
+- **Admission.** Did the mailbox accept the envelope?
+- **Wake.** How many wake requests reached the agent? How many did it accept?
+- **Runtime injection.** Did the reader pass the message into the running agent? A delivery receipt records that step.
+- **Acknowledgement.** Did the current reader acknowledge delivery to the mailbox?
+- **Completed work.** Did the sender receive the requested report? Count the replies to the original request.
+
+A wake can arrive while another reader holds the lease. That wake can end without processing any mail.
+The sender could receive one report even if the agent accepted both wakes.
+
+## Test the promises at the recipient
+
+Apply the [Rat Stack Specification](/systems/specification) to the lost response.
+These checks distinguish a duplicate wake from duplicate work.
+
+- **L1** covers [authority](/lore/a-message-is-not-authority). Deny a wake request and check that the recipient never wakes for it. Check that sending rights alone cannot change wake policy.
+- **L3** keeps missing evidence distinct. Lose the response. The sender must report admission as unknown until it recovers evidence of acceptance or refusal.
+- **L4** covers replay safety. The recipient’s mailbox owns the admission record. Check for one entry there and one report in the sender’s inbox. If the system promises one wake, a second accepted wake also breaks that promise.
+- **L5** covers recovery. Stop the reader after admission. Start a fresh reader without the message ID. It must find the outstanding request and resume it or reconcile an existing reply.
+- **L7** tests the check itself. Feed it two accepted wakes for one request. Require it to flag the duplicate and accept a single wake. Mark an interrupted check `not-checked`.
+
+## Keep the next message reachable
+
+Put an [expired message first](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/expiry.test.ts#L95-L196). The reader must skip it and handle every live message behind it.
+Then put a [malformed envelope](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/agent-runtime/test/mailbox-loop.test.ts) between two valid requests.
+The runtime must record the failure for that envelope alone and reply to both neighbors.
+
+Check the two replies at their destination. A count of failed messages cannot tell you whether the reader ever reached the last request.

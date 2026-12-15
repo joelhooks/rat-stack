@@ -69,7 +69,8 @@ export const guideEntry = (
       contract.guide.measure !== false &&
       contract.annotations.readOnly &&
       !contract.annotations.openWorld &&
-      !contract.needsApproval,
+      !contract.needsApproval &&
+      contract.authorization === undefined,
     method: contract.http?.method ?? "POST",
     name: contract.name,
     path: `${options.prefix ?? ""}${contract.http?.path ?? `/${contract.name}`}`,

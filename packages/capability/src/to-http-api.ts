@@ -14,6 +14,7 @@ import {
 } from "effect/http-api";
 
 import { ApprovalDenied } from "./approval.js";
+import { AuthorizationDenied, CurrentSurface } from "./authorize.js";
 import { failureSchemaOf } from "./contract.js";
 import type {
   AnyCapability,
@@ -115,7 +116,25 @@ const declaredFailuresOnly = (contract: AnyContract) => {
     );
 };
 
+const authorizationFailure = (
+  verdict: AuthorizationDenied["verdict"],
+  httpApiStatus: number
+) =>
+  wireFailureSchema(
+    Schema.Struct({
+      ...AuthorizationDenied.fields,
+      verdict: Schema.Literal(verdict),
+    }).pipe(Schema.decodeTo(AuthorizationDenied))
+  ).annotate({ httpApiStatus });
+
+const authorizationFailures = [
+  authorizationFailure("unauthenticated", 401),
+  authorizationFailure("forbidden", 403),
+  authorizationFailure("unknown-fail-closed", 503),
+];
+
 const httpFailure = (contract: AnyContract): readonly Schema.Top[] => [
+  ...(contract.authorization === undefined ? [] : authorizationFailures),
   ...membersOf(contract.failure).map((failure) =>
     withFailureStatus(wireFailureSchema(failure))
   ),
@@ -564,7 +583,9 @@ export const toHttpApi = <
 
     implementations[capability.contract.name] = (request) =>
       Effect.flatMap(inputOf(capability.contract, request), (input) =>
-        failureGuard(run(input))
+        failureGuard(
+          run(input).pipe(Effect.provideService(CurrentSurface, "http"))
+        )
       );
   }
 

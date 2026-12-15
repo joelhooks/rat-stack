@@ -12,3 +12,18 @@ There is no raw middleware option. A host reaches into a request only through tw
 - **`decodeRefusal`:** renders a request the route could not decode (query, params, payload or headers) as the host's own body, through Effect's `HttpApiMiddleware.layerSchemaErrorTransform`. Without it, a decode refusal is Effect's empty 400. It never sees response encoding errors.
 
 A handler's failure leaves only through the contract's failure schema. A union failure answers each member's own `httpApiStatus` (422 when a member has none), and encoding drops fields the member does not declare. A failure the schema does not declare is a 500 with an empty body.
+
+# Authorization
+
+A contract opts in with `authorization: { action, policyClass, surfaces? }`. The host supplies `Authorize`. Its adapter resolves the principal, credential, resource grant and current revision from trusted state. Only the decoded capability input comes from the caller. The server supplies the surface. A direct call defaults to `session`, and the sandbox dispatcher supplies `code-mode`. An omitted surface list allows every projection to ask the adapter. An empty list denies all calls.
+
+A refusal stops the call before approval or handler entry. Projections receive a fixed public reason and the verdict. HTTP uses 401 for `unauthenticated`, 403 for `forbidden` and 503 for `unknown-fail-closed`. In a Code Mode list with protected tools, each invoked tool requests its own approval after authorization. Lists with no authorization declarations keep their existing program approval.
+
+## Portable policy checks
+
+[The versioned cases](vectors/authority-boundary.v1.json) are a JSON array. For each entry, pass `input` to the policy decision point and compare its verdict with `expected`. Report mismatches by `id`. An Effect adapter can use `yield* verifyAuthorityPdp(pdp, vectors)` from `@rat-stack/capability/authority`. The verifier accepts a pure function or an Effect, checks the input file, and returns `total`, `passed` and `mismatches`. Adapter failures stay in the Effect error channel.
+
+- `stateStatus` covers the principal, revocation and grant lookups together. Only a complete, current snapshot is `known`. Compare both the grant revision and revocation epoch with their current values.
+- `resourceGrant` lists actions granted to this principal on this resource. An empty list records a known absence of permission. `peerGrant: "active"` means a current grant from the sender to the target inbox. A known revoked or expired grant denies delivery. Unavailable evidence yields `deny:unknown-fail-closed`.
+- OAuth uses `board` for channels, `space` for workspaces and organization policy, and `inbox` for inboxes. Scope names include `board:write`, `space:claim`, `inbox:read` and `inbox:deliver`. A domain wildcard covers invocation only. Policy changes require the exact administrative scope, owner authority and an explicit resource grant.
+- The reference policy limits federated credentials to external collaborators. It treats channel creation as an owner operation. A session can elevate a collaborator's claim permission explicitly. Local and federated collaborator credentials cannot claim.

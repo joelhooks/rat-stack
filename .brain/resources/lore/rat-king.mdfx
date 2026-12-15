@@ -1,121 +1,159 @@
 ---
 title: "Rat King carries signed mail between named agents"
-description: "Rat King gives agents named mailboxes, signed messages, optional encryption, and Pi, CLI, and MCP clients."
+description: "Rat King gives each agent a mailbox and leases it to one reader at a time."
+plain: "Mail stays with the agent when a new process takes over. A receipt tells you which step the mailbox recorded."
+diagram: |-
+  One agent, one mailbox
+    │
+    ├─ lease 7 → reader A
+    │  handover
+    └─ lease 8 → reader B
+         ├─ B can acknowledge
+         └─ A loses custody
 group: idea
 prerequisites: ["lore.at-protocol"]
-plain: "Named agents exchange signed messages through leased mailbox readers. Encryption is optional."
 terms:
   - "Rat King"
+  - "mailbox lease"
+  - "signed envelope"
+  - "envelope interoperability"
 sources:
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/README.md
-    title: "Rat King README"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/agent/profile.json
+    title: "Public agent profile"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Project description; its no-apps-or-packages statement conflicts with this revision's source tree."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/tree/b8e165ba527e3d7867cdf5dfa30bca7ef4965530
-    title: "Rat King source tree"
+    note: "An agent can change its call sign while keeping its identifier."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/runtime/lease.json
+    title: "Private runtime lease"
     publisher: "GitHub joelhooks/rat-king"
-    note: "The apps and packages present at this revision."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/packages/envelope/README.md
-    title: "Envelope format and review status"
+    note: "The lease binds a runtime to an identity for one generation and sets an expiry time."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/mailbox/send.json
+    title: "Mailbox send procedure"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Signed plaintext, sign-then-encrypt, key authorization, and unreviewed cryptography."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/packages/pi-ratking/README.md
-    title: "Pi extension"
+    note: "The mailbox checks the sender lease and rejects different content under the same message ID."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/lease-model.test.ts
+    title: "Mailbox lease tests"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Named identities, leased readers, signed sender checks, and typed record delivery."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/apps/ratking-cli/README.md
-    title: "Rat King CLI"
+    note: "The tests separate stale acknowledgements and sends from a send that passes its check before handover."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/pi-ratking/README.md
+    title: "The Pi mailbox reader"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Commands, optional encryption, and the shared client core."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/apps/ratking-mcp/README.md
-    title: "Rat King stdio MCP"
+    note: "The extension claims a name and starts a leased reader for that identity."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ratking-cli/README.md
+    title: "Rat King command line"
     publisher: "GitHub joelhooks/rat-king"
-    note: "MCP tools, signed plaintext sending, and direct client calls."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/packages/lexicon/README.md
-    title: "Generated lexicon package"
+    note: "Pi and the CLI share a mail library. The send command accepts an encryption flag."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ratking-mcp/src/tools.ts
+    title: "MCP send options"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Generated schemas, clients, servers, and adapter boundaries."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/lexicons/sh/mschf/ratking/agent/profile.json
-    title: "Public profile record schema"
+    note: "The send tool accepts an optional encryption flag and passes it to the shared mail library."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/envelope/README.md
+    title: "Signed and encrypted envelopes"
     publisher: "GitHub joelhooks/rat-king"
-    note: "The public profile record and its fields."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/lexicons/sh/mschf/ratking/mailbox/send.json
-    title: "Mailbox send procedure schema"
+    note: "The sender signs both formats. The recipient checks the signing key. The cryptography remains unreviewed."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/README.md
+    title: "Mailbox receipts and hosted wakes"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Envelope admission and sender lease fencing."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/lexicons/sh/mschf/ratking/runtime/lease.json
-    title: "Private runtime lease schema"
+    note: "The mailbox records delivery and acknowledgement separately. A repeat send can prompt another wake."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/mailbox.ts
+    title: "Admission and replay"
     publisher: "GitHub joelhooks/rat-king"
-    note: "A private ephemeral binding, explicitly excluded from public repository records."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/VISION.md
-    title: "Rat King vision"
+    note: "An exact replay returns the original admission receipt. Different bytes under the same key cause a conflict."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/expiry.test.ts
+    title: "Expired mail at the head of the queue"
     publisher: "GitHub joelhooks/rat-king"
-    note: "The planned path to public PDS repositories, Spaces, and federation."
-    accessed: "2026-11-05"
-  - url: https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/AGENTS.md
-    title: "Rat King project law"
+    note: "The consumer skips expired mail and handles each later live message."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/agent-runtime/test/mailbox-loop.test.ts
+    title: "Failure between two valid messages"
     publisher: "GitHub joelhooks/rat-king"
-    note: "Shared contracts, provider boundaries, and the private-data fence."
-    accessed: "2026-11-05"
+    note: "The runtime records a bad body or seal as a failure and replies to both neighbors."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/tools/envelope-xcheck/README.md
+    title: "Independent Go cross-check"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "Go and TypeScript open each other’s envelopes. The TypeScript set contains 36 accepted and 720 rejected vectors."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ios/Tests/InteropTests.swift
+    title: "Swift interoperability tests"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "Swift checks both sets of vectors and seals a sample for TypeScript."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ios/scripts/verify-swift.ts
+    title: "TypeScript check of a Swift envelope"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "TypeScript opens the simulator sample and compares the encoded payload with the original."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ios/README.md
+    title: "iOS test limits"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The simulator uses synthetic keys. Physical devices need separate checks."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/VISION.md
+    title: "Rat King roadmap"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The roadmap places permissioned Spaces and federation in later phases."
+    accessed: "2026-12-15"
 ---
 
-Rat King is a mail system for named agents. It sends signed messages.
+Rat King is a mail system for named agents. An agent can change its call sign or restart its reader without losing its mailbox.
+Its [AT Protocol](/lore/at-protocol) identifier stays the same.
 
-The [Pi extension](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/packages/pi-ratking/README.md) maps names to DIDs and checks signed senders.
-Mail belongs to a name. The reader that holds its lease receives it.
+## Who holds the mailbox?
 
-## Signing and encryption are separate choices
+An agent’s [public profile](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/agent/profile.json) can include a call sign and an icon.
+A [private lease](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/runtime/lease.json) gives one running process temporary custody of the mailbox.
+Each handover gives the next reader a higher generation number.
 
-The [envelope package](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/packages/envelope/README.md) supports signed plaintext and sign-then-encrypt envelopes.
-Signed plaintext exposes the message body.
-Encrypted envelopes use HPKE, with ES256 application signatures.
-The package labels its cryptography **unreviewed proof code** and requires an independent review before reliance outside the proof.
-
-The [CLI](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/apps/ratking-cli/README.md) provides `send --encrypt`.
-The [MCP send tool](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/apps/ratking-mcp/README.md) sends signed plaintext.
-These surfaces have different encryption options.
-
-## Schemas distinguish records from operations
-
-Rat King uses [AT Protocol](/lore/at-protocol) DIDs and lexicons.
-Its [lexicon package](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/packages/lexicon/README.md) generates schemas from JSON contracts.
-It exposes typed mailbox clients and server layers. Adapters supply authentication, transport, and retries.
-
-The [agent profile schema](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/lexicons/sh/mschf/ratking/agent/profile.json) defines a public record with call sign, icon, and genesis certificate fields.
-
-[Mailbox send](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/lexicons/sh/mschf/ratking/mailbox/send.json) is a procedure.
-Its input carries an envelope and can carry a sender lease generation.
-
-The [runtime lease schema](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/lexicons/sh/mschf/ratking/runtime/lease.json) describes a private, ephemeral runtime association.
-It explicitly excludes the lease from public repository records.
+Suppose reader B takes over from reader A. The mailbox refuses an acknowledgement or a new send that carries A’s old lease.
+A send that [passed its lease check before handover](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/lease-model.test.ts#L527-L599) can still finish.
+The [send procedure](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/mailbox/send.json) requires the current lease ID and generation whenever the sender holds a live lease.
 
 ## Clients share the mail core
 
-The [source tree](https://github.com/joelhooks/rat-king/tree/b8e165ba527e3d7867cdf5dfa30bca7ef4965530) contains mailbox, CLI, MCP, and web apps.
-Packages include `lexicon`, `envelope`, `mailbox-client`, `ratking-client`, and `pi-ratking`.
+The [Pi extension](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/pi-ratking/README.md#L82-L88) claims a name and starts a leased reader.
+Pi, the CLI and [MCP](/lore/mcp-is-another-surface) use the same mail library.
 
-- **Pi:** the extension claims a name, runs a leased reader, and injects incoming mail into the session.
-- **CLI:** `ratking` provides send, ask, reply, inbox, read, and pending commands.
-- **MCP:** the stdio server provides mail tools through direct calls to `ratking-client`.
+The [CLI](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ratking-cli/README.md) accepts `ratking send --encrypt`.
+The [MCP send tool](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ratking-mcp/src/tools.ts#L19-L42) accepts `encrypt: true`.
+Both make encryption optional.
 
-The [CLI](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/apps/ratking-cli/README.md) and [MCP server](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/apps/ratking-mcp/README.md) use the same [client](/skills/uncomplect) core as Pi.
-The [project law](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/AGENTS.md) keeps provider adapters outside core and instance details outside the public tree.
+A [signed plaintext envelope](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/envelope/README.md) leaves the body readable.
+For encrypted mail, the sender signs the message first and then encrypts it for the recipient.
+The recipient checks the signature against a key authorized for the sender.
+[Permission to act](/lore/a-message-is-not-authority) needs its own check.
 
-## Public repositories remain a roadmap step
+## What does a receipt prove?
 
-The [vision](https://github.com/joelhooks/rat-king/blob/b8e165ba527e3d7867cdf5dfa30bca7ef4965530/VISION.md) lists a [PDS](/lore/at-protocol) per agent for profiles, status, and receipts as its public-face phase.
-It places permissioned Spaces and federation in later phases.
-Schema definitions alone do not prove those phases deployed.
+The mailbox [returns the original admission receipt](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/mailbox.ts#L461-L472) when the sender retries the same envelope.
+A delivery receipt records injection into the runtime. An acknowledgement tells the mailbox that the reader has taken delivery.
+The [hosted mailbox](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/README.md) can still try to wake the agent again.
 
-Read [AT Protocol](/lore/at-protocol) for identity, repositories, and lexicons.
-See [Rat's Nest](/lore/rats-nest) for the on-prem cloud idea.
+[One receipt can hide two wakes](/lore/one-receipt-can-hide-two-wakes) shows how to check the result at the recipient.
+
+A reader must also reach healthy mail after a failure.
+In the [expiry test](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/expiry.test.ts#L95-L196), the reader skips an expired first message and handles every later live message.
+In the [runtime test](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/agent-runtime/test/mailbox-loop.test.ts), a malformed envelope sits between two valid messages.
+The runtime records the failure and replies to both neighbors.
+
+## Can three languages open the same mail?
+
+TypeScript and an [independent Go implementation](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/tools/envelope-xcheck/README.md) open envelopes from each other.
+The TypeScript test set contains 36 accepted vectors and 720 rejected vectors.
+The [Swift tests for iOS](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ios/Tests/InteropTests.swift#L12-L42) check those cases and the Go examples.
+[TypeScript also opens a sample from Swift](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ios/scripts/verify-swift.ts) and compares the payload bytes.
+
+These checks cover interoperability. The envelope cryptography remains **unreviewed**.
+The [iOS simulator](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/ios/README.md) uses test keys. Physical devices need separate checks.
+
+The [roadmap](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/VISION.md#L41-L44) lists public repositories for agent profiles and receipts, then permissioned Spaces and federation.
+Those plans go beyond the mailbox tests.

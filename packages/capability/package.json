@@ -4,7 +4,8 @@
   "private": true,
   "files": [
     "dist",
-    "src"
+    "src",
+    "vectors"
   ],
   "type": "module",
   "types": "./src/index.ts",
@@ -39,6 +40,17 @@
       "import": "./dist/approval.js",
       "default": "./dist/approval.js"
     },
+    "./authorize": {
+      "types": "./src/authorize.ts",
+      "import": "./dist/authorize.js",
+      "default": "./dist/authorize.js"
+    },
+    "./authority": {
+      "types": "./src/authority-matrix.ts",
+      "import": "./dist/authority-matrix.js",
+      "default": "./dist/authority-matrix.js"
+    },
+    "./vectors/authority-boundary.v1.json": "./vectors/authority-boundary.v1.json",
     "./contract": {
       "types": "./src/contract.ts",
       "import": "./dist/contract.js",

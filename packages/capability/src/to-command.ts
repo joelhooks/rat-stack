@@ -10,6 +10,7 @@ import {
 import { Argument, Command, Flag, Prompt } from "effect/cli";
 
 import { Approval, ApprovalDenied } from "./approval.js";
+import { CurrentSurface } from "./authorize.js";
 import type {
   AnyCapability,
   FailureOf,
@@ -294,6 +295,7 @@ export const toCommand = <C extends AnyCapability>(
 
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Decoded through `contract.input`, whose Type `C` makes precise.
       const output = yield* run(input).pipe(
+        Effect.provideService(CurrentSurface, "cli"),
         Effect.provide(yes === true ? Approval.allowAll : approval)
       );
 
