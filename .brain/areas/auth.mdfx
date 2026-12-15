@@ -63,6 +63,20 @@ It calls the private `LearnFeedbackAuth` Worker through a [Worker binding](/lore
 That Worker owns Better Auth, the D1 database, and the signing secret.
 It has no public route and sets `workersDev` to false.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/feedback-approval-dark.svg" width="1200" height="800" />
+<img src="/diagrams/feedback-approval-light.svg" width="1200" height="800" alt="An agent requests a device code. A person approves it on a phone through Better Auth. The agent sends its feedback token to Mischief, which calls LearnFeedbackAuth over a private binding." loading="lazy" />
+</picture>
+<figcaption>The session stays on the phone. The agent can only submit feedback, and the private Worker has no public route.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The session stays on the phone. The agent can only submit feedback, and the private Worker has no public route.
+</AgentOnly>
+
 The web app's dev server also uses auth, where devtools calls can run as test people.
 
 ## The standard

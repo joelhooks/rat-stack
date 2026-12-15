@@ -1,0 +1,139 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000">
+  <title>Two writes for a sealed shipping address</title>
+  <desc>The public site seals the address. Shelf keeps a decision and a digest. The site stores the ciphertext separately after acceptance. The operator decrypts it off Workers. Deletion preserves the decision.</desc>
+  <defs>
+    <style>.mono {
+        font-family: monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+    <marker id="arrow-navy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b20f60" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1500" height="1000" fill="#ffffff" />
+  <g id="zone-public-site">
+    <rect x="110" y="55" width="1280" height="185" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.25" stroke-dasharray="5 4" />
+    <rect x="134" y="44" width="175" height="22" fill="#ffffff" />
+    <text x="142" y="59" class="mono" font-size="19" font-weight="600" letter-spacing="1.2" fill="#475569">PUBLIC SITE</text>
+    <rect x="500" y="96" width="500" height="104" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(534, 126)">
+      <rect x="0" y="16" width="26" height="20" rx="2" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M 6 16 L 6 10 A 7 7 0 0 1 20 10 L 20 16" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <circle cx="13" cy="26" r="2.5" fill="#b20f60" />
+      <circle cx="34" cy="12" r="4.5" fill="none" stroke="#b20f60" stroke-width="1.5" />
+      <line x1="34" y1="16.5" x2="34" y2="30" stroke="#b20f60" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="34" y1="24" x2="39" y2="24" stroke="#b20f60" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="34" y1="28.5" x2="38" y2="28.5" stroke="#b20f60" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+    <text x="602" y="138" class="mono" font-size="24" font-weight="700" fill="#1e293b">HPKE seal with public key</text>
+    <text x="602" y="164" class="mono" font-size="19" font-weight="400" fill="#334155">site seals the address</text>
+    <text x="602" y="188" class="mono" font-size="19" font-weight="500" fill="#b20f60">public key only</text>
+  </g>
+  <line x1="750" y1="200" x2="750" y2="316" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arrow-navy)" />
+  <rect x="764" y="252" width="128" height="22" fill="#ffffff" />
+  <text x="770" y="267" class="mono" font-size="17" font-weight="500" fill="#475569">digest</text>
+  <g id="zone-workers-storage">
+    <rect x="110" y="290" width="1280" height="335" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.25" stroke-dasharray="5 4" />
+    <rect x="134" y="279" width="260" height="22" fill="#ffffff" />
+    <text x="142" y="294" class="mono" font-size="19" font-weight="600" letter-spacing="1.2" fill="#475569">WORKERS &amp; STORAGE</text>
+    <rect x="530" y="322" width="440" height="84" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(560, 344)">
+      <polygon points="16,2 30,10 30,26 16,34 2,26 2,10" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <circle cx="16" cy="18" r="4" fill="none" stroke="#b20f60" stroke-width="1.5" />
+      <line x1="16" y1="8" x2="16" y2="14" stroke="#b20f60" stroke-width="1.5" />
+      <line x1="16" y1="22" x2="16" y2="28" stroke="#b20f60" stroke-width="1.5" />
+    </g>
+    <text x="614" y="357" class="mono" font-size="24" font-weight="700" fill="#1e293b">SwagWorker /intake</text>
+    <text x="614" y="381" class="mono" font-size="19" font-weight="400" fill="#334155">SubmitQualifiedRequest</text>
+    <path d="M 650 406 L 650 442 L 400 442 L 400 486" fill="none" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arrow-navy)" />
+    <circle cx="525" cy="442" r="13" fill="#b20f60" />
+    <text x="525" y="449" class="mono" font-size="19" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
+    <rect x="192" y="430" width="200" height="22" fill="#ffffff" />
+    <text x="293" y="445" class="mono" font-size="19" font-weight="600" text-anchor="middle" fill="#1e293b">Store digest</text>
+    <rect x="165" y="492" width="470" height="104" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(194, 524)">
+      <rect x="0" y="0" width="28" height="8" rx="1.5" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <rect x="0" y="12" width="28" height="8" rx="1.5" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <rect x="0" y="24" width="28" height="8" rx="1.5" fill="none" stroke="#b20f60" stroke-width="1.5" />
+      <circle cx="22" cy="4" r="1.5" fill="#1e293b" />
+      <circle cx="22" cy="16" r="1.5" fill="#1e293b" />
+      <circle cx="22" cy="28" r="1.5" fill="#b20f60" />
+    </g>
+    <text x="242" y="531" class="mono" font-size="24" font-weight="700" fill="#1e293b">Shelf</text>
+    <text x="242" y="556" class="mono" font-size="19" font-weight="400" fill="#334155">decision + digest forever</text>
+    <text x="242" y="581" class="mono" font-size="19" font-weight="600" fill="#b20f60">no address stored</text>
+    <path d="M 1000 148 H 1100 V 486" fill="none" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arrow-navy)" />
+    <circle cx="1100" cy="442" r="13" fill="#b20f60" />
+    <text x="1100" y="449" class="mono" font-size="19" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
+    <rect x="1114" y="430" width="260" height="22" fill="#ffffff" />
+    <text x="1240" y="445" class="mono" font-size="19" font-weight="600" text-anchor="middle" fill="#b20f60">After acceptance</text>
+    <rect x="865" y="492" width="470" height="104" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(894, 524)">
+      <ellipse cx="14" cy="6" rx="14" ry="5" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M 0 6 L 0 28 A 14 5 0 0 0 28 28 L 28 6" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M 0 17 A 14 5 0 0 0 28 17" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <circle cx="22" cy="24" r="5" fill="#ffffff" stroke="#b20f60" stroke-width="1.5" />
+      <circle cx="22" cy="24" r="1.5" fill="#b20f60" />
+    </g>
+    <text x="942" y="531" class="mono" font-size="24" font-weight="700" fill="#1e293b">SwagVaultDatabase</text>
+    <text x="942" y="556" class="mono" font-size="19" font-weight="400" fill="#334155">sealed address</text>
+    <text x="942" y="581" class="mono" font-size="19" font-weight="600" fill="#b20f60">deletable ciphertext</text>
+  </g>
+  <line x1="110" y1="660" x2="1390" y2="660" stroke="#b20f60" stroke-width="1.25" stroke-dasharray="3 5" />
+  <rect x="615" y="648" width="270" height="24" fill="#ffffff" />
+  <text x="750" y="664" class="mono" font-size="17" font-weight="600" letter-spacing="1.2" text-anchor="middle" fill="#b20f60">OFF WORKERS</text>
+  <path d="M 400 596 L 400 698 L 690 698 L 690 744" fill="none" stroke="#475569" stroke-width="1.25" stroke-dasharray="4 3" marker-end="url(#arrow-muted)" />
+  <rect x="444" y="686" width="136" height="20" fill="#ffffff" />
+  <text x="512" y="700" class="mono" font-size="17" font-weight="500" text-anchor="middle" fill="#475569">decision + digest</text>
+  <path d="M 1050 596 L 1050 698 L 780 698 L 780 744" fill="none" stroke="#475569" stroke-width="1.25" stroke-dasharray="4 3" marker-end="url(#arrow-muted)" />
+  <rect x="838" y="686" width="144" height="20" fill="#ffffff" />
+  <text x="910" y="700" class="mono" font-size="17" font-weight="500" text-anchor="middle" fill="#475569">ciphertext</text>
+  <path d="M 1185 750 L 1185 604" fill="none" stroke="#b20f60" stroke-width="1.25" stroke-dasharray="4 3" marker-end="url(#arrow-pink)" />
+  <rect x="1194" y="630" width="128" height="20" fill="#ffffff" />
+  <text x="1200" y="644" class="mono" font-size="17" font-weight="600" fill="#b20f60">delete row</text>
+  <g id="zone-offline-operator">
+    <rect x="110" y="715" width="1280" height="225" rx="6" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+    <rect x="134" y="704" width="212" height="22" fill="#ffffff" />
+    <text x="142" y="719" class="mono" font-size="19" font-weight="700" letter-spacing="1.2" fill="#1e293b">OFFLINE OPERATOR</text>
+    <rect x="155" y="750" width="330" height="145" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(184, 782)">
+      <circle cx="10" cy="12" r="8" fill="none" stroke="#b20f60" stroke-width="1.5" />
+      <circle cx="10" cy="12" r="2.5" fill="#b20f60" />
+      <line x1="18" y1="12" x2="36" y2="12" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="28" y1="12" x2="28" y2="19" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="34" y1="12" x2="34" y2="17" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+    <text x="234" y="796" class="mono" font-size="24" font-weight="700" fill="#1e293b">HPKE Private Key</text>
+    <text x="184" y="838" class="mono" font-size="19" font-weight="600" fill="#b20f60">never on Workers</text>
+    <text x="184" y="866" class="mono" font-size="19" font-weight="400" fill="#334155">operator computer only</text>
+    <line x1="485" y1="822" x2="549" y2="822" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arrow-navy)" />
+    <rect x="555" y="750" width="370" height="145" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(584, 780)">
+      <path d="M 14 2 L 26 7 L 26 17 C 26 24 20 29 14 32 C 8 29 2 24 2 17 L 2 7 Z" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-linejoin="round" />
+      <polyline points="8.5,17 12.5,21 20,12.5" fill="none" stroke="#b20f60" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="628" y="796" class="mono" font-size="24" font-weight="700" fill="#1e293b">Verify &amp; Decrypt</text>
+    <text x="584" y="838" class="mono" font-size="19" font-weight="400" fill="#334155">1. verify Shelf digest</text>
+    <text x="584" y="866" class="mono" font-size="19" font-weight="400" fill="#334155">2. decrypt for shipping</text>
+    <line x1="925" y1="822" x2="989" y2="822" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arrow-navy)" />
+    <rect x="995" y="750" width="350" height="145" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+    <g transform="translate(1024, 782)">
+      <rect x="2" y="6" width="20" height="22" rx="2" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <line x1="0" y1="6" x2="24" y2="6" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="8" y1="2" x2="16" y2="2" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="8" y1="12" x2="16" y2="20" stroke="#b20f60" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="16" y1="12" x2="8" y2="20" stroke="#b20f60" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+    <text x="1064" y="796" class="mono" font-size="24" font-weight="700" fill="#1e293b">Retention Policy</text>
+    <text x="1024" y="838" class="mono" font-size="19" font-weight="600" fill="#b20f60">delete after retention</text>
+    <text x="1024" y="866" class="mono" font-size="19" font-weight="400" fill="#334155">keep Shelf decision</text>
+  </g>
+</svg>
