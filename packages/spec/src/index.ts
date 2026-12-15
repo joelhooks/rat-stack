@@ -34,3 +34,10 @@ export type {
 export { ProofChecker } from "./proof-checker.js";
 
 export { SpecChecker, tlaTsLayer } from "./service.js";
+
+export {
+  SpecLedgerFailure,
+  SpecLedgerReport,
+  specLedgerLinks,
+  verifySpecLedger,
+} from "./ledger.js";
