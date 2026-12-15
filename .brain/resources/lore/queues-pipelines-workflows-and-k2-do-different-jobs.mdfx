@@ -119,6 +119,20 @@ request ──┬─▶ Queue ──────▶ consumer: one job, ack or re
                        └──▶ subscription B (reads every record)
 ```
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/durability-primitives-dark.svg" width="1200" height="800" />
+<img src="/diagrams/durability-primitives-light.svg" width="1200" height="800" alt="Queues retry individual messages. Pipelines deliver rows to a sink exactly once. Workflows persist step results and retry failed steps. K2 lets each subscription replay retained records." loading="lazy" />
+</picture>
+<figcaption>Choose by what needs to survive the request. A job, a row, a process and a shared log each need different guarantees.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Choose by what needs to survive the request. A job, a row, a process and a shared log each need different guarantees.
+</AgentOnly>
+
 ## Queues track one job at a time
 
 A queue holds messages for a consumer Worker. Cloudflare lists three uses: offload work from a request, send data from Worker to Worker, and buffer or batch writes. [Storage options](https://developers.cloudflare.com/workers/platform/storage-options/)
