@@ -40,6 +40,7 @@ interface Connection {
 }
 
 export interface Review {
+  readonly home?: true;
   readonly route: `/${string}`;
   readonly reviewed: string;
   readonly standing: ReviewStanding;
@@ -55,6 +56,7 @@ const parser = {
 
 export const reviews: readonly Review[] = [
   {
+    home: true,
     route: "/skills/effect-style",
     reviewed: "2026-12-12",
     question: "How do I stop comparing error messages?",
@@ -219,6 +221,7 @@ export const reviews: readonly Review[] = [
     ],
   },
   {
+    home: true,
     route: "/lore/model-based-testing",
     reviewed: "2026-12-12",
     question: "How do I test a state machine?",
@@ -249,6 +252,7 @@ export const reviews: readonly Review[] = [
     ],
   },
   {
+    home: true,
     route: "/skills/model-a-protocol",
     reviewed: "2026-12-12",
     question: "How can a crash lose a write?",
@@ -301,12 +305,13 @@ export const reviews: readonly Review[] = [
     ],
   },
   {
+    home: true,
     route: "/skills/uncomplect",
     reviewed: "2026-12-12",
     question: "How do I separate tangled responsibilities?",
     standing: Standing.Adopted({
       decision:
-        "Ask what has to change together. A new command surface should reuse the capability that already knows how to do the work.",
+        "Ask what has to change together. A new command or agent tool should reuse the action that already does the work.",
     }),
     connections: [
       {
@@ -360,9 +365,7 @@ export const byTopic = (from: string, topic: string) => {
 export const reviewLink = ({ route, question }: Review) =>
   `${route}#${headingSlug(question)}`;
 
-export const recentlyTended = reviews.toSorted((a, b) =>
-  b.reviewed.localeCompare(a.reviewed)
-);
+export const homeReviews = reviews.filter((review) => review.home === true);
 
 const byRoute = new Map<string, Review>(
   reviews.map((review) => [review.route, review])

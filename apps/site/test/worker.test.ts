@@ -542,12 +542,21 @@ it.effect(
             .startsWith(`\`\`\`text\n${connectPrompt}\n\`\`\``)
         ).toBe(true);
         expect(markdown.split(connectPrompt)).toHaveLength(2);
+        expect(
+          markdown.indexOf("Rat Stack is a working reference")
+        ).toBeLessThan(markdown.indexOf(connectPrompt));
         expect(markdown.indexOf(connectPrompt)).toBeLessThan(
-          markdown.indexOf("Most of this site is for you")
+          markdown.indexOf("## For agents")
+        );
+        expect(markdown.indexOf("## For agents")).toBeLessThan(
+          markdown.indexOf("## Questions this code answers")
         );
         expect(html).toContain(`data-text="${connectPrompt}"`);
+        expect(html.indexOf("Rat Stack is a working reference")).toBeLessThan(
+          html.indexOf(`data-text="${connectPrompt}"`)
+        );
         expect(html.indexOf(`data-text="${connectPrompt}"`)).toBeLessThan(
-          html.indexOf("Most of this site is for you")
+          html.indexOf("Questions this code answers")
         );
         expect(markdown).toContain(
           "[MCP](https://ratstack.sh/skills/learn-rat-stack#connect-an-agent)"
@@ -565,6 +574,7 @@ it.effect(
           "POST /api/execute",
           "`learnNext` with `{}`",
           "feedback sign-in flow",
+          "`send_feedback`",
           "joinInterest",
           "Draft the exact GitHub issue",
         ]) {
@@ -587,6 +597,7 @@ it.effect(
           "POST /api/execute",
           "learnNext",
           "feedback sign-in flow",
+          "send_feedback",
           "joinInterest",
           "Draft the exact GitHub issue",
         ]) {
@@ -630,6 +641,9 @@ it.effect(
           "## The pattern in code",
           "## Learn the stack",
           "## Source files",
+          "## New and worth watching",
+          "## Recently tended",
+          "## Go as deep as you like",
         ]) {
           expect(markdown).not.toContain(removedSection);
         }
