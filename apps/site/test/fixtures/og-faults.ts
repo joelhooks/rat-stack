@@ -4,19 +4,16 @@ import {
 } from "../../../../packages/og/src/render.ts";
 import type { OgPage } from "../../../../packages/og/src/render.ts";
 
-export {
-  ogAssets,
-  renderOgEmojiDataUrl,
-} from "../../../../packages/og/src/render.ts";
+export { ogAssets, renderMarks } from "../../../../packages/og/src/render.ts";
 
 const pngThrowsMarker = "<svg data-png-throws/>";
 
 export const renderOgSvg = (
   page: OgPage,
-  emojiSvg: string,
+  displayFont: Buffer,
   regularFont: Buffer,
   boldFont: Buffer,
-  emojiDataUrl?: string
+  marks: { light: string; dark: string }
 ) => {
   if (page.title === "svg-rejects") {
     return Promise.reject(
@@ -28,7 +25,7 @@ export const renderOgSvg = (
     return Promise.resolve(pngThrowsMarker);
   }
 
-  return realSvg(page, emojiSvg, regularFont, boldFont, emojiDataUrl);
+  return realSvg(page, displayFont, regularFont, boldFont, marks);
 };
 
 export const renderOgPng = (svg: string) => {

@@ -80,7 +80,7 @@ describe("architecture boundary rules", () => {
         'type Client = import("effect/unstable/http/HttpClient").HttpClient;',
         'import { provider } from "../../adapters/provider.js";',
         'import { provider } from "./vendor/provider.js";',
-        'import { vendor } from "postshiba";',
+        'import { vendor } from "example-mail-client";',
       ];
 
       for (const source of sources) {
@@ -178,6 +178,41 @@ describe("architecture boundary rules", () => {
 
       fixture("packages/events/test", source).passes();
     }
+  });
+
+  lintTest("lets only the site seam import the flags cartridge", (fixture) => {
+    for (const source of [
+      'import * as flags from "@rat-stack/flags";',
+      'export { flagValueKey } from "@rat-stack/flags/kv";',
+      'const adapter = import("@rat-stack/flags/cloudflare");',
+      'const config = require("@rat-stack/flags/config");',
+      'type Flags = typeof import("@rat-stack/flags/memory");',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "packages/core/test",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the flags cartridge directly."
+        );
+      }
+
+      fixture("packages/flags/test", source).passes();
+    }
+
+    fixture(
+      "apps/site/src",
+      'export * from "../../../../packages/flags/src/kv.js";'
+    ).rejects("This module reaches the flags cartridge directly.");
+    fixture(
+      "apps/site/test",
+      'import { flagValueKey } from "../../src/flags.js";'
+    ).passes();
+    fixture(
+      "apps/site/src",
+      'import { Flags } from "@rat-stack/core/flags";'
+    ).passes();
   });
 
   lintTest("blocks package imports from application code", (fixture) => {

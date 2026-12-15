@@ -7,8 +7,8 @@ import { renderOgCards } from "../scripts/og-render-pool.ts";
 
 const workerUrl = new URL("fixtures/og-fake-worker.ts", import.meta.url);
 
-const emojiSvg =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#ff1493"/></svg>';
+const ratSvg =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><title>Rat</title><desc>A rat</desc><rect width="8" height="8" fill="#ff1493"/></svg>';
 
 const pagesWith = (count: number, title: (index: number) => string) =>
   Array.from({ length: count }, (_, index) => ({
@@ -20,7 +20,8 @@ const pagesWith = (count: number, title: (index: number) => string) =>
 const render = (pages: ReturnType<typeof pagesWith>) =>
   renderOgCards({
     boldFont: Buffer.alloc(0),
-    emojiSvg,
+    displayFont: Buffer.alloc(0),
+    ratSvg,
     pages,
     regularFont: Buffer.alloc(0),
     workerUrl,

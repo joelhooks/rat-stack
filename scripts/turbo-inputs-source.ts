@@ -194,6 +194,20 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
+    "packages/core/test/cartridge-removal.test.ts": [
+      ...sourceTree("apps/site/src/**"),
+      ...hashed(
+        "apps/site/package.json",
+        "apps/site/tsconfig.json",
+        "packages/auth/tsconfig.json",
+        "packages/*/package.json",
+        "packages/*/src/**",
+        "packages/events/README.md",
+        "packages/flags/README.md",
+        "tsconfig.base.json"
+      ),
+      ...temporary(),
+    ],
     "packages/core/test/check-suppressions.test.ts": temporary(
       "<test-created Git repository>/summary.md"
     ),
@@ -239,6 +253,32 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/patterns-rule.test.ts": hashed(
       ".brain/data/learn-cards/*.ts"
     ),
+    "packages/core/test/spec-ledger.test.ts": hashed(
+      "SPEC.md",
+      "AGENTS.md",
+      "VISION.md",
+      "lefthook.yml",
+      "oxlint.config.ts",
+      "tsconfig.base.json",
+      "scripts/**",
+      "tools/oxlint/**",
+      "skills/rat-stack-mode/SKILL.md",
+      "skills/rat-stack-mode/principles/**",
+      "apps/site/src/events.ts",
+      "apps/site/src/flags.ts",
+      "apps/site/test/join-contact-retention.model.test.ts",
+      "apps/web/test/production-bundle.test.ts",
+      "packages/*/README.md",
+      "packages/*/src/**",
+      "packages/capability/vectors/**",
+      "packages/core/spec/**",
+      "packages/core/test/**",
+      "packages/capability/test/**",
+      "packages/catalog/test/Feedback.property.test.ts",
+      "packages/database/test/run-log.test.ts",
+      "packages/events/test/request-geo.test.ts",
+      "packages/spec/test/ledger.test.ts"
+    ),
     "packages/core/test/workflow-credentials.test.ts": hashed(
       ".github/workflows/**"
     ),
@@ -260,6 +300,12 @@ const parameterizedReadBoundaries = new Map(
     ),
     "packages/learn/test/local-preferences.test.ts": temporary(),
     "packages/learn/test/local-store.test.ts": temporary(),
+    "packages/swag/scripts/check-lean.ts": [
+      ...temporary(),
+      ...unbounded(
+        "The uncached Shelf audit discovers Lean and Lake on PATH and in the local toolchain directory"
+      ),
+    ],
     "packages/motion/test/vendoring.test.ts": hashed(
       "packages/motion/src/*.pure.ts"
     ),

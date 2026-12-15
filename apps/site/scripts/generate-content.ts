@@ -22,7 +22,10 @@ import { buildLoreGraph, LoreGraphSnapshotSchema } from "@rat-stack/lore/build";
 import type { LoreBuildPage } from "@rat-stack/lore/build";
 import { isBrainSource, listBrainSources } from "@rat-stack/lore/wiki-compiler";
 import {
-  cleanOgEmoji,
+  VisualBrief,
+  artworkProblems,
+  cardDigest,
+  pageBrief,
   ogAssets,
   ogImagePath,
   renderRatPng,
@@ -271,6 +274,7 @@ interface DocumentProps {
   readonly breadcrumbName?: string;
   readonly contentDates?: ReturnType<typeof contentDates>;
   readonly description: string;
+  readonly ogImageAlt: string;
   readonly ogImageUrl: string;
   readonly origin: string;
   readonly path: string;
@@ -842,6 +846,50 @@ const reportCodeDiagnostics = (diagnostics: readonly Diagnostics[]) =>
     { discard: true }
   );
 
+const cartridgeApproval = {
+  assetId: "cartridges",
+  light: "cartridges.png",
+  dark: "cartridges.png",
+  sha256: "31854ec423a793d5e030ea395bbbd5f00dc671a43f8cad11b74c73d4957c6c03",
+  briefDigest:
+    "3631bb9d341ceb3a2a3832bf60d08a535ab04151a41cd6dbe0f7ff5a69c19370",
+};
+
+const validateBriefs = Effect.fnUntraced(function* validateBriefs(
+  pages: readonly OgPage[]
+) {
+  const briefs = new Map<string, typeof VisualBrief.Type>();
+
+  for (const page of pages) {
+    const input = pageBrief(page);
+
+    const brief = yield* Schema.decodeEffect(VisualBrief)(
+      page.artwork === undefined
+        ? input
+        : { ...input, artwork: cartridgeApproval }
+    );
+
+    if (page.artwork !== undefined) {
+      const problems = artworkProblems(
+        brief,
+        Buffer.from(page.artwork, "base64")
+      );
+
+      if (problems.length > 0) {
+        return yield* violation(
+          `Artwork for ${brief.route} is stale.`,
+          `${problems.join(", ")}.`,
+          "review the illustration and update its approval in `apps/site/scripts/generate-content.ts`."
+        );
+      }
+    }
+
+    briefs.set(brief.route, brief);
+  }
+
+  return briefs;
+});
+
 const program = Effect.gen(function* generateContent() {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -942,18 +990,21 @@ const program = Effect.gen(function* generateContent() {
 
   const stylesheet = yield* readText("apps/site/src/rat.css");
 
-  const readOgFont = (asset: URL) =>
+  const readOgAsset = (asset: URL) =>
     fileSystem.readFile(fileURLToPath(asset)).pipe(
       Effect.mapError((cause) => buildError("og image", asset.pathname, cause)),
       Effect.map((bytes) => Buffer.from(bytes))
     );
 
-  const emojiSvg = cleanOgEmoji(
-    yield* readText(path.relative(root, fileURLToPath(ogAssets.emoji)))
+  const displayFont = yield* readOgAsset(ogAssets.display);
+  const cartridges = yield* readOgAsset(ogAssets.cartridges);
+
+  const ratSvg = yield* readText(
+    path.relative(root, fileURLToPath(ogAssets.rat))
   );
 
-  const regularFont = yield* readOgFont(ogAssets.regular);
-  const boldFont = yield* readOgFont(ogAssets.bold);
+  const regularFont = yield* readOgAsset(ogAssets.regular);
+  const boldFont = yield* readOgAsset(ogAssets.bold);
 
   const peerSourcePath = yield* resolveSourcePath(
     root,
@@ -2439,6 +2490,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           description: "",
           discoveryLinks: markdownDiscoveryLinks("/"),
           newsCalloutHtml,
+          ogImageAlt: "",
           ogImageUrl: "",
           origin: "https://ratstack.sh",
           path: "/",
@@ -2878,28 +2930,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       }))
   );
 
-  const makeDocument = (
-    bodyHtml: string,
-    metadata: Omit<
-      DocumentProps,
-      "bodyHtml" | "discoveryLinks" | "ogImageUrl" | "origin" | "stylesheet"
-    >,
-    sourcePath: string,
-    contentVersion: string
-  ) =>
-    renderDocument(
-      {
-        bodyHtml,
-        discoveryLinks: markdownDiscoveryLinks(metadata.path),
-        newsCalloutHtml: hasNewsCallout(metadata.path) ? newsCalloutHtml : "",
-        ogImageUrl: `${originToken}${ogImagePath(metadata.path)}?v=${contentVersion}`,
-        origin: originToken,
-        stylesheet,
-        ...metadata,
-      },
-      sourcePath
-    );
-
   const publishedMentions = yield* Schema.decodeEffect(UnlinkedMentionsSchema)(
     unlinkedMentions
   );
@@ -3051,7 +3081,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       systemsIndexBodyHtml,
       glossaryIndexMarkdown,
       glossaryIndexBody.bodyHtml,
-      emojiSvg,
+      ratSvg,
       stylesheet,
       ...publicSpecs.map((spec) => spec.text),
       ...lawBodiesWithFooters.map(({ bodyHtml }) => bodyHtml),
@@ -3179,24 +3209,67 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       routePath,
       title: name,
     })),
-    ...loreTexts.map(({ description, routePath, title }) => ({
-      description,
-      routePath,
-      title,
-    })),
+    ...loreTexts.map(({ description, routePath, title }) => {
+      const page = { description, routePath, title };
+
+      return routePath === "/lore/cartridges"
+        ? { ...page, artwork: cartridges.toString("base64") }
+        : page;
+    }),
   ];
 
+  const briefs = yield* validateBriefs(ogPages);
+
   const ogImages = yield* renderOgCards({
+    displayFont,
     boldFont,
-    emojiSvg,
+    ratSvg,
     pages: ogPages,
     regularFont,
   });
 
+  const versions = new Map<string, string>(
+    ogImages.map((image) => [
+      image.routePath,
+      cardDigest(Buffer.from(image.pngBase64, "base64")),
+    ])
+  );
+
+  const socialMetadata = (route: string) => ({
+    ogImageAlt: briefs.get(route)?.alt ?? "",
+    ogImageUrl: `${originToken}${ogImagePath(route)}?v=${versions.get(route) ?? ""}`,
+  });
+
+  const makeDocument = (
+    bodyHtml: string,
+    metadata: Omit<
+      DocumentProps,
+      | "bodyHtml"
+      | "discoveryLinks"
+      | "ogImageAlt"
+      | "ogImageUrl"
+      | "origin"
+      | "stylesheet"
+    >,
+    sourcePath: string
+  ) =>
+    renderDocument(
+      {
+        bodyHtml,
+        discoveryLinks: markdownDiscoveryLinks(metadata.path),
+        newsCalloutHtml: hasNewsCallout(metadata.path) ? newsCalloutHtml : "",
+        ...socialMetadata(metadata.path),
+        origin: originToken,
+        stylesheet,
+        ...metadata,
+      },
+      sourcePath
+    );
+
   const renderIcon = (size: number, background?: string) =>
     Effect.try({
-      catch: (cause) => buildError("icon", ogAssets.emoji.pathname, cause),
-      try: () => renderRatPng(emojiSvg, size, background),
+      catch: (cause) => buildError("icon", ogAssets.rat.pathname, cause),
+      try: () => renderRatPng(ratSvg, size, background),
     });
 
   const faviconIcoBase64 = Buffer.from(
@@ -3234,8 +3307,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
                 breadcrumbLabel: "source files",
               }
             : pageProps,
-          spec.sourcePath,
-          contentVersion
+          spec.sourcePath
         );
 
         const pageMarkdown = deriveAgentMarkdown(
@@ -3280,8 +3352,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             path: skill.routePath,
             title: pageTitle(skill.name),
           },
-          skill.sourcePath,
-          contentVersion
+          skill.sourcePath
         );
 
         const pageMarkdown = deriveAgentMarkdown(
@@ -3332,8 +3403,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             path: lore.routePath,
             title: pageTitle(lore.title),
           },
-          lore.sourcePath,
-          contentVersion
+          lore.sourcePath
         );
 
         const pageMarkdown = deriveAgentMarkdown(
@@ -3419,7 +3489,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       description: "ERROR_MESSAGE",
       discoveryLinks: markdownDiscoveryLinks("/"),
       noindex: true,
-      ogImageUrl: `${originToken}/og/home.png`,
+      ...socialMetadata("/"),
       origin: originToken,
       path: "/",
       stylesheet,
@@ -3431,36 +3501,31 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   const homeDocumentHtml = yield* makeDocument(
     homeBodyHtml,
     homeMetadata,
-    "ratstack-home.md",
-    contentVersion
+    "ratstack-home.md"
   );
 
   const skillIndexDocumentHtml = yield* makeDocument(
     skillIndexBodyHtml,
     skillIndexMetadata,
-    "ratstack-skills.md",
-    contentVersion
+    "ratstack-skills.md"
   );
 
   const loreIndexDocumentHtml = yield* makeDocument(
     loreIndexBodyHtml,
     loreIndexMetadata,
-    "ratstack-lore.md",
-    contentVersion
+    "ratstack-lore.md"
   );
 
   const systemsIndexDocumentHtml = yield* makeDocument(
     systemsIndexBodyHtml,
     systemsIndexMetadata,
-    "ratstack-systems.md",
-    contentVersion
+    "ratstack-systems.md"
   );
 
   const tokenmaxxDocumentHtml = yield* makeDocument(
     tokenmaxxBodyHtml,
     tokenmaxxMetadata,
-    "tokenmaxx.md",
-    contentVersion
+    "tokenmaxx.md"
   );
 
   const unsubscribeDocumentHtml = yield* renderDocument(
@@ -3469,7 +3534,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       description: "Stop getting emails about the Rat Stack workshop?",
       discoveryLinks: [],
       noindex: true,
-      ogImageUrl: `${originToken}/og/home.png`,
+      ...socialMetadata("/"),
       origin: originToken,
       path: "/tokenmaxx/unsubscribe",
       stylesheet,
@@ -3481,22 +3546,19 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   const interestResultDocumentHtml = yield* makeDocument(
     interestResultBody,
     interestPageMetadata,
-    "tokenmaxx-interest-result.html",
-    contentVersion
+    "tokenmaxx-interest-result.html"
   );
 
   const interestConfirmDocumentHtml = yield* makeDocument(
     interestConfirmBody,
     interestPageMetadata,
-    "tokenmaxx-interest-confirm.html",
-    contentVersion
+    "tokenmaxx-interest-confirm.html"
   );
 
   const glossaryIndexDocumentHtml = yield* makeDocument(
     glossaryIndexBody.bodyHtml,
     glossaryIndexMetadata,
-    "ratstack-glossary.md",
-    contentVersion
+    "ratstack-glossary.md"
   );
 
   const promptSources = yield* Effect.forEach(
@@ -3514,8 +3576,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           path: routePath,
           title: pageTitle(prompt.title),
         },
-        prompt.sourcePath,
-        contentVersion
+        prompt.sourcePath
       );
 
       return {
@@ -3547,8 +3608,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       path: "/prompts",
       title: pageTitle("Prompts"),
     },
-    "prompts-index.md",
-    contentVersion
+    "prompts-index.md"
   );
 
   const workshopSources = yield* Effect.forEach(
@@ -3570,8 +3630,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             path: page.routePath,
             title: pageTitle(page.title),
           },
-          page.routePath,
-          contentVersion
+          page.routePath
         );
 
         return {
@@ -3601,8 +3660,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             path: page.href,
             title: pageTitle(page.heading),
           },
-          cafeNewsFile,
-          contentVersion
+          cafeNewsFile
         );
 
         return { documentHtml, routePath: page.href, text: page.text };
@@ -3625,8 +3683,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       path: "/directory",
       title: pageTitle(directoryCopy.heading),
     },
-    cafeProjectsFile,
-    contentVersion
+    cafeProjectsFile
   );
 
   const allStarsIndexBody = yield* compileMarkdownBody(
@@ -3645,8 +3702,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       path: "/community",
       title: pageTitle(allStarsCopy.heading),
     },
-    cafePeopleFile,
-    contentVersion
+    cafePeopleFile
   );
 
   const tubeBody = yield* compileMarkdownBody(
@@ -3665,8 +3721,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       path: tubeRoutePath,
       title: pageTitle(tubeCopy.heading),
     },
-    tubeDataPath,
-    contentVersion
+    tubeDataPath
   );
 
   const tubeVideoSources = yield* Effect.forEach(
@@ -3691,8 +3746,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             path: routePath,
             title: pageTitle(video.title),
           },
-          tubeDataPath,
-          contentVersion
+          tubeDataPath
         );
 
         const documentHtml = document.replace(
@@ -3726,8 +3780,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
               path: page.profile.route,
               title: pageTitle(page.profile.name),
             },
-            cafePeopleFile,
-            contentVersion
+            cafePeopleFile
           )
         ),
         Effect.map((documentHtml) => ({
@@ -3754,8 +3807,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       path: "/search",
       title: pageTitle(searchCopy.heading),
     },
-    "apps/web/src/features/app.ts",
-    contentVersion
+    "apps/web/src/features/app.ts"
   );
 
   const resources = yield* Schema.decodeEffect(
@@ -4101,7 +4153,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     { base64: faviconIcoBase64, path: "/favicon.ico" },
     { base64: appleTouchIconPngBase64, path: "/apple-touch-icon.png" },
     {
-      base64: Buffer.from(emojiSvg).toString("base64"),
+      base64: Buffer.from(ratSvg).toString("base64"),
       path: "/favicon.svg",
     },
     ...ogImages.map((image) => ({
@@ -4224,7 +4276,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     yield* fileSystem
       .writeFileString(
         temporaryIcons,
-        `export const ratSvg = ${sourceLiteral(emojiSvg)} as const;\nexport const faviconIcoBase64 = ${sourceLiteral(faviconIcoBase64)} as const;\nexport const appleTouchIconPngBase64 = ${sourceLiteral(appleTouchIconPngBase64)} as const;\n`
+        `export const ratSvg = ${sourceLiteral(ratSvg)} as const;\nexport const faviconIcoBase64 = ${sourceLiteral(faviconIcoBase64)} as const;\nexport const appleTouchIconPngBase64 = ${sourceLiteral(appleTouchIconPngBase64)} as const;\n`
       )
       .pipe(
         Effect.mapError((cause) =>

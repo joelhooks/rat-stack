@@ -1,0 +1,9 @@
+name = "shelf"
+defaultTargets = ["Shelf", "shelf-oracle"]
+
+[[lean_lib]]
+name = "Shelf"
+
+[[lean_exe]]
+name = "shelf-oracle"
+root = "Oracle"

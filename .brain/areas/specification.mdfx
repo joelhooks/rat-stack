@@ -113,3 +113,11 @@ The [replays](https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b24201
 5. Check the warnings. If the checker stops early, leave that claim open.
 
 The [recorded runs](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#run-it) cover one submission with at most one crash, one provider retry and one event store outage. Those limits belong with the result.
+
+### Check a cartridge removal
+
+Run `pnpm --filter @rat-stack/core test test/cartridge-removal.test.ts test/spec-ledger.test.ts`.
+
+The first test removes Events and Flags from separate copies of the site. Each copy must pass the type check. Adding back one import must break it. With the Events fallback, a request still returns its path and sets no visitor cookie.
+
+The second test checks the [ledger](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) against the files and rules in this checkout. You still need to check whether a live deployment stopped sending events and what happened to its stored data.

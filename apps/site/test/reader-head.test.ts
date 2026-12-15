@@ -31,6 +31,7 @@ it.prop(
       description,
       discoveryLinks: [],
       jsonLd: "TechArticle",
+      ogImageAlt: "A rat beside the page title.",
       ogImagePath: "/og/lore.png",
       robots: "noindex",
       title,

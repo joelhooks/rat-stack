@@ -25,6 +25,7 @@ export interface DocumentShell {
   readonly discoveryLinks: readonly DiscoveryLink[];
   readonly newsCalloutHtml?: string;
   readonly noindex?: boolean;
+  readonly ogImageAlt: string;
   readonly ogImageUrl: string;
   readonly origin: string;
   readonly path: string;
@@ -81,11 +82,12 @@ export const renderDocumentShell = (shell: DocumentShell) => {
     ` ${meta("property", "og:image:width", "1200")}`,
     ` ${meta("property", "og:image:height", "630")}`,
     ` ${meta("property", "og:image:type", "image/png")}`,
-    ` ${meta("property", "og:image:alt", shell.description)}`,
+    ` ${meta("property", "og:image:alt", shell.ogImageAlt)}`,
     ` ${meta("name", "twitter:card", "summary_large_image")}`,
     ` ${meta("name", "twitter:title", shell.title)}`,
     ` ${meta("name", "twitter:description", shell.description)}`,
     ` ${meta("name", "twitter:image", shell.ogImageUrl)}`,
+    ` ${meta("name", "twitter:image:alt", shell.ogImageAlt)}`,
     ` <link rel="canonical" href="${escapeHtmlAttribute(canonicalUrl)}">`,
     ` ${shell.discoveryLinks
       .map(

@@ -14,6 +14,7 @@ const OgRoutePath = Schema.String.pipe(
 );
 
 const WorkerPage = Schema.Struct({
+  artwork: Schema.optionalKey(Schema.String),
   description: Schema.String,
   index: Schema.Int,
   routePath: OgRoutePath,
@@ -22,7 +23,8 @@ const WorkerPage = Schema.Struct({
 
 const WorkerInput = Schema.Struct({
   boldFont: Schema.Uint8Array,
-  emojiDataUrl: Schema.String,
+  marks: Schema.Struct({ dark: Schema.String, light: Schema.String }),
+  displayFont: Schema.Uint8Array,
   pages: Schema.Array(Schema.Unknown),
   regularFont: Schema.Uint8Array,
 });
@@ -59,15 +61,12 @@ const renderBatch = Effect.fnUntraced(function* renderCards(
     pages.push(page);
   }
 
+  const displayFont = Buffer.from(input.displayFont);
   const regularFont = Buffer.from(input.regularFont);
   const boldFont = Buffer.from(input.boldFont);
 
   for (const page of pages) {
-    const card: OgPage = {
-      description: page.description,
-      routePath: page.routePath,
-      title: page.title,
-    };
+    const card: OgPage = page;
 
     const svg = yield* Effect.tryPromise({
       catch: (cause) =>
@@ -77,7 +76,7 @@ const renderBatch = Effect.fnUntraced(function* renderCards(
           step: "svg",
         }),
       try: () =>
-        renderOgSvg(card, "", regularFont, boldFont, input.emojiDataUrl),
+        renderOgSvg(card, displayFont, regularFont, boldFont, input.marks),
     });
 
     const png = yield* Effect.try({
