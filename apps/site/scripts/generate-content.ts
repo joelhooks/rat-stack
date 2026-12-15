@@ -143,18 +143,18 @@ import { referenceBodies, writeDocFences } from "./doc-fences.ts";
 import { renderCopyPrompt, renderDocumentShell } from "./document-html.ts";
 import { emitAssets } from "./emit-assets.ts";
 import {
-  gardenMarkdown,
-  recentlyTended,
-  reviews,
-  reviewLink,
   byTopic,
+  gardenMarkdown,
+  homeReviews,
+  reasonFor,
+  reviewLink,
+  reviews,
 } from "./garden.ts";
 import { openGitSnapshot } from "./git-snapshot.ts";
 import {
   glossaryFirstUseWarnings,
   glossaryFirstUseWarningText,
 } from "./glossary-first-use.ts";
-import { homeFeaturedMarkdown } from "./home-featured.ts";
 import { buildLearningDeck } from "./learn-deck.ts";
 import { collectLearnSnippets } from "./learn-snippets.ts";
 import { llmsFullText } from "./llms-full.ts";
@@ -1132,12 +1132,6 @@ const program = Effect.gen(function* generateContent() {
 
   const tubeSource = tubeMarkdown(tubeData);
 
-  const homeFeatured = homeFeaturedMarkdown(
-    cafeData,
-    tubeData.videos,
-    originToken
-  );
-
   const tubeText = renderAgentPage(tubeSource, tubeRoutePath, tubeCopy.heading);
 
   const searchPageText = [
@@ -1975,6 +1969,12 @@ const program = Effect.gen(function* generateContent() {
 
   const homeMarkdownSource = `# Rat Stack
 
+Rat Stack is a working reference for building [an app and its cloud as one typed program](${originToken}/VISION.md). [Effect](${originToken}/lore/effect-basics) runs the application, [Alchemy](${originToken}/skills/learn-alchemy) declares the cloud infrastructure in the same TypeScript code, and a strict [fence](${originToken}/lore/the-fence) keeps agents from cutting corners.
+
+Every page here points to code running on this site, the tests and lint rules behind it, and [where it still falls short](${originToken}/debt.md). Take the pieces you need and [cut the rest](${originToken}/README.md#keep-or-cut).
+
+Hand this prompt to your agent to start from your own project, or read on yourself:
+
 <HumanOnly>
 
 \`\`\`text
@@ -1997,53 +1997,33 @@ To start learning, call \`learnNext\` with \`{}\` for the first concept, then \`
 
 Learning feedback needs the person to sign in first; see the [feedback sign-in flow](${originToken}/systems/learn#feedback-sign-in). Its tools appear only on a connection that carries that credential.
 
-For other feedback, point the person to Joel's contact link in the intro. To suggest a story or project, follow the [agent guide's approval steps](${originToken}/llms.txt#suggest-a-story-or-project-through-your-agent). Draft the exact GitHub issue for the person to approve, then submit it once.
+Report failing tools, unclear instructions, missing capabilities, or wrong docs with \`send_feedback\`; see [agent feedback](${originToken}/systems/feedback). For a person's comment, point them to Joel's link below. To suggest a story or project, follow the [agent guide's approval steps](${originToken}/llms.txt#suggest-a-story-or-project-through-your-agent). Draft the exact GitHub issue for the person to approve, then submit it once.
 
 For signup, read the [interest rules](${originToken}/systems/interest) and the [signup instructions](${originToken}/llms.txt#sign-up-for-the-workshop) before calling \`joinInterest\`. Submission needs the person's approval of the exact card and contact permission. Email confirmation happens separately in their browser.
 
 </AgentOnly>
 
-Ratstack is a digital garden of tools, patterns and principles for building with [Effect](${originToken}/lore/effect-basics). We use them here and revisit our choices as the software changes.
+## Questions this code answers
 
-Most of this site is for you to use in your own projects. Start with a question below. Follow it to the code we run, the tests that check it and the places where we make an exception.
+Each question leads to the code we run, the test or lint rule that holds it, and any exception we make:
 
-Your agent can use the [rules](${originToken}/AGENTS.md) and [guides](${originToken}/skills) to [set up your cloud services](${originToken}/skills/learn-alchemy). Ask it to explain any choice along the way. The point is ["understanding at whatever depth you prefer"](https://x.com/joelhooks/status/2121306853401637212).
-
-If something here no longer holds up, [tell me what you found](https://x.com/joelhooks).
-
-## Recently tended
-
-${Object.entries(
-  Arr.groupBy(recentlyTended.slice(0, 6), (review) => review.reviewed)
-)
-  .map(([date, entries]) =>
-    [
-      `Reviewed ${date}`,
-      "",
-      ...entries.map(
-        (review) =>
-          `- [${review.question}](${originToken}${reviewLink(review)})`
-      ),
-    ].join("\n")
+${homeReviews
+  .map(
+    (review) =>
+      `- [${review.question}](${originToken}${reviewLink(review)}) ${reasonFor(review.standing)}`
   )
-  .join("\n\n")}
-
-${homeFeatured}
-
-## Go as deep as you like
-
-- Paste the prompt above and describe what you're building. Your agent can follow the [guides](${originToken}/skills).
-- Have your agent explain the code, or read the [explanations](${originToken}/lore) yourself.
-- Work through [learn mode](${originToken}/learn) with your agent, or watch a [video](${originToken}/tube).
-- Cut the parts you don't need. The [removal guides](${originToken}/README.md#keep-or-cut) show what each part needs.
-- Read the [systems pages](${originToken}/systems) for the checks, and the [known gaps](${originToken}/debt.md) for what still needs work.
-- See what others are building in the [project directory](${originToken}/directory).
+  .join("\n")}
 
 ## How it fits together
 
-Start with [what happens when you search the docs](${originToken}/lore/a-browser-send-follows-one-path). Then see how [a command and an agent tool use the same code to inspect a file](${originToken}/lore/one-capability-every-surface).
+Follow one request end to end: [what happens when you search the docs](${originToken}/lore/a-browser-send-follows-one-path), and how [a command and an agent tool run the same file check](${originToken}/lore/one-capability-every-surface). The [rules](${originToken}/AGENTS.md) and [package map](${originToken}/AGENTS.md#packages) show how the codebase is wired.
 
-The goal is [an app and its cloud as one typed program](${originToken}/VISION.md). The [package guide](${originToken}/AGENTS.md#packages) shows where each piece lives.
+- Hand your agent the [skills](${originToken}/skills) for step-by-step playbooks while you build.
+- Read the [lore](${originToken}/lore) for the engineering ideas and tradeoffs behind each choice.
+- Check [systems](${originToken}/systems) to see what each shipped piece does, the standard it keeps, and how to verify it.
+- Walk through concepts in [learn mode](${originToken}/learn), watch the talks on [RatTube](${originToken}/tube), or browse apps in the [directory](${originToken}/directory).
+
+Spot something broken or unconvincing? Tell [Joel Hooks on X](https://x.com/joelhooks).
 
 _${linkedTagline}_
 

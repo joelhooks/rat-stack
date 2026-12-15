@@ -2,7 +2,12 @@ import { expect, it } from "@effect/vitest";
 import { LoreGraph } from "@rat-stack/lore";
 import { Effect } from "effect";
 
-import { reviewLink, recentlyTended, reviews } from "../scripts/garden.ts";
+import {
+  homeReviews,
+  reasonFor,
+  reviewLink,
+  reviews,
+} from "../scripts/garden.ts";
 import { resourceGraph } from "../scripts/resource-graph.ts";
 import { prepareSearch } from "../src/search-content.js";
 import {
@@ -73,8 +78,11 @@ it("home links land on reviewed answers indexed for both people and agents", () 
   const home = generatedReaderPage("/");
   const search = prepareSearch(searchIndex);
 
-  for (const review of recentlyTended.slice(0, 6)) {
+  expect(homeReviews).toHaveLength(4);
+
+  for (const review of homeReviews) {
     expect(home).toContain(reviewLink(review));
+    expect(home).toContain(reasonFor(review.standing).slice(0, 24));
   }
 
   for (const review of reviews) {

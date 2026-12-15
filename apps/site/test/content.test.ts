@@ -974,7 +974,8 @@ it.layer(contentServices)("generated content", (test) => {
       expect(fence?.documentHtml).toContain(
         '<a href="/VISION.md">Purpose and boundaries of rat-stack (VISION.md)</a>'
       );
-      expect(homeDocumentHtml).toContain('href="/lore/');
+      expect(fence?.documentHtml).toContain('<a href="/">');
+      expect(skillIndexDocumentHtml).toContain('href="/lore/');
     })
   );
 
