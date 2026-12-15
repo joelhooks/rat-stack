@@ -7,6 +7,7 @@ export type {
   AnyCapability,
   AnyContract,
   ApprovalRequirement,
+  AuthorizationRequirement,
   Capability,
   Contract,
   ContractFailureOf,

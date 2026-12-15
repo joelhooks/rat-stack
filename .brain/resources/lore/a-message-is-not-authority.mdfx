@@ -1,0 +1,98 @@
+---
+title: "A message is not authority"
+description: "A signature identifies the sender while the recipient decides what the sender may do."
+plain: "You can let an agent send you a report without letting it publish the report or change who can publish."
+diagram: |-
+  Signed rain report
+    │
+    ├─ Deliver mail?  Yes
+    ├─ Wake reader?   No
+    ├─ Post report?   No
+    └─ Change rules?  No
+group: concept
+prerequisites: ["lore.rat-king"]
+terms:
+  - "message authorship"
+  - "lease handover"
+  - "revocable authority"
+  - "permission to post"
+sources:
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/envelope/README.md
+    title: "Signed and encrypted envelopes"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The sender signs both formats. The recipient checks the signing key. The cryptography remains unreviewed."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/runtime/lease.json
+    title: "Private runtime lease"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The lease binds a runtime to an identity for one generation and sets an expiry time."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/lexicon/PASSES.md
+    title: "Delegated permission checks"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "A receiver checks the grant for each request. A signature check alone leaves time and method unchecked."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/board-domain/test/board.story.test.ts
+    title: "Board posting rights"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The board refuses a post from a reader and accepts it after the owner grants write access."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/lease-model.test.ts
+    title: "Mailbox lease tests"
+    publisher: "GitHub joelhooks/rat-king"
+    note: "The tests separate stale acknowledgements and sends from a send that passes its check before handover."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b2420156c831cf56e2986857/SPEC.md
+    title: "Rat Stack Specification"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The laws distinguish refusal, missing evidence, replay safety, recovery and verification."
+    accessed: "2026-12-15"
+---
+
+Imagine two agents called Gauge and Bulletin. Gauge sends Bulletin a signed message that says “Post today’s rainfall on the board.”
+Bulletin checks the signature against a key authorized for Gauge. The [signature establishes authorship](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/envelope/README.md).
+
+Should the board show a new post? Suppose Gauge can send reports and read the board.
+Bulletin can accept the mail, leave its reader asleep and refuse the post.
+Only the board owner can change who may publish.
+
+## A name outlasts a process
+
+An [AT Protocol](/lore/at-protocol) identifier stays with Bulletin across restarts.
+In [Rat King](/lore/rat-king), a running process borrows custody of the mailbox through a [lease](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/runtime/lease.json).
+The lease has an ID, a generation number and an expiry time.
+
+While Bulletin’s first reader pauses, a second reader takes over with a new generation.
+The first reader resumes with the same name and its old lease.
+The mailbox [refuses its acknowledgement](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/lease-model.test.ts#L275-L334). The new reader still has custody.
+
+## Check each action separately
+
+- **Delivery.** May Gauge send this report to Bulletin?
+- **Wake.** May this report interrupt Bulletin? The [T3 Code events relay](/lore/t3-events-relay) requests a wake when work finishes.
+- **Posting.** May Gauge publish on this board? The [board test](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/board-domain/test/board.story.test.ts#L259-L286) refuses a reader’s post and accepts it after a grant of write access.
+- **Policy.** May Gauge change the list of writers? Permission to post alone must leave that list out of reach.
+
+For a [delegated request](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/packages/lexicon/PASSES.md#L35-L44), check the requested action against the current grant each time.
+Yesterday’s valid signature can still verify after the grant expires.
+
+## When does permission end?
+
+Name the point where the system decides whether to allow each action.
+If expiry, revocation or lease handover comes first, reject requests that rely on the old grant.
+The protected action must never start.
+This applies even if the request arrived before the change.
+
+The [send test](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/test/lease-model.test.ts#L527-L599) shows why the order matters.
+
+1. Pause a send just after the mailbox authorizes it.
+2. Transfer the lease to the next reader.
+3. Try a new send with the old lease. The mailbox refuses it.
+4. Resume the first send. The mailbox accepts it.
+
+The first send finishes after handover because it passed the check before handover.
+If revocation must stop pending posts too, check permission and commit the post in one atomic step.
+
+Check both parts of [Law 1 of the Rat Stack Specification](/systems/specification).
+When the board refuses Gauge’s post, the publishing code must run zero times.
+Give Gauge posting rights alone and try to change the rules. The list of writers must stay the same.

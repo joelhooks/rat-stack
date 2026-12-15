@@ -186,6 +186,9 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/src/file-inspector.ts": unbounded(
       "The file-inspection port accepts a caller-selected path"
     ),
+    "packages/core/test/authority-boundary-spec.test.ts": hashed(
+      "packages/core/spec/AuthorityBoundary*.cfg"
+    ),
     "packages/core/test/bump-checkers.test.ts": [
       ...hashed("scripts/bump-checkers.ts", "scripts/release-age.ts"),
       ...temporary(".rat/checker-bump-test-*/**"),
@@ -221,6 +224,9 @@ const parameterizedReadBoundaries = new Map(
       "packages/core/test/**",
       "apps/site/src/interest/**",
       "apps/site/test/join-contact*.test.ts"
+    ),
+    "packages/core/test/join-intake-sweep-race.test.ts": hashed(
+      "packages/core/spec/JoinIntakeSweepRace*.cfg"
     ),
     "packages/core/test/lockfile-guard.test.ts": [
       ...hashed("package.json"),

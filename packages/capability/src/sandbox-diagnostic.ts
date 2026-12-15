@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 
+import { AuthorizationDenied } from "./authorization-denied.js";
 import type { SandboxDiagnosticData } from "./sandbox-diagnostic-schema.js";
 
 export { SandboxDiagnostic } from "./sandbox-diagnostic-schema.js";
@@ -14,10 +15,13 @@ export const modelSafeMessage = (message: string): string =>
     )
     .slice(0, 512);
 
-const FailureInfo = Schema.Struct({
-  _tag: Schema.optionalKey(Schema.String),
-  message: Schema.optionalKey(Schema.String),
-});
+const FailureInfo = Schema.Union([
+  AuthorizationDenied,
+  Schema.Struct({
+    _tag: Schema.optionalKey(Schema.String),
+    message: Schema.optionalKey(Schema.String),
+  }),
+]);
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Capability failures arrive erased at this schema-decoding boundary.
 export const toolDiagnostic = (failure: unknown): SandboxDiagnosticData =>
