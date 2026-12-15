@@ -3,7 +3,7 @@ import { Worker } from "node:worker_threads";
 
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { renderOgEmojiDataUrl } from "@rat-stack/og";
+import { renderMarks } from "@rat-stack/og";
 import { Effect, FileSystem, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
@@ -26,9 +26,9 @@ const pngSignature = [0x89, 0x50, 0x4e, 0x47];
 const ogInputs = Effect.gen(function* readOgInputs() {
   const fs = yield* FileSystem.FileSystem;
 
-  const emojiSvg = yield* fs.readFileString(
+  const ratSvg = yield* fs.readFileString(
     fileURLToPath(
-      new URL("../../../packages/og/assets/emoji/1f400.svg", import.meta.url)
+      new URL("../../../packages/og/assets/rat.svg", import.meta.url)
     )
   );
 
@@ -52,7 +52,17 @@ const ogInputs = Effect.gen(function* readOgInputs() {
 
   return {
     boldFont: Buffer.from(boldFont),
-    emojiSvg,
+    displayFont: Buffer.from(
+      yield* fs.readFile(
+        fileURLToPath(
+          new URL(
+            "../../../packages/og/assets/fonts/InterTight-ExtraBold.ttf",
+            import.meta.url
+          )
+        )
+      )
+    ),
+    ratSvg,
     regularFont: Buffer.from(regularFont),
   };
 });
@@ -66,7 +76,8 @@ const pagesOf = (count: number, title = (index: number) => `Card ${index}`) =>
 
 interface WorkerData {
   readonly boldFont?: Buffer;
-  readonly emojiDataUrl?: string;
+  readonly marks?: ReturnType<typeof renderMarks>;
+  readonly displayFont?: Buffer;
   readonly pages:
     | string
     | readonly {
@@ -122,12 +133,13 @@ it.layer(NodeServices.layer)((nodeIt) => {
     },
     ({ count, position, routePath }) =>
       Effect.gen(function* refusesBadRoutes() {
-        const { boldFont, emojiSvg, regularFont } = yield* ogInputs;
+        const { boldFont, displayFont, ratSvg, regularFont } = yield* ogInputs;
         const planted = 1 + (position % (count - 1));
 
         const seen = yield* replies({
           boldFont,
-          emojiDataUrl: renderOgEmojiDataUrl(emojiSvg),
+          displayFont,
+          marks: renderMarks(ratSvg),
           pages: pagesOf(count).map((page, index) => ({
             ...page,
             index,
@@ -150,11 +162,12 @@ it.layer(NodeServices.layer)((nodeIt) => {
     "the real worker reports no route for a page whose route is not a string",
     () =>
       Effect.gen(function* refusesUnnamedPages() {
-        const { boldFont, emojiSvg, regularFont } = yield* ogInputs;
+        const { boldFont, displayFont, ratSvg, regularFont } = yield* ogInputs;
 
         const seen = yield* replies({
           boldFont,
-          emojiDataUrl: renderOgEmojiDataUrl(emojiSvg),
+          displayFont,
+          marks: renderMarks(ratSvg),
           pages: [{ description: "d", index: 0, routePath: 7, title: "t" }],
           regularFont,
         });
@@ -181,12 +194,13 @@ it.layer(NodeServices.layer)((nodeIt) => {
     { count: singleWorkerCount },
     ({ count }) =>
       Effect.gen(function* svgStepFailure() {
-        const { emojiSvg } = yield* ogInputs;
+        const { ratSvg } = yield* ogInputs;
 
         const failure = yield* Effect.flip(
           renderOgCards({
             boldFont: junkFont,
-            emojiSvg,
+            displayFont: junkFont,
+            ratSvg,
             pages: pagesOf(count),
             regularFont: junkFont,
           })
@@ -278,12 +292,13 @@ it.layer(NodeServices.layer)((nodeIt) => {
     },
     ({ count }) =>
       Effect.gen(function* inProcessSvgFailure() {
-        const { emojiSvg } = yield* ogInputs;
+        const { ratSvg } = yield* ogInputs;
 
         const failure = yield* Effect.flip(
           renderOgCards({
             boldFont: junkFont,
-            emojiSvg,
+            displayFont: junkFont,
+            ratSvg,
             pages: pagesOf(count),
             regularFont: junkFont,
           })
@@ -294,16 +309,16 @@ it.layer(NodeServices.layer)((nodeIt) => {
     { arbitrary: { runs: 4 } }
   );
 
-  nodeIt.effect("a malformed emoji svg fails as a typed build error", () =>
-    Effect.gen(function* emojiFailure() {
+  nodeIt.effect("a malformed rat svg fails as a typed build error", () =>
+    Effect.gen(function* ratFailure() {
       const inputs = yield* ogInputs;
 
       const failure = yield* Effect.flip(
-        renderOgCards({ ...inputs, emojiSvg: "<svg", pages: pagesOf(2) })
+        renderOgCards({ ...inputs, ratSvg: "<svg", pages: pagesOf(2) })
       );
 
       expect(Schema.is(ContentBuildError)(failure)).toBe(true);
-      expect(failure.message).toBe("og image emoji step failed for og emoji");
+      expect(failure.message).toBe("og image rat step failed for og rat");
     })
   );
 });

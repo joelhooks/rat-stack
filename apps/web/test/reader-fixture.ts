@@ -29,6 +29,7 @@ export const readerFlagsFixture: ReaderPageFlags = {
       description: "A fixture page with one copy prompt.",
       discoveryLinks: [],
       jsonLd: "none",
+      ogImageAlt: "A rat beside the page title.",
       ogImagePath: "/og.png",
       robots: "noindex",
       title: "Rat Stack",

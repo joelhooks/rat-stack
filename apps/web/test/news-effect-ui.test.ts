@@ -109,6 +109,7 @@ const newsFixture = (
         description: "News fixture",
         discoveryLinks: [],
         jsonLd: "none",
+        ogImageAlt: "A rat beside the page title.",
         ogImagePath: "/og.png",
         robots: "noindex",
         title: "News fixture",
