@@ -2169,6 +2169,23 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       )
   ).toString("base64");
 
+  const diagramImages = yield* Effect.forEach(
+    [
+      "init-runs-twice",
+      "cache-completed-values",
+      "flags",
+      "publish-the-cut-before-trimming",
+      "request-lifetime-is-not-durability",
+    ].flatMap((slug) => [`${slug}-light.svg`, `${slug}-dark.svg`]),
+    (fileName) =>
+      readText(`apps/site/content/diagrams/${fileName}`).pipe(
+        Effect.map((svg) => ({
+          base64: Buffer.from(svg).toString("base64"),
+          path: `/diagrams/${fileName}`,
+        }))
+      )
+  );
+
   const infrastructureImages = yield* Effect.forEach(
     ["landscape", "portrait"],
     (orientation) =>
@@ -2323,6 +2340,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/lore/cartridges/snes-sfam-cartridges.jpg",
     ...cartridgeHardwareImages.map((image) => image.path),
     ...homeImages.map((image) => image.path),
+    ...diagramImages.map((image) => image.path),
     ...infrastructureImages.map((image) => image.path),
     dillonPosterRoutePath,
     "/glossary",
@@ -3022,6 +3040,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       unsubscribeBody,
       tokenmaxxImageJpegBase64,
       cartridgesImageJpegBase64,
+      ...diagramImages.map((image) => image.base64),
       ...infrastructureImages.map((image) => image.base64),
       dillonPosterJpegBase64,
       skillIndexMarkdown,
@@ -3998,6 +4017,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           "/lore/cartridges/snes-sfam-cartridges.jpg",
           ...cartridgeHardwareImages.map((image) => image.path),
           ...homeImages.map((image) => image.path),
+          ...diagramImages.map((image) => image.path),
           ...infrastructureImages.map((image) => image.path),
           dillonPosterRoutePath,
           ...avatarImages.map((image) => image.path),
@@ -4114,6 +4134,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     },
     ...cartridgeHardwareImages,
     ...homeImages,
+    ...diagramImages,
     ...infrastructureImages,
     { base64: dillonPosterJpegBase64, path: dillonPosterRoutePath },
     ...avatarImages,

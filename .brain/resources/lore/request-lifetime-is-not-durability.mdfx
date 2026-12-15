@@ -46,6 +46,20 @@ Book basis: [B4](/lore/durability-bibliography#b4-release-it), [B6](/lore/durabi
 
 Three 20-second attempts plus delays need more time than the post-response allowance, so background delivery is cut off without recovery.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/request-lifetime-is-not-durability-dark.svg" width="1200" height="800" />
+<img src="/diagrams/request-lifetime-is-not-durability-light.svg" width="1200" height="800" alt="The shared 30-second allowance cuts off the second attempt. A marker saved before the response survives cancellation and lets another worker resume delivery." loading="lazy" />
+</picture>
+<figcaption>Persist the operation ID before responding. A later pass can reuse it and clear the marker once delivery is confirmed.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Persist the operation ID before responding. A later pass can reuse it and clear the marker once delivery is confirmed.
+</AgentOnly>
+
 ## Our Effect 4.0.0 reading
 
 Use one deadline for the pass and cap every attempt at remaining time. `Context.Reference` can hold an intentional default budget. Do not cache an absolute deadline in it. Persist an undelivered marker for independent redrive.

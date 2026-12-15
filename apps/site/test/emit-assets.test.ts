@@ -315,6 +315,16 @@ it.effect(
       expect(manifest.images.toSorted()).toEqual(
         [
           ...images.map((image) => image.path),
+          ...[
+            "init-runs-twice",
+            "cache-completed-values",
+            "flags",
+            "publish-the-cut-before-trimming",
+            "request-lifetime-is-not-durability",
+          ].flatMap((slug) => [
+            `/diagrams/${slug}-light.svg`,
+            `/diagrams/${slug}-dark.svg`,
+          ]),
           ...allStarsAvatarPaths,
           ...auditFiles.map((name) => `/skills/security-audit/${name}`),
           "/tokenmaxx/setup.md",
