@@ -474,6 +474,66 @@ it.effect(
 );
 
 it.effect(
+  "serves self-contained themed diagrams and keeps their captions in Markdown",
+  () =>
+    withHandler((handler) =>
+      Effect.gen(function* diagramPages() {
+        for (const route of [
+          "/lore/init-runs-twice",
+          "/lore/cache-completed-values",
+          "/systems/flags",
+          "/lore/publish-the-cut-before-trimming",
+          "/lore/request-lifetime-is-not-durability",
+        ]) {
+          const html = generatedReaderPage(route);
+
+          const caption = /<figcaption>(?<caption>[^<]+)<\/figcaption>/u.exec(
+            html
+          )?.groups?.caption;
+
+          const page = yield* Effect.promise(
+            handler.bind(
+              undefined,
+              new Request(`http://localhost${route}`, {
+                headers: { accept: "text/markdown" },
+              })
+            )
+          );
+
+          const markdown = yield* Effect.promise(page.text.bind(page));
+          expect(page.status).toBe(200);
+          expect(caption).toBeTruthy();
+          expect(markdown).toContain(caption);
+          expect(markdown).not.toMatch(
+            /<(?:picture|figure|source|img|figcaption)\b/iu
+          );
+
+          for (const theme of ["light", "dark"]) {
+            const path = `/diagrams/${route.split("/").at(-1)}-${theme}.svg`;
+            expect(html).toContain(path);
+
+            const response = yield* Effect.promise(
+              handler.bind(undefined, new Request(`http://localhost${path}`))
+            );
+
+            expect(response.status).toBe(200);
+            expect(response.headers.get("content-type")).toBe(
+              "image/svg+xml; charset=utf-8"
+            );
+            expect(response.headers.get("cache-control")).toContain("public");
+            const svg = yield* Effect.promise(response.text.bind(response));
+            expect(svg).toMatch(/<title\b[^>]*>[^<]+<\/title>/u);
+            expect(svg).toMatch(/<desc\b[^>]*>[^<]+<\/desc>/u);
+            expect(svg).not.toMatch(
+              /@import|https?:\/\/|href\s*=|url\((?!#)/iu
+            );
+          }
+        }
+      })
+    )
+);
+
+it.effect(
   "serves the catalogue as Markdown and keeps the generated reader documents complete",
   () =>
     withHandler((handler) =>
@@ -1122,9 +1182,14 @@ it.effect("sets security headers on every response", () =>
       expect(Object.keys(executeResponses ?? {})).toContain("429");
 
       const imageResponse = yield* Effect.promise(
-        handler.bind(undefined, new Request("http://localhost/og/home.png"))
+        handler.bind(
+          undefined,
+          new Request(`http://localhost/og/home.png?v=${"a".repeat(64)}`)
+        )
       );
 
+      expect(imageResponse.status).toBe(200);
+      expect(imageResponse.headers.get("content-type")).toBe("image/png");
       expect(imageResponse.headers.get("cross-origin-resource-policy")).toBe(
         "cross-origin"
       );

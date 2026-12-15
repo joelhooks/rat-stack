@@ -67,6 +67,10 @@ export const makeSwagWorld = () => {
   };
 };
 
+export const freshSwagLayer = Layer.unwrap(
+  Effect.sync(() => makeSwagWorld().layer)
+);
+
 export const asOperatorAndIntake = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.provideService(Operator, { authenticated: true }),

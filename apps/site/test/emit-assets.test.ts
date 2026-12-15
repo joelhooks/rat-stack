@@ -270,10 +270,15 @@ it.effect(
 
                 if (svg) {
                   const source = Buffer.from(expected).toString("utf-8");
-                  expect(source, image).toMatch(/<title>[^<]+<\/title>/u);
-                  expect(source, image).toMatch(/<desc>[^<]+<\/desc>/u);
+                  expect(source, image).toMatch(
+                    /<title\b[^>]*>[^<]+<\/title>/u
+                  );
+                  expect(source, image).toMatch(/<desc\b[^>]*>[^<]+<\/desc>/u);
                   expect(
-                    source.replace('xmlns="http://www.w3.org/2000/svg"', ""),
+                    source.replace(
+                      /xmlns="http:(?:\/\/|&#47;&#47;)www\.w3\.org\/2000\/svg"/u,
+                      ""
+                    ),
                     image
                   ).not.toMatch(
                     /@import|https?:|(?:href\s*=|url\()\s*["']?(?!["']?#)/iu
@@ -375,6 +380,16 @@ it.effect(
       expect(manifest.images.toSorted()).toEqual(
         [
           ...images.map((image) => image.path),
+          ...[
+            "init-runs-twice",
+            "cache-completed-values",
+            "flags",
+            "publish-the-cut-before-trimming",
+            "request-lifetime-is-not-durability",
+          ].flatMap((slug) => [
+            `/diagrams/${slug}-light.svg`,
+            `/diagrams/${slug}-dark.svg`,
+          ]),
           ...allStarsAvatarPaths,
           ...auditFiles.map((name) => `/skills/security-audit/${name}`),
           "/tokenmaxx/setup.md",

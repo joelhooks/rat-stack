@@ -24,7 +24,7 @@ rat-stack bans comments in code (see AGENTS.md). Credit for borrowed code lives 
 
 ## Open Graph cards (`packages/og`)
 
-The bundled JetBrains Mono Regular and Bold fonts come from the [JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono) under the [SIL Open Font License](packages/og/assets/fonts/OFL.txt). The rat emoji (`1f400.svg`) comes from [Twemoji](https://github.com/jdecked/twemoji) under [CC BY 4.0](packages/og/assets/emoji/LICENSE.md).
+The bundled JetBrains Mono Regular and Bold fonts come from the [JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono) under the [SIL Open Font License](packages/og/assets/fonts/OFL.txt). The display face is [Inter Tight](https://github.com/google/fonts/tree/main/ofl/intertight), instantiated at weight 800 with FontTools under the [SIL Open Font License](packages/og/assets/fonts/InterTight-OFL.txt). The rat is a monochrome extraction of the NB3 ballpoint illustration on the approved Sheet 2 cover. The cartridge plate is a PNG rendition of [the local cartridge illustration](apps/site/content/cartridges/cartridges-hardware-light.webp).
 
 ## Turbo remote cache
 

@@ -40,6 +40,20 @@ A read cut marks which changes a reader can see. A manifest lists the objects th
 2. [Publish the manifest][lore-write] that names them. Refuse a conflicting publication.
 3. Mark the covered part of the write log as eligible for cleanup.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/publish-the-cut-before-trimming-dark.svg" width="1200" height="800" />
+<img src="/diagrams/publish-the-cut-before-trimming-light.svg" width="1200" height="800" alt="The reader stays on M1 while the writer uploads objects. Publishing M2 switches the reader and makes covered log entries eligible for cleanup." loading="lazy" />
+</picture>
+<figcaption>Acknowledge the SQLite commit first. Keep the log until the published manifest covers the write.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Acknowledge the SQLite commit first. Keep the log until the published manifest covers the write.
+</AgentOnly>
+
 A crash before publication can leave an unused object. The local log still has the writes. A crash after publication can leave extra log entries. The published cut still tells the reader what is available.
 
 ## Tell readers what they can see

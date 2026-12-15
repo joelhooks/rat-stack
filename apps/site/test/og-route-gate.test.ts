@@ -39,6 +39,7 @@ it.layer(NodeServices.layer)((test) => {
         'property="og:image:alt"',
         'name="twitter:card"',
         'name="twitter:image"',
+        'name="twitter:image:alt"',
       ];
 
       for (const tag of tags) {
@@ -51,6 +52,11 @@ it.layer(NodeServices.layer)((test) => {
         );
       }
 
+      const stale = Uint8Array.from(png);
+      stale[40] = 255 - (stale[40] ?? 0);
+      expect((yield* run(html, stale).pipe(Effect.flip)).message).toContain(
+        "og:image"
+      );
       const wrongSize = Uint8Array.from(png);
       new DataView(wrongSize.buffer).setUint32(16, 1199);
       const error = yield* run(html, wrongSize).pipe(Effect.flip);
