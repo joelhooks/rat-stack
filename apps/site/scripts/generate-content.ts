@@ -142,14 +142,7 @@ import {
 import { referenceBodies, writeDocFences } from "./doc-fences.ts";
 import { renderCopyPrompt, renderDocumentShell } from "./document-html.ts";
 import { emitAssets } from "./emit-assets.ts";
-import {
-  byTopic,
-  gardenMarkdown,
-  homeReviews,
-  reasonFor,
-  reviewLink,
-  reviews,
-} from "./garden.ts";
+import { byTopic, gardenMarkdown, reviews } from "./garden.ts";
 import { openGitSnapshot } from "./git-snapshot.ts";
 import {
   glossaryFirstUseWarnings,
@@ -2003,20 +1996,56 @@ For signup, read the [interest rules](${originToken}/systems/interest) and the [
 
 </AgentOnly>
 
-## Questions this code answers
+## Highlights
 
-Each question leads to the code we run, the test or lint rule that holds it, and any exception we make:
+### One typed program
 
-${homeReviews
-  .map(
-    (review) =>
-      `- [${review.question}](${originToken}${reviewLink(review)}) ${reasonFor(review.standing)}`
-  )
-  .join("\n")}
+Write a contract once and project it to CLI, HTTP, MCP, RPC, and code mode. Declare the cloud resources it needs in the same TypeScript, so deleting a binding fails the build instead of production. See [infrastructure as effects](${originToken}/lore/infrastructure-as-effects) and [one capability, every surface](${originToken}/lore/one-capability-every-surface).
+
+<HumanOnly>
+
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/home/one-typed-program-dark.webp" width="1536" height="1024" />
+<img src="/home/one-typed-program-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of one typed program: on the left, Effect projects one contract to CLI, HTTP, MCP, RPC, and code mode; on the right, Alchemy connects code to a binding that provisions D1, R2, and KV, with a note reading delete binding equals type error." loading="lazy" />
+</picture>
+</figure>
+
+</HumanOnly>
+
+### Removable cartridges
+
+Database, auth, flags, analytics, and cache are each a [cartridge](${originToken}/lore/cartridges) with their own Layer and cloud resources. Delete the package and its one import line, and the app still builds and passes. See [keep or cut](${originToken}/README.md#keep-or-cut).
+
+<HumanOnly>
+
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/home/removable-cartridges-dark.webp" width="1536" height="1024" />
+<img src="/home/removable-cartridges-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of removable cartridges: three 16-bit game cartridges labeled database, auth, and flags above a rail labeled core ports and contracts, with flags lifted out in hot pink with a note reading delete package plus 1 line and app still builds and passes." loading="lazy" />
+</picture>
+</figure>
+
+</HumanOnly>
+
+### The fence
+
+Prose rules are suggestions that agents skip under pressure. [The fence](${originToken}/lore/the-fence) moves those rules into strict Effect types, custom lint checks, behavior tests, and pre-commit hooks that refuse \`--no-verify\`. See the [fence system](${originToken}/systems/fence).
+
+<HumanOnly>
+
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/home/the-fence-dark.webp" width="1536" height="1024" />
+<img src="/home/the-fence-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of the fence: four stacked layers from hardest to softest (types and compiler, lint and git hooks, behavior tests, and dashed prose docs) beside a rat holding a --no-verify sign bouncing off a hot-pink electric spark line labeled blocked." loading="lazy" />
+</picture>
+</figure>
+
+</HumanOnly>
 
 ## How it fits together
 
-Follow one request end to end: [what happens when you search the docs](${originToken}/lore/a-browser-send-follows-one-path), and how [a command and an agent tool run the same file check](${originToken}/lore/one-capability-every-surface). The [rules](${originToken}/AGENTS.md) and [package map](${originToken}/AGENTS.md#packages) show how the codebase is wired.
+Follow one request end to end: [what happens when you search the docs](${originToken}/lore/a-browser-send-follows-one-path). Or trace how [a command and an agent tool run the same file check](${originToken}/lore/one-capability-every-surface). The [rules](${originToken}/AGENTS.md) and [package map](${originToken}/AGENTS.md#packages) show how the codebase is wired.
 
 - Hand your agent the [skills](${originToken}/skills) for step-by-step playbooks while you build.
 - Read the [lore](${originToken}/lore) for the engineering ideas and tradeoffs behind each choice.
@@ -2170,6 +2199,49 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       )
   );
 
+  const homeImages = yield* Effect.forEach(
+    [
+      "one-typed-program-light.webp",
+      "one-typed-program-dark.webp",
+      "removable-cartridges-light.webp",
+      "removable-cartridges-dark.webp",
+      "the-fence-light.webp",
+      "the-fence-dark.webp",
+    ],
+    (fileName) =>
+      fileSystem
+        .readFile(path.join(root, "apps/site/content/home", fileName))
+        .pipe(
+          Effect.mapError((cause) =>
+            buildError("read", `apps/site/content/home/${fileName}`, cause)
+          ),
+          Effect.map((bytes) => ({
+            base64: Buffer.from(bytes).toString("base64"),
+            path: `/home/${fileName}`,
+          }))
+        )
+  );
+
+  const cartridgeHardwareImages = yield* Effect.forEach(
+    ["cartridges-hardware-light.webp", "cartridges-hardware-dark.webp"],
+    (fileName) =>
+      fileSystem
+        .readFile(path.join(root, "apps/site/content/cartridges", fileName))
+        .pipe(
+          Effect.mapError((cause) =>
+            buildError(
+              "read",
+              `apps/site/content/cartridges/${fileName}`,
+              cause
+            )
+          ),
+          Effect.map((bytes) => ({
+            base64: Buffer.from(bytes).toString("base64"),
+            path: `/lore/cartridges/${fileName}`,
+          }))
+        )
+  );
+
   const skillIndexBody = yield* compileMarkdownBody(
     skillIndexSourceMarkdown,
     "ratstack-skills.md",
@@ -2266,6 +2338,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   const knownRoutes = new Set([
     tokenmaxxRoutePath,
     "/lore/cartridges/snes-sfam-cartridges.jpg",
+    ...cartridgeHardwareImages.map((image) => image.path),
+    ...homeImages.map((image) => image.path),
     ...infrastructureImages.map((image) => image.path),
     dillonPosterRoutePath,
     "/glossary",
@@ -3916,6 +3990,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           "/tokenmaxx/four-comma-club.jpg",
           "/tokenmaxx/shitrat.jpg",
           "/lore/cartridges/snes-sfam-cartridges.jpg",
+          ...cartridgeHardwareImages.map((image) => image.path),
+          ...homeImages.map((image) => image.path),
           ...infrastructureImages.map((image) => image.path),
           dillonPosterRoutePath,
           ...avatarImages.map((image) => image.path),
@@ -4025,6 +4101,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       base64: cartridgesImageJpegBase64,
       path: "/lore/cartridges/snes-sfam-cartridges.jpg",
     },
+    ...cartridgeHardwareImages,
+    ...homeImages,
     ...infrastructureImages,
     { base64: dillonPosterJpegBase64, path: dillonPosterRoutePath },
     ...avatarImages,

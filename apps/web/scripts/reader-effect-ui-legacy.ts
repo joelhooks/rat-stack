@@ -130,6 +130,45 @@ const legacyNodes = (flags: ReaderPageFlags) => {
             { name: "aria-label", value: alt },
           ]
         ),
+      Figure: ({ alt, className, darkSrc, height, src, width }) => {
+        const widthAttr = String(width);
+        const heightAttr = String(height);
+
+        const image = element(
+          "img",
+          [],
+          [
+            { name: "src", value: src },
+            { name: "width", value: widthAttr },
+            { name: "height", value: heightAttr },
+            { name: "alt", value: alt },
+            { name: "loading", value: "lazy" },
+          ]
+        );
+
+        const media =
+          darkSrc === undefined
+            ? image
+            : element("picture", [
+                element(
+                  "source",
+                  [],
+                  [
+                    { name: "media", value: "(prefers-color-scheme: dark)" },
+                    { name: "srcset", value: darkSrc },
+                    { name: "width", value: widthAttr },
+                    { name: "height", value: heightAttr },
+                  ]
+                ),
+                image,
+              ]);
+
+        return element(
+          "figure",
+          [media],
+          className === undefined ? [] : [{ name: "class", value: className }]
+        );
+      },
       Heading: ({ id, level, title }) =>
         attributed(headingTags[level ?? 2], "id", id, [text(title)]),
       List: ({ items }) =>

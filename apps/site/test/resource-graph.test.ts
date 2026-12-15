@@ -2,12 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { LoreGraph } from "@rat-stack/lore";
 import { Effect } from "effect";
 
-import {
-  homeReviews,
-  reasonFor,
-  reviewLink,
-  reviews,
-} from "../scripts/garden.ts";
+import { reasonFor, reviewLink, reviews } from "../scripts/garden.ts";
 import { resourceGraph } from "../scripts/resource-graph.ts";
 import { prepareSearch } from "../src/search-content.js";
 import {
@@ -74,15 +69,16 @@ it.effect(
     }).pipe(Effect.provide(graphLayer))
 );
 
-it("home links land on reviewed answers indexed for both people and agents", () => {
+it("home highlights and reviewed answers are indexed for both people and agents", () => {
   const home = generatedReaderPage("/");
   const search = prepareSearch(searchIndex);
 
-  expect(homeReviews).toHaveLength(4);
-
-  for (const review of homeReviews) {
-    expect(home).toContain(reviewLink(review));
-    expect(home).toContain(reasonFor(review.standing).slice(0, 24));
+  for (const highlightRoute of [
+    "/lore/infrastructure-as-effects",
+    "/lore/cartridges",
+    "/lore/the-fence",
+  ]) {
+    expect(home).toContain(highlightRoute);
   }
 
   for (const review of reviews) {
@@ -92,6 +88,7 @@ it("home links land on reviewed answers indexed for both people and agents", () 
 
     expect(html).toContain(`id="${destination.split("#")[1]}"`);
     expect(html).toContain(review.reviewed);
+    expect(reasonFor(review.standing).length).toBeGreaterThan(0);
     expect(match?.routePath, review.question).toBe(review.route);
     expect(searchIndex.find((entry) => entry.id === match?.id)?.text).toContain(
       review.question

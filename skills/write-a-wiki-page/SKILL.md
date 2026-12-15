@@ -254,7 +254,7 @@ When a real question changes how you would guide someone, update the review for 
 
 Use `Exploring` for an open question, `Trying` for a trial, `Adopted` for a choice we use and `Established` when you can show the evidence. Record the concern when `Reconsidering` and the replacement when `Retired`. Change the review date only after checking the evidence. Keep private app names, reports and links out of the public graph.
 
-The same review supplies the page, the graph and the search question. Reviews marked `home: true` appear with their answers under **Questions this code answers** on the home page. Check the answer in both HTML and Markdown, then try the reader’s words in search.
+The same review supplies the page, the graph, and the search question. Check the answer in both HTML and Markdown, then try the reader’s words in search.
 
 ## 6. Check components and disclosure
 

@@ -405,6 +405,14 @@ figure img {
   width: 100%;
 }
 
+figure.home-sketch {
+  margin: 1.5rem 0;
+}
+
+figure.home-sketch img {
+  border: 0;
+}
+
 figcaption {
   font-size: 0.875rem;
   margin-top: 0.25rem;

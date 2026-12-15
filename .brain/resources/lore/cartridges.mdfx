@@ -110,9 +110,11 @@ Turning capture off with `enabled: false` still declares those resources through
 See [Analytics](/systems/analytics#switches) for the capture switch and its resource behavior.
 
 <HumanOnly>
-<figure>
-<a href="https://commons.wikimedia.org/wiki/File:SNES-SFAM-Cartridges.jpg"><img src="/lore/cartridges/snes-sfam-cartridges.jpg" width="1400" height="745" alt="A rectangular grey Super NES cartridge above a rounded Super Famicom cartridge, with their moulded shells and connector openings visible." /></a>
-<figcaption>A Super NES cartridge above a Super Famicom cartridge. Photo by <a href="https://commons.wikimedia.org/wiki/User:Evan-Amos">Evan-Amos</a>, 2011; <a href="https://commons.wikimedia.org/wiki/Template:PD-self">public domain (PD-self)</a>. <a href="https://commons.wikimedia.org/wiki/File:SNES-SFAM-Cartridges.jpg">Source: Wikimedia Commons</a>.</figcaption>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/lore/cartridges/cartridges-hardware-dark.webp" width="1536" height="1024" />
+<img src="/lore/cartridges/cartridges-hardware-light.webp" width="1536" height="1024" alt="Three 16-bit style hardware cartridges labeled database, auth, and flags stacked with exposed gold edge-connector pins; the flags cartridge carries a hot-pink tab." loading="lazy" />
+</picture>
 </figure>
 </HumanOnly>
 
