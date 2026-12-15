@@ -1,0 +1,85 @@
+---
+title: "Rat Stack Specification"
+description: "Seven laws define what an application must guarantee and show how to check each claim."
+plain: "A system can record a request to erase data and still lose track of it. The specification shows how to catch that failure."
+diagram: |-
+  save signup → crash
+       │
+  mark for erasure
+       ├─ index missing
+       ▼
+  sweep misses the work
+group: system
+terms:
+  - "Rat Stack Specification"
+  - "conditional conformance laws"
+  - "owed work stays findable"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/main/SPEC.md
+    title: "Rat Stack Specification v0.1"
+    publisher: "rat-stack"
+    note: "The seven laws, their counterexamples and the evidence for each claim."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/VISION.md
+    title: "Rat Stack vision"
+    publisher: "rat-stack"
+    note: "How principles guide changes to the reference implementation."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/rat-stack-mode/SKILL.md
+    title: "Rat Stack mode"
+    publisher: "rat-stack"
+    note: "The principles index and the procedures for work in this repository."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/oxlint.config.ts
+    title: "Oxlint configuration"
+    publisher: "rat-stack"
+    note: "The rules that check imports and the files they cover."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md
+    title: "Join intake model and results"
+    publisher: "rat-stack"
+    note: "The bounds, assumptions and failure when the store writes the index separately."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla
+    title: "Join intake protocol"
+    publisher: "rat-stack"
+    note: "The model defines the crash, erasure and index steps that lead to the failure."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts
+    title: "Join intake protocol tests"
+    publisher: "rat-stack"
+    note: "The tests expect specific counterexamples in weaker configurations."
+    accessed: "2026-12-15"
+---
+
+## What it does
+
+In the [signup model](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla), a request saves a contact and crashes. An operator marks the contact for erasure. The record now shows work that the recovery index still misses. If the index write fails, recovery can skip the erasure indefinitely.
+
+[Law 5](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#l5-owed-work-stays-findable) calls this a failure. Once the application accepts work, recovery must be able to find it until the application settles it.
+
+The [vision](/VISION.md) explains what to preserve when the design changes. The [specification](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) names the guarantees and shows what would break each one. [Rat Stack mode](/skills/rat-stack-mode) gives contributors the steps for this repository.
+
+## The standard
+
+Apply each law where its condition holds. The seven laws cover these decisions.
+
+1. A refusal must stop the protected action. Changing its policy requires separate permission.
+2. Allowed paths to the same action must give equivalent results under the same conditions. Excluded paths must keep the action out of reach.
+3. Keep missing evidence distinct from zero, refusal and success.
+4. Give each lasting fact one owner. Replaying a saved decision must never repeat its external effects.
+5. Keep outstanding work findable after a crash. Give recovery a way to finish it.
+6. When you remove a [cartridge](/glossary#c), check that other jobs still work. Check that the retired actions and effects disappear. Account for the data.
+7. Show that each check catches the failure it claims to catch. Report incomplete checks as `not-checked`.
+
+Match the evidence to the claim. The [fence](/glossary#f) includes [lint rules](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/oxlint.config.ts) that restrict imports. Checking what recovery finds after a crash takes a different test.
+
+## How to check
+
+1. Read the [join model assumptions](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#assumptions). The base model saves the record and index together.
+2. Build the checker with `pnpm --filter @rat-stack/spec build`. Run `pnpm --filter @rat-stack/core exec vitest run test/join-intake-spec.test.ts`.
+3. Find the [test for separate writes](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts#L42-L49). It passes when the checker finds a violation of `OwedIsFindable`.
+4. Read the [counterexample](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#weaker-environments). Find the gap between marking the record and updating the index.
+5. Check the warnings. If the checker stops early, leave that claim open.
+
+The [recorded runs](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#run-it) cover one submission with at most one crash, one provider retry and one event store outage. Those limits belong with the result.

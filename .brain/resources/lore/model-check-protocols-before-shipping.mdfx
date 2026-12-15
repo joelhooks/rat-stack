@@ -1,0 +1,131 @@
+---
+title: "Model-check protocols before shipping"
+description: "A four-step counterexample shows how a sweep can lose an erase request between two writes."
+plain: "Write down which steps can overlap. Let a checker try every order within limits you name."
+diagram: |-
+  Eraser        Sweep    Index
+  mark pending ────────→ set
+                read old
+                clear ─→ empty
+  save marker            empty
+group: concept
+terms:
+  - "protocol model checking"
+  - "TLA+"
+  - "JoinIntake"
+  - "guard flip"
+  - "trace conformance"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla
+    title: "The JoinIntake protocol"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The model separates the index update, sweep visit and erase marker."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntakeMarkBeforeSave.cfg
+    title: "Marking the index before the save"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "This configuration checks OwedIsFindable with separate writes and a concurrent sweep."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts
+    title: "Guard flips and weaker configurations"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The tests require named violations and tie each guard to an implementation test."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/skills/model-a-protocol/SKILL.md
+    title: "Model a protocol"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The procedure distinguishes failed checks, unfinished searches and counterexamples."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/package.json
+    title: "Rat Stack's checker version"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Core pins tla-ts as a development dependency."
+    accessed: "2026-12-15"
+  - url: https://github.com/aidenybai/tla-ts
+    title: "Aiden Bai's tla-ts"
+    publisher: "GitHub aidenybai/tla-ts"
+    note: "A TypeScript implementation of TLA+ model checking and proof checking."
+    accessed: "2026-12-15"
+  - url: https://github.com/mattzcarey/everystate
+    title: "everystate"
+    publisher: "GitHub mattzcarey/everystate"
+    note: "The Rust checker supports WebAssembly and compares runtime logs with TLA+ specifications."
+    accessed: "2026-12-15"
+  - url: https://github.com/quint-co/quint
+    title: "Quint"
+    publisher: "GitHub quint-co/quint"
+    note: "The specification language supports trace generation for model-based tests."
+    accessed: "2026-12-15"
+  - url: https://github.com/dearlordylord/quint-connect-ts
+    title: "Quint Connect for TypeScript"
+    publisher: "GitHub dearlordylord/quint-connect-ts"
+    note: "Typed Effect drivers replay traces and optionally compare state after each action."
+    accessed: "2026-12-15"
+---
+
+A request writes a record. A second write tells a recovery job where to find it.
+What happens if the process dies between those writes?
+
+A protocol defines how several steps share state.
+TLA+ lets you describe each step and the states it can change.
+A model checker explores possible orders within the limits you set.
+
+Model a crash between writes or a retry after a lost reply.
+Check what happens when an alarm races a request or two writers update one record.
+Give each operation that can stop halfway its own steps.
+
+For a pure fold that reduces an ordered list to one value, start with a [property test](/lore/property-based-testing).
+
+## The sweep that loses an erase request {#mark-before-save}
+
+Rat Stack's [JoinIntake model](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla) tracks one submission.
+A periodic job called a sweep reads an index of unfinished work.
+The invariant `OwedIsFindable` requires an index entry for every pending delivery or erasure.
+
+Writing the index first looks safe. The [MarkBeforeSave configuration](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntakeMarkBeforeSave.cfg) lets the sweep run between the writes.
+Its counterexample has four parts.
+
+1. The request saves the contact as `held` and crashes.
+2. The eraser reads the contact and adds its ID to the sweep index.
+3. The sweep sees no erase marker on the record and clears the index entry.
+4. The eraser saves the marker. The sweep cannot find the work.
+
+A second index write would still leave a gap. Outside this one-crash model, another crash after step four could prevent that write.
+The trace rules out a proposed fix for stores that write the record and index separately.
+
+## Make the check catch a mistake {#guard-flips}
+
+The base model assumes one atomic write for the record and its index entry.
+It allows one submission and at most one crash, one provider retry and one event store outage.
+Its checks cover the work record. Payload retention and alarm code need separate tests.
+
+- **Weaken an assumption.** Split the two writes. Require the checker to report `OwedIsFindable` by name.
+- **Flip a guard.** Give each delivery job its own key. Check that `SameKey` alone rejects the change.
+- **Give the counterexample a twin.** Run the same case against the implementation. Break its guard, watch the test fail, then restore the guard.
+
+The [test suite](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts) checks that each twin's title and its guard still exist.
+Only breaking the guard shows whether the twin can catch the mistake.
+The [compiler fence](/lore/the-fence#prove-it-catches) uses the same approach with planted TypeScript examples.
+
+Safety asks whether a bad state can occur. Liveness asks whether pending work eventually finishes, assuming the sweep keeps running and the event store recovers.
+An unfinished safety check fails the suite. An unfinished liveness check emits a warning.
+
+**Not checked** never counts as a pass. A liveness counterexample fails the suite even when the safety checks pass.
+
+## Connect the model to a running program {#trace-conformance}
+
+Rat Stack [pins](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/package.json) Aiden Bai's [tla-ts](https://github.com/aidenybai/tla-ts) at `0.0.10`.
+It includes a pure TypeScript TLA+ model checker and an SMT prover under the [MIT license](https://github.com/aidenybai/tla-ts/blob/3c17c8af574fdaad279fe96596e2576215d78be8/LICENSE).
+The [protocol skill](/skills/model-a-protocol) explains how to run the checker.
+
+A trace records steps in order. Rat Stack’s [erase race test](https://github.com/joelhooks/rat-stack/blob/main/packages/spec/test/replay.test.ts) uses the checker’s trace to pause two [Effect](/glossary#e) [fibers](/glossary#f) between a read and a save.
+The stale save loses the erase marker. With the guard enabled, the same schedule preserves the marker and the final observation differs from the counterexample.
+
+This test exercises a small in-memory store. The deployed store needs its own checks.
+
+You can check agreement in either direction.
+
+- [everystate](https://github.com/mattzcarey/everystate) checks whether a TLA+ model permits a runtime log. The Rust checker also runs as WebAssembly.
+- [Quint](https://github.com/quint-co/quint) generates traces from a specification. [quint-connect-ts](https://github.com/dearlordylord/quint-connect-ts) replays them through typed [Effect](/glossary#e) drivers. Enable state comparison to catch a wrong result after a successful action.
+
+For a rule that must hold over histories of any length, consider a [verified oracle](/lore/verified-oracles-beat-verification-theater).

@@ -1,0 +1,121 @@
+---
+title: "Verified oracles beat verification theater"
+description: "Differential tests compare the TypeScript implementation with a Lean model whose rules have proofs."
+plain: "Prove a small rule. Run the model and the application on the same inputs. Keep the first disagreement."
+diagram: |-
+  Lean model ──► oracle
+                   │
+  input ─┬─► oracle┼─► compare
+         └─► TS   ─┘
+group: concept
+terms:
+  - "verified oracle"
+  - "Lean 4"
+  - "differential testing"
+  - "verification theater"
+sources:
+  - url: https://github.com/smithersai/effect-code-storage/blob/8a73ad2b110ffa7d1079ceadb9649c25a2480093/formal/CodeStorageFormal/Bounded.lean
+    title: "Bounded reads in Lean 4"
+    publisher: "GitHub smithersai/effect-code-storage"
+    note: "The readAtMost_bytes theorem identifies the exact prefix retained across arbitrary chunks."
+    accessed: "2026-12-15"
+  - url: https://github.com/smithersai/effect-code-storage/blob/8a73ad2b110ffa7d1079ceadb9649c25a2480093/formal/Oracle.lean
+    title: "Executable Lean oracle"
+    publisher: "GitHub smithersai/effect-code-storage"
+    note: "The executable answers queries about the models, including bounded reads and truncation."
+    accessed: "2026-12-15"
+  - url: https://github.com/smithersai/effect-code-storage/blob/8a73ad2b110ffa7d1079ceadb9649c25a2480093/tools/lean-differential.ts
+    title: "TypeScript differential runner"
+    publisher: "GitHub smithersai/effect-code-storage"
+    note: "The runner compares production TypeScript with the Lean executable on seeded inputs."
+    accessed: "2026-12-15"
+  - url: https://github.com/mepuka/foldlab/blob/4005d34f249cda25134ac2bddff514e3a068bc1e/library/effects/test/ConformanceVectors.test.ts
+    title: "Foldlab store conformance"
+    publisher: "GitHub mepuka/foldlab"
+    note: "The Effect test replays Lean examples and compares the address after each write."
+    accessed: "2026-12-15"
+  - url: https://github.com/mepuka/effect-nats-verified
+    title: "Effect-NATS substrate model"
+    publisher: "GitHub mepuka/effect-nats-verified"
+    note: "Lean witnesses cover recorded histories that connect the memory interpreter and a live server."
+    accessed: "2026-12-15"
+  - url: https://github.com/pure-algebra/lean4-effect4/blob/9187b9b601d8c573bd5f637070126ed64f559d7c/Test/contracts/schema-typescript-generation.contract.md
+    title: "Effect4 schema generation"
+    publisher: "GitHub pure-algebra/lean4-effect4"
+    note: "The research project generates TypeScript modules from Lean schema representations."
+    accessed: "2026-12-15"
+  - url: https://github.com/verse-lab/veil
+    title: "Veil"
+    publisher: "GitHub verse-lab/veil"
+    note: "Veil verifies transition systems in Lean 4."
+    accessed: "2026-12-15"
+  - url: https://github.com/quint-co/quint/blob/18a709556058137f54f94033e0580757aa9138a8/quint/src/verifyVeil.ts
+    title: "Quint's Veil backend"
+    publisher: "GitHub quint-co/quint"
+    note: "Quint supports model checking, induction and proof checks through Veil."
+    accessed: "2026-12-15"
+  - url: https://github.com/Millillion/lasm
+    title: "Lasm"
+    publisher: "GitHub Millillion/lasm"
+    note: "The compiler targets WebAssembly from Lean 4."
+    accessed: "2026-12-15"
+  - url: https://github.com/shihangw/tolean
+    title: "Tolean"
+    publisher: "GitHub shihangw/tolean"
+    note: "The translator accepts a subset of TypeScript and produces Lean definitions."
+    accessed: "2026-12-15"
+---
+
+A reader must keep the first four bytes of a stream. One sender delivers five bytes together.
+Another sends the same bytes in chunks of three and two. Both reads must keep the same four bytes.
+
+An oracle is a reference program that supplies the expected answer.
+Lean 4 lets you prove a rule about a function and run that function as an oracle.
+A differential test gives both programs the same input and compares their answers.
+
+## Three claims about one read {#three-claims}
+
+[effect-code-storage](https://github.com/smithersai/effect-code-storage) pairs a Lean model with production TypeScript.
+Its bounded reader makes the limits of each claim visible.
+
+1. **Checked theorem.** Lean checks [a proof about the model](https://github.com/smithersai/effect-code-storage/blob/8a73ad2b110ffa7d1079ceadb9649c25a2480093/formal/CodeStorageFormal/Bounded.lean). Starting empty, the reader keeps exactly the prefix up to the limit for any finite list of chunks.
+2. **Compiled binary.** The build turns the model into an [executable oracle](https://github.com/smithersai/effect-code-storage/blob/8a73ad2b110ffa7d1079ceadb9649c25a2480093/formal/Oracle.lean). The compiler and the code that decodes each query add assumptions outside the prefix theorem.
+3. **TypeScript agreement.** A [differential runner](https://github.com/smithersai/effect-code-storage/blob/8a73ad2b110ffa7d1079ceadb9649c25a2480093/tools/lean-differential.ts) compares the bytes and truncation flag for generated inputs. Agreement covers those inputs.
+
+Try an input that ends exactly at the limit. Then append one byte.
+The retained bytes stay the same, but the truncation flag must change.
+Checking only the bytes would miss a broken flag.
+
+## Choose a rule worth proving {#pure-rules}
+
+Use [TLA+ model checking](/lore/model-check-protocols-before-shipping) to find orders of writes that lose work.
+Use Lean for a small, pure function when the rule must hold for inputs of any size.
+
+- A policy ladder requires evidence before each promotion.
+- A conservation law keeps the total balance constant across any number of transfers.
+- A monotonic deadline can move earlier on a retry and can never move later.
+- A verdict lattice orders decisions by severity. Combining two decisions must preserve the stricter one.
+
+Check a provider API against the provider. Exercise ordinary create, read, update and delete operations against the store.
+Inspect layouts in a browser. A theorem about a simplified model leaves those observations open.
+
+## Connect a proof to a test {#witnesses}
+
+A witness is one concrete case that shows a behaviour can occur.
+Keep its inputs and expected results so the application can replay it.
+
+[Foldlab](https://github.com/mepuka/foldlab) runs [Lean-generated cases](https://github.com/mepuka/foldlab/blob/4005d34f249cda25134ac2bddff514e3a068bc1e/library/effects/test/ConformanceVectors.test.ts) through an [Effect](/glossary#e) store and checks each content address.
+[effect-nats-verified](https://github.com/mepuka/effect-nats-verified) models an in-memory interpreter. Recorded histories connect its Lean witnesses to tests against the interpreter and a live server.
+
+The practical pattern is to keep the oracle independent. Save the random seed and the first mismatch.
+Change one implementation result deliberately and check that the comparison fails.
+
+## What the tools connect {#bridges}
+
+- [lean4-effect4](https://github.com/pure-algebra/lean4-effect4) models the Effect 4 [fiber](/glossary#f) runtime in Lean and [generates TypeScript for schemas](https://github.com/pure-algebra/lean4-effect4/blob/9187b9b601d8c573bd5f637070126ed64f559d7c/Test/contracts/schema-typescript-generation.contract.md). Treat this as research.
+- [Quint supports](https://github.com/quint-co/quint/blob/18a709556058137f54f94033e0580757aa9138a8/quint/src/verifyVeil.ts) [Veil](https://github.com/verse-lab/veil), a Lean 4 backend for verifying transition systems.
+- [Lasm](https://github.com/Millillion/lasm) compiles Lean 4 to WebAssembly.
+- [Tolean](https://github.com/shihangw/tolean) translates a subset of TypeScript into Lean.
+
+For each bridge, [state what the evidence covers](/lore/principles-govern-evolution-laws-govern-conformance#evidence).
+A theorem about a model and a matching test run answer different questions.

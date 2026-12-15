@@ -18,6 +18,8 @@ diagram: |-
 
 [AGENTS.md](/AGENTS.md) is law. [VISION.md](/VISION.md) sets the intent, reliability goals, scope, package-removal test, and shrinking debt. Use this skill to choose playbooks under those rules.
 
+[SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) defines the application laws and maps each one to its checks and evidence.
+
 A capability is one named action with shared value definitions and a server-side implementation. A cartridge is a package for one job with its implementation and required infrastructure.
 
 ## Non-negotiables
