@@ -2015,14 +2015,14 @@ Write a contract once and project it to CLI, HTTP, MCP, RPC, and code mode. Decl
 
 ### Removable cartridges
 
-Database, auth, flags, analytics, and cache are each a [cartridge](${originToken}/lore/cartridges) with their own Layer and cloud resources. Delete the package and its one import line, and the app still builds and passes. See [keep or cut](${originToken}/README.md#keep-or-cut).
+Database, auth, flags, analytics, and cache are each a [cartridge](${originToken}/lore/cartridges) with their own Layer and cloud resources. Follow the [keep or cut](${originToken}/README.md#keep-or-cut) recipe to remove a cartridge while the rest of the app still builds and passes.
 
 <HumanOnly>
 
 <figure class="home-sketch">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/home/removable-cartridges-dark.webp" width="1536" height="1024" />
-<img src="/home/removable-cartridges-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of removable cartridges: three 16-bit game cartridges labeled database, auth, and flags above a rail labeled core ports and contracts, with flags lifted out in hot pink with a note reading delete package plus 1 line and app still builds and passes." loading="lazy" />
+<img src="/home/removable-cartridges-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of removable cartridges: three 16-bit game cartridges labeled database, auth, and flags above a rail labeled core ports and contracts, with flags lifted out in hot pink beside a note illustrating cutting a cartridge while the rest of the app still builds and passes." loading="lazy" />
 </picture>
 </figure>
 
