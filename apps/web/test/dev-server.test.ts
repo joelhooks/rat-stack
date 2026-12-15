@@ -86,7 +86,7 @@ const blockEntry = import.meta.glob("../src/client/reader-effect-ui/entry.ts", {
 });
 
 const pages = new Map([
-  [effectUiEntries["all-stars-effect-ui"], "/all-stars"],
+  [effectUiEntries["all-stars-effect-ui"], "/community"],
   [effectUiEntries["directory-effect-ui"], "/directory"],
   [effectUiEntries["docs-effect-ui"], "/search"],
   [effectUiEntries["motion-effect-ui"], "/systems/motion"],

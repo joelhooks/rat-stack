@@ -1,7 +1,7 @@
 {
   "files": {
     ".brain/areas/agent-front-door.mdfx": "b5c77de8b3ff36eec72b59100b88caaacfd9defefd7b64ed25ca7a9ebaa82d8a",
-    ".brain/areas/all-stars.mdfx": "8253bf251942024301f6783623ad0bb89d8dba6b8707671b31e6a6837af99ba8",
+    ".brain/areas/all-stars.mdfx": "bb7b975cc95025085f958002c8820562bf2802c6937de2b1cacc84265c1c1c00",
     ".brain/areas/analytics.mdfx": "fd08fefb00ddf63818eee753eeb40db7e4de5d6d512f056a3baf2c20184bb1f2",
     ".brain/areas/auth.mdfx": "5bbaee5baa4d44fa573650fd85b7a97552155c5cf7b43ecc19582bf532bb1033",
     ".brain/areas/capabilities.mdfx": "f22384464c23e956296c0fb996e6ef6a263df114916c2050dfc98762cdf8d30c",
@@ -51,7 +51,7 @@
     ".brain/resources/lore/build-time-work-stays-out-of-requests.mdfx": "4caa695387bdd110622832737f39c85f246ce82b23ac0faea7c8c96e2e16fb0a",
     ".brain/resources/lore/bulkheads-isolate-capacity.mdfx": "c1160f65908c0c161d6d15a5e2d6e9a9e45a6be0d01b82fa7e3c16d2c0131c73",
     ".brain/resources/lore/cache-completed-values.mdfx": "98a30c724bdcdd4c5e06697521d078a6fc6156f111415cfa95fa264af426dcb8",
-    ".brain/resources/lore/cafe-stack.mdfx": "9b6714ff7cd04c6694077cfa792c4d8f502a46360367d1a2c1276c4135bdfbd8",
+    ".brain/resources/lore/cafe-stack.mdfx": "7ecd08cd440e9dd5730947c2fd3c7066bfee4a6205fb79e1153a30ff2c87c269",
     ".brain/resources/lore/capture-first.mdfx": "8135996f790206bc54b5567cc5c9249a0c713f372d0fc0941f6e3f4a88e6e46b",
     ".brain/resources/lore/cartridges.mdfx": "0e4aed889785560a1f8cfec7cc6527b32a0d092706a4365eafa3b510b8673d32",
     ".brain/resources/lore/cascadiajs-2026-its-time-to-rethink-everything-theo-browne.mdfx": "189e8d7a51b36f1ebe025d964c930420906c7149de37e777aa6a14a9b8e1979b",
@@ -103,7 +103,7 @@
     ".brain/resources/lore/infrastructure-as-effects.mdfx": "4a370feb8de6402ad0fcc9a10930955705f55cfbaa94697f3b8c641dfad2cde6",
     ".brain/resources/lore/init-runs-twice.mdfx": "6895042611fe46cb2f79ab25b5331b51c5cc83b7232942a2d326efc026aba55b",
     ".brain/resources/lore/lauren-tan-skills.mdfx": "d283739bf0e44a7f33d6054e6df00d98fe56b92d68815e494ced04fc4fcfa3e2",
-    ".brain/resources/lore/lauren-tan.mdfx": "0ef4e1c3d948c06c13f2894abefb392f647f5a62807fc2a3072513e897d02811",
+    ".brain/resources/lore/lauren-tan.mdfx": "555573912d187aa9186d16dcb4a3b856ca42682fb0eedace9f1335cc0925c00d",
     ".brain/resources/lore/layer-constructor-pattern.mdfx": "84d223d12ab2998752dda020c41cfa30222ea13ab575e0dd3b6963623e4ed59b",
     ".brain/resources/lore/layers-make-dependencies-explicit.mdfx": "77de0f83034b477ee2bca61a69c42ecf5e15c1c2c1c610e59f4d6bb1e0d13372",
     ".brain/resources/lore/lifecycles-are-machines.mdfx": "377e7d515e79f11321361b65bc18d2ebf037d9df3bd6f0015248257993e34722",

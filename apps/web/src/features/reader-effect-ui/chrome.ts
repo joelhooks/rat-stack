@@ -14,7 +14,7 @@ const siteSections = [
   ["/lore", "lore"],
   ["/systems", "systems"],
   ["/news", "news"],
-  ["/all-stars", "all stars"],
+  ["/community", "community"],
   ["/glossary", "glossary"],
   ["/search", "search"],
 ] as const;
@@ -77,7 +77,7 @@ export const newsCallout = (h: ReaderHtml, title: string) =>
 const parentSections = [
   ["/prompts", "prompts"],
   ["/lore", "lore"],
-  ["/all-stars", "all stars"],
+  ["/community", "community"],
   ["/tube", "RatTube"],
   ["/systems", "systems"],
   ["/skills", "skills"],

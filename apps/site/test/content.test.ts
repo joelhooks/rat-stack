@@ -128,7 +128,7 @@ it.effect("links promoted pages to the newest CAFE news headline", () =>
       ).toEqual(
         expect.arrayContaining([
           { href: "/news", title: "news" },
-          { href: "/all-stars", title: "all stars" },
+          { href: "/community", title: "community" },
         ])
       );
     }

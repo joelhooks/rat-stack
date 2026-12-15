@@ -81,8 +81,8 @@ it.prop(
 
       expect(
         allStarsProfileMarkdown(personProfile(person, []), "agent")
-      ).toContain("[all stars](/all-stars)");
-      expect(rendered).not.toContain("[all stars](/all-stars)");
+      ).toContain("[community](/community)");
+      expect(rendered).not.toContain("[community](/community)");
 
       const line = rendered
         .split("\n")

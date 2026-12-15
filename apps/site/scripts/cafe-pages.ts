@@ -203,7 +203,7 @@ export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
     "",
     allStarsCopy.intro,
     "",
-    `${allStarsTools} [${allStarsCopy.feedLabel}](/all-stars.xml).`,
+    `${allStarsTools} [${allStarsCopy.feedLabel}](/community.xml).`,
     "",
     ...section(allStarsCopy.peopleHeading, "person"),
     ...section(allStarsCopy.channelsHeading, "channel"),
@@ -248,7 +248,7 @@ export const allStarsProfileMarkdown = (
     `![${linkText(profile.name)}](${profile.avatar.path})`,
     "",
     audience === "agent"
-      ? `Updated ${profile.updated} · [all stars](/all-stars)`
+      ? `Updated ${profile.updated} · [community](/community)`
       : `Updated ${profile.updated}.`,
     "",
     ...profile.handles.map(

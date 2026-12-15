@@ -47,7 +47,7 @@ it.layer(ReaderParityFixture.layer)((test) => {
         .map((page) => page.path)
         .filter(isAllStarsProfilePath);
 
-      expect(allStars).toContain("/all-stars/devinjameson");
+      expect(allStars).toContain("/community/devinjameson");
       expect(flags.map((page) => page.page.path).toSorted()).toEqual(
         [...readerBodyRoutePaths, ...allStars].toSorted()
       );

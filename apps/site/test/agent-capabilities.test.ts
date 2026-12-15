@@ -117,7 +117,7 @@ describe("the search index", () => {
     expect(top("Simple Made Easy")?.kind).toBe("video");
     expect(top("Devin Jameson")).toMatchObject({
       kind: "person",
-      routePath: "/all-stars/devinjameson",
+      routePath: "/community/devinjameson",
     });
   });
 

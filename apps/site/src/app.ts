@@ -208,7 +208,7 @@ export interface StaticResponseCache {
 const staticPaths = new Set([
   "/auth.md",
   "/news.xml",
-  "/all-stars.xml",
+  "/community.xml",
   "/llms.txt",
   "/llms-full.txt",
   "/openapi.json",
@@ -397,6 +397,21 @@ const unavailableResponse = (request: HttpServerRequest.HttpServerRequest) =>
     )
   );
 
+const pageAliases = new Map([
+  ["/rattube", "/tube"],
+  ["/rat-tube", "/tube"],
+  ["/all-stars", "/community"],
+  ["/allstars", "/community"],
+  ["/humans", "/community"],
+  ["/all-stars.md", "/community.md"],
+  ["/all-stars.xml", "/community.xml"],
+]);
+
+const pageRedirect = (path: string) =>
+  /^\/all-stars\/[^/]+$/u.test(path)
+    ? path.replace("/all-stars/", "/community/")
+    : pageAliases.get(path);
+
 const assetRoutes = (
   assets: StaticAssets["Service"],
   store: ContentStore["Service"]
@@ -405,7 +420,11 @@ const assetRoutes = (
     (httpEffect) =>
       Effect.gen(function* serveStaticAsset() {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const path = new URL(request.url, "https://ratstack.sh").pathname;
+
+        const { pathname: path, search: query } = new URL(
+          request.url,
+          "https://ratstack.sh"
+        );
 
         if (
           (request.method !== "GET" && request.method !== "HEAD") ||
@@ -414,6 +433,15 @@ const assetRoutes = (
           isSearchQuery(request)
         ) {
           return yield* httpEffect;
+        }
+
+        const redirect = pageRedirect(path);
+
+        if (redirect !== undefined) {
+          return HttpServerResponse.empty({
+            headers: { location: `${redirect}${query}` },
+            status: 301,
+          });
         }
 
         return yield* Effect.gen(function* readStaticAsset() {
@@ -430,8 +458,6 @@ const assetRoutes = (
             path.endsWith(".svx") &&
             catalog.pageRoutes.includes(path.slice(0, -4))
           ) {
-            const query = new URL(request.url, "https://ratstack.sh").search;
-
             return HttpServerResponse.empty({
               headers: { location: `${path.slice(0, -4)}${query}` },
               status: 301,
@@ -796,7 +822,7 @@ const contentRoutes = Layer.unwrap(
           )
         )
       ),
-      HttpRouter.add("GET", "/all-stars.xml", (request) =>
+      HttpRouter.add("GET", "/community.xml", (request) =>
         listPeople.handler({ limit: 100 }).pipe(
           Effect.flatMap((list) =>
             Effect.forEach((person: (typeof list.people)[number]) =>
@@ -813,7 +839,7 @@ const contentRoutes = Layer.unwrap(
                 catch: (cause) =>
                   new AssetReadError({
                     cause,
-                    path: "/all-stars.xml",
+                    path: "/community.xml",
                     reason: "provider",
                   }),
                 try: loaded.finally.bind(loaded, undefined),

@@ -156,8 +156,8 @@ const seedPeople = Schema.decodeSync(
 );
 
 export const allStarsRoutes = [
-  "/all-stars",
-  ...seedPeople.map((person) => `/all-stars/${person.id}`),
+  "/community",
+  ...seedPeople.map((person) => `/community/${person.id}`),
 ];
 
 export const allStarsAvatarPaths = seedPeople.map(

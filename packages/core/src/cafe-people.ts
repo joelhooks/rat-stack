@@ -15,7 +15,7 @@ import type {
   CafeProfileValue,
 } from "./cafe.js";
 
-export const allStarsRoute = (id: string) => `/all-stars/${id}`;
+export const allStarsRoute = (id: string) => `/community/${id}`;
 
 const lower = (value: string) => value.toLowerCase();
 

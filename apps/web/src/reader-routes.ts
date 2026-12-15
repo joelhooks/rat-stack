@@ -7,7 +7,7 @@ export const readerRoutePaths: readonly string[] = [
   "/news",
   "/news/latest",
   "/directory",
-  "/all-stars",
+  "/community",
   "/search",
   "/tube",
 ];
@@ -32,7 +32,7 @@ export const readerBodyRoutePaths: readonly string[] = [
 ];
 
 export const isAllStarsProfilePath = (path: string) =>
-  /^\/all-stars\/[a-z0-9](?:[a-z0-9-]{0,38})$/u.test(path);
+  /^\/community\/[a-z0-9](?:[a-z0-9-]{0,38})$/u.test(path);
 
 export const isReaderBodyRoutePath = (path: string) =>
   readerBodyRoutePaths.includes(path) || isAllStarsProfilePath(path);

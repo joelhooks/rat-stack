@@ -157,10 +157,14 @@ const checkCafeBoundary = (outDir: string) => {
     true
   );
 
-  for (const route of ["all-stars", "directory", "news"]) {
+  for (const [route, client] of [
+    ["community", "all-stars"],
+    ["directory", "directory"],
+    ["news", "news"],
+  ] as const) {
     expect(
       modules(`${route}/index.html`).some((id) =>
-        id.endsWith(`/client/${route}-effect-ui/model.ts`)
+        id.endsWith(`/client/${client}-effect-ui/model.ts`)
       ),
       route
     ).toBe(true);

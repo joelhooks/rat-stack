@@ -99,7 +99,7 @@ it("links only routes the site serves, always as absolute URLs", () => {
 
 it("leaves the people, video and lore inventories on their own indexes", () => {
   const children = catalog.pageRoutes.filter((route) =>
-    /^\/(?:all-stars|tube|lore)\/[^/]+$/u.test(route)
+    /^\/(?:community|tube|lore)\/[^/]+$/u.test(route)
   );
 
   const linked = children.filter(

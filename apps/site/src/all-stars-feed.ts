@@ -47,7 +47,7 @@ const profileEntries = (
     category: profile.kind,
     date: profile.updated,
     summary: profile.bio[0].text,
-    title: `${profile.name} on Ratstack all stars`,
+    title: `${profile.name} on Ratstack community`,
     url: `${origin}${profile.route}`,
   },
   ...profile.newsRows.map((item) => ({
@@ -78,10 +78,10 @@ export const allStarsAtomFeed = (
 
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>Ratstack all stars</title>
-  <link rel="self" href="${xmlText(origin)}/all-stars.xml"/>
-  <link rel="alternate" href="${xmlText(origin)}/all-stars"/>
-  <id>${xmlText(origin)}/all-stars</id>
+  <title>Ratstack community</title>
+  <link rel="self" href="${xmlText(origin)}/community.xml"/>
+  <link rel="alternate" href="${xmlText(origin)}/community"/>
+  <id>${xmlText(origin)}/community</id>
   <updated>${entries[0]?.date ?? "1970-01-01"}T00:00:00Z</updated>
 ${entries.map(entryXml).join("\n")}
 </feed>

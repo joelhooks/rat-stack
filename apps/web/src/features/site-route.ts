@@ -33,6 +33,6 @@ export const directoryRouter = () => "/directory";
 
 export const searchRouter = () => "/search";
 
-export const allStarsRouter = () => "/all-stars";
+export const allStarsRouter = () => "/community";
 
-export const allStarsFeedRouter = () => "/all-stars.xml";
+export const allStarsFeedRouter = () => "/community.xml";
