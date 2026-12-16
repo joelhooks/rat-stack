@@ -1093,9 +1093,10 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
               decodeSandbox,
               (failure) =>
                 failure.kind === "ExecutionFailure" &&
-                failure.message
-                  .toLowerCase()
-                  .includes("not permitted to access the internet")
+                (failure.message === "fetch is not defined" ||
+                  failure.message
+                    .toLowerCase()
+                    .includes("not permitted to access the internet"))
             )
           )
         )
