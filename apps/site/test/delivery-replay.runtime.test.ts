@@ -39,17 +39,21 @@ test.provider(
 
       const call = Effect.fnUntraced(function* call(
         query: string,
-        status = 200
+        status = 200,
+        owner = id
       ) {
-        const response = yield* HttpClient.get(new URL(`/${id}?${query}`, url));
+        const response = yield* HttpClient.get(
+          new URL(`/${owner}?${query}`, url)
+        );
+
         const text = yield* response.text;
         expect(response.status, query).toBe(status);
 
         return text;
       });
 
-      const inspect = (key = id) =>
-        call(`key=${key}`).pipe(
+      const inspect = (key = id, owner = id) =>
+        call(`key=${key}`, 200, owner).pipe(
           Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Snapshot)))
         );
 
@@ -60,8 +64,8 @@ test.provider(
           )
         );
 
-      const close = (attempts: number) =>
-        call(`close=${attempts}`).pipe(
+      const close = (attempts: number, key = id) =>
+        call(`close=${attempts}&key=${key}`).pipe(
           Effect.flatMap(
             Schema.decodeEffect(Schema.fromJsonString(DeliveryDeadLetter))
           )
@@ -94,7 +98,7 @@ test.provider(
         key: id,
         attempts: 5,
         reason: "unconfirmed",
-        alreadyApplied: true,
+        remoteEffect: "applied",
       });
       yield* call("restart", 503);
       expect(yield* apply(1)).toEqual(
@@ -109,8 +113,33 @@ test.provider(
       const exhausted = yield* apply(6, "dropped");
       expect(exhausted._tag).toBe("DeadLettered");
       expect(exhausted).toMatchObject({
-        deadLetter: { key: "dropped", attempts: 5, alreadyApplied: false },
+        deadLetter: {
+          key: "dropped",
+          attempts: 5,
+          remoteEffect: "not-applied",
+        },
       });
+      const remote = yield* random.uuidV4();
+      yield* call("attempt=5&key=unconfirmed&loseAck", 504, remote);
+      const recipient = yield* inspect("unconfirmed", remote);
+      expect(recipient.effects).toBe(1);
+      const uncertain = yield* close(5, "unconfirmed");
+      expect(uncertain).toMatchObject({
+        key: "unconfirmed",
+        remoteEffect: "unknown",
+      });
+      const beforeRestart = yield* inspect("unconfirmed");
+      yield* call("restart", 503);
+      const afterRestart = yield* inspect("unconfirmed");
+      expect(afterRestart.generation).toBeGreaterThan(beforeRestart.generation);
+      expect(afterRestart.state).toEqual({
+        receipt: null,
+        deadLetter: uncertain,
+      });
+      expect(yield* close(2, "unconfirmed")).toEqual(uncertain);
+      expect(yield* apply(1, "unconfirmed")).toEqual(
+        DeliveryOutcome.cases.DeadLettered.make({ deadLetter: uncertain })
+      );
       expect(yield* apply(1, "dropped")).toEqual(exhausted);
       expect((yield* inspect("dropped")).effects).toBe(1);
 

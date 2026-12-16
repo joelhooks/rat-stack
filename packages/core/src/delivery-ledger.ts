@@ -34,12 +34,13 @@ const Exhaustion = Schema.Struct({
   key: DeliveryKey,
   attempts: Attempt,
   reason: Schema.NonEmptyString,
+  remoteEffect: Schema.optionalKey(Schema.Literals(["unknown", "not-applied"])),
 });
 
 export const DeliveryDeadLetter = Schema.Struct({
   ...Exhaustion.fields,
   deadLetteredAt: Schema.Int,
-  alreadyApplied: Schema.Boolean,
+  remoteEffect: Schema.Literals(["applied", "not-applied", "unknown"]),
 });
 
 export const DeliveryOutcome = Schema.TaggedUnion({
@@ -54,7 +55,8 @@ export const DeliveryState = Schema.Struct({
 }).check(
   Schema.makeFilter(
     ({ receipt, deadLetter }) =>
-      deadLetter === null || deadLetter.alreadyApplied === (receipt !== null)
+      deadLetter === null ||
+      (deadLetter.remoteEffect === "applied") === (receipt !== null)
   )
 );
 
@@ -102,7 +104,8 @@ const close = Effect.fnUntraced(function* close(
 
   const deadLetter = yield* Schema.decodeEffect(DeliveryDeadLetter)({
     ...input,
-    alreadyApplied: state.receipt !== null,
+    remoteEffect:
+      state.receipt === null ? (input.remoteEffect ?? "unknown") : "applied",
     deadLetteredAt: yield* Clock.currentTimeMillis,
   });
 
@@ -145,6 +148,7 @@ export const makeDeliveryLedger = (transaction: DeliveryTransaction) =>
               key,
               attempts: maxAttempts,
               reason: "attempt-limit",
+              remoteEffect: "not-applied",
             });
 
             return {

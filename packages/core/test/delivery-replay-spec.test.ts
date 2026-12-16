@@ -36,6 +36,7 @@ const cases = [
   ["FreshKeyOnRetry", "StableKeyAcrossRetries"],
   ["FreshKeyOnRetry", "AtMostOneEffect"],
   ["SilentDrop", "NoSilentDrop"],
+  ["CoerceUnknown", "UnknownRemoteEffectPreserved"],
   ["LostAckOverwritesDeadLetter", "DeadLetterIsTerminal"],
 ] as const;
 
@@ -55,6 +56,7 @@ const check = Effect.fnUntraced(function* check(
     Duplicate: files.readFileString(`${base}Duplicate.cfg`),
     ForgetLedger: files.readFileString(`${base}ForgetLedger.cfg`),
     FreshKeyOnRetry: files.readFileString(`${base}FreshKeyOnRetry.cfg`),
+    CoerceUnknown: files.readFileString(`${base}CoerceUnknown.cfg`),
     SilentDrop: files.readFileString(`${base}SilentDrop.cfg`),
     LostAckOverwritesDeadLetter: files.readFileString(
       `${base}LostAckOverwritesDeadLetter.cfg`
@@ -196,6 +198,7 @@ const replay = Effect.fnUntraced(
 
     const keys: string[] = [];
     let confirmed = false;
+    let uncertain = false;
     let copy: { key: string; attempt: number } | undefined;
     let lateAck = false;
     let active: Effect.Success<ReturnType<typeof startAttempt>> | undefined;
@@ -227,12 +230,18 @@ const replay = Effect.fnUntraced(
 
       if (keys.length === maxAttempts) {
         if (fault !== "SilentDrop") {
+          const exhaustion = {
+            key: submissionId,
+            attempts: keys.length,
+            reason: "attempt-limit",
+          };
+
           yield* ledger
-            .recordDeadLetter({
-              key: submissionId,
-              attempts: keys.length,
-              reason: "attempt-limit",
-            })
+            .recordDeadLetter(
+              uncertain && fault !== "CoerceUnknown"
+                ? exhaustion
+                : { ...exhaustion, remoteEffect: "not-applied" }
+            )
             .pipe(Effect.orDie);
         }
 
@@ -286,6 +295,7 @@ const replay = Effect.fnUntraced(
         attempts: number;
         effects: number;
         phase: string;
+        remoteEffect: string;
         keys: string | undefined;
       },
       never,
@@ -315,6 +325,14 @@ const replay = Effect.fnUntraced(
         ["LoseAck", expire],
         ["DropPacket", expire],
         [
+          "Unconfirmed",
+          () => {
+            uncertain = true;
+
+            return expire();
+          },
+        ],
+        [
           "Timeout",
           () => {
             lateAck = true;
@@ -329,6 +347,9 @@ const replay = Effect.fnUntraced(
           attempts: keys.length,
           effects: recipient.deliveries.length,
           phase: JSON.stringify(yield* phase),
+          remoteEffect: JSON.stringify(
+            (yield* ledgerState).deadLetter?.remoteEffect ?? "open"
+          ),
           keys:
             invariant === "StableKeyAcrossRetries"
               ? `<<${keys.join(", ")}>>`
@@ -339,6 +360,7 @@ const replay = Effect.fnUntraced(
         attempts: Number(state.attempts),
         effects: Number(state.effects),
         phase: String(state.phase),
+        remoteEffect: String(state.remoteEffect),
         keys: invariant === "StableKeyAcrossRetries" ? state.keys : undefined,
       }),
     };
@@ -368,22 +390,25 @@ const replay = Effect.fnUntraced(
       yield* expire();
     } else {
       expect(keys).toHaveLength(maxAttempts);
-      const unsafe = fault === "SilentDrop" ? "dropped" : "done";
-      expect(yield* phase).toBe(fault ? unsafe : "dead_letter");
 
       if (!fault) {
+        expect(yield* phase).toBe("dead_letter");
         const { receipt, deadLetter } = yield* ledgerState;
         expect(deadLetter).toMatchObject({
           key: submissionId,
           attempts: maxAttempts,
-          alreadyApplied: invariant === "DeadLetterIsTerminal",
+          remoteEffect: new Map([
+            ["DeadLetterIsTerminal", "applied"],
+            ["UnknownRemoteEffectPreserved", "unknown"],
+            ["NoSilentDrop", "not-applied"],
+          ]).get(invariant),
         });
         expect(receipt !== null).toBe(invariant === "DeadLetterIsTerminal");
       }
 
       expect(yield* read).toBeUndefined();
       expect(recipient.deliveries).toEqual(
-        invariant === "NoSilentDrop" ? [] : [submissionId]
+        invariant === "DeadLetterIsTerminal" ? [submissionId] : []
       );
     }
   },
@@ -406,7 +431,7 @@ it.layer(protocolLayer, { excludeTestServices: true })(
         Effect.gen(function* safety() {
           const result = yield* check("");
           expect(result.kind).toBe("checked");
-          expect(result.kind === "checked" && result.distinct).toBe(15_060);
+          expect(result.kind === "checked" && result.distinct).toBe(15_196);
         })
     );
 
