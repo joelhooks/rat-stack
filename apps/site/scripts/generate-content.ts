@@ -2265,6 +2265,16 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       "named-storage-dark.webp",
       "queue-pressure-light.webp",
       "queue-pressure-dark.webp",
+      "browser-send-path-light.svg",
+      "browser-send-path-dark.svg",
+      "lifecycles-are-machines-light.svg",
+      "lifecycles-are-machines-dark.svg",
+      "trace-parent-or-link-light.svg",
+      "trace-parent-or-link-dark.svg",
+      "layers-dependencies-light.webp",
+      "layers-dependencies-dark.webp",
+      "ui-behaviour-scene-light.webp",
+      "ui-behaviour-scene-dark.webp",
     ],
     (fileName) => {
       const source = `apps/site/content/diagrams/${fileName}`;
