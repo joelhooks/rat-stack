@@ -3,11 +3,12 @@ import { Runtime, Schema } from "effect";
 
 import { RollbackReceiptSchema } from "./contracts.js";
 import { ProfileNameSchema } from "./profile-name.js";
-import { refusalFix, refusalMessage, RefusalReasonSchema } from "./refusals.js";
+import { refusalFix, refusalGuide, RefusalReasonSchema } from "./refusals.js";
 import type { RefusalReason } from "./refusals.js";
 
 export const WatchOutcomeSchema = Schema.Literals([
   "passed",
+  "held",
   "rolled-back",
   "rollback-failed",
   "crashed",
@@ -31,6 +32,7 @@ export type WatchReceipt = typeof WatchReceiptSchema.Type;
 
 const failureReasons: Record<Exclude<WatchOutcome, "passed">, RefusalReason> = {
   crashed: "post-deploy-watch-crashed",
+  held: "post-deploy-watch-held",
   interrupted: "post-deploy-watch-interrupted",
   "rollback-failed": "post-deploy-watch-rollback-failed",
   "rolled-back": "post-deploy-watch-failed",
@@ -67,6 +69,7 @@ export const watchReceipt = (
 
 const exitCodes: Record<WatchOutcome, number> = {
   crashed: 5,
+  held: 3,
   interrupted: 3,
   passed: 0,
   "rollback-failed": 4,
@@ -81,10 +84,22 @@ export class DeployWatchFailed extends Schema.TaggedError<
   receipt: WatchReceiptSchema,
 }) {
   override get message() {
-    return refusalMessage(
-      this.reason,
-      `Post-deploy watch for ${this.receipt.profile}`
+    const { check, profile, rollback } = this.receipt;
+    const named = check === undefined ? "" : ` (${check.reason})`;
+    const stopped = rollback?.failure;
+    const at = stopped?.worker === undefined ? "" : ` at ${stopped.worker}`;
+
+    const why =
+      stopped === undefined
+        ? refusalGuide(this.reason).why
+        : `${refusalGuide(this.reason).why} The rollback stopped${at} with \`${stopped.reason}\`: ${refusalGuide(stopped.reason).why}`;
+
+    const fix = refusalGuide(stopped?.reason ?? this.reason).fix.replaceAll(
+      "<profile>",
+      profile
     );
+
+    return `Post-deploy watch for ${profile}${named} refused: ${this.reason}. ${why} Fix: ${fix}`;
   }
 
   override get [Runtime.errorExitCode]() {

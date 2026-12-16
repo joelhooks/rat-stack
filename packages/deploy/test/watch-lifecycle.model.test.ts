@@ -27,6 +27,7 @@ import { watchFailure } from "../src/watch-receipt.js";
 const WatchSignal = Schema.Literals([
   "pass",
   "fail",
+  "hold",
   "unknown",
   "crash",
   "refused",
@@ -86,6 +87,16 @@ const watchCheck = (signal: typeof WatchSignal.Type): Verdict => {
     };
   }
 
+  if (signal === "hold") {
+    return {
+      ...observed,
+      control: 1,
+      exitCode: 3,
+      outcome: "not-settled",
+      status: "hold",
+    };
+  }
+
   return {
     ...observed,
     control: 0,
@@ -110,6 +121,10 @@ const applied: ApplyReceipt = {
 const passed: Verdict = { ...watchCheck("pass"), check: "synthetic" };
 
 const finishedOutcome = (scenario: ScenarioCase): WatchOutcome => {
+  if (scenario.watch === "hold") {
+    return "held";
+  }
+
   if (scenario.watch !== "pass" && scenario.watch !== "fail") {
     return "crashed";
   }
@@ -374,7 +389,7 @@ const replay = Effect.fn("replayWatchLifecycle")(function* replay(
 
 describe("post-deploy watch lifecycle", () => {
   it.effect.prop(
-    "the verdict returns before the watch; a later watch failure rolls back; an interrupt records why and never rolls back",
+    "the verdict returns before the watch; a later watch failure rolls back; a transport hold and an interrupt record why and never roll back",
     { scenario: Scenario },
     ({ scenario }) => replay(scenario).pipe(Effect.scoped),
     { arbitrary: { runs: 300 } }

@@ -26,6 +26,7 @@ export const RefusalReasonSchema = Schema.Literals([
   "post-deploy-checks-rolled-back",
   "post-deploy-watch-crashed",
   "post-deploy-watch-failed",
+  "post-deploy-watch-held",
   "post-deploy-watch-interrupted",
   "post-deploy-watch-rollback-failed",
   "previous-live-version-not-single-deployment",
@@ -60,6 +61,7 @@ export const RefusalReasonSchema = Schema.Literals([
   "worker-readback-name-duplicate",
   "worker-readback-name-invalid",
   "worker-rollback-refused",
+  "worker-rollback-unconfirmed",
   "worker-scripts-list-refused",
   "worker-state-read-refused",
   "worker-version-deadline-invalid",
@@ -176,6 +178,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "post-deploy-watch-failed": {
     fix: "read `check` in `.rat/deploy/<profile>/last-watch.json`, fix the failing route, then rerun `pnpm deploy:prod --profile <profile> --yes`.",
     why: "The watch saw a failing route after the healthy verdict, so the driver restored the prior Worker versions.",
+  },
+  "post-deploy-watch-held": {
+    fix: "read `check` in `.rat/deploy/<profile>/last-watch.json` and run `pnpm site:smoke` from another network; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",
+    why: "The watch stopped because requests failed in transport (status 0: no answer, a reset or a timeout), and every answer that did arrive was OK. Transport failures point at the network between the driver and the site, not at the release, so the driver did not roll back and the release is live.",
   },
   "post-deploy-watch-interrupted": {
     fix: "run `pnpm site:smoke`; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",
@@ -312,6 +318,10 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "worker-rollback-refused": {
     fix: "confirm the profile's token can edit Workers, then rerun `pnpm deploy:rollback --profile <profile> --yes`.",
     why: "Cloudflare refused to restore the prior Worker version.",
+  },
+  "worker-rollback-unconfirmed": {
+    fix: "read `failure` in `.rat/deploy/<profile>/last-rollback.json`, then rerun `pnpm deploy:rollback --profile <profile> --yes`.",
+    why: "Cloudflare accepted the restore, but the Worker's live deployment did not read back as the prior version.",
   },
   "worker-scripts-list-refused": {
     fix: `confirm ${cloudflareRead}`,

@@ -244,7 +244,9 @@ const rollback = createEffectLogic({
           if (Schema.is(RollbackFailed)(failure)) {
             const failed = {
               kind: "failed" as const,
-              reason: `rollback-${failure.receipt.outcome}`,
+              reason:
+                failure.receipt.failure?.reason ??
+                `rollback-${failure.receipt.outcome}`,
               receipt: failure.receipt,
             };
 
@@ -937,9 +939,15 @@ export const deployMachine = setupEffect({
 
           return {
             context: {
-              watch: watchReceipt(context.input.profile, "crashed", {
-                check: event.output.value,
-              }),
+              watch: watchReceipt(
+                context.input.profile,
+                event.output.value.outcome === "not-settled"
+                  ? "held"
+                  : "crashed",
+                {
+                  check: event.output.value,
+                }
+              ),
             },
             target: "recordingWatch",
           };

@@ -66,6 +66,17 @@ export class WatchFailed extends Schema.TaggedError<
   ]),
 }) {}
 
+export type WatchFailureReason = WatchFailed["reason"];
+
+const transportOnlyReasons: ReadonlySet<WatchFailureReason> = new Set([
+  "persistent-transport-failure",
+  "cycle-unreachable",
+  "transport-blip-ratio",
+]);
+
+export const watchDisposition = (reason: WatchFailureReason) =>
+  transportOnlyReasons.has(reason) ? "hold" : "fail";
+
 export const failureBodyBytes = 4096;
 
 const isUnprintable = (codePoint: number) =>
@@ -580,6 +591,31 @@ export const watchDeployment = Effect.fn("watchDeployment")(
   Effect.scoped
 );
 
+const watchOutcome = (reason: WatchFailureReason | undefined) => {
+  if (reason === undefined) {
+    return {
+      exitCode: 0,
+      outcome: "passed",
+      reason: "bounded-watch-confirmed",
+      status: "green",
+    } as const;
+  }
+
+  return watchDisposition(reason) === "hold"
+    ? ({
+        exitCode: 3,
+        outcome: "not-settled",
+        reason: `WatchHeld:${reason}`,
+        status: "hold",
+      } as const)
+    : ({
+        exitCode: 2,
+        outcome: "failed",
+        reason: `WatchFailed:${reason}`,
+        status: "red",
+      } as const);
+};
+
 export const watchVerdict = Effect.fn("watchVerdict")(function* watchVerdict(
   baseUrl: string
 ) {
@@ -612,11 +648,6 @@ export const watchVerdict = Effect.fn("watchVerdict")(function* watchVerdict(
       source: `${baseUrl}${row.route}`,
       status: JSON.stringify(row),
     })),
-    reason: failed
-      ? `WatchFailed:${result.failure.reason}`
-      : "bounded-watch-confirmed",
-    ...(failed
-      ? { exitCode: 2, outcome: "failed", status: "red" }
-      : { exitCode: 0, outcome: "passed", status: "green" }),
+    ...watchOutcome(failed ? result.failure.reason : undefined),
   } satisfies Verdict;
 });

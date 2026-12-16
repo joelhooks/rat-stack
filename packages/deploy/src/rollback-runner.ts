@@ -3,6 +3,7 @@ import { Clock, Context, Effect, Layer, Option, Result } from "effect";
 
 import { measuredCheck, postDeployChecks } from "./checks.js";
 import type {
+  RollbackFailure,
   RollbackInput,
   RollbackReceipt,
   RollbackSource,
@@ -49,7 +50,13 @@ export class RollbackRunner extends Context.Service<
               () =>
                 // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Rollback failures expose a receipt only; upstream provider and receipt errors must not retain credential material.
                 new RollbackFailed({
-                  receipt: { ...receipt, outcome: "unknown" },
+                  receipt: {
+                    ...receipt,
+                    failure: receipt.failure ?? {
+                      reason: "receipt-write-refused",
+                    },
+                    outcome: "unknown",
+                  },
                   recorded: false,
                 })
             ),
@@ -73,13 +80,24 @@ export class RollbackRunner extends Context.Service<
 
           yield* record(receipt);
 
-          const session = yield* deployments.forProfile(source.profile).pipe(
-            Effect.mapError(
-              () =>
-                // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Profile failures can contain credentials before redaction; the rollback error must stay opaque.
-                new RollbackFailed({ receipt })
-            )
-          );
+          const stopped = Effect.fnUntraced(function* stopRollback(
+            failure: RollbackFailure
+          ) {
+            receipt = { ...receipt, failure, outcome: "failed" };
+            yield* record(receipt);
+
+            return yield* new RollbackFailed({ receipt });
+          });
+
+          const opened = yield* deployments
+            .forProfile(source.profile)
+            .pipe(Effect.result);
+
+          if (Result.isFailure(opened)) {
+            return yield* stopped({ reason: opened.failure.reason });
+          }
+
+          const session = opened.success;
 
           const completed: string[] = [];
           const confirmed: Record<string, string> = {};
@@ -97,11 +115,18 @@ export class RollbackRunner extends Context.Service<
               return Option.isSome(live) && live.value === version;
             }).pipe(Effect.result);
 
-            if (Result.isFailure(restored) || !restored.success) {
-              receipt = Object.assign(receipt, { outcome: "failed" });
-              yield* record(receipt);
+            if (Result.isFailure(restored)) {
+              return yield* stopped({
+                reason: restored.failure.reason,
+                worker,
+              });
+            }
 
-              return yield* new RollbackFailed({ receipt });
+            if (!restored.success) {
+              return yield* stopped({
+                reason: "worker-rollback-unconfirmed",
+                worker,
+              });
             }
 
             completed.push(worker);
