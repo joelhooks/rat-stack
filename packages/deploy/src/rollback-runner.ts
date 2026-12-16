@@ -3,6 +3,7 @@ import { Clock, Context, Effect, Layer, Option, Result } from "effect";
 
 import { measuredCheck, postDeployChecks } from "./checks.js";
 import type {
+  RollbackFailure,
   RollbackInput,
   RollbackReceipt,
   RollbackSource,
@@ -46,20 +47,39 @@ export class RollbackRunner extends Context.Service<
         const record = (receipt: RollbackReceipt) =>
           receipts.saveRollback(receipt).pipe(
             Effect.mapError(
-              () =>
+              (refused) =>
                 // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Rollback failures expose a receipt only; upstream provider and receipt errors must not retain credential material.
                 new RollbackFailed({
-                  receipt: { ...receipt, outcome: "unknown" },
+                  receipt: {
+                    ...receipt,
+                    failure: receipt.failure ?? { reason: refused.reason },
+                    outcome: "unknown",
+                  },
                   recorded: false,
                 })
             ),
             Effect.as(receipt)
           );
 
+        const stop = Effect.fnUntraced(function* stop(
+          receipt: RollbackReceipt,
+          failure: RollbackFailure
+        ) {
+          const failed: RollbackReceipt = {
+            ...receipt,
+            failure,
+            outcome: "failed",
+          };
+
+          yield* record(failed);
+
+          return yield* new RollbackFailed({ receipt: failed });
+        });
+
         const restore = Effect.fn("RollbackRunner.restore")(function* restore(
           source: RollbackSource
         ) {
-          let receipt: RollbackReceipt = {
+          const started: RollbackReceipt = {
             checks: [],
             completed: [],
             observedAt: yield* Clock.currentTimeMillis,
@@ -71,15 +91,19 @@ export class RollbackRunner extends Context.Service<
             versions: {},
           };
 
+          let receipt = started;
+
           yield* record(receipt);
 
-          const session = yield* deployments.forProfile(source.profile).pipe(
-            Effect.mapError(
-              () =>
-                // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Profile failures can contain credentials before redaction; the rollback error must stay opaque.
-                new RollbackFailed({ receipt })
-            )
-          );
+          const opened = yield* deployments
+            .forProfile(source.profile)
+            .pipe(Effect.result);
+
+          if (Result.isFailure(opened)) {
+            return yield* stop(receipt, { reason: opened.failure.reason });
+          }
+
+          const session = opened.success;
 
           const completed: string[] = [];
           const confirmed: Record<string, string> = {};
@@ -97,19 +121,27 @@ export class RollbackRunner extends Context.Service<
               return Option.isSome(live) && live.value === version;
             }).pipe(Effect.result);
 
-            if (Result.isFailure(restored) || !restored.success) {
-              receipt = Object.assign(receipt, { outcome: "failed" });
-              yield* record(receipt);
+            if (Result.isFailure(restored)) {
+              return yield* stop(receipt, {
+                reason: restored.failure.reason,
+                worker,
+              });
+            }
 
-              return yield* new RollbackFailed({ receipt });
+            if (!restored.success) {
+              return yield* stop(receipt, {
+                reason: "worker-rollback-unconfirmed",
+                worker,
+              });
             }
 
             completed.push(worker);
             confirmed[worker] = version;
-            receipt = Object.assign(receipt, {
+            receipt = {
+              ...started,
               completed: [...completed],
               versions: { ...confirmed },
-            });
+            };
             yield* record(receipt);
           }
 
@@ -123,13 +155,15 @@ export class RollbackRunner extends Context.Service<
         const check = Effect.fn("RollbackRunner.check")(function* check(
           receipt: RollbackReceipt
         ) {
-          const session = yield* deployments.forProfile(receipt.profile).pipe(
-            Effect.mapError(
-              () =>
-                // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Profile failures can contain credentials before redaction; the rollback error must stay opaque.
-                new RollbackFailed({ receipt, recorded: false })
-            )
-          );
+          const opened = yield* deployments
+            .forProfile(receipt.profile)
+            .pipe(Effect.result);
+
+          if (Result.isFailure(opened)) {
+            return yield* stop(receipt, { reason: opened.failure.reason });
+          }
+
+          const session = opened.success;
 
           const generation = receipt.source.receipt.previousContentGeneration;
 
@@ -147,10 +181,8 @@ export class RollbackRunner extends Context.Service<
                   receipt.observedAt,
                   { rateLimit: "wait-once", thirdParty: "exclude" }
                 ).pipe(
-                  Effect.mapError(
-                    () =>
-                      // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- Rollback diagnostics are restricted to receipt checks; untrusted upstream HTTP details must not survive as causes.
-                      new RollbackFailed({ receipt, recorded: false })
+                  Effect.catch((error) =>
+                    stop(receipt, { reason: error.reason })
                   )
                 );
 
@@ -177,7 +209,26 @@ export class RollbackRunner extends Context.Service<
             outcome = "failed";
           }
 
-          return { ...receipt, checks, outcome } satisfies RollbackReceipt;
+          const unsettled = checks
+            .filter((value) => gateOutcome(value) !== "pass")
+            .map((value) => value.check);
+
+          const qualified = { ...receipt, checks, outcome };
+
+          if (outcome === "healthy") {
+            return qualified satisfies RollbackReceipt;
+          }
+
+          return {
+            ...qualified,
+            failure: {
+              checks: unsettled,
+              reason:
+                outcome === "failed"
+                  ? "rollback-qualification-failed"
+                  : "rollback-qualification-unsettled",
+            },
+          } satisfies RollbackReceipt;
         });
 
         const services =

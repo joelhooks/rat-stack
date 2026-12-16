@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import { gateOutcome } from "@rat-stack/check-harness";
 import { Clock, Effect, Fiber, Layer, Result, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -14,10 +15,15 @@ import {
   transportFailureCycles,
   watchCompletionFailureReason,
   watchDeployment,
+  watchDisposition,
   watchFailureReason,
   watchVerdict,
 } from "../src/watch.js";
-import type { WatchEvidence, WatchObservation } from "../src/watch.js";
+import type {
+  WatchEvidence,
+  WatchFailureReason,
+  WatchObservation,
+} from "../src/watch.js";
 import { runOnActorClock } from "./actor-clock.js";
 
 const Outcome = Schema.Literals([-1, 0, 200, 404, 503]);
@@ -92,7 +98,7 @@ it.prop(
         completeWindow &&
         cycle.some((_, route) => recent.every((rows) => rows[route] === 0));
 
-      let reason: string | undefined;
+      let reason: WatchFailureReason | undefined;
 
       if (httpFailed) {
         reason = "non-200-or-incomplete-watch";
@@ -103,6 +109,9 @@ it.prop(
       }
 
       expect(watchFailureReason(evidence)).toBe(reason);
+      expect(reason === undefined || watchDisposition(reason)).toBe(
+        reason === undefined || (httpFailed ? "fail" : "hold")
+      );
       expect(evidence.observations).toHaveLength(
         history
           .slice(0, index + 1)
@@ -463,7 +472,7 @@ it.effect(
 );
 
 it.effect(
-  "a completed sweep fails coverage when a route never returned a real response",
+  "a completed sweep holds on coverage when a route never returned a real response",
   () =>
     Effect.gen(function* uncovered() {
       const routes = Array.from({ length: 37 }, (_, index) => `/r/${index}`);
@@ -478,6 +487,7 @@ it.effect(
       if (Result.isFailure(result)) {
         const { evidence } = result.failure;
         expect(result.failure.reason).toBe("route-coverage-incomplete");
+        expect(watchDisposition(result.failure.reason)).toBe("hold");
         expect(evidence.cycles).toBeGreaterThan(transportFailureCycles);
         expect(
           evidence.observations.some(
@@ -612,6 +622,40 @@ it.effect.prop(
       }
     }),
   { arbitrary: { runs: 20 } }
+);
+
+it.effect.prop(
+  "a watch that only lost transport holds without a rollback; a measured non-200 answer fails it",
+  { status: Schema.Literals([0, 404, 503]) },
+  ({ status }) =>
+    Effect.gen(function* transportHold() {
+      const client =
+        status === 0
+          ? transportSite(() => true)
+          : HttpClient.make((request) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response("down", { status })
+                )
+              )
+            );
+
+      const verdict = yield* runOnActorClock(
+        watchVerdict("https://example.test").pipe(
+          Effect.provideService(HttpClient.HttpClient, client)
+        ),
+        700_000
+      );
+
+      expect(gateOutcome(verdict)).toBe(status === 0 ? "unknown" : "fail");
+      expect(verdict.outcome).toBe(status === 0 ? "not-settled" : "failed");
+      expect(verdict.reason).toMatch(
+        status === 0 ? /^WatchHeld:/u : /^WatchFailed:/u
+      );
+      expect(verdict.counts.nonOk === 0).toBe(status === 0);
+    }),
+  { arbitrary: { runs: 6 } }
 );
 
 it.effect(

@@ -100,9 +100,21 @@ export const RollbackSourceSchema = Schema.Struct({
 
 export type RollbackSource = typeof RollbackSourceSchema.Type;
 
+export const RollbackFailureSchema = Schema.Struct({
+  checks: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  reason: RefusalReasonSchema,
+  worker: Schema.optionalKey(Schema.NonEmptyString),
+});
+
+export type RollbackFailure = typeof RollbackFailureSchema.Type;
+
 export const RollbackReceiptSchema = Schema.Struct({
   checks: Schema.Array(VerdictSchema),
   completed: Schema.Array(Schema.NonEmptyString),
+  failure: Schema.optionalKey(RollbackFailureSchema).annotateKey({
+    description:
+      "Why the rollback stopped: the refusal reason, the Worker when one failed, and the qualification checks that did not pass.",
+  }),
   observedAt: Schema.Natural,
   operation: Schema.Literal("rollback"),
   outcome: Schema.Literals([

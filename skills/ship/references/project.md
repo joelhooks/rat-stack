@@ -41,8 +41,10 @@ A refused plan stops before apply. The verdict's `resources` field names each re
 - Stored bodies escape control characters other than newline and tab as `\uXXXX` text.
 - A failed deploy whose apply receipt records prior Worker versions also prints the rollback command, unless the driver already rolled it back. A first deploy has nothing to restore, so it prints no command.
 - A deploy whose checks are not healthy reports `rollback`: `rolled-back`, `rollback-failed` or `not-attempted`, with `reason`, and the rollback receipt path only when that receipt was written. The outcome stays `failed` or `unknown` either way. The exit code is 2 for failed checks or 3 for held ones, and 4 when the rollback failed.
-- The post-deploy watch writes `.rat/deploy/<profile>/watch-<time>.json` and copies it to `last-watch.json`. Stdout gets the same receipt as one JSON line when the watch ends: `outcome` is `passed`, `rolled-back`, `rollback-failed`, `crashed` or `interrupted`, with `reason` and `fix` for anything but `passed`.
-- The exit code follows the watch: 0 passed, 2 rolled back, 3 interrupted, 4 rollback failed, 5 crashed.
+- The post-deploy watch writes `.rat/deploy/<profile>/watch-<time>.json` and copies it to `last-watch.json`. Stdout gets the same receipt as one JSON line when the watch ends: `outcome` is `passed`, `held`, `rolled-back`, `rollback-failed`, `crashed` or `interrupted`, with `reason` and `fix` for anything but `passed`.
+- Only a measured failing status rolls the watch back. The watch holds (`held`, reason `post-deploy-watch-held`, `check.reason` `WatchHeld:<why>`) when it could not measure the release: transport failures, a 429, a sitemap it could not read, a route it never reached, or a window that closed before the first cycle. A hold leaves the release live; read `check` in `last-watch.json` and run `pnpm site:smoke` before deciding.
+- When the automatic rollback fails, `rollback.failure` in the watch receipt and in `last-rollback.json` names the refusal reason, the Worker it stopped at and any qualification checks that did not pass. `rollbackRecorded: false` means `last-rollback.json` was not written.
+- The exit code follows the watch: 0 passed, 2 rolled back, 3 held or interrupted (read `reason` to tell them apart), 4 rollback failed, 5 crashed.
 
 The classifier reads native Alchemy plan values, including bindings and tasks. It never reads terminal formatting. Alchemy confirmations use the capability approval service. Other unattended prompts fail with a typed error.
 
@@ -65,8 +67,8 @@ The ten-minute watch probes both HTML and agent Accept headers.
 
 - It reads `/sitemap.xml` first. Every cycle probes six fixed routes and a slice of the sitemap routes. The slices cover every listed route in the first third of the watch, then repeat.
 - For each non-200 response it keeps the route, status, `cf-ray`, incident ID and the first 4 KB of the body. That is enough to tell a Cloudflare error page from an app error.
-- Two consecutive content-500 cycles stop it early. Any observed non-200 disqualifies the watch, even if the route recovers.
-- An empty sitemap or a route the watch never reached also fails it.
+- One measured failing status (any non-200 other than a 429) stops it and rolls back, even if the route recovers. So does a sitemap read cleanly with no routes in it.
+- Transport failures, a 429, a sitemap it could not read, a route it never reached and a window that closed before the first cycle hold instead: no rollback, exit 3.
 - The watch starts after the healthy verdict. It does not change the verdict; it writes its own receipt.
 - A failed watch rolls back automatically through the same path as `pnpm deploy:rollback`, under the approval given to `deployProd`, and records the rollback receipt inside the watch receipt.
 - A watch that crashes or never finishes proves nothing, so it does not roll back. An interrupted process records `interrupted` and nothing stays armed; run `pnpm site:smoke` and roll back by hand if it fails.
