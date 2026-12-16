@@ -33,7 +33,7 @@ const sourceTree = (...roots: readonly string[]): readonly ReadBoundary[] =>
   roots.map((root) => ({
     kind: "hashed",
     root,
-    exclude: ["**/*.generated.ts", "**/test/**"],
+    exclude: ["**/*.generated.ts", "**/test/**", "**/apps/*/dist/**"],
   }));
 
 const formalTree = (root: string): ReadBoundary => ({

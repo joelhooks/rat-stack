@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off asyncFunction:off newPromise:off globalTimers:off -- Black-box tests of the published ratstack package: they spawn dist/npm/ratstack as npm would install it and assert on its files, stdout, and an MCP stdio conversation. Node built-ins and a Promise-based stdio conversation are the right tools at that boundary.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -50,9 +50,16 @@ const verifyPackedFiles = (archive: string, files: readonly string[]) => {
   ).toStrictEqual([
     "README.md",
     "THIRD_PARTY_LICENSES.md",
+    "authority-matrix.d.ts",
+    "conformance.d.ts",
+    "conformance.js",
     "package.json",
     "ratstack",
     "ratstack.js",
+    "vectors/authority-boundary.v1.json",
+    "vectors/verdict-lattice.v1.json",
+    "verdict.d.ts",
+    "verdict.js",
   ]);
 
   const readMember = (file: string) =>
@@ -63,7 +70,12 @@ const verifyPackedFiles = (archive: string, files: readonly string[]) => {
 
   expect(readMember("THIRD_PARTY_LICENSES.md")).toContain("## effect@");
 
-  for (const file of ["ratstack.js", ...chunks]) {
+  for (const file of [
+    "ratstack.js",
+    "conformance.js",
+    "verdict.js",
+    ...chunks,
+  ]) {
     const source = readMember(file);
 
     for (const marker of [
@@ -75,6 +87,65 @@ const verifyPackedFiles = (archive: string, files: readonly string[]) => {
       expect(source.includes(marker), `${file} contains ${marker}`).toBe(false);
     }
   }
+};
+
+const verifyConformance = (archive: string, directory: string) => {
+  execFileSync("tar", ["-xf", archive, "-C", directory]);
+  const cwd = path.join(directory, "package");
+
+  expect(
+    statSync(path.join(cwd, "conformance.js")).size +
+      statSync(path.join(cwd, "verdict.js")).size
+  ).toBeLessThan(15_000);
+
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+    import assert from "node:assert/strict";
+    import { registerHooks } from "node:module";
+    import authority from "ratstack/vectors/authority-boundary.v1.json" with { type: "json" };
+    import verdicts from "ratstack/vectors/verdict-lattice.v1.json" with { type: "json" };
+
+    registerHooks({
+      resolve(specifier, context, next) {
+        assert.ok(["ratstack/conformance", "./verdict.js"].includes(specifier), specifier);
+        return next(specifier, context);
+      }
+    });
+    const kit = await import("ratstack/conformance");
+    assert.deepEqual(kit.verifyAuthorityVectors(authority), { total: 858, passed: 858, mismatches: [] });
+    assert.deepEqual(kit.verifyVerdictVectors(verdicts), { total: 68, passed: 68, mismatches: [] });
+
+    const decoder = () => kit.createReadingDecoder(Number, n => n === 0 ? "pass" : "fail");
+    const original = decoder();
+    const reading = original.read(0);
+    assert.ok(kit.isVerifiedReading(reading));
+    assert.ok(Object.isFrozen(reading));
+    assert.equal(kit.evaluateGate(original, reading), "pass");
+    assert.equal(kit.evaluateGate(original, { ...reading }), "unknown");
+    assert.equal(kit.evaluateGate(decoder(), reading), "unknown");
+  `,
+    ],
+    { cwd }
+  );
+
+  execFileSync(
+    "tsc",
+    [
+      "--ignoreConfig",
+      "--noEmit",
+      "--strict",
+      "--skipLibCheck",
+      "false",
+      "--module",
+      "nodenext",
+      "conformance.d.ts",
+    ],
+    { cwd }
+  );
 };
 
 const decodeJsonRpcResponse = Schema.decodeUnknownSync(
@@ -202,7 +273,7 @@ describe("published ratstack package", () => {
     }
   });
 
-  it("runs the installed tarball and serves exactly the local learn tools over MCP", async () => {
+  it("checks conformance without dependencies and serves only learn tools over MCP from the tarball", async () => {
     const directory = mkdtempSync(path.join(tmpdir(), "ratstack-pack-"));
 
     try {
@@ -226,6 +297,8 @@ describe("published ratstack package", () => {
         archive,
         pack.files.map((file) => file.path)
       );
+
+      verifyConformance(archive, directory);
 
       execFileSync(
         "npm",

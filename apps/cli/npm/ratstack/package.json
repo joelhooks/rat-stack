@@ -22,11 +22,26 @@
   "files": [
     "ratstack",
     "ratstack.js",
+    "conformance.js",
+    "conformance.d.ts",
+    "authority-matrix.d.ts",
+    "verdict.js",
+    "verdict.d.ts",
+    "vectors/",
     "assets/",
     "README.md",
     "THIRD_PARTY_LICENSES.md"
   ],
   "type": "module",
+  "exports": {
+    "./conformance": {
+      "types": "./conformance.d.ts",
+      "import": "./conformance.js",
+      "default": "./conformance.js"
+    },
+    "./vectors/authority-boundary.v1.json": "./vectors/authority-boundary.v1.json",
+    "./vectors/verdict-lattice.v1.json": "./vectors/verdict-lattice.v1.json"
+  },
   "engines": {
     "node": ">=24.18.0"
   }

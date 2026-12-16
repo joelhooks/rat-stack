@@ -190,7 +190,7 @@
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "!$TURBO_ROOT$/apps/**/*.generated.ts",
         "!$TURBO_ROOT$/packages/**/*.generated.ts",
-        "!$TURBO_ROOT$/tools/oxlint/anti-slop/**",
+        "$TURBO_ROOT$/.github/workflows/ci.yml",
         "!$TURBO_ROOT$/apps/*/.alchemy/local/**",
         "!$TURBO_ROOT$/apps/*/.alchemy/bundles/**",
         "!$TURBO_ROOT$/packages/*/.alchemy/local/**",

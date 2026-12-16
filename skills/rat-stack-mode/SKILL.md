@@ -22,11 +22,13 @@ A capability is one named action with shared value definitions and a server-side
 
 ## Specification and conformance
 
-Read [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) before changing a guarantee. Find the applicable law and the example that breaks it. Run `pnpm spec:telemetry` to check citations and list evidence by law. Rerun the cited checks and record any `not-checked` boundary.
+Read [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) before changing a guarantee. Find the applicable law and the example that breaks it. Read the [evidence by law](https://ratstack.sh/spec/telemetry.json). Run `pnpm spec:telemetry` to check citations locally. Rerun the cited checks and record any `not-checked` boundary.
 
 Use [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) to check bounded TLA+ protocols and replay counterexamples against [Effect](/lore/effect-basics). Keep the bounds and assumptions with each result.
 
-For another repository or a sandbox, use [`@rat-stack/capability/conformance`](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/formal) without Effect. Load the [926 JSON vectors](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors) separately. Pass your evaluators to `verifyAuthorityVectors` and `verifyVerdictVectors`. Keep sealed readings with the decoder that created them. The gate treats a copy as unknown. Export only counts across a reporting boundary.
+Use `ratstack/conformance` from npm without loading Effect. Download the [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [68 verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json). Pass your evaluators to `verifyAuthorityVectors` and `verifyVerdictVectors`.
+
+Keep sealed readings with the decoder that created them. The gate treats a copy as unknown. Export only counts across a reporting boundary.
 
 ## Non-negotiables
 

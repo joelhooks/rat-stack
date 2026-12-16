@@ -35,9 +35,9 @@ export const agentNextActions = (
   workshopTitle: string
 ) => `## Specification and conformance
 
-[Specification](${origin}/systems/specification) lists principles, seven falsifiable laws and their evidence. [Epistemic telemetry](${origin}/lore/epistemic-telemetry) distinguishes \`proved\`, \`bounded-checked\`, \`property-tested\` and \`not-checked\`. Use \`search\` then \`read({ id })\`, or append \`.md\` to a page URL.
+Read the [seven laws](${origin}/systems/specification), [evidence guide](${origin}/lore/epistemic-telemetry) and [JSON report](${origin}/spec/telemetry.json). Use \`search\` then \`read({ id })\`, or append \`.md\` to a page URL.
 
-\`@rat-stack/capability/conformance\` checks [926 JSON vectors](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors) for authority boundaries and the three-valued verdict lattice without Effect. Run \`pnpm spec:telemetry\` for evidence by law.
+The npm module \`ratstack/conformance\` checks [858 authority cases](${origin}/vectors/authority-boundary.v1.json) and [68 verdict cases](${origin}/vectors/verdict-lattice.v1.json) without loading Effect.
 
 ## Build with it
 

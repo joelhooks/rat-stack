@@ -26,6 +26,24 @@ Add the server to an MCP client:
 
 The server exposes the local learn tools only.
 
+## Check conformance
+
+Install `ratstack` and import the checks and cases separately. The checks have no runtime dependencies and load no Effect code.
+
+```js
+import {
+  verifyAuthorityVectors,
+  verifyVerdictVectors,
+} from "ratstack/conformance";
+import authority from "ratstack/vectors/authority-boundary.v1.json" with { type: "json" };
+import verdicts from "ratstack/vectors/verdict-lattice.v1.json" with { type: "json" };
+
+console.log(verifyAuthorityVectors(authority));
+console.log(verifyVerdictVectors(verdicts));
+```
+
+Each check returns `total`, `passed` and `mismatches`. Pass your own evaluator as the second argument to compare its results with the expected answers. The [evidence report](https://ratstack.sh/spec/telemetry.json) lists the checks behind each law.
+
 ## Source
 
 Built from [`apps/cli`](https://github.com/joelhooks/rat-stack/tree/main/apps/cli) and published from CI with npm provenance. `THIRD_PARTY_LICENSES.md` lists the bundled packages and their licenses.
