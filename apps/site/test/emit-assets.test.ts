@@ -430,6 +430,7 @@ it.effect(
           ...allStarsAvatarPaths,
           ...auditFiles.map((name) => `/skills/security-audit/${name}`),
           "/tokenmaxx/setup.md",
+          "/graph.md",
           "/tube/gaps.json",
         ].toSorted()
       );
