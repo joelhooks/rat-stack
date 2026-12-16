@@ -63,6 +63,21 @@ sources:
     publisher: "rat-stack"
     note: "The tests expect specific counterexamples in weaker configurations."
     accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md
+    title: "Authority and verdicts"
+    publisher: "rat-stack"
+    note: "The proof assumptions and how to run the portable checks."
+    accessed: "2026-12-16"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md
+    title: "Delivery after a lost acknowledgement"
+    publisher: "rat-stack"
+    note: "The retry bounds and the failures each replay exposes."
+    accessed: "2026-12-16"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/database/README.md
+    title: "Database"
+    publisher: "rat-stack"
+    note: "How to switch vendors and account for stored data."
+    accessed: "2026-12-16"
 ---
 
 ## What it does
@@ -89,22 +104,49 @@ Apply each law where its condition holds. The seven laws cover these decisions.
 
 [Epistemic telemetry](/lore/epistemic-telemetry) matches the evidence to each claim. The [fence](/glossary#f) includes [lint rules](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/oxlint.config.ts) that restrict imports. Checking what recovery finds after a crash takes a different test.
 
-Six [Lean proofs](https://github.com/joelhooks/rat-stack/blob/05446ffdacac362ece7b29eeceb4e37656c404de/packages/swag/formal/README.md) show that approved and shipped units together stay within stock in the Shelf model. Generated histories check whether the application agrees with the model after each command.
+Lean 4.37.0 checks 20 theorems across three models.
+
+- Six [Shelf theorems](https://github.com/joelhooks/rat-stack/blob/05446ffdacac362ece7b29eeceb4e37656c404de/packages/swag/formal/README.md) show how approved and shipped units stay within stock.
+- Five [Authority Policy theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Authority/Proofs.lean) cover decisions such as refusing a write when permission records are missing.
+- Nine [Verdict Lattice theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Verdict/Proofs.lean) cover how checks combine pass, fail and unknown. Only a pass opens the gate.
 
 ## How to check
 
-Build the checker with `pnpm --filter @rat-stack/spec build`.
+Run `pnpm spec:telemetry` in the checkout. The [JSON report](https://github.com/joelhooks/rat-stack/blob/main/packages/spec/src/telemetry.ts) lists evidence and unchecked claims by law. It also names the theorems and counts the test cases. Pull requests include the same report in the job summary.
+
+### Compare your implementation
+
+The [portable checks](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md) compare your answers with 926 examples. Each example pairs an input with its expected answer. The module `@rat-stack/capability/conformance` has no runtime dependencies.
+
+1. Load the [JSON files](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors).
+2. Pass the 858 authority cases and your decision function to `verifyAuthorityVectors`.
+3. Pass the 68 verdict cases and your function to `verifyVerdictVectors`.
+4. Look up each mismatch by its case ID.
+
+A reading carries a seal from the decoder that made it. Copying the fields loses that seal. The gate treats a copy as unknown. The seal cannot establish whether the source told the truth.
 
 ### Check a permission change
 
+Build the checker with `pnpm --filter @rat-stack/spec build`.
+
 1. Run `pnpm --filter @rat-stack/core test test/authority-boundary-spec.test.ts`.
-2. Read the [model assumptions](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#bounds-and-assumptions). The final permission check and the start of the write happen together.
-3. Follow the [two replays](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#action-map). One repeats the grant revocation. The other refreshes a token after a role downgrade.
+2. Read the [model assumptions](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#baseline-bounds-and-assumptions). The model treats the final permission check and the start of the write as one step.
+3. Follow the [two replays](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#baseline-action-map). One repeats the grant revocation. The other refreshes a token after a role downgrade.
 4. Compare the write counts. In each case, the old permission allows one write. The current permission blocks it.
 
 The checker explores 12,968 distinct states for one request. It compares decisions across session, HTTP and [MCP](/lore/mcp-is-another-surface). A missing lookup stops the write.
 
+The [approval model](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait) adds a wait for a person to approve a post. It covers 32 distinct states. The application checks permission again after approval. A revoked grant, a lower role or a failed lookup stops the post.
+
 The [replays](https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b2420156c831cf56e2986857/packages/spec/README.md#replay-a-race) run in memory. A deployment needs its own checks.
+
+### Lose a reply after delivery
+
+Run `pnpm --filter @rat-stack/core test test/delivery-replay-spec.test.ts`. The [delivery model](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md) explores 15,060 distinct states. Six weakened configurations produce seven counterexamples.
+
+The recipient applies a submission and the reply disappears. The sender retries with the same key. The recipient recognizes the key and returns a receipt without applying the submission again.
+
+After five attempts without confirmation, the sender records a dead letter. The test supplies the recipient ledger and this retry policy. Effects at an external provider remain `not-checked`.
 
 ### Check recovery after a crash
 
@@ -123,5 +165,7 @@ The [transactional outbox](https://github.com/joelhooks/rat-stack/blob/3be090c63
 Run `pnpm --filter @rat-stack/core test test/cartridge-removal.test.ts test/spec-ledger.test.ts`.
 
 The first test removes Events and Flags from separate copies of the site. Each copy must pass the type check. Adding back one import must break it. With the Events fallback, a request still returns its path and sets no visitor cookie.
+
+The same suite changes one import to switch between D1 and Hyperdrive Postgres. Each copy passes the type check without the other vendor. The [database procedure](https://github.com/joelhooks/rat-stack/blob/main/packages/database/README.md#state-disposition) explains which records need a transfer. A live migration remains `not-checked`.
 
 The second test checks the [ledger](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) against the files and rules in this checkout. You still need to check whether a live deployment stopped sending events and what happened to its stored data.

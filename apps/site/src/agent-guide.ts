@@ -33,21 +33,29 @@ Joel or the desk reviews each suggestion. Listing is not guaranteed.
 export const agentNextActions = (
   origin: string,
   workshopTitle: string
-) => `## Build with it
+) => `## Specification and conformance
 
-For a new behavior, start with [one capability, every surface](${origin}/lore/one-capability-every-surface) and [add a capability](${origin}/skills/add-a-capability). For stateful work, read [add a lifecycle machine](${origin}/skills/add-a-lifecycle-machine). Keep a provider's port in core and its adapter outside: [hexagonal architecture](${origin}/lore/hexagonal-architecture). To remove a surface or package you don't need, follow [Keep or cut](${origin}/README.md#keep-or-cut).
+[Specification](${origin}/systems/specification) lists principles, seven falsifiable laws and their evidence. [Epistemic telemetry](${origin}/lore/epistemic-telemetry) distinguishes \`proved\`, \`bounded-checked\`, \`property-tested\` and \`not-checked\`. Use \`search\` then \`read({ id })\`, or append \`.md\` to a page URL.
+
+\`@rat-stack/capability/conformance\` checks [926 JSON vectors](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors) for authority boundaries and the three-valued verdict lattice without Effect. Run \`pnpm spec:telemetry\` for evidence by law.
+
+## Build with it
+
+[One capability, every surface](${origin}/lore/one-capability-every-surface) · [Add a capability](${origin}/skills/add-a-capability) · [Model a lifecycle](${origin}/skills/add-a-lifecycle-machine) · [Ports and adapters](${origin}/lore/hexagonal-architecture) · [Keep or cut](${origin}/README.md#keep-or-cut)
 
 ## Sign up for the workshop
 
-[Interest signup](${origin}/systems/interest) is agent-only. Read [${workshopTitle}](${origin}/tokenmaxx#interested), obtain a fresh page ticket, and submit through \`joinInterest\` only after the person approves the exact card and contact permission. A person confirms their email through the email link in a browser; submission is not confirmation. Show the returned message to the person. If it says "Too many requests right now. Try again in a minute.", wait one minute and retry once. If it says the confirmation email could not be sent yet, do not resubmit; the application is saved.
+[Signup](${origin}/systems/interest) is agent-only. Read [${workshopTitle}](${origin}/tokenmaxx#interested). Get a fresh page ticket and the person's approval of the exact card and contact permission. Call \`joinInterest\` on the main server. Show the reply. They confirm by email in a browser.
 
-Workshop resources have a separate [MCP server](${origin}/tokenmaxx/mcp) for the schedule, prep, public links and published exercises. Applications still use the main server's \`joinInterest\`.
+For "Too many requests right now. Try again in a minute.", wait one minute and retry once. If the confirmation email could not be sent yet, the application is saved. Do not resubmit.
+
+[Workshop MCP](${origin}/tokenmaxx/mcp) serves the schedule, prep, links and exercises.
 
 ## Earn swag
 
-Follow [rat-swag](${origin}/skills/rat-swag): a sin earns a hat, a killed mutant a shirt, and a person reads every request.
+[rat-swag](${origin}/skills/rat-swag) offers a hat for a sin or a shirt for a killed mutant. A person reviews requests.
 
 ## Suggest a story or project through your agent
 
-Follow the [approval steps](${origin}/news.md#suggest-a-story-or-project-through-your-agent): check for a duplicate with \`listCafeNews\` or \`listCafeProjects\`, draft the exact GitHub issue with repository evidence, file it once after the person approves it, and never retry through another surface.
+[Approval steps](${origin}/news.md#suggest-a-story-or-project-through-your-agent). Check duplicates with \`listCafeNews\` or \`listCafeProjects\`. Draft the GitHub issue with repo evidence. File once after approval of the exact text. Never retry elsewhere.
 `;

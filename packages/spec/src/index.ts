@@ -41,3 +41,8 @@ export {
   specLedgerLinks,
   verifySpecLedger,
 } from "./ledger.js";
+
+export {
+  buildEpistemicTelemetry,
+  EpistemicTelemetryReport,
+} from "./telemetry.js";

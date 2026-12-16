@@ -256,7 +256,18 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/patterns-rule.test.ts": hashed(
       ".brain/data/learn-cards/*.ts"
     ),
-    "packages/core/test/spec-ledger.test.ts": hashed(
+    "scripts/spec-sources.ts": hashed(
+      "packages/swag/formal/**",
+      "packages/swag/scripts/check-lean.ts",
+      "packages/swag/test/Shelf.lean.oracle.ts",
+      "packages/capability/formal/**",
+      "packages/capability/scripts/check-lean.ts",
+      "packages/auth/test/database-auth.test.ts",
+      "apps/site/scripts/startup-report.ts",
+      "packages/spec/test/telemetry.test.ts",
+      ".brain/resources/lore/epistemic-telemetry.mdfx",
+      ".github/workflows/ci.yml",
+      "turbo.json",
       "SPEC.md",
       "AGENTS.md",
       "VISION.md",
