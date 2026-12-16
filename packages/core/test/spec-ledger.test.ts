@@ -32,11 +32,11 @@ it.effect(
       });
       expect(report.evidenceCounts).toEqual({
         proved: 3,
-        "bounded-checked": 11,
-        "property-tested": 5,
+        "bounded-checked": 12,
+        "property-tested": 7,
         "lint-fenced": 3,
         "review-only": 1,
-        "not-checked": 14,
+        "not-checked": 16,
       });
 
       for (const law of Object.values(report.byLaw)) {

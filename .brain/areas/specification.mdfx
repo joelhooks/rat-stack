@@ -63,15 +63,20 @@ sources:
     publisher: "rat-stack"
     note: "The tests expect specific counterexamples in weaker configurations."
     accessed: "2026-12-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md
+  - url: https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/capability/formal/README.md
     title: "Authority and verdicts"
     publisher: "rat-stack"
     note: "The proof assumptions and how to run the portable checks."
     accessed: "2026-12-16"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md
+  - url: https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/core/spec/DeliveryReplay.md
     title: "Delivery after a lost acknowledgement"
     publisher: "rat-stack"
     note: "The retry bounds and the failures each replay exposes."
+    accessed: "2026-12-16"
+  - url: https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/core/spec/SharedAlarm.md
+    title: "One alarm for several obligations"
+    publisher: "rat-stack"
+    note: "The deadline rules, five counterexamples and limits of the shared alarm model."
     accessed: "2026-12-16"
   - url: https://github.com/joelhooks/rat-stack/blob/main/packages/database/README.md
     title: "Database"
@@ -107,8 +112,8 @@ Apply each law where its condition holds. The seven laws cover these decisions.
 Lean 4.37.0 checks 26 theorems across three models.
 
 - Six [Shelf theorems](https://github.com/joelhooks/rat-stack/blob/05446ffdacac362ece7b29eeceb4e37656c404de/packages/swag/formal/README.md) show how approved and shipped units stay within stock.
-- Five [Authority Policy theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Authority/Proofs.lean) cover decisions such as refusing a write when permission records are missing.
-- Fifteen [Verdict Lattice theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Verdict/Proofs.lean) cover how checks combine pass, fail, unknown and retired. Retired gates leave other results unchanged. Only a pass opens the gate.
+- Five [Authority Policy theorems](https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/capability/formal/Authority/Proofs.lean) cover decisions such as refusing a write when permission records are missing.
+- Fifteen [Verdict Lattice theorems](https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/capability/formal/Verdict/Proofs.lean) cover how checks combine. A `retired` gate leaves other results unchanged. If every gate retires, the action stays blocked. Only a pass opens the gate.
 
 ## How to check
 
@@ -118,12 +123,16 @@ Run `pnpm spec:telemetry` in the checkout. Pull requests include the same report
 
 ### Compare your implementation
 
-The [portable checks](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md) compare your answers with 970 examples. Each example pairs an input with its expected answer. The npm module `ratstack/conformance` has no runtime dependencies.
+The [portable checks](https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/capability/formal/README.md) compare your answers with 970 examples called vectors. Each example pairs an input with its expected answer. The npm module `ratstack/conformance` has no runtime dependencies.
 
 1. Download the [authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json) as JSON.
 2. Pass the 858 authority cases and your decision function to `verifyAuthorityVectors`.
-3. Pass the 112 verdict cases and your function to `verifyVerdictVectors`.
+3. Pass the 112 verdict and gate cases and your function to `verifyVerdictVectors`.
 4. Look up each mismatch by its case ID.
+
+To check your own policy, pass your cases and decision function to `verifyAuthorityProfile`. Give each case a unique ID, input facts and an expected decision. The authority proofs cover only the reference policy.
+
+Use `assessEvidenceCompleteness` to check how much evidence you have. If one check fails and another returns unknown, the verdict is `fail` and the evidence is `partial`.
 
 A reading carries a seal from the decoder that made it. Copying the fields loses that seal. The gate treats a copy as unknown. The seal cannot establish whether the source told the truth.
 
@@ -144,11 +153,23 @@ The [replays](https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b24201
 
 ### Lose a reply after delivery
 
-Run `pnpm --filter @rat-stack/core test test/delivery-replay-spec.test.ts`. The [delivery model](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md) explores 15,060 distinct states. Six weakened configurations produce seven counterexamples.
+Run `pnpm --filter @rat-stack/core test test/delivery-replay-spec.test.ts`. The [delivery model](https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/core/spec/DeliveryReplay.md) explores 15,196 distinct states. Seven weakened configurations produce eight counterexamples.
 
 The recipient applies a submission and the reply disappears. The sender retries with the same key. The recipient recognizes the key and returns a receipt without applying the submission again.
 
-After five attempts without confirmation, the sender records a dead letter. The [local workerd test](https://github.com/joelhooks/rat-stack/blob/a2de9a27c3c7c3b950daff65a5d2cfb1ee6a4551/apps/site/test/delivery-replay.runtime.test.ts) restarts the [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) and checks that the dead letter stays final. External provider effects and production recovery remain `not-checked`.
+After five attempts without confirmation, the sender records a dead letter. Its `remoteEffect` field tells you what the sender can establish.
+
+- `applied` means the ledger holds a receipt.
+- `not-applied` means the sender can rule out delivery across all attempts.
+- `unknown` means an attempt may have succeeded. The reader also maps the old `alreadyApplied: false` value to `unknown`.
+
+The [local workerd test](https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/apps/site/test/delivery-replay.runtime.test.ts) restarts the [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) and reads back all three outcomes. External provider effects and production recovery remain `not-checked`.
+
+### Share one alarm
+
+Suppose a retry is due tomorrow and a record expires today. If the last writer sets the alarm for tomorrow, the record can outlive its deadline. [SharedAlarm](https://github.com/joelhooks/rat-stack/blob/b4534cb0f9f28d46aa231061c0aa04efaa3607a0/packages/core/spec/SharedAlarm.md) checks that retry, retention and cleanup share one alarm. The writer saves the earliest active deadline and the work together.
+
+Run `pnpm --filter @rat-stack/core test test/shared-alarm-spec.test.ts`. The model explores 1,928 distinct states. Five weakened configurations each strand work or set the alarm too late. Live alarm delivery and eventual completion remain `not-checked`.
 
 ### Check recovery after a crash
 
