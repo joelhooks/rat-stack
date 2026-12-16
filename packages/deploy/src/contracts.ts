@@ -2,6 +2,7 @@ import { VerdictSchema } from "@rat-stack/check-harness";
 import { Schema } from "effect";
 
 import { PlanRowsSchema, PlanRowSchema } from "./plan.js";
+import { ProfileNameSchema, profileFolder } from "./profile-name.js";
 import {
   refusalFix,
   refusalMessage,
@@ -16,7 +17,7 @@ export const DeployInputSchema = Schema.Struct({
   expectSha: Schema.optionalKey(CommitShaSchema),
   mode: Schema.Literals(["plan", "prod"]),
   ownerApproved: Schema.optionalKey(Schema.Boolean),
-  profile: Schema.NonEmptyString,
+  profile: ProfileNameSchema,
   redeployRolledBack: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -63,7 +64,7 @@ export const ApplyReceiptSchema = Schema.Struct({
   previousVersions: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.String)
   ),
-  profile: Schema.optionalKey(Schema.NonEmptyString),
+  profile: Schema.optionalKey(ProfileNameSchema),
   providerErrors: Schema.optionalKey(Schema.Array(ProviderErrorSchema)),
   retainedOrphans: Schema.Array(Schema.String),
   targetVersions: Schema.optionalKey(
@@ -85,7 +86,7 @@ export const ApplyReceiptSchema = Schema.Struct({
 export type ApplyReceipt = typeof ApplyReceiptSchema.Type;
 
 export const RollbackInputSchema = Schema.Struct({
-  profile: Schema.NonEmptyString,
+  profile: ProfileNameSchema,
   receipt: Schema.optionalKey(Schema.NonEmptyString),
 });
 
@@ -93,7 +94,7 @@ export type RollbackInput = typeof RollbackInputSchema.Type;
 
 export const RollbackSourceSchema = Schema.Struct({
   path: Schema.NonEmptyString,
-  profile: Schema.NonEmptyString,
+  profile: ProfileNameSchema,
   receipt: ApplyReceiptSchema,
 });
 
@@ -111,7 +112,7 @@ export const RollbackReceiptSchema = Schema.Struct({
     "failed",
     "unknown",
   ]),
-  profile: Schema.NonEmptyString,
+  profile: ProfileNameSchema,
   source: RollbackSourceSchema,
   targets: Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString),
   versions: Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString),
@@ -269,7 +270,7 @@ const rollbackSummary = (
     ? summary
     : {
         ...summary,
-        receipt: `.rat/deploy/${encodeURIComponent(rollback.receipt.profile)}/last-rollback.json`,
+        receipt: `${profileFolder(".rat/deploy", rollback.receipt.profile)}/last-rollback.json`,
       };
 };
 
@@ -309,7 +310,7 @@ export const deployReport = (
       ? withResources
       : {
           ...withResources,
-          rollbackReceipt: `.rat/deploy/${encodeURIComponent(verdict.receipt.profile)}/last-apply.json`,
+          rollbackReceipt: `${profileFolder(".rat/deploy", verdict.receipt.profile)}/last-apply.json`,
         };
 
   const withRollback =
