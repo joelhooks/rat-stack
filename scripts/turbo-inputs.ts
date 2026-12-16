@@ -10,6 +10,7 @@ import {
   path,
   readFileSync,
   realpathSync,
+  spawnSync,
   statSync,
 } from "./turbo-inputs-io.ts";
 import {
@@ -788,6 +789,48 @@ const inspector = (
   };
 };
 
+class GitIgnoreUnavailableError extends Schema.TaggedError<
+  GitIgnoreUnavailableError,
+  { readonly brand: unique symbol }
+>()("GitIgnoreUnavailableError", {
+  root: Schema.String,
+  detail: Schema.String,
+}) {
+  override get message() {
+    return `Git could not report ignored files under \`${this.root}\`. Bounded root coverage skips only files Git ignores, so it cannot prove coverage without Git's answer: ${this.detail}. Fix: run \`node scripts/turbo-inputs.ts\` inside a Git checkout with \`git\` on PATH.`;
+  }
+}
+
+const ignoredByGit = (root: string, files: readonly string[]) => {
+  if (files.length === 0) {
+    return new Set<string>();
+  }
+
+  const result = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
+    cwd: root,
+    input: `${files.join("\0")}\0`,
+    encoding: "utf-8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+
+  if (
+    result.error !== undefined ||
+    (result.status !== 0 && result.status !== 1)
+  ) {
+    throw new GitIgnoreUnavailableError({
+      root,
+      detail: result.error?.message ?? result.stderr.trim(),
+    });
+  }
+
+  return new Set(
+    result.stdout
+      .split("\0")
+      .filter(Boolean)
+      .map((file) => path.resolve(root, file))
+  );
+};
+
 const boundedRootCoverage = (
   root: string,
   pattern: string,
@@ -819,13 +862,16 @@ const boundedRootCoverage = (
     ],
   }).filter((file) => statSync(file).isFile());
 
+  const ignored = ignoredByGit(root, files);
+  const hashable = files.filter((file) => !ignored.has(path.resolve(file)));
+
   const paths = new Set<CoveragePath>();
 
-  if (files.length === 0) {
+  if (hashable.length === 0) {
     return null;
   }
 
-  for (const file of files) {
+  for (const file of hashable) {
     const via = has(file, false);
 
     if (via === null) {

@@ -1,4 +1,4 @@
-export { execFileSync } from "node:child_process";
+export { execFileSync, spawnSync } from "node:child_process";
 
 export {
   existsSync,

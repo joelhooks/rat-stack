@@ -416,6 +416,50 @@ await test("a bounded reader requires its own input or a real ancestor edge", (c
   );
 });
 
+await test("a bounded root skips files Git ignores but not untracked files it would hash", (context) => {
+  const { root, graph } = fixture();
+
+  context.after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  const source = "packages/core/test/cafe-people.test.ts";
+  const data = ".brain/data/cafe/people.json";
+
+  mkdirSync(path.join(root, "packages/core/test"), { recursive: true });
+  mkdirSync(path.join(root, ".brain/data/cafe"), { recursive: true });
+  writeFileSync(
+    path.join(root, source),
+    'import { readFileSync } from "node:fs"; export const value = readFileSync(process.argv[2]);'
+  );
+  writeFileSync(path.join(root, data), "[]");
+  writeFileSync(path.join(root, ".gitignore"), ".brain/data/cafe/build.json\n");
+  writeFileSync(path.join(root, ".brain/data/cafe/build.json"), "[]");
+  writeFileSync(
+    path.join(root, "packages/probe/test/main.test.ts"),
+    'import "../../core/test/cafe-people.test.js";'
+  );
+
+  const covered = {
+    tasks: graph().tasks.map((task) => ({
+      ...task,
+      inputs: {
+        ...task.inputs,
+        [path.relative(task.directory, source)]: "hash",
+        [path.relative(task.directory, data)]: "hash",
+      },
+    })),
+  };
+
+  assert.deepEqual(audit(root, covered).failures, []);
+
+  writeFileSync(path.join(root, ".brain/data/cafe/stray.json"), "[]");
+  assert.ok(
+    audit(root, covered).failures.some((failure) =>
+      failure.includes("does not cover bounded runtime root")
+    )
+  );
+});
+
 await test("computed Vitest selectors fail closed instead of claiming coverage", (context) => {
   const { root, graph } = fixture();
 
