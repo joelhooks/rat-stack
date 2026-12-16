@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer, Schema } from "effect";
+import { Cause, Effect, Exit, Layer, Schema, Stream } from "effect";
+import type { Duration } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { invokeFailure } from "../src/sandbox-invoke.js";
@@ -12,7 +13,7 @@ import {
   checkSandboxLimits,
   checkSandboxConcurrency,
   checkSandboxHang,
-  checkSandboxTrust,
+  sandboxTrustChecks,
 } from "./fixtures/sandbox-conformance.js";
 import {
   ProbeActivity,
@@ -35,12 +36,51 @@ const limited = toExecuteCapability([probe, probeMetrics], {
   maxToolCalls: 2,
 });
 
-const TestLayer = Layer.merge(
-  ProbeActivity.layer,
-  layerSubprocess({ timeout: "5 seconds" }).pipe(
-    Layer.provide(NodeServices.layer)
-  )
+const subprocessLayer = (timeout: Duration.Input) =>
+  Layer.merge(
+    ProbeActivity.layer,
+    layerSubprocess({ timeout }).pipe(Layer.provide(NodeServices.layer))
+  );
+
+const TestLayer = subprocessLayer("5 seconds");
+
+const OutputLayer = subprocessLayer("20 seconds");
+
+const decodeRunnerOutput = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Json)
 );
+
+const runChild = Effect.fnUntraced(function* runChild(input: {
+  readonly code: string;
+  readonly outputCap?: number;
+  readonly timeoutMillis: number;
+}) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const line = `${JSON.stringify({ type: "run", names: [], ...input })}\n`;
+
+  const output = yield* spawner.string(
+    ChildProcess.make(
+      process.execPath,
+      [
+        "--permission",
+        "--disallow-code-generation-from-strings",
+        "--input-type=module",
+        "-e",
+        RUNNER_SOURCE,
+      ],
+      {
+        env: {},
+        extendEnv: false,
+        stdin: {
+          stream: Stream.succeed(line).pipe(Stream.encodeText),
+          endOnDone: false,
+        },
+      }
+    )
+  );
+
+  return yield* decodeRunnerOutput(output);
+}, Effect.provide(NodeServices.layer));
 
 describe("sandbox conformance", () => {
   it.live("reports an async hang as a timeout", () =>
@@ -139,6 +179,7 @@ describe("sandbox conformance", () => {
       });
 
       expect(large).toMatchObject({ truncated: true });
+      expect(large.result).toHaveLength(16_000_000);
 
       const input = yield* projection.capability
         .handler({
@@ -150,32 +191,17 @@ describe("sandbox conformance", () => {
         kind: "ExecutionFailure",
         message: "Tool input is too large",
       });
+    }).pipe(Effect.provide(OutputLayer))
+  );
 
-      const emoji = yield* projection.capability.handler({
-        code: 'return "\\u{1F600}".repeat(9000000);',
-      });
-
-      expect(emoji).toMatchObject({ truncated: true });
-      expect(emoji.result).toEqual(
-        expect.not.stringMatching(/[\uD800-\uDBFF]$/u)
-      );
-      expect(emoji.result).toEqual(expect.stringMatching(/^"/u));
-
+  it.live("retains truncation when a logging program times out", () =>
+    Effect.gen(function* truncatedTimeout() {
       const spun = yield* projection.capability
         .handler({ code: 'console.log("x".repeat(5000000)); while (true) {}' })
         .pipe(Effect.flip);
 
       expect(spun).toMatchObject({ kind: "TimeoutExceeded", truncated: true });
-    }).pipe(
-      Effect.provide(
-        Layer.merge(
-          ProbeActivity.layer,
-          layerSubprocess({ timeout: "20 seconds" }).pipe(
-            Layer.provide(NodeServices.layer)
-          )
-        )
-      )
-    )
+    }).pipe(Effect.provide(OutputLayer))
   );
 
   it.live(
@@ -244,32 +270,32 @@ describe("sandbox conformance", () => {
 
   it.live("the runner reports a run with no time left as a timeout", () =>
     Effect.gen(function* runnerSpentBudget() {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const output = yield* runChild({
+        code: 'throw new Error("early");',
+        timeoutMillis: 1,
+      });
 
-      const line = yield* spawner.string(
-        ChildProcess.make(
-          process.execPath,
-          [
-            "--input-type=module",
-            "-e",
-            [
-              'import { spawn } from "node:child_process";',
-              'const child = spawn(process.execPath, ["--input-type=module", "-e", process.env.RUNNER_SOURCE], { stdio: ["pipe", "pipe", "ignore"], env: {} });',
-              'let out = "";',
-              'child.stdout.on("data", (chunk) => { out += chunk; const end = out.indexOf("\\n"); if (end >= 0) { process.stdout.write(out.slice(0, end)); child.kill("SIGKILL"); } });',
-              'child.stdin.write(JSON.stringify({ type: "run", code: "throw new Error(\\"early\\");", names: [], timeoutMillis: 1 }) + "\\n");',
-            ].join("\n"),
-          ],
-          { env: { RUNNER_SOURCE }, extendEnv: false }
-        )
-      );
+      expect(output).toMatchObject({ reason: "timeout" });
+    })
+  );
 
-      expect(
-        yield* Schema.decodeUnknownEffect(
-          Schema.fromJsonString(Schema.Struct({ reason: Schema.String }))
-        )(line)
-      ).toMatchObject({ reason: "timeout" });
-    }).pipe(Effect.provide(NodeServices.layer))
+  it.live(
+    "the runner cuts oversized Unicode results before a split surrogate",
+    () =>
+      Effect.gen(function* unicodePrefix() {
+        const output = yield* runChild({
+          code: 'return "\\u{1F600}".repeat(9000000);',
+          outputCap: 8,
+          timeoutMillis: 20_000,
+        });
+
+        expect(output).toEqual({
+          type: "done",
+          logs: [],
+          resultPrefix: '"😀😀😀',
+          truncated: true,
+        });
+      })
   );
 
   it.live("runs independent calls with a peak concurrency of eight", () =>
@@ -309,10 +335,11 @@ describe("sandbox conformance", () => {
       checkSandboxConformance((code) => projection.capability.handler({ code }))
     );
 
-    test.effect(
-      "trusts only host-issued diagnostics and clamps unknown tool names",
-      () => checkSandboxTrust((code) => projection.capability.handler({ code }))
-    );
+    for (const [name, check] of sandboxTrustChecks) {
+      test.effect(name, () =>
+        check((code) => projection.capability.handler({ code }))
+      );
+    }
 
     test.effect(
       "classifies parse errors and timeouts on the host, not from thrown values",

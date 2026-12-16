@@ -303,6 +303,12 @@ const parameterizedReadBoundaries = new Map(
     ),
     "packages/learn/test/local-preferences.test.ts": temporary(),
     "packages/learn/test/local-store.test.ts": temporary(),
+    "packages/capability/scripts/check-lean.ts": [
+      ...temporary(),
+      ...unbounded(
+        "The uncached capability audit discovers Lean and Lake on PATH and in the local toolchain directory"
+      ),
+    ],
     "packages/swag/scripts/check-lean.ts": [
       ...temporary(),
       ...unbounded(

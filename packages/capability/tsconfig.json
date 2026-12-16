@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -8,6 +9,7 @@
           "@effect/platform-node/NodeHttpClient",
           "@effect/platform-node/NodeHttpServer",
           "@effect/platform-node/NodeServices",
+          "@effect/platform-node/NodeRuntime",
           "@effect/vitest",
           "effect/Arbitrary",
           "effect/FileSystem",
@@ -53,5 +55,10 @@
       }
     ]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.lean.config.ts"
+  ]
 }

@@ -1,0 +1,14 @@
+name = "capability"
+defaultTargets = ["Authority", "Verdict", "capability-oracle"]
+
+[[lean_lib]]
+name = "Authority"
+globs = ["Authority.+"]
+
+[[lean_lib]]
+name = "Verdict"
+globs = ["Verdict.+"]
+
+[[lean_exe]]
+name = "capability-oracle"
+root = "Oracle"
