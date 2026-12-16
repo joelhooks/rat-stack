@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" font-family="monospace">
+  <title>Private catalog · two event logs</title>
+  <desc>Mischief submits suggestions and feedback through a private binding. The Catalog Worker checks the operator bearer token. Item and Feedback keep authoritative event logs in Durable Objects. CatalogIndex and FeedbackIndex replay those logs into D1.</desc>
+  <rect width="1500" height="1000" fill="#181825" />
+  <g id="heading">
+    <text x="55" y="75" font-size="40" fill="#f4f5ff" font-weight="bold">Private catalog · two event logs</text>
+    <path d="M55 100H1445" fill="none" stroke="#a5aec7" stroke-width="2.4" />
+  </g>
+  <g id="flow">
+    <text x="55" y="155" font-size="23" fill="#ff74bb" font-weight="bold">01 / AUTHENTICATED API</text>
+    <text x="558" y="155" font-size="23" fill="#ff74bb" font-weight="bold">02 / DURABLE OBJECT LOGS</text>
+    <text x="1050" y="155" font-size="23" fill="#ff74bb" font-weight="bold">03 / D1 QUERIES</text>
+  <g>
+    <rect x="55" y="200" width="400" height="170" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(81 228)" d="M1 3H31V27H1Z M7 10L13 15L7 20 M17 20H24" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="254" font-size="29" fill="#f4f5ff" font-weight="bold">Operator</text>
+    <text x="81" y="296" font-size="25" fill="#f4f5ff">RecordSighting</text>
+    <text x="81" y="337" font-size="25" fill="#f4f5ff">Keep · Drop · resolve</text>
+  </g>
+  <g>
+    <rect x="55" y="520" width="400" height="210" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(81 547)" d="M4 15H16V4H29 M16 15V27H29 M24 0L29 4L24 8 M24 23L29 27L24 31" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="573" font-size="29" fill="#f4f5ff" font-weight="bold">Mischief</text>
+    <text x="81" y="615" font-size="25" fill="#f4f5ff">Private binding</text>
+    <text x="81" y="656" font-size="25" fill="#f4f5ff">RecordSuggestion</text>
+    <text x="81" y="697" font-size="25" fill="#f4f5ff">RecordFeedback</text>
+  </g>
+    <path d="M505 182V760" fill="none" stroke="#ff74bb" stroke-width="2.4" stroke-dasharray="8 8" />
+    <path d="M455 285H531V625H455" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path d="M531 285H558" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(558 285) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+    <path d="M531 625H558" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(558 625) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="558" y="200" width="400" height="170" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(584 228)" d="M5 1H21L28 8V30H5Z M20 1V9H28 M11 15H22 M11 21H22" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="634" y="254" font-size="29" fill="#f4f5ff" font-weight="bold">Item</text>
+    <text x="584" y="296" font-size="25" fill="#f4f5ff">One canonical URL</text>
+    <text x="584" y="337" font-size="25" fill="#f4f5ff">Sightings · Keep · Drop</text>
+  </g>
+  <g>
+    <rect x="558" y="520" width="400" height="210" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(584 547)" d="M5 1H21L28 8V30H5Z M20 1V9H28 M11 15H22 M11 21H22" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="634" y="573" font-size="29" fill="#f4f5ff" font-weight="bold">Feedback</text>
+    <text x="584" y="615" font-size="25" fill="#f4f5ff">One report digest</text>
+    <text x="584" y="656" font-size="23" fill="#f4f5ff">Merge · resolve · dismiss</text>
+    <text x="584" y="697" font-size="25" fill="#f4f5ff">Report again to reopen</text>
+  </g>
+    <path d="M958 285H1050" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1050 285) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+    <path d="M958 625H1050" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1050 625) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="1050" y="200" width="395" height="170" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1076 228)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1126" y="254" font-size="29" fill="#f4f5ff" font-weight="bold">CatalogIndex</text>
+    <text x="1076" y="296" font-size="25" fill="#f4f5ff">Rising · RepeatAuthors</text>
+    <text x="1076" y="337" font-size="25" fill="#f4f5ff">Suggestions</text>
+  </g>
+  <g>
+    <rect x="1050" y="520" width="395" height="210" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1076 568)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1126" y="594" font-size="29" fill="#f4f5ff" font-weight="bold">FeedbackIndex</text>
+    <text x="1076" y="636" font-size="25" fill="#f4f5ff">FeedbackInbox</text>
+    <text x="1076" y="677" font-size="25" fill="#f4f5ff">Filter by status</text>
+  </g>
+    <text x="55" y="456" font-size="23" fill="#ff74bb" font-weight="bold">CATALOG_OPERATOR_TOKEN</text>
+    <text x="558" y="456" font-size="25" fill="#f4f5ff" font-weight="bold">Source of truth</text>
+    <text x="1050" y="456" font-size="25" fill="#f4f5ff" font-weight="bold">Replay by stream:seq</text>
+  </g>
+  <g id="access">
+    <path d="M55 792H1445" fill="none" stroke="#a5aec7" stroke-width="2.4" stroke-dasharray="8 8" />
+    <text x="55" y="859" font-size="23" fill="#ff74bb" font-weight="bold">PRIVATE READS</text>
+    <text x="360" y="859" font-size="29" fill="#f4f5ff">Operators query the rebuildable D1 indexes.</text>
+    <text x="55" y="934" font-size="23" fill="#ff74bb" font-weight="bold">PUBLIC SITE</text>
+    <text x="360" y="934" font-size="29" fill="#f4f5ff">Mischief submits writes. No catalog contents return.</text>
+  </g>
+</svg>

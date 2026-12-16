@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" font-family="monospace">
+  <title>How an account decides a deposit</title>
+  <desc>An Account checks DepositMoney(accountId, 100) against its state. An open account starting at zero records MoneyDeposited with amount 100 and balanceAfter 100, then replies with balance 100. A closed account returns NotOpen and records nothing.</desc>
+  <rect width="1500" height="1000" fill="#ffffff" />
+  <g id="heading">
+    <text x="55" y="75" font-size="40" fill="#1e293b" font-weight="bold">How an account decides a deposit</text>
+    <path d="M55 100H1445" fill="none" stroke="#64748b" stroke-width="2.4" />
+  </g>
+  <g id="flow">
+    <text x="55" y="155" font-size="23" fill="#b20f60" font-weight="bold">01 / COMMAND</text>
+    <text x="560" y="155" font-size="23" fill="#b20f60" font-weight="bold">02 / CURRENT STATE</text>
+    <text x="1000" y="155" font-size="23" fill="#b20f60" font-weight="bold">03 / OUTCOME</text>
+  <g>
+    <rect x="55" y="200" width="446" height="170" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(81 248)" d="M1 3H31V27H1Z M7 10L13 15L7 20 M17 20H24" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="274" font-size="29" fill="#1e293b" font-weight="bold">DepositMoney</text>
+    <text x="81" y="316" font-size="23" fill="#1e293b">DepositMoney(accountId, 100)</text>
+  </g>
+  <g>
+    <rect x="560" y="200" width="350" height="170" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(586 228)" d="M2 8L16 1L30 8V24L16 31L2 24Z M2 8L16 15L30 8 M16 15V31" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="636" y="254" font-size="29" fill="#1e293b" font-weight="bold">Account</text>
+    <text x="586" y="296" font-size="25" fill="#1e293b">Aggregate checks</text>
+    <text x="586" y="337" font-size="25" fill="#1e293b">the current state</text>
+  </g>
+    <path d="M501 285H560" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path transform="translate(560 285) rotate(0)" d="M0 0L-15 -7V7Z" fill="#1e293b" />
+    <path d="M910 285H1000" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path transform="translate(1000 285) rotate(0)" d="M0 0L-15 -7V7Z" fill="#1e293b" />
+  <g>
+    <rect x="1000" y="180" width="445" height="210" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(1026 207)" d="M16 1L29 6V14Q29 24 16 31Q3 24 3 14V6Z M9 15L14 20L23 10" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1076" y="233" font-size="29" fill="#1e293b" font-weight="bold">Open at zero</text>
+    <text x="1026" y="275" font-size="25" fill="#b20f60">MoneyDeposited</text>
+    <text x="1026" y="316" font-size="25" fill="#1e293b">amount: 100</text>
+    <text x="1026" y="357" font-size="25" fill="#1e293b">balanceAfter: 100</text>
+  </g>
+    <path d="M735 370V500H1000" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path transform="translate(1000 500) rotate(0)" d="M0 0L-15 -7V7Z" fill="#1e293b" />
+  <g>
+    <rect x="1000" y="430" width="445" height="140" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(1026 463)" d="M16 2A14 14 0 1 0 16.1 2 M6 6L26 26" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1076" y="489" font-size="29" fill="#1e293b" font-weight="bold">Closed</text>
+    <text x="1026" y="531" font-size="25" fill="#b20f60">NotOpen · no event</text>
+  </g>
+  <g>
+    <rect x="55" y="430" width="420" height="140" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(81 463)" d="M5 1H21L28 8V30H5Z M20 1V9H28 M11 15H22 M11 21H22" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="489" font-size="29" fill="#1e293b" font-weight="bold">Reply if open</text>
+    <text x="81" y="531" font-size="25" fill="#1e293b">balance: 100</text>
+  </g>
+    <path d="M960 285V402H265V430" fill="none" stroke="#b20f60" stroke-width="2.4" />
+    <path transform="translate(265 430) rotate(90)" d="M0 0L-15 -7V7Z" fill="#b20f60" />
+  </g>
+  <g id="event-consumers">
+    <text x="55" y="613" font-size="23" fill="#b20f60" font-weight="bold">04 / ONLY RECORDED EVENTS</text>
+    <path d="M1445 285H1473V638H265" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path d="M265 638V695" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path transform="translate(265 695) rotate(90)" d="M0 0L-15 -7V7Z" fill="#1e293b" />
+  <g>
+    <rect x="55" y="695" width="420" height="130" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(81 723)" d="M5 1H21L28 8V30H5Z M20 1V9H28 M11 15H22 M11 21H22" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="749" font-size="29" fill="#1e293b" font-weight="bold">Views</text>
+    <text x="81" y="791" font-size="25" fill="#1e293b">Read the current state</text>
+  </g>
+    <path d="M745 638V695" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path transform="translate(745 695) rotate(90)" d="M0 0L-15 -7V7Z" fill="#1e293b" />
+  <g>
+    <rect x="535" y="695" width="420" height="130" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(561 723)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="611" y="749" font-size="29" fill="#1e293b" font-weight="bold">Projections</text>
+    <text x="561" y="791" font-size="25" fill="#1e293b">Copy to another store</text>
+  </g>
+    <path d="M1225 638V695" fill="none" stroke="#1e293b" stroke-width="2.4" />
+    <path transform="translate(1225 695) rotate(90)" d="M0 0L-15 -7V7Z" fill="#1e293b" />
+  <g>
+    <rect x="1015" y="695" width="420" height="130" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
+    <path transform="translate(1041 723)" d="M4 15H16V4H29 M16 15V27H29 M24 0L29 4L24 8 M24 23L29 27L24 31" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1091" y="749" font-size="29" fill="#1e293b" font-weight="bold">Policies</text>
+    <text x="1041" y="791" font-size="25" fill="#1e293b">React to events</text>
+  </g>
+  </g>
+  <g id="hosts">
+    <path d="M55 868H1445" fill="none" stroke="#64748b" stroke-width="2.4" stroke-dasharray="8 8" />
+    <text x="55" y="940" font-size="23" fill="#b20f60" font-weight="bold">SAME MODEL</text>
+    <text x="326" y="940" font-size="29" fill="#1e293b" font-weight="bold">In-memory Story</text>
+    <text x="685" y="940" font-size="26" fill="#b20f60">or</text>
+    <text x="806" y="940" font-size="29" fill="#1e293b" font-weight="bold">Cloudflare Durable Objects</text>
+  </g>
+</svg>

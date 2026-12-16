@@ -47,6 +47,21 @@ The public site also writes [agent feedback](/systems/feedback) through `RecordF
 The `Rising`, `RepeatAuthors`, and `Suggestions` Queries read that derived index.
 The public site receives no catalog data.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/catalog-events-dark.svg" width="1200" height="800" />
+<img src="/diagrams/catalog-events-light.svg" width="1200" height="800" alt="Mischief submits suggestions and feedback through a private binding. The Catalog Worker checks the operator bearer token. Item and Feedback keep authoritative event logs in Durable Objects. CatalogIndex and FeedbackIndex replay those logs into D1." loading="lazy" />
+</picture>
+<figcaption>CatalogIndex feeds Rising, RepeatAuthors and Suggestions. FeedbackIndex feeds FeedbackInbox. Operators can rebuild both indexes without exposing catalog contents to the public site.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Feedback reports share a digest when their contents match. A repeat merges into the open report or reopens a resolved or dismissed report.
+CatalogIndex feeds Rising, RepeatAuthors and Suggestions. FeedbackIndex feeds FeedbackInbox. Operators can rebuild both indexes without exposing catalog contents to the public site.
+</AgentOnly>
+
 ## The standard
 
 - The Item event log is authoritative. D1 and `ItemHistory` are rebuildable copies.
