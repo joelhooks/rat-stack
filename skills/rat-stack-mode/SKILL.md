@@ -18,9 +18,15 @@ diagram: |-
 
 [AGENTS.md](/AGENTS.md) is law. [VISION.md](/VISION.md) sets the intent, reliability goals, scope, package-removal test, and shrinking debt. Use this skill to choose playbooks under those rules.
 
-[SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) defines the application laws and maps each one to its checks and evidence.
-
 A capability is one named action with shared value definitions and a server-side implementation. A cartridge is a package for one job with its implementation and required infrastructure.
+
+## Specification and conformance
+
+Read [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) before changing a guarantee. Find the applicable law and the example that breaks it. Run `pnpm spec:telemetry` to check citations and list evidence by law. Rerun the cited checks and record any `not-checked` boundary.
+
+Use [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) to check bounded TLA+ protocols and replay counterexamples against [Effect](/lore/effect-basics). Keep the bounds and assumptions with each result.
+
+For another repository or a sandbox, use [`@rat-stack/capability/conformance`](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/formal) without Effect. Load the [926 JSON vectors](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors) separately. Pass your evaluators to `verifyAuthorityVectors` and `verifyVerdictVectors`. Keep sealed readings with the decoder that created them. The gate treats a copy as unknown. Export only counts across a reporting boundary.
 
 ## Non-negotiables
 

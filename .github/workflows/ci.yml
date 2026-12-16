@@ -73,6 +73,16 @@ jobs:
             cat .turbo/cache-story.jsonl
             printf '```\n'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report epistemic telemetry
+        if: always()
+        run: |
+          mkdir -p .turbo
+          pnpm --silent spec:telemetry --out .turbo/spec-telemetry.json
+          {
+            printf '\n### Epistemic telemetry\n\n```json\n'
+            cat .turbo/spec-telemetry.json
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Turbo run summaries
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -81,6 +91,7 @@ jobs:
           path: |
             .turbo/runs/*.json
             .turbo/cache-story.jsonl
+            .turbo/spec-telemetry.json
           include-hidden-files: true
           if-no-files-found: ignore
       - name: Write the tested tree proof

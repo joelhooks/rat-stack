@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
     "plugins": [
       {
         "name": "@effect/language-service",

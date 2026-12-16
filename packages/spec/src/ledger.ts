@@ -12,6 +12,17 @@ export const SpecLedgerFailure = Schema.Struct({
   subject: Schema.String,
 });
 
+export class InvalidLedger extends Schema.TaggedError<
+  InvalidLedger,
+  { readonly brand: unique symbol }
+>()("InvalidLedger", {
+  failures: Schema.Array(SpecLedgerFailure),
+}) {
+  override get message() {
+    return `Invalid SPEC.md evidence. ${this.failures.map(({ kind, subject }) => `${kind}: ${subject}`).join(", ")}. Fix: reconcile \`SPEC.md\` with the cited sources.`;
+  }
+}
+
 type LedgerFailure = typeof SpecLedgerFailure.Type;
 
 export const SpecLedgerReport = Schema.Struct({
@@ -22,7 +33,7 @@ export const SpecLedgerReport = Schema.Struct({
   rules: Schema.Natural,
 });
 
-interface LedgerSources {
+export interface LedgerSources {
   readonly files: ReadonlySet<string>;
   readonly principles: readonly string[];
   readonly rules: ReadonlySet<string>;
@@ -38,38 +49,38 @@ export const specLedgerLinks = (text: string) =>
 
 const codeSpans = (text: string) => captures(text, /`(?<value>[^`\n]+)`/gu);
 
-const ledgerEntries = (text: string) => {
-  const covered = new Set<string>();
-  const labels = new Set<string>();
+export const ledgerEntries = (section: string, evidence: ReadonlySet<string>) =>
+  Array.from(
+    section.matchAll(/^- \*\*(?<header>.+?)\*\*(?<body>.*(?:\n[ \t]+.*)*)/gmu),
+    ({ groups }) => {
+      const header = groups?.header ?? "";
+      const [ids] = header.split(",", 1);
+      const body = groups?.body ?? "";
 
-  for (const header of captures(text, /^- \*\*(?<value>.+?)\*\*/gmu)) {
-    const [ids] = header.split(",", 1);
-
-    for (const law of (ids ?? "").match(/\bL\d+\b/gu) ?? []) {
-      covered.add(law);
+      return {
+        laws: captures(ids ?? "", /\b(?<value>L\d+)\b/gu),
+        labels: [
+          ...codeSpans(header),
+          ...codeSpans(body).filter((label) => evidence.has(label)),
+        ],
+      };
     }
+  );
 
-    for (const label of codeSpans(header)) {
-      labels.add(label);
-    }
-  }
+export const ledgerSection = (markdown: string, number: number) =>
+  markdown.split(/^## /mu).find((part) => part.startsWith(`${number}. `));
 
-  for (const label of captures(text, /\*\*`(?<value>[^`\n]+)`\*\*/gu)) {
-    labels.add(label);
-  }
-
-  return { covered, labels };
-};
+export const declaredLaws = (section: string) =>
+  captures(section, /^### (?<value>L\d+)\./gmu);
 
 export const verifySpecLedger = (
   markdown: string,
   sources: LedgerSources
 ): typeof SpecLedgerReport.Type => {
   const failures: LedgerFailure[] = [];
-  const sections = markdown.split(/^## /mu);
 
   const section = (number: number) => {
-    const body = sections.find((part) => part.startsWith(`${number}. `));
+    const body = ledgerSection(markdown, number);
 
     if (body === undefined) {
       failures.push({ kind: "missing-section", subject: String(number) });
@@ -81,13 +92,20 @@ export const verifySpecLedger = (
   const links = specLedgerLinks(markdown);
   const evidence = new Set(captures(section(1), /^- `(?<value>[^`\n]+)`/gmu));
   const linked = new Set(specLedgerLinks(section(2)));
-  const laws = new Set(captures(section(3), /^### (?<value>L\d+)\./gmu));
+  const laws = new Set(declaredLaws(section(3)));
 
   const rules = new Set(
     captures(section(4), /`(?<value>[a-zA-Z][\w/-]*)`(?! prefix\b)/gu)
   );
 
-  const { covered, labels } = ledgerEntries(section(5));
+  const body = section(5);
+  const entries = ledgerEntries(body, evidence);
+  const covered = new Set(entries.flatMap((entry) => entry.laws));
+
+  const labels = new Set([
+    ...entries.flatMap((entry) => entry.labels),
+    ...captures(body, /\*\*`(?<value>[^`\n]+)`\*\*/gu),
+  ]);
 
   const check = (
     kind: LedgerFailure["kind"],

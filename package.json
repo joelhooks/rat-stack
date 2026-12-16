@@ -42,6 +42,7 @@
     "test": "pnpm test:security-audit && turbo run test",
     "test:security-audit": "node --test skills/security-audit/*.test.cjs",
     "test:turbo-summary": "node --test scripts/turbo-summary.test.ts",
+    "spec:telemetry": "node scripts/spec-telemetry.ts",
     "turbo:summary": "node scripts/turbo-summary-report.ts",
     "typecheck": "turbo run typecheck typecheck-scripts",
     "typecheck:tsc": "turbo run typecheck:tsc typecheck:tsc-scripts",

@@ -10,6 +10,16 @@ The **pnpm + Turborepo workspace** includes a working Effect v4 CLI, tests, form
 
 Define a **Contract** with Effect input, output, and failure schemas plus annotations. Bind a server-side handler, then project the capability onto every agent surface. The same `inspectFile` capability is the `stats` command, `POST /inspectFile` with an OpenAPI document, and an MCP tool over stdio.
 
+## Specification, proofs, and conformance
+
+Start with the [specification guide](https://ratstack.sh/systems/specification). [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) gives a failure case for each of [seven conditional laws](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#3-conditional-conformance-laws-v01). [Epistemic telemetry](https://ratstack.sh/lore/epistemic-telemetry) explains how to read the evidence.
+
+- Lean 4.37.0 checks 20 theorems across [Shelf inventory](https://github.com/joelhooks/rat-stack/tree/main/packages/swag/formal) and the [Authority Policy and Verdict Lattice](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/formal).
+- [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) checks bounded TLA+ models and replays failing traces in Effect. Try [revocation during approval](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait) or a [lost acknowledgement](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md).
+- Compare your implementation with [926 portable JSON vectors](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors). Pass the 858 authority cases to `verifyAuthorityVectors` and the 68 verdict cases to `verifyVerdictVectors`. [`@rat-stack/capability/conformance`](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/src/conformance.ts) ships under 15 KB of JavaScript with zero runtime dependencies, including Effect. Load the vectors separately.
+
+Run `pnpm spec:telemetry` for the evidence and unchecked claims by law, theorem names and vector counts. Use `--out report.json` to save the same JSON. Run each cited check for fresh results.
+
 ## Use it as a reference
 
 rat-stack works best as a reference: read it, run it, and take the patterns you need into your own project. Copying the whole thing is the exception. A copy inherits every pin, fence, and cartridge, and you own each upgrade after that.
