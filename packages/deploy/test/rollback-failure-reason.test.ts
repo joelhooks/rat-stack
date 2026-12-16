@@ -6,6 +6,7 @@ import { DeployStepError } from "../src/contracts.js";
 import type { RollbackReceipt } from "../src/contracts.js";
 import type { WorkerDeploymentSession } from "../src/deployment-session.js";
 import { ReceiptStore } from "../src/receipt-store.js";
+import { RefusalReasonSchema } from "../src/refusals.js";
 import { RollbackRunner } from "../src/rollback-runner.js";
 import { watchFailure, watchReceipt } from "../src/watch-receipt.js";
 import { WorkerDeployments } from "../src/worker-deployments.js";
@@ -160,13 +161,21 @@ it.effect.prop(
       expect(receipt?.failure).toStrictEqual(expected);
       expect(receipt?.completed).toStrictEqual(restoredFirst);
       expect(saved.at(-1)).toStrictEqual(receipt);
+      expect(saved[0]?.outcome).toBe("restoring");
+      expect(saved[0]?.completed).toStrictEqual([]);
+
+      const watched =
+        receipt === undefined
+          ? undefined
+          : watchReceipt("fixture", "rollback-failed", { rollback: receipt });
 
       const message =
-        receipt === undefined
-          ? ""
-          : (watchFailure(
-              watchReceipt("fixture", "rollback-failed", { rollback: receipt })
-            )?.message ?? "");
+        watched === undefined ? "" : (watchFailure(watched)?.message ?? "");
+
+      expect(message.endsWith(`Fix: ${watched?.fix}`)).toBe(true);
+      expect(watched?.fix).toContain(
+        "pnpm deploy:rollback --profile fixture --yes"
+      );
 
       expect(message).toContain(`\`${expected.reason}\``);
       expect(message.includes(` at ${broken} `)).toBe(fault !== "profile");
@@ -175,4 +184,33 @@ it.effect.prop(
       );
     }),
   { arbitrary: { runs: 200 } }
+);
+
+it.prop(
+  "a rollback that stopped before writing a receipt still names its reason and a rollback fix",
+  {
+    reason: Schema.Union([RefusalReasonSchema, Schema.NonEmptyString]),
+    recorded: Schema.Boolean,
+  },
+  ({ reason, recorded }) => {
+    const watched = watchReceipt(
+      "fixture",
+      "rollback-failed",
+      recorded
+        ? { rollbackReason: reason }
+        : { rollbackReason: reason, rollbackRecorded: false }
+    );
+
+    const message = watchFailure(watched)?.message ?? "";
+
+    expect(message).toContain(`with \`${reason}\``);
+    expect(message.endsWith(`Fix: ${watched.fix}`)).toBe(true);
+    expect(watched.fix).toContain(
+      "pnpm deploy:rollback --profile fixture --yes"
+    );
+    expect(message.includes("`last-rollback.json` was not written")).toBe(
+      !recorded
+    );
+  },
+  { arbitrary: { runs: 300 } }
 );

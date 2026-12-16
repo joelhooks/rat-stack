@@ -41,8 +41,10 @@ A refused plan stops before apply. The verdict's `resources` field names each re
 - Stored bodies escape control characters other than newline and tab as `\uXXXX` text.
 - A failed deploy whose apply receipt records prior Worker versions also prints the rollback command, unless the driver already rolled it back. A first deploy has nothing to restore, so it prints no command.
 - A deploy whose checks are not healthy reports `rollback`: `rolled-back`, `rollback-failed` or `not-attempted`, with `reason`, and the rollback receipt path only when that receipt was written. The outcome stays `failed` or `unknown` either way. The exit code is 2 for failed checks or 3 for held ones, and 4 when the rollback failed.
-- The post-deploy watch writes `.rat/deploy/<profile>/watch-<time>.json` and copies it to `last-watch.json`. Stdout gets the same receipt as one JSON line when the watch ends: `outcome` is `passed`, `rolled-back`, `rollback-failed`, `crashed` or `interrupted`, with `reason` and `fix` for anything but `passed`.
-- The exit code follows the watch: 0 passed, 2 rolled back, 3 interrupted, 4 rollback failed, 5 crashed.
+- The post-deploy watch writes `.rat/deploy/<profile>/watch-<time>.json` and copies it to `last-watch.json`. Stdout gets the same receipt as one JSON line when the watch ends: `outcome` is `passed`, `held`, `rolled-back`, `rollback-failed`, `crashed` or `interrupted`, with `reason` and `fix` for anything but `passed`.
+- Only a measured failing status rolls the watch back. The watch holds (`held`, reason `post-deploy-watch-held`, `check.reason` `WatchHeld:<why>`) when it could not measure the release: transport failures, a 429, a sitemap it could not read, a route it never reached, or a window that closed before the first cycle. A hold leaves the release live; read `check` in `last-watch.json` and run `pnpm site:smoke` before deciding.
+- When the automatic rollback fails, `rollback.failure` in the watch receipt and in `last-rollback.json` names the refusal reason, the Worker it stopped at and any qualification checks that did not pass. `rollbackRecorded: false` means `last-rollback.json` was not written.
+- The exit code follows the watch: 0 passed, 2 rolled back, 3 held or interrupted (read `reason` to tell them apart), 4 rollback failed, 5 crashed.
 
 The classifier reads native Alchemy plan values, including bindings and tasks. It never reads terminal formatting. Alchemy confirmations use the capability approval service. Other unattended prompts fail with a typed error.
 

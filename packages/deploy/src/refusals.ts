@@ -46,6 +46,8 @@ export const RefusalReasonSchema = Schema.Literals([
   "recovery-receipt-too-large",
   "recovery-receipt-unavailable-or-invalid",
   "redeploy-requires-expect-sha",
+  "rollback-qualification-failed",
+  "rollback-qualification-unsettled",
   "redirect-phase-ruleset-list-refused",
   "replacement-removal-policy-invalid",
   "required-production-inputs-invalid",
@@ -181,7 +183,7 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   },
   "post-deploy-watch-held": {
     fix: "read `check` in `.rat/deploy/<profile>/last-watch.json` and run `pnpm site:smoke` from another network; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",
-    why: "The watch stopped because requests failed in transport (status 0: no answer, a reset or a timeout), and every answer that did arrive was OK. Transport failures point at the network between the driver and the site, not at the release, so the driver did not roll back and the release is live.",
+    why: "The watch could not measure the release: requests failed in transport (status 0: no answer, a reset or a timeout), the site rate-limited the watch (429), the sitemap could not be read, or the watch ran out of time before it reached every route. No route answered with a failing status, so the driver did not roll back and the release is live.",
   },
   "post-deploy-watch-interrupted": {
     fix: "run `pnpm site:smoke`; if it fails, run `pnpm deploy:rollback --profile <profile> --yes`.",
@@ -254,6 +256,14 @@ const guides: Record<RefusalReason, RefusalGuide> = {
   "recovery-receipt-unavailable-or-invalid": {
     fix: "pass an apply receipt the driver wrote with `--receipt .rat/deploy/<profile>/last-apply.json`.",
     why: "Rollback needs the prior versions that receipt records.",
+  },
+  "rollback-qualification-failed": {
+    fix: "read `failure.checks` and `checks` in `.rat/deploy/<profile>/last-rollback.json`, then rerun `pnpm deploy:rollback --profile <profile> --yes`.",
+    why: "The prior versions were restored, but a check after the restore failed, so the restored release is not proven healthy.",
+  },
+  "rollback-qualification-unsettled": {
+    fix: "read `failure.checks` in `.rat/deploy/<profile>/last-rollback.json` and run `pnpm site:smoke`; if it fails, rerun `pnpm deploy:rollback --profile <profile> --yes`.",
+    why: "The prior versions were restored, but at least one check after the restore could not decide, so the restored release is not proven healthy.",
   },
   "redeploy-requires-expect-sha": {
     fix: "rerun with `--expectSha <full sha>` naming the commit whose plan you reviewed, for example `pnpm deploy:plan --profile <profile> --expectSha <full sha> --redeployRolledBack`.",
@@ -347,7 +357,7 @@ export const refusalGuide = (reason: RefusalReason): RefusalGuide =>
 export const refusalMessage = (reason: RefusalReason, subject: string) =>
   `${subject} refused: ${reason}. ${guides[reason].why} Fix: ${guides[reason].fix}`;
 
-const isRefusalReason = Schema.is(RefusalReasonSchema);
+export const isRefusalReason = Schema.is(RefusalReasonSchema);
 
 export const WorkerWarningReasonSchema = Schema.Literals([
   "worker-live-version-unread",

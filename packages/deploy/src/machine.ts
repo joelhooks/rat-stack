@@ -9,7 +9,7 @@ import {
   setupEffect,
   waitFor,
 } from "@xstate/effect";
-import { Cause, Deferred, Effect, Option, Schema } from "effect";
+import { Cause, Deferred, Effect, Option, Ref, Schema } from "effect";
 import { types } from "xstate";
 
 import { ApplyReceiptSchema, DeployInputSchema } from "./contracts.js";
@@ -756,7 +756,15 @@ export const deployMachine = setupEffect({
             };
           }
 
-          const failed = { ...details, rollbackReason: event.output.reason };
+          const attempted = {
+            ...details,
+            rollbackReason: event.output.reason,
+          };
+
+          const failed =
+            event.output.recorded === false
+              ? { ...attempted, rollbackRecorded: false as const }
+              : attempted;
 
           return {
             context: {
@@ -964,13 +972,46 @@ export const deployMachine = setupEffect({
   },
 });
 
+interface LifecycleView {
+  readonly done: boolean;
+  readonly watch: WatchReceipt | undefined;
+}
+
+const interruptedWatch = (
+  view: Option.Option<LifecycleView>,
+  profile: string
+): Option.Option<WatchReceipt> => {
+  if (Option.isNone(view)) {
+    return Option.some(watchReceipt(profile, "interrupted"));
+  }
+
+  if (view.value.done) {
+    return Option.none();
+  }
+
+  return Option.some(view.value.watch ?? watchReceipt(profile, "interrupted"));
+};
+
 const deployLifecycle = (
   input: DeployInput,
-  reported: Deferred.Deferred<DeployVerdict>
+  reported: Deferred.Deferred<DeployVerdict>,
+  seen: Ref.Ref<Option.Option<() => LifecycleView>>
 ) =>
   Effect.gen(function* runLifecycle() {
     const actor = yield* createEffectActor(deployMachine, { input });
     yield* watchActor("deployMachine", actor);
+
+    yield* Ref.set(
+      seen,
+      Option.some(() => {
+        const snapshot = actor.getSnapshot();
+
+        return {
+          done: snapshot.status === "done",
+          watch: snapshot.context.watch,
+        };
+      })
+    );
 
     const verdict = yield* waitFor(
       actor,
@@ -997,9 +1038,15 @@ const deployLifecycle = (
           return;
         }
 
-        yield* DeployRunner.use((runner) =>
-          runner.recordWatch(watchReceipt(input.profile, "interrupted"))
-        ).pipe(Effect.ignore);
+        const view = (yield* Ref.get(seen)).pipe(Option.map((read) => read()));
+
+        yield* Option.match(interruptedWatch(view, input.profile), {
+          onNone: () => Effect.void,
+          onSome: (receipt) =>
+            DeployRunner.use((runner) => runner.recordWatch(receipt)).pipe(
+              Effect.ignore
+            ),
+        });
       })
     ),
     Effect.catchCause((cause) =>
@@ -1030,8 +1077,9 @@ export const runDeploy = Effect.fn("runDeploy")(function* runDeploy(
 ) {
   const host = yield* WatchHost;
   const reported = yield* Deferred.make<DeployVerdict>();
+  const seen = yield* Ref.make(Option.none<() => LifecycleView>());
 
-  yield* host.hold(deployLifecycle(input, reported));
+  yield* host.hold(deployLifecycle(input, reported, seen));
 
   return yield* Deferred.await(reported);
 });

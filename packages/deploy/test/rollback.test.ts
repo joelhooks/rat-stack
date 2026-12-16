@@ -137,7 +137,7 @@ const receiptFault = () =>
   });
 
 it.effect.prop(
-  "rollback qualification never waits on the third-party readiness scan, fails without the prior content identity, and reports an unwritten receipt as unrecorded",
+  "rollback qualification never waits on the third-party readiness scan, fails without the prior content identity, records why it stopped, and reports an unwritten receipt as unrecorded",
   {
     fault: Schema.Literals(["none", "unwritable", "no-profile", "bad-config"]),
     knownGeneration: Schema.Boolean,
@@ -247,21 +247,34 @@ it.effect.prop(
         requested.some((url) => url.startsWith("https://isitagentready.com"))
       ).toBe(false);
 
-      const unrecorded =
+      const stopped =
         fault === "unwritable" ||
         fault === "no-profile" ||
         (fault === "bad-config" && knownGeneration);
 
       if (Result.isFailure(settled)) {
-        expect(unrecorded).toBe(true);
-        expect(settled.failure.recorded).toBe(false);
+        expect(stopped).toBe(true);
+        expect(settled.failure.recorded === false).toBe(fault === "unwritable");
+        expect(settled.failure.receipt.failure?.reason).toBe(
+          fault === "bad-config"
+            ? "content-version-retry-input-invalid"
+            : "recovery-receipt-unavailable-or-invalid"
+        );
 
         return;
       }
 
-      expect(unrecorded).toBe(false);
+      expect(stopped).toBe(false);
       const qualified = settled.success;
       expect(qualified.outcome).toBe(knownGeneration ? "healthy" : "failed");
+      expect(qualified.failure).toStrictEqual(
+        knownGeneration
+          ? undefined
+          : {
+              checks: ["rollback-content-generation-unavailable"],
+              reason: "rollback-qualification-failed",
+            }
+      );
       expect(
         qualified.checks
           .filter((row) => row.outcome !== "passed")

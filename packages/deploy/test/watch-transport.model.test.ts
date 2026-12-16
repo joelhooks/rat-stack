@@ -472,7 +472,7 @@ it.effect(
 );
 
 it.effect(
-  "a completed sweep fails coverage when a route never returned a real response",
+  "a completed sweep holds on coverage when a route never returned a real response",
   () =>
     Effect.gen(function* uncovered() {
       const routes = Array.from({ length: 37 }, (_, index) => `/r/${index}`);
@@ -487,6 +487,7 @@ it.effect(
       if (Result.isFailure(result)) {
         const { evidence } = result.failure;
         expect(result.failure.reason).toBe("route-coverage-incomplete");
+        expect(watchDisposition(result.failure.reason)).toBe("hold");
         expect(evidence.cycles).toBeGreaterThan(transportFailureCycles);
         expect(
           evidence.observations.some(

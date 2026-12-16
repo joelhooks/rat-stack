@@ -36,6 +36,7 @@ export const WatchEvidenceSchema = Schema.Struct({
   cycles: Schema.Natural,
   observations: Schema.Array(WatchObservationSchema),
   routes: Schema.Array(Schema.String),
+  sitemapUnread: Schema.optional(Schema.Boolean),
   transportFailure: Schema.optional(
     Schema.Literals([
       "persistent-transport-failure",
@@ -63,19 +64,26 @@ export class WatchFailed extends Schema.TaggedError<
     "persistent-transport-failure",
     "cycle-unreachable",
     "transport-blip-ratio",
+    "sitemap-unread",
+    "watch-rate-limited",
+    "watch-no-cycles",
   ]),
 }) {}
 
 export type WatchFailureReason = WatchFailed["reason"];
 
-const transportOnlyReasons: ReadonlySet<WatchFailureReason> = new Set([
-  "persistent-transport-failure",
-  "cycle-unreachable",
-  "transport-blip-ratio",
+const measuredReasons: ReadonlySet<WatchFailureReason> = new Set([
+  "non-200-or-incomplete-watch",
+  "sitemap-listed-no-routes",
 ]);
 
 export const watchDisposition = (reason: WatchFailureReason) =>
-  transportOnlyReasons.has(reason) ? "hold" : "fail";
+  measuredReasons.has(reason) ? "fail" : "hold";
+
+export const rateLimitedStatus = 429;
+
+const isMeasuredFailure = (status: number) =>
+  status !== 0 && status !== 200 && status !== rateLimitedStatus;
 
 export const failureBodyBytes = 4096;
 
@@ -191,11 +199,15 @@ export const nextWatchEvidence = (
   };
 };
 
-export const watchFailureReason = (evidence: WatchEvidence) => {
-  if (
-    evidence.observations.some((row) => row.status !== 0 && row.status !== 200)
-  ) {
+export const watchFailureReason = (
+  evidence: WatchEvidence
+): WatchFailureReason | undefined => {
+  if (evidence.observations.some((row) => isMeasuredFailure(row.status))) {
     return "non-200-or-incomplete-watch";
+  }
+
+  if (evidence.observations.some((row) => row.status === rateLimitedStatus)) {
+    return "watch-rate-limited";
   }
 
   return evidence.transportFailure;
@@ -363,15 +375,22 @@ export const discoverWatchRoutes = Effect.fn("discoverWatchRoutes")(
     yield* logFailures([observation]);
 
     if (Option.isNone(response) || observation.status !== 200) {
-      return { observation, routes: [] };
+      return { observation, routes: [], unread: true };
     }
 
     const sitemap = yield* response.value.text.pipe(
       Effect.timeout(probeTimeoutMs),
-      Effect.orElseSucceed(() => "")
+      Effect.option
     );
 
-    return { observation, routes: sitemapRoutes(input.baseUrl, sitemap) };
+    return Option.match(sitemap, {
+      onNone: () => ({ observation, routes: [], unread: true }),
+      onSome: (body) => ({
+        observation,
+        routes: sitemapRoutes(input.baseUrl, body),
+        unread: false,
+      }),
+    });
   },
   Effect.scoped
 );
@@ -467,6 +486,7 @@ export const watchMachine = setupEffect({
               ...context.evidence,
               observations: [event.output.observation],
               routes: event.output.routes,
+              sitemapUnread: event.output.unread,
             },
           },
           target: "observing",
@@ -559,17 +579,21 @@ export const watchDeployment = Effect.fn("watchDeployment")(
 
     const failureReason = watchCompletionFailureReason(evidence);
 
-    if (evidence.cycles === 0 || failureReason !== undefined) {
-      return yield* new WatchFailed({
-        evidence,
-        reason: failureReason ?? "non-200-or-incomplete-watch",
-      });
+    if (failureReason !== undefined) {
+      return yield* new WatchFailed({ evidence, reason: failureReason });
+    }
+
+    if (evidence.cycles === 0) {
+      return yield* new WatchFailed({ evidence, reason: "watch-no-cycles" });
     }
 
     if (evidence.routes.length === 0) {
       return yield* new WatchFailed({
         evidence,
-        reason: "sitemap-listed-no-routes",
+        reason:
+          evidence.sitemapUnread === true
+            ? "sitemap-unread"
+            : "sitemap-listed-no-routes",
       });
     }
 
@@ -636,10 +660,13 @@ export const watchVerdict = Effect.fn("watchVerdict")(function* watchVerdict(
     control: 1,
     counts: {
       cycles: evidence.cycles,
-      nonOk: rejected.filter(({ row }) => row.status !== 0).length,
+      nonOk: rejected.filter(({ row }) => isMeasuredFailure(row.status)).length,
       observed: evidence.observations.length,
       routes: evidence.routes.length,
       transportBlips: rejected.filter(({ row }) => row.status === 0).length,
+      rateLimited: rejected.filter(
+        ({ row }) => row.status === rateLimitedStatus
+      ).length,
     },
     observedAt: yield* Clock.currentTimeMillis,
     provenance: rejected.map(({ index, row }) => ({

@@ -3,7 +3,12 @@ import { Runtime, Schema } from "effect";
 
 import { RollbackReceiptSchema } from "./contracts.js";
 import { ProfileNameSchema } from "./profile-name.js";
-import { refusalFix, refusalGuide, RefusalReasonSchema } from "./refusals.js";
+import {
+  isRefusalReason,
+  refusalFix,
+  refusalGuide,
+  RefusalReasonSchema,
+} from "./refusals.js";
 import type { RefusalReason } from "./refusals.js";
 
 export const WatchOutcomeSchema = Schema.Literals([
@@ -26,6 +31,10 @@ export const WatchReceiptSchema = Schema.Struct({
   reason: Schema.String,
   rollback: Schema.optionalKey(RollbackReceiptSchema),
   rollbackReason: Schema.optionalKey(Schema.String),
+  rollbackRecorded: Schema.optionalKey(Schema.Literal(false)).annotateKey({
+    description:
+      "Present when the rollback receipt on disk is not the one in `rollback`: writing it failed.",
+  }),
 });
 
 export type WatchReceipt = typeof WatchReceiptSchema.Type;
@@ -38,10 +47,66 @@ const failureReasons: Record<Exclude<WatchOutcome, "passed">, RefusalReason> = {
   "rolled-back": "post-deploy-watch-failed",
 };
 
+const rollbackStop = (receipt: WatchReceipt) => {
+  const failure = receipt.rollback?.failure;
+
+  if (failure !== undefined) {
+    return failure;
+  }
+
+  return receipt.rollbackReason === undefined
+    ? undefined
+    : { reason: receipt.rollbackReason };
+};
+
+const stopDetail = (
+  stop: NonNullable<ReturnType<typeof rollbackStop>>,
+  recorded: boolean
+) => {
+  const at =
+    "worker" in stop && stop.worker !== undefined ? ` at ${stop.worker}` : "";
+
+  const checks =
+    "checks" in stop && stop.checks !== undefined && stop.checks.length > 0
+      ? ` (checks: ${stop.checks.join(", ")})`
+      : "";
+
+  const guide = isRefusalReason(stop.reason)
+    ? `: ${refusalGuide(stop.reason).why}`
+    : ".";
+
+  const unwritten = recorded
+    ? ""
+    : " `last-rollback.json` was not written, so it does not hold this reason.";
+
+  return ` The rollback stopped${at} with \`${stop.reason}\`${checks}${guide}${unwritten}`;
+};
+
+export const watchRecovery = (receipt: WatchReceipt, reason: RefusalReason) => {
+  const stop = rollbackStop(receipt);
+  const stopFix = stop === undefined ? undefined : refusalFix(stop.reason);
+
+  const fix =
+    stopFix !== undefined && stopFix.includes("deploy:rollback")
+      ? stopFix
+      : refusalGuide(reason).fix;
+
+  return {
+    fix: fix.replaceAll("<profile>", receipt.profile),
+    why:
+      stop === undefined
+        ? refusalGuide(reason).why
+        : `${refusalGuide(reason).why}${stopDetail(stop, receipt.rollbackRecorded !== false)}`,
+  };
+};
+
 export const watchReceipt = (
   profile: string,
   outcome: WatchOutcome,
-  details: Pick<WatchReceipt, "check" | "rollback" | "rollbackReason"> = {}
+  details: Pick<
+    WatchReceipt,
+    "check" | "rollback" | "rollbackReason" | "rollbackRecorded"
+  > = {}
 ): WatchReceipt => {
   if (outcome === "passed") {
     return {
@@ -54,7 +119,6 @@ export const watchReceipt = (
   }
 
   const reason = failureReasons[outcome];
-  const fix = refusalFix(reason)?.replaceAll("<profile>", profile);
 
   const receipt: WatchReceipt = {
     ...details,
@@ -64,7 +128,7 @@ export const watchReceipt = (
     reason,
   };
 
-  return fix === undefined ? receipt : { ...receipt, fix };
+  return { ...receipt, fix: watchRecovery(receipt, reason).fix };
 };
 
 const exitCodes: Record<WatchOutcome, number> = {
@@ -84,22 +148,11 @@ export class DeployWatchFailed extends Schema.TaggedError<
   receipt: WatchReceiptSchema,
 }) {
   override get message() {
-    const { check, profile, rollback } = this.receipt;
+    const { check, profile } = this.receipt;
     const named = check === undefined ? "" : ` (${check.reason})`;
-    const stopped = rollback?.failure;
-    const at = stopped?.worker === undefined ? "" : ` at ${stopped.worker}`;
+    const recovery = watchRecovery(this.receipt, this.reason);
 
-    const why =
-      stopped === undefined
-        ? refusalGuide(this.reason).why
-        : `${refusalGuide(this.reason).why} The rollback stopped${at} with \`${stopped.reason}\`: ${refusalGuide(stopped.reason).why}`;
-
-    const fix = refusalGuide(stopped?.reason ?? this.reason).fix.replaceAll(
-      "<profile>",
-      profile
-    );
-
-    return `Post-deploy watch for ${profile}${named} refused: ${this.reason}. ${why} Fix: ${fix}`;
+    return `Post-deploy watch for ${profile}${named} refused: ${this.reason}. ${recovery.why} Fix: ${recovery.fix}`;
   }
 
   override get [Runtime.errorExitCode]() {
