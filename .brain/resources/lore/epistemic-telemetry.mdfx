@@ -1,0 +1,131 @@
+---
+title: "Epistemic telemetry measures what a check actually proves"
+description: "A test suite can pass while the check for eventual delivery remains unfinished."
+plain: "Did the check finish? What did it cover? Could it catch a mistake?"
+diagram: |-
+  Test suite passes
+    |
+    +-- Retry key stays fixed
+    |   bounded-checked
+    |
+    +-- All work finishes
+        run interrupted
+        not-checked
+group: concept
+prerequisites: ["lore.principles-govern-evolution-laws-govern-conformance"]
+terms:
+  - "epistemic telemetry"
+  - "evidence classes"
+  - "honest verification"
+  - "balance alarms"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/SPEC.md
+    title: "Rat Stack Specification"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Section 1 defines seven evidence classes. Laws 3 and 7 cover missing readings and unfinished checks."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/test/join-intake-spec.test.ts
+    title: "JoinIntake protocol tests"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The tests require specific counterexamples and warn when the settlement check cannot finish."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.tla
+    title: "JoinIntake delivery model"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "SameKey checks the delivery key. OwedIsFindable checks whether pending work appears in the recovery index."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/test/effect-fence-canary.test.ts
+    title: "Compiler diagnostic tests"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The strict checker must flag each planted error by name and accept the clean example."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/skills/rat-stack-mode/principles/alarm-on-what-must-balance.md
+    title: "Alarm on what must balance"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The principle recommends reporting imbalances while work continues. Rat Stack has no live balance monitor."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary-report.ts
+    title: "Turbo run report"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The reporter emits one JSON line per valid summary and warns about missing or unreadable data."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.cfg
+    title: "JoinIntake base settings"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "The model limits crashes, retries and outages to one each."
+    accessed: "2026-12-15"
+  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary.ts
+    title: "Turbo summary fields"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Each row carries the run ID, revision and exit code when available."
+    accessed: "2026-12-15"
+---
+
+The test suite passes. Will every pending delivery eventually finish?
+
+Rat Stack's [settlement test](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/test/join-intake-spec.test.ts#L231-L247) can warn when the checker stops early.
+The suite can still pass. The delivery question stays open.
+
+[Epistemic telemetry](/glossary#e) records how strongly the evidence supports a claim about a check or a running system.
+It tells you where the evidence came from, what the check covered and what it missed.
+
+## What did we observe? {#unknown}
+
+A delivery times out. The recipient might have accepted it before the reply went missing.
+Keep the outcome `unknown` so recovery can distinguish a timeout from a permanent refusal.
+
+[Law 3](/systems/specification) carries that distinction through storage, decisions and reports.
+A missing count differs from a measured zero. Zero failures in a sample tells you about that sample alone.
+A check that never finished leaves its claim open.
+
+## How did we earn the result? {#evidence}
+
+Record the revision, assumptions, bounds and result for [each claim](/lore/principles-govern-evolution-laws-govern-conformance#evidence).
+Keep any counterexample with it. Choose the [evidence class](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/SPEC.md#1-structure-of-the-specification) that fits.
+
+- `proved` covers every case under the assumptions of a checked proof.
+- `bounded-checked` covers the states a checker explored within the model's limits.
+- `property-tested` compares generated inputs or histories with an independent expectation.
+- `lint-fenced` identifies a source pattern a static rule catches. List its exceptions.
+- `review-only` rests on inspection. Link the work you reviewed.
+- `not-checked` marks a skipped, interrupted or inconclusive check.
+- `inapplicable` explains why the condition for the law is absent.
+
+The [JoinIntake model](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.tla) tracks one submission.
+Its [base settings](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.cfg) allow at most one crash, one provider retry and one event store outage.
+
+The retry key stays fixed within those bounds. That result earns `bounded-checked`.
+The model cannot see the recipient's inbox. The claim that only one copy arrived remains `not-checked`.
+
+## Can the check catch a mistake? {#controls}
+
+[Law 7](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/SPEC.md#l7-honest-verification) requires a guard to reject a broken case for the expected reason and accept a valid one.
+
+The [compiler test](/lore/the-fence#prove-it-catches) plants a function that drops the [Effect](/glossary#e) for a write.
+The checker must report `floatingEffect` and accept the clean example.
+An unrelated compiler error would fail the test.
+
+The [TLA+ tests](/lore/model-check-protocols-before-shipping#guard-flips) change the key rule so each delivery job uses its own ID.
+The checker must report a violation of `SameKey`.
+
+A weaker configuration splits the record and index writes. A crash between them hides pending work from recovery.
+The test passes when the checker reports a violation of `OwedIsFindable`.
+That pass confirms a flaw in the weaker configuration.
+
+## Which work is missing? {#balance}
+
+For one batch of deliveries, count each submission once.
+Accepted work should equal pending work plus completed work, including final refusals.
+If ten submissions entered the batch and eight finished, recovery should find two pending IDs.
+
+The [balance principle](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/skills/rat-stack-mode/principles/alarm-on-what-must-balance.md) recommends raising an alarm while work continues.
+Rat Stack has no live balance monitor. Even matching totals can hide a duplicate that replaces a missing ID.
+
+## Did the first build pass? {#attempts}
+
+Run `pnpm turbo run check test build --summarize` and keep each summary.
+After a retry, run `pnpm turbo:summary --surface local`.
+
+The [report](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary-report.ts) prints one JSON line per valid summary.
+Compare the [run IDs, revisions and exit codes](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary.ts) for the failed attempt and its retry.
+Then check the test log for a settlement warning. The exit code alone cannot answer the delivery question.
