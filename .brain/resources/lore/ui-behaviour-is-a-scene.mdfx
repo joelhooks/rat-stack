@@ -60,6 +60,7 @@ A Scene runs `update`, the view, and subscriptions together, without a browser.
 
 <AgentOnly>
 The view renders the Model. A click sends a Message to `update`, which returns the next Model and any Commands. Each Command runs its Effect outside `update` and returns a Message.
+The next Model determines what the view shows. A Scene can supply the Command’s result as a Message and check the view again.
 </AgentOnly>
 
 ## Input and time are data

@@ -59,6 +59,21 @@ A [story](https://github.com/alchemy-run/alchemy/blob/d0b4a3326718309793459160e9
 Given an account opened for an owner, when 100 is deposited, then `MoneyDeposited` records 100 with a balance of 100.
 The reply is a balance of 100.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/alchemy-domain-dark.svg" width="1200" height="800" />
+<img src="/diagrams/alchemy-domain-light.svg" width="1200" height="800" alt="An Account checks DepositMoney(accountId, 100) against its state. An open account starting at zero records MoneyDeposited with amount 100 and balanceAfter 100, then replies with balance 100. A closed account returns NotOpen and records nothing." loading="lazy" />
+</picture>
+<figcaption>Views read the recorded events, projections copy them to other stores, and policies react to them. The same Account model runs in an in-memory Story and on Cloudflare Durable Objects.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The event carries `amount: 100` and `balanceAfter: 100`. The reply carries `balance: 100`.
+Views read the recorded events, projections copy them to other stores, and policies react to them. The same Account model runs in an in-memory Story and on Cloudflare Durable Objects.
+</AgentOnly>
+
 The links point at the docs page at the commit tagged `v2.0.0-beta.85`, so the example matches the version rat-stack pins.
 
 ## One model, two places to run it
@@ -71,5 +86,5 @@ Swapping `DomainCloudflare.layerDurableObjects()` for `Domain.InMemory` changes 
 ## Where it meets rat-stack
 
 rat-stack pins Alchemy `2.0.0-beta.87`, which ships this package as `@alchemy.run/domain` `2.0.0-beta.87`. The links above stay at beta.85, the release this page was checked against.
-rat-stack's own Workers do not run on Alchemy Domain yet.
+The [private catalog](/systems/catalog) runs its Item and Feedback aggregates on Durable Objects through Alchemy Domain.
 An optional `@alchemy.run/domain/Foldkit` [adapter](/lore/hexagonal-architecture) connects a Domain Api to a Foldkit app, as the [Foldkit chapter](https://github.com/alchemy-run/alchemy/blob/d0b4a3326718309793459160e94b35abee517b23/website/src/content/docs/domain/foldkit.mdx) describes.

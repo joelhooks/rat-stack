@@ -74,6 +74,7 @@ It reads a file and ends in one of two final states.
 
 <AgentOnly>
 `createEffectActor` starts the machine in an Effect scope. In `reading`, it invokes `readStats`. Success leads to `inspected` and failure to `unreadable`.
+The actor reads the file. XState chooses the final state. This machine ends after one attempt.
 </AgentOnly>
 
 If a job needs retries, cancellation or a way to resume, model those transitions explicitly. The file inspector has only two exits from `reading`.

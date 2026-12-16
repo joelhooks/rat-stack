@@ -143,6 +143,7 @@ That root links to the spans that caused it.
 
 <AgentOnly>
 A child span fits inside the waiting request. A later flush starts its own trace with `root: true` and links back to changes A, B and C.
+The request waits for its child. A batch can start a new trace after all three changes finish. The production tracer currently drops these links.
 </AgentOnly>
 
 Capture each cause with `Effect.option(Effect.currentSpan)` when the cause is recorded.

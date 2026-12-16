@@ -60,6 +60,7 @@ The docs browser at `/search` is the worked example. Its search box calls the [s
 
 <AgentOnly>
 The view sends `SubmittedSearch`. The `update` function queues `SearchDocs`, which calls `DocumentQueries.search`. Only a cache miss takes `RpcClient` across `/rpc` to the server handler.
+Only the Command asks for results. A cache hit skips the network. A reply from an older search leaves the Model unchanged.
 </AgentOnly>
 
 ## 1. The view sends a Message

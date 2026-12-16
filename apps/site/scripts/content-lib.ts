@@ -996,6 +996,12 @@ const glossaryDefinitions: readonly GlossaryEntry[] = [
     term: "telemetry",
   },
   {
+    routePath: "/lore/epistemic-telemetry",
+    summary:
+      "A record of how a check supports a claim, which cases it covered and what remains unknown.",
+    term: "epistemic telemetry",
+  },
+  {
     routePath: "/lore/trace-meaningful-operations",
     summary: "A record of an operation's timing and outcome.",
     term: "trace span",

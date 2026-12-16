@@ -86,6 +86,21 @@ The agent view of [/tokenmaxx](/tokenmaxx) carries a fresh page ticket and the a
 `packages/subscriber-delivery` provides the adapter, the implementation that connects those interfaces to external delivery.
 The Worker chooses and supplies that implementation when it starts.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/interest-outbox-dark.svg" width="1200" height="800" />
+<img src="/diagrams/interest-outbox-light.svg" width="1200" height="800" alt="On the normal path, joinInterest commits the ready contact, a sequenced JoinOutbox entry and an alarm together. The agent gets a uniform reply. Delivery runs through waitUntil. The alarm repairs the pending index and a five-minute sweep retries delivery with the same submission ID." loading="lazy" />
+</picture>
+<figcaption>The reply proves neither delivery nor signup. Only the person can confirm by email. An erase marker blocks further delivery.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The alarm retries pending index updates. `InterestIndex.applyPending` ignores stale sequence numbers, and the sweep uses the original submission ID.
+The reply proves neither delivery nor signup. Only the person can confirm by email. An erase marker blocks further delivery.
+</AgentOnly>
+
 See [hexagonal architecture](/lore/hexagonal-architecture). List signup is separate from [account authentication](/systems/auth).
 
 ## The standard

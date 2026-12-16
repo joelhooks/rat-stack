@@ -72,6 +72,7 @@ Merging services does not, by itself, feed one Layer into another Layer's requir
 
 <AgentOnly>
 `Layer.provide` supplies FileSystem privately. `Layer.provideMerge` also exposes it to callers. `Layer.merge` combines outputs and leaves input requirements in the type.
+The Layer type tells you which services are still missing. Reuse the same Layer value in one build to share its construction.
 </AgentOnly>
 
 The test suite retains platform services with `provideMerge` because tests also create temporary files.
