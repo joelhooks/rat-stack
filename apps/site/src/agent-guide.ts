@@ -35,9 +35,11 @@ export const agentNextActions = (
   workshopTitle: string
 ) => `## Specification and conformance
 
-Read the [seven laws](${origin}/systems/specification), [evidence guide](${origin}/lore/epistemic-telemetry) and [JSON report](${origin}/spec/telemetry.json). Use \`search\` then \`read({ id })\`, or append \`.md\` to a page URL.
+[Seven laws](${origin}/systems/specification) · [Evidence](${origin}/lore/epistemic-telemetry) · [Report](${origin}/spec/telemetry.json)
 
-The npm module \`ratstack/conformance\` checks [858 authority cases](${origin}/vectors/authority-boundary.v1.json) and [112 verdict cases](${origin}/vectors/verdict-lattice.v1.json) without loading Effect.
+Lean 4.37.0 checks 26 theorems. \`ratstack/conformance\` checks 970 vectors without Effect. Use the [858 authority](${origin}/vectors/authority-boundary.v1.json) and [112 verdict/gate cases](${origin}/vectors/verdict-lattice.v1.json). Use \`verifyAuthorityProfile\` for custom policies. A \`retired\` gate is neutral and cannot authorize alone.
+
+L4 records \`remoteEffect\` as applied, not-applied or unknown. L5’s SharedAlarm tracks the earliest active deadline.
 
 ## Build with it
 

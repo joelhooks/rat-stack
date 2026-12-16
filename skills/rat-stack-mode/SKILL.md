@@ -26,7 +26,12 @@ Read [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) before 
 
 Use [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) to check bounded TLA+ protocols and replay counterexamples against [Effect](/lore/effect-basics). Keep the bounds and assumptions with each result.
 
-Use `ratstack/conformance` from npm without loading Effect. Download the [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [112 verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json). Pass your evaluators to `verifyAuthorityVectors` and `verifyVerdictVectors`.
+Lean 4.37.0 checks 26 theorems across Shelf, Authority and Verdict. Use `ratstack/conformance` to check 970 portable vectors without loading Effect.
+
+- Pass the [858 reference authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) to `verifyAuthorityVectors`. For a custom policy, pass your own cases and evaluator to `verifyAuthorityProfile`. Keep the reference proofs separate from claims about your policy.
+- Pass the [112 verdict and gate cases](https://ratstack.sh/vectors/verdict-lattice.v1.json) to `verifyVerdictVectors`. A `retired` gate leaves active results unchanged. Retired gates alone never allow an action. Use `assessEvidenceCompleteness` to report missing evidence alongside failures.
+- In [DeliveryReplay](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md), preserve the dead letter’s `remoteEffect` as `applied`, `not-applied` or `unknown`. A lost reply alone leaves the outcome unknown.
+- In [SharedAlarm](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/SharedAlarm.md), commit the earliest active deadline with the obligations. Clear the alarm only when no work remains.
 
 Keep sealed readings with the decoder that created them. The gate treats a copy as unknown. Export only counts across a reporting boundary.
 
