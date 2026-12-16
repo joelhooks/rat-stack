@@ -114,6 +114,11 @@
       "import": "./dist/intake.js",
       "default": "./dist/intake.js"
     },
+    "./delivery-ledger": {
+      "types": "./src/delivery-ledger.ts",
+      "import": "./dist/delivery-ledger.js",
+      "default": "./dist/delivery-ledger.js"
+    },
     "./join-interest": {
       "types": "./src/join-interest.ts",
       "import": "./dist/join-interest.js",

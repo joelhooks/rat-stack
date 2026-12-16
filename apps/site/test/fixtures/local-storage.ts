@@ -108,16 +108,19 @@ const rejectingWrites = (database: DatabaseSync, table: string) =>
       })
   );
 
-const rejectOutbox = (database: DatabaseSync) =>
+const rejectKey = (
+  database: DatabaseSync,
+  key: "join-index-outbox" | "delivery-ledger:rollback"
+) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       database.exec(
-        "alter table _cf_KV add column planted_outbox_fault integer generated always as (key = 'join-index-outbox') virtual check(planted_outbox_fault = 0)"
+        `alter table _cf_KV add column planted_key_fault integer generated always as (key = '${key}') virtual check(planted_key_fault = 0)`
       );
     }),
     () =>
       Effect.sync(() => {
-        database.exec("alter table _cf_KV drop column planted_outbox_fault");
+        database.exec("alter table _cf_KV drop column planted_key_fault");
       })
   );
 
@@ -147,7 +150,8 @@ export const durableObjectStorage = (className: string, key: string) =>
     key
   ).pipe(
     Effect.map((database) => ({
-      rejectOutbox: rejectOutbox(database),
+      rejectOutbox: rejectKey(database, "join-index-outbox"),
+      rejectReceipt: rejectKey(database, "delivery-ledger:rollback"),
       rejectDeletes: rejectDeletes(database),
       alarmAt: Effect.sync(() =>
         database
