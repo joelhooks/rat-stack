@@ -87,7 +87,9 @@ Apply each law where its condition holds. The seven laws cover these decisions.
 6. When you remove a [cartridge](/glossary#c), check that other jobs still work. Check that the retired actions and effects disappear. Account for the data.
 7. Show that each check catches the failure it claims to catch. Report incomplete checks as `not-checked`.
 
-Match the evidence to the claim. The [fence](/glossary#f) includes [lint rules](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/oxlint.config.ts) that restrict imports. Checking what recovery finds after a crash takes a different test.
+[Epistemic telemetry](/lore/epistemic-telemetry) matches the evidence to each claim. The [fence](/glossary#f) includes [lint rules](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/oxlint.config.ts) that restrict imports. Checking what recovery finds after a crash takes a different test.
+
+Six [Lean proofs](https://github.com/joelhooks/rat-stack/blob/05446ffdacac362ece7b29eeceb4e37656c404de/packages/swag/formal/README.md) show that approved and shipped units together stay within stock in the Shelf model. Generated histories check whether the application agrees with the model after each command.
 
 ## How to check
 
@@ -113,6 +115,8 @@ The [replays](https://github.com/joelhooks/rat-stack/blob/b0154fec0b0e7ae5b24201
 5. Check the warnings. If the checker stops early, leave that claim open.
 
 The [recorded runs](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/README.md#run-it) cover one submission with at most one crash, one provider retry and one event store outage. Those limits belong with the result.
+
+The [transactional outbox](https://github.com/joelhooks/rat-stack/blob/3be090c639e7f7d37ba19f6399864ccd4a22dd8f/packages/core/spec/JoinIntakeOutbox.md) now saves the decision, its revision and a recovery alarm together. A [local workerd test](https://github.com/joelhooks/rat-stack/blob/3be090c639e7f7d37ba19f6399864ccd4a22dd8f/apps/site/test/join-intake-outbox.runtime.test.ts) checks that one alarm handles retries and expiry during an index outage. Live alarm delivery remains `not-checked`.
 
 ### Check a cartridge removal
 
