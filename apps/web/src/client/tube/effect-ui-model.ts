@@ -79,8 +79,12 @@ const Related = Schema.Struct({
 });
 
 export const TubeProps = Schema.TaggedUnion({
-  Index: { cards: Schema.Array(Card) },
-  Video: { related: Schema.Array(Related), selected: Selected },
+  Index: { glossary: Model.fields.glossary, cards: Schema.Array(Card) },
+  Video: {
+    glossary: Model.fields.glossary,
+    related: Schema.Array(Related),
+    selected: Selected,
+  },
 });
 
 export type TubeCard = typeof Card.Type;

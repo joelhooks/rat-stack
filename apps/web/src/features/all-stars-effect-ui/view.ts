@@ -4,6 +4,8 @@ import type { Html } from "effect/ui/html";
 
 import { Message } from "../../client/all-stars-effect-ui/model.js";
 import type { State, Props } from "../../client/all-stars-effect-ui/model.js";
+import { glossaryProse } from "../../client/glossary.js";
+import type { GlossaryLinksValue } from "../../client/glossary.js";
 import { cafeStyles } from "../cafe/cafe.styles.js";
 import { allStarsCopy, removalIssueUrl, removalPromise } from "../cafe/copy.js";
 import { allStarsFeedRouter } from "../site-route.js";
@@ -11,6 +13,9 @@ import { allStarsFeedRouter } from "../site-route.js";
 type AllStarsHtml = Html.H<typeof Message.Type>;
 
 type Person = typeof CafePersonSummary.Type;
+
+const proseFor = (h: AllStarsHtml, links?: GlossaryLinksValue) =>
+  glossaryProse(links, (label, href) => h.a.attr("href", href).children(label));
 
 const externalLink = (h: AllStarsHtml, href: string, label: string) =>
   h.a.attrs({ href, rel: "noopener noreferrer" }).children(label);
@@ -107,6 +112,7 @@ const connections = (
 
 const cardView = (
   h: AllStarsHtml,
+  prose: ReturnType<typeof proseFor>,
   community: Props["community"],
   person: Person
 ) =>
@@ -123,7 +129,7 @@ const cardView = (
         loading: "lazy",
       }),
       h.h3(h.a.attr("href", person.route).children(person.name)),
-      h.p(person.summary.text),
+      h.p(...prose(person.summary.text)),
       ...repositories(h, person),
       h.p
         .class(cafeStyles.meta)
@@ -136,6 +142,7 @@ const cardView = (
 
 const sectionView = (
   h: AllStarsHtml,
+  prose: ReturnType<typeof proseFor>,
   community: Props["community"],
   heading: string,
   people: readonly Person[]
@@ -146,10 +153,13 @@ const sectionView = (
         h.h2(heading),
         h.ul
           .class(cafeStyles.cards)
-          .children(...people.map((person) => cardView(h, community, person))),
+          .children(
+            ...people.map((person) => cardView(h, prose, community, person))
+          ),
       ];
 
 export const view = (h: AllStarsHtml, props: Props, model: State) => {
+  const prose = proseFor(h, props.glossary);
   const query = model.query.toLowerCase().trim();
 
   const people = props.people.filter((person) =>
@@ -165,7 +175,7 @@ export const view = (h: AllStarsHtml, props: Props, model: State) => {
 
   return h.div(
     h.p(
-      allStarsCopy.intro,
+      ...prose(allStarsCopy.intro),
       " ",
       h.a.attr("href", allStarsFeedRouter()).children(allStarsCopy.feedLabel),
       "."
@@ -184,12 +194,14 @@ export const view = (h: AllStarsHtml, props: Props, model: State) => {
       ),
     ...sectionView(
       h,
+      prose,
       props.community,
       allStarsCopy.peopleHeading,
       people.filter((person) => person.kind === "person")
     ),
     ...sectionView(
       h,
+      prose,
       props.community,
       allStarsCopy.channelsHeading,
       people.filter((person) => person.kind === "channel")

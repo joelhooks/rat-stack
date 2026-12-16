@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { SiteQuery } from "@rat-stack/core/site-graph";
+import { SiteQuery, siteNeighborhood } from "@rat-stack/core/site-graph";
+import type { SiteIndexValue } from "@rat-stack/core/site-graph";
 import { Effect, Layer, Schema } from "effect";
 
 import { siteNeighbors } from "../src/capabilities/site-graph.js";
@@ -140,3 +141,63 @@ it.effect("unavailable graph data is an asset failure", () =>
     )
   )
 );
+
+it("includes self-edges in incoming and outgoing neighborhoods without duplicating both", () => {
+  const selfNode = {
+    aliases: ["/lore/self"],
+    id: "page:/lore/self",
+    kind: "lore" as const,
+    label: "Self reference",
+    routePath: "/lore/self",
+    url: "https://ratstack.sh/lore/self",
+  };
+
+  const selfEdge = {
+    evidence: [
+      {
+        basis: "transcludes",
+        label: "Self transclusion",
+        locator: "line:1",
+        sourcePath: ".brain/resources/lore/self.mdfx",
+        url: "https://ratstack.sh/lore/self#claim",
+      },
+    ] as const,
+    from: selfNode.id,
+    kind: "transcludes" as const,
+    to: selfNode.id,
+  };
+
+  const index: SiteIndexValue = {
+    adjacency: { [selfNode.id]: [0] },
+    aliases: { "/lore/self": selfNode.id },
+    edges: [selfEdge],
+    nodes: { [selfNode.id]: selfNode },
+    version: 1,
+  };
+
+  const incoming = siteNeighborhood(index, {
+    direction: "in",
+    nodeId: "/lore/self",
+    relation: "transcludes",
+  });
+
+  const outgoing = siteNeighborhood(index, {
+    direction: "out",
+    nodeId: "/lore/self",
+    relation: "transcludes",
+  });
+
+  const both = siteNeighborhood(index, {
+    direction: "both",
+    nodeId: "/lore/self",
+    relation: "transcludes",
+  });
+
+  expect(incoming?.neighbors).toEqual([
+    { direction: "in", edge: selfEdge, node: selfNode },
+  ]);
+  expect(outgoing?.neighbors).toEqual([
+    { direction: "out", edge: selfEdge, node: selfNode },
+  ]);
+  expect(both?.neighbors).toHaveLength(1);
+});

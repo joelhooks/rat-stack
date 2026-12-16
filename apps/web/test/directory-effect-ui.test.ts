@@ -182,7 +182,12 @@ it.live(
 
       for (const { expected, selected } of cases) {
         const props = { ...directoryHome, selected };
-        const rendered = yield* renderDirectoryPage(flags, props, assets);
+
+        const rendered = yield* renderDirectoryPage(
+          { ...flags, references: Option.none() },
+          props,
+          assets
+        );
 
         const html = renderDocument(withReaderHead(rendered, flags));
 
@@ -225,7 +230,11 @@ it.live(
         Schema.fromJsonString(DirectoryHandoff)
       )(payload?.textContent ?? "");
 
-      expect(props).toEqual({ projects: cafe.projects, selected: [] });
+      expect(props).toEqual({
+        projects: cafe.projects,
+        selected: [],
+        glossary: cafe.glossary,
+      });
       expect(state["/DirectoryPage"]).toEqual([]);
       expect(output.querySelector(`#${directoryRootId}`)).not.toBeNull();
     }).pipe(Effect.provide(NodeServices.layer))
@@ -324,6 +333,7 @@ it.live(
       };
 
       const application = yield* renderDirectoryPage(flags, props, assets);
+
       const html = renderDocument(withReaderHead(application, flags));
       const document = parseMarkup(html);
 

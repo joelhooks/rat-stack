@@ -20,7 +20,11 @@ import { completeRoster, unlistedAuthors } from "@rat-stack/core/cafe-people";
 import { CafeData } from "@rat-stack/core/contracts";
 import { buildLoreGraph, LoreGraphSnapshotSchema } from "@rat-stack/lore/build";
 import type { LoreBuildPage } from "@rat-stack/lore/build";
-import { isBrainSource, listBrainSources } from "@rat-stack/lore/wiki-compiler";
+import {
+  linkGlossaryMarkdown,
+  isBrainSource,
+  listBrainSources,
+} from "@rat-stack/lore/wiki-compiler";
 import {
   VisualBrief,
   artworkProblems,
@@ -71,7 +75,10 @@ import { markdownDiscoveryLinks } from "../src/content-links.ts";
 import { contentWithOrigin } from "../src/content-origin.ts";
 import { publicPaths, sitemapPaths } from "../src/content-routes.ts";
 import { tokenmaxxTitle } from "../src/house-ad-copy.ts";
-import { readText as agentTextOf } from "../src/page-chrome.ts";
+import {
+  readText as agentTextOf,
+  withoutPagePointers,
+} from "../src/page-chrome.ts";
 import { buildBacklinkIndex } from "./backlink-lib.ts";
 import {
   allStarsIndexMarkdown,
@@ -109,6 +116,7 @@ import {
   deriveHtmlMarkdown,
   encodeIco,
   isDebtSourcePath,
+  linkGlossaryHtml,
   linkLoreTerms,
   loreLinkTargets,
   loreTermTargets,
@@ -168,7 +176,6 @@ import { portableSkills } from "./portable-skills.ts";
 import { validatePromptSources } from "./prompt-source.ts";
 import {
   groupUnlinkedMentions,
-  linkedFromComponent,
   unlinkedMentionsComponent,
 } from "./reference-components.ts";
 import { resourceGraph } from "./resource-graph.ts";
@@ -181,6 +188,7 @@ import {
 } from "./search-index.ts";
 import { securityAuditContent } from "./security-audit-content.ts";
 import { contentDates, pageTitle, structuredData } from "./seo-metadata.ts";
+import { siteConnections } from "./site-connections.ts";
 import { buildSiteGraph, graphMarkdown } from "./site-graph.ts";
 import { nodeText, stableHeadingIds } from "./stable-heading-ids.ts";
 import type { HastNode } from "./stable-heading-ids.ts";
@@ -286,7 +294,7 @@ const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
 const referenceSource = (route: string) =>
-  `<LinkedFrom page="${escapeHtml(route)}" />\n\n<UnlinkedMentions page="${escapeHtml(route)}" />`;
+  `<UnlinkedMentions page="${escapeHtml(route)}" />`;
 
 const linkCodeSpans = (
   targets: ReadonlyMap<string, string>
@@ -2820,13 +2828,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   });
 
   const allStarsPages = allStarsProfiles.map((profile) => {
-    const source = allStarsProfileMarkdown(profile, "human", community);
+    const source = allStarsProfileMarkdown(profile, "human");
 
     return {
       profile,
       source,
       text: renderAgentPage(
-        allStarsProfileMarkdown(profile, "agent", community),
+        allStarsProfileMarkdown(profile, "agent"),
         profile.route,
         profile.name
       ),
@@ -2978,7 +2986,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   const unlinkedByTarget = groupUnlinkedMentions(publishedMentions);
 
   const referenceRegistry = createComponentRegistry({
-    LinkedFrom: linkedFromComponent(backlinkIndex),
     UnlinkedMentions: unlinkedMentionsComponent(unlinkedByTarget),
   });
 
@@ -3907,7 +3914,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/search",
   ];
 
-  const exportedPages = [
+  const sourcePages = [
     ...lawSources,
     ...loreSources,
     ...skillSources,
@@ -3967,43 +3974,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       text: glossaryIndexMarkdown,
     },
   ];
-
-  const pageSizes = [
-    ...exportedPages,
-    { routePath: "/tokenmaxx", text: tokenmaxxAgentMarkdown },
-  ].map((page) => {
-    const markdown = contentWithOrigin(page.text, "https://ratstack.sh");
-
-    return {
-      bytes: Buffer.byteLength(markdown),
-      routePath: page.routePath,
-      title:
-        markdown
-          .split("\n")
-          .find((line) => line.startsWith("# "))
-          ?.slice(2)
-          .trim() ?? page.routePath,
-    };
-  });
-
-  const sizeSamplePage = yield* Effect.fromNullishOr(
-    exportedPages.find((page) => page.routePath === "/lore/cartridges")
-  ).pipe(
-    Effect.mapError(() =>
-      violation(
-        "The llms.txt size sample route `/lore/cartridges` is not published.",
-        "`llms.txt` states the Markdown and HTML sizes of one real page.",
-        "Point `sizeSamplePage` in `apps/site/scripts/generate-content.ts` at a published lore route."
-      )
-    )
-  );
-
-  const llmsFull = llmsFullText({
-    agentPointer: agentPointerMarkdown,
-    glossaryIndexMarkdown,
-    origin: originToken,
-    pages: resources,
-  });
 
   const indexedEntries = [
     ...tubePages.map((video) =>
@@ -4087,7 +4057,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     connected
   );
 
-  const { adjacency: siteAdjacency, ...siteGraph } = yield* buildSiteGraph({
+  const siteIndex = yield* buildSiteGraph({
     community,
     peers: peerRows,
     videos: tubeData.videos,
@@ -4109,6 +4079,15 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     cards: learnCards,
     mentions: unlinkedMentions,
     documents: [
+      ...[
+        { routePath: "/", rawText: homeMarkdownSource },
+        { routePath: "/skills", rawText: skillIndexSourceMarkdown },
+        { routePath: "/lore", rawText: loreIndexSourceMarkdown },
+        { routePath: "/systems", rawText: systemsIndexSourceMarkdown },
+      ].map((doc) => ({
+        ...doc,
+        sourcePath: "apps/site/scripts/generate-content.ts",
+      })),
       ...lawTexts.filter((page) => page.sourcePath !== peerSourcePath),
       {
         sourcePath: peerSourcePath,
@@ -4132,6 +4111,137 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ],
   });
 
+  const { adjacency: siteAdjacency, ...siteGraph } = siteIndex;
+
+  const sections = new Map(
+    sourcePages.map(({ routePath }) => [
+      routePath,
+      siteConnections(siteIndex, routePath, backlinkIndex.get(routePath)),
+    ])
+  );
+
+  const publishText = (text: string, route: string) =>
+    linkGlossaryMarkdown(text, glossaryTerms, route) +
+    (sections.get(route)?.markdown ?? "");
+
+  const exportedPages = sourcePages.map(
+    ({ routePath, text, documentHtml }) => ({
+      routePath,
+      text: publishText(text, routePath),
+      documentHtml: linkGlossaryHtml(
+        documentHtml,
+        glossaryTerms,
+        routePath
+      ).replace(
+        "</main>",
+        () => `${sections.get(routePath)?.html ?? ""}</main>`
+      ),
+    })
+  );
+
+  const published = new Map(
+    exportedPages.map((page) => [page.routePath, page.text])
+  );
+
+  const publishedResources = resources.map((resource) => {
+    const text =
+      published.get(resource.routePath) ??
+      publishText(resource.text, resource.routePath);
+
+    return {
+      ...resource,
+      text,
+      digest: digest(text),
+      bodyMarkdown: publishText(resource.bodyMarkdown, resource.routePath),
+    };
+  });
+
+  const pageText = (route: string) => {
+    const text = published.get(route);
+
+    if (text === undefined) {
+      throw new Error(`Missing published Markdown for ${route}`);
+    }
+
+    return text;
+  };
+
+  const publishedGlossary = pageText("/glossary");
+
+  const pageSizes = [
+    ...exportedPages,
+    { routePath: "/tokenmaxx", text: tokenmaxxAgentMarkdown },
+  ].map((page) => {
+    const markdown = contentWithOrigin(page.text, "https://ratstack.sh");
+
+    return {
+      bytes: Buffer.byteLength(markdown),
+      routePath: page.routePath,
+      title:
+        markdown
+          .split("\n")
+          .find((line) => line.startsWith("# "))
+          ?.slice(2)
+          .trim() ?? page.routePath,
+    };
+  });
+
+  const sizeSamplePage = yield* Effect.fromNullishOr(
+    exportedPages.find((page) => page.routePath === "/lore/cartridges")
+  ).pipe(
+    Effect.mapError(() =>
+      violation(
+        "The llms.txt size sample route `/lore/cartridges` is not published.",
+        "`llms.txt` states the Markdown and HTML sizes of one real page.",
+        "Point `sizeSamplePage` in `apps/site/scripts/generate-content.ts` at a published lore route."
+      )
+    )
+  );
+
+  const publishedEntries = indexedEntries.map((entry) =>
+    entry.kind === "term"
+      ? entry
+      : indexedEntry({
+          ...entry,
+          text: publishText(entry.text, entry.routePath),
+        })
+  );
+
+  const collectionPages = [
+    { routePath: "/community", sourcePath: cafePeopleFile },
+    { routePath: "/directory", sourcePath: cafeProjectsFile },
+    ...cafeNewsPages.map(({ href }) => ({
+      routePath: href,
+      sourcePath: cafeNewsFile,
+    })),
+    { routePath: tubeRoutePath, sourcePath: tubeDataPath },
+  ].map(({ routePath, sourcePath }) => {
+    const text = pageText(routePath);
+
+    return {
+      routePath,
+      sourcePath,
+      digest: digest(text),
+      bodyMarkdown: withoutPagePointers(text),
+    };
+  });
+
+  const llmsFull = llmsFullText({
+    agentPointer: agentPointerMarkdown,
+    glossaryIndexMarkdown: publishedGlossary,
+    origin: originToken,
+    pages: [
+      ...publishedResources,
+      ...collectionPages,
+      ...publishedEntries.flatMap(
+        ({ kind, routePath, sourcePath, digest: hash, text }) =>
+          kind === "term"
+            ? []
+            : [{ routePath, sourcePath, digest: hash, bodyMarkdown: text }]
+      ),
+    ],
+  });
+
   const contentData = [
     { path: "/_content/site-graph.json", value: siteGraph },
     { path: "/_content/site-adjacency.json", value: siteAdjacency },
@@ -4144,13 +4254,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     {
       path: "/_content/catalog.json",
       value: {
-        glossaryIndexMarkdown,
+        glossaryIndexMarkdown: publishedGlossary,
         glossaryTerms: glossaryTerms.map(({ term, summary, routePath }) => ({
           routePath,
           summary,
           term,
         })),
-        homeMarkdownTemplate: `${homeMarkdownTemplate}${pageFooterMarkdown("/")}`,
+        homeMarkdownTemplate: pageText("/"),
         imagePaths: [
           "/graph.md",
           ...securityAuditAssets.map((asset) => asset.path),
@@ -4172,10 +4282,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         llmsFullBytes: Buffer.byteLength(
           contentWithOrigin(llmsFull, "https://ratstack.sh")
         ),
-        loreIndexMarkdown: `${loreIndexMarkdown}${pageFooterMarkdown("/lore")}`,
+        loreIndexMarkdown: pageText("/lore"),
         pageRoutes,
         pages: pageSizes,
-        resources: resources.map(
+        resources: publishedResources.map(
           ({ bodyMarkdown: _bodyMarkdown, text: _text, ...metadata }) =>
             metadata
         ),
@@ -4186,13 +4296,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
           ),
           routePath: sizeSamplePage.routePath,
         },
-        skillIndexMarkdown: `${skillIndexMarkdown}${pageFooterMarkdown("/skills")}`,
+        skillIndexMarkdown: pageText("/skills"),
         stackPins: stackPins(
           peerInputs.root,
           peerInputs.infra,
           peerInputs.core
         ),
-        systemsIndexMarkdown: `${systemsIndexMarkdown}${pageFooterMarkdown("/systems")}`,
+        systemsIndexMarkdown: pageText("/systems"),
       },
     },
     {
@@ -4212,17 +4322,17 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     { path: "/_content/tokenmaxx.json", value: tokenmaxxAgentMarkdown },
     {
       path: indexedEntriesPath,
-      value: indexedEntries.map((entry) => ({
+      value: publishedEntries.map((entry) => ({
         digest: entry.digest,
         id: entry.id,
         routePath: entry.routePath,
       })),
     },
-    ...resources.map((resource) => ({
+    ...publishedResources.map((resource) => ({
       path: contentPagePath(resource.id),
       value: { ...resource, agentText: agentTextOf(resource) },
     })),
-    ...indexedEntries.map((entry) => ({
+    ...publishedEntries.map((entry) => ({
       path: contentPagePath(entry.id),
       value: entry,
     })),

@@ -3100,8 +3100,16 @@ it.effect(
         const first = listed.items.at(0);
         expect(first?.why).toBe(first?.item.interest?.why);
         expect(first?.why).toBeTruthy();
-        expect(news).toContain(first?.why ?? "");
-        expect(latest).toContain(first?.why ?? "");
+
+        for (const markdown of [news, latest]) {
+          expect(
+            markdown.replaceAll(
+              /\[(?<label>[^\]]+)\]\(\/glossary#[\w-]+\)/gu,
+              "$<label>"
+            )
+          ).toContain(first?.why ?? "");
+        }
+
         expect(directory).toContain("# Ratstack directory");
 
         const sitemap = yield* responseText(

@@ -1,6 +1,8 @@
 import { Option } from "effect";
 import type { Html } from "effect/ui/html";
 
+import { glossaryProse } from "../../client/glossary.js";
+import type { GlossaryLinksValue } from "../../client/glossary.js";
 import {
   embedUrl,
   formatDuration,
@@ -29,6 +31,9 @@ import { tubeStyles } from "./tube.styles.js";
 type TubeHtml = Html.H<typeof TubeMessage.Type>;
 
 type Playing = typeof TubeState.Type;
+
+const proseFor = (h: TubeHtml, links?: GlossaryLinksValue) =>
+  glossaryProse(links, (label, href) => h.a.attr("href", href).children(label));
 
 const mediaView = (
   h: TubeHtml,
@@ -73,7 +78,12 @@ const mediaView = (
           h.span.class(tubeStyles.playLabel).children(`▶ ${tubeCopy.playLabel}`)
         );
 
-const cardView = (h: TubeHtml, playing: Playing, video: TubeCard) =>
+const cardView = (
+  h: TubeHtml,
+  prose: ReturnType<typeof proseFor>,
+  playing: Playing,
+  video: TubeCard
+) =>
   h.li
     .key(video.id)
     .id(`video-${video.id}`)
@@ -95,7 +105,7 @@ const cardView = (h: TubeHtml, playing: Playing, video: TubeCard) =>
             .children(video.channel),
           ` · ${formatDuration(video.durationSeconds)} · ${video.published.slice(0, 4)} · ${checkedLabel(video)}`
         ),
-      h.p.class(tubeStyles.take).children(video.take),
+      h.p.class(tubeStyles.take).children(...prose(video.take)),
       h.a
         .attr("href", video.url)
         .attr("rel", "noopener noreferrer")
@@ -104,6 +114,7 @@ const cardView = (h: TubeHtml, playing: Playing, video: TubeCard) =>
 
 const themeView = (
   h: TubeHtml,
+  prose: ReturnType<typeof proseFor>,
   playing: Playing,
   cards: readonly TubeCard[],
   theme: TubeThemeValue
@@ -120,22 +131,30 @@ const themeView = (
             h.h2.id(anchor).children(themeCopy[theme].name),
             h.ul
               .class(tubeStyles.cards)
-              .children(...videos.map((video) => cardView(h, playing, video)))
+              .children(
+                ...videos.map((video) => cardView(h, prose, playing, video))
+              )
           ),
       ];
 };
 
-const summaryParagraph = (h: TubeHtml, text: string, video: SelectedVideo) =>
+const summaryParagraph = (
+  h: TubeHtml,
+  prose: ReturnType<typeof proseFor>,
+  text: string,
+  video: SelectedVideo
+) =>
   h.p.children(
-    ...summaryLinks(text, video.page?.concepts ?? []).map((part) =>
+    ...summaryLinks(text, video.page?.concepts ?? []).flatMap((part) =>
       part.route === undefined
-        ? part.text
-        : h.a.attr("href", part.route).children(part.text)
+        ? prose(part.text)
+        : [h.a.attr("href", part.route).children(part.text)]
     )
   );
 
 const videoView = (
   h: TubeHtml,
+  prose: ReturnType<typeof proseFor>,
   playing: Playing,
   { selected: video, related }: TubeVideoProps
 ) =>
@@ -149,7 +168,7 @@ const videoView = (
     h.p.children(tubeCopy.disclosure),
     h.h2.children("Summary"),
     ...(video.page?.summary.map((paragraph) =>
-      summaryParagraph(h, paragraph, video)
+      summaryParagraph(h, prose, paragraph, video)
     ) ?? []),
     h.h2.children("Section notes"),
     h.ul.children(
@@ -160,7 +179,8 @@ const videoView = (
             h.a
               .attr("href", `${video.url}&t=${at}s`)
               .children(formatDuration(at)),
-            `: ${note}`
+            ": ",
+            ...prose(note)
           )
       ) ?? [])
     ),
@@ -175,7 +195,7 @@ const videoView = (
       ) ?? [])
     ),
     h.h2.children("Our take"),
-    h.p.children(video.take),
+    h.p.children(...prose(video.take)),
     h.h2.children("Related videos"),
     h.ul.children(
       ...related.map(({ id, href, title }) =>
@@ -191,13 +211,18 @@ export const tubeView = (
   h: TubeHtml,
   props: TubePropsValue,
   playing: Playing
-) =>
-  TubeProps.match(props, {
+) => {
+  const prose = proseFor(h, props.glossary);
+
+  return TubeProps.match(props, {
     Index: ({ cards }) =>
       h.div.children(
-        h.p.children(tubeCopy.intro),
-        ...tubeThemes.flatMap((theme) => themeView(h, playing, cards, theme)),
+        h.p.children(...prose(tubeCopy.intro)),
+        ...tubeThemes.flatMap((theme) =>
+          themeView(h, prose, playing, cards, theme)
+        ),
         h.p.children(tubeCopy.disclosure)
       ),
-    Video: (video) => videoView(h, playing, video),
+    Video: (video) => videoView(h, prose, playing, video),
   });
+};

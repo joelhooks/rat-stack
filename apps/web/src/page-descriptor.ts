@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { ReaderNodeSchema } from "./client/reader-node.js";
+
 export const ReaderVideoMetadata = Schema.Struct({
   "@context": Schema.Literal("https://schema.org"),
   "@type": Schema.Literal("VideoObject"),
@@ -33,6 +35,7 @@ export const ReaderMetadata = Schema.Struct({
 });
 
 export const ReaderReferences = Schema.Struct({
+  connections: Schema.optionalKey(Schema.Array(ReaderNodeSchema)),
   anchors: Schema.Array(
     Schema.Struct({ id: Schema.String, text: Schema.String })
   ),

@@ -186,11 +186,25 @@ export const siteNeighborhood = (
     return undefined;
   }
 
-  const rows = adjacentSite(index, nodeId).filter(
-    (row) =>
-      (direction === "both" || row.direction === direction) &&
-      (relation === undefined || row.edge.kind === relation)
-  );
+  const rows = adjacentSite(index, nodeId).flatMap((row) => {
+    if (relation !== undefined && row.edge.kind !== relation) {
+      return [];
+    }
+
+    if (direction === "both") {
+      return [row];
+    }
+
+    if (direction === "out") {
+      return row.edge.from === node.id
+        ? [{ ...row, direction: "out" as const }]
+        : [];
+    }
+
+    return row.edge.to === node.id
+      ? [{ ...row, direction: "in" as const }]
+      : [];
+  });
 
   const end = offset + Math.min(limit, 50);
 

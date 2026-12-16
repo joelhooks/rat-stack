@@ -1,5 +1,11 @@
 import { expect, it } from "@effect/vitest";
+import {
+  SiteGraph,
+  SiteAdjacency,
+  pageConnections,
+} from "@rat-stack/core/site-graph";
 import { Effect } from "effect";
+import { DomUtils, parseDocument } from "htmlparser2";
 
 import {
   backlinkContext,
@@ -10,12 +16,11 @@ import {
   renderSvxMarkdown,
 } from "../scripts/component-registry.ts";
 import { linkedFromComponent } from "../scripts/reference-components.ts";
-import { parseContentMarkdown, visitContentNodes } from "../scripts/svx-ast.ts";
 import {
-  loreSources,
-  skillSources,
-  lawSources,
-  loreGraphSnapshot,
+  fixtureBytes,
+  dataFor,
+  generatedReaderPage,
+  staticAssetPageRoutes,
 } from "./generated-content.js";
 
 it.effect("counts unique referencing pages and ignores self-links", () =>
@@ -104,34 +109,113 @@ it.effect(
     })
 );
 
-it.effect("published reference lists agree with the graph", () =>
-  Effect.sync(() => {
-    const origin = "https://ratstack.sh";
+const index = {
+  ...dataFor("/_content/site-graph.json", SiteGraph),
+  adjacency: dataFor("/_content/site-adjacency.json", SiteAdjacency),
+};
 
-    for (const page of [...loreSources, ...skillSources, ...lawSources]) {
-      const incoming = new Set(
-        loreGraphSnapshot.edges
-          .filter(
-            (edge) =>
-              edge.kind === "link" &&
-              edge.to.url === `${origin}${page.routePath}` &&
-              edge.from.url !== edge.to.url
-          )
-          .map((edge) => edge.from.url)
+const titles = {
+  connections: "Connections",
+  referencedBy: "Referenced by",
+  peopleAndProjects: "People & projects",
+  glossaryTerms: "Glossary terms",
+};
+
+it("publishes the same bounded cited groups in HTML and Markdown", () => {
+  for (const route of staticAssetPageRoutes) {
+    const markdown = fixtureBytes(
+      route === "/" ? "/index.md" : `${route}.md`
+    ).toString("utf-8");
+
+    const root = parseDocument(generatedReaderPage(route));
+    const section = DomUtils.getElementById("relationships", root.children);
+
+    const sections = DomUtils.getElementsByTagName(
+      "section",
+      section?.children ?? []
+    );
+
+    const connections = pageConnections(index, route);
+
+    for (const group of [
+      "connections",
+      "referencedBy",
+      "peopleAndProjects",
+      "glossaryTerms",
+    ] as const) {
+      const rows = connections[group];
+      const title = titles[group];
+
+      const matches = sections.filter((element) =>
+        DomUtils.textContent(element).startsWith(title)
       );
 
-      const publishedLinks = new Set<string>();
-      visitContentNodes(parseContentMarkdown(page.text), (node) => {
-        if (node.type === "link") {
-          publishedLinks.add(node.url);
-        }
-      });
+      expect(matches.length, route).toBe(rows.length === 0 ? 0 : 1);
+      const [match] = matches;
 
-      for (const url of incoming) {
-        expect(publishedLinks, page.routePath).toContain(url);
+      if (match === undefined) {
+        continue;
       }
 
-      expect(page.text).not.toContain("<sup");
+      const items = DomUtils.getElementsByTagName("li", match.children);
+      expect(items, route).toHaveLength(Math.min(20, rows.length));
+
+      const lines =
+        markdown.split(`\n## ${title}\n`).at(1)?.split("\n## ").at(0) ?? "";
+
+      expect(
+        lines.split("\n").filter((line) => line.startsWith("- ")),
+        route
+      ).toHaveLength(items.length);
+      expect(lines.includes("](/graph.md)"), route).toBe(rows.length > 20);
+
+      for (const item of items) {
+        const [link] = DomUtils.getElementsByTagName("a", item.children);
+        const href = link?.attribs.href ?? "";
+        expect(
+          rows.some(({ node, edge }) =>
+            [node.routePath, node.url, edge.evidence[0].url].includes(href)
+          ),
+          route
+        ).toBe(true);
+        expect(lines, route).toContain(
+          `](${href.replaceAll("(", "%28").replaceAll(")", "%29")})`
+        );
+      }
     }
-  })
-);
+
+    expect(markdown, route).not.toContain("\n## Linked from\n");
+    expect(markdown, route).not.toContain("\n## Relationships\n");
+  }
+});
+
+it("resolves glossary links against the entry ids on the public glossary", () => {
+  const glossary = parseDocument(generatedReaderPage("/glossary"));
+
+  const anchors = new Set(
+    DomUtils.getElementsByTagName("li", glossary.children).map(
+      (item) => item.attribs.id
+    )
+  );
+
+  for (const node of Object.values(index.nodes)) {
+    if (node.kind === "glossary") {
+      expect(anchors).toContain(node.id.slice("glossary:".length));
+    }
+  }
+
+  for (const route of staticAssetPageRoutes) {
+    const doc = parseDocument(generatedReaderPage(route));
+
+    for (const link of DomUtils.getElementsByTagName("a", doc.children)) {
+      const href = link.attribs.href ?? "";
+
+      if (href.startsWith("/glossary#")) {
+        expect(
+          DomUtils.getElementById(href.slice(10), glossary.children),
+          route
+        ).not.toBeNull();
+      }
+    }
+  }
+});
