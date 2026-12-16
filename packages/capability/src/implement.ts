@@ -2,6 +2,7 @@ import { Data, Effect } from "effect";
 
 import { Approval } from "./approval.js";
 import { AuthorizationDenied, Authorize, CurrentSurface } from "./authorize.js";
+import type { AuthorizationSpec } from "./authorize.js";
 import { CallWatch } from "./call-watch.js";
 import type { Around } from "./call-watch.js";
 import type {
@@ -30,41 +31,50 @@ export const implement = <
     Requirements
   >
 ): Capability<ContractType, Requirements> => {
+  const { authorization, name } = contract;
+
+  const checkAuthorization = Effect.fnUntraced(function* checkAuthorization(
+    spec: AuthorizationSpec,
+    input: InputOf<ContractType>["Type"]
+  ) {
+    const surface = yield* CurrentSurface;
+
+    if (spec.surfaces !== undefined && !spec.surfaces.includes(surface)) {
+      return yield* AuthorizationDenied.refusal(name, "forbidden");
+    }
+
+    const policy = yield* Authorize;
+
+    return yield* policy
+      .authorize({
+        ...spec,
+        capabilityName: name,
+        input,
+        surface,
+      })
+      .pipe(
+        Effect.mapError(({ verdict }) =>
+          AuthorizationDenied.refusal(name, verdict)
+        )
+      );
+  });
+
   const implementationHandler = Effect.fnUntraced(
     function* implementationHandler(input: never) {
       const watch = yield* CallWatch;
 
       const run = Effect.gen(function* gatedHandler() {
-        const { authorization, name } = contract;
-
         if (authorization !== undefined) {
-          const surface = yield* CurrentSurface;
-
-          if (
-            authorization.surfaces !== undefined &&
-            !authorization.surfaces.includes(surface)
-          ) {
-            return yield* AuthorizationDenied.refusal(name, "forbidden");
-          }
-
-          const policy = yield* Authorize;
-          yield* policy
-            .authorize({
-              ...authorization,
-              capabilityName: name,
-              input,
-              surface,
-            })
-            .pipe(
-              Effect.mapError(({ verdict }) =>
-                AuthorizationDenied.refusal(name, verdict)
-              )
-            );
+          yield* checkAuthorization(authorization, input);
         }
 
         if (contract.needsApproval) {
           const approval = yield* Approval;
           yield* approval.approve(name, input);
+
+          if (authorization !== undefined) {
+            yield* checkAuthorization(authorization, input);
+          }
         }
 
         return yield* handler(input);

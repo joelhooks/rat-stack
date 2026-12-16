@@ -1,6 +1,13 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import {
+  Approval,
+  AuthorizationDenied,
+  Authorize,
+  defineContract,
+  implement,
+} from "@rat-stack/capability";
+import {
   makeBarrier,
   onlyInvariant,
   replayTrace,
@@ -16,10 +23,18 @@ import {
   Layer,
   Path,
   Ref,
+  Result,
+  Schema,
   SynchronizedRef,
 } from "effect";
 
-const module = "AuthorityBoundary";
+const approvalCases = [
+  ["NoExecutionAfterRevocation", "forbidden"],
+  ["NoExecutionAfterDowngrade", "forbidden"],
+  ["UnknownFailsClosed", "unknown-fail-closed"],
+] as const;
+
+type ApprovalInvariant = (typeof approvalCases)[number][0];
 
 const weaker = [
   ["StaleRevocation", "NoStaleRevocationExecution"],
@@ -62,17 +77,30 @@ const flips = [
   },
 ] as const;
 
+type Config =
+  | ""
+  | (typeof weaker)[number][0]
+  | `Approval${"" | ApprovalInvariant}`;
+
 const check = Effect.fnUntraced(function* check(
-  suffix: "" | (typeof weaker)[number][0],
+  suffix: Config,
   flip?: (typeof flips)[number]
 ) {
   const checker = yield* SpecChecker;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const base = path.resolve(import.meta.dirname, "../spec", module);
-  const cfg = yield* fs.readFileString(`${base}${suffix}.cfg`);
-  const spec = yield* fs.readFileString(`${base}.tla`);
+  const module = suffix.startsWith("Approval")
+    ? "AuthorityBoundaryApproval"
+    : "AuthorityBoundary";
+
+  const dir = path.resolve(import.meta.dirname, "../spec");
+
+  const cfg = yield* fs.readFileString(
+    path.join(dir, `AuthorityBoundary${suffix}.cfg`)
+  );
+
+  const spec = yield* fs.readFileString(path.join(dir, `${module}.tla`));
   const budget = "20 seconds";
 
   if (!flip) {
@@ -92,7 +120,7 @@ const check = Effect.fnUntraced(function* check(
 });
 
 const counterexample = Effect.fnUntraced(function* counterexample(
-  suffix: "" | (typeof weaker)[number][0],
+  suffix: Config,
   invariant: string,
   flip?: (typeof flips)[number]
 ) {
@@ -316,6 +344,116 @@ const replayRace = Effect.fnUntraced(function* replayRace(
   expect((yield* strong.driver.observe).executions).toBe(0);
 });
 
+const postContract = defineContract("post", {
+  authorization: { action: "write-post", policyClass: "invoke" },
+  description: "Write a member post",
+  failure: Schema.Never,
+  input: Schema.Struct({}),
+  needsApproval: true,
+  output: Schema.Void,
+});
+
+const startApproval = Effect.fnUntraced(function* startApproval(
+  guarded: boolean,
+  verdict: AuthorizationDenied["verdict"]
+) {
+  const active = yield* Ref.make(true);
+  const member = yield* Ref.make(true);
+  const known = yield* Ref.make(true);
+  const executions = yield* Ref.make(0);
+  const write = Ref.update(executions, (count) => count + 1);
+  const pending = yield* makeBarrier();
+  const granted = yield* makeBarrier();
+
+  const policy = Authorize.of({
+    authorize: Effect.fnUntraced(function* authorize({ capabilityName }) {
+      if (!(yield* Ref.get(known))) {
+        return yield* AuthorizationDenied.refusal(
+          capabilityName,
+          "unknown-fail-closed"
+        );
+      }
+
+      if (!(yield* Ref.get(active)) || !(yield* Ref.get(member))) {
+        return yield* AuthorizationDenied.refusal(capabilityName, "forbidden");
+      }
+
+      return yield* Effect.void;
+    }),
+  });
+
+  const approval = Approval.of({
+    approve: Effect.fnUntraced(function* approve() {
+      yield* pending.arrive;
+      yield* granted.arrive;
+    }),
+  });
+
+  const post = implement(postContract, () => write);
+
+  const control = Effect.gen(function* checkOnlyBeforeApproval() {
+    yield* policy.authorize({
+      ...postContract.authorization,
+      capabilityName: postContract.name,
+      input: {},
+      surface: "session",
+    });
+    yield* approval.approve(postContract.name, {});
+    yield* write;
+  });
+
+  const request = yield* (guarded ? post.handler({}) : control).pipe(
+    Effect.provideService(Authorize, policy),
+    Effect.provideService(Approval, approval),
+    Effect.result,
+    Effect.forkScoped
+  );
+
+  const finish = Effect.gen(function* finish() {
+    yield* granted.release;
+    const result = yield* Fiber.join(request);
+
+    expect(Result.isFailure(result)).toBe(guarded);
+
+    if (Result.isFailure(result)) {
+      expect(result.failure).toBeInstanceOf(AuthorizationDenied);
+      expect(result.failure).toMatchObject({ capabilityName: "post", verdict });
+    }
+  });
+
+  const observe = Effect.gen(function* observe() {
+    return {
+      active: yield* Ref.get(active),
+      executions: yield* Ref.get(executions),
+      known: yield* Ref.get(known),
+      member: yield* Ref.get(member),
+    };
+  });
+
+  const driver: TraceDriver<Effect.Success<typeof observe>> = {
+    actions: new Map([
+      ["AuthorizeRequest", () => pending.awaitArrival],
+      ["RevokePeerGrant", () => Ref.set(active, false)],
+      ["DowngradeRole", () => Ref.set(member, false)],
+      ["LookupUnavailable", () => Ref.set(known, false)],
+      [
+        "GrantApproval",
+        () => pending.release.pipe(Effect.andThen(granted.awaitArrival)),
+      ],
+      ["AuthorizeAndExecute", () => finish],
+    ]),
+    observe,
+    project: ({ state }) => ({
+      active: state.grantActive === "TRUE",
+      executions: state.phase === '"Executed"' ? 1 : 0,
+      known: state.lookupStatus === '"known"',
+      member: state.role === '"internal-member"',
+    }),
+  };
+
+  return driver;
+});
+
 it.layer(Layer.merge(NodeServices.layer, tlaTsLayer), {
   excludeTestServices: true,
 })("authority boundary", (test) => {
@@ -328,6 +466,35 @@ it.layer(Layer.merge(NodeServices.layer, tlaTsLayer), {
       ).toBeGreaterThanOrEqual(12_968);
     })
   );
+
+  test.effect("checks authority across the approval wait", () =>
+    Effect.gen(function* approvalSafety() {
+      const outcome = yield* check("Approval");
+      expect(
+        outcome.kind === "checked" && outcome.distinct
+      ).toBeGreaterThanOrEqual(32);
+    })
+  );
+
+  for (const [invariant, verdict] of approvalCases) {
+    test.effect(`rechecking after approval enforces ${invariant}`, () =>
+      Effect.gen(function* replayApproval() {
+        const trace = yield* counterexample(`Approval${invariant}`, invariant);
+        const weak = yield* startApproval(false, verdict);
+        yield* replayTrace(trace, weak);
+        expect((yield* weak.observe).executions).toBe(1);
+
+        const strong = yield* startApproval(true, verdict);
+        const divergence = yield* replayTrace(trace, strong).pipe(Effect.flip);
+        expect(divergence).toBeInstanceOf(TraceDivergence);
+        expect(divergence).toMatchObject({
+          index: trace.length - 1,
+          actual: { executions: 0 },
+          expected: { executions: 1 },
+        });
+      })
+    );
+  }
 
   for (const [suffix, invariant] of weaker) {
     test.effect(`${suffix} violates ${invariant}`, () =>
