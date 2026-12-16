@@ -1,22 +1,39 @@
-import { Cause, Effect, Schema, Stream, Option } from "effect";
+import { Cause, Effect, Option, Schema, Stream } from "effect";
 import { HtmlHydrate } from "effect/ui/html";
 
 import { AllStarsPage } from "./component.js";
 import {
-  Message,
-  initial,
   AllStarsHandoff,
+  Message,
   allStarsHandoffId,
   allStarsRootId,
 } from "./model.js";
-
-const decodeHistory = Schema.decodeUnknownOption(
-  Schema.Struct({ community: Schema.Array(Schema.String) })
-);
+import type { Props } from "./model.js";
 
 const decodeHandoff = Schema.decodeEffect(
   Schema.fromJsonString(AllStarsHandoff)
 );
+
+class InvalidFragment extends Schema.TaggedError<
+  InvalidFragment,
+  { readonly brand: unique symbol }
+>()("InvalidFragment", { hash: Schema.String }) {}
+
+const decodeFragment = (hash: string) =>
+  Effect.try({
+    catch: () => new InvalidFragment({ hash }),
+    try: () => decodeURIComponent(hash.slice(1)),
+  }).pipe(Effect.option);
+
+const topicQuery = (id: string, community: Props["community"]) => {
+  if (!id.startsWith("topic:") || !Object.hasOwn(community.nodes, id)) {
+    return Option.none<string>();
+  }
+
+  const node = community.nodes[id];
+
+  return node?.kind === "topic" ? Option.some(node.label) : Option.none();
+};
 
 export const hydrateAllStars = (page: Document) =>
   Effect.suspend(() => {
@@ -46,41 +63,33 @@ export const hydrateAllStars = (page: Document) =>
             return yield* Effect.never;
           }
 
-          const restore = () => {
-            const id =
-              new URLSearchParams(`id=${browser.location.hash.slice(1)}`).get(
-                "id"
-              ) ?? "";
+          const syncHash = (clearNonTopic: boolean) =>
+            decodeFragment(browser.location.hash).pipe(
+              Effect.flatMap((fragment) =>
+                Effect.sync(() => {
+                  if (Option.isNone(fragment)) {
+                    return;
+                  }
 
-            const history = decodeHistory(browser.history.state).pipe(
-              Option.map((entry) => entry.community)
+                  const id = fragment.value;
+                  const topic = topicQuery(id, props.community);
+
+                  if (Option.isSome(topic)) {
+                    root.send(Message.Search({ query: topic.value }));
+                  } else if (
+                    clearNonTopic &&
+                    (id.length === 0 || id.startsWith("profile:"))
+                  ) {
+                    root.send(Message.Search({ query: "" }));
+                  }
+                })
+              )
             );
 
-            root.send(
-              Message.Restore({
-                id: id.length === 0 ? initial(props).selectedNodeId : id,
-                history: Option.getOrElse(history, () => []),
-              })
-            );
-          };
+          yield* syncHash(false);
 
-          restore();
-          yield* Stream.fromEventListener(browser, "popstate").pipe(
-            Stream.runForEach(() => Effect.sync(restore)),
-            Effect.forkScoped
-          );
-
-          return yield* Stream.fromEventListener<KeyboardEvent>(
-            container,
-            "keydown"
-          ).pipe(
-            Stream.runForEach((event) =>
-              Effect.sync(() => {
-                if (event.key === "Escape") {
-                  root.send(Message.Escape());
-                }
-              })
-            )
+          return yield* Stream.fromEventListener(browser, "hashchange").pipe(
+            Stream.runForEach(() => syncHash(true))
           );
         })
       )
