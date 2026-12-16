@@ -1,5 +1,6 @@
 import type * as Cloudflare from "@alchemy.run/cloudflare";
 import {
+  DeliveryDeadLetter,
   DeliveryState,
   DeliveryStorageError,
   makeDeliveryLedger,
@@ -12,8 +13,21 @@ import { Effect, Schema } from "effect";
 const storageFailure = (operation: "read" | "write") => (cause: unknown) =>
   Effect.fail(new DeliveryStorageError({ operation, cause }));
 
-const storedState = (key: string) =>
-  Schema.decodeUnknownEffect(
+const LegacyLetter = Schema.Struct({
+  ...DeliveryDeadLetter.fields,
+  remoteEffect: Schema.optionalKey(Schema.Never),
+  alreadyApplied: Schema.Boolean,
+});
+
+const StoredRow = Schema.Struct({
+  receipt: DeliveryState.fields.receipt,
+  deadLetter: Schema.NullOr(Schema.Union([DeliveryDeadLetter, LegacyLetter])),
+});
+
+const decodeRow = Schema.decodeUnknownEffect(StoredRow);
+
+const validateState = (key: string) =>
+  Schema.decodeEffect(
     DeliveryState.check(
       Schema.makeFilter(
         ({ receipt, deadLetter }) =>
@@ -23,6 +37,25 @@ const storedState = (key: string) =>
       )
     )
   );
+
+const restoreLetter = ({
+  receipt,
+  deadLetter,
+}: typeof StoredRow.Type): typeof DeliveryState.Type => {
+  if (deadLetter !== null && "alreadyApplied" in deadLetter) {
+    const { alreadyApplied, ...letter } = deadLetter;
+
+    return {
+      receipt,
+      deadLetter: {
+        ...letter,
+        remoteEffect: alreadyApplied ? "applied" : "unknown",
+      },
+    };
+  }
+
+  return { receipt, deadLetter };
+};
 
 export const durableDeliveryLedger = (
   state: Cloudflare.DurableObjectState["Service"],
@@ -41,7 +74,9 @@ export const durableDeliveryLedger = (
           const current =
             stored === undefined
               ? { receipt: null, deadLetter: null }
-              : yield* storedState(key)(stored).pipe(
+              : yield* decodeRow(stored).pipe(
+                  Effect.map(restoreLetter),
+                  Effect.flatMap(validateState(key)),
                   Effect.catch(storageFailure("read"))
                 );
 
