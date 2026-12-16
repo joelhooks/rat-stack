@@ -42,7 +42,9 @@ console.log(verifyAuthorityVectors(authority));
 console.log(verifyVerdictVectors(verdicts));
 ```
 
-Each check returns `total`, `passed` and `mismatches`. Pass your own evaluator as the second argument to compare its results with the expected answers. The [evidence report](https://ratstack.sh/spec/telemetry.json) lists the checks behind each law.
+Each check returns `total`, `passed` and `mismatches`. Pass your own evaluator as the second argument to compare its results with the expected answers.
+
+The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence tiers and counts theorems and vectors. For each law, `declaresNotChecked` indicates whether the ledger marks any claim as unchecked. See the [conformance ledger in SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) for individual unchecked claims and the checks cited for each law.
 
 ## Source
 

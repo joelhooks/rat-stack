@@ -16,9 +16,11 @@ Start with the [specification guide](https://ratstack.sh/systems/specification).
 
 - Lean 4.37.0 checks 20 theorems across [Shelf inventory](https://github.com/joelhooks/rat-stack/tree/main/packages/swag/formal) and the [Authority Policy and Verdict Lattice](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/formal).
 - [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) checks bounded TLA+ models and replays failing traces in Effect. Try [revocation during approval](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait) or a [lost acknowledgement](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md).
-- Import `verifyAuthorityVectors` and `verifyVerdictVectors` from `ratstack/conformance` on npm. The two modules use under 15 KB of JavaScript and have no runtime dependencies. Download the [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [68 verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json), or import the same files from `ratstack/vectors/`.
+- The npm package exports `verifyAuthorityVectors` and `verifyVerdictVectors` from `ratstack/conformance`. The two modules use under 15 KB of JavaScript and have no runtime dependencies. Download the [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [68 verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json), or import the same files from `ratstack/vectors/`.
 
-Read the [JSON report](https://ratstack.sh/spec/telemetry.json) for evidence and unchecked claims by law, theorem names and vector counts. Run `pnpm spec:telemetry` to rebuild it locally. Use `--out report.json` to save the same JSON. Run each cited check for fresh results.
+The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence tiers and counts theorems and vectors. For each law, `declaresNotChecked` indicates whether the ledger marks any claim as unchecked. See the [conformance ledger in SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) for individual unchecked claims and the checks cited for each law.
+
+Run `pnpm spec:telemetry` to rebuild it locally. Use `--out report.json` to save the same JSON. Run each cited check for fresh results.
 
 ## Use it as a reference
 
