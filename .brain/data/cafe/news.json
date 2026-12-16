@@ -1,6 +1,28 @@
 [
   {
     "kind": "launch",
+    "url": "https://degoes.net/shem/",
+    "source": "https://x.com/jdegoes/status/2132959497047994488",
+    "title": "Shem brings durable actors and functions to Effect",
+    "summary": "Actors remember each conversation, document or game, and functions resume after a crash. Build the preview from source.",
+    "date": "2026-12-15",
+    "repo": "jdegoes/shem",
+    "author": {
+      "github": "jdegoes",
+      "x": "jdegoes"
+    },
+    "engagement": {
+      "stars": 70
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 2,
+      "topic": "shem",
+      "why": "The same actor runs in memory, on SQLite or on Cloudflare"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://github.com/vjeux/slean",
     "source": "https://github.com/vjeux/slean",
     "title": "slean: agents rewrite the Lean 4 theorem prover in Rust",
