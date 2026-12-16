@@ -4,6 +4,7 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { ExecuteResult } from "@rat-stack/capability/code-mode";
 import { parseCodeRequest } from "@rat-stack/code-snippets";
+import { CommunityNeighborhood } from "@rat-stack/core/community-graph";
 import {
   CafeNewsList,
   ContentKind,
@@ -16,6 +17,7 @@ import {
   suggestionContracts,
 } from "@rat-stack/core/contracts";
 import { LearnDeckIndexSchema, LearnDeckSchema } from "@rat-stack/core/learn";
+import { SiteNeighborhood } from "@rat-stack/core/site-graph";
 import { Effect, FileSystem, Layer, Schema } from "effect";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Arbitrary from "effect/Arbitrary";
@@ -1704,6 +1706,91 @@ it.effect(
     )
 );
 
+it.effect(
+  "the agent guide leads to cited graph edges and public traversal",
+  () =>
+    withHandler((handler) =>
+      Effect.gen(function* graphSurfaces() {
+        const guide = yield* responseText(
+          handler,
+          new Request("http://localhost/llms.txt")
+        );
+
+        expect(guide).toContain("POST /api/siteNeighbors");
+        expect(guide).toContain("/graph.md)");
+
+        const graph = yield* Effect.promise(
+          handler.bind(undefined, new Request("http://localhost/graph.md"))
+        );
+
+        expect(graph.status).toBe(200);
+        expect(graph.headers.get("content-type")).toBe(
+          "text/markdown; charset=utf-8"
+        );
+        const markdown = yield* Effect.promise(graph.text.bind(graph));
+
+        const response = yield* postJson(handler, "/api/siteNeighbors", {
+          nodeId: "/lore/init-runs-twice",
+          direction: "out",
+          relation: "link",
+          limit: 1,
+        });
+
+        expect(response.status).toBe(200);
+
+        const result = yield* Schema.decodeUnknownEffect(SiteNeighborhood)(
+          yield* readJson(response)
+        );
+
+        const { edge } = yield* Effect.fromNullishOr(result.neighbors.at(0));
+        const [source] = edge.evidence;
+        expect(markdown).toContain(
+          `- \`${edge.from}\` → **link** → \`${edge.to}\``
+        );
+        expect(markdown).toContain(
+          `[${source.basis}](<${source.url}>) · \`${source.sourcePath}\` · ${source.locator}`
+        );
+
+        const mcp = yield* postMcp(
+          handler,
+          "site-edges",
+          "tools/call",
+          {
+            name: "siteNeighbors",
+            arguments: {
+              nodeId: result.node.id,
+              direction: "out",
+              relation: "link",
+              limit: 1,
+            },
+          },
+          "siteNeighbors"
+        );
+
+        const call = yield* Schema.decodeUnknownEffect(ToolCallResponse)(
+          yield* readJson(mcp)
+        );
+
+        expect(call.result.structuredContent).toEqual(result);
+
+        const legacy = yield* postJson(handler, "/api/communityNeighbors", {
+          nodeId: "profile:sam-goodwin",
+          limit: 1,
+        });
+
+        expect(legacy.status).toBe(200);
+        const body = yield* readJson(legacy);
+
+        const community = yield* Schema.decodeUnknownEffect(
+          CommunityNeighborhood
+        )(body);
+
+        expect(community.neighbors).toHaveLength(1);
+        expect(body).toEqual(community);
+      })
+    )
+);
+
 const variesRows = (guide: string) =>
   guide.split("\n").filter((line) => line.endsWith("| varies |")).length;
 
@@ -1953,6 +2040,7 @@ it.effect("serves agent indexes, cards, sitemap, and robots policy", () =>
         "/api/search",
         "/api/searchPeople",
         "/api/send_feedback",
+        "/api/siteNeighbors",
         "/api/suggestLore",
         "/api/suggestNews",
         "/api/suggestPerson",
@@ -2585,6 +2673,7 @@ it.effect(
           "search",
           "searchPeople",
           "send_feedback",
+          "siteNeighbors",
           "suggestLore",
           "suggestNews",
           "suggestPerson",

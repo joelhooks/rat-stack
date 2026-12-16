@@ -246,9 +246,10 @@ test.provider(
             "const found = await tools[name]({ query: 'cartridges', limit: 1 });",
             "const page = await tools.read({ id: found.matches[0].id });",
             "const links = await tools.backlinks({ slug: 'cartridges' });",
+            "const graph = await tools.siteNeighbors({ nodeId: '/lore/init-runs-twice', limit: 1 });",
             "let refused;",
             "try { await tools.joinInterest({}); } catch (error) { refused = error._tag; }",
-            "return { names, refused, title: page.title, links };",
+            "return { names, refused, title: page.title, links, nodeId: graph.node.id };",
           ].join("\n"),
         }),
         Effect.flatMap(HttpClient.execute)
@@ -262,6 +263,7 @@ test.provider(
         logs: [],
         result: {
           links: expectedLinks,
+          nodeId: "page:/lore/init-runs-twice",
           names: [
             "listFlags",
             "getFlag",
@@ -281,6 +283,7 @@ test.provider(
             "searchPeople",
             "peopleFor",
             "communityNeighbors",
+            "siteNeighbors",
             "swagStock",
             "swagWall",
             "learnDeck",
@@ -291,7 +294,13 @@ test.provider(
           refused: "UnknownCapability",
           title: "A cartridge owns one job and its resources",
         },
-        toolCalls: ["search", "read", "backlinks", "joinInterest"],
+        toolCalls: [
+          "search",
+          "read",
+          "backlinks",
+          "siteNeighbors",
+          "joinInterest",
+        ],
       });
     }),
   { timeout: 120_000 }

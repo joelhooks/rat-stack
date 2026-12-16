@@ -26,6 +26,7 @@ import { learnCapabilities, learnLayer } from "./learn.js";
 import { backlinks, mentions, neighbors, path } from "./lore.js";
 import { read } from "./read.js";
 import { search } from "./search.js";
+import { siteNeighbors } from "./site-graph.js";
 
 export { read } from "./read.js";
 
@@ -72,6 +73,7 @@ export const readerCapabilities = [
   listCafeProjects,
   ...peopleCapabilities,
   communityNeighbors,
+  siteNeighbors,
   ...swagReadCapabilities,
 ] as const;
 

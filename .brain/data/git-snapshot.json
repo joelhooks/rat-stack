@@ -207,7 +207,7 @@
     "packages/code-snippets/src/pipeline.ts": "e746b13e1ffd662ffa786b0b878f7a100087c89e8ce470d7ed7bd4054c487813",
     "packages/code-snippets/src/scanner.ts": "7c31b488f025d2cefe09acefb4f97b7607ab12fe153ea78ab1d6639a63ad1ff8",
     "packages/core/src/app-config.ts": "9da50a4d16cfb2ef1acc3d28c22dfd86633dbd9fda293273587b008e6e9fe893",
-    "packages/core/src/contracts.ts": "99ef31ceebf31777b47bcda00c0f2deb7ed5053342d7ca9a6dcbba2a378e9bd2",
+    "packages/core/src/contracts.ts": "ca0bd8c73d771b37f37f9e8e6db11afc2d8da1f9ad991cd6c6f1be8f49ef94c8",
     "packages/core/src/events-off.ts": "2ff9e4afefc3c0d9df19fce8a472779974495910f4088cc775d07817cf4326cc",
     "packages/core/src/file-inspector.ts": "10a6ae4d5674bf24f0fc66f910a24d3d9fd32b5f84995007abc5f8d47d551d56",
     "packages/core/src/flag-journal.ts": "bf5d186ff9076a74bebfecca4988ac1ccbc491e90f19094606cd41a5362b39e2",

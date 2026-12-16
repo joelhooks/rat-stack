@@ -6,7 +6,7 @@ import {
   CommunityNode,
   CommunityQuery,
 } from "./community-graph.js";
-import { LoreEdgeKind } from "./contracts.js";
+import { LoreEdgeKind } from "./lore-edge-kind.js";
 
 const id = Schema.NonEmptyString;
 

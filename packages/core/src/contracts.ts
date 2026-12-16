@@ -16,7 +16,9 @@ import {
   CafeProjectQuery,
 } from "./cafe.js";
 import { CommunityNeighborhood, CommunityQuery } from "./community-graph.js";
+import { LoreEdgeKind } from "./lore-edge-kind.js";
 import { NoPath } from "./no-path.js";
+import { SiteNeighborhood, SiteQuery } from "./site-graph.js";
 import { FileStatsError, FileStatsSchema } from "./stats.js";
 import { UnknownPage } from "./unknown-page.js";
 import { UnknownPerson } from "./unknown-person.js";
@@ -282,19 +284,7 @@ export const LoreNode = Schema.Struct({
   url: Schema.String,
 });
 
-export const LoreEdgeKind = Schema.Literals([
-  "link",
-  "citation",
-  "mention",
-  "explained-by",
-  "demonstrated-by",
-  "verified-by",
-  "enforced-by",
-  "exception-to",
-  "inspired-by",
-  "features",
-  "related-topic",
-]);
+export { LoreEdgeKind } from "./lore-edge-kind.js";
 
 export const LoreEdge = Schema.Struct({
   excerpt: Schema.optional(Schema.String),
@@ -455,6 +445,19 @@ export const communityNeighborsContract = defineContract("communityNeighbors", {
     "Follow cited community relationships. Start with profile:<id> from listPeople, then pass a neighbor id. Filter by relation and continue with nextOffset.",
   input: CommunityQuery,
   output: CommunityNeighborhood,
+  failure: Schema.Union([ResourceNotFound, AssetReadError]),
+});
+
+export const siteNeighborsContract = defineContract("siteNeighbors", {
+  guide: {
+    example: { nodeId: "/lore/init-runs-twice", limit: 5 },
+    measure: false,
+  },
+  annotations: { readOnly: true, idempotent: true },
+  description:
+    "Follow cited site edges from a canonical node ID or route. Filter by direction and relation. Pass nextOffset as offset to continue (default 20, maximum 50).",
+  input: SiteQuery,
+  output: SiteNeighborhood,
   failure: Schema.Union([ResourceNotFound, AssetReadError]),
 });
 

@@ -27,6 +27,7 @@ const servedRoute = (route: string) => {
 
   return (
     protocolEndpoints.has(route) ||
+    catalog.imagePaths.includes(route) ||
     catalog.pageRoutes.includes(route) ||
     catalog.pageRoutes.includes(canonical) ||
     publicPaths.some((path) => path === route || path === canonical)
