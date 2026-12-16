@@ -544,5 +544,357 @@
       }
     },
     "expected": "unknown"
+  },
+  {
+    "id": "meetGate/fail/fail",
+    "input": {
+      "op": "meetGate",
+      "values": ["fail", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "meetGate/fail/unknown",
+    "input": {
+      "op": "meetGate",
+      "values": ["fail", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "meetGate/fail/pass",
+    "input": {
+      "op": "meetGate",
+      "values": ["fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "meetGate/fail/retired",
+    "input": {
+      "op": "meetGate",
+      "values": ["fail", "retired"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "allowsGate/fail",
+    "input": {
+      "op": "allowsGate",
+      "values": ["fail"]
+    },
+    "expected": false
+  },
+  {
+    "id": "meetGate/unknown/fail",
+    "input": {
+      "op": "meetGate",
+      "values": ["unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "meetGate/unknown/unknown",
+    "input": {
+      "op": "meetGate",
+      "values": ["unknown", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "meetGate/unknown/pass",
+    "input": {
+      "op": "meetGate",
+      "values": ["unknown", "pass"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "meetGate/unknown/retired",
+    "input": {
+      "op": "meetGate",
+      "values": ["unknown", "retired"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "allowsGate/unknown",
+    "input": {
+      "op": "allowsGate",
+      "values": ["unknown"]
+    },
+    "expected": false
+  },
+  {
+    "id": "meetGate/pass/fail",
+    "input": {
+      "op": "meetGate",
+      "values": ["pass", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "meetGate/pass/unknown",
+    "input": {
+      "op": "meetGate",
+      "values": ["pass", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "meetGate/pass/pass",
+    "input": {
+      "op": "meetGate",
+      "values": ["pass", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "meetGate/pass/retired",
+    "input": {
+      "op": "meetGate",
+      "values": ["pass", "retired"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "allowsGate/pass",
+    "input": {
+      "op": "allowsGate",
+      "values": ["pass"]
+    },
+    "expected": true
+  },
+  {
+    "id": "meetGate/retired/fail",
+    "input": {
+      "op": "meetGate",
+      "values": ["retired", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "meetGate/retired/unknown",
+    "input": {
+      "op": "meetGate",
+      "values": ["retired", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "meetGate/retired/pass",
+    "input": {
+      "op": "meetGate",
+      "values": ["retired", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "meetGate/retired/retired",
+    "input": {
+      "op": "meetGate",
+      "values": ["retired", "retired"]
+    },
+    "expected": "retired"
+  },
+  {
+    "id": "allowsGate/retired",
+    "input": {
+      "op": "allowsGate",
+      "values": ["retired"]
+    },
+    "expected": false
+  },
+  {
+    "id": "combineGates/empty",
+    "input": {
+      "op": "combineGates",
+      "values": []
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combineGates/retired",
+    "input": {
+      "op": "combineGates",
+      "values": ["retired"]
+    },
+    "expected": "retired"
+  },
+  {
+    "id": "combineGates/retired/retired",
+    "input": {
+      "op": "combineGates",
+      "values": ["retired", "retired"]
+    },
+    "expected": "retired"
+  },
+  {
+    "id": "combineGates/retired/pass/retired",
+    "input": {
+      "op": "combineGates",
+      "values": ["retired", "pass", "retired"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "combineGates/pass/retired/unknown",
+    "input": {
+      "op": "combineGates",
+      "values": ["pass", "retired", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combineGates/unknown/fail/retired",
+    "input": {
+      "op": "combineGates",
+      "values": ["unknown", "fail", "retired"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "completeness/empty",
+    "input": {
+      "op": "completeness",
+      "values": []
+    },
+    "expected": "empty"
+  },
+  {
+    "id": "assessment/empty",
+    "input": {
+      "op": "assessment",
+      "values": []
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "completeness/retired/retired",
+    "input": {
+      "op": "completeness",
+      "values": ["retired", "retired"]
+    },
+    "expected": "empty"
+  },
+  {
+    "id": "assessment/retired/retired",
+    "input": {
+      "op": "assessment",
+      "values": ["retired", "retired"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "completeness/unknown/retired",
+    "input": {
+      "op": "completeness",
+      "values": ["unknown", "retired"]
+    },
+    "expected": "empty"
+  },
+  {
+    "id": "assessment/unknown/retired",
+    "input": {
+      "op": "assessment",
+      "values": ["unknown", "retired"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "completeness/pass/retired",
+    "input": {
+      "op": "completeness",
+      "values": ["pass", "retired"]
+    },
+    "expected": "complete"
+  },
+  {
+    "id": "assessment/pass/retired",
+    "input": {
+      "op": "assessment",
+      "values": ["pass", "retired"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "completeness/fail/pass",
+    "input": {
+      "op": "completeness",
+      "values": ["fail", "pass"]
+    },
+    "expected": "complete"
+  },
+  {
+    "id": "assessment/fail/pass",
+    "input": {
+      "op": "assessment",
+      "values": ["fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "completeness/pass/unknown/retired",
+    "input": {
+      "op": "completeness",
+      "values": ["pass", "unknown", "retired"]
+    },
+    "expected": "partial"
+  },
+  {
+    "id": "assessment/pass/unknown/retired",
+    "input": {
+      "op": "assessment",
+      "values": ["pass", "unknown", "retired"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "completeness/unknown/fail",
+    "input": {
+      "op": "completeness",
+      "values": ["unknown", "fail"]
+    },
+    "expected": "partial"
+  },
+  {
+    "id": "assessment/unknown/fail",
+    "input": {
+      "op": "assessment",
+      "values": ["unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "completeness/pass/pass",
+    "input": {
+      "op": "completeness",
+      "values": ["pass", "pass"]
+    },
+    "expected": "complete"
+  },
+  {
+    "id": "assessment/pass/pass",
+    "input": {
+      "op": "assessment",
+      "values": ["pass", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "completeness/fail/retired/pass/unknown",
+    "input": {
+      "op": "completeness",
+      "values": ["fail", "retired", "pass", "unknown"]
+    },
+    "expected": "partial"
+  },
+  {
+    "id": "assessment/fail/retired/pass/unknown",
+    "input": {
+      "op": "assessment",
+      "values": ["fail", "retired", "pass", "unknown"]
+    },
+    "expected": "fail"
   }
 ]

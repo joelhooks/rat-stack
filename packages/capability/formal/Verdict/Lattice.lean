@@ -28,4 +28,22 @@ def gate (verified : Bool) (count : Option Nat) : Value :=
   | true, some _ => .fail
   | _, _ => .unknown
 
+inductive GateVerdict where
+  | pass | unknown | fail | retired
+  deriving DecidableEq
+
+def meetGate : GateVerdict → GateVerdict → GateVerdict
+  | .retired, v | v, .retired => v
+  | .fail, _ | _, .fail => .fail
+  | .pass, .pass => .pass
+  | _, _ => .unknown
+
+def combineGates : List GateVerdict → GateVerdict
+  | [] => .unknown
+  | v :: vs => vs.foldl meetGate v
+
+def allowsGate : GateVerdict → Bool
+  | .pass => true
+  | _ => false
+
 end Verdict

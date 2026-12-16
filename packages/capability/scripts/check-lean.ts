@@ -55,6 +55,12 @@ const theorems = [
   "Verdict.combine_idem",
   "Verdict.refine_monotone",
   "Verdict.gate_requires_evidence",
+  "Verdict.retired_left_id",
+  "Verdict.retired_right_id",
+  "Verdict.retired_never_allows",
+  "Verdict.all_retired_never_allows",
+  "Verdict.retired_cannot_clear_fail",
+  "Verdict.retired_cannot_clear_unknown",
 ];
 
 const allowed = new Set(["propext", "Classical.choice", "Quot.sound"]);

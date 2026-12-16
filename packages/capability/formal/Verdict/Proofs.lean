@@ -34,4 +34,32 @@ theorem gate_requires_evidence (verified : Bool) (n : Option Nat) :
   | none => decide
   | some n => cases n <;> simp [gate]
 
+theorem retired_left_id (v : GateVerdict) : meetGate .retired v = v := rfl
+
+theorem retired_right_id (v : GateVerdict) : meetGate v .retired = v := by
+  cases v <;> rfl
+
+theorem retired_never_allows : allowsGate .retired = false := rfl
+
+theorem all_retired_never_allows (vs : List GateVerdict)
+    (h : ∀ v ∈ vs, v = .retired) : allowsGate (combineGates vs) = false := by
+  have neutral (xs : List GateVerdict) (all : ∀ v ∈ xs, v = .retired) :
+      xs.foldl meetGate .retired = .retired := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      rw [List.foldl_cons, all x (by simp), retired_left_id]
+      exact ih (fun v hv => all v (List.mem_cons_of_mem _ hv))
+  cases vs with
+  | nil => rfl
+  | cons v vs =>
+    rw [combineGates, h v (by simp), neutral vs (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+    exact retired_never_allows
+
+theorem retired_cannot_clear_fail :
+    meetGate .fail .retired = .fail ∧ meetGate .retired .fail = .fail := by decide
+
+theorem retired_cannot_clear_unknown :
+    meetGate .unknown .retired = .unknown ∧ meetGate .retired .unknown = .unknown := by decide
+
 end Verdict

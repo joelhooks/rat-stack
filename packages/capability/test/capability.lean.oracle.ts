@@ -23,7 +23,15 @@ const decode = Schema.decodeEffect(
       authority: Schema.Array(AuthorityVerdict),
       verdict: Schema.Array(
         Schema.Union([
-          Schema.Literals(["pass", "fail", "unknown"]),
+          Schema.Literals([
+            "pass",
+            "fail",
+            "unknown",
+            "retired",
+            "complete",
+            "partial",
+            "empty",
+          ]),
           Schema.Boolean,
         ])
       ),
@@ -84,7 +92,7 @@ const compare = Effect.fnUntraced(function* compare(mutate: boolean) {
 });
 
 it.effect(
-  "Lean agrees with all 858 authority and 68 verdict cases and TypeScript",
+  "Lean agrees with all 858 authority and 112 verdict cases and TypeScript",
   () =>
     Effect.gen(function* agreement() {
       expect(yield* compare(false)).toEqual([]);

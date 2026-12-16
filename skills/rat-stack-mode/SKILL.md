@@ -26,7 +26,7 @@ Read [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) before 
 
 Use [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) to check bounded TLA+ protocols and replay counterexamples against [Effect](/lore/effect-basics). Keep the bounds and assumptions with each result.
 
-Use `ratstack/conformance` from npm without loading Effect. Download the [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [68 verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json). Pass your evaluators to `verifyAuthorityVectors` and `verifyVerdictVectors`.
+Use `ratstack/conformance` from npm without loading Effect. Download the [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [112 verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json). Pass your evaluators to `verifyAuthorityVectors` and `verifyVerdictVectors`.
 
 Keep sealed readings with the decoder that created them. The gate treats a copy as unknown. Export only counts across a reporting boundary.
 

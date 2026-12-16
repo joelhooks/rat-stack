@@ -24,11 +24,11 @@ it.effect(
     Effect.gen(function* liveTelemetry() {
       const sources = yield* readSpecSources();
       const report = yield* buildEpistemicTelemetry(sources);
-      expect(report.leanTheorems.count).toBe(20);
+      expect(report.leanTheorems.count).toBe(26);
       expect(report.portableVectors).toEqual({
         authorityBoundary: 858,
-        verdictLattice: 68,
-        total: 926,
+        verdictLattice: 112,
+        total: 970,
       });
       expect(report.evidenceCounts).toEqual({
         proved: 3,

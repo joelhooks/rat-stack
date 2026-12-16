@@ -117,7 +117,16 @@ const verifyConformance = (archive: string, directory: string) => {
     });
     const kit = await import("ratstack/conformance");
     assert.deepEqual(kit.verifyAuthorityVectors(authority), { total: 858, passed: 858, mismatches: [] });
-    assert.deepEqual(kit.verifyVerdictVectors(verdicts), { total: 68, passed: 68, mismatches: [] });
+    assert.deepEqual(kit.verifyVerdictVectors(verdicts), { total: 112, passed: 112, mismatches: [] });
+
+    assert.deepEqual(kit.verifyAuthorityProfile(
+      [{ id: "cross-tenant", input: { tenant: 1, project: 2 }, expected: "isolate" }],
+      () => "publish"
+    ).mismatches, [{ id: "cross-tenant", expected: "isolate", actual: "publish" }]);
+    assert.equal(kit.gateVerdictAllows(kit.combineGateVerdicts(["retired"])), false);
+    assert.deepEqual(kit.assessEvidenceCompleteness(["retired", "unknown", "fail"]), {
+      verdict: "fail", completeness: "partial", observedCount: 1, unknownCount: 1, retiredCount: 1
+    });
 
     const decoder = () => kit.createReadingDecoder(Number, n => n === 0 ? "pass" : "fail");
     const original = decoder();

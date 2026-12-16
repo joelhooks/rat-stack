@@ -37,7 +37,7 @@ export const agentNextActions = (
 
 Read the [seven laws](${origin}/systems/specification), [evidence guide](${origin}/lore/epistemic-telemetry) and [JSON report](${origin}/spec/telemetry.json). Use \`search\` then \`read({ id })\`, or append \`.md\` to a page URL.
 
-The npm module \`ratstack/conformance\` checks [858 authority cases](${origin}/vectors/authority-boundary.v1.json) and [68 verdict cases](${origin}/vectors/verdict-lattice.v1.json) without loading Effect.
+The npm module \`ratstack/conformance\` checks [858 authority cases](${origin}/vectors/authority-boundary.v1.json) and [112 verdict cases](${origin}/vectors/verdict-lattice.v1.json) without loading Effect.
 
 ## Build with it
 

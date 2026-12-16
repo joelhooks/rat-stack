@@ -15,3 +15,9 @@ import Verdict.Proofs
 #print axioms Verdict.combine_idem
 #print axioms Verdict.refine_monotone
 #print axioms Verdict.gate_requires_evidence
+#print axioms Verdict.retired_left_id
+#print axioms Verdict.retired_right_id
+#print axioms Verdict.retired_never_allows
+#print axioms Verdict.all_retired_never_allows
+#print axioms Verdict.retired_cannot_clear_fail
+#print axioms Verdict.retired_cannot_clear_unknown

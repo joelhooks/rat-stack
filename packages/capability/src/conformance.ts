@@ -3,13 +3,17 @@ import type {
   Verdict as Decision,
 } from "./authority-matrix.js";
 import {
+  assessEvidenceCompleteness,
+  combineGateVerdicts,
   combineVerdicts,
   createReadingDecoder,
   evaluateGate,
+  gateVerdictAllows,
+  meetGate,
   refineVerdict,
   verdictAllows,
 } from "./verdict.js";
-import type { Verdict } from "./verdict.js";
+import type { EvidenceAssessment, GateVerdict, Verdict } from "./verdict.js";
 
 export * from "./verdict.js";
 
@@ -196,15 +200,15 @@ export const evaluateAuthorityPure = (f: WireFacts): Decision => {
     : "deny:forbidden";
 };
 
-interface Vector<Input> {
+interface Vector<Input, Result = string | boolean> {
   readonly id: string;
   readonly input: Input;
-  readonly expected: string | boolean;
+  readonly expected: Result;
 }
 
-const verify = <Input>(
-  vectors: readonly Vector<Input>[],
-  evaluate: (input: Input) => string | boolean
+const verify = <Facts, Result extends string | boolean | number>(
+  vectors: readonly Vector<Facts, Result>[],
+  evaluate: (input: Facts) => Result
 ) => {
   const ids = new Set<string>();
   const mismatches = [];
@@ -213,12 +217,15 @@ const verify = <Input>(
     throw new Error("Empty conformance suite");
   }
 
-  for (const { id, input, expected } of vectors) {
-    if (!id || ids.has(id)) {
+  for (const { id } of vectors) {
+    if (!id || !id.trim() || ids.has(id)) {
       throw new Error(`Missing or repeated vector id: ${id}`);
     }
 
     ids.add(id);
+  }
+
+  for (const { id, input, expected } of vectors) {
     const actual = evaluate(input);
 
     if (expected !== actual) {
@@ -233,11 +240,13 @@ const verify = <Input>(
   };
 };
 
+export const verifyAuthorityProfile = verify;
+
 export const verifyAuthorityVectors = (
   vectors: readonly Vector<WireFacts>[],
   evaluate: (facts: AuthorityFacts) => Decision = evaluateAuthorityPure
 ) =>
-  verify(vectors, (input) => {
+  verifyAuthorityProfile(vectors, (input) => {
     if (!complete(input)) {
       throw new Error("Malformed authority facts");
     }
@@ -265,11 +274,35 @@ const verdict = (v: string | undefined): Verdict => {
   throw new Error("Invalid verdict");
 };
 
+const gateVerdict = (v: string | undefined): GateVerdict =>
+  v === "retired" ? v : verdict(v);
+
 export const evaluateVerdictVector = ({
   op,
   values = [],
   raw,
-}: VerdictInput): Verdict | boolean => {
+}: VerdictInput):
+  | GateVerdict
+  | EvidenceAssessment["completeness"]
+  | boolean => {
+  if (op === "meetGate" && values.length === 2) {
+    return meetGate(gateVerdict(values[0]), gateVerdict(values[1]));
+  }
+
+  if (op === "combineGates") {
+    return combineGateVerdicts(values.map(gateVerdict));
+  }
+
+  if (op === "allowsGate" && values.length === 1) {
+    return gateVerdictAllows(gateVerdict(values[0]));
+  }
+
+  if (op === "completeness" || op === "assessment") {
+    const evidence = assessEvidenceCompleteness(values.map(gateVerdict));
+
+    return op === "completeness" ? evidence.completeness : evidence.verdict;
+  }
+
   if (op === "combine") {
     return combineVerdicts(values.map(verdict));
   }

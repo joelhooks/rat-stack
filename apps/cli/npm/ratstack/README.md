@@ -44,6 +44,28 @@ console.log(verifyVerdictVectors(verdicts));
 
 Each check returns `total`, `passed` and `mismatches`. Pass your own evaluator as the second argument to compare its results with the expected answers.
 
+The 858 authority cases use the reference policy. To check another policy, supply your own facts and expected decisions to `verifyAuthorityProfile`. Each case needs a unique ID.
+
+```js
+import {
+  verifyAuthorityProfile,
+  assessEvidenceCompleteness,
+} from "ratstack/conformance";
+
+const cases = [
+  { id: "same", input: { tenant: 1, projectOwner: 1 }, expected: "publish" },
+  { id: "other", input: { tenant: 1, projectOwner: 2 }, expected: "isolate" },
+];
+console.log(
+  verifyAuthorityProfile(cases, ({ tenant, projectOwner }) =>
+    tenant === projectOwner ? "publish" : "isolate"
+  )
+);
+console.log(assessEvidenceCompleteness(["fail", "unknown", "retired"]));
+```
+
+The last call reports a failure with partial evidence. Retired gates have no effect on active results. An empty or entirely retired set cannot pass.
+
 The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence tiers and counts theorems and vectors. For each law, `declaresNotChecked` indicates whether the ledger marks any claim as unchecked. See the [conformance ledger in SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) for individual unchecked claims and the checks cited for each law.
 
 ## Source
