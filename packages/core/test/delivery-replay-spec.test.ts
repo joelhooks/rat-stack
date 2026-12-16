@@ -5,6 +5,11 @@ import { Clock, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import type { Scope } from "effect";
 import { TestClock } from "effect/testing";
 
+import {
+  DeliveryLedger,
+  makeMemoryDeliveryLedger,
+  memoryDeliveryLedgerLayer,
+} from "../src/delivery-ledger.js";
 import { ContactRefSchema } from "../src/intake-events.js";
 import { JoinContactStore } from "../src/join-contact-store.js";
 import {
@@ -69,49 +74,59 @@ const check = Effect.fnUntraced(function* check(
   });
 });
 
-const makeRecipient = (fault?: Fault) => {
-  const ledger = new Set<string>();
+const makeRecipient = Effect.fnUntraced(function* makeRecipient(fault?: Fault) {
+  let ledger = yield* DeliveryLedger;
   const deliveries: string[] = [];
   const receipts: string[] = [];
-  const dedupe = fault !== "MissingDedupe" && fault !== "Duplicate";
   let online = true;
 
-  const receive = (key: string) =>
-    Effect.sync(() => {
-      expect(online).toBe(true);
+  const receive = Effect.fnUntraced(function* receive(
+    key: string,
+    attempt: number
+  ) {
+    expect(online).toBe(true);
 
-      if (dedupe && ledger.has(key)) {
-        receipts.push("already-applied");
+    const target =
+      fault === "MissingDedupe" || fault === "Duplicate"
+        ? yield* makeMemoryDeliveryLedger()
+        : ledger;
 
-        return;
-      }
+    const outcome = yield* target
+      .applyOnce({
+        key,
+        attempt,
+        maxAttempts,
+        effect: Effect.sync(() => {
+          deliveries.push(key);
 
-      deliveries.push(key);
-      ledger.add(key);
-      receipts.push("applied");
-    });
+          return String(deliveries.length);
+        }),
+      })
+      .pipe(Effect.orDie);
+
+    receipts.push(outcome._tag);
+  });
 
   const crash = () =>
     Effect.sync(() => {
       online = false;
     });
 
-  const recover = () =>
-    Effect.sync(() => {
-      expect(online).toBe(false);
+  const recover = Effect.fnUntraced(function* recover() {
+    expect(online).toBe(false);
 
-      if (fault === "ForgetLedger") {
-        ledger.clear();
-      }
+    if (fault === "ForgetLedger") {
+      ledger = yield* makeMemoryDeliveryLedger();
+    }
 
-      online = true;
-    });
+    online = true;
+  });
 
   return { receive, deliveries, receipts, crash, recover };
-};
+});
 
 const startAttempt = Effect.fnUntraced(function* startAttempt(
-  receive: (key: string) => Effect.Effect<void>,
+  receive: (key: string, attempt: number) => Effect.Effect<void>,
   keys: string[],
   fresh: boolean
 ) {
@@ -127,7 +142,7 @@ const startAttempt = Effect.fnUntraced(function* startAttempt(
 
         keys.push(key);
         yield* sent.arrive;
-        yield* receive(key);
+        yield* receive(key, keys.length);
         yield* applied.arrive;
 
         return { kind: "accepted" } as const;
@@ -154,12 +169,6 @@ const startAttempt = Effect.fnUntraced(function* startAttempt(
   };
 });
 
-interface TerminalReceipt {
-  readonly attempt: number;
-  readonly phase: "dead_letter" | "done";
-  readonly submissionId: string;
-}
-
 const replay = Effect.fnUntraced(
   function* replay(
     trace: Counterexample["trace"],
@@ -181,18 +190,21 @@ const replay = Effect.fnUntraced(
       ticket: "ticket",
     });
 
-    const recipient = makeRecipient(fault);
+    const recipient = yield* makeRecipient(fault);
+    const ledger = yield* DeliveryLedger;
+    const ledgerState = ledger.readState(submissionId).pipe(Effect.orDie);
 
     const keys: string[] = [];
-    let terminal: TerminalReceipt | undefined;
-    let copy: string | undefined;
-    let lateAck: TerminalReceipt | undefined;
+    let confirmed = false;
+    let copy: { key: string; attempt: number } | undefined;
+    let lateAck = false;
     let active: Effect.Success<ReturnType<typeof startAttempt>> | undefined;
 
     const read = contacts.read(submissionId).pipe(Effect.orDie);
 
     const send = Effect.fnUntraced(function* send() {
-      expect(terminal).toBeUndefined();
+      expect(confirmed).toBe(false);
+      expect((yield* ledgerState).deadLetter).toBeNull();
       expect(active).toBeUndefined();
       active = yield* startAttempt(
         recipient.receive,
@@ -215,11 +227,13 @@ const replay = Effect.fnUntraced(
 
       if (keys.length === maxAttempts) {
         if (fault !== "SilentDrop") {
-          terminal = {
-            submissionId,
-            attempt: keys.length,
-            phase: "dead_letter",
-          };
+          yield* ledger
+            .recordDeadLetter({
+              key: submissionId,
+              attempts: keys.length,
+              reason: "attempt-limit",
+            })
+            .pipe(Effect.orDie);
         }
 
         yield* contacts.erase(submissionId);
@@ -232,7 +246,7 @@ const replay = Effect.fnUntraced(
       if (active) {
         expect(yield* active.ack).toEqual({ kind: "accepted" });
         active = undefined;
-        terminal = { submissionId, attempt: keys.length, phase: "done" };
+        confirmed = true;
 
         return yield* Effect.void;
       }
@@ -241,16 +255,23 @@ const replay = Effect.fnUntraced(
         return yield* Effect.die("No delayed acknowledgement");
       }
 
-      if (!terminal || fault === "LostAckOverwritesDeadLetter") {
-        terminal = lateAck;
+      if (
+        fault === "LostAckOverwritesDeadLetter" ||
+        (yield* ledgerState).deadLetter === null
+      ) {
+        confirmed = true;
       }
 
       return yield* Effect.void;
     });
 
     const phase = Effect.gen(function* phase() {
-      if (terminal) {
-        return terminal.phase;
+      if (confirmed) {
+        return "done";
+      }
+
+      if ((yield* ledgerState).deadLetter !== null) {
+        return "dead_letter";
       }
 
       if (active) {
@@ -279,7 +300,9 @@ const replay = Effect.fnUntraced(
           "Duplicate",
           () =>
             Effect.sync(() => {
-              copy = keys.at(-1);
+              const key = keys.at(-1);
+              copy =
+                key === undefined ? undefined : { key, attempt: keys.length };
             }),
         ],
         [
@@ -287,14 +310,14 @@ const replay = Effect.fnUntraced(
           () =>
             copy === undefined
               ? Effect.die("No duplicate packet")
-              : recipient.receive(copy),
+              : recipient.receive(copy.key, copy.attempt),
         ],
         ["LoseAck", expire],
         ["DropPacket", expire],
         [
           "Timeout",
           () => {
-            lateAck = { submissionId, attempt: keys.length, phase: "done" };
+            lateAck = true;
 
             return expire();
           },
@@ -330,8 +353,8 @@ const replay = Effect.fnUntraced(
 
     if (invariant === "AtMostOneEffect") {
       expect(recipient.receipts).toEqual([
-        "applied",
-        fault ? "applied" : "already-applied",
+        "Applied",
+        fault ? "Applied" : "Replayed",
       ]);
       expect(recipient.deliveries).toEqual(
         fault
@@ -349,11 +372,13 @@ const replay = Effect.fnUntraced(
       expect(yield* phase).toBe(fault ? unsafe : "dead_letter");
 
       if (!fault) {
-        expect(terminal).toEqual({
-          submissionId,
-          attempt: maxAttempts,
-          phase: "dead_letter",
+        const { receipt, deadLetter } = yield* ledgerState;
+        expect(deadLetter).toMatchObject({
+          key: submissionId,
+          attempts: maxAttempts,
+          alreadyApplied: invariant === "DeadLetterIsTerminal",
         });
+        expect(receipt !== null).toBe(invariant === "DeadLetterIsTerminal");
       }
 
       expect(yield* read).toBeUndefined();
@@ -363,7 +388,13 @@ const replay = Effect.fnUntraced(
     }
   },
   Effect.scoped,
-  Effect.provide(Layer.merge(JoinContactStore.testLayer, TestClock.layer()))
+  Effect.provide(
+    Layer.mergeAll(
+      JoinContactStore.testLayer,
+      TestClock.layer(),
+      memoryDeliveryLedgerLayer
+    )
+  )
 );
 
 it.layer(protocolLayer, { excludeTestServices: true })(
@@ -375,9 +406,7 @@ it.layer(protocolLayer, { excludeTestServices: true })(
         Effect.gen(function* safety() {
           const result = yield* check("");
           expect(result.kind).toBe("checked");
-          expect(result.kind === "checked" && result.distinct).toBeGreaterThan(
-            5000
-          );
+          expect(result.kind === "checked" && result.distinct).toBe(15_060);
         })
     );
 
