@@ -19,13 +19,11 @@ import type {
   DeployVerdict,
   RollbackReceipt,
 } from "./contracts.js";
+import { profileFolder } from "./profile-name.js";
 import { RollbackRefused } from "./rollback-refused.js";
 import { logSafeDeployFailure } from "./safe-failure-log.js";
 import { WatchReceiptSchema } from "./watch-receipt.js";
 import type { WatchReceipt } from "./watch-receipt.js";
-
-const folderIn = (directory: string, profile: string) =>
-  `${directory}/${encodeURIComponent(profile)}`;
 
 export class ReceiptStore extends Context.Service<
   ReceiptStore,
@@ -90,7 +88,7 @@ export class ReceiptStore extends Context.Service<
 
         const readApply = Effect.fn("ReceiptStore.readApply")(
           function* readApply(profile: string, requested?: string) {
-            let path = `${folderIn(directory, profile)}/last-apply.json`;
+            let path = `${profileFolder(directory, profile)}/last-apply.json`;
 
             if (requested !== undefined) {
               path = paths.isAbsolute(requested)
@@ -161,7 +159,10 @@ export class ReceiptStore extends Context.Service<
                   })
               ),
               Effect.flatMap((text) =>
-                write(`${folderIn(directory, profile)}/last-apply.json`, text)
+                write(
+                  `${profileFolder(directory, profile)}/last-apply.json`,
+                  text
+                )
               )
             )
           ),
@@ -190,12 +191,12 @@ export class ReceiptStore extends Context.Service<
               );
 
               yield* write(
-                `${folderIn(directory, receipt.profile)}/rollback-${time}.json`,
+                `${profileFolder(directory, receipt.profile)}/rollback-${time}.json`,
                 text
               );
 
               return yield* write(
-                `${folderIn(directory, receipt.profile)}/last-rollback.json`,
+                `${profileFolder(directory, receipt.profile)}/last-rollback.json`,
                 text
               );
             }
@@ -225,12 +226,12 @@ export class ReceiptStore extends Context.Service<
               );
 
               const path = yield* write(
-                `${folderIn(directory, profile)}/verdict-${time}.json`,
+                `${profileFolder(directory, profile)}/verdict-${time}.json`,
                 text
               );
 
               yield* write(
-                `${folderIn(directory, profile)}/last-verdict.json`,
+                `${profileFolder(directory, profile)}/last-verdict.json`,
                 text
               );
 
@@ -262,12 +263,12 @@ export class ReceiptStore extends Context.Service<
               );
 
               const path = yield* write(
-                `${folderIn(directory, receipt.profile)}/watch-${time}.json`,
+                `${profileFolder(directory, receipt.profile)}/watch-${time}.json`,
                 text
               );
 
               yield* write(
-                `${folderIn(directory, receipt.profile)}/last-watch.json`,
+                `${profileFolder(directory, receipt.profile)}/last-watch.json`,
                 text
               );
 

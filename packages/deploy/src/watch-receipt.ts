@@ -2,6 +2,7 @@ import { VerdictSchema } from "@rat-stack/check-harness";
 import { Runtime, Schema } from "effect";
 
 import { RollbackReceiptSchema } from "./contracts.js";
+import { ProfileNameSchema } from "./profile-name.js";
 import { refusalFix, refusalMessage, RefusalReasonSchema } from "./refusals.js";
 import type { RefusalReason } from "./refusals.js";
 
@@ -20,7 +21,7 @@ export const WatchReceiptSchema = Schema.Struct({
   fix: Schema.optionalKey(Schema.String),
   operation: Schema.Literal("post-deploy-watch"),
   outcome: WatchOutcomeSchema,
-  profile: Schema.NonEmptyString,
+  profile: ProfileNameSchema,
   reason: Schema.String,
   rollback: Schema.optionalKey(RollbackReceiptSchema),
   rollbackReason: Schema.optionalKey(Schema.String),
