@@ -72,6 +72,10 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 Budgeted round-robin discovery, weighted paginated search, diagnostics as data, admitted-call accounting, and execution limits are rewritten for our capability contracts. No interpreter, runtime dependency, or OpenAPI adapter is copied. Invocation, approval, and observation remain on rat-stack's existing path.
 
+## Clan Tails code-mode guest hardening
+
+Clan Tails (`clan-tales/desk`) contributed the module checks, guest global isolation, and runtime tests. The builder worked clean-room from Clan Tails' own specification and did not open `kody-hq/kody` (FSL). Kody is credited as a source of ideas only; no Kody source was copied.
+
 ## effect-cloudflare-foldkit-template
 
 Source: [just-be-dev/effect-cloudflare-foldkit-template](https://github.com/just-be-dev/effect-cloudflare-foldkit-template), commit `04851db8649501bfaf8d2712429074ba0290a10f` (`04851db`). License: MIT, per the author via Joel, 2026-10-08. The repository has no LICENSE file or manifest license field at that revision.

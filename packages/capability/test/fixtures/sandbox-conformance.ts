@@ -30,7 +30,18 @@ export const isolatedGlobal = {
 export const consoleProbe = `
 globalThis.console.log("one");
 console.warn("two");
+for (let scope = Object.getPrototypeOf(globalThis); scope !== null; scope = Object.getPrototypeOf(scope)) {
+  if (Object.getOwnPropertyDescriptor(scope, "console") !== undefined) return false;
+}
 return globalThis.console === console && (typeof self === "undefined" || self.console === console);`;
+
+export const codeGenerationCanaries = [
+  'return eval("1");',
+  'return (0, eval)("1");',
+  'return Function("return 1")();',
+  'return await (async () => {}).constructor("return 1")();',
+  "return new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));",
+];
 
 export const rejectedModules = [
   'import "fixture";',

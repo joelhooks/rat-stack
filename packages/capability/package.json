@@ -117,6 +117,11 @@
       "import": "./dist/sandbox-service.js",
       "default": "./dist/sandbox-service.js"
     },
+    "./sandbox-program": {
+      "types": "./src/sandbox-program.ts",
+      "import": "./dist/sandbox-program.js",
+      "default": "./dist/sandbox-program.js"
+    },
     "./code-mode/execute": {
       "types": "./src/to-code-mode.ts",
       "import": "./dist/to-code-mode.js",

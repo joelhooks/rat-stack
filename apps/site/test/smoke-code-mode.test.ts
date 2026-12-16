@@ -18,15 +18,14 @@ const evidence = [
     text: run({ id: "item", title: "Title" }, ["search", "read"]),
   },
   { failed: true, text: "The program exceeded its execution timeout" },
-  { failed: false, text: run({ fetched: false }) },
   { failed: false, text: run([]) },
   {
     failed: true,
-    text: "The program has invalid JavaScript syntax. Only an async function body is accepted. Fix: remove module statements and return a value from the body.",
+    text: "The program has invalid JavaScript syntax. Only an async function body is accepted. Fix: remove module statements from `code` and return a value from the body.",
   },
   {
     failed: true,
-    text: "The program requests module access. Guest programs cannot import modules. Fix: call the supplied tools instead.",
+    text: "The program requests module access. Guest programs cannot import modules. Fix: call the supplied `tools` instead.",
   },
 ];
 
@@ -67,7 +66,7 @@ describe("hosted code mode evidence", () => {
     expect(
       replyOf(
         `: open\r\n\r\ndata: {}\r\n\r\ndata: ${body}\r\n\r\n`,
-        "text/event-stream; charset=utf-8"
+        "Text/Event-Stream; charset=utf-8"
       )
     ).toEqual(Option.some(reply));
     expect(replyOf("data: {}\n\n", "text/event-stream")).toEqual(Option.none());

@@ -3,7 +3,6 @@ import type { Cause } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { SandboxError } from "./sandbox-error.js";
-import { checkProgram } from "./sandbox-program.js";
 import { Sandbox, diagnosticLedger, sandboxRunner } from "./sandbox-service.js";
 import type {
   Invoke,
@@ -377,7 +376,7 @@ rl.on("line", (text) => {
   }, timeoutMillis);
   let program;
   try {
-    program = new Script("__ratstack.start(async function (tools, console) {\n" + message.code + "\n})", { filename: "program.js" });
+    program = new Script('__ratstack.start(async function (tools, console) {\n"use strict";\n' + message.code + "\n})", { filename: "program.js" });
   } catch {
     finish({ type: "error", reason: "parse", message: "The program has invalid JavaScript syntax" });
     return;
@@ -493,7 +492,11 @@ const makeSubprocess = (options?: SubprocessOptions) =>
       names: readonly string[],
       limits: SandboxLimits
     ) {
-      yield* checkProgram(code);
+      const { checkProgram } = yield* Effect.promise(
+        () => import("./sandbox-program.js")
+      );
+
+      yield* checkProgram(code, limits.maxCodeBytes);
 
       const handle = yield* spawner.spawn(command).pipe(
         Effect.mapError(

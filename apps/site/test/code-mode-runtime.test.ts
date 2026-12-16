@@ -7,6 +7,7 @@ import { Clock, Effect, FileSystem, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import {
+  codeGenerationCanaries,
   consoleProbe,
   guestGlobalProbe,
   isolatedGlobal,
@@ -18,6 +19,7 @@ import {
   checkSandboxHang,
   checkSandboxTrust,
 } from "../../../packages/capability/test/fixtures/sandbox-conformance.js";
+import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.js";
 import { backlinks } from "../src/capabilities/index.js";
 import { nodeContentLayer } from "../src/node-content.js";
 import { sandboxLimits } from "../src/sandbox-loader.js";
@@ -90,8 +92,23 @@ test.provider(
           expect(response.status).toBe(200);
 
           return yield* Schema.decodeUnknownEffect(ExecuteResult)(body);
-        }
+        },
+        Effect.timeout("15 seconds")
       );
+
+      const lockedGlobal = yield* executeProgram(
+        "return 1;",
+        "sandboxSetupProbe"
+      ).pipe(Effect.flip);
+
+      expect(lockedGlobal).toMatchObject({
+        kind: "HostFailure",
+        toolCalls: [],
+      });
+      expect(lockedGlobal.message).toContain(
+        "guest globals could not be isolated"
+      );
+      expect(fenceMessage(lockedGlobal.message)).toBeDefined();
 
       const arithmeticProbe = yield* executeProgram("return 1+1", "execute");
       expect(arithmeticProbe).toMatchObject({ result: 2 });
@@ -148,11 +165,36 @@ test.provider(
       expect(captured.result).toBe(true);
       expect(captured.logs).toEqual(["log: one", "warn: two"]);
 
-      for (const code of rejectedModules) {
+      const oversizedLog = yield* executeProgram(
+        'globalThis.console.log("guest".repeat(120)); return true;',
+        "sandboxLimited"
+      );
+
+      expect(oversizedLog).toMatchObject({ truncated: true, toolCalls: [] });
+      expect(oversizedLog.logs[0]).toMatch(/^log: guest/u);
+      expect(
+        new TextEncoder().encode(oversizedLog.logs.join("")).length
+      ).toBeLessThanOrEqual(128);
+
+      for (const code of [
+        ...rejectedModules,
+        'return import("cloudflare:sockets");',
+        'return import("cloudflare:workers");',
+      ]) {
         const refusal = yield* executeProgram(code).pipe(Effect.flip);
 
         expect(refusal, code).toMatchObject({
           kind: "ParseError",
+          toolCalls: [],
+        });
+        expect(fenceMessage(refusal.message), code).toBeDefined();
+      }
+
+      for (const code of codeGenerationCanaries) {
+        const refusal = yield* executeProgram(code).pipe(Effect.flip);
+
+        expect(refusal, code).toMatchObject({
+          kind: "ExecutionFailure",
           toolCalls: [],
         });
       }
@@ -168,13 +210,17 @@ return [...names].sort();`);
         Schema.Array(Schema.String)
       )(inventory.result);
 
-      const known = new Set([...allowedGuestGlobals, ...forbiddenGuestGlobals]);
+      const known = new Set<string>(allowedGuestGlobals);
+
+      expect(forbiddenGuestGlobals.filter((name) => known.has(name))).toEqual(
+        []
+      );
 
       const unknown = names.filter((name) => !known.has(name));
 
       expect(
         unknown,
-        `Unclassified guest globals: ${unknown.join(", ")}. A new runtime API may grant network or storage access. Fix: review each name and classify it as allowed or forbidden.`
+        `Unclassified guest globals: ${unknown.join(", ")}. A new runtime API may grant network or storage access. Fix: classify each name in \`allowed-guest-globals.ts\` or \`sandbox-guest-globals.ts\`.`
       ).toEqual([]);
 
       yield* checkSandboxLimits((code) =>

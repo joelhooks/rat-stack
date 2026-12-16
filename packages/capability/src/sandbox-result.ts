@@ -72,6 +72,7 @@ export const sandboxRunner = (
     overrides: SandboxLimits = {}
   ): Effect.Effect<SandboxRun, SandboxError> => {
     const limits = resolveLimits({
+      maxCodeBytes: overrides.maxCodeBytes ?? configured.maxCodeBytes,
       maxOutputBytes: overrides.maxOutputBytes ?? configured.maxOutputBytes,
       maxToolCalls: overrides.maxToolCalls ?? configured.maxToolCalls,
     });

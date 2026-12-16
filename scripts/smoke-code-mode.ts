@@ -46,9 +46,7 @@ const decodePage = Schema.is(
   Schema.Struct({ id: Schema.String, title: Schema.String })
 );
 
-const blockedFetch = Schema.is(
-  Schema.Struct({ fetched: Schema.Literal(false) })
-);
+const noVisibleGlobals = Schema.is(Schema.Tuple([]));
 
 const decodeRun = Schema.decodeOption(Schema.fromJsonString(Run));
 
@@ -97,22 +95,10 @@ return { id: page.id, title: page.title };`,
   },
   {
     budget: "15 seconds",
-    code: `
-try {
-  await fetch("https://example.com/");
-  return { fetched: true };
-} catch {
-  return { fetched: false };
-}`,
-    judge: (outcome) => succeeded(outcome, (run) => blockedFetch(run.result)),
-    name: "fetch is refused inside the program",
-  },
-  {
-    budget: "15 seconds",
-    code: `return ${JSON.stringify(forbiddenGuestGlobals)}.filter((name) => name in globalThis || typeof globalThis[name] !== "undefined");`,
+    code: `return ${JSON.stringify([...new Set(["fetch", ...forbiddenGuestGlobals])])}.filter((name) => name in globalThis || typeof globalThis[name] !== "undefined");`,
     judge: (outcome) =>
-      succeeded(outcome, (run) => Schema.is(Schema.Tuple([]))(run.result)),
-    name: "no forbidden globals are visible",
+      succeeded(outcome, (run) => noVisibleGlobals(run.result)),
+    name: "fetch and the other forbidden globals are absent",
   },
   {
     budget: "15 seconds",
@@ -120,7 +106,7 @@ try {
     judge: (outcome) =>
       refused(
         outcome,
-        "The program has invalid JavaScript syntax. Only an async function body is accepted. Fix: remove module statements and return a value from the body."
+        "The program has invalid JavaScript syntax. Only an async function body is accepted. Fix: remove module statements from `code` and return a value from the body."
       ),
     name: "the parser refuses static imports",
   },
@@ -130,7 +116,7 @@ try {
     judge: (outcome) =>
       refused(
         outcome,
-        "The program requests module access. Guest programs cannot import modules. Fix: call the supplied tools instead."
+        "The program requests module access. Guest programs cannot import modules. Fix: call the supplied `tools` instead."
       ),
     name: "the parser refuses dynamic imports",
   },
@@ -161,7 +147,7 @@ const decodeReply = Schema.decodeOption(
 );
 
 export const replyOf = (body: string, contentType: string) => {
-  if (!contentType.startsWith("text/event-stream")) {
+  if (!contentType.toLowerCase().startsWith("text/event-stream")) {
     return decodeReply(body);
   }
 

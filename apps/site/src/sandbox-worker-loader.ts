@@ -7,7 +7,6 @@ import {
   sandboxRunner,
   invokeFailure,
   diagnosticLedger,
-  checkProgram,
   forbiddenGuestGlobals,
 } from "@rat-stack/capability/sandbox";
 import type {
@@ -18,6 +17,7 @@ import type {
   SandboxLimits,
   WireOutcome,
 } from "@rat-stack/capability/sandbox";
+import { checkProgram } from "@rat-stack/capability/sandbox-program";
 import {
   Context,
   Duration,
@@ -368,8 +368,11 @@ const prepareGuest = (capturedConsole) => {
       if (!deleteProperty(scope, name)) return false;
     }
   }
-  defineProperty(globalThis, "console", { value: capturedConsole, writable: false, configurable: false });
   for (let scope = globalThis; scope !== null; scope = getPrototypeOf(scope)) {
+    if (!deleteProperty(scope, "console")) return false;
+  }
+  for (let scope = globalThis; scope !== null; scope = getPrototypeOf(scope)) {
+    if (getOwnPropertyDescriptor(scope, "console") !== undefined) return false;
     for (const name of forbidden) {
       if (getOwnPropertyDescriptor(scope, name) !== undefined) return false;
     }
@@ -377,6 +380,8 @@ const prepareGuest = (capturedConsole) => {
   for (const name of forbidden) {
     if (name in globalThis || typeof globalThis[name] !== "undefined") return false;
   }
+  if ("console" in globalThis || typeof globalThis.console !== "undefined") return false;
+  defineProperty(globalThis, "console", { __proto__: null, value: capturedConsole, writable: false, configurable: false });
   return globalThis.console === capturedConsole;
 };
 
@@ -549,7 +554,7 @@ export const layerWorkerLoader = (
 
                 if (outcome.kind === "setupFailed") {
                   const message =
-                    "The sandbox refused to start. The guest globals could not be isolated. Fix: review the runtime globals and update the sandbox before retrying.";
+                    "The sandbox refused to start. The guest globals could not be isolated. Fix: review the runtime globals and update `sandbox-worker-loader.ts` before retrying.";
 
                   return Effect.fail(
                     sandboxError("protocol", message, [], {
@@ -586,7 +591,7 @@ export const layerWorkerLoader = (
       disposeQuietly
     );
 
-    return checkProgram(code).pipe(
+    return checkProgram(code, limits.maxCodeBytes).pipe(
       Effect.andThen(execute),
       Effect.timeoutOrElse({
         duration: timeout,

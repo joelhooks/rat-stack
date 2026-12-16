@@ -6,6 +6,7 @@ import { forbiddenGuestGlobals } from "../src/sandbox-guest-globals.js";
 import { Sandbox, invokeFailure } from "../src/sandbox-service.js";
 import { layerSubprocess } from "../src/sandbox-subprocess.js";
 import {
+  codeGenerationCanaries,
   consoleProbe,
   guestGlobalProbe,
   isolatedGlobal,
@@ -63,6 +64,16 @@ describe("subprocess Sandbox guest globals", () => {
           expect(control.result).toBe("import()");
         })
     );
+
+    for (const code of codeGenerationCanaries) {
+      test.effect(`refuses code generation: ${code}`, () =>
+        Effect.gen(function* generation() {
+          const run = yield* guest(code);
+
+          expect(run.diagnostic?.kind).toBe("ExecutionFailure");
+        })
+      );
+    }
 
     test.effect("captures and caps the global console", () =>
       Effect.gen(function* logs() {
