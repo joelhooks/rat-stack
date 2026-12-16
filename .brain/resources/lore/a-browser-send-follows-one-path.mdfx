@@ -48,6 +48,20 @@ An `update` function takes the Model and a Message, and returns a new Model plus
 
 The docs browser at `/search` is the worked example. Its search box calls the [search capability](/lore/one-capability-every-surface).
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/browser-send-path-dark.svg" width="1200" height="800" />
+<img src="/diagrams/browser-send-path-light.svg" width="1200" height="800" alt="At /search, the view sends SubmittedSearch to update. The SearchDocs Command calls DocumentQueries.search. On a cache miss, RpcClient crosses /rpc to the search handler. The browser never imports that handler." loading="lazy" />
+</picture>
+<figcaption>Only the Command asks for results. A cache hit skips the network. A reply from an older search leaves the Model unchanged.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The view sends `SubmittedSearch`. The `update` function queues `SearchDocs`, which calls `DocumentQueries.search`. Only a cache miss takes `RpcClient` across `/rpc` to the server handler.
+</AgentOnly>
+
 ## 1. The view sends a Message
 
 The form in `apps/web/src/features/app.ts` handles submit with `searchFormSubmitted`. That function sends `SubmittedSearch` with the value of the query field. The view does no fetching.

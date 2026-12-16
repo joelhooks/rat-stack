@@ -60,6 +60,20 @@ Choose the combinator by the services the resulting Layer should expose:
 
 Merging services does not, by itself, feed one Layer into another Layer's requirements.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/layers-dependencies-dark.webp" width="2496" height="1664" />
+<img src="/diagrams/layers-dependencies-light.webp" width="2496" height="1664" alt="Two consumers share one FileSystem Layer in a single build. With provide, callers see Notes. With provideMerge, they also see FileSystem. Merge places services side by side." loading="lazy" />
+</picture>
+<figcaption>The Layer type tells you which services are still missing. Reuse the same Layer value in one build to share its construction.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+`Layer.provide` supplies FileSystem privately. `Layer.provideMerge` also exposes it to callers. `Layer.merge` combines outputs and leaves input requirements in the type.
+</AgentOnly>
+
 The test suite retains platform services with `provideMerge` because tests also create temporary files.
 Production callers that need only the inspector can keep its implementation dependency private with `provide`.
 

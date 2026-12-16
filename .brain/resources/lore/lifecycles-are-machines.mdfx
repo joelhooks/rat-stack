@@ -3,13 +3,9 @@ title: "Lifecycles are machines"
 description: "XState owns finite lifecycle states while declared Effect actors own side effects."
 plain: "Put finite states, retries and cancellation in an XState machine, and side effects in declared Effect actors."
 diagram: |-
-  sending
-    │ invoke sendMail
-    ├ done  → sent
-    └ error → failed
-
-  machine: transitions
-  actor:   the side effect
+  reading invokes readStats
+    ├ onDone  → inspected
+    └ onError → unreadable
 group: idea
 terms:
   - "lifecycles are machines"
@@ -65,6 +61,22 @@ A [Scope](/lore/scopes-own-resources) owns cleanup when that work ends.
 
 `packages/core/src/inspect-machine.ts` is the working example.
 It reads a file and ends in one of two final states.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/lifecycles-are-machines-dark.svg" width="1200" height="800" />
+<img src="/diagrams/lifecycles-are-machines-light.svg" width="1200" height="800" alt="In reading, the machine invokes readStats. onDone leads to inspected with file statistics. onError leads to unreadable with the cause. The Effect scope owns the running actor." loading="lazy" />
+</picture>
+<figcaption>The actor reads the file. XState chooses the final state. This machine ends after one attempt.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+`createEffectActor` starts the machine in an Effect scope. In `reading`, it invokes `readStats`. Success leads to `inspected` and failure to `unreadable`.
+</AgentOnly>
+
+If a job needs retries, cancellation or a way to resume, model those transitions explicitly. The file inspector has only two exits from `reading`.
 
 ### 1. Declare the side effect as an actor
 

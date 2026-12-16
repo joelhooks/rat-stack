@@ -48,6 +48,20 @@ A Scene runs `update`, the view, and subscriptions together, without a browser.
 
 [Effect UI](/glossary#e) continues the work of Foldkit 0.x. The [announcement](https://ui.effect.website/article.md) says the future full-stack Foldkit will use Effect UI as its frontend. For how to use it today and rat-stack's upgrade policy, see the [web system page](/systems/web#effect-ui).
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/ui-behaviour-scene-dark.webp" width="2496" height="1664" />
+<img src="/diagrams/ui-behaviour-scene-light.webp" width="2496" height="1664" alt="The view renders the Model. A click sends a Message to update, which returns the next Model and a Command. The Effect runs outside update and sends a result Message back." loading="lazy" />
+</picture>
+<figcaption>The next Model determines what the view shows. A Scene can supply the Command’s result as a Message and check the view again.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The view renders the Model. A click sends a Message to `update`, which returns the next Model and any Commands. Each Command runs its Effect outside `update` and returns a Message.
+</AgentOnly>
+
 ## Input and time are data
 
 A Scene starts from a Model with `given`.
