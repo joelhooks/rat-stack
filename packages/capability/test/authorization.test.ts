@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, Layer, Schema } from "effect";
-import { McpServer } from "effect/ai";
+import { Effect, Layer, Option, Queue, Schema, Terminal } from "effect";
+import { McpSchema, McpServer } from "effect/ai";
 import { CliOutput, Command } from "effect/cli";
 import { Etag, HttpPlatform } from "effect/http";
 import { HttpApiTest } from "effect/http-api";
@@ -86,7 +86,7 @@ it.effect(
       );
 
       expect(output).toEqual(input);
-      expect(calls).toEqual(["authorize", "approve", "handler"]);
+      expect(calls).toEqual(["authorize", "approve", "authorize", "handler"]);
       expect(toCatalog([post]).capabilities[0]?.authorization).toEqual(
         authorization
       );
@@ -157,53 +157,76 @@ it.effect(
 
 const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 
+const verdicts = {
+  active: "allow",
+  downgraded: "forbidden",
+  removed: "unauthenticated",
+  revoked: "forbidden",
+  unavailable: "unknown-fail-closed",
+} as const;
+
 const decisions = [
-  ["allow", 200],
-  ["unauthenticated", 401],
-  ["forbidden", 403],
-  ["unknown-fail-closed", 503],
+  ["removed", "removed", 401],
+  ["revoked", "revoked", 403],
+  ["unavailable", "unavailable", 503],
+  ["active", "active", 200],
+  ["active", "revoked", 403],
+  ["active", "downgraded", 403],
+  ["active", "removed", 401],
+  ["active", "unavailable", 503],
 ] as const;
 
-for (const [decision, status] of decisions) {
+for (const [initial, after, status] of decisions) {
+  const decision = verdicts[after];
   it.effect(
-    `all projections enforce ${decision} before approval and execution`,
+    `all projections enforce ${decision} for authority ${initial} → ${after} across approval`,
     () =>
       Effect.gen(function* compareSurfaces() {
-        const surfaces: string[] = [];
-        let prompts = 0;
-        let runs = 0;
+        const calls: string[] = [];
+        let authority: keyof typeof verdicts = initial;
 
-        const post = implement(postContract, (value) =>
-          Effect.sync(() => {
-            runs += 1;
+        const approve = Effect.fnUntraced(function* approve() {
+          calls.push("approve");
+          authority = after;
 
-            return value;
-          })
-        );
+          return yield* Effect.void;
+        });
+
+        const checkCall = (surface: string) => {
+          const expectedCalls =
+            initial === "active" ? [surface, "approve", surface] : [surface];
+
+          if (decision === "allow") {
+            expectedCalls.push("handler");
+          }
+
+          expect(calls).toEqual(expectedCalls);
+          calls.length = 0;
+          authority = initial;
+        };
+
+        const post = implement(postContract, (value) => {
+          calls.push("handler");
+
+          return Effect.succeed(value);
+        });
 
         const gates = Layer.merge(
-          Layer.succeed(
-            Approval,
-            Approval.of({
-              approve: Effect.fnUntraced(function* approve() {
-                prompts += 1;
-
-                return yield* Effect.void;
-              }),
-            })
-          ),
+          Layer.succeed(Approval, Approval.of({ approve })),
           Layer.succeed(
             Authorize,
             Authorize.of({
               authorize: Effect.fnUntraced(function* decide(request) {
-                surfaces.push(request.surface);
+                calls.push(request.surface);
                 expect(request.input).toEqual(input);
 
-                if (decision !== "allow") {
+                const verdict = verdicts[authority];
+
+                if (verdict !== "allow") {
                   return yield* new AuthorizationDenied({
                     capabilityName: "private-name",
                     reason: "private-reason",
-                    verdict: decision,
+                    verdict,
                   });
                 }
 
@@ -235,6 +258,7 @@ for (const [decision, status] of decisions) {
           responseMode: "response-only",
         });
 
+        checkCall("http");
         expect(response.status).toBe(status);
 
         const body = yield* response.json;
@@ -252,6 +276,7 @@ for (const [decision, status] of decisions) {
         const rpcResult =
           decision === "allow" ? yield* call : yield* Effect.flip(call);
 
+        checkCall("rpc");
         expect(rpcResult).toMatchObject(expected);
 
         const tool = toToolkit([post]);
@@ -269,20 +294,43 @@ for (const [decision, status] of decisions) {
           arguments: input,
         });
 
+        checkCall("mcp");
         expect(result.isError).toBe(decision !== "allow");
 
         if (decision === "allow") {
           expect(result.structuredContent).toEqual(input);
         } else {
-          expect(JSON.stringify(result)).toContain(decision);
+          expect(result._meta?.[McpSchema.TOOL_ERROR_META_KEY]).toEqual({
+            kind: "failure",
+            tag: "AuthorizationDenied",
+          });
+          expect(result.content).toMatchObject([
+            {
+              type: "text",
+              text: AuthorizationDenied.refusal("post", decision).message,
+            },
+          ]);
           expect(JSON.stringify(result)).not.toContain("private-");
         }
 
-        const command = Command.runWith(toCommand(post), { version: "0.0.0" })([
-          "--text",
-          input.text,
-          "--yes",
-        ]).pipe(Effect.provide(gates));
+        const terminal = yield* Terminal.Terminal;
+        const consent = yield* Queue.make<Terminal.UserInput>();
+        yield* Queue.offer(consent, {
+          input: Option.some("y"),
+          key: { ctrl: false, meta: false, name: "y", shift: false },
+        });
+
+        const command = Command.runWith(
+          toCommand(post, { promptForApproval: true }),
+          { version: "0.0.0" }
+        )(["--text", input.text]).pipe(
+          Effect.provide(gates),
+          Effect.provideService(Terminal.Terminal, {
+            ...terminal,
+            display: () => Effect.void,
+            readInput: Effect.as(approve(), consent),
+          })
+        );
 
         if (decision === "allow") {
           yield* command;
@@ -293,6 +341,8 @@ for (const [decision, status] of decisions) {
           expect(yield* Effect.flip(command)).toMatchObject(expected);
           expect(yield* TestConsole.logLines).toEqual([]);
         }
+
+        checkCall("cli");
 
         const codeMode = toCodeMode([post]);
 
@@ -313,19 +363,19 @@ for (const [decision, status] of decisions) {
           arguments: { code },
         });
 
+        checkCall("code-mode");
         expect(executed.structuredContent).toMatchObject({
           result: expected,
           toolCalls: ["post"],
         });
         expect(JSON.stringify(executed)).not.toContain("private-");
 
-        expect(surfaces).toEqual(["http", "rpc", "mcp", "cli", "code-mode"]);
-
         if (decision !== "allow") {
           const typed = yield* client.capabilities
             .post({ payload: input })
             .pipe(Effect.flip);
 
+          checkCall("http");
           expect(typed).toBeInstanceOf(AuthorizationDenied);
           expect(typed).toMatchObject(expected);
 
@@ -334,12 +384,10 @@ for (const [decision, status] of decisions) {
             arguments: { code: "return await tools.post({ text: 'post' });" },
           });
 
+          checkCall("code-mode");
           expect(uncaught.isError).toBe(true);
           expect(JSON.stringify(uncaught.content)).toContain(decision);
         }
-
-        expect(prompts).toBe(decision === "allow" ? 4 : 0);
-        expect(runs).toBe(decision === "allow" ? 5 : 0);
       }).pipe(Effect.provide(services))
   );
 }
