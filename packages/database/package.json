@@ -25,6 +25,16 @@
       "types": "./src/hyperdrive-postgres.ts",
       "import": "./dist/hyperdrive-postgres.js",
       "default": "./dist/hyperdrive-postgres.js"
+    },
+    "./vendor/d1": {
+      "types": "./src/d1-vendor.ts",
+      "import": "./dist/d1-vendor.js",
+      "default": "./dist/d1-vendor.js"
+    },
+    "./vendor/hyperdrive-postgres": {
+      "types": "./src/hyperdrive-postgres.ts",
+      "import": "./dist/hyperdrive-postgres.js",
+      "default": "./dist/hyperdrive-postgres.js"
     }
   },
   "scripts": {

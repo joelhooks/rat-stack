@@ -1,7 +1,5 @@
 import { BetterAuth, Memory } from "@alchemy.run/better-auth";
 import type { BetterAuthProps } from "@alchemy.run/better-auth";
-import { CloudflareD1 } from "@alchemy.run/better-auth/CloudflareD1";
-import { CloudflareHyperdrive } from "@alchemy.run/better-auth/CloudflareHyperdrive";
 import { DatabaseVendor } from "@rat-stack/database";
 import { Effect, Layer, Match } from "effect";
 
@@ -15,7 +13,7 @@ export type { AuthInstance } from "./auth-options.js";
 export interface AuthLayerOptions {
   readonly baseURL?: string;
   readonly id?: string;
-  readonly secret?: BetterAuthProps["secret"];
+  readonly secret?: Exclude<BetterAuthProps["secret"], undefined>;
 }
 
 export interface MemoryLayerOptions {
@@ -29,35 +27,29 @@ export class Auth extends AuthService {
       Effect.gen(function* buildAuthLayer() {
         const vendor = yield* DatabaseVendor;
 
-        const database = Match.value(vendor).pipe(
+        const adapter = yield* Match.value(vendor).pipe(
           Match.tags({
-            D1: (d1) => CloudflareD1(d1.database),
-            HyperdrivePostgres: (postgres) =>
-              CloudflareHyperdrive(postgres.connection, {
-                migrate: postgres.migrationUrl,
-              }),
+            D1: ({ database }) =>
+              Effect.promise(
+                () => import("@alchemy.run/better-auth/CloudflareD1")
+              ).pipe(Effect.map(({ CloudflareD1 }) => CloudflareD1(database))),
+            HyperdrivePostgres: ({ connection, migrationUrl }) =>
+              Effect.promise(
+                () => import("@alchemy.run/better-auth/CloudflareHyperdrive")
+              ).pipe(
+                Effect.map(({ CloudflareHyperdrive }) =>
+                  CloudflareHyperdrive(connection, { migrate: migrationUrl })
+                )
+              ),
           }),
           Match.exhaustive
         );
 
-        const optionsWithId =
-          options.id === undefined
-            ? authOptions
-            : { ...authOptions, id: options.id };
-
-        const optionsWithUrl =
-          options.baseURL === undefined
-            ? optionsWithId
-            : { ...optionsWithId, baseURL: options.baseURL };
-
-        const configuredOptions =
-          options.secret === undefined
-            ? optionsWithUrl
-            : { ...optionsWithUrl, secret: options.secret };
-
         return Layer.effect(
           Auth,
-          BetterAuth(configuredOptions).pipe(Effect.provide(database))
+          BetterAuth({ ...authOptions, ...options }).pipe(
+            Effect.provide(adapter)
+          )
         );
       })
     );

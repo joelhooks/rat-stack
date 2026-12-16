@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 
 import { connectionLease } from "../src/connection-lease.js";
 import type { ConnectionLease } from "../src/connection-lease.js";
-import { RELEASE_IDLE_POSTGRES_LEASE_AFTER } from "../src/run-log-vendor.js";
+import { RELEASE_IDLE_POSTGRES_LEASE_AFTER } from "../src/postgres-run-log.js";
 
 const idleMillis = Duration.toMillis(
   Duration.fromInputUnsafe(RELEASE_IDLE_POSTGRES_LEASE_AFTER)

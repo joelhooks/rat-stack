@@ -54,18 +54,85 @@ const generatedAssets = {
     "export const appleTouchIconPngBase64: string, faviconIcoBase64: string, ratSvg: string;",
 };
 
+type Vendor = "d1" | "hyperdrive-postgres";
+
+const linkDependency = Effect.fnUntraced(function* linkDependency(
+  source: string,
+  target: string,
+  name: string
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const link = path.join(target, "node_modules", name);
+  yield* fs.makeDirectory(path.dirname(link), { recursive: true });
+  yield* fs.symlink(path.join(source, "node_modules", name), link);
+});
+
+const installVendor = Effect.fnUntraced(function* installVendor(
+  root: string,
+  cwd: string,
+  vendor: Vendor
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  for (const name of ["database", "auth"]) {
+    const source = path.join(root, "packages", name);
+    const target = path.join(cwd, "packages", name);
+    yield* fs.makeDirectory(target, { recursive: true });
+    yield* fs.symlink(target, path.join(cwd, "node_modules/@rat-stack", name));
+    yield* fs.copyFile(
+      path.join(source, "package.json"),
+      path.join(target, "package.json")
+    );
+    yield* fs.copy(path.join(source, "src"), path.join(target, "src"));
+
+    const manifest = yield* readManifest(
+      yield* fs.readFileString(path.join(source, "package.json"))
+    );
+
+    for (const dependency of Object.keys({
+      ...manifest.dependencies,
+      ...manifest.devDependencies,
+    })) {
+      if (dependency !== "@rat-stack/database") {
+        yield* linkDependency(source, target, dependency);
+      }
+    }
+  }
+
+  const unavailable =
+    vendor === "d1"
+      ? [
+          "database/src/hyperdrive-postgres.ts",
+          "database/src/postgres-run-log.ts",
+          "database/src/postgres-migrations.ts",
+          "database/src/schema/postgres.ts",
+        ]
+      : [
+          "database/src/d1.ts",
+          "database/src/d1-vendor.ts",
+          "database/src/run-log-vendor.ts",
+          "database/src/schema/d1.ts",
+          "auth/src/d1-auth.ts",
+        ];
+
+  for (const file of unavailable) {
+    yield* fs.remove(path.join(cwd, "packages", file));
+  }
+});
+
 const overlay = Effect.fnUntraced(function* overlay(
-  removed: "events" | "flags" | "database"
+  removed: "events" | "flags" | "database",
+  vendor?: Vendor
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = path.resolve(import.meta.dirname, "../../..");
 
-  const source = path.join(
-    root,
-    removed === "database" ? "packages/auth" : "apps/site"
-  );
+  const authOnly = removed === "database" && vendor === undefined;
+  const source = path.join(root, authOnly ? "packages/auth" : "apps/site");
 
   const cwd = yield* fs.makeTempDirectoryScoped({
     prefix: "cartridge-removal-",
@@ -77,9 +144,17 @@ const overlay = Effect.fnUntraced(function* overlay(
 
   const cartridge = `@rat-stack/${removed}`;
 
-  const retained = Object.fromEntries(
-    Object.entries(manifest.dependencies).filter(([name]) => name !== cartridge)
-  );
+  const retained =
+    vendor === undefined
+      ? Object.fromEntries(
+          Object.entries(manifest.dependencies).filter(
+            ([name]) => name !== cartridge
+          )
+        )
+      : manifest.dependencies;
+
+  const localPackages =
+    vendor === undefined ? [] : ["@rat-stack/database", "@rat-stack/auth"];
 
   yield* fs.writeFileString(
     path.join(cwd, "package.json"),
@@ -93,19 +168,13 @@ const overlay = Effect.fnUntraced(function* overlay(
     })
   );
 
-  const linkDependency = Effect.fnUntraced(function* linkDependency(
-    name: string
-  ) {
-    const link = path.join(cwd, "node_modules", name);
-    yield* fs.makeDirectory(path.dirname(link), { recursive: true });
-    yield* fs.symlink(path.join(source, "node_modules", name), link);
-  });
-
   for (const name of Object.keys({
     ...retained,
     ...manifest.devDependencies,
   })) {
-    yield* linkDependency(name);
+    if (!localPackages.includes(name)) {
+      yield* linkDependency(source, cwd, name);
+    }
   }
 
   const src = path.join(source, "src");
@@ -163,7 +232,22 @@ const overlay = Effect.fnUntraced(function* overlay(
     }
   }
 
-  if (removed !== "database") {
+  if (vendor !== undefined) {
+    yield* installVendor(root, cwd, vendor);
+    const foundation = path.join(target, "auth/foundation.ts");
+    const original = yield* fs.readFileString(foundation);
+
+    const selection =
+      /@rat-stack\/database\/vendor\/(?:d1|hyperdrive-postgres)/gu;
+
+    expect(original.match(selection)).toHaveLength(1);
+    yield* fs.writeFileString(
+      foundation,
+      original.replaceAll(selection, `@rat-stack/database/vendor/${vendor}`)
+    );
+  }
+
+  if (!authOnly) {
     for (const [name, types] of Object.entries(generatedAssets)) {
       yield* fs.writeFileString(
         path.join(cwd, "src", `${name}.generated.d.ts`),
@@ -212,7 +296,7 @@ const overlay = Effect.fnUntraced(function* overlay(
       path.join(source, "package.json"),
       path.join(cwd, "package.json")
     ),
-    linkDependency(cartridge)
+    linkDependency(source, cwd, cartridge)
   );
 
   return { check, restore, target };
@@ -257,20 +341,48 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
     );
   }
 
-  test.effect("retaining D1 auth requires the database vendor", () =>
-    Effect.gen(function* checkDatabaseDependency() {
-      const { check, restore } = yield* overlay("database");
-      const result = yield* check();
-      expect(result.status, result.output).toBe(1);
+  for (const [vendor, excluded] of [
+    ["d1", "hyperdrive-postgres"],
+    ["hyperdrive-postgres", "d1"],
+  ] as const) {
+    test.effect(
+      `the site selects ${vendor} without importing ${excluded}`,
+      () =>
+        Effect.gen(function* checkVendorSwap() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { check, target } = yield* overlay("database", vendor);
+          const clean = yield* check();
+          expect(clean.status, clean.output).toBe(0);
 
-      for (const file of ["auth.ts", "d1-auth-live.ts"]) {
-        expectMissing(result.output, file, "@rat-stack/database");
-      }
+          const specifier = `@rat-stack/database/vendor/${excluded}`;
+          yield* fs.writeFileString(
+            path.join(target, "auth/private-worker.ts"),
+            `\nexport { databaseVendor as leakedVendor } from "${specifier}";\n`,
+            { flag: "a" }
+          );
 
-      yield* restore;
-      const restored = yield* check();
-      expect(restored.status, restored.output).toBe(0);
-    })
+          const planted = yield* check();
+          expect(planted.status, planted.output).toBe(1);
+          expectMissing(planted.output, "private-worker.ts", specifier);
+        })
+    );
+  }
+
+  test.effect(
+    "retaining database-backed auth requires the database vendor",
+    () =>
+      Effect.gen(function* checkDatabaseDependency() {
+        const { check, restore } = yield* overlay("database");
+        const result = yield* check();
+        expect(result.status, result.output).toBe(1);
+
+        expectMissing(result.output, "auth.ts", "@rat-stack/database");
+
+        yield* restore;
+        const restored = yield* check();
+        expect(restored.status, restored.output).toBe(0);
+      })
   );
 });
 
