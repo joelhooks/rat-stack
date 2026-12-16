@@ -28,6 +28,73 @@ export const refineVerdict = (current: Verdict, evidence: Verdict): Verdict => {
 
 export const verdictAllows = (verdict: Verdict) => verdict === "pass";
 
+export type GateVerdict = Verdict | "retired";
+
+export const meetGate = (a: GateVerdict, b: GateVerdict): GateVerdict => {
+  if (a === "retired") {
+    return b;
+  }
+
+  return b === "retired" ? a : meet(a, b);
+};
+
+export const combineGateVerdicts = (
+  gates: readonly GateVerdict[]
+): GateVerdict => {
+  let result: GateVerdict = "retired";
+
+  for (const gate of gates) {
+    result = meetGate(result, gate);
+  }
+
+  return gates.length === 0 ? "unknown" : result;
+};
+
+export const gateVerdictAllows = (gate: GateVerdict) => gate === "pass";
+
+export interface EvidenceAssessment {
+  readonly verdict: Verdict;
+  readonly completeness: "complete" | "partial" | "empty";
+  readonly observedCount: number;
+  readonly unknownCount: number;
+  readonly retiredCount: number;
+}
+
+export const assessEvidenceCompleteness = (
+  gates: readonly GateVerdict[]
+): EvidenceAssessment => {
+  let combined: GateVerdict = "retired";
+  let observedCount = 0;
+  let unknownCount = 0;
+  let retiredCount = 0;
+
+  for (const gate of gates) {
+    combined = meetGate(combined, gate);
+
+    if (gate === "retired") {
+      retiredCount += 1;
+    } else if (gate === "pass" || gate === "fail") {
+      observedCount += 1;
+    } else {
+      unknownCount += 1;
+    }
+  }
+
+  let completeness: EvidenceAssessment["completeness"] = "empty";
+
+  if (observedCount > 0) {
+    completeness = unknownCount > 0 ? "partial" : "complete";
+  }
+
+  return {
+    verdict: combined === "retired" ? "unknown" : combined,
+    completeness,
+    observedCount,
+    unknownCount,
+    retiredCount,
+  };
+};
+
 const seal = Symbol("reading");
 
 const verified = new WeakSet();

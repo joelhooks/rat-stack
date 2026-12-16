@@ -76,9 +76,40 @@ private def tag : Value → Json
   | .fail => .str "fail"
   | .unknown => .str "unknown"
 
+private def gateValue : String → Except String GateVerdict
+  | "pass" => .ok .pass
+  | "fail" => .ok .fail
+  | "unknown" => .ok .unknown
+  | "retired" => .ok .retired
+  | x => .error s!"unsupported gate verdict {x}"
+
+private def gateTag : GateVerdict → Json
+  | .pass => .str "pass"
+  | .fail => .str "fail"
+  | .unknown => .str "unknown"
+  | .retired => .str "retired"
+
+private def gateResult (op : String) (vs : List GateVerdict) : Except String Json := do
+  match op, vs with
+  | "meetGate", [a, b] => return gateTag (meetGate a b)
+  | "combineGates", _ => return gateTag (combineGates vs)
+  | "allowsGate", [a] => return toJson (allowsGate a)
+  | "completeness", _ =>
+    if .pass ∉ vs ∧ .fail ∉ vs then return .str "empty"
+    if .unknown ∈ vs then return .str "partial"
+    return .str "complete"
+  | "assessment", _ =>
+    if .fail ∈ vs then return .str "fail"
+    if .pass ∈ vs ∧ .unknown ∉ vs then return .str "pass"
+    return .str "unknown"
+  | _, _ => throw s!"invalid gate operation {op}"
+
 private def verdict (j : Json) : Except String Json := do
   let op ← j.getObjValAs? String "op"
-  let values ← ((← j.getObjValAs? (Option (List String)) "values").getD []).mapM value
+  let inputs := (← j.getObjValAs? (Option (List String)) "values").getD []
+  if op ∈ ["meetGate", "combineGates", "allowsGate", "completeness", "assessment"] then
+    return ← gateResult op (← inputs.mapM gateValue)
+  let values ← inputs.mapM value
   match op, values with
   | "combine", vs => return tag (conjunction vs)
   | "refine", [a, b] => return tag (refine a b)

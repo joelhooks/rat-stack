@@ -1,13 +1,17 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
+  assessEvidenceCompleteness,
+  combineGateVerdicts,
   createReadingDecoder,
   evaluateAuthorityPure,
   evaluateGate,
   evaluateVerdictVector,
+  gateVerdictAllows,
   isVerifiedReading,
   meet,
   toCountsOnly,
+  verifyAuthorityProfile,
   verifyAuthorityVectors,
   verifyVerdictVectors,
 } from "@rat-stack/capability/conformance";
@@ -79,10 +83,68 @@ it("reports stale decisions and rejects missing or repeated coverage", () => {
   );
 });
 
+it("checks tenant boundaries with application-defined facts and decisions", () => {
+  const local = {
+    id: "local",
+    input: { tenant: 1, project: 1 },
+    expected: "publish",
+  };
+
+  const foreign = {
+    id: "foreign",
+    input: { tenant: 1, project: 2 },
+    expected: "isolate",
+  };
+
+  const profile = [local, foreign];
+
+  const report = verifyAuthorityProfile(profile, ({ tenant, project }) =>
+    tenant === project ? "publish" : "defer"
+  );
+
+  expect(report).toEqual({
+    total: 2,
+    passed: 1,
+    mismatches: [{ id: "foreign", expected: "isolate", actual: "defer" }],
+  });
+  expect(() => verifyAuthorityProfile([], () => true)).toThrow("Empty");
+  expect(() => verifyAuthorityProfile([local, local], () => "publish")).toThrow(
+    "repeated vector id: local"
+  );
+  expect(() =>
+    verifyAuthorityProfile([{ ...local, id: " " }], () => "publish")
+  ).toThrow("Missing");
+});
+
+it.prop(
+  "reports missing evidence without hiding observed failures or approving inactive gates",
+  {
+    gates: Schema.Array(
+      Schema.Literals(["pass", "fail", "unknown", "retired"])
+    ),
+  },
+  ({ gates }) => {
+    const active = gates.filter((gate) => gate !== "retired");
+    const observed = active.filter((gate) => gate !== "unknown");
+    const allows = active.length > 0 && active.every((gate) => gate === "pass");
+    const assessment = assessEvidenceCompleteness(gates);
+    expect(assessment.retiredCount).toBe(gates.length - active.length);
+    expect(assessment.unknownCount).toBe(active.length - observed.length);
+    expect(assessment.observedCount).toBe(observed.length);
+    expect(assessment.completeness === "empty").toBe(observed.length === 0);
+    expect(assessment.completeness === "complete").toBe(
+      active.length > 0 && active.length === observed.length
+    );
+    expect(assessment.verdict === "fail").toBe(gates.includes("fail"));
+    expect(assessment.verdict === "pass").toBe(allows);
+    expect(gateVerdictAllows(combineGateVerdicts(gates))).toBe(allows);
+  }
+);
+
 it("checks every verdict case and detects treating unknown as pass", () => {
   expect(verifyVerdictVectors(verdicts)).toEqual({
-    total: 68,
-    passed: 68,
+    total: 112,
+    passed: 112,
     mismatches: [],
   });
 

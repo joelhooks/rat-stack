@@ -104,11 +104,11 @@ Apply each law where its condition holds. The seven laws cover these decisions.
 
 [Epistemic telemetry](/lore/epistemic-telemetry) matches the evidence to each claim. The [fence](/glossary#f) includes [lint rules](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/oxlint.config.ts) that restrict imports. Checking what recovery finds after a crash takes a different test.
 
-Lean 4.37.0 checks 20 theorems across three models.
+Lean 4.37.0 checks 26 theorems across three models.
 
 - Six [Shelf theorems](https://github.com/joelhooks/rat-stack/blob/05446ffdacac362ece7b29eeceb4e37656c404de/packages/swag/formal/README.md) show how approved and shipped units stay within stock.
 - Five [Authority Policy theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Authority/Proofs.lean) cover decisions such as refusing a write when permission records are missing.
-- Nine [Verdict Lattice theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Verdict/Proofs.lean) cover how checks combine pass, fail and unknown. Only a pass opens the gate.
+- Fifteen [Verdict Lattice theorems](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/Verdict/Proofs.lean) cover how checks combine pass, fail, unknown and retired. Retired gates leave other results unchanged. Only a pass opens the gate.
 
 ## How to check
 
@@ -118,11 +118,11 @@ Run `pnpm spec:telemetry` in the checkout. Pull requests include the same report
 
 ### Compare your implementation
 
-The [portable checks](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md) compare your answers with 926 examples. Each example pairs an input with its expected answer. The npm module `ratstack/conformance` has no runtime dependencies.
+The [portable checks](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md) compare your answers with 970 examples. Each example pairs an input with its expected answer. The npm module `ratstack/conformance` has no runtime dependencies.
 
 1. Download the [authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json) as JSON.
 2. Pass the 858 authority cases and your decision function to `verifyAuthorityVectors`.
-3. Pass the 68 verdict cases and your function to `verifyVerdictVectors`.
+3. Pass the 112 verdict cases and your function to `verifyVerdictVectors`.
 4. Look up each mismatch by its case ID.
 
 A reading carries a seal from the decoder that made it. Copying the fields loses that seal. The gate treats a copy as unknown. The seal cannot establish whether the source told the truth.

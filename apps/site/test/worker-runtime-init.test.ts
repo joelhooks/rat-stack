@@ -148,18 +148,18 @@ it.effect(
                 expect(report).toMatchObject({
                   schemaVersion: 1,
                   ledger: { principles: 41, laws: 7 },
-                  leanTheorems: { count: 20 },
+                  leanTheorems: { count: 26 },
                   portableVectors: {
                     authorityBoundary: 858,
-                    verdictLattice: 68,
-                    total: 926,
+                    verdictLattice: 112,
+                    total: 970,
                   },
                 });
               } else {
                 const isAuthority =
                   path === "/vectors/authority-boundary.v1.json";
 
-                expect(body).toHaveLength(isAuthority ? 858 : 68);
+                expect(body).toHaveLength(isAuthority ? 858 : 112);
                 expect(body).toEqual(isAuthority ? authority : verdicts);
               }
             }
