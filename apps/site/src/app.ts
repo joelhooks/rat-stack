@@ -280,7 +280,7 @@ const assetImageContentType = (path: string) => {
   }
 
   if (path.endsWith(".json")) {
-    return "application/json";
+    return "application/json; charset=utf-8";
   }
 
   if (path.endsWith(".cjs") || path.endsWith("/LICENSE")) {

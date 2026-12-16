@@ -432,6 +432,9 @@ it.effect(
           "/tokenmaxx/setup.md",
           "/graph.md",
           "/tube/gaps.json",
+          "/vectors/authority-boundary.v1.json",
+          "/vectors/verdict-lattice.v1.json",
+          "/spec/telemetry.json",
         ].toSorted()
       );
     }).pipe(Effect.provide(NodeServices.layer))

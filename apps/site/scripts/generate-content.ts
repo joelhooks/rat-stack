@@ -35,6 +35,7 @@ import {
   renderRatPng,
 } from "@rat-stack/og";
 import type { OgPage } from "@rat-stack/og";
+import { buildEpistemicTelemetry } from "@rat-stack/spec";
 import {
   Array as Arr,
   Effect,
@@ -47,6 +48,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { readSpecSources } from "../../../scripts/spec-sources.ts";
 import {
   videoObject,
   videoPagePath,
@@ -1378,6 +1380,24 @@ const program = Effect.gen(function* generateContent() {
   const { assets: securityAuditAssets, published: publishedSecurityAudit } =
     yield* securityAuditContent(skillBundle);
 
+  const sources = yield* readSpecSources();
+  const telemetry = yield* buildEpistemicTelemetry(sources);
+
+  const conformanceAssets = [
+    {
+      path: "/vectors/authority-boundary.v1.json",
+      base64: Buffer.from(sources.authorityVectors).toString("base64"),
+    },
+    {
+      path: "/vectors/verdict-lattice.v1.json",
+      base64: Buffer.from(sources.verdictVectors).toString("base64"),
+    },
+    {
+      path: "/spec/telemetry.json",
+      base64: Buffer.from(`${JSON.stringify(telemetry)}\n`).toString("base64"),
+    },
+  ];
+
   const skillTexts = yield* Effect.forEach(
     skillDirectories,
     (directoryName) =>
@@ -2490,6 +2510,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/.well-known/agent-skills/index.json",
     "/.well-known/agent-skills/executor/index.json",
     ...securityAuditAssets.map((asset) => asset.path),
+    ...conformanceAssets.map((asset) => asset.path),
     "/.well-known/ai-catalog.json",
     "/.well-known/api-catalog",
     "/.well-known/mcp.json",
@@ -4264,6 +4285,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         imagePaths: [
           "/graph.md",
           ...securityAuditAssets.map((asset) => asset.path),
+          ...conformanceAssets.map((asset) => asset.path),
           ...ogImages.map((image) => ogImagePath(image.routePath)),
           "/favicon.ico",
           "/apple-touch-icon.png",
@@ -4359,6 +4381,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       ),
     },
     ...securityAuditAssets,
+    ...conformanceAssets,
     { base64: faviconIcoBase64, path: "/favicon.ico" },
     { base64: appleTouchIconPngBase64, path: "/apple-touch-icon.png" },
     {

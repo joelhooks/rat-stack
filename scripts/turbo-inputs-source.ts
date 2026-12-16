@@ -33,8 +33,14 @@ const sourceTree = (...roots: readonly string[]): readonly ReadBoundary[] =>
   roots.map((root) => ({
     kind: "hashed",
     root,
-    exclude: ["**/*.generated.ts", "**/test/**"],
+    exclude: ["**/*.generated.ts", "**/test/**", "**/apps/*/dist/**"],
   }));
+
+const formalTree = (root: string): ReadBoundary => ({
+  kind: "hashed",
+  root,
+  exclude: ["**/formal/.lake/**", "**/formal/lake-manifest.json"],
+});
 
 const temporary = (
   root = "<test-created temporary directory>/**"
@@ -256,43 +262,45 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/patterns-rule.test.ts": hashed(
       ".brain/data/learn-cards/*.ts"
     ),
-    "scripts/spec-sources.ts": hashed(
-      "packages/swag/formal/**",
-      "packages/swag/scripts/check-lean.ts",
-      "packages/swag/test/Shelf.lean.oracle.ts",
-      "packages/capability/formal/**",
-      "packages/capability/scripts/check-lean.ts",
-      "packages/auth/test/database-auth.test.ts",
-      "apps/site/scripts/startup-report.ts",
-      "packages/spec/test/telemetry.test.ts",
-      ".brain/resources/lore/epistemic-telemetry.mdfx",
-      ".github/workflows/ci.yml",
-      "turbo.json",
-      "SPEC.md",
-      "AGENTS.md",
-      "VISION.md",
-      "lefthook.yml",
-      "oxlint.config.ts",
-      "tsconfig.base.json",
-      "scripts/**",
-      "tools/oxlint/**",
-      "skills/rat-stack-mode/SKILL.md",
-      "skills/rat-stack-mode/principles/**",
-      "apps/site/src/events.ts",
-      "apps/site/src/flags.ts",
-      "apps/site/test/join-contact-retention.model.test.ts",
-      "apps/web/test/production-bundle.test.ts",
-      "packages/*/README.md",
-      "packages/*/src/**",
-      "packages/capability/vectors/**",
-      "packages/core/spec/**",
-      "packages/core/test/**",
-      "packages/capability/test/**",
-      "packages/catalog/test/Feedback.property.test.ts",
-      "packages/database/test/run-log.test.ts",
-      "packages/events/test/request-geo.test.ts",
-      "packages/spec/test/ledger.test.ts"
-    ),
+    "scripts/spec-sources.ts": [
+      formalTree("packages/swag/formal/**"),
+      formalTree("packages/capability/formal/**"),
+      ...hashed(
+        "packages/swag/scripts/check-lean.ts",
+        "packages/swag/test/Shelf.lean.oracle.ts",
+        "packages/capability/scripts/check-lean.ts",
+        "packages/auth/test/database-auth.test.ts",
+        "apps/site/scripts/startup-report.ts",
+        "packages/spec/test/telemetry.test.ts",
+        ".brain/resources/lore/epistemic-telemetry.mdfx",
+        ".github/workflows/ci.yml",
+        "turbo.json",
+        "SPEC.md",
+        "AGENTS.md",
+        "VISION.md",
+        "lefthook.yml",
+        "oxlint.config.ts",
+        "tsconfig.base.json",
+        "scripts/**",
+        "tools/oxlint/**",
+        "skills/rat-stack-mode/SKILL.md",
+        "skills/rat-stack-mode/principles/**",
+        "apps/site/src/events.ts",
+        "apps/site/src/flags.ts",
+        "apps/site/test/join-contact-retention.model.test.ts",
+        "apps/web/test/production-bundle.test.ts",
+        "packages/*/README.md",
+        "packages/*/src/**",
+        "packages/capability/vectors/**",
+        "packages/core/spec/**",
+        "packages/core/test/**",
+        "packages/capability/test/**",
+        "packages/catalog/test/Feedback.property.test.ts",
+        "packages/database/test/run-log.test.ts",
+        "packages/events/test/request-geo.test.ts",
+        "packages/spec/test/ledger.test.ts"
+      ),
+    ],
     "packages/core/test/workflow-credentials.test.ts": hashed(
       ".github/workflows/**"
     ),

@@ -71,6 +71,13 @@ for route in "${routes[@]}"; do
   printf '%s %s\n' "$status" "$route"
 done
 
+for route in /vectors/authority-boundary.v1.json /vectors/verdict-lattice.v1.json /spec/telemetry.json; do
+  result="$(curl --fail --silent --show-error --output "$tmp_dir/conformance.json" --write-out '%{http_code} %{content_type}' "${base_url}${route}")"
+  [[ "$result" == "200 application/json; charset=utf-8" ]] || fail "GET $route returned $result"
+  node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$tmp_dir/conformance.json" || fail "$route returned invalid JSON"
+  printf '%s %s\n' "$result" "$route"
+done
+
 for agent in Google Google-Extended GoogleOther Google-CloudVertexBot; do
   type="$(curl --fail --silent --show-error --max-time 20 --http1.1 --user-agent "$agent" --header 'accept: */*' \
     --output /dev/null --write-out '%{content_type}' "${base_url}/lore/rat-king")"
