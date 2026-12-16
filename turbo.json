@@ -443,6 +443,10 @@
         "$TURBO_ROOT$/.brain/data/learn-cards/**",
         "$TURBO_ROOT$/.brain/data/cafe/*.json",
         "$TURBO_ROOT$/.brain/data/peers.json",
+        "!$TURBO_ROOT$/packages/capability/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/capability/formal/lake-manifest.json",
+        "!$TURBO_ROOT$/packages/swag/formal/.lake/**",
+        "!$TURBO_ROOT$/packages/swag/formal/lake-manifest.json",
         "!$TURBO_ROOT$/apps/*/src/**/*.generated.ts"
       ]
     },
