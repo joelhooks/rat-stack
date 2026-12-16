@@ -139,7 +139,7 @@ const wireBytes = (
   value: typeof ExecuteError.Type | typeof ExecuteResult.Type
 ) => new TextEncoder().encode(JSON.stringify(value)).length;
 
-export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
+const checkHostDiagnostics = Effect.fnUntraced(function* checkHostDiagnostics<
   R,
   E,
 >(execute: Execute<R, E>) {
@@ -203,8 +203,6 @@ export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
   }
 
   expect(wireBytes(names)).toBeLessThan(4096);
-
-  yield* checkSandboxLabels(execute);
 });
 
 const decodeFailure = <R, E>(
@@ -241,7 +239,11 @@ export const checkSandboxLabels = Effect.fnUntraced(
 
       expect(unsafe.kind).toBe("ExecutionFailure");
     }
+  }
+);
 
+const checkSandboxTruncation = Effect.fnUntraced(
+  function* checkSandboxTruncation<R, E>(execute: Execute<R, E>) {
     const flood = 'console.log("x".repeat(5000000));';
 
     const throwingSetter = yield* execute(
@@ -275,7 +277,11 @@ export const checkSandboxLabels = Effect.fnUntraced(
       message: "after",
       truncated: true,
     });
+  }
+);
 
+const checkSandboxBridgeErrors = Effect.fnUntraced(
+  function* checkSandboxBridgeErrors<R, E>(execute: Execute<R, E>) {
     for (const [code, message] of [
       ['await tools["x".repeat(2000)]({});', "Tool name is too long"],
       [
@@ -318,7 +324,11 @@ export const checkSandboxLabels = Effect.fnUntraced(
 
       expect(thenable).toMatchObject({ result: 1 });
     }
+  }
+);
 
+const checkSandboxResultDelivery = Effect.fnUntraced(
+  function* checkSandboxResultDelivery<R, E>(execute: Execute<R, E>) {
     const deliverySetter = yield* execute(
       'Object.defineProperty(globalThis, "__deliver", { set() { throw { spentBudget: true }; } }); Object.defineProperty(globalThis, "__delivery", { set() { throw { spentBudget: true }; } }); await tools.probe({ value: 1 }); return "delivered";'
     );
@@ -380,6 +390,35 @@ export const checkSandboxLabels = Effect.fnUntraced(
     expect(realmProbe).toMatchObject({ result: "sealed" });
   }
 );
+
+export const sandboxTrustChecks = [
+  [
+    "trusts only host-issued diagnostics and clamps unknown tool names",
+    checkHostDiagnostics,
+  ],
+  ["rejects forged timeout and diagnostic labels", checkSandboxLabels],
+  [
+    "preserves truncation on successful and failed programs",
+    checkSandboxTruncation,
+  ],
+  [
+    "keeps tool and parser errors distinct from guest claims",
+    checkSandboxBridgeErrors,
+  ],
+  [
+    "isolates reply delivery and result encoding from guest mutations",
+    checkSandboxResultDelivery,
+  ],
+] as const;
+
+export const checkSandboxTrust = Effect.fnUntraced(function* checkSandboxTrust<
+  R,
+  E,
+>(execute: Execute<R, E>) {
+  for (const [, check] of sandboxTrustChecks) {
+    yield* check(execute);
+  }
+});
 
 export const checkSandboxHang = Effect.fnUntraced(function* checkSandboxHang<
   R,
