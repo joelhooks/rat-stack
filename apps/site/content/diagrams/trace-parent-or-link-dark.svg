@@ -1,0 +1,99 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="title desc">
+  <title id="title">Parent spans and span links</title>
+  <desc id="desc">The waiting request encloses a child span. A later flush starts a new trace and links to three earlier changes.</desc>
+  <defs>
+    <style>text {
+        font-family: 'DejaVu Sans Mono', monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+  </defs>
+
+  <g id="background">
+    <rect x="0" y="0" width="1200" height="800" fill="#181825" />
+  </g>
+
+  <g id="column-divider">
+    <line x1="600" y1="70" x2="600" y2="730" stroke="#f4f5ff" stroke-width="1.5" />
+  </g>
+
+  <g id="left-column-parent-span">
+    <g id="left-header">
+      <text x="70" y="130" font-size="38" font-weight="700" fill="#f4f5ff">Parent span</text>
+      <text x="70" y="175" font-size="22" font-weight="400" fill="#f4f5ff">Caller waits</text>
+    </g>
+
+    <g id="left-trace">
+
+      <line x1="90" y1="290" x2="90" y2="306" stroke="#f4f5ff" stroke-width="1.5" stroke-dasharray="4 4" />
+      <line x1="510" y1="290" x2="510" y2="306" stroke="#f4f5ff" stroke-width="1.5" stroke-dasharray="4 4" />
+      <line x1="90" y1="382" x2="90" y2="508" stroke="#f4f5ff" stroke-width="1.5" stroke-dasharray="5 5" />
+      <line x1="510" y1="382" x2="510" y2="508" stroke="#f4f5ff" stroke-width="1.5" stroke-dasharray="5 5" />
+
+      <g id="bar-request">
+        <rect x="90" y="310" width="420" height="68" fill="#181825" stroke="#f4f5ff" stroke-width="2" />
+        <text x="300" y="352" font-size="24" font-weight="700" text-anchor="middle" fill="#f4f5ff">request</text>
+      </g>
+
+      <g id="bar-child-span">
+        <rect x="160" y="422" width="280" height="68" fill="#ff71b3" />
+        <text x="300" y="464" font-size="24" font-weight="700" text-anchor="middle" fill="#181825">child span</text>
+      </g>
+    </g>
+
+    <g id="left-time-axis">
+      <text x="90" y="674" font-size="21" fill="#f4f5ff">time</text>
+      <line x1="90" y1="635" x2="508" y2="635" stroke="#f4f5ff" stroke-width="2" />
+      <path d="M 496 627 L 510 635 L 496 643" fill="none" stroke="#f4f5ff" stroke-width="2" />
+    </g>
+  </g>
+
+  <g id="right-column-span-link">
+    <g id="right-header">
+      <text x="670" y="130" font-size="38" font-weight="700" fill="#f4f5ff">Span link</text>
+      <text x="670" y="175" font-size="22" font-weight="400" fill="#f4f5ff">Push or fan-out</text>
+    </g>
+
+    <g id="right-traces">
+
+      <g id="bar-change-a">
+        <rect x="670" y="255" width="165" height="54" fill="#181825" stroke="#f4f5ff" stroke-width="2" />
+        <text x="752.5" y="290" font-size="22" font-weight="700" text-anchor="middle" fill="#f4f5ff">change A</text>
+      </g>
+
+      <g id="bar-change-b">
+        <rect x="730" y="335" width="165" height="54" fill="#181825" stroke="#f4f5ff" stroke-width="2" />
+        <text x="812.5" y="370" font-size="22" font-weight="700" text-anchor="middle" fill="#f4f5ff">change B</text>
+      </g>
+
+      <g id="bar-change-c">
+        <rect x="790" y="415" width="165" height="54" fill="#181825" stroke="#f4f5ff" stroke-width="2" />
+        <text x="872.5" y="450" font-size="22" font-weight="700" text-anchor="middle" fill="#f4f5ff">change C</text>
+      </g>
+
+      <g id="span-link-connectors">
+        <path d="M 835 282 L 1094 282 L 1094 503" fill="none" stroke="#ff71b3" stroke-width="2" stroke-dasharray="6 5" />
+        <path d="M 1087 492 L 1094 504 L 1101 492" fill="none" stroke="#ff71b3" stroke-width="2" />
+
+        <path d="M 895 362 L 1052 362 L 1052 503" fill="none" stroke="#ff71b3" stroke-width="2" stroke-dasharray="6 5" />
+        <path d="M 1045 492 L 1052 504 L 1059 492" fill="none" stroke="#ff71b3" stroke-width="2" />
+
+        <path d="M 955 442 L 1010 442 L 1010 503" fill="none" stroke="#ff71b3" stroke-width="2" stroke-dasharray="6 5" />
+        <path d="M 1003 492 L 1010 504 L 1017 492" fill="none" stroke="#ff71b3" stroke-width="2" />
+      </g>
+
+      <g id="bar-flush">
+        <rect x="975" y="506" width="155" height="56" fill="#ff71b3" />
+        <text x="1052.5" y="542" font-size="22" font-weight="700" text-anchor="middle" fill="#181825">flush</text>
+        <text x="1052.5" y="588" font-size="19" font-weight="700" text-anchor="middle" fill="#ff71b3">root: true</text>
+      </g>
+    </g>
+
+    <g id="right-time-axis">
+      <text x="670" y="674" font-size="21" fill="#f4f5ff">time</text>
+      <line x1="670" y1="635" x2="1128" y2="635" stroke="#f4f5ff" stroke-width="2" />
+      <path d="M 1116 627 L 1130 635 L 1116 643" fill="none" stroke="#f4f5ff" stroke-width="2" />
+    </g>
+  </g>
+</svg>

@@ -140,3 +140,144 @@ export const glossaryFirstUseWarningText = (
   warning: GlossaryFirstUseWarning
 ): string =>
   `${warning.file}:${warning.line}: glossary first use: "${warning.term}" needs a definition or link (${warning.target}). A reader meeting the term for the first time needs to know what it means. Fix: link the first use as \`[${warning.term}](${warning.target})\`, or define the term in the same sentence.`;
+
+export const glossarySlug = (term: string) =>
+  term
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-|-$/gu, "");
+
+export const firstUseLinker = (
+  terms: readonly GlossaryTerm[],
+  route: string
+) => {
+  const seen = new Set<string>();
+
+  const byName = new Map(
+    terms.map((entry) => [entry.term.toLowerCase(), entry])
+  );
+
+  const names = [...byName.keys()]
+    .toSorted((a, b) => b.length - a.length)
+    .map((name) => name.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+
+  const matches = new RegExp(
+    String.raw`(?:https?://|www\.)\S+|(?<![\p{L}\p{M}\p{N}_])(?:${names.join("|")})(?![\p{L}\p{M}\p{N}_])`,
+    "giu"
+  );
+
+  return (
+    text: string,
+    link: (label: string, href: string, start: number) => string
+  ) =>
+    names.length === 0 || route === "/glossary"
+      ? text
+      : text.replaceAll(matches, (label, start: number) => {
+          const entry = byName.get(label.toLowerCase());
+
+          if (
+            entry === undefined ||
+            entry.routePath === route ||
+            seen.has(entry.term) ||
+            (/^\p{Lu}{2,}$/u.test(entry.term) && entry.term !== label)
+          ) {
+            return label;
+          }
+
+          seen.add(entry.term);
+
+          return link(label, `/glossary#${glossarySlug(entry.term)}`, start);
+        });
+};
+
+export const linkGlossaryMarkdown = (
+  source: string,
+  terms: readonly GlossaryTerm[],
+  route: string
+) => {
+  const weave = firstUseLinker(terms, route);
+  const output: string[] = [];
+  let cursor = 0;
+  let protectedDepth = 0;
+
+  const visit = (node: Nodes): void => {
+    if (node.type === "html") {
+      if (/^<\/(?:a|code|pre|script|style|h[1-6])\s*>/iu.test(node.value)) {
+        protectedDepth = Math.max(0, protectedDepth - 1);
+      } else if (
+        /^<(?:a|code|pre|script|style|h[1-6])(?:\s[^>]*)?>$/iu.test(node.value)
+      ) {
+        protectedDepth += 1;
+      }
+
+      return;
+    }
+
+    if (
+      node.type === "heading" ||
+      node.type === "link" ||
+      node.type === "linkReference"
+    ) {
+      return;
+    }
+
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+
+    if (
+      node.type === "text" &&
+      protectedDepth === 0 &&
+      start !== undefined &&
+      end !== undefined
+    ) {
+      const raw = source.slice(start, end);
+
+      const linked = weave(
+        raw,
+        (label, href) => `[${label.replaceAll(/[[\]]/gu, "\\$&")}](${href})`
+      );
+
+      if (raw !== linked) {
+        output.push(source.slice(cursor, start), linked);
+        cursor = end;
+      }
+    }
+
+    if ("children" in node) {
+      for (const child of node.children) {
+        visit(child);
+      }
+    }
+  };
+
+  const root = parseAuthoredMarkdown(source, "published.md");
+
+  const generated = new Set([
+    "Sources",
+    "Lore on this page",
+    "Unlinked mentions",
+    "Connections",
+    "Referenced by",
+    "People & projects",
+    "Glossary terms",
+    "Relationships",
+  ]);
+
+  let skip = false;
+
+  for (const node of root.children) {
+    if (node.type === "heading" && node.depth <= 2) {
+      const [title] = node.children;
+      skip =
+        node.depth === 2 &&
+        title?.type === "text" &&
+        generated.has(title.value);
+    }
+
+    if (!skip) {
+      visit(node);
+    }
+  }
+
+  return output.join("") + source.slice(cursor);
+};

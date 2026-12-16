@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-labelledby="title desc">
+  <title id="title">Inspecting a file in an Effect scope</title>
+  <desc id="desc">The reading state invokes readStats. XState chooses inspected on success or unreadable on error. The declared actor owns the file read.</desc>
+
+  <g id="layer-background">
+    <rect x="0" y="0" width="1200" height="800" fill="#f4f1ea" />
+  </g>
+
+  <g id="layer-band-xstate">
+    <rect x="60" y="56" width="1080" height="410" fill="none" stroke="#1e293b" stroke-width="1.5" />
+    <text x="84" y="92" font-family="'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">XState</text>
+
+    <g id="state-reading">
+      <rect x="140" y="210" width="240" height="104" fill="#f4f1ea" stroke="#1e293b" stroke-width="1.5" />
+      <text x="260" y="270" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="28" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">reading</text>
+    </g>
+
+    <g id="state-inspected">
+      <rect x="770" y="118" width="280" height="100" fill="#f4f1ea" stroke="#1e293b" stroke-width="1.5" />
+      <rect x="776" y="124" width="268" height="88" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <text x="910" y="176" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="28" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">inspected</text>
+    </g>
+
+    <g id="state-unreadable">
+      <rect x="770" y="306" width="280" height="100" fill="#f4f1ea" stroke="#1e293b" stroke-width="1.5" />
+      <rect x="776" y="312" width="268" height="88" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <text x="910" y="364" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="28" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">unreadable</text>
+    </g>
+
+    <g id="transition-onDone">
+      <path d="M 380 240 L 520 240 L 520 168 L 758 168" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M 758 162 L 770 168 L 758 174 Z" fill="#1e293b" />
+      <text x="640" y="152" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">onDone</text>
+    </g>
+
+    <g id="transition-onError">
+      <path d="M 380 284 L 520 284 L 520 356 L 758 356" fill="none" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M 758 350 L 770 356 L 758 362 Z" fill="#1e293b" />
+      <text x="640" y="340" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">onError</text>
+    </g>
+  </g>
+
+  <g id="layer-band-effect">
+    <rect x="60" y="522" width="1080" height="222" fill="none" stroke="#1e293b" stroke-width="1.5" />
+    <text x="300" y="558" font-family="'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">@xstate/effect</text>
+
+    <g id="effect-readStats">
+      <rect x="120" y="594" width="280" height="104" fill="#f4f1ea" stroke="#1e293b" stroke-width="1.5" />
+      <text x="260" y="638" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="21" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">readStats</text>
+      <text x="260" y="670" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="18" font-weight="400" fill="#1e293b" text-rendering="geometricPrecision">reads file</text>
+    </g>
+
+    <g id="effect-createEffectLogic">
+      <rect x="460" y="594" width="280" height="104" fill="#f4f1ea" stroke="#1e293b" stroke-width="1.5" />
+      <text x="600" y="638" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="21" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">createEffectLogic</text>
+      <text x="600" y="670" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="18" font-weight="400" fill="#1e293b" text-rendering="geometricPrecision">declares actor</text>
+    </g>
+
+    <g id="effect-createEffectActor">
+      <rect x="800" y="594" width="280" height="104" fill="#f4f1ea" stroke="#1e293b" stroke-width="1.5" />
+      <text x="940" y="638" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="21" font-weight="700" fill="#1e293b" text-rendering="geometricPrecision">createEffectActor</text>
+      <text x="940" y="670" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="18" font-weight="400" fill="#1e293b" text-rendering="geometricPrecision">starts in scope</text>
+    </g>
+  </g>
+
+  <g id="layer-invoke-connector">
+    <line x1="260" y1="314" x2="260" y2="582" stroke="#bd005d" stroke-width="2" stroke-dasharray="8 6" />
+    <path d="M 254 582 L 260 594 L 266 582 Z" fill="#bd005d" />
+    <text x="276" y="501" text-anchor="start" font-family="'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#bd005d" text-rendering="geometricPrecision">invoke</text>
+  </g>
+</svg>

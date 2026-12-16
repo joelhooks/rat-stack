@@ -302,11 +302,9 @@ Start a new project with these five pieces from the reference:
 2. **Type-aware lint.** [\`oxlint.config.ts\`](https://github.com/joelhooks/rat-stack/blob/main/oxlint.config.ts).
 3. **A format check.** [\`oxfmt.config.ts\`](https://github.com/joelhooks/rat-stack/blob/main/oxfmt.config.ts), run as \`oxfmt --check\`.
 4. **Behavior tests.** Vitest; prefer properties over examples. Effect code uses \`@effect/vitest\` with \`it.effect\`, as in [\`packages/events/test/\`](https://github.com/joelhooks/rat-stack/tree/main/packages/events/test).
-5. **A commit hook that runs all four, an agent guard, and CI.** [\`lefthook.yml\`](https://github.com/joelhooks/rat-stack/blob/main/lefthook.yml) runs \`pnpm check\`, then \`pnpm test\`. [\`scripts/vcs-command-policy.js\`](https://github.com/joelhooks/rat-stack/blob/main/scripts/vcs-command-policy.js) refuses \`--no-verify\`, \`git commit -n\`, \`LEFTHOOK=0\`, \`core.hooksPath\` and other hook bypasses. Agent harnesses apply it to shell commands: Pi through [\`.pi/extensions/git-interceptor/\`](https://github.com/joelhooks/rat-stack/tree/main/.pi/extensions/git-interceptor), Claude Code through [\`.claude/settings.json\`](https://github.com/joelhooks/rat-stack/blob/main/.claude/settings.json) and Cursor through [\`.cursor/hooks.json\`](https://github.com/joelhooks/rat-stack/blob/main/.cursor/hooks.json). The guard stops an agent in one of those harnesses, not a person or a script: from a plain terminal, git still honors every bypass. [CI](https://github.com/joelhooks/rat-stack/blob/main/.github/workflows/ci.yml) runs the same checks on every pull request, and that catches everyone else.
+5. **Hooks and CI.** [Lefthook](https://github.com/joelhooks/rat-stack/blob/main/lefthook.yml) checks staged code. The [agent guard](https://github.com/joelhooks/rat-stack/blob/main/scripts/vcs-command-policy.js) blocks hook bypasses in Pi, Claude Code and Cursor. Plain shells can bypass hooks, so [CI](https://github.com/joelhooks/rat-stack/blob/main/.github/workflows/ci.yml) checks every PR.
 
-The Effect pieces are for projects that use Effect. Don't add Effect only to satisfy this list.
-
-Prove the floor before building on it: commit a type error and watch the hook refuse it, then have the agent try \`git commit --no-verify\` and watch its harness refuse that too. "Hooks passed" with no refusal shown is not proof.
+Use Effect rules only with Effect. Verify the hook rejects a type error and the agent guard rejects \`git commit --no-verify\`.
 
 Alchemy, Effect UI, the cartridges and the content build are optional. Add each one when the project needs it.`;
 
@@ -336,6 +334,16 @@ ${facts.tools.length} tools over HTTP or MCP. Code mode supports ${facts.codeMod
 ${toolTable(facts)}
 
 ${connectSection(origin, catalog)}
+
+## Site graph
+
+[All cited edges](${origin}/graph.md). Routes alias IDs, e.g. \`/lore/init-runs-twice\` → \`page:/lore/init-runs-twice\`. Prefixes include \`page:\`, \`profile:\`, \`glossary:\`, \`learn:\`, \`video:\`, \`repo:\`, \`package:\`, \`news:\`, \`project:\`, \`principle:\`, \`topic:\`.
+
+- HTTP — \`POST /api/siteNeighbors\` with \`{"nodeId":"/lore/init-runs-twice","direction":"out"}\`.
+- MCP — \`siteNeighbors\` with \`{"nodeId":"glossary:effect","direction":"in","relation":"mentions-term"}\`.
+- Code mode — \`return await tools.siteNeighbors({ nodeId: "repo:effect-ts/effect", direction: "both", limit: 5 })\`.
+
+Pass \`nextOffset\` as \`offset\` until null.
 
 ${indexSection(origin, catalog)}
 

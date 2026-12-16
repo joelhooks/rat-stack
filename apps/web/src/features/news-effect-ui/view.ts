@@ -7,6 +7,8 @@ import type { CafeNewsItemValue } from "@rat-stack/core/contracts";
 import { Option } from "effect";
 import type { Html } from "effect/ui/html";
 
+import { glossaryProse } from "../../client/glossary.js";
+import type { GlossaryLinksValue } from "../../client/glossary.js";
 import type { NewsPageProps } from "../../client/news-effect-ui/model.js";
 import { cafeStyles } from "../cafe/cafe.styles.js";
 import {
@@ -26,6 +28,9 @@ import { otherNewsOrder } from "../cafe/news-order.js";
 import { newsFeedRouter } from "../site-route.js";
 
 type NewsHtml = Html.H<never>;
+
+const proseFor = (h: NewsHtml, links?: GlossaryLinksValue) =>
+  glossaryProse(links, (label, href) => h.a.attr("href", href).children(label));
 
 const externalLink = (h: NewsHtml, href: string, label: string) =>
   h.a.attrs({ href, rel: "noopener noreferrer" }).children(label);
@@ -78,6 +83,7 @@ const threadView = (h: NewsHtml, item: CafeNewsItemValue) =>
 const itemView = (
   h: NewsHtml,
   item: CafeNewsItemValue,
+  prose: ReturnType<typeof proseFor>,
   profile: NewsPageProps["profiles"][number] | undefined
 ) =>
   h.li
@@ -93,11 +99,11 @@ const itemView = (
           h.span.class(cafeStyles.meta).children(` (${cafeDomain(item.url)})`)
         ),
         ...Option.toArray(Option.fromNullishOr(item.summary)).map((summary) =>
-          h.p(summary)
+          h.p(...prose(summary))
         ),
         ...(item.interest === undefined
           ? []
-          : [h.p.class(cafeStyles.meta).children(item.interest.why)]),
+          : [h.p.class(cafeStyles.meta).children(...prose(item.interest.why))]),
         h.p.class(cafeStyles.meta).children(
           h.time(item.date),
           " by ",
@@ -139,9 +145,10 @@ const sortSectionView = (h: NewsHtml) =>
 
 export const view = (
   h: NewsHtml,
-  { items, profiles }: NewsPageProps,
+  { items, profiles, glossary }: NewsPageProps,
   sort: NewsPageProps["sort"]
 ) => {
+  const prose = proseFor(h, glossary);
   const other = otherNewsOrder(sort);
 
   const profilesByUrl = new Map(
@@ -149,7 +156,7 @@ export const view = (
   );
 
   return h.div(
-    h.p(newsCopy.intro),
+    h.p(...prose(newsCopy.intro)),
     h.p(
       h.a.attr("href", other.href).children(other.label),
       " · ",
@@ -158,7 +165,9 @@ export const view = (
     h.ol
       .class(cafeStyles.list)
       .children(
-        ...items.map((item) => itemView(h, item, profilesByUrl.get(item.url)))
+        ...items.map((item) =>
+          itemView(h, item, prose, profilesByUrl.get(item.url))
+        )
       ),
     ...(sort === "rank" ? [sortSectionView(h)] : []),
     h.p(cafeSubmissionPrompt)

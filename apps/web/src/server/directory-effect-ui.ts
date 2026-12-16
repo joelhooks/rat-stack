@@ -15,10 +15,14 @@ import { renderEffectUiCafe } from "./reader-effect-ui.js";
 export const renderDirectoryPage = Effect.fn("reader.renderDirectoryPage")(
   function* renderDirectoryPage(
     page: ReaderPageFlags,
-    { projects, selected }: typeof DirectoryProps.Type,
+    { projects, selected, glossary }: typeof DirectoryProps.Type,
     assets: typeof EffectUiAssets.Type
   ) {
-    const props = { projects, selected };
+    const props =
+      glossary === undefined
+        ? { projects, selected }
+        : { projects, selected, glossary };
+
     const rendered = yield* HtmlServer.renderToHtml(DirectoryPage, props);
 
     const handoff = yield* Schema.encodeEffect(DirectoryHandoff)({

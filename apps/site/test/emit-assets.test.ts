@@ -41,6 +41,11 @@ const diagrams = new Map([
     "named-storage.webp",
   ],
   ["/lore/backpressure-reaches-the-producer", "queue-pressure.webp"],
+  ["/lore/a-browser-send-follows-one-path", "browser-send-path.svg"],
+  ["/lore/lifecycles-are-machines", "lifecycles-are-machines.svg"],
+  ["/lore/trace-meaningful-operations", "trace-parent-or-link.svg"],
+  ["/lore/layers-make-dependencies-explicit", "layers-dependencies.webp"],
+  ["/lore/ui-behaviour-is-a-scene", "ui-behaviour-scene.webp"],
 ]);
 
 const diagramPath = (name: string, theme: "light" | "dark") =>
@@ -425,6 +430,7 @@ it.effect(
           ...allStarsAvatarPaths,
           ...auditFiles.map((name) => `/skills/security-audit/${name}`),
           "/tokenmaxx/setup.md",
+          "/graph.md",
           "/tube/gaps.json",
         ].toSorted()
       );

@@ -52,6 +52,9 @@ export type {
 export {
   glossaryFirstUseWarnings,
   glossaryFirstUseWarningText,
+  firstUseLinker,
+  glossarySlug,
+  linkGlossaryMarkdown,
 } from "./glossary-first-use.ts";
 
 export { contentHeadings, frontmatterData } from "./authored-markdown.ts";

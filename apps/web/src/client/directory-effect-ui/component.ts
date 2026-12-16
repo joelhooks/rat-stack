@@ -22,5 +22,5 @@ export const DirectoryPage = Html.component({
       $.set([]).run(HtmlCommand.focus(firstLetterToggle, () => Component.noop)),
     ToggledStackLetter: ({ model }, { letter }) => toggleLetter(model, letter),
   },
-  view: (h, selected) => view(h, h.props.projects, selected),
+  view: (h, selected) => view(h, h.props.projects, selected, h.props.glossary),
 });

@@ -1,9 +1,12 @@
 import {
   checkWikiLink,
+  firstUseLinker,
+  glossarySlug,
   isBrainSource,
   resolveWikiLink,
 } from "@rat-stack/lore/wiki-compiler";
 import { Schema } from "effect";
+import { DomUtils, ElementType, parseDocument } from "htmlparser2";
 
 import { bibliographySourceSchema } from "./component-data.ts";
 import type { BibliographySource, CopyPromptSpec } from "./component-data.ts";
@@ -1946,4 +1949,111 @@ export const encodeIco = (images: readonly IcoImage[]): Uint8Array => {
   }
 
   return ico;
+};
+
+const skipTags = new Set([
+  "a",
+  "code",
+  "pre",
+  "kbd",
+  "samp",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "nav",
+  "button",
+  "svg",
+  "textarea",
+  "style",
+  "script",
+]);
+
+const skipClasses = new Set([
+  "agent-pointer",
+  "news-callout",
+  "bibliography",
+  "page-connections",
+  "code-snippet",
+]);
+
+export const linkGlossaryHtml = (
+  html: string,
+  terms: readonly GlossaryEntry[],
+  route: string
+) => {
+  const document = parseDocument(html, {
+    withStartIndices: true,
+    withEndIndices: true,
+    decodeEntities: false,
+  });
+
+  const [main] = DomUtils.getElementsByTagName("main", document.children);
+
+  if (main === undefined) {
+    return html;
+  }
+
+  const weave = firstUseLinker(terms, route);
+  const output: string[] = [];
+  let cursor = 0;
+
+  const visit = (node: (typeof document.children)[number]): void => {
+    if (node.type === ElementType.Tag) {
+      if (
+        skipTags.has(node.name) ||
+        (node.attribs.class ?? "")
+          .split(" ")
+          .some((name) => skipClasses.has(name))
+      ) {
+        return;
+      }
+
+      for (const child of node.children) {
+        visit(child);
+      }
+    }
+
+    if (
+      node.type !== ElementType.Text ||
+      node.startIndex === null ||
+      node.endIndex === null
+    ) {
+      return;
+    }
+
+    const linked = weave(
+      node.data,
+      (label, href) => `<a href="${href}">${label}</a>`
+    );
+
+    if (linked !== node.data) {
+      output.push(html.slice(cursor, node.startIndex), linked);
+      cursor = node.endIndex + 1;
+    }
+  };
+
+  if (route === "/glossary") {
+    const ids = new Map(
+      terms.map((entry) => [entry.term, glossarySlug(entry.term)])
+    );
+
+    for (const li of DomUtils.getElementsByTagName("li", main.children)) {
+      const [link] = DomUtils.getElementsByTagName("a", li.children);
+
+      const slug =
+        link === undefined ? undefined : ids.get(DomUtils.textContent(link));
+
+      if (slug !== undefined && li.startIndex !== null) {
+        output.push(html.slice(cursor, li.startIndex + 3), ` id="${slug}"`);
+        cursor = li.startIndex + 3;
+      }
+    }
+  } else {
+    visit(main);
+  }
+
+  return output.join("") + html.slice(cursor);
 };

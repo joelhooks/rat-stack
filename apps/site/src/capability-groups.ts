@@ -16,6 +16,7 @@ import {
   mentionsContract,
   neighborsContract,
   pathContract,
+  siteNeighborsContract,
   peopleForContract,
   readContract,
   readPersonContract,
@@ -56,6 +57,7 @@ export const capabilityGroups = [
       neighborsContract,
       mentionsContract,
       pathContract,
+      siteNeighborsContract,
     ],
     examples: [
       "What links to the cartridges page?",

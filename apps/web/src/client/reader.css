@@ -13,78 +13,43 @@ main > .reader-snippet:has(+ .copy-actions) > pre {
   margin-bottom: 0;
 }
 
-.community-explorer {
-  margin-block: var(--space-section);
-  overflow-wrap: anywhere;
-}
-.community-explorer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-tight);
-  align-items: center;
-}
-.community-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(
-      0,
-      1.4fr
-    );
-  align-items: start;
-  margin-block: var(--space-small);
-}
-.community-columns > div,
-.community-evidence {
-  padding: var(--space-small);
-  background: var(--surface);
-  border-radius: 4px;
-}
-.community-columns :is(h2, h3),
-.community-evidence h3 {
-  margin-top: 0;
-}
-.community-columns ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.community-columns li + li {
-  margin-top: var(--space-small);
-}
-.community-columns button {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-  margin: 2px;
-}
-.community-rail {
-  color: var(--rule-strong);
-  margin-top: var(--space-small);
-}
-.community-pivot {
-  margin-block: var(--space-tight);
-}
-.community-explorer button[aria-expanded="true"]:not(:focus-visible) {
-  outline: 2px solid var(--rule-strong);
-  outline-offset: 2px;
-}
-#all-stars-effect-ui:not([data-hydrated])
-  :is(
-    .community-pivot,
-    label:has(input[type="search"]),
-    .community-explorer nav,
-    #community-branch button
-  ) {
+#all-stars-effect-ui:not([data-hydrated]) label {
   display: none;
 }
-@media (max-width: 44rem) {
-  .community-columns {
-    display: block;
-    border-inline-start: 1px solid var(--rule-strong);
-    padding-inline-start: var(--space-small);
+
+#all-stars-effect-ui input[type="search"] {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: var(--space-tight);
+  font: inherit;
+}
+
+#all-stars-effect-ui li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-tight) var(--space-small);
+  align-items: center;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--rule);
+  padding-block-start: var(--space-small);
+}
+
+#all-stars-effect-ui li :is(h3, p) {
+  margin: 0;
+}
+
+#all-stars-effect-ui li p {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 44rem) {
+  #all-stars-effect-ui li img {
+    grid-row: 1 / span 2;
+    align-self: start;
   }
-  .community-rail {
-    display: block;
-    transform: rotate(90deg);
-    margin: 0;
+
+  #all-stars-effect-ui li p {
+    grid-column: 2;
   }
 }

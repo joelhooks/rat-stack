@@ -1,0 +1,109 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="title desc">
+  <title id="title">A search from the browser to the server</title>
+  <desc id="desc">SubmittedSearch triggers update and the SearchDocs Command. DocumentQueries.search calls RpcClient only on a cache miss. The Command returns a result Message to update.</desc>
+  <g id="background">
+    <rect x="0" y="0" width="1200" height="800" fill="#181825" />
+  </g>
+
+  <g id="zones">
+    <line x1="800" y1="44" x2="800" y2="756" stroke="#f4f5ff" stroke-width="1.5" stroke-dasharray="6 6" />
+    <text x="56" y="74" font-family="'DejaVu Sans Mono', monospace" font-size="18" font-weight="700" letter-spacing="3" fill="#f4f5ff">BROWSER</text>
+    <text x="840" y="74" font-family="'DejaVu Sans Mono', monospace" font-size="18" font-weight="700" letter-spacing="3" fill="#f4f5ff">SERVER</text>
+  </g>
+
+  <g id="browser-nodes">
+    <g id="node-view">
+      <rect x="270" y="108" width="340" height="66" fill="#181825" stroke="#f4f5ff" stroke-width="1.5" />
+      <text x="440" y="148" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="25" font-weight="700" fill="#f4f5ff">view</text>
+    </g>
+
+    <g id="node-update">
+      <rect x="270" y="236" width="340" height="66" fill="#181825" stroke="#f4f5ff" stroke-width="1.5" />
+      <text x="440" y="276" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="25" font-weight="700" fill="#f4f5ff">update</text>
+    </g>
+
+    <g id="node-search-docs">
+      <rect x="270" y="364" width="340" height="76" fill="#181825" stroke="#f4f5ff" stroke-width="1.5" />
+      <text x="440" y="398" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="25" font-weight="700" fill="#f4f5ff">SearchDocs</text>
+      <text x="440" y="424" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="19" font-weight="400" fill="#f4f5ff">Command</text>
+    </g>
+
+    <g id="node-document-queries">
+      <rect x="270" y="502" width="340" height="66" fill="#181825" stroke="#f4f5ff" stroke-width="1.5" />
+      <text x="440" y="542" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="23" font-weight="700" fill="#f4f5ff">DocumentQueries.search</text>
+    </g>
+
+    <g id="node-rpc-client">
+      <rect x="270" y="630" width="340" height="66" fill="#181825" stroke="#f4f5ff" stroke-width="1.5" />
+      <text x="440" y="670" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="25" font-weight="700" fill="#f4f5ff">RpcClient</text>
+    </g>
+  </g>
+
+  <g id="server-nodes">
+    <g id="node-server-search">
+      <rect x="860" y="625" width="284" height="76" fill="#181825" stroke="#f4f5ff" stroke-width="1.5" />
+      <text x="1002" y="659" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="25" font-weight="700" fill="#f4f5ff">search</text>
+      <text x="1002" y="685" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="19" font-weight="400" fill="#f4f5ff">capability handler</text>
+    </g>
+  </g>
+
+  <g id="connectors">
+    <g id="arrow-submitted-search">
+      <line x1="440" y1="174" x2="440" y2="230" stroke="#ff71b3" stroke-width="2" />
+      <path d="M435,222 L440,234 L445,222 Z" fill="#ff71b3" />
+      <text x="456" y="210" font-family="'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#ff71b3">SubmittedSearch</text>
+    </g>
+
+    <g id="arrow-update-to-command">
+      <line x1="440" y1="302" x2="440" y2="358" stroke="#f4f5ff" stroke-width="1.5" />
+      <path d="M435,350 L440,362 L445,350 Z" fill="#f4f5ff" />
+    </g>
+
+    <g id="arrow-command-to-queries">
+      <line x1="440" y1="440" x2="440" y2="496" stroke="#f4f5ff" stroke-width="1.5" />
+      <path d="M435,488 L440,500 L445,488 Z" fill="#f4f5ff" />
+    </g>
+
+    <g id="arrow-queries-to-rpc">
+      <line x1="440" y1="568" x2="440" y2="624" stroke="#f4f5ff" stroke-width="1.5" />
+      <path d="M435,616 L440,628 L445,616 Z" fill="#f4f5ff" />
+    </g>
+
+    <g id="arrow-rpc-cross-boundary">
+      <line x1="610" y1="663" x2="854" y2="663" stroke="#ff71b3" stroke-width="2" />
+      <path d="M846,658 L858,663 L846,668 Z" fill="#ff71b3" />
+      <text x="705" y="650" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#ff71b3">/rpc</text>
+      <text x="456" y="606" font-family="'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#ff71b3">cache miss</text>
+    </g>
+
+    <g id="result" font-family="DejaVu Sans Mono, monospace">
+      <path d="M550,364 V308" stroke="#ff71b3" stroke-width="2" />
+      <path d="M545,316 L550,304 L555,316 Z" fill="#ff71b3" />
+      <text x="703" y="388" text-anchor="middle" font-size="19" fill="#ff71b3">results</text>
+      <path d="M1002,625 V402 H616" fill="none" stroke="#ff71b3" stroke-width="2" />
+      <path d="M624,397 L612,402 L624,407 Z" fill="#ff71b3" />
+      <text x="567" y="338" font-family="'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#ff71b3">SucceededSearch</text>
+    </g>
+  </g>
+
+  <g id="annotations" transform="translate(-21 0)">
+    <g id="note-no-fetch">
+      <line x1="56" y1="136" x2="66" y2="146" stroke="#ff71b3" stroke-width="1.75" />
+      <line x1="66" y1="136" x2="56" y2="146" stroke="#ff71b3" stroke-width="1.75" />
+      <text x="76" y="146" font-family="'DejaVu Sans Mono', monospace" font-size="17" font-weight="400" fill="#f4f5ff">No fetch in view</text>
+    </g>
+
+    <g id="note-no-io">
+      <line x1="56" y1="264" x2="66" y2="274" stroke="#ff71b3" stroke-width="1.75" />
+      <line x1="66" y1="264" x2="56" y2="274" stroke="#ff71b3" stroke-width="1.75" />
+      <text x="76" y="274" font-family="'DejaVu Sans Mono', monospace" font-size="17" font-weight="400" fill="#f4f5ff">No I/O in update</text>
+    </g>
+
+    <g id="note-no-handler-imports">
+      <line x1="56" y1="530" x2="66" y2="540" stroke="#ff71b3" stroke-width="1.75" />
+      <line x1="66" y1="530" x2="56" y2="540" stroke="#ff71b3" stroke-width="1.75" />
+      <text x="76" y="540" font-family="'DejaVu Sans Mono', monospace" font-size="17" font-weight="400" fill="#f4f5ff">No handler imports</text>
+    </g>
+  </g>
+</svg>

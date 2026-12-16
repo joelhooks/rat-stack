@@ -1,3 +1,4 @@
+import { linkGlossaryMarkdown } from "@rat-stack/lore/wiki-compiler";
 import { Data, Predicate } from "effect";
 import { DomUtils, parseDocument } from "htmlparser2";
 import type { PhrasingContent, RootContent } from "mdast";
@@ -396,9 +397,13 @@ const parseHtmlHomeBlock = (
 export const compileReaderDocument = (
   source: string,
   targets: readonly LoreTermTarget[],
-  page: { readonly heading: string; readonly route: string }
+  page: { readonly heading: string; readonly route: string },
+  glossary: readonly LoreTermTarget[] = []
 ) => {
-  const root = unified().use(remarkParse).parse(source);
+  const root = unified()
+    .use(remarkParse)
+    .parse(linkGlossaryMarkdown(source, glossary, page.route));
+
   const first = root.children.at(0);
 
   if (

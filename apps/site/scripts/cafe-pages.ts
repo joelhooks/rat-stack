@@ -1,6 +1,4 @@
 import { profileForNewsRow } from "@rat-stack/core/cafe-people";
-import { adjacent } from "@rat-stack/core/community-graph";
-import type { IndexValue } from "@rat-stack/core/community-graph";
 import {
   cafeDomain,
   cafeLetterInitial,
@@ -188,33 +186,6 @@ const summaryLine = (person: typeof CafePersonSummary.Type) =>
       .map((repo) => `[${repo.repo}](${repo.source}) (${repo.stars} stars)`),
   ].join(" · ");
 
-const relationships = (
-  graph: IndexValue,
-  id: string,
-  audience: "agent" | "human"
-) => {
-  const rows = adjacent(graph, id);
-
-  return [
-    "## Relationships",
-    "",
-    audience === "agent"
-      ? `Explore with \`communityNeighbors({ nodeId: "${id}" })\`.`
-      : `[Explore these connections](/community#${encodeURIComponent(id)})`,
-    "",
-    ...rows
-      .slice(0, 20)
-      .map(
-        ({ node, edge }) =>
-          `- ${edge.kind} · [${linkText(node.label)}](${node.url}) · \`${node.id}\` · ${edge.evidence.map((item) => `[${linkText(item.label)}](${item.url}) (${item.basis}${item.checked === undefined ? "" : `, checked ${item.checked}`})`).join(" · ")}`
-      ),
-    ...(audience === "agent" && rows.length > 20
-      ? ["", "Continue with `offset: 20`."]
-      : []),
-    "",
-  ];
-};
-
 export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
   const section = (heading: string, kind: "person" | "channel") => {
     const entries = list.people.filter((person) => person.kind === kind);
@@ -277,8 +248,7 @@ const entryBasisMarkdown = (entry: CafeProfileValue["entry"]) => {
 
 export const allStarsProfileMarkdown = (
   profile: CafeProfileValue,
-  audience: "agent" | "human" = "human",
-  graph?: IndexValue
+  audience: "agent" | "human" = "human"
 ) =>
   [
     `# ${profile.name}`,
@@ -344,8 +314,5 @@ export const allStarsProfileMarkdown = (
     "",
     `Why they're here: ${entryBasisMarkdown(profile.entry)}.`,
     "",
-    ...(graph === undefined
-      ? []
-      : relationships(graph, `profile:${profile.id}`, audience)),
     removalLine(profile.id),
   ].join("\n");

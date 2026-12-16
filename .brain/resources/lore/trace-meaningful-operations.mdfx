@@ -131,13 +131,20 @@ A caller that waits for work gets that work as a child span.
 Background, batch and fan-out work starts its own root span with `root: true`.
 That root links to the spans that caused it.
 
-```text
-caller waits            push or fan-out
-request                 change A ─┐
-  └─ child span         change B ─┼─ links
-                        change C ─┘
-                        flush (root: true)
-```
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/trace-parent-or-link-dark.svg" width="1200" height="800" />
+<img src="/diagrams/trace-parent-or-link-light.svg" width="1200" height="800" alt="A child span starts and ends inside the waiting request. A separate flush root links back to changes A, B and C after their spans end." loading="lazy" />
+</picture>
+<figcaption>The request waits for its child. A batch can start a new trace after all three changes finish. The production tracer currently drops these links.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+A child span fits inside the waiting request. A later flush starts its own trace with `root: true` and links back to changes A, B and C.
+The request waits for its child. A batch can start a new trace after all three changes finish. The production tracer currently drops these links.
+</AgentOnly>
 
 Capture each cause with `Effect.option(Effect.currentSpan)` when the cause is recorded.
 Clear inherited annotations and links before the background run starts.
