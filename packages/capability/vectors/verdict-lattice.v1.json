@@ -1,0 +1,548 @@
+[
+  {
+    "id": "combine/empty",
+    "input": {
+      "op": "combine",
+      "values": []
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/fail",
+    "input": {
+      "op": "combine",
+      "values": ["fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass",
+    "input": {
+      "op": "combine",
+      "values": ["pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "combine/fail/fail",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/pass",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/fail",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/unknown/pass",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "pass"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass/fail",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/pass/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass/pass",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "combine/fail/fail/fail",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "fail", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/fail/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "fail", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/fail/pass",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/unknown/fail",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/unknown/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "unknown", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/unknown/pass",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "unknown", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/pass/fail",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "pass", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/pass/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "pass", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/fail/pass/pass",
+    "input": {
+      "op": "combine",
+      "values": ["fail", "pass", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/fail/fail",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "fail", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/fail/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "fail", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/fail/pass",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/unknown/fail",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/unknown/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "unknown", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/unknown/unknown/pass",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "unknown", "pass"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/unknown/pass/fail",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "pass", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/unknown/pass/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "pass", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/unknown/pass/pass",
+    "input": {
+      "op": "combine",
+      "values": ["unknown", "pass", "pass"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass/fail/fail",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "fail", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/pass/fail/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "fail", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/pass/fail/pass",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/pass/unknown/fail",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/pass/unknown/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "unknown", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass/unknown/pass",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "unknown", "pass"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass/pass/fail",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "pass", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "combine/pass/pass/unknown",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "pass", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "combine/pass/pass/pass",
+    "input": {
+      "op": "combine",
+      "values": ["pass", "pass", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "refine/fail/fail",
+    "input": {
+      "op": "refine",
+      "values": ["fail", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "refine/fail/unknown",
+    "input": {
+      "op": "refine",
+      "values": ["fail", "unknown"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "refine/fail/pass",
+    "input": {
+      "op": "refine",
+      "values": ["fail", "pass"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "refine/unknown/fail",
+    "input": {
+      "op": "refine",
+      "values": ["unknown", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "refine/unknown/unknown",
+    "input": {
+      "op": "refine",
+      "values": ["unknown", "unknown"]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "refine/unknown/pass",
+    "input": {
+      "op": "refine",
+      "values": ["unknown", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "refine/pass/fail",
+    "input": {
+      "op": "refine",
+      "values": ["pass", "fail"]
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "refine/pass/unknown",
+    "input": {
+      "op": "refine",
+      "values": ["pass", "unknown"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "refine/pass/pass",
+    "input": {
+      "op": "refine",
+      "values": ["pass", "pass"]
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "allows/fail",
+    "input": {
+      "op": "allows",
+      "values": ["fail"]
+    },
+    "expected": false
+  },
+  {
+    "id": "allows/unknown",
+    "input": {
+      "op": "allows",
+      "values": ["unknown"]
+    },
+    "expected": false
+  },
+  {
+    "id": "allows/pass",
+    "input": {
+      "op": "allows",
+      "values": ["pass"]
+    },
+    "expected": true
+  },
+  {
+    "id": "decode/missing",
+    "input": {
+      "op": "decode"
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/null",
+    "input": {
+      "op": "decode",
+      "raw": null
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/blank",
+    "input": {
+      "op": "decode",
+      "raw": ""
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/space",
+    "input": {
+      "op": "decode",
+      "raw": " "
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/empty",
+    "input": {
+      "op": "decode",
+      "raw": []
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/object",
+    "input": {
+      "op": "decode",
+      "raw": {}
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/negative",
+    "input": {
+      "op": "decode",
+      "raw": -1
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/fraction",
+    "input": {
+      "op": "decode",
+      "raw": 0.5
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/boolean",
+    "input": {
+      "op": "decode",
+      "raw": false
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/text",
+    "input": {
+      "op": "decode",
+      "raw": "0"
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/array",
+    "input": {
+      "op": "decode",
+      "raw": [0]
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/unsafe",
+    "input": {
+      "op": "decode",
+      "raw": 9007199254740992
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "decode/zero",
+    "input": {
+      "op": "decode",
+      "raw": 0
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "decode/positive",
+    "input": {
+      "op": "decode",
+      "raw": 4
+    },
+    "expected": "fail"
+  },
+  {
+    "id": "copy/spread",
+    "input": {
+      "op": "copy",
+      "raw": 0
+    },
+    "expected": "unknown"
+  },
+  {
+    "id": "forged/literal",
+    "input": {
+      "op": "forged",
+      "raw": {
+        "value": 0,
+        "verdict": "pass"
+      }
+    },
+    "expected": "unknown"
+  }
+]

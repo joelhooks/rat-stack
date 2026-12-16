@@ -39,3 +39,5 @@ apps/site/src/.bundled-content.*/
 
 packages/swag/formal/.lake/
 packages/swag/formal/lake-manifest.json
+packages/capability/formal/.lake/
+packages/capability/formal/lake-manifest.json

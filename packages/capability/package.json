@@ -51,6 +51,12 @@
       "default": "./dist/authority-matrix.js"
     },
     "./vectors/authority-boundary.v1.json": "./vectors/authority-boundary.v1.json",
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "import": "./dist/conformance.js",
+      "default": "./dist/conformance.js"
+    },
+    "./vectors/verdict-lattice.v1.json": "./vectors/verdict-lattice.v1.json",
     "./contract": {
       "types": "./src/contract.ts",
       "import": "./dist/contract.js",
@@ -127,6 +133,7 @@
     "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:lean": "node scripts/check-lean.ts",
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm run typecheck",
     "pretest": "test -n \"$TURBO_HASH\" || pnpm run --silent build"
