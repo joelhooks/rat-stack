@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" font-family="monospace">
+  <title>One request · three destinations</title>
+  <desc>Mischief sends a redacted request event through EventSink and Cloudflare Pipelines to Basin. Daily visitor IDs rotate without a cookie. Persistent IDs use an HttpOnly cookie. Separately, the Worker logs the path without the query and a tail Worker archives failures and exceptions in private R2.</desc>
+  <rect width="1500" height="1000" fill="#181825" />
+  <g id="heading">
+    <text x="55" y="75" font-size="40" fill="#f4f5ff" font-weight="bold">One request · three destinations</text>
+    <path d="M55 100H1445" fill="none" stroke="#a5aec7" stroke-width="2.4" />
+  </g>
+  <g id="flow">
+  <g>
+    <rect x="55" y="380" width="315" height="180" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(81 433)" d="M1 3H31V27H1Z M7 10L13 15L7 20 M17 20H24" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="459" font-size="29" fill="#f4f5ff" font-weight="bold">Mischief</text>
+    <text x="81" y="501" font-size="25" fill="#f4f5ff">One HTTP request</text>
+  </g>
+    <path d="M370 470H423V262H480 M423 470V843H480" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path d="M423 262H480" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(480 262) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+    <path d="M423 566H480" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(480 566) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+    <path d="M423 843H480" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(480 843) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+    <text x="480" y="148" font-size="23" fill="#ff74bb" font-weight="bold">01 / ANALYTICS WHEN ENABLED</text>
+  <g>
+    <rect x="480" y="179" width="458" height="190" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(506 196)" d="M4 15H16V4H29 M16 15V27H29 M24 0L29 4L24 8 M24 23L29 27L24 31" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="556" y="222" font-size="29" fill="#f4f5ff" font-weight="bold">withEventCapture</text>
+    <text x="506" y="264" font-size="25" fill="#f4f5ff">Strip sensitive query keys</text>
+    <text x="506" y="305" font-size="25" fill="#f4f5ff">Coarse geo · salted IP hash</text>
+    <text x="506" y="346" font-size="25" fill="#ff74bb">EventSink</text>
+  </g>
+    <path d="M938 262H1010" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1010 262) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="1010" y="179" width="435" height="190" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1036 196)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1086" y="222" font-size="29" fill="#f4f5ff" font-weight="bold">Pipelines</text>
+    <text x="1036" y="264" font-size="25" fill="#f4f5ff">Stream → Basin sink</text>
+    <text x="1036" y="305" font-size="25" fill="#f4f5ff">Parquet · Iceberg in R2</text>
+    <text x="1036" y="346" font-size="25" fill="#ff74bb">default.events_raw</text>
+  </g>
+    <text x="55" y="158" font-size="23" fill="#ff74bb" font-weight="bold">EVENTS_IDENTITY_MODE</text>
+    <text x="55" y="214" font-size="27" fill="#f4f5ff" font-weight="bold">daily</text>
+    <text x="55" y="250" font-size="25" fill="#f4f5ff">Salted ID · no cookie</text>
+    <text x="55" y="303" font-size="27" fill="#f4f5ff" font-weight="bold">persistent</text>
+    <text x="55" y="339" font-size="25" fill="#f4f5ff">HttpOnly ID cookie</text>
+  </g>
+  <g id="application-log">
+    <text x="480" y="465" font-size="23" fill="#ff74bb" font-weight="bold">02 / APPLICATION LOG</text>
+  <g>
+    <rect x="480" y="492" width="458" height="168" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(506 519)" d="M5 1H21L28 8V30H5Z M20 1V9H28 M11 15H22 M11 21H22" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="556" y="545" font-size="29" fill="#f4f5ff" font-weight="bold">HTTP request</text>
+    <text x="506" y="587" font-size="25" fill="#f4f5ff">Method · path · status</text>
+    <text x="506" y="628" font-size="25" fill="#f4f5ff">Duration in ms</text>
+  </g>
+    <path d="M938 566H1010" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1010 566) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="1010" y="492" width="435" height="168" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1036 519)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1086" y="545" font-size="29" fill="#f4f5ff" font-weight="bold">Workers Logs</text>
+    <text x="1036" y="587" font-size="25" fill="#f4f5ff">Query omitted</text>
+    <text x="1036" y="628" font-size="25" fill="#f4f5ff">Invocation logs off</text>
+  </g>
+  </g>
+  <g id="crash-archive">
+    <text x="480" y="735" font-size="23" fill="#ff74bb" font-weight="bold">03 / CRASH ARCHIVE</text>
+  <g>
+    <rect x="480" y="766" width="458" height="172" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(506 795)" d="M4 15H16V4H29 M16 15V27H29 M24 0L29 4L24 8 M24 23L29 27L24 31" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="556" y="821" font-size="29" fill="#f4f5ff" font-weight="bold">MischiefCrashTail</text>
+    <text x="506" y="863" font-size="25" fill="#f4f5ff">Failed outcome or</text>
+    <text x="506" y="904" font-size="25" fill="#f4f5ff">exception in the trace</text>
+  </g>
+    <path d="M938 843H1010" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1010 843) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="1010" y="766" width="435" height="172" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1036 795)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1086" y="821" font-size="29" fill="#f4f5ff" font-weight="bold">Private R2</text>
+    <text x="1036" y="863" font-size="25" fill="#f4f5ff">MischiefCrashBucket</text>
+    <text x="1036" y="904" font-size="25" fill="#f4f5ff">One JSON per failed trace</text>
+  </g>
+  </g>
+</svg>

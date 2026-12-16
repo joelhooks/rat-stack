@@ -75,6 +75,20 @@ sources:
 The `packages/events` [cartridge](/lore/cartridges) is a package for one job, with its implementation and required infrastructure.
 It records one JSON event for each HTTP request when capture is enabled.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/analytics-three-destinations-dark.svg" width="1200" height="800" />
+<img src="/diagrams/analytics-three-destinations-light.svg" width="1200" height="800" alt="Mischief sends a redacted request event through EventSink and Cloudflare Pipelines to Basin. Daily visitor IDs rotate without a cookie. Persistent IDs use an HttpOnly cookie. Separately, the Worker logs the path without the query and a tail Worker archives failures and exceptions in private R2." loading="lazy" />
+</picture>
+<figcaption>One request can leave three different records. Basin holds the analytics event, Workers Logs holds the request summary, and the crash archive gets a trace only on failure or exception.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+One request can leave three different records. Basin holds the analytics event, Workers Logs holds the request summary, and the crash archive gets a trace only on failure or exception.
+</AgentOnly>
+
 It follows [capture first, shape later](/lore/capture-first). Each event is stored unchanged. Queries select and interpret its fields later.
 
 A stream receives events. A pipeline copies them to a sink, the destination that writes the stored files.
