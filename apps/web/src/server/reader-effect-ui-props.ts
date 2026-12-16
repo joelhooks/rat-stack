@@ -9,11 +9,17 @@ import { TubeProps } from "../client/tube/effect-ui-model.js";
 import type { TubePropsValue } from "../client/tube/effect-ui-model.js";
 import type { TubeModel } from "../client/tube/model.js";
 
-const tubeProps = ({ selected, videos }: TubeModel): TubePropsValue => {
+const tubeProps = ({
+  selected,
+  videos,
+  glossary,
+}: TubeModel): TubePropsValue => {
+  const links = glossary === undefined ? {} : { glossary };
   const video = videos.find(({ id }) => Option.contains(selected, id));
 
   if (video === undefined) {
     return TubeProps.cases.Index.make({
+      ...links,
       cards: videos.map(({ page, ...card }) => ({
         ...card,
         href: page === undefined ? card.url : videoPagePath(card),
@@ -22,6 +28,7 @@ const tubeProps = ({ selected, videos }: TubeModel): TubePropsValue => {
   }
 
   return TubeProps.cases.Video.make({
+    ...links,
     related: videos.flatMap((candidate) => {
       const { id, title, url } = candidate;
       const path = videoPagePath(candidate);

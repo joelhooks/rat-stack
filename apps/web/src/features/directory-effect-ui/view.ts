@@ -17,6 +17,8 @@ import {
   DirectoryMessage,
   firstLetterToggle,
 } from "../../client/directory-effect-ui/model.js";
+import { glossaryProse } from "../../client/glossary.js";
+import type { GlossaryLinksValue } from "../../client/glossary.js";
 import { cafeStyles } from "../cafe/cafe.styles.js";
 import {
   cafeSubmissionPrompt,
@@ -27,6 +29,9 @@ import {
 import { Toggle } from "./toggle.js";
 
 type DirectoryHtml = Html.H<typeof DirectoryMessage.Type>;
+
+const proseFor = (h: DirectoryHtml, links?: GlossaryLinksValue) =>
+  glossaryProse(links, (label, href) => h.a.attr("href", href).children(label));
 
 const externalLink = (h: DirectoryHtml, href: string, label: string) =>
   h.a.attrs({ href, rel: "noopener noreferrer" }).children(label);
@@ -61,7 +66,11 @@ const badgeView = (
     .children(cafeLetterInitial[letter]);
 };
 
-const projectView = (h: DirectoryHtml, project: CafeProjectValue) =>
+const projectView = (
+  h: DirectoryHtml,
+  project: CafeProjectValue,
+  prose: ReturnType<typeof proseFor>
+) =>
   h.li
     .key(project.url)
     .class(cafeStyles.item)
@@ -77,7 +86,7 @@ const projectView = (h: DirectoryHtml, project: CafeProjectValue) =>
               )
             )
         ),
-        h.p(project.summary),
+        h.p(...prose(project.summary)),
         h.p
           .class(cafeStyles.meta)
           .children(
@@ -108,12 +117,14 @@ const letterToggle = (
 export const view = (
   h: DirectoryHtml,
   projects: readonly CafeProjectValue[],
-  selected: readonly CafeLetterValue[]
+  selected: readonly CafeLetterValue[],
+  glossary?: GlossaryLinksValue
 ) => {
+  const prose = proseFor(h, glossary);
   const shown = filterCafeProjects(projects, selected);
 
   return h.div(
-    h.p(directoryCopy.intro),
+    h.p(...prose(directoryCopy.intro)),
     h.fieldset
       .class(cafeStyles.filter)
       .children(
@@ -133,7 +144,7 @@ export const view = (
       .children(projectCount(shown.length)),
     h.ul
       .class(cafeStyles.list)
-      .children(...shown.map((project) => projectView(h, project))),
+      .children(...shown.map((project) => projectView(h, project, prose))),
     h.p(cafeSubmissionPrompt)
   );
 };

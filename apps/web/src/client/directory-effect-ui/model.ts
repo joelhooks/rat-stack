@@ -9,10 +9,12 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { effectUiHandoff } from "../effect-ui-handoff.js";
+import { GlossaryLinks } from "../glossary.js";
 
 export const SelectedLetters = Schema.Array(CafeLetter);
 
 export const DirectoryProps = Schema.Struct({
+  glossary: Schema.optionalKey(GlossaryLinks),
   projects: Schema.Array(CafeProject),
   selected: SelectedLetters,
 });

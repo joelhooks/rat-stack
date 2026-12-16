@@ -4,7 +4,10 @@ import { lawSpecs, resolveSourcePath } from "./content-specs.ts";
 import { readerCopyPrompts } from "./reader-body-flags.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import {
+  readerReferences,
+  prepareReaderSiteInputs,
+} from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 import { scanLeadingFrontmatterFence } from "./svx-ast.ts";
 
@@ -45,7 +48,8 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
         compileReaderDocument(
           scanLeadingFrontmatterFence(raw, sourcePath).body,
           inputs.loreTermTargets,
-          { heading: spec.title, route: learnRoutePath }
+          { heading: spec.title, route: learnRoutePath },
+          inputs.glossaryTerms
         ),
     });
 
@@ -63,10 +67,7 @@ export const readerLearnFlags = Effect.fn("readerLearnFlags")(
         sourcePath,
         status: page.status,
       },
-      references: {
-        anchors: [],
-        backlinks: [],
-      },
+      references: readerReferences(page),
       snippets: [],
       terms: [],
     };

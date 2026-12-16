@@ -1,6 +1,8 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Build-only search digests use the same SHA-256 implementation as the content build.
 import { createHash } from "node:crypto";
 
+import { glossarySlug } from "@rat-stack/lore/wiki-compiler";
+
 import type { ContentResource, IndexedEntryData } from "../src/content-data.ts";
 import { indexedBodyText } from "../src/page-chrome.ts";
 import { reasonFor, reviewFor } from "./garden.ts";
@@ -63,12 +65,6 @@ export const indexedEntry = (input: EntryInput): IndexedEntryData => {
   return { ...input, digest: digest(text), text };
 };
 
-const slugOf = (value: string) =>
-  value
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "-")
-    .replaceAll(/^-|-$/gu, "");
-
 export const glossaryEntry = (
   term: {
     readonly routePath: string;
@@ -79,9 +75,9 @@ export const glossaryEntry = (
 ) =>
   indexedEntry({
     description: term.summary,
-    id: `ratstack://glossary/${slugOf(term.term)}`,
+    id: `ratstack://glossary/${glossarySlug(term.term)}`,
     kind: "term",
-    name: slugOf(term.term),
+    name: glossarySlug(term.term),
     routePath: rootedPath(term.routePath),
     sourcePath,
     text: `# ${term.term}\n\n${term.summary}\n\nGlossary term. Taught at [${term.routePath}](${term.routePath}); every term is on [the glossary](/glossary).\n`,

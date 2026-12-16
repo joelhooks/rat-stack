@@ -1,6 +1,8 @@
 import { Effect, FileSystem, Path } from "effect";
 
 import {
+  summaryLinks,
+  tubeThemes,
   relatedVideos,
   videoPagePath,
 } from "../../web/src/client/tube/data.ts";
@@ -10,7 +12,11 @@ import {
   tubeRoutePath,
 } from "../../web/src/features/tube/copy.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import {
+  readerGlossary,
+  readerReferences,
+  prepareReaderSiteInputs,
+} from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 import { decodeTubeData } from "./tube-pages.ts";
 
@@ -69,6 +75,7 @@ export const readerTubePagesFlags = Effect.fn("readerTubePagesFlags")(
         return {
           bibliography: [],
           blocks: [],
+          references: readerReferences(page),
           codeFences: [],
           copyPrompts: [],
           heading: selected?.title ?? tubeCopy.heading,
@@ -83,6 +90,30 @@ export const readerTubePagesFlags = Effect.fn("readerTubePagesFlags")(
           snippets: [],
           terms: [],
           tube: {
+            glossary: readerGlossary(
+              inputs,
+              route,
+              selected === undefined
+                ? [
+                    tubeCopy.intro,
+                    ...tubeThemes.flatMap((theme) =>
+                      data.videos
+                        .filter((video) => video.theme === theme)
+                        .map((video) => video.take)
+                    ),
+                  ]
+                : [
+                    ...(selected.page?.summary.flatMap((text) =>
+                      summaryLinks(text, selected.page?.concepts ?? []).flatMap(
+                        (part) => (part.route === undefined ? [part.text] : [])
+                      )
+                    ) ?? []),
+                    ...(selected.page?.sections.map(
+                      (section) => section.note
+                    ) ?? []),
+                    selected.take,
+                  ]
+            ),
             selected: videoId,
             videos:
               selected === undefined

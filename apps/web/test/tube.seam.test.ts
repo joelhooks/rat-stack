@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
+import { DomUtils, parseDocument } from "htmlparser2";
 
 import { readerTubeFlags } from "../../site/scripts/reader-tube-flags.ts";
 import { readerWebsiteRoutes } from "../../site/src/reader-website.js";
@@ -50,10 +51,12 @@ it.effect("/tube prerenders every ranked video as a link with no player", () =>
 
     expect(rendered.html).not.toContain("<iframe");
 
+    const text = DomUtils.textContent(parseDocument(rendered.html));
+
     for (const video of videos) {
       expect(rendered.html).toContain(`href="${htmlText(video.url)}"`);
       expect(rendered.html).toContain(`src="${thumbnailUrl(video.id)}"`);
-      expect(rendered.html).toContain(htmlText(video.take));
+      expect(text).toContain(video.take);
       expect(rendered.html).toContain(htmlText(checkedLabel(video)));
     }
   }).pipe(Effect.provide(NodeServices.layer))

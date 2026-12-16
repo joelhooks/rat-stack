@@ -91,9 +91,9 @@ it.live(
               ).not.toContain('"summary":');
             } else {
               expect(
-                [...page.querySelectorAll("main h2")].map(
-                  (heading) => heading.textContent
-                ),
+                [
+                  ...page.querySelectorAll("main h2:not(#relationships h2)"),
+                ].map((heading) => heading.textContent),
                 path
               ).toEqual([
                 "Summary",

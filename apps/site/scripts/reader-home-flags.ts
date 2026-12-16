@@ -5,7 +5,10 @@ import { readerNewsTitle } from "./reader-body-document.ts";
 import { readerCopyPrompts } from "./reader-body-flags.ts";
 import { compileReaderDocument } from "./reader-home-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import {
+  readerReferences,
+  prepareReaderSiteInputs,
+} from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 export const readerHomeFlags = Effect.fn("readerHomeFlags")(
@@ -34,7 +37,8 @@ export const readerHomeFlags = Effect.fn("readerHomeFlags")(
         compileReaderDocument(
           inputs.homeSource.replaceAll("__RATSTACK_ORIGIN__", origin),
           inputs.loreTermTargets,
-          { heading: "Rat Stack", route: "/" }
+          { heading: "Rat Stack", route: "/" },
+          inputs.glossaryTerms
         ),
     });
 
@@ -114,10 +118,7 @@ export const readerHomeFlags = Effect.fn("readerHomeFlags")(
         sourcePath: page.sourcePath,
         status: page.status,
       },
-      references: {
-        anchors: [],
-        backlinks: [],
-      },
+      references: readerReferences(page),
       snippets: [],
       terms: [],
     };
