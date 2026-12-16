@@ -17,6 +17,8 @@ const logs = Arbitrary.schema(
 
 const utf8 = new TextEncoder();
 
+const echoName: Invoke = (name) => Effect.succeed({ ok: true, value: name });
+
 const sizeOf = (value: SandboxRun | string): number =>
   utf8.encode(JSON.stringify(value)).length;
 
@@ -208,6 +210,53 @@ describe("sandbox limits", () => {
           count > budget ? "ToolCallLimitExceeded" : undefined
         );
       })
+  );
+
+  it.effect(
+    "only shortened tool names mark the call history as truncated",
+    () =>
+      Effect.gen(function* recordsToolNames() {
+        const long = "x".repeat(104);
+        const fits = "x".repeat(62);
+
+        const run = sandboxRunner((name, dispatch) =>
+          dispatch(name, {}).pipe(
+            Effect.map((result) => ({ logs: [], result }))
+          )
+        );
+
+        expect(yield* run(long, echoName)).toMatchObject({
+          result: { ok: true, value: long },
+          toolCalls: [fits],
+          truncated: true,
+        });
+        expect(yield* run(fits, echoName)).toMatchObject({
+          toolCalls: [fits],
+          truncated: false,
+        });
+        expect(yield* run(long, echoName, [long])).toMatchObject({
+          toolCalls: [long],
+          truncated: false,
+        });
+      })
+  );
+
+  it.effect("reports cuts in tool names supplied by the sandbox adapter", () =>
+    Effect.gen(function* recordsAdapterCalls() {
+      const run = sandboxRunner(() =>
+        Effect.succeed({
+          logs: [],
+          result: null,
+          toolCalls: ["é".repeat(32), "next"],
+          truncated: false,
+        })
+      );
+
+      expect(yield* run("", echoName)).toMatchObject({
+        toolCalls: ["é".repeat(31), "next"],
+        truncated: true,
+      });
+    })
   );
 
   it("zero output budget removes content and marks truncation", () => {

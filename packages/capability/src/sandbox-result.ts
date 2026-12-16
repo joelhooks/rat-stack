@@ -78,14 +78,24 @@ export const sandboxRunner = (
 
     const known = new Set([...names, "$codemode.search"]);
 
-    const recorded = (name: string): string =>
-      known.has(name) ? name : jsonPrefix(name, UNKNOWN_TOOL_NAME_BYTES);
-
-    const recordedCalls = (calls: readonly string[]): string[] =>
-      calls.slice(0, limits.maxToolCalls).map(recorded);
-
     return Effect.gen(function* normalizedSandboxRun() {
       const toolCalls: string[] = [];
+      let nameTruncated = false;
+
+      const recorded = (name: string): string => {
+        const kept = known.has(name)
+          ? name
+          : jsonPrefix(name, UNKNOWN_TOOL_NAME_BYTES);
+
+        nameTruncated ||= kept !== name;
+
+        return kept;
+      };
+
+      const recordedCalls = (calls: readonly string[] | undefined): string[] =>
+        calls === undefined
+          ? [...toolCalls]
+          : calls.slice(0, limits.maxToolCalls).map(recorded);
 
       const admitted: Invoke = (name, input) => {
         if (
@@ -113,7 +123,7 @@ export const sandboxRunner = (
               ...value,
               diagnostic: value.diagnostic ?? null,
               result,
-              toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
+              toolCalls: recordedCalls(value.toolCalls),
             })),
             Effect.orElseSucceed((): SandboxRun => ({
               diagnostic: {
@@ -122,7 +132,7 @@ export const sandboxRunner = (
               },
               logs: value.logs,
               result: null,
-              toolCalls: recordedCalls(value.toolCalls ?? toolCalls),
+              toolCalls: recordedCalls(value.toolCalls),
               truncated: value.truncated === true,
             }))
           )
@@ -168,9 +178,14 @@ export const sandboxRunner = (
       const { diagnostic } = outcome;
 
       return boundOutput(
-        diagnostic === null || diagnostic === undefined
-          ? outcome
-          : { ...outcome, diagnostic: boundDiagnostic(diagnostic) },
+        {
+          ...outcome,
+          diagnostic:
+            diagnostic === null || diagnostic === undefined
+              ? null
+              : boundDiagnostic(diagnostic),
+          truncated: nameTruncated || outcome.truncated === true,
+        },
         limits.maxOutputBytes
       );
     });
