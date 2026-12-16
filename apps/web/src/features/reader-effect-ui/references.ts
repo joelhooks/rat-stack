@@ -5,6 +5,7 @@ import type {
   ReaderMessage,
   ReaderPageProps,
 } from "../../client/reader-effect-ui/model.js";
+import type { ReaderNodeValue } from "../../client/reader-node.js";
 
 type ReaderHtml = Html.H<typeof ReaderMessage.Type>;
 
@@ -102,11 +103,16 @@ const lastChangeView = (
         ),
       ];
 
-export const referencesView = (h: ReaderHtml, props: ReaderPageProps) =>
+export const referencesView = <A>(
+  h: ReaderHtml,
+  props: ReaderPageProps,
+  render: (node: ReaderNodeValue) => A
+) =>
   Option.match(props.references, {
     onNone: () => [],
     onSome: (references) => [
       ...lastChangeView(h, props.page.sourcePath, references.lastChange),
-      ...backlinksView(h, references.backlinks),
+      ...(references.connections?.map(render) ??
+        backlinksView(h, references.backlinks)),
     ],
   });

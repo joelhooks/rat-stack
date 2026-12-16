@@ -2,7 +2,10 @@ import { Effect } from "effect";
 
 import { searchCopy } from "../../web/src/features/docs-copy.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import {
+  readerReferences,
+  prepareReaderSiteInputs,
+} from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 const searchPath = "/search";
@@ -28,6 +31,7 @@ export const readerSearchFlags = Effect.fn("readerSearchFlags")(
       agentMarkdown: undefined,
       bibliography: [],
       blocks: [],
+      references: readerReferences(descriptor),
       codeFences: [],
       copyPrompts: [],
       heading: searchCopy.heading,

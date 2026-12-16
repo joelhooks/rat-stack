@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
+import { DomUtils, parseDocument } from "htmlparser2";
 
 import { readerBodyFlags } from "../../site/scripts/reader-body-flags.ts";
 import { readerCafeFlags } from "../../site/scripts/reader-cafe-flags.ts";
@@ -81,10 +82,12 @@ it.effect(
         stylesheets: [],
       });
 
+      const text = DomUtils.textContent(parseDocument(cards.html));
+
       for (const person of inputs.cafe.people) {
         expect(cards.html).toContain(`src="${person.avatar.path}"`);
         expect(cards.html).toContain(`href="/community/${person.id}"`);
-        expect(cards.html).toContain(htmlText(person.bio[0].text));
+        expect(text).toContain(person.bio[0].text);
       }
 
       expect(cards.html).toContain('href="/community">community</a>');

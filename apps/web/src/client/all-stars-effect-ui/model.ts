@@ -3,8 +3,10 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
 import { effectUiHandoff } from "../effect-ui-handoff.js";
+import { GlossaryLinks } from "../glossary.js";
 
 export const AllStarsProps = Schema.Struct({
+  glossary: Schema.optionalKey(GlossaryLinks),
   community: CommunityIndex,
   people: Schema.Array(CafePersonSummary),
 });

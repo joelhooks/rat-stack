@@ -1,7 +1,9 @@
 import { expect, it } from "@effect/vitest";
+import { linkGlossaryMarkdown } from "@rat-stack/lore/wiki-compiler";
 import { Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { linkGlossaryHtml } from "../scripts/content-lib.ts";
 import { glossaryFirstUseWarnings } from "../scripts/glossary-first-use.ts";
 
 const glossaryTerm = Arbitrary.array(
@@ -118,4 +120,38 @@ it("matches punctuation literally and does not let a later link hide a mention i
       { routePath: "/glossary", summary: "A job", term: "a+b" },
     ])
   ).toEqual([{ file: "page.md", line: 1, target: "/glossary", term: "a+b" }]);
+});
+
+it("links only the first eligible prose span, respecting longest terms and teaching routes", () => {
+  const terms = ["Effect", "Effect UI", "actor", "port"].map((term) => ({
+    term,
+    routePath: term === "actor" ? "/self" : "/other",
+    summary: "Definition",
+  }));
+
+  const prefix =
+    "---\ntitle: Effect UI\n---\n# Effect UI\n\n`Effect` [Effect UI](https://example.org) <a href='/other'>Effect</a> https://example.org/port αport porté\n\n~~~\nEffect UI\n~~~\n\n";
+
+  const body =
+    "Effect UI uses Effect. Effect UI and Effect. An actor and a port.";
+
+  const suffix = "\n\n## Connections\n\n- actor and port";
+  expect(linkGlossaryMarkdown(prefix + body + suffix, terms, "/self")).toBe(
+    `${
+      prefix
+    }[Effect UI](/glossary#effect-ui) uses [Effect](/glossary#effect). Effect UI and Effect. An actor and a [port](/glossary#port).${
+      suffix
+    }`
+  );
+
+  const html = `<main><h1>Effect</h1><a href="/other">Effect UI</a><code>Effect</code><pre>port</pre><p>${
+    body
+  }</p></main>`;
+
+  expect(linkGlossaryHtml(html, terms, "/self")).toBe(
+    html.replace(
+      body,
+      '<a href="/glossary#effect-ui">Effect UI</a> uses <a href="/glossary#effect">Effect</a>. Effect UI and Effect. An actor and a <a href="/glossary#port">port</a>.'
+    )
+  );
 });

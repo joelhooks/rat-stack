@@ -1,5 +1,6 @@
 import { CommunityIndex } from "@rat-stack/core/community-graph";
 import { CafeData, Prompt } from "@rat-stack/core/contracts";
+import { firstUseLinker } from "@rat-stack/lore/wiki-compiler";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { DomUtils, parseDocument } from "htmlparser2";
 
@@ -12,7 +13,52 @@ import {
 } from "../src/bundled-content.generated.ts";
 import { ContentCatalog } from "../src/content-data.ts";
 import { markdownDiscoveryLinks } from "../src/content-links.ts";
+import { compileReaderNodes } from "./reader-body-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
+
+export const readerGlossary = (
+  inputs: ReaderSiteInputs,
+  route: string,
+  prose: readonly string[]
+) => {
+  const weave = firstUseLinker(inputs.glossaryTerms, route);
+
+  const entries = new Map<
+    string,
+    { start: number; end: number; href: string }[]
+  >();
+
+  for (const text of prose) {
+    weave(text, (label, href, start) => {
+      const spans = entries.get(text) ?? [];
+      spans.push({ start, end: start + label.length, href });
+      entries.set(text, spans);
+
+      return label;
+    });
+  }
+
+  return Object.fromEntries(entries);
+};
+
+export const readerReferences = (page: {
+  readonly html: string;
+  readonly path: string;
+}) => {
+  const document = parseDocument(page.html);
+
+  const section = DomUtils.findOne(
+    (node) => node.name === "div" && node.attribs.id === "relationships",
+    document.children
+  );
+
+  return {
+    anchors: [],
+    backlinks: [],
+    connections:
+      section === null ? [] : compileReaderNodes([section], page.path),
+  };
+};
 
 const envelope = Schema.Struct({
   data: ContentCatalog,
@@ -235,6 +281,7 @@ export const prepareReaderSiteInputs = Effect.gen(
       community: source.community,
       directory,
       generation: manifest.generation,
+      glossaryTerms: catalog.data.glossaryTerms,
       homeSource: source.home,
       images: manifest.images,
       loreTermTargets: source.loreTermTargets,

@@ -64,7 +64,7 @@ export const view = (
       ...props.nodes.map((node) => renderNode(h, node, props, model)),
       slot?.(h, props),
       ...bibliographyView(h, props.bibliography),
-      ...referencesView(h, props)
+      ...referencesView(h, props, (node) => renderNode(h, node, props, model))
     ),
     siteFooter(h, props.page)
   );

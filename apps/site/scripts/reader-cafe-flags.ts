@@ -11,7 +11,11 @@ import { newsOrder } from "../../web/src/features/cafe/news-order.ts";
 import { CafePage } from "../../web/src/reader-cafe.ts";
 import { cafeNewsPageItems } from "./cafe-pages.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import {
+  readerGlossary,
+  readerReferences,
+  prepareReaderSiteInputs,
+} from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 export const readerCafeFlags = Effect.fn("readerCafeFlags")(
@@ -41,7 +45,31 @@ export const readerCafeFlags = Effect.fn("readerCafeFlags")(
         agentMarkdown: undefined,
         bibliography: [],
         blocks: [],
-        cafe,
+        references: readerReferences(descriptor),
+        cafe: {
+          ...cafe,
+          glossary: readerGlossary(
+            inputs,
+            path,
+            CafePage.match(cafe, {
+              AllStars: ({ people }) => [
+                allStarsCopy.intro,
+                ...people.map((person) => person.summary.text),
+              ],
+              Directory: ({ projects }) => [
+                directoryCopy.intro,
+                ...projects.map((project) => project.summary),
+              ],
+              News: ({ items }) => [
+                newsCopy.intro,
+                ...items.flatMap((item) => [
+                  item.summary ?? "",
+                  item.interest?.why ?? "",
+                ]),
+              ],
+            })
+          ),
+        },
         codeFences: [],
         copyPrompts: [],
         heading,

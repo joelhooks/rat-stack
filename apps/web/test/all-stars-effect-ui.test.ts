@@ -63,7 +63,12 @@ it.live(
         community: { nodes: {}, edges: [], adjacency: {} },
       });
 
-      const rendered = yield* renderAllStarsPage(flags, props, assets);
+      const rendered = yield* renderAllStarsPage(
+        { ...flags, references: Option.none() },
+        props,
+        assets
+      );
+
       const html = renderDocument(withReaderHead(rendered, flags));
 
       const roster = parseCafeHtml(html);
@@ -135,6 +140,7 @@ it.layer(TestHost.layer())("All Stars with committed data", (test) => {
         expect(props).toEqual({
           people: cafe.people,
           community: cafe.community,
+          glossary: cafe.glossary,
         });
 
         const sam = yield* Effect.fromNullishOr(

@@ -5,7 +5,10 @@ import {
   ReaderInline,
 } from "../../web/src/client/reader-document.ts";
 import { readerHomeFlags } from "./reader-home-flags.ts";
-import { prepareReaderSiteInputs } from "./reader-site-inputs.ts";
+import {
+  readerReferences,
+  prepareReaderSiteInputs,
+} from "./reader-site-inputs.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 
 export const readerPromptFlags = Effect.fn("readerPromptFlags")(
@@ -30,7 +33,7 @@ export const readerPromptFlags = Effect.fn("readerPromptFlags")(
       bibliography: [],
       codeFences: [],
       copyPrompts: [],
-      references: undefined,
+
       snippets: [],
       terms: [],
     };
@@ -39,6 +42,7 @@ export const readerPromptFlags = Effect.fn("readerPromptFlags")(
 
     const indexFlags = {
       ...common,
+      references: readerReferences(index),
       agentMarkdown: indexMarkdown,
       blocks: [
         ReaderBlock.cases.Paragraph.make({
@@ -90,6 +94,7 @@ export const readerPromptFlags = Effect.fn("readerPromptFlags")(
 
       return {
         ...common,
+        references: readerReferences(descriptor),
         agentMarkdown: `# ${prompt.title}\n\n${prompt.description}\n\n${prompt.body}\n\n${prompt.credit}\n`,
         blocks: [
           ReaderBlock.cases.Paragraph.make({

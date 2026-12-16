@@ -47,7 +47,7 @@ const header = (source: LlmsFullSource, bytes: number) =>
 
 ${source.agentPointer.trim()}
 
-> Every rule, lore page, skill, prompt and the glossary in one response: ${formatBytes(bytes)}, ${approximateTokens(bytes)}. To answer one question, start with the [agent guide](${source.origin}/llms.txt) and search instead.
+> Rules, lore, systems, skills, prompts, videos, community profiles, news, the directory and the glossary in one response: ${formatBytes(bytes)}, ${approximateTokens(bytes)}. To answer one question, start with the [agent guide](${source.origin}/llms.txt) and search instead.
 `;
 
 export const llmsFullText = (source: LlmsFullSource) => {
