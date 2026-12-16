@@ -67,8 +67,8 @@ The ten-minute watch probes both HTML and agent Accept headers.
 
 - It reads `/sitemap.xml` first. Every cycle probes six fixed routes and a slice of the sitemap routes. The slices cover every listed route in the first third of the watch, then repeat.
 - For each non-200 response it keeps the route, status, `cf-ray`, incident ID and the first 4 KB of the body. That is enough to tell a Cloudflare error page from an app error.
-- Two consecutive content-500 cycles stop it early. Any observed non-200 disqualifies the watch, even if the route recovers.
-- An empty sitemap or a route the watch never reached also fails it.
+- One measured failing status (any non-200 other than a 429) stops it and rolls back, even if the route recovers. So does a sitemap read cleanly with no routes in it.
+- Transport failures, a 429, a sitemap it could not read, a route it never reached and a window that closed before the first cycle hold instead: no rollback, exit 3.
 - The watch starts after the healthy verdict. It does not change the verdict; it writes its own receipt.
 - A failed watch rolls back automatically through the same path as `pnpm deploy:rollback`, under the approval given to `deployProd`, and records the rollback receipt inside the watch receipt.
 - A watch that crashes or never finishes proves nothing, so it does not roll back. An interrupted process records `interrupted` and nothing stays armed; run `pnpm site:smoke` and roll back by hand if it fails.

@@ -73,7 +73,11 @@ const rollbackReceipt = (outcome: RollbackReceipt["outcome"]) =>
 const deployWith = Effect.fnUntraced(function* deployWith(
   settled: typeof Settled.Type,
   recordWatch: DeployRunner["Service"]["recordWatch"],
-  restoreFails: RollbackFailed | undefined
+  restoreFails: RollbackFailed | undefined,
+  restoring?: {
+    readonly started: Deferred.Deferred<boolean>;
+    readonly release: Deferred.Deferred<boolean>;
+  }
 ) {
   const runner = DeployRunner.of({
     apply: Effect.fn("DeployRunner.apply")(() => Effect.succeed(applied)),
@@ -109,6 +113,11 @@ const deployWith = Effect.fnUntraced(function* deployWith(
       Effect.succeed(receipt)
     ),
     restore: Effect.fn("RollbackRunner.restore")(function* restore() {
+      if (restoring !== undefined) {
+        yield* Deferred.succeed(restoring.started, true);
+        yield* Deferred.await(restoring.release);
+      }
+
       if (restoreFails !== undefined) {
         return yield* restoreFails;
       }
@@ -278,4 +287,40 @@ it.effect.prop(
       expect(outcomes).toStrictEqual([settled]);
     }),
   { arbitrary: { runs: 9 } }
+);
+
+it.effect(
+  "an interrupt during the watch rollback keeps the failing watch check and names the interrupted rollback",
+  () =>
+    Effect.gen(function* interruptDuringRollback() {
+      const recorded: WatchReceipt[] = [];
+      const started = yield* Deferred.make<boolean>();
+      const release = yield* Deferred.make<boolean>();
+
+      const { scope } = yield* deployWith(
+        "rolled-back",
+        Effect.fn("DeployRunner.recordWatch")((receipt) =>
+          Effect.sync(() => {
+            recorded.push(receipt);
+
+            return "watch.json";
+          })
+        ),
+        undefined,
+        { release, started }
+      );
+
+      yield* Deferred.await(started);
+      yield* Scope.close(scope, Exit.void);
+
+      const [receipt] = recorded;
+
+      expect(recorded).toHaveLength(1);
+      expect(receipt?.outcome).toBe("rollback-failed");
+      expect(receipt?.rollbackReason).toBe("rollback-interrupted");
+      expect(receipt?.check?.outcome).toBe("failed");
+      expect(receipt?.fix).toContain(
+        "pnpm deploy:rollback --profile fixture --yes"
+      );
+    })
 );

@@ -181,10 +181,8 @@ export class RollbackRunner extends Context.Service<
                   receipt.observedAt,
                   { rateLimit: "wait-once", thirdParty: "exclude" }
                 ).pipe(
-                  Effect.catch(() =>
-                    stop(receipt, {
-                      reason: "content-version-retry-input-invalid",
-                    })
+                  Effect.catch((error) =>
+                    stop(receipt, { reason: error.reason })
                   )
                 );
 

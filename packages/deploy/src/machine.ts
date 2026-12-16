@@ -975,6 +975,7 @@ export const deployMachine = setupEffect({
 interface LifecycleView {
   readonly done: boolean;
   readonly watch: WatchReceipt | undefined;
+  readonly watchCheck: Verdict | undefined;
 }
 
 const interruptedWatch = (
@@ -987,6 +988,15 @@ const interruptedWatch = (
 
   if (view.value.done) {
     return Option.none();
+  }
+
+  if (view.value.watch === undefined && view.value.watchCheck !== undefined) {
+    return Option.some(
+      watchReceipt(profile, "rollback-failed", {
+        check: view.value.watchCheck,
+        rollbackReason: "rollback-interrupted",
+      })
+    );
   }
 
   return Option.some(view.value.watch ?? watchReceipt(profile, "interrupted"));
@@ -1009,6 +1019,7 @@ const deployLifecycle = (
         return {
           done: snapshot.status === "done",
           watch: snapshot.context.watch,
+          watchCheck: snapshot.context.watchCheck,
         };
       })
     );

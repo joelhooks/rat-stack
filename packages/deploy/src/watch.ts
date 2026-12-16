@@ -206,6 +206,10 @@ export const watchFailureReason = (
     return "non-200-or-incomplete-watch";
   }
 
+  if (evidence.sitemapUnread === false && evidence.routes.length === 0) {
+    return "sitemap-listed-no-routes";
+  }
+
   if (evidence.observations.some((row) => row.status === rateLimitedStatus)) {
     return "watch-rate-limited";
   }

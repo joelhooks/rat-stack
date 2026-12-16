@@ -96,16 +96,15 @@ const expectedOutcome = (
   const discovered = sitemap === "ok" || sitemap === "blip";
   const watched = discovered ? [home, sitemap, route] : [home, sitemap];
 
-  if (watched.some((value) => value === "missing" || value === "broken")) {
+  if (
+    sitemap === "empty" ||
+    watched.some((value) => value === "missing" || value === "broken")
+  ) {
     return "fail";
   }
 
   if (watched.some((value) => value === "down" || value === "rate-limited")) {
     return "hold";
-  }
-
-  if (sitemap === "empty") {
-    return "fail";
   }
 
   return sitemap === "torn" ? "hold" : "pass";
