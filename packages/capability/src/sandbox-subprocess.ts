@@ -3,6 +3,7 @@ import type { Cause } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { SandboxError } from "./sandbox-error.js";
+import { checkProgram } from "./sandbox-program.js";
 import { Sandbox, diagnosticLedger, sandboxRunner } from "./sandbox-service.js";
 import type {
   Invoke,
@@ -210,6 +211,7 @@ const bridgeFactory = () => {
     }
   };
   const console = freeze({ debug: capture("debug"), error: capture("error"), info: capture("info"), log: capture("log"), warn: capture("warn") });
+  defineProperty(globalThis, "console", { value: console, writable: false, configurable: false });
   const deliver = (id, encoded) => {
     const waiter = pending[id];
     delete pending[id];
@@ -491,6 +493,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
       names: readonly string[],
       limits: SandboxLimits
     ) {
+      yield* checkProgram(code);
+
       const handle = yield* spawner.spawn(command).pipe(
         Effect.mapError(
           (error) =>

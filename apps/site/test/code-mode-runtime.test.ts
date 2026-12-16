@@ -2,10 +2,16 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import { expect } from "@effect/vitest";
 import { ExecuteError, ExecuteResult } from "@rat-stack/capability/code-mode";
+import { forbiddenGuestGlobals } from "@rat-stack/capability/sandbox";
 import { Clock, Effect, FileSystem, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import {
+  consoleProbe,
+  guestGlobalProbe,
+  isolatedGlobal,
+  rejectedModules,
+  requiredAbsent,
   checkSandboxConformance,
   checkSandboxLimits,
   checkSandboxConcurrency,
@@ -15,6 +21,7 @@ import {
 import { backlinks } from "../src/capabilities/index.js";
 import { nodeContentLayer } from "../src/node-content.js";
 import { sandboxLimits } from "../src/sandbox-loader.js";
+import { allowedGuestGlobals } from "./fixtures/allowed-guest-globals.js";
 import CodeModeWorker from "./fixtures/code-mode-worker.js";
 import { deployScratch } from "./fixtures/scratch-deploy.js";
 
@@ -130,34 +137,46 @@ test.provider(
 
       expect(walled.kind).toBe("TimeoutExceeded");
 
-      const moduleSplice = (body: string) =>
-        executeProgram(
-          `}\n${body}\nexport const unused = async function () {`
-        ).pipe(
-          Effect.flip,
-          Effect.flatMap(Schema.decodeUnknownEffect(ExecuteError))
-        );
+      for (const name of requiredAbsent) {
+        const isolated = yield* executeProgram(guestGlobalProbe(name));
+
+        expect(isolated.result, name).toEqual(isolatedGlobal);
+      }
+
+      const captured = yield* executeProgram(consoleProbe);
+
+      expect(captured.result).toBe(true);
+      expect(captured.logs).toEqual(["log: one", "warn: two"]);
+
+      for (const code of rejectedModules) {
+        const refusal = yield* executeProgram(code).pipe(Effect.flip);
+
+        expect(refusal, code).toMatchObject({
+          kind: "ParseError",
+          toolCalls: [],
+        });
+      }
+
+      const inventory = yield* executeProgram(`
+const names = new Set();
+for (let scope = globalThis; scope !== null; scope = Object.getPrototypeOf(scope)) {
+  for (const key of Reflect.ownKeys(scope)) names.add(String(key));
+}
+return [...names].sort();`);
+
+      const names = yield* Schema.decodeUnknownEffect(
+        Schema.Array(Schema.String)
+      )(inventory.result);
+
+      const known = new Set([...allowedGuestGlobals, ...forbiddenGuestGlobals]);
+
+      const unknown = names.filter((name) => !known.has(name));
 
       expect(
-        yield* moduleSplice(
-          'throw new SyntaxError("CPU time limit timed out had hung");'
-        )
-      ).toMatchObject({
-        kind: "ExecutionFailure",
-        message: "CPU time limit timed out had hung",
-      });
-      expect(yield* moduleSplice('import "./missing.js";')).toMatchObject({
-        kind: "ParseError",
-      });
-      expect(yield* moduleSplice("await new Promise(() => {});")).toMatchObject(
-        { kind: "ExecutionFailure" }
-      );
+        unknown,
+        `Unclassified guest globals: ${unknown.join(", ")}. A new runtime API may grant network or storage access. Fix: review each name and classify it as allowed or forbidden.`
+      ).toEqual([]);
 
-      const reentry = yield* executeProgram(
-        'const { default: Executor } = await import("./executor.js"); const nested = await Executor.prototype.run.call({}, { call: async () => ({ ok: true, value: 1 }) }); return JSON.parse(nested).message;'
-      );
-
-      expect(reentry).toMatchObject({ result: "The executor already ran" });
       yield* checkSandboxLimits((code) =>
         executeProgram(code, "sandboxLimited")
       );

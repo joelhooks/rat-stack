@@ -138,8 +138,26 @@ const executeDescription = (
 
 export type DeclarationPlacement = "inline" | "search" | "signatures";
 
+export type StaticSurfaceNotes = readonly string[];
+
+const surfaceNotes = (notes: StaticSurfaceNotes = []) => {
+  const text = notes
+    .map((note) => note.trim())
+    .filter(Boolean)
+    .join("\n\n");
+
+  if (text.length > 2048) {
+    throw new RangeError(
+      "The execute description has more than 2048 characters of notes. Static guidance must stay small and never include request data. Fix: shorten the composition root's `notes` and link to the SDK."
+    );
+  }
+
+  return text;
+};
+
 export interface ExecuteOptions extends SandboxLimits {
   readonly declarations?: DeclarationPlacement | undefined;
+  readonly notes?: StaticSurfaceNotes | undefined;
   readonly catalogBudget?: number | undefined;
 }
 
@@ -287,7 +305,7 @@ export const toExecuteCapability = <
   const catalog = toCatalog(capabilities);
   const declarations = toTypeScript(catalog);
 
-  const description =
+  const placed =
     options?.declarations === "signatures"
       ? signaturesDescription(catalog)
       : executeDescription(
@@ -301,6 +319,9 @@ export const toExecuteCapability = <
               )
           )
         );
+
+  const notes = surfaceNotes(options?.notes);
+  const description = notes === "" ? placed : `${placed}\n\n${notes}`;
 
   const discoverySearch = implement(
     defineContract("$codemode.search", {

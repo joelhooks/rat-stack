@@ -7,6 +7,8 @@ import {
   sandboxRunner,
   invokeFailure,
   diagnosticLedger,
+  checkProgram,
+  forbiddenGuestGlobals,
 } from "@rat-stack/capability/sandbox";
 import type {
   Invoke,
@@ -69,6 +71,7 @@ export interface WorkerLoaderSandboxOptions extends SandboxLimits {
 }
 
 const GuestOutcome = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("setupFailed") }),
   Schema.Struct({
     kind: Schema.Literal("done"),
     logs: Schema.Array(Schema.String),
@@ -287,11 +290,15 @@ const create = Object.create;
 const freeze = Object.freeze;
 const defineProperty = Object.defineProperty;
 const setPrototypeOf = Object.setPrototypeOf;
+const getPrototypeOf = Object.getPrototypeOf;
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const deleteProperty = Reflect.deleteProperty;
 const isSafeInteger = Number.isSafeInteger;
 const includes = Function.prototype.call.bind(Array.prototype.includes);
 const sliceText = Function.prototype.call.bind(String.prototype.slice);
 const charCodeAt = Function.prototype.call.bind(String.prototype.charCodeAt);
 const names = ${JSON.stringify(names)};
+const forbidden = ${JSON.stringify(forbiddenGuestGlobals)};
 const logCap = ${String(caps.logs)};
 const resultCap = ${String(caps.result)};
 const inputCap = 262144;
@@ -355,6 +362,24 @@ const seal = (outcome) => {
   return stringify({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The program output was too large to return", truncated: true });
 };
 
+const prepareGuest = (capturedConsole) => {
+  for (let scope = globalThis; scope !== null; scope = getPrototypeOf(scope)) {
+    for (const name of forbidden) {
+      if (!deleteProperty(scope, name)) return false;
+    }
+  }
+  defineProperty(globalThis, "console", { value: capturedConsole, writable: false, configurable: false });
+  for (let scope = globalThis; scope !== null; scope = getPrototypeOf(scope)) {
+    for (const name of forbidden) {
+      if (getOwnPropertyDescriptor(scope, name) !== undefined) return false;
+    }
+  }
+  for (const name of forbidden) {
+    if (name in globalThis || typeof globalThis[name] !== "undefined") return false;
+  }
+  return globalThis.console === capturedConsole;
+};
+
 export default class CodeExecutor extends WorkerEntrypoint {
   async run(dispatcher) {
     if (entered) return seal({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The executor already ran" });
@@ -388,6 +413,11 @@ export default class CodeExecutor extends WorkerEntrypoint {
       debug: capture("debug"), error: capture("error"),
       info: capture("info"), log: capture("log"), warn: capture("warn")
     });
+    try {
+      if (!prepareGuest(console)) return seal({ __proto__: null, kind: "setupFailed" });
+    } catch {
+      return seal({ __proto__: null, kind: "setupFailed" });
+    }
     const tools = new ContextProxy(create(null), {
       __proto__: null,
       ownKeys: () => names,
@@ -517,6 +547,18 @@ export const layerWorkerLoader = (
                   return Effect.succeed(finishedRun(outcome));
                 }
 
+                if (outcome.kind === "setupFailed") {
+                  const message =
+                    "The sandbox refused to start. The guest globals could not be isolated. Fix: review the runtime globals and update the sandbox before retrying.";
+
+                  return Effect.fail(
+                    sandboxError("protocol", message, [], {
+                      kind: "HostFailure",
+                      message,
+                    })
+                  );
+                }
+
                 if (outcome.kind === "unparsed") {
                   return Effect.fail(
                     sandboxError(
@@ -544,7 +586,8 @@ export const layerWorkerLoader = (
       disposeQuietly
     );
 
-    return execute.pipe(
+    return checkProgram(code).pipe(
+      Effect.andThen(execute),
       Effect.timeoutOrElse({
         duration: timeout,
         orElse: () =>

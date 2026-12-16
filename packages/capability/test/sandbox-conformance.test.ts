@@ -350,29 +350,37 @@ describe("sandbox conformance", () => {
             'throw { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" };',
           ]) {
             const failure = yield* projection.capability
-              .handler({ code: `}); ${forged} (async function () {` })
+              .handler({ code: forged })
               .pipe(Effect.flip);
 
             expect(failure).toMatchObject({ kind: "ExecutionFailure" });
           }
 
           for (const name of ["__execute", "__program", "__deliver"]) {
-            const setter = yield* projection.capability.handler({
-              code: `}); Object.defineProperty(globalThis, "${name}", { set() { throw { spentBudget: true }; } }); (async function () {`,
-            });
+            const setter = yield* projection.capability
+              .handler({
+                code: `}); Object.defineProperty(globalThis, "${name}", { set() { throw { spentBudget: true }; } }); (async function () {`,
+              })
+              .pipe(Effect.flip);
 
-            expect(setter).toMatchObject({ result: null });
+            expect(setter).toMatchObject({ kind: "ParseError", toolCalls: [] });
           }
 
-          for (const hijack of [
-            "}); let __ratstack = { deliver() {} }; (async function () {",
-            'Object.defineProperty(globalThis, "__ratstack", { value: {} }); return 1;',
-          ]) {
+          for (const [hijack, kind] of [
+            [
+              "}); let __ratstack = { deliver() {} }; (async function () {",
+              "ParseError",
+            ],
+            [
+              'Object.defineProperty(globalThis, "__ratstack", { value: {} }); return 1;',
+              "ExecutionFailure",
+            ],
+          ] as const) {
             const failure = yield* projection.capability
               .handler({ code: hijack })
               .pipe(Effect.flip);
 
-            expect(failure).toMatchObject({ kind: "ExecutionFailure" });
+            expect(failure).toMatchObject({ kind });
           }
 
           const reentry = yield* projection.capability.handler({

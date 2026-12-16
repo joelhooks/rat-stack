@@ -85,7 +85,7 @@ describe("subprocess Sandbox", () => {
           invoke
         );
 
-        expect(run.result).toEqual(["blocked", "blocked"]);
+        expect(run.diagnostic?.kind).toBe("ParseError");
       })
     );
 
@@ -188,7 +188,7 @@ describe("subprocess Sandbox", () => {
             invoke
           );
 
-          expect(run.result).toBe("blocked");
+          expect(run.diagnostic?.kind).toBe("ParseError");
         })
     );
 

@@ -4,6 +4,42 @@ import { Effect, Schema } from "effect";
 import { ExecuteError } from "../../src/execute-error.js";
 import type { ExecuteResult } from "../../src/to-code-mode.js";
 
+export const requiredAbsent = [
+  "caches",
+  "connect",
+  "EventSource",
+  "fetch",
+  "WebSocket",
+  "WebSocketPair",
+] as const;
+
+export const guestGlobalProbe = (name: string) => `
+const key = ${JSON.stringify(name)};
+const reachable = [];
+for (let scope = globalThis; scope !== null; scope = Object.getPrototypeOf(scope)) {
+  if (Object.getOwnPropertyDescriptor(scope, key) !== undefined) reachable.push(key);
+}
+return { reachable, type: typeof globalThis[key], present: key in globalThis || (typeof self !== "undefined" && key in self) };`;
+
+export const isolatedGlobal = {
+  reachable: [],
+  type: "undefined",
+  present: false,
+};
+
+export const consoleProbe = `
+globalThis.console.log("one");
+console.warn("two");
+return globalThis.console === console && (typeof self === "undefined" || self.console === console);`;
+
+export const rejectedModules = [
+  'import "fixture";',
+  'return import("fixture");',
+  "const read = async (id) => import(id); return 1;",
+  "return import.meta.url;",
+  "} export const outside = 1; async function tail() {",
+];
+
 type Execute<R, E> = (
   code: string
 ) => Effect.Effect<typeof ExecuteResult.Type, E, R>;

@@ -139,6 +139,7 @@
     "pretest": "test -n \"$TURBO_HASH\" || pnpm run --silent build"
   },
   "dependencies": {
+    "acorn": "8.19.0",
     "effect": "4.2.0"
   },
   "devDependencies": {
