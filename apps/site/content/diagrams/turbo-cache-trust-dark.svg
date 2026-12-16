@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" font-family="monospace">
+  <title>Who can write to the Turbo cache?</title>
+  <desc>Pull request checks fetch artifacts with TURBO_READER_TOKEN and verify signatures in Turbo. The Worker refuses reader uploads. Main pushes and the uncached nightly use TURBO_TOKEN to upload signed artifacts. R2 expires team-scoped copies after seven days.</desc>
+  <rect width="1500" height="1000" fill="#181825" />
+  <g id="heading">
+    <text x="55" y="75" font-size="40" fill="#f4f5ff" font-weight="bold">Who can write to the Turbo cache?</text>
+    <path d="M55 100H1445" fill="none" stroke="#a5aec7" stroke-width="2.4" />
+  </g>
+  <g id="flow">
+    <text x="55" y="155" font-size="23" fill="#ff74bb" font-weight="bold">01 / WORKFLOW</text>
+    <text x="475" y="155" font-size="23" fill="#ff74bb" font-weight="bold">02 / TURBO CLIENT</text>
+    <text x="1040" y="155" font-size="23" fill="#ff74bb" font-weight="bold">03 / REMOTE CACHE</text>
+  <g>
+    <rect x="55" y="210" width="340" height="176" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(81 241)" d="M1 3H31V27H1Z M7 10L13 15L7 20 M17 20H24" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="267" font-size="29" fill="#f4f5ff" font-weight="bold">Pull request</text>
+    <text x="81" y="309" font-size="25" fill="#f4f5ff">checks job</text>
+    <text x="81" y="350" font-size="25" fill="#ff74bb">Read only</text>
+  </g>
+    <path d="M395 298H475" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(475 298) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="475" y="180" width="475" height="236" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(501 200)" d="M16 1L29 6V14Q29 24 16 31Q3 24 3 14V6Z M9 15L14 20L23 10" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="551" y="226" font-size="29" fill="#f4f5ff" font-weight="bold">TURBO_READER_TOKEN</text>
+    <text x="501" y="268" font-size="23" fill="#f4f5ff">TURBO_CACHE=local:rw,remote:r</text>
+    <text x="501" y="309" font-size="25" fill="#f4f5ff">GET signed artifact</text>
+    <text x="501" y="350" font-size="25" fill="#f4f5ff">Verify signature in Turbo</text>
+    <text x="501" y="391" font-size="25" fill="#ff74bb">PUT refused · 403</text>
+  </g>
+  <g>
+    <rect x="55" y="560" width="340" height="207" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(81 586)" d="M1 3H31V27H1Z M7 10L13 15L7 20 M17 20H24" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="131" y="612" font-size="29" fill="#f4f5ff" font-weight="bold">Trusted CI</text>
+    <text x="81" y="654" font-size="25" fill="#f4f5ff">Push to main</text>
+    <text x="81" y="695" font-size="25" fill="#f4f5ff">Uncached nightly</text>
+    <text x="81" y="736" font-size="25" fill="#ff74bb">Writer</text>
+  </g>
+    <path d="M395 663H475" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(475 663) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="475" y="546" width="475" height="236" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(501 566)" d="M16 1L29 6V14Q29 24 16 31Q3 24 3 14V6Z M9 15L14 20L23 10" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="551" y="592" font-size="29" fill="#f4f5ff" font-weight="bold">TURBO_TOKEN</text>
+    <text x="501" y="634" font-size="25" fill="#f4f5ff">Main: local:rw,remote:rw</text>
+    <text x="501" y="675" font-size="25" fill="#f4f5ff">Nightly: local:w,remote:w</text>
+    <text x="501" y="716" font-size="25" fill="#f4f5ff">Sign in Turbo</text>
+    <text x="501" y="757" font-size="25" fill="#ff74bb">PUT signed artifact</text>
+  </g>
+    <path d="M950 298H1040" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1040 298) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+    <path d="M950 663H991V370H1040" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1040 370) rotate(0)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="1040" y="192" width="405" height="224" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1066 226)" d="M2 8L16 1L30 8V24L16 31L2 24Z M2 8L16 15L30 8 M16 15V31" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1116" y="252" font-size="29" fill="#f4f5ff" font-weight="bold">Cache Worker</text>
+    <text x="1066" y="294" font-size="25" fill="#f4f5ff">Check team and role</text>
+    <text x="1066" y="335" font-size="25" fill="#f4f5ff">Stream artifact bytes</text>
+    <text x="1066" y="376" font-size="25" fill="#f4f5ff">Preserve signature tag</text>
+  </g>
+    <path d="M1242 416V546" fill="none" stroke="#f4f5ff" stroke-width="2.4" />
+    <path transform="translate(1242 546) rotate(90)" d="M0 0L-15 -7V7Z" fill="#f4f5ff" />
+  <g>
+    <rect x="1040" y="546" width="405" height="236" rx="9" fill="none" stroke="#f4f5ff" stroke-width="2.5" />
+    <path transform="translate(1066 586)" d="M2 7C2 0 30 0 30 7V24C30 32 2 32 2 24Z M2 7C2 14 30 14 30 7 M2 15C2 22 30 22 30 15" fill="none" stroke="#ff74bb" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1116" y="612" font-size="29" fill="#f4f5ff" font-weight="bold">R2 bucket</text>
+    <text x="1066" y="654" font-size="25" fill="#f4f5ff">team/hash</text>
+    <text x="1066" y="695" font-size="25" fill="#f4f5ff">Team: rat-stack</text>
+    <text x="1066" y="736" font-size="25" fill="#ff74bb">7-day expiry</text>
+  </g>
+  </g>
+  <g id="signatures">
+    <path d="M55 836H1445" fill="none" stroke="#a5aec7" stroke-width="2.4" stroke-dasharray="8 8" />
+    <text x="55" y="900" font-size="23" fill="#ff74bb" font-weight="bold">SIGNATURE KEY</text>
+    <text x="352" y="900" font-size="28" fill="#f4f5ff" font-weight="bold">TURBO_REMOTE_CACHE_SIGNATURE_KEY</text>
+    <text x="352" y="950" font-size="25" fill="#f4f5ff">All jobs use the key. Only the writer token permits uploads.</text>
+  </g>
+</svg>
