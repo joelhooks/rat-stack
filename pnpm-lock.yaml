@@ -499,6 +499,9 @@ importers:
       '@rat-stack/og':
         specifier: workspace:*
         version: link:../../packages/og
+      '@rat-stack/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
       '@types/mdast':
         specifier: 4.0.4
         version: 4.0.4

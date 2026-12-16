@@ -112,13 +112,13 @@ Lean 4.37.0 checks 20 theorems across three models.
 
 ## How to check
 
-Run `pnpm spec:telemetry` in the checkout. The [JSON report](https://github.com/joelhooks/rat-stack/blob/main/packages/spec/src/telemetry.ts) lists evidence and unchecked claims by law. It also names the theorems and counts the test cases. Pull requests include the same report in the job summary.
+Run `pnpm spec:telemetry` in the checkout. The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence and unchecked claims by law. It also names the theorems and counts the test cases. Pull requests include the same report in the job summary.
 
 ### Compare your implementation
 
-The [portable checks](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md) compare your answers with 926 examples. Each example pairs an input with its expected answer. The module `@rat-stack/capability/conformance` has no runtime dependencies.
+The [portable checks](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/formal/README.md) compare your answers with 926 examples. Each example pairs an input with its expected answer. The npm module `ratstack/conformance` has no runtime dependencies.
 
-1. Load the [JSON files](https://github.com/joelhooks/rat-stack/tree/main/packages/capability/vectors).
+1. Download the [authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [verdict cases](https://ratstack.sh/vectors/verdict-lattice.v1.json) as JSON.
 2. Pass the 858 authority cases and your decision function to `verifyAuthorityVectors`.
 3. Pass the 68 verdict cases and your function to `verifyVerdictVectors`.
 4. Look up each mismatch by its case ID.
