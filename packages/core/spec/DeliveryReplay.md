@@ -1,6 +1,6 @@
 # Delivery after a lost acknowledgement
 
-A recipient can apply a submission before the sender sees a reply. The sender retries with the same key. The recipient returns an `already-applied` receipt and leaves its effect log unchanged. A dead letter means the sender exhausted its attempts without a confirmed result. The recipient may already have applied the submission.
+A recipient can apply a submission before the sender sees a reply. The sender retries with the same key. The recipient returns the original receipt as `Replayed` and leaves its effect log unchanged. A dead letter means the sender exhausted its attempts without a confirmed result. The recipient may already have applied the submission.
 
 ## Bounded check
 
@@ -29,16 +29,22 @@ The search starts with one durably accepted submission, key 1 and five attempts 
 | Action | Boundary exercised |
 | --- | --- |
 | `Send` | [runJoinDelivery](../src/join-delivery-machine.ts) reads a pending contact. The intake adapter captures the actual submission ID and pauses at a Deferred barrier. |
-| `Apply`, `Duplicate`, `ApplyCopy` | A test recipient checks the key, appends the effect once and returns a receipt. A network copy reuses the captured key without another sender attempt. |
+| `Apply`, `Duplicate`, `ApplyCopy` | [DeliveryLedger](../src/delivery-ledger.ts) checks the key and returns the first receipt. The replay counts effects independently. A network copy reuses the captured key without another sender attempt. |
 | `DropPacket`, `LoseAck`, `Timeout` | The test clock reaches the machine's deadline before application, after application with a discarded reply, or after application with a delayed reply. Each timeout must leave a due retry in the contact store. |
-| `RetryOrClose` | The replay harness starts another attempt or records a terminal receipt at the cap and removes pending work. |
+| `RetryOrClose` | The replay harness starts another attempt or calls `recordDeadLetter` at the cap and removes pending work. |
 | `Ack` | A current reply releases the second barrier and the machine clears the contact. The harness checks that an old reply cannot replace the dead letter. |
 | `CrashSender`, `RecoverSender`, `CrashRecipient`, `RecoverRecipient` | The model stops and resumes each host independently. The restart witness takes the recipient offline between attempts and exercises ledger recovery. |
 
 The suite replays each counterexample with the fault enabled, then requires the guarded run to diverge at the violating step. `MissingDedupe` and `ForgetLedger` disable network copies to isolate lost replies. `Duplicate` exposes the shorter single-send failure. The fresh-key run checks key identity first, then isolates `AtMostOneEffect` so the second application is visible. The lost-reply witnesses produce two effects with the fault and one effect plus a replay receipt with the guard.
 
+## Local runtime proof
+
+The [workerd test](../../../apps/site/test/delivery-replay.runtime.test.ts) drops the first acknowledgement and aborts the Durable Object. A fresh instance reads the original receipt. Repeating the key returns that receipt, even past the attempt cap. A sender that never saw the reply can still record exhaustion. The dead letter keeps the receipt and records `alreadyApplied`. A stale delivery or another close leaves the first dead letter intact.
+
+The [storage adapter](../../../apps/site/src/interest/delivery-ledger-store.ts) runs the recipient Effect and stores the receipt in one transaction. Use the same Durable Object for every attempt with a given key. The proof increments a separate counter in that object's storage. A forced receipt write failure rolls back both writes. The memory implementation serializes decisions for replay. It cannot roll back arbitrary effects.
+
 ## Limits
 
 The bounded check covers safety under at-least-once delivery. It assumes one durable owner per side, a key unique to the submission and an atomic recipient commit. Dropping a packet before delivery removes it entirely. If all packets are lost, the sender can exhaust the budget with zero recipient effects. There is no automatic reopen.
 
-The recipient ledger, attempt cap and dead-letter receipt live in the test harness. The production machine handles one attempt and retention. Deployed persistence, external provider effects outside the ledger, physical crash recovery, operator replay, fairness, eventual delivery and unbounded time remain **not-checked**.
+The production machine still handles one attempt and retention. The local proof uses a scratch recipient. Only writes in the same storage transaction share its atomicity. Deployed persistence, external provider effects outside the ledger, physical crash recovery, operator replay, fairness, eventual delivery and unbounded time remain **not-checked**.

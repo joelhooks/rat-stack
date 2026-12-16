@@ -1,5 +1,19 @@
 export { joinInterest, JoinInterest } from "./join-interest.js";
 
+export {
+  DeliveryDeadLetter,
+  DeliveryKey,
+  DeliveryLedger,
+  DeliveryOutcome,
+  DeliveryReceipt,
+  DeliveryState,
+  DeliveryStorageError,
+  makeDeliveryLedger,
+  makeMemoryDeliveryLedger,
+  memoryDeliveryLedgerLayer,
+  type DeliveryTransaction,
+} from "./delivery-ledger.js";
+
 export { AppConfig } from "./app-config.js";
 
 export { ConfigService } from "./config-service.js";
