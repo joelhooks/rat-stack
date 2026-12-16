@@ -54,6 +54,11 @@
       "import": "./dist/community-graph.js",
       "default": "./dist/community-graph.js"
     },
+    "./site-graph": {
+      "types": "./src/site-graph.ts",
+      "import": "./dist/site-graph.js",
+      "default": "./dist/site-graph.js"
+    },
     "./cafe-people": {
       "types": "./src/cafe-people.ts",
       "import": "./dist/cafe-people.js",

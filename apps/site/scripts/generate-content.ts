@@ -181,6 +181,7 @@ import {
 } from "./search-index.ts";
 import { securityAuditContent } from "./security-audit-content.ts";
 import { contentDates, pageTitle, structuredData } from "./seo-metadata.ts";
+import { buildSiteGraph, graphMarkdown } from "./site-graph.ts";
 import { nodeText, stableHeadingIds } from "./stable-heading-ids.ts";
 import type { HastNode } from "./stable-heading-ids.ts";
 import {
@@ -1494,6 +1495,7 @@ const program = Effect.gen(function* generateContent() {
 
           return {
             ...metadata,
+            authored: rawText,
             rawText: reviewed,
             text: deriveAgentMarkdown(reviewed, sourcePath, blockIndexRegistry),
           };
@@ -4035,10 +4037,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
 
   const searchResources = [...indexedResources(resources), ...indexedEntries];
 
-  const connected = yield* resourceGraph(loreGraphSnapshot, searchResources, [
+  const related = [
     {
       from: "/prompts/hill-climb",
-      kind: "explained-by",
+      kind: "explained-by" as const,
       to: "/skills/use-a-prompt",
     },
     ...allStarsPages.flatMap(({ profile }) =>
@@ -4073,13 +4075,66 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
             ];
       })
     ),
-  ]);
+  ];
+
+  const connected = yield* resourceGraph(
+    loreGraphSnapshot,
+    searchResources,
+    related
+  );
 
   const loreGraphSnapshotJson = yield* Schema.decodeUnknownEffect(Schema.Json)(
     connected
   );
 
+  const { adjacency: siteAdjacency, ...siteGraph } = yield* buildSiteGraph({
+    community,
+    peers: peerRows,
+    videos: tubeData.videos,
+    news: cafeData.news,
+    related,
+    routes: [
+      ...pageRoutes,
+      ...publicPaths({ resources }),
+      ...[...knownRoutes].filter(
+        (route) =>
+          ![".png", ".webp", ".jpg", ".jpeg", ".svg", ".ico"].some(
+            (extension) => route.endsWith(extension)
+          )
+      ),
+      "/graph.md",
+    ],
+    search: searchResources,
+    bundle: skillBundle,
+    cards: learnCards,
+    mentions: unlinkedMentions,
+    documents: [
+      ...lawTexts.filter((page) => page.sourcePath !== peerSourcePath),
+      {
+        sourcePath: peerSourcePath,
+        routePath: "/resources/peers",
+        rawText: yield* readText(peerSourcePath),
+      },
+      ...skillBundle.map((skill) => ({
+        routePath: `/skills/${skill.name}`,
+        sourcePath: `skills/${skill.name}/SKILL.md`,
+        rawText: skill.files[0].text,
+      })),
+      ...loreTexts.map(({ authored, routePath, sourcePath }) => ({
+        routePath,
+        sourcePath,
+        rawText: authored,
+      })),
+      ...promptDocuments.map((doc) => ({
+        ...doc,
+        routePath: `/prompts/${doc.slug}`,
+      })),
+    ],
+  });
+
   const contentData = [
+    { path: "/_content/site-graph.json", value: siteGraph },
+    { path: "/_content/site-adjacency.json", value: siteAdjacency },
     { path: skillBundlePath, value: skillBundle },
     { path: "/_content/llms-full.json", value: llmsFull },
     {
@@ -4097,6 +4152,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
         })),
         homeMarkdownTemplate: `${homeMarkdownTemplate}${pageFooterMarkdown("/")}`,
         imagePaths: [
+          "/graph.md",
           ...securityAuditAssets.map((asset) => asset.path),
           ...ogImages.map((image) => ogImagePath(image.routePath)),
           "/favicon.ico",
@@ -4182,6 +4238,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   )(contentData);
 
   const exportedImages = [
+    {
+      path: "/graph.md",
+      base64: Buffer.from(graphMarkdown(siteGraph)).toString("base64"),
+    },
     {
       path: "/tube/gaps.json",
       base64: Buffer.from(JSON.stringify(tubeGaps(tubeData))).toString(
