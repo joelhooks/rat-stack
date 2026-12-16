@@ -1,0 +1,417 @@
+import { expect, it } from "@effect/vitest";
+import { makeBarrier, replayTrace } from "@rat-stack/spec";
+import type { Counterexample, TraceDriver } from "@rat-stack/spec";
+import { Clock, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import type { Scope } from "effect";
+import { TestClock } from "effect/testing";
+
+import { ContactRefSchema } from "../src/intake-events.js";
+import { JoinContactStore } from "../src/join-contact-store.js";
+import {
+  JoinDeliveryDeadline,
+  runJoinDelivery,
+} from "../src/join-delivery-machine.js";
+import {
+  checkSpec,
+  onlyInvariant,
+  protocolLayer,
+} from "./fixtures/protocol-spec.js";
+import { scriptedIntakeLayer } from "./fixtures/scripted-intake.js";
+
+const module = "DeliveryReplay";
+
+const submissionId = "1";
+
+const maxAttempts = 5;
+
+const cases = [
+  ["MissingDedupe", "AtMostOneEffect"],
+  ["Duplicate", "AtMostOneEffect"],
+  ["ForgetLedger", "AtMostOneEffect"],
+  ["FreshKeyOnRetry", "StableKeyAcrossRetries"],
+  ["FreshKeyOnRetry", "AtMostOneEffect"],
+  ["SilentDrop", "NoSilentDrop"],
+  ["LostAckOverwritesDeadLetter", "DeadLetterIsTerminal"],
+] as const;
+
+type Fault = (typeof cases)[number][0];
+
+const check = Effect.fnUntraced(function* check(
+  suffix: Fault | "",
+  invariant?: string
+) {
+  const files = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const base = path.resolve(import.meta.dirname, "../spec", module);
+
+  const configs = {
+    "": files.readFileString(`${base}.cfg`),
+    MissingDedupe: files.readFileString(`${base}MissingDedupe.cfg`),
+    Duplicate: files.readFileString(`${base}Duplicate.cfg`),
+    ForgetLedger: files.readFileString(`${base}ForgetLedger.cfg`),
+    FreshKeyOnRetry: files.readFileString(`${base}FreshKeyOnRetry.cfg`),
+    SilentDrop: files.readFileString(`${base}SilentDrop.cfg`),
+    LostAckOverwritesDeadLetter: files.readFileString(
+      `${base}LostAckOverwritesDeadLetter.cfg`
+    ),
+  };
+
+  const cfg = yield* configs[suffix];
+
+  return yield* checkSpec({
+    budget: "20 seconds",
+    module,
+    cfg:
+      invariant === undefined
+        ? cfg
+        : yield* Effect.fromOption(onlyInvariant(cfg, invariant)),
+    spec: yield* files.readFileString(`${base}.tla`),
+  });
+});
+
+const makeRecipient = (fault?: Fault) => {
+  const ledger = new Set<string>();
+  const deliveries: string[] = [];
+  const receipts: string[] = [];
+  const dedupe = fault !== "MissingDedupe" && fault !== "Duplicate";
+  let online = true;
+
+  const receive = (key: string) =>
+    Effect.sync(() => {
+      expect(online).toBe(true);
+
+      if (dedupe && ledger.has(key)) {
+        receipts.push("already-applied");
+
+        return;
+      }
+
+      deliveries.push(key);
+      ledger.add(key);
+      receipts.push("applied");
+    });
+
+  const crash = () =>
+    Effect.sync(() => {
+      online = false;
+    });
+
+  const recover = () =>
+    Effect.sync(() => {
+      expect(online).toBe(false);
+
+      if (fault === "ForgetLedger") {
+        ledger.clear();
+      }
+
+      online = true;
+    });
+
+  return { receive, deliveries, receipts, crash, recover };
+};
+
+const startAttempt = Effect.fnUntraced(function* startAttempt(
+  receive: (key: string) => Effect.Effect<void>,
+  keys: string[],
+  fresh: boolean
+) {
+  const sent = yield* makeBarrier();
+  const applied = yield* makeBarrier();
+
+  const intake = scriptedIntakeLayer({
+    agent: {
+      submit: Effect.fnUntraced(function* submit(request) {
+        expect(request.submissionId).toBe(submissionId);
+
+        const key = fresh ? String(keys.length + 1) : request.submissionId;
+
+        keys.push(key);
+        yield* sent.arrive;
+        yield* receive(key);
+        yield* applied.arrive;
+
+        return { kind: "accepted" } as const;
+      }),
+    },
+  });
+
+  const fiber = yield* runJoinDelivery({ submissionId }).pipe(
+    Effect.provide(intake),
+    Effect.forkScoped
+  );
+
+  yield* Effect.raceFirst(
+    sent.awaitArrival,
+    Fiber.join(fiber).pipe(Effect.flatMap(Effect.die))
+  );
+
+  return {
+    apply: sent.release.pipe(Effect.andThen(applied.awaitArrival)),
+    ack: applied.release.pipe(Effect.andThen(Fiber.join(fiber))),
+    timeout: TestClock.adjust(yield* JoinDeliveryDeadline).pipe(
+      Effect.andThen(Fiber.join(fiber))
+    ),
+  };
+});
+
+interface TerminalReceipt {
+  readonly attempt: number;
+  readonly phase: "dead_letter" | "done";
+  readonly submissionId: string;
+}
+
+const replay = Effect.fnUntraced(
+  function* replay(
+    trace: Counterexample["trace"],
+    invariant: string,
+    fault?: Fault
+  ) {
+    const contacts = yield* JoinContactStore;
+    yield* contacts.save({
+      agentRef: "agent",
+      clientBucket: { ipHash: "ip", uaHash: "ua" },
+      contactRef: ContactRefSchema.make("contact"),
+      email: "replay@example.com",
+      hold: false,
+      pending: "delivery",
+      score: 0,
+      signals: [],
+      state: "ready",
+      submissionId,
+      ticket: "ticket",
+    });
+
+    const recipient = makeRecipient(fault);
+
+    const keys: string[] = [];
+    let terminal: TerminalReceipt | undefined;
+    let copy: string | undefined;
+    let lateAck: TerminalReceipt | undefined;
+    let active: Effect.Success<ReturnType<typeof startAttempt>> | undefined;
+
+    const read = contacts.read(submissionId).pipe(Effect.orDie);
+
+    const send = Effect.fnUntraced(function* send() {
+      expect(terminal).toBeUndefined();
+      expect(active).toBeUndefined();
+      active = yield* startAttempt(
+        recipient.receive,
+        keys,
+        fault === "FreshKeyOnRetry"
+      );
+    });
+
+    const expire = Effect.fnUntraced(function* expire() {
+      if (!active) {
+        return yield* Effect.die("No attempt awaiting a response");
+      }
+
+      expect(yield* active.timeout).toEqual({ kind: "retry", afterSeconds: 0 });
+      active = undefined;
+      expect(yield* read).toMatchObject({
+        pending: "delivery",
+        retryAt: yield* Clock.currentTimeMillis,
+      });
+
+      if (keys.length === maxAttempts) {
+        if (fault !== "SilentDrop") {
+          terminal = {
+            submissionId,
+            attempt: keys.length,
+            phase: "dead_letter",
+          };
+        }
+
+        yield* contacts.erase(submissionId);
+      }
+
+      return yield* Effect.void;
+    });
+
+    const acknowledge = Effect.fnUntraced(function* acknowledge() {
+      if (active) {
+        expect(yield* active.ack).toEqual({ kind: "accepted" });
+        active = undefined;
+        terminal = { submissionId, attempt: keys.length, phase: "done" };
+
+        return yield* Effect.void;
+      }
+
+      if (!lateAck) {
+        return yield* Effect.die("No delayed acknowledgement");
+      }
+
+      if (!terminal || fault === "LostAckOverwritesDeadLetter") {
+        terminal = lateAck;
+      }
+
+      return yield* Effect.void;
+    });
+
+    const phase = Effect.gen(function* phase() {
+      if (terminal) {
+        return terminal.phase;
+      }
+
+      if (active) {
+        return "waiting";
+      }
+
+      return (yield* read)?.pending === "delivery" ? "pending" : "dropped";
+    });
+
+    const driver: TraceDriver<
+      {
+        attempts: number;
+        effects: number;
+        phase: string;
+        keys: string | undefined;
+      },
+      never,
+      JoinContactStore | Scope.Scope
+    > = {
+      actions: new Map([
+        ["Send", send],
+        ["CrashRecipient", recipient.crash],
+        ["RecoverRecipient", recipient.recover],
+        ["Apply", () => active?.apply ?? Effect.die("No packet to deliver")],
+        [
+          "Duplicate",
+          () =>
+            Effect.sync(() => {
+              copy = keys.at(-1);
+            }),
+        ],
+        [
+          "ApplyCopy",
+          () =>
+            copy === undefined
+              ? Effect.die("No duplicate packet")
+              : recipient.receive(copy),
+        ],
+        ["LoseAck", expire],
+        ["DropPacket", expire],
+        [
+          "Timeout",
+          () => {
+            lateAck = { submissionId, attempt: keys.length, phase: "done" };
+
+            return expire();
+          },
+        ],
+        ["Ack", acknowledge],
+      ]),
+      observe: Effect.gen(function* observe() {
+        return {
+          attempts: keys.length,
+          effects: recipient.deliveries.length,
+          phase: JSON.stringify(yield* phase),
+          keys:
+            invariant === "StableKeyAcrossRetries"
+              ? `<<${keys.join(", ")}>>`
+              : undefined,
+        };
+      }),
+      project: ({ state }) => ({
+        attempts: Number(state.attempts),
+        effects: Number(state.effects),
+        phase: String(state.phase),
+        keys: invariant === "StableKeyAcrossRetries" ? state.keys : undefined,
+      }),
+    };
+
+    if (fault === undefined) {
+      const divergence = yield* Effect.flip(replayTrace(trace, driver));
+      expect(divergence._tag).toBe("TraceDivergence");
+      expect(divergence).toMatchObject({ index: trace.length - 1 });
+    } else {
+      yield* replayTrace(trace, driver);
+    }
+
+    if (invariant === "AtMostOneEffect") {
+      expect(recipient.receipts).toEqual([
+        "applied",
+        fault ? "applied" : "already-applied",
+      ]);
+      expect(recipient.deliveries).toEqual(
+        fault
+          ? [submissionId, fault === "FreshKeyOnRetry" ? "2" : submissionId]
+          : [submissionId]
+      );
+      yield* acknowledge();
+      expect(yield* read).toBeUndefined();
+    } else if (invariant === "StableKeyAcrossRetries") {
+      expect(keys).toEqual([submissionId, fault ? "2" : submissionId]);
+      yield* expire();
+    } else {
+      expect(keys).toHaveLength(maxAttempts);
+      const unsafe = fault === "SilentDrop" ? "dropped" : "done";
+      expect(yield* phase).toBe(fault ? unsafe : "dead_letter");
+
+      if (!fault) {
+        expect(terminal).toEqual({
+          submissionId,
+          attempt: maxAttempts,
+          phase: "dead_letter",
+        });
+      }
+
+      expect(yield* read).toBeUndefined();
+      expect(recipient.deliveries).toEqual(
+        invariant === "NoSilentDrop" ? [] : [submissionId]
+      );
+    }
+  },
+  Effect.scoped,
+  Effect.provide(Layer.merge(JoinContactStore.testLayer, TestClock.layer()))
+);
+
+it.layer(protocolLayer, { excludeTestServices: true })(
+  "delivery replay",
+  (test) => {
+    test.effect(
+      "exhausts delivery and restart schedules with zero queued states",
+      () =>
+        Effect.gen(function* safety() {
+          const result = yield* check("");
+          expect(result.kind).toBe("checked");
+          expect(result.kind === "checked" && result.distinct).toBeGreaterThan(
+            5000
+          );
+        })
+    );
+
+    for (const [suffix, invariant] of cases) {
+      test.effect(`${suffix} breaks ${invariant} only without its guard`, () =>
+        Effect.gen(function* witness() {
+          const result = yield* check(
+            suffix,
+            suffix === "FreshKeyOnRetry" && invariant === "AtMostOneEffect"
+              ? invariant
+              : undefined
+          );
+
+          expect(result).toMatchObject({
+            kind: "counterexample",
+            kindDetail: "invariant-violation",
+            violated: invariant,
+          });
+
+          if (result.kind !== "counterexample") {
+            return yield* Effect.die(result);
+          }
+
+          if (invariant === "AtMostOneEffect" && suffix !== "Duplicate") {
+            expect(result.trace.map((step) => step.action)).toContain(
+              "LoseAck"
+            );
+          }
+
+          yield* replay(result.trace, invariant, suffix);
+
+          return yield* replay(result.trace, invariant);
+        })
+      );
+    }
+  }
+);
