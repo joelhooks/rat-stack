@@ -1,4 +1,4 @@
-import { d1AuthLayer } from "@rat-stack/auth/d1";
+import { databaseAuthLayer } from "@rat-stack/auth/database";
 import { FeedbackIdentity } from "@rat-stack/auth/feedback";
 import { AuthService as Auth } from "@rat-stack/auth/service";
 import * as AlchemyHttp from "alchemy/Http";
@@ -48,7 +48,7 @@ const makePrivateAuth = Effect.fn("makePrivateAuth")(
     const services = yield* Layer.build(
       FeedbackIdentity.layer.pipe(
         Layer.provideMerge(
-          d1AuthLayer({
+          databaseAuthLayer({
             baseURL: "https://ratstack.sh",
             id: "LearnFeedback",
             secret: yield* secret.text,

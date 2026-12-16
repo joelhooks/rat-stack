@@ -1,4 +1,4 @@
-import { D1Vendor } from "@rat-stack/database/d1";
+import { databaseVendor } from "@rat-stack/database/vendor/d1";
 import { Random } from "alchemy";
 import * as Namespace from "alchemy/Namespace";
 import { retain } from "alchemy/RemovalPolicy";
@@ -12,9 +12,9 @@ const retainInProd =
     : retain(Stage.pipe(Effect.map((stage) => stage === "prod")));
 
 export const feedbackFoundation = Effect.gen(function* feedbackFoundation() {
-  const database = yield* Layer.build(D1Vendor({ id: "LearnFeedback" })).pipe(
-    retainInProd
-  );
+  const database = yield* Layer.build(
+    databaseVendor({ id: "LearnFeedback" })
+  ).pipe(retainInProd);
 
   const secret = yield* Random("LearnFeedbackSecret").pipe(retainInProd);
 

@@ -1,6 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle";
 import type { StaticConnectionSource } from "@alchemy.run/sql/ConnectionSource";
+import * as Output from "alchemy/Output";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -9,7 +11,7 @@ import {
   databaseMigrationDirectory,
   databaseSchemaFile,
 } from "./migrations.js";
-import { RunLogLayer } from "./run-log-vendor.js";
+import { postgresRunLogLayer } from "./postgres-run-log.js";
 import { DatabaseVendor } from "./vendor.js";
 
 export type PostgresOrigin = Omit<
@@ -40,54 +42,87 @@ const connectionString = (origin: PostgresOrigin | PostgresDevOrigin) => {
   return Redacted.make(url.toString());
 };
 
-export const HyperdrivePostgres = ({
-  id,
-  origin,
-  dev,
-  migrate,
-}: HyperdrivePostgresOptions) =>
-  Layer.unwrap(
-    Effect.gen(function* buildHyperdrivePostgresLayer() {
-      const migrations = yield* Drizzle.Schema(`${id}-postgres-schema`, {
-        dialect: "postgres",
-        out: databaseMigrationDirectory("postgres"),
-        schema: databaseSchemaFile("postgres"),
-      });
+const makeHyperdriveVendor = Effect.fn("makeHyperdriveVendor")(
+  function* makeHyperdriveVendor({
+    id,
+    origin,
+    dev,
+    migrationUrl,
+  }: {
+    readonly id: string;
+    readonly origin: PostgresOrigin | Output.Output<PostgresOrigin>;
+    readonly dev?: PostgresDevOrigin;
+    readonly migrationUrl: StaticConnectionSource;
+  }) {
+    const migrations = yield* Drizzle.Schema(`${id}-postgres-schema`, {
+      dialect: "postgres",
+      out: databaseMigrationDirectory("postgres"),
+      schema: databaseSchemaFile("postgres"),
+    });
 
-      const connectionOptions =
-        dev === undefined
-          ? { caching: { disabled: true }, origin }
-          : { caching: { disabled: true }, dev, origin };
+    const connectionOptions =
+      dev === undefined
+        ? { caching: { disabled: true }, origin }
+        : { caching: { disabled: true }, dev, origin };
 
-      const connection = yield* Cloudflare.Hyperdrive.Connection(
-        `${id}-hyperdrive`,
-        connectionOptions
+    const connection = yield* Cloudflare.Hyperdrive.Connection(
+      `${id}-hyperdrive`,
+      connectionOptions
+    );
+
+    if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
+      const { registerPostgresMigrations } = yield* Effect.promise(
+        () => import("./postgres-migrations.js")
       );
 
-      const migrationUrl = migrate ?? connectionString(dev ?? origin);
+      yield* registerPostgresMigrations({
+        databaseId: connection.hyperdriveId,
+        directory: databaseMigrationDirectory("postgres"),
+        id,
+        schemaHash: migrations.snapshotHash,
+        source: migrationUrl,
+      });
+    }
 
-      if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
-        const { registerPostgresMigrations } = yield* Effect.promise(
-          () => import("./postgres-migrations.js")
-        );
+    return { _tag: "HyperdrivePostgres" as const, connection, migrationUrl };
+  }
+);
 
-        yield* registerPostgresMigrations({
-          databaseId: connection.hyperdriveId,
-          directory: databaseMigrationDirectory("postgres"),
-          id,
-          schemaHash: migrations.snapshotHash,
-          source: migrationUrl,
-        });
-      }
+export const databaseVendor = ({ id }: { readonly id: string }) => {
+  const origin = Output.fromEffect(
+    Config.all({
+      scheme: Config.succeed("postgres" as const),
+      host: Config.NonEmptyString("DATABASE_POSTGRES_HOST"),
+      port: Config.Port("DATABASE_POSTGRES_PORT").pipe(
+        Config.withDefault(5432)
+      ),
+      database: Config.NonEmptyString("DATABASE_POSTGRES_DATABASE"),
+      user: Config.NonEmptyString("DATABASE_POSTGRES_USER"),
+      password: Config.Redacted("DATABASE_POSTGRES_PASSWORD"),
+    }).pipe(Effect.orDie)
+  );
 
-      const vendor = {
-        _tag: "HyperdrivePostgres" as const,
-        connection,
-        migrationUrl,
-      };
+  return Layer.effect(
+    DatabaseVendor,
+    makeHyperdriveVendor({
+      id,
+      origin,
+      migrationUrl: origin.pipe(Output.map(connectionString)),
+    })
+  );
+};
+
+export const HyperdrivePostgres = (options: HyperdrivePostgresOptions) =>
+  Layer.unwrap(
+    Effect.gen(function* buildHyperdrivePostgresLayer() {
+      const vendor = yield* makeHyperdriveVendor({
+        ...options,
+        migrationUrl:
+          options.migrate ?? connectionString(options.dev ?? options.origin),
+      });
 
       return Layer.mergeAll(
-        RunLogLayer(vendor),
+        postgresRunLogLayer(vendor),
         Layer.succeed(DatabaseVendor, vendor)
       );
     })

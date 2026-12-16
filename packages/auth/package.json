@@ -34,6 +34,11 @@
       "types": "./src/devtools.ts",
       "import": "./dist/devtools.js",
       "default": "./dist/devtools.js"
+    },
+    "./database": {
+      "types": "./src/database-auth.ts",
+      "import": "./dist/database-auth.js",
+      "default": "./dist/database-auth.js"
     }
   },
   "scripts": {
@@ -57,6 +62,9 @@
     "pg": "8.23.1"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/drizzle": "2.0.0-beta.87",
+    "@alchemy.run/test": "2.0.0-beta.87",
     "@cloudflare/workers-types": "5.20261129.1",
     "@effect/vitest": "4.2.0",
     "@rat-stack/devtools": "workspace:*",
