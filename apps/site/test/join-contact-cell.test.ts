@@ -2,34 +2,16 @@ import { expect, it } from "@effect/vitest";
 import { ContactRefSchema } from "@rat-stack/core/intake";
 import { InterestTokens } from "@rat-stack/core/interest";
 import { JoinContactStore, withPending } from "@rat-stack/core/join-interest";
-import { Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
+import { Clock, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
+import { TestClock } from "effect/testing";
 
+import {
+  memoryStorage,
+  memoryIndex,
+} from "../../../packages/core/test/fixtures/join-memory.js";
 import { joinContactCell } from "../src/interest/join-contact-cell.js";
-import type { JoinCellStorage } from "../src/interest/join-contact-cell.js";
 import { joinContactStoreLayer } from "../src/interest/join-contact-store.js";
-
-const memoryStorage = Effect.gen(function* makeMemoryStorage() {
-  const entries = yield* Ref.make<ReadonlyMap<string, unknown>>(new Map());
-
-  const storage: JoinCellStorage = {
-    setAlarm: () => Effect.void,
-    delete: (key) =>
-      Ref.update(entries, (current) => {
-        const next = new Map(current);
-
-        next.delete(key);
-
-        return next;
-      }),
-    get: (key) =>
-      Ref.get(entries).pipe(Effect.map((current) => current.get(key))),
-    put: (key, value) =>
-      Ref.update(entries, (current) => new Map(current).set(key, value)),
-  };
-
-  return storage;
-});
 
 const Command = Schema.Union([
   Schema.Struct({ erase: Schema.Boolean, kind: Schema.Literal("save") }),
@@ -63,7 +45,7 @@ it.effect.prop(
   { commands: Arbitrary.schema(Schema.Array(Command)) },
   ({ commands }) =>
     Effect.gen(function* stickyErase() {
-      const cell = joinContactCell(yield* memoryStorage);
+      const cell = joinContactCell(memoryStorage(), () => Effect.void);
 
       let model: CellModel = {
         erased: false,
@@ -75,8 +57,13 @@ it.effect.prop(
         const sealed = `sealed-${index}`;
 
         yield* command.kind === "erase"
-          ? cell.joinErase()
-          : cell.joinSave(sealed, command.erase);
+          ? cell.joinErase("synthetic-submission")
+          : cell.joinSave(sealed, {
+              submissionId: "synthetic-submission",
+              pending: command.erase ? "erase" : undefined,
+              contactRef: "synthetic-contact",
+              retentionDeadlineAt: undefined,
+            });
 
         model = step(model, command, sealed);
 
@@ -89,7 +76,7 @@ it.effect(
   "a delivery result read before an erase cannot overwrite the erase marker",
   () =>
     Effect.gen(function* setStateRace() {
-      const cell = joinContactCell(yield* memoryStorage);
+      const cell = joinContactCell(memoryStorage(), () => Effect.void);
 
       const interleave = yield* Ref.make(Option.none<Effect.Effect<void>>());
 
@@ -146,5 +133,78 @@ it.effect(
       expect((yield* contacts.readErasure(contact.submissionId))?.pending).toBe(
         "erase"
       );
+    })
+);
+
+it.effect(
+  "an index reply cannot acknowledge the clear created when retention falls due during the RPC",
+  () =>
+    Effect.gen(function* expiryDuringProjection() {
+      const storage = memoryStorage();
+      const index = memoryIndex();
+      const id = "deadline-during-projection";
+
+      const cell = joinContactCell(storage, (key, seq, wanted) =>
+        index
+          .apply(key, seq, wanted)
+          .pipe(Effect.andThen(TestClock.adjust(500)))
+      );
+
+      yield* cell.joinSave("sealed", {
+        submissionId: id,
+        contactRef: id,
+        pending: "delivery",
+        retentionDeadlineAt: (yield* Clock.currentTimeMillis) + 500,
+      });
+      yield* cell.alarm();
+      expect(index.ids()).toEqual([id]);
+      expect(storage.entries.has("join-contact")).toBe(false);
+      expect(storage.entries.get("join-index-outbox")).toEqual({
+        seq: 2,
+        ackedSeq: 0,
+        wanted: false,
+      });
+      expect(storage.alarm).toBeGreaterThan(yield* Clock.currentTimeMillis);
+      yield* cell.alarm();
+      expect(index.ids()).toEqual([]);
+      expect(storage.alarm).toBeUndefined();
+    })
+);
+
+it.effect(
+  "migration cannot overwrite a newer pending decision even if the sealed bytes and deadline match",
+  () =>
+    Effect.gen(function* migratedWhileReading() {
+      const id = "legacy";
+      const deadline = (yield* Clock.currentTimeMillis) + 5000;
+      const storage = memoryStorage();
+      storage.entries.set("join-contact", {
+        sealed: "same",
+        erase: false,
+        retentionDeadlineAt: deadline,
+      });
+      const index = memoryIndex();
+      const cell = joinContactCell(storage, index.apply);
+
+      const snapshot = yield* Effect.fromNullishOr(
+        yield* cell.joinReadSnapshot()
+      );
+
+      const options = {
+        submissionId: id,
+        contactRef: id,
+        retentionDeadlineAt: deadline,
+      };
+
+      yield* cell.joinSave("same", { ...options, pending: "delivery" });
+      yield* cell.joinSave("old", {
+        ...options,
+        pending: undefined,
+        migration: { snapshot, finished: true },
+      });
+      yield* cell.alarm();
+      expect(index.ids()).toEqual([id]);
+      expect(yield* cell.joinRead()).toBe("same");
+      expect(storage.alarm).toBe(deadline);
     })
 );

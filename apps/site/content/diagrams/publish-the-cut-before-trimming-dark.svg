@@ -1,0 +1,113 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http:&#47;&#47;www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" role="img" aria-labelledby="title desc">
+  <title id="title">Publishing a recoverable read cut</title>
+  <desc id="desc">The reader stays on M1 while the writer uploads objects. Publishing M2 switches the reader and makes covered log entries eligible for cleanup. Acknowledge the SQLite commit first. Keep the log until the published manifest covers the write.</desc>
+  <defs>
+    <style>.font-mono {
+        font-family: 'DejaVu Sans Mono', monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e2e8f0" />
+    </marker>
+
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#ff70b9" />
+    </marker>
+  </defs>
+
+  <g id="layer-bg">
+    <rect x="0" y="0" width="1500" height="1000" fill="#181825" />
+  </g>
+
+  <g id="layer-header">
+    <text x="64" y="82" class="font-mono" font-size="30" font-weight="700" letter-spacing="1.5" fill="#e2e8f0">PUBLISH BEFORE TRIMMING</text>
+    <text x="64" y="112" class="font-mono" font-size="16" font-weight="500" letter-spacing="1.2" fill="#e2e8f0" opacity="0.72">ATOMIC MANIFEST PUBLICATION · M1 TO M2 TRANSITION</text>
+    <line x1="64" y1="132" x2="1436" y2="132" stroke="#e2e8f0" stroke-width="1.25" />
+  </g>
+
+  <g id="layer-lanes">
+
+    <text x="64" y="284" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">SQLite</text>
+    <text x="64" y="305" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">WRITER</text>
+    <line x1="250" y1="290" x2="1436" y2="290" stroke="#e2e8f0" stroke-width="1" stroke-opacity="0.16" />
+
+    <text x="64" y="444" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">R2</text>
+    <text x="64" y="465" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">OBJECTS</text>
+    <line x1="250" y1="450" x2="1436" y2="450" stroke="#e2e8f0" stroke-width="1" stroke-opacity="0.16" />
+
+    <text x="64" y="604" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">IMMUTABLE</text>
+    <text x="64" y="625" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">MANIFEST</text>
+    <line x1="250" y1="610" x2="1436" y2="610" stroke="#e2e8f0" stroke-width="1" stroke-opacity="0.16" />
+
+    <text x="64" y="764" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">PUBLISHED</text>
+    <text x="64" y="785" class="font-mono" font-size="19" font-weight="700" letter-spacing="1" fill="#e2e8f0">READER</text>
+    <line x1="250" y1="770" x2="1436" y2="770" stroke="#e2e8f0" stroke-width="1" stroke-opacity="0.16" />
+  </g>
+
+  <g id="layer-crash-boundaries">
+
+    <line x1="800" y1="185" x2="800" y2="855" stroke="#ff70b9" stroke-width="1.75" stroke-dasharray="7 6" />
+    <text x="800" y="168" text-anchor="middle" class="font-mono" font-size="16" font-weight="700" letter-spacing="0.8" fill="#ff70b9">CRASH #1 · BEFORE M2</text>
+
+    <rect x="708" y="868" width="184" height="54" fill="#181825" stroke="#ff70b9" stroke-width="1.25" />
+    <text x="800" y="891" text-anchor="middle" class="font-mono" font-size="16" font-weight="600" fill="#ff70b9">UNUSED OBJECT</text>
+    <text x="800" y="910" text-anchor="middle" class="font-mono" font-size="16" font-weight="600" fill="#e2e8f0">LOG INTACT</text>
+
+    <line x1="1085" y1="185" x2="1085" y2="855" stroke="#ff70b9" stroke-width="1.75" stroke-dasharray="7 6" />
+    <text x="1085" y="168" text-anchor="middle" class="font-mono" font-size="16" font-weight="700" letter-spacing="0.8" fill="#ff70b9">CRASH #2 · AFTER M2</text>
+
+    <rect x="993" y="868" width="184" height="54" fill="#181825" stroke="#ff70b9" stroke-width="1.25" />
+    <text x="1085" y="891" text-anchor="middle" class="font-mono" font-size="16" font-weight="600" fill="#ff70b9">M2 READABLE</text>
+    <text x="1085" y="910" text-anchor="middle" class="font-mono" font-size="16" font-weight="600" fill="#e2e8f0">REDUNDANT LOG</text>
+  </g>
+
+  <g id="layer-nodes-and-arrows">
+
+    <rect x="280" y="264" width="160" height="52" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="360" y="295" text-anchor="middle" class="font-mono" font-size="17" font-weight="700" fill="#e2e8f0">COMMIT BATCH</text>
+
+    <path d="M 440 290 H 488" fill="none" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+    <rect x="490" y="264" width="150" height="52" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="565" y="295" text-anchor="middle" class="font-mono" font-size="17" font-weight="700" fill="#e2e8f0">ACKNOWLEDGE</text>
+
+    <path d="M 565 316 V 450 H 618" fill="none" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+    <rect x="620" y="424" width="150" height="52" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="695" y="455" text-anchor="middle" class="font-mono" font-size="17" font-weight="700" fill="#e2e8f0">UPLOAD</text>
+
+    <path d="M 770 450 H 945 V 582" fill="none" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+    <rect x="845" y="584" width="200" height="52" fill="#181825" stroke="#ff70b9" stroke-width="2" />
+    <text x="945" y="615" text-anchor="middle" class="font-mono" font-size="17" font-weight="700" fill="#ff70b9">PUBLISH M2</text>
+
+    <path d="M 1045 610 H 1225 V 318" fill="none" stroke="#e2e8f0" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+    <rect x="1135" y="264" width="180" height="52" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="1225" y="295" text-anchor="middle" class="font-mono" font-size="17" font-weight="700" fill="#e2e8f0">ELIGIBLE TO TRIM</text>
+  </g>
+
+  <g id="layer-reader-timeline">
+
+    <rect x="280" y="748" width="658" height="44" fill="#181825" stroke="#e2e8f0" stroke-width="1.5" />
+    <text x="609" y="775" text-anchor="middle" class="font-mono" font-size="17" font-weight="600" fill="#e2e8f0">SEES M1</text>
+
+    <path d="M 945 636 V 746" fill="none" stroke="#ff70b9" stroke-width="1.75" marker-end="url(#arrow-pink)" />
+
+    <rect x="952" y="748" width="458" height="44" fill="#181825" stroke="#ff70b9" stroke-width="2" />
+    <text x="1181" y="775" text-anchor="middle" class="font-mono" font-size="17" font-weight="700" fill="#ff70b9">SEES M2</text>
+  </g>
+
+  <g id="layer-fresh-read">
+    <path d="M 1375 748 V 222 H 565 V 262" fill="none" stroke="#ff70b9" stroke-width="1.25" marker-end="url(#arrow-pink)" />
+    <text x="1245" y="212" text-anchor="middle" class="font-mono" font-size="16" font-weight="600" fill="#ff70b9">FRESH READ TO WRITER</text>
+  </g>
+
+  <g id="layer-footer">
+    <line x1="280" y1="952" x2="1410" y2="952" stroke="#e2e8f0" stroke-width="1.25" marker-end="url(#arrow-slate)" />
+    <text x="280" y="974" class="font-mono" font-size="15" font-weight="600" letter-spacing="1" fill="#e2e8f0">TIME</text>
+  </g>
+</svg>

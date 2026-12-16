@@ -46,6 +46,20 @@ A bounded consumer hides an ever-growing upstream mailbox or set of waiting prod
 
 `Queue.bounded` suspends offers at capacity. `Queue.dropping` and `Queue.sliding` choose loss policies. Bounded `Effect.forEach` and `Semaphore` cap active work. Upstream backlog needs its own bound.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/queue-pressure-dark.webp" width="2496" height="1664" />
+<img src="/diagrams/queue-pressure-light.webp" width="2496" height="1664" alt="A full Queue.bounded tray sends a wait signal back to a fast producer. Two branches show the dropping and sliding alternatives." loading="lazy" />
+</picture>
+<figcaption>At capacity, bounded makes the producer wait, dropping rejects the new item, and sliding removes the oldest item to make room.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+At capacity, bounded makes the producer wait, dropping rejects the new item, and sliding removes the oldest item to make room.
+</AgentOnly>
+
 Source: `packages/effect/src/Queue.ts`, `packages/effect/src/Effect.ts`, `packages/effect/src/Semaphore.ts`.
 
 ## How to check

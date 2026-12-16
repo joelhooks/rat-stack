@@ -104,20 +104,7 @@ it.effect.prop(
         );
 
         expect(dispatches).toBe(eligible.length);
-        const pending = new Set(listedIds);
-        yield* sweepPendingIntake(
-          () => Effect.succeed(listedIds),
-          sweeper,
-          port,
-          (id, value) =>
-            Effect.sync(() => {
-              if (value) {
-                pending.add(id);
-              } else {
-                pending.delete(id);
-              }
-            })
-        );
+        yield* sweepPendingIntake(() => Effect.succeed(listedIds), sweeper);
 
         const reader = yield* IntakeApplications.pipe(
           Effect.provide(
@@ -138,7 +125,7 @@ it.effect.prop(
             .map((request) => request.submissionId)
             .toSorted(),
           erased: (yield* events.eraseCalls).toSorted(),
-          pending: [...pending].toSorted(),
+
           rows,
           damagedStored: (yield* contacts.read(damaged)) !== undefined,
         };
@@ -153,10 +140,6 @@ it.effect.prop(
         ...baseline.counts,
         failed: baseline.counts.failed + 1,
       });
-      expect(withDamage.pending.filter((id) => id !== damaged)).toEqual(
-        baseline.pending
-      );
-      expect(withDamage.pending).toContain(damaged);
       expect(
         withDamage.rows.filter((row) => row.submissionId !== damaged)
       ).toEqual(baseline.rows);

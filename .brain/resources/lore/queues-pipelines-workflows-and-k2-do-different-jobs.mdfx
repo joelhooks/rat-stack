@@ -93,7 +93,7 @@ sources:
   - url: https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/apps/site/src/interest/join-contact-store.ts
     title: "Join contact store"
     publisher: "GitHub joelhooks/rat-stack"
-    note: "joinSave writes the contact, then markPending writes the sweep index in a separate call."
+    note: "This historical revision wrote the sweep index in a separate call."
     accessed: "2026-11-08"
   - url: https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/packages/core/spec/README.md?plain=1#L105-L111
     title: "Join intake spec: JoinIntakeIndexAfterRecord"
@@ -118,6 +118,20 @@ request ──┬─▶ Queue ──────▶ consumer: one job, ack or re
           └─▶ K2 stream ──▶ subscription A (reads every record)
                        └──▶ subscription B (reads every record)
 ```
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/durability-primitives-dark.svg" width="1200" height="800" />
+<img src="/diagrams/durability-primitives-light.svg" width="1200" height="800" alt="Queues retry individual messages. Pipelines deliver rows to a sink exactly once. Workflows persist step results and retry failed steps. K2 lets each subscription replay retained records." loading="lazy" />
+</picture>
+<figcaption>Choose by what needs to survive the request. A job, a row, a process and a shared log each need different guarantees.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Choose by what needs to survive the request. A job, a row, a process and a shared log each need different guarantees.
+</AgentOnly>
 
 ## Queues track one job at a time
 
@@ -204,11 +218,11 @@ rat-stack's site tracer, `privateTracer`, currently drops span links along with 
 
 ## Where rat-stack does without them
 
-Join intake must deliver each contact after the response. It uses no queue. It saves the contact with a pending-delivery marker, then adds its id to a sweep index in a separate call. A [cron every five minutes](https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/apps/site/src/interest/intake-sweep.ts#L13) redrives each pending id in that index.
+Join intake must deliver each contact after the response. It uses no queue. It saves the contact, an index decision and an alarm together. The alarm sends the decision to the sweep index. A [cron every five minutes](https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/apps/site/src/interest/intake-sweep.ts#L13) redrives each pending id in that index.
 
-That recovery has a documented gap. If the index write fails, the contact keeps its marker, but the sweep never finds it. [Join intake spec](https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/packages/core/spec/README.md?plain=1#L105-L111) The backstop works by id: `rat-stack intake redeliver` re-drives a delivery, and `rat-stack intake erase` re-drives an erase.
+The [original two writes](https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/packages/core/spec/README.md?plain=1#L105-L111) could strand work if the second write failed. The [versioned outbox](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/JoinIntakeOutbox.md) retains each outstanding decision until the index acknowledges it.
 
-That gap is a balance: every saved contact should get its sweep-index entry, so saved = indexed + index failed.
+Every owed delivery or erase should appear in the index or have a recovery alarm.
 A counter for each side, with an alarm when they disagree, would show a missing index entry as a number instead of a silent miss.
 
 Keep contact and submission ids off the counter labels. The alarm never blocks intake, and rat-stack doesn't have it yet.

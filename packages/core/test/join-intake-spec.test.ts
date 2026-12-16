@@ -74,12 +74,11 @@ const flips = [
     code: [
       {
         file: "apps/site/src/interest/join-contact-cell.ts",
-        guard: "if (Option.isSome(held) && held.value.erase && !erase) {",
+        guard: "if (held?.erase === true && !erase)",
       },
       {
         file: "apps/site/src/interest/join-contact-store.ts",
-        guard:
-          'contact.pending === "erase",\n          contact.retentionDeadlineAt,',
+        guard: "pending: contact.pending,",
       },
     ],
     guard:
@@ -190,8 +189,8 @@ const flips = [
     cfg: module,
     code: [
       {
-        file: "apps/site/src/interest/join-contact-store.ts",
-        guard: "contact.pending !== undefined",
+        file: "apps/site/src/interest/join-contact-cell.ts",
+        guard: "contact.erase || contact.deliveryPending === true",
       },
     ],
     guard: 'indexed\' = (p # "none")',

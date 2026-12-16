@@ -23,6 +23,23 @@ import {
 } from "./generated-content.js";
 import { TestSandbox } from "./test-sandbox.js";
 
+const diagrams = new Map([
+  ["/systems/swag", "swag-storage.svg"],
+  ["/systems/auth", "feedback-approval.svg"],
+  [
+    "/lore/queues-pipelines-workflows-and-k2-do-different-jobs",
+    "durability-primitives.svg",
+  ],
+  [
+    "/lore/workers-answer-requests-durable-objects-own-named-state",
+    "named-storage.webp",
+  ],
+  ["/lore/backpressure-reaches-the-producer", "queue-pressure.webp"],
+]);
+
+const diagramPath = (name: string, theme: "light" | "dark") =>
+  `/diagrams/${name.replace(".", `-${theme}.`)}`;
+
 const manifestAt = Effect.fnUntraced(function* manifestAt(directory: string) {
   const fs = yield* FileSystem.FileSystem;
   const text = yield* fs.readFileString(`${directory}/manifest.json`);
@@ -174,6 +191,22 @@ it.effect(
               ).pathname;
 
               expect(manifest.images, page.route).toContain(imagePath);
+
+              const diagram = diagrams.get(page.route);
+
+              if (diagram !== undefined) {
+                expect(html, page.route).toContain(
+                  diagramPath(diagram, "light")
+                );
+                expect(html, page.route).toContain(
+                  diagramPath(diagram, "dark")
+                );
+                expect(html, page.route).toContain("<figcaption>");
+                expect(body, page.route).not.toMatch(
+                  /<\/?(?:picture|source|img|figure|figcaption)\b/iu
+                );
+              }
+
               expect(html).not.toMatch(svxLink);
               expect(body).not.toMatch(svxLink);
               expect(response.status).toBe(200);
@@ -228,6 +261,30 @@ it.effect(
               );
 
               expect(response.status).toBe(200);
+
+              if (image.startsWith("/diagrams/")) {
+                const svg = image.endsWith(".svg");
+                expect(response.headers.get("content-type"), image).toBe(
+                  svg ? "image/svg+xml; charset=utf-8" : "image/webp"
+                );
+
+                if (svg) {
+                  const source = Buffer.from(expected).toString("utf-8");
+                  expect(source, image).toMatch(
+                    /<title\b[^>]*>[^<]+<\/title>/u
+                  );
+                  expect(source, image).toMatch(/<desc\b[^>]*>[^<]+<\/desc>/u);
+                  expect(
+                    source.replace(
+                      /xmlns="http:(?:\/\/|&#47;&#47;)www\.w3\.org\/2000\/svg"/u,
+                      ""
+                    ),
+                    image
+                  ).not.toMatch(
+                    /@import|https?:|(?:href\s*=|url\()\s*["']?(?!["']?#)/iu
+                  );
+                }
+              }
 
               if (image === "/tube/gaps.json") {
                 expect(response.headers.get("content-type")).toContain(
@@ -298,6 +355,14 @@ it.effect(
             path: imagePath,
           };
         }),
+        ...[...diagrams.values()].flatMap((name) =>
+          [diagramPath(name, "light"), diagramPath(name, "dark")].map(
+            (imagePath) => ({
+              base64: fixtureBytes(imagePath).toString("base64"),
+              path: imagePath,
+            })
+          )
+        ),
         ...["landscape", "portrait"].map((orientation) => {
           const imagePath = `/lore/infrastructure-as-effects/${orientation}.svg`;
 
@@ -315,6 +380,16 @@ it.effect(
       expect(manifest.images.toSorted()).toEqual(
         [
           ...images.map((image) => image.path),
+          ...[
+            "init-runs-twice",
+            "cache-completed-values",
+            "flags",
+            "publish-the-cut-before-trimming",
+            "request-lifetime-is-not-durability",
+          ].flatMap((slug) => [
+            `/diagrams/${slug}-light.svg`,
+            `/diagrams/${slug}-dark.svg`,
+          ]),
           ...allStarsAvatarPaths,
           ...auditFiles.map((name) => `/skills/security-audit/${name}`),
           "/tokenmaxx/setup.md",

@@ -1,0 +1,198 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http:&#47;&#47;www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000" role="img" aria-labelledby="title desc">
+  <title id="title">Request cancellation and durable recovery</title>
+  <desc id="desc">The shared 30-second allowance cuts off the second attempt. A marker saved before the response survives cancellation and lets another worker resume delivery. Persist the operation ID before responding. A later pass can reuse it and clear the marker once delivery is confirmed.</desc>
+  <defs>
+    <style>.mono {
+        font-family: 'DejaVu Sans Mono', monospace;
+        text-rendering: geometricPrecision;
+      }
+      .track-title {
+        font-size: 22px;
+        font-weight: 700;
+        fill: #1e293b;
+        letter-spacing: 0.05em;
+      }
+      .label-lg {
+        font-size: 20px;
+        font-weight: 600;
+        fill: #1e293b;
+      }
+      .label-md {
+        font-size: 17px;
+        font-weight: 500;
+        fill: #1e293b;
+      }
+      .label-sm {
+        font-size: 16px;
+        font-weight: 500;
+        fill: #1e293b;
+      }
+      .accent-text {
+        font-size: 18px;
+        font-weight: 700;
+        fill: #bd0067;
+      }
+      .accent-sm {
+        font-size: 16px;
+        font-weight: 600;
+        fill: #bd0067;
+      }
+      .ghost-text {
+        font-size: 18px;
+        font-weight: 500;
+        fill: #1e293b;
+        fill-opacity: 0.78;
+      }
+      .line-slate {
+        stroke: #1e293b;
+        stroke-width: 1.75;
+        fill: none;
+      }
+      .line-thin {
+        stroke: #1e293b;
+        stroke-width: 1.25;
+        fill: none;
+      }
+      .line-pink {
+        stroke: #ff1493;
+        stroke-width: 2;
+        fill: none;
+      }
+      .box-slate {
+        fill: #ffffff;
+        stroke: #1e293b;
+        stroke-width: 1.75;
+      }
+      .box-pink {
+        fill: #ffffff;
+        stroke: #ff1493;
+        stroke-width: 2;
+      }
+      .box-ghost {
+        fill: #ffffff;
+        stroke: #1e293b;
+        stroke-width: 1.5;
+        stroke-opacity: 0.35;
+        stroke-dasharray: 6 6;
+      }
+    </style>
+
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1e293b" />
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#bd0067" />
+    </marker>
+    <marker id="arrow-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1e293b" fill-opacity="0.35" />
+    </marker>
+  </defs>
+
+  <g id="background">
+    <rect x="0" y="0" width="1500" height="1000" fill="#ffffff" />
+  </g>
+
+  <g id="shared-response-axis">
+    <line x1="340" y1="130" x2="340" y2="890" stroke="#1e293b" stroke-width="1.75" stroke-dasharray="6 5" />
+    <rect x="255" y="76" width="170" height="36" fill="#ffffff" stroke="#1e293b" stroke-width="1.75" />
+    <text x="340" y="99" text-anchor="middle" class="mono label-lg">RESPONSE SENT</text>
+    <text x="340" y="918" text-anchor="middle" class="mono label-sm">t = 0s</text>
+  </g>
+
+  <g id="timeline-waituntil">
+    <rect x="85" y="152" width="445" height="32" fill="#ffffff" />
+    <text x="90" y="175" class="mono track-title">01 / waitUntil() — SHARED ALLOWANCE</text>
+
+    <line x1="90" y1="320" x2="1360" y2="320" stroke="#1e293b" stroke-width="1.25" stroke-opacity="0.25" />
+
+    <rect x="90" y="285" width="140" height="70" class="box-slate" />
+    <text x="160" y="316" text-anchor="middle" class="mono label-md">REQUEST</text>
+    <text x="160" y="336" text-anchor="middle" class="mono label-sm">waitUntil()</text>
+    <path d="M 230 320 L 336 320" class="line-slate" marker-end="url(#arrow-slate)" />
+
+    <path d="M 340 245 L 340 230 L 820 230 L 820 245" class="line-thin" />
+    <text x="580" y="218" text-anchor="middle" class="mono label-md">UP TO 30s</text>
+
+    <rect x="340" y="285" width="320" height="70" class="box-slate" />
+    <text x="500" y="316" text-anchor="middle" class="mono label-lg">ATTEMPT 1</text>
+    <text x="500" y="338" text-anchor="middle" class="mono label-sm">20s (0s → 20s)</text>
+
+    <rect x="660" y="285" width="160" height="70" class="box-slate" />
+    <rect x="820" y="285" width="160" height="70" fill="#ffffff" stroke="#ff1493" stroke-width="1.75" stroke-dasharray="6 5" />
+    <text x="740" y="316" text-anchor="middle" class="mono label-lg">ATTEMPT 2</text>
+    <text x="740" y="338" text-anchor="middle" class="mono label-sm">10s / 20s</text>
+    <text x="900" y="325" text-anchor="middle" class="mono accent-sm">TRUNCATED</text>
+
+    <line x1="820" y1="268" x2="820" y2="395" stroke="#ff1493" stroke-width="2.5" />
+    <circle cx="820" cy="320" r="5" fill="#bd0067" />
+    <path d="M 820 395 L 820 415 L 845 415" class="line-pink" />
+    <text x="855" y="420" class="mono accent-text">CUT OFF HALFWAY AT 30s</text>
+
+    <path d="M 980 320 L 1035 320" stroke="#1e293b" stroke-width="1.5" stroke-opacity="0.35" stroke-dasharray="5 5" fill="none" marker-end="url(#arrow-ghost)" />
+
+    <rect x="1040" y="285" width="320" height="70" class="box-ghost" />
+    <text x="1200" y="316" text-anchor="middle" class="mono ghost-text">ATTEMPT 3 (20s)</text>
+    <text x="1200" y="338" text-anchor="middle" class="mono ghost-text">UNREACHABLE</text>
+
+    <text x="660" y="382" text-anchor="middle" class="mono label-sm">20s</text>
+    <text x="820" y="258" text-anchor="middle" class="mono accent-sm">30s</text>
+    <text x="980" y="382" text-anchor="middle" class="mono label-sm">40s</text>
+    <text x="1360" y="382" text-anchor="middle" class="mono ghost-text">60s</text>
+  </g>
+
+  <line x1="90" y1="505" x2="1410" y2="505" stroke="#1e293b" stroke-width="1" stroke-opacity="0.12" />
+
+  <g id="timeline-redrive">
+    <rect x="85" y="542" width="665" height="32" fill="#ffffff" />
+    <text x="90" y="565" class="mono track-title">02 / PERSIST PENDING MARKER AND REDRIVE</text>
+
+    <line x1="90" y1="710" x2="800" y2="710" stroke="#1e293b" stroke-width="1.25" stroke-opacity="0.25" />
+    <line x1="890" y1="710" x2="1410" y2="710" stroke="#1e293b" stroke-width="1.25" stroke-opacity="0.25" />
+
+    <rect x="90" y="675" width="205" height="70" class="box-pink" />
+    <text x="192" y="704" text-anchor="middle" class="mono accent-text">SAVE MARKER</text>
+    <text x="192" y="726" text-anchor="middle" class="mono label-sm">op_id: #A9F2</text>
+
+    <path d="M 295 710 L 336 710" class="line-slate" marker-end="url(#arrow-slate)" />
+
+    <path d="M 340 635 L 340 620 L 740 620 L 740 635" class="line-thin" />
+    <text x="540" y="608" text-anchor="middle" class="mono label-md">BOUNDED PASS: 25s</text>
+
+    <rect x="340" y="675" width="400" height="70" class="box-slate" />
+    <text x="540" y="706" text-anchor="middle" class="mono label-lg">PASS 1 (25s)</text>
+    <text x="540" y="728" text-anchor="middle" class="mono label-sm">op_id: #A9F2</text>
+
+    <line x1="740" y1="658" x2="740" y2="785" stroke="#ff1493" stroke-width="2.5" />
+    <circle cx="740" cy="710" r="5" fill="#bd0067" />
+    <path d="M 740 785 L 740 805 L 660 805" class="line-pink" />
+    <text x="650" y="810" text-anchor="end" class="mono accent-text">CANCEL AT 25s · KEEP MARKER</text>
+
+    <path d="M 740 710 L 800 710" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="5 5" fill="none" />
+    <line x1="815" y1="695" x2="828" y2="725" class="line-slate" />
+    <line x1="827" y1="695" x2="840" y2="725" class="line-slate" />
+    <text x="845" y="675" text-anchor="middle" class="mono label-sm">LATER</text>
+    <path d="M 845 710 L 896 710" class="line-slate" marker-end="url(#arrow-slate)" />
+
+    <path d="M 900 618 L 900 671" class="line-pink" marker-end="url(#arrow-pink)" />
+    <text x="912" y="616" class="mono accent-text">INDEPENDENT REDRIVE</text>
+    <text x="912" y="636" class="mono label-sm">SAME op_id: #A9F2</text>
+
+    <rect x="900" y="675" width="210" height="70" class="box-slate" />
+    <text x="1005" y="706" text-anchor="middle" class="mono label-lg">REDRIVE PASS</text>
+    <text x="1005" y="728" text-anchor="middle" class="mono label-sm">BOUNDED ≤ 25s</text>
+
+    <path d="M 1110 710 L 1146 710" class="line-slate" marker-end="url(#arrow-slate)" />
+
+    <rect x="1150" y="675" width="110" height="70" class="box-slate" />
+    <text x="1205" y="715" text-anchor="middle" class="mono label-md">CONFIRMED</text>
+
+    <path d="M 1260 710 L 1291 710" class="line-pink" marker-end="url(#arrow-pink)" />
+
+    <rect x="1295" y="675" width="115" height="70" class="box-pink" />
+    <text x="1352" y="705" text-anchor="middle" class="mono accent-text">CLEAR</text>
+    <text x="1352" y="726" text-anchor="middle" class="mono accent-sm">MARKER</text>
+
+    <text x="740" y="648" text-anchor="middle" class="mono accent-sm">25s</text>
+  </g>
+</svg>

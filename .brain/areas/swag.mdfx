@@ -128,7 +128,7 @@ It also keeps every request's status, the digest of its sealed contact, and the 
 
 Reads come from `Shelf` itself, through queries that read its latest state, so a status read straight after a request never misses it.
 
-The site's `SwagIntakeApi` serves `SubmitRequest`, `WithdrawRequest`, `SwagStock` and `SwagRequestStatus`.
+The site's `SwagIntakeApi` serves `SubmitQualifiedRequest`, the legacy `SubmitRequest`, `WithdrawRequest`, `SwagStock` and `SwagRequestStatus`.
 The desk's `SwagOperatorApi` serves the operator commands, the queue, and the sealed contact.
 `SwagWorker` mounts them at `/intake` and `/operator` and checks a separate bearer token for each before any call runs. Each command also checks its own token.
 
@@ -141,12 +141,26 @@ A pending request past its deadline already counts as expired before the alarm l
 
 The address and email never enter the Domain model. An event log is permanent, and an address has to be deletable.
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/swag-storage-dark.svg" width="1200" height="800" />
+<img src="/diagrams/swag-storage-light.svg" width="1200" height="800" alt="The site seals the address with the HPKE public key. SwagWorker commits the digest to Shelf before the site writes ciphertext to SwagVaultDatabase. Only the operator holds the private key." loading="lazy" />
+</picture>
+<figcaption>The operator verifies the digest before decrypting the address for shipping. Deleting the vault row leaves the decision on Shelf.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The operator verifies the digest before decrypting the address for shipping. Deleting the vault row leaves the decision on Shelf.
+</AgentOnly>
+
 The site seals the contact with [HPKE](https://www.rfc-editor.org/rfc/rfc9180) in base mode: a P-256 key encapsulation, HKDF with SHA-256, and AES-256-GCM.
 It uses `@hpke/core`, pinned exactly, which runs on WebCrypto.
 The sealed envelope is `{v, kid, enc, ct}`.
 The associated data is `{v, kid, requestId, country}`, so an envelope cannot move to another request or claim another country.
 
-`SubmitRequest` commits the envelope's SHA-256 digest to `Shelf`.
+`SubmitQualifiedRequest` commits the envelope's SHA-256 digest to `Shelf`.
 The operator script recomputes the digest before it opens an envelope, and refuses on a mismatch.
 Anyone who swaps or rewrites a vault row after the commit gets a contact the desk will not open.
 
@@ -157,7 +171,7 @@ Only the operator script uses it.
 The vault is the `SwagVaultDatabase` D1 database. `SwagWorker` reads it, and the site writes to it through a plain D1 binding of the same database.
 A row holds the request id, the envelope, and nothing else in plain text: no country, item, email domain or key.
 
-The site sends `SubmitRequest` first and writes the vault row only after `Shelf` accepts the request, so a refused request leaves nothing behind.
+The site sends `SubmitQualifiedRequest` first and writes the vault row only after `Shelf` accepts the request, so a refused request leaves nothing behind.
 The write is `INSERT OR IGNORE`, and it is skipped for any request id already deleted, so a retry never brings a deleted address back.
 If the vault write fails after the commit, the operator declines the request as `unrecoverable_contact`.
 

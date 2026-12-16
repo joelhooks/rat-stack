@@ -86,8 +86,8 @@ The incidents come from drovr on 2026-10-23.
 - **Problem:** a request kept open across a provider call times out its caller.
 - **Primitive:** `waitUntil` at the edge, with a backstop that replays the same [idempotency](/lore/http-responses-need-validation) key.
 - **Seam:** `joinIntakeLayer` saves a ready contact with a pending-delivery marker. `JoinRequest.afterResponse` runs delivery through `waitUntil`. A five-minute sweep redrives indexed pending contacts with their submission ids.
-- **Erase:** the contact is removed after its event tombstone lands. The sweep retries indexed pending erases.
-- **Limit:** record and sweep-index writes are separate. A failed index write can strand delivery or erasure. An early erase can also prevent the request's ready commit. [`packages/core/spec/README.md`](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/README.md#weaker-environments) records both gaps and the operator backstops.
+- **Erase:** the cell commits an erase request before deleting sealed bytes. The request survives until the event tombstone lands.
+- **Limit:** a [transactional outbox](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/JoinIntakeOutbox.md) retries index updates. An early erase can still prevent the ready commit. [`packages/core/spec/README.md`](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/README.md#weaker-environments) records that race and the operator backstops.
 - **Trace and alarm:** work the caller doesn't wait for should start its own root span, linked to the request that caused it. Today delivery runs inside the request's span, and the site's private tracer drops links. Accepted joins should balance against delivered + pending + erased. The alarm for a gap is not built yet.
 - **Fence:** `packages/core/test/join-answer-at-commit.model.test.ts` and `packages/core/test/intake-sweep.model.test.ts`.
 - **Incident:** drovr's ingress forward. Five `POST /events` answered 503 after their events committed.

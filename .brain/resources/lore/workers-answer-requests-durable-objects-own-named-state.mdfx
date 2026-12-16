@@ -54,6 +54,20 @@ sources:
 A Worker is Cloudflare's program that answers requests. It runs your code in an isolate, a lightweight sandbox inside the Workers runtime.
 A Durable Object is a Worker with a globally unique name and its own storage. [What are Durable Objects?](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/)
 
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/named-storage-dark.webp" width="2496" height="1664" />
+<img src="/diagrams/named-storage-light.webp" width="2496" height="1664" alt="Worker isolates disappear with their module variables or leak them across requests. A filing drawer represents the private storage of a Durable Object selected by name." loading="lazy" />
+</picture>
+<figcaption>Calling getByName("id") reaches the same object. Only what it writes to storage survives hibernation.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Calling getByName("id") reaches the same object. Only what it writes to storage survives hibernation.
+</AgentOnly>
+
 ## Why a Worker must not rely on module state
 
 Module state can outlive a request, and that is the problem. Cloudflare lists three facts. [How Workers works](https://developers.cloudflare.com/workers/reference/how-workers-works/)

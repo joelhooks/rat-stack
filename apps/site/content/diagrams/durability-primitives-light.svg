@@ -1,0 +1,121 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1000" width="1500" height="1000">
+  <title>What each Cloudflare product tracks</title>
+  <desc>Queues retry messages, Pipelines deliver rows to a sink exactly once, Workflows persist and retry steps, and each K2 subscription can replay records from the retained log.</desc>
+  <defs>
+    <style>text {
+        font-family: monospace;
+        text-rendering: geometricPrecision;
+      }
+    </style>
+  </defs>
+  <g id="background">
+    <rect x="0" y="0" width="1500" height="1000" fill="#ffffff" />
+  </g>
+  <g id="schematic-grid" fill="none">
+    <rect x="90" y="110" width="1320" height="780" stroke="#1e293b" stroke-opacity="0.45" stroke-width="1.5" />
+    <line x1="270" y1="110" x2="270" y2="890" stroke="#1e293b" stroke-opacity="0.45" stroke-width="1.5" />
+    <line x1="555" y1="110" x2="555" y2="890" stroke="#1e293b" stroke-opacity="0.14" stroke-width="1.5" />
+    <line x1="840" y1="110" x2="840" y2="890" stroke="#1e293b" stroke-opacity="0.14" stroke-width="1.5" />
+    <line x1="1125" y1="110" x2="1125" y2="890" stroke="#1e293b" stroke-opacity="0.14" stroke-width="1.5" />
+    <line x1="90" y1="290" x2="1410" y2="290" stroke="#1e293b" stroke-opacity="0.75" stroke-width="1.25" />
+    <line x1="90" y1="440" x2="1410" y2="440" stroke="#1e293b" stroke-opacity="0.14" stroke-width="1.5" />
+    <line x1="90" y1="590" x2="1410" y2="590" stroke="#1e293b" stroke-opacity="0.14" stroke-width="1.5" />
+    <line x1="90" y1="740" x2="1410" y2="740" stroke="#1e293b" stroke-opacity="0.14" stroke-width="1.5" />
+    <circle cx="270" cy="290" r="2.5" fill="#b20f60" stroke="none" />
+    <circle cx="555" cy="290" r="2" fill="#b20f60" stroke="none" />
+    <circle cx="840" cy="290" r="2" fill="#b20f60" stroke="none" />
+    <circle cx="1125" cy="290" r="2" fill="#b20f60" stroke="none" />
+    <circle cx="1410" cy="290" r="2" fill="#b20f60" stroke="none" />
+  </g>
+  <g id="row-labels">
+    <circle cx="118" cy="365" r="2.5" fill="#b20f60" />
+    <text x="134" y="370" font-size="24" font-weight="600" fill="#1e293b" letter-spacing="0.02em">Unit</text>
+    <circle cx="118" cy="515" r="2.5" fill="#b20f60" />
+    <text x="134" y="520" font-size="24" font-weight="600" fill="#1e293b" letter-spacing="0.02em">Storage</text>
+    <circle cx="118" cy="665" r="2.5" fill="#b20f60" />
+    <text x="134" y="670" font-size="24" font-weight="600" fill="#1e293b" letter-spacing="0.02em">Delivery</text>
+    <circle cx="118" cy="815" r="2.5" fill="#b20f60" />
+    <text x="134" y="820" font-size="24" font-weight="600" fill="#1e293b" letter-spacing="0.02em">Use for</text>
+  </g>
+  <g id="col-queues">
+    <g id="icon-queues" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="376" y1="158" x2="444" y2="158" stroke="#1e293b" stroke-width="1.25" />
+      <line x1="376" y1="186" x2="444" y2="186" stroke="#1e293b" stroke-width="1.25" />
+      <rect x="382" y="164" width="12" height="16" rx="1.5" stroke="#1e293b" stroke-width="1.25" />
+      <rect x="400" y="164" width="12" height="16" rx="1.5" stroke="#1e293b" stroke-width="1.25" />
+      <rect x="418" y="164" width="12" height="16" rx="1.5" stroke="#b20f60" stroke-width="1.5" />
+      <line x1="435" y1="172" x2="451" y2="172" stroke="#b20f60" stroke-width="1.5" />
+      <polyline points="446,167 451,172 446,177" stroke="#b20f60" stroke-width="1.5" />
+    </g>
+    <text x="412.5" y="238" text-anchor="middle" font-size="32" font-weight="700" fill="#1e293b">Queues</text>
+    <text x="412.5" y="370" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">message</text>
+    <text x="412.5" y="520" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">queue</text>
+    <text x="412.5" y="658" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">
+      <tspan x="412.5" dy="0">ack() or retry()</tspan>
+      <tspan x="412.5" dy="32">per message</tspan>
+    </text>
+    <text x="412.5" y="820" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">individual jobs</text>
+  </g>
+  <g id="col-pipelines">
+    <g id="icon-pipelines" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="664" cy="172" r="5" stroke="#1e293b" stroke-width="1.25" />
+      <line x1="669" y1="172" x2="686" y2="172" stroke="#1e293b" stroke-width="1.25" />
+      <polygon points="696,161 707,172 696,183 685,172" stroke="#b20f60" stroke-width="1.5" />
+      <line x1="707" y1="172" x2="722" y2="172" stroke="#b20f60" stroke-width="1.5" />
+      <rect x="722" y="160" width="16" height="24" rx="2" stroke="#1e293b" stroke-width="1.25" />
+      <line x1="722" y1="168" x2="738" y2="168" stroke="#1e293b" stroke-width="1.5" />
+      <line x1="722" y1="176" x2="738" y2="176" stroke="#1e293b" stroke-width="1.5" />
+    </g>
+    <text x="697.5" y="238" text-anchor="middle" font-size="32" font-weight="700" fill="#1e293b">Pipelines</text>
+    <text x="697.5" y="370" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">event</text>
+    <text x="697.5" y="520" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">R2 table or files</text>
+    <text x="697.5" y="670" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b"><tspan x="697.5" dy="-12">sink delivers</tspan><tspan x="697.5" dy="32">exactly once</tspan></text>
+    <text x="697.5" y="820" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">analytics</text>
+  </g>
+  <g id="col-workflows">
+    <g id="icon-workflows" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="946" y="165" width="14" height="14" rx="2" stroke="#1e293b" stroke-width="1.25" />
+      <line x1="960" y1="172" x2="974" y2="172" stroke="#1e293b" stroke-width="1.25" />
+      <rect x="974" y="165" width="14" height="14" rx="2" stroke="#b20f60" stroke-width="1.5" />
+      <path d="M 976 161 A 8 8 0 0 1 991 161" stroke="#b20f60" stroke-width="1.25" />
+      <polyline points="989,158 991,161 987,162" stroke="#b20f60" stroke-width="1.25" />
+      <line x1="988" y1="172" x2="1002" y2="172" stroke="#1e293b" stroke-width="1.25" />
+      <rect x="1002" y="165" width="14" height="14" rx="2" stroke="#1e293b" stroke-width="1.25" />
+    </g>
+    <text x="982.5" y="238" text-anchor="middle" font-size="32" font-weight="700" fill="#1e293b">Workflows</text>
+    <text x="982.5" y="370" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">process</text>
+    <text x="982.5" y="508" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">
+      <tspan x="982.5" dy="0">persisted step</tspan>
+      <tspan x="982.5" dy="32">results</tspan>
+    </text>
+    <text x="982.5" y="670" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">retry each step</text>
+    <text x="982.5" y="808" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">
+      <tspan x="982.5" dy="0">ordered steps</tspan>
+      <tspan x="982.5" dy="32">and waits</tspan>
+    </text>
+  </g>
+  <g id="col-k2">
+    <g id="icon-k2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="1234" y="156" width="22" height="32" rx="1.5" stroke="#1e293b" stroke-width="1.25" />
+      <line x1="1234" y1="164" x2="1256" y2="164" stroke="#1e293b" stroke-width="1.5" />
+      <line x1="1234" y1="172" x2="1256" y2="172" stroke="#1e293b" stroke-width="1.5" />
+      <line x1="1234" y1="180" x2="1256" y2="180" stroke="#1e293b" stroke-width="1.5" />
+      <line x1="1238" y1="168" x2="1252" y2="168" stroke="#b20f60" stroke-width="2" />
+      <line x1="1256" y1="168" x2="1276" y2="158" stroke="#b20f60" stroke-width="1.25" />
+      <line x1="1256" y1="168" x2="1276" y2="172" stroke="#b20f60" stroke-width="1.25" />
+      <line x1="1256" y1="168" x2="1276" y2="186" stroke="#b20f60" stroke-width="1.25" />
+      <circle cx="1280" cy="158" r="3.5" stroke="#1e293b" stroke-width="1.25" />
+      <circle cx="1280" cy="172" r="3.5" stroke="#b20f60" stroke-width="1.5" />
+      <circle cx="1280" cy="186" r="3.5" stroke="#1e293b" stroke-width="1.25" />
+    </g>
+    <text x="1267.5" y="238" text-anchor="middle" font-size="32" font-weight="700" fill="#1e293b">K2</text>
+    <text x="1267.5" y="370" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">record</text>
+    <text x="1267.5" y="520" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">retained log</text>
+    <text x="1267.5" y="658" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">
+      <tspan x="1267.5" dy="0">replay per</tspan>
+      <tspan x="1267.5" dy="32">subscription</tspan>
+    </text>
+    <text x="1267.5" y="820" text-anchor="middle" font-size="24" font-weight="400" fill="#1e293b">many readers</text>
+  </g>
+</svg>
