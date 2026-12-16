@@ -112,7 +112,9 @@ Lean 4.37.0 checks 20 theorems across three models.
 
 ## How to check
 
-Run `pnpm spec:telemetry` in the checkout. The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence and unchecked claims by law. It also names the theorems and counts the test cases. Pull requests include the same report in the job summary.
+The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence tiers and counts theorems and vectors. For each law, `declaresNotChecked` indicates whether the ledger marks any claim as unchecked. See the [conformance ledger in SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) for individual unchecked claims and the checks cited for each law.
+
+Run `pnpm spec:telemetry` in the checkout. Pull requests include the same report in the job summary.
 
 ### Compare your implementation
 
@@ -146,7 +148,7 @@ Run `pnpm --filter @rat-stack/core test test/delivery-replay-spec.test.ts`. The 
 
 The recipient applies a submission and the reply disappears. The sender retries with the same key. The recipient recognizes the key and returns a receipt without applying the submission again.
 
-After five attempts without confirmation, the sender records a dead letter. The test supplies the recipient ledger and this retry policy. Effects at an external provider remain `not-checked`.
+After five attempts without confirmation, the sender records a dead letter. The [local workerd test](https://github.com/joelhooks/rat-stack/blob/a2de9a27c3c7c3b950daff65a5d2cfb1ee6a4551/apps/site/test/delivery-replay.runtime.test.ts) restarts the [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) and checks that the dead letter stays final. External provider effects and production recovery remain `not-checked`.
 
 ### Check recovery after a crash
 
