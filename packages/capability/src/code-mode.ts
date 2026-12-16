@@ -22,4 +22,5 @@ export {
   type DeclarationPlacement,
   type ExecuteOptions,
   type CodeModeProjection,
+  type StaticSurfaceNotes,
 } from "./to-code-mode.js";

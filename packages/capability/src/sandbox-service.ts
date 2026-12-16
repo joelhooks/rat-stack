@@ -13,3 +13,8 @@ export { SandboxError } from "./sandbox-error.js";
 export { diagnosticLedger, invokeFailure } from "./sandbox-invoke.js";
 
 export type { WireOutcome } from "./sandbox-invoke.js";
+
+export {
+  forbiddenGuestGlobals,
+  type ForbiddenGuestGlobal,
+} from "./sandbox-guest-globals.js";

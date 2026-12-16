@@ -15,6 +15,7 @@
           "effect/crypto/Digest",
           "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
+          "effect/http/HttpClientRequest",
           "effect/http/HttpClientResponse",
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner"

@@ -210,6 +210,7 @@ const bridgeFactory = () => {
     }
   };
   const console = freeze({ debug: capture("debug"), error: capture("error"), info: capture("info"), log: capture("log"), warn: capture("warn") });
+  defineProperty(globalThis, "console", { value: console, writable: false, configurable: false });
   const deliver = (id, encoded) => {
     const waiter = pending[id];
     delete pending[id];
@@ -375,7 +376,7 @@ rl.on("line", (text) => {
   }, timeoutMillis);
   let program;
   try {
-    program = new Script("__ratstack.start(async function (tools, console) {\n" + message.code + "\n})", { filename: "program.js" });
+    program = new Script('__ratstack.start(async function (tools, console) {\n"use strict";\n' + message.code + "\n})", { filename: "program.js" });
   } catch {
     finish({ type: "error", reason: "parse", message: "The program has invalid JavaScript syntax" });
     return;
@@ -491,6 +492,12 @@ const makeSubprocess = (options?: SubprocessOptions) =>
       names: readonly string[],
       limits: SandboxLimits
     ) {
+      const { checkProgram } = yield* Effect.promise(
+        () => import("./sandbox-program.js")
+      );
+
+      yield* checkProgram(code, limits.maxCodeBytes);
+
       const handle = yield* spawner.spawn(command).pipe(
         Effect.mapError(
           (error) =>

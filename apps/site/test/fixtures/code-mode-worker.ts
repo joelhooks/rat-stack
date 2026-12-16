@@ -76,13 +76,26 @@ const sandboxLimited = implement(
   limitedExecute.capability.handler
 );
 
-const projection = toHttpApi(
-  "CodeModeTest",
-  [execute, search, read, assetProbe, sandboxProbe, sandboxLimited],
-  {
-    prefix: "/api",
-  }
-);
+const sandboxSetupProbeContract = defineContract("sandboxSetupProbe", {
+  description: "Refuse startup when a forbidden guest global is locked",
+  failure: ExecuteFailure,
+  input: ExecuteInput,
+  output: ExecuteResult,
+});
+
+const withLockedGuestGlobal = (
+  binding: WorkerLoaderBinding
+): WorkerLoaderBinding => ({
+  load: (code) =>
+    binding.load({
+      ...code,
+      modules: {
+        ...code.modules,
+        [code.mainModule]: `Object.defineProperty(globalThis, "connect", { value: "fixture", configurable: false });\n${code.modules[code.mainModule]}`,
+        "program.js": `${code.modules["program.js"]}\nthrow new Error("The refused guest module evaluated");`,
+      },
+    }),
+});
 
 export default class CodeModeWorker extends Cloudflare.Worker<CodeModeWorker>()(
   "CodeModeWorker",
@@ -112,6 +125,29 @@ export default class CodeModeWorker extends Cloudflare.Worker<CodeModeWorker>()(
     const bindings = environment as {
       readonly CODE_SANDBOX: WorkerLoaderBinding;
     };
+
+    const setupSandbox = layerWorkerLoader(
+      withLockedGuestGlobal(bindings.CODE_SANDBOX),
+      sandboxLimits
+    );
+
+    const sandboxSetupProbe = implement(sandboxSetupProbeContract, (input) =>
+      probeExecute.capability.handler(input).pipe(Effect.provide(setupSandbox))
+    );
+
+    const projection = toHttpApi(
+      "CodeModeTest",
+      [
+        execute,
+        search,
+        read,
+        assetProbe,
+        sandboxProbe,
+        sandboxLimited,
+        sandboxSetupProbe,
+      ],
+      { prefix: "/api" }
+    );
 
     return {
       fetch: yield* HttpRouter.toHttpEffect(
