@@ -7,6 +7,7 @@ import { DeployReportSchema, deployReport } from "./contracts.js";
 import type { DeployVerdict } from "./contracts.js";
 import { runDeploy } from "./machine.js";
 import { PlanRowSchema } from "./plan.js";
+import { ProfileNameSchema } from "./profile-name.js";
 import { ReceiptStore } from "./receipt-store.js";
 import { deployRollback } from "./rollback.js";
 import { CommitShaSchema } from "./source.js";
@@ -44,7 +45,7 @@ const input = Schema.Struct({
   allow: Schema.optionalKey(Schema.Array(PlanRowSchema)),
   expectSha: Schema.optionalKey(CommitShaSchema),
   ownerApproved: Schema.optionalKey(Schema.Boolean),
-  profile: Schema.NonEmptyString,
+  profile: ProfileNameSchema,
   redeployRolledBack: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
       "Deploy the version Alchemy state records for each no-op Worker whose live version differs, such as after a rollback",
