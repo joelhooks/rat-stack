@@ -228,6 +228,44 @@ it.layer(TestHost.layer())("community roster", (test) => {
         expect(container.querySelectorAll("h3 a")).toHaveLength(
           cafe.people.length
         );
+
+        const cloudflareCount = cafe.people.filter((person) =>
+          [
+            person.name,
+            person.id,
+            ...person.handles.map((handle) => handle.handle),
+            ...person.topics,
+            ...person.packages,
+            ...person.repos.map((repo) => repo.repo),
+          ].some((field) => field.toLowerCase().includes("cloudflare"))
+        ).length;
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            window.location.hash = "#topic%3Acloudflare";
+            window.dispatchEvent(new HashChangeEvent("hashchange"));
+          }),
+          () =>
+            Effect.sync(() => {
+              window.location.hash = "";
+            })
+        );
+        yield* TestHost.settle;
+        expect(input.value).toBe("cloudflare");
+        expect(container.querySelectorAll("h3 a")).toHaveLength(
+          cloudflareCount
+        );
+
+        window.location.hash = "#profile%3Asam-goodwin";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+        yield* TestHost.settle;
+        expect(input.value).toBe("");
+        expect(container.querySelectorAll("h3 a")).toHaveLength(
+          cafe.people.length
+        );
+        expect(
+          container.querySelector('[id="profile:sam-goodwin"]')
+        ).not.toBeNull();
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
   );
 });
