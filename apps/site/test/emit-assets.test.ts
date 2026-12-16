@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { HttpRouter } from "effect/http";
+import { DomUtils, parseDocument } from "htmlparser2";
 
 import { TubeData } from "../../web/src/client/tube/data.ts";
 import { ContentAssetManifest, emitAssets } from "../scripts/emit-assets.ts";
@@ -24,6 +25,11 @@ import {
 import { TestSandbox } from "./test-sandbox.js";
 
 const diagrams = new Map([
+  ["/lore/alchemy-domain", "alchemy-domain.svg"],
+  ["/systems/catalog", "catalog-events.svg"],
+  ["/systems/interest", "interest-outbox.svg"],
+  ["/systems/analytics", "analytics-three-destinations.svg"],
+  ["/systems/turbo-cache", "turbo-cache-trust.svg"],
   ["/systems/swag", "swag-storage.svg"],
   ["/systems/auth", "feedback-approval.svg"],
   [
@@ -39,6 +45,41 @@ const diagrams = new Map([
 
 const diagramPath = (name: string, theme: "light" | "dark") =>
   `/diagrams/${name.replace(".", `-${theme}.`)}`;
+
+const expectDiagram = (
+  route: string,
+  diagram: string,
+  html: string,
+  body: string
+) => {
+  const image = DomUtils.getElementsByTagName(
+    "img",
+    parseDocument(html).children
+  ).find((element) => element.attribs.src === diagramPath(diagram, "light"));
+
+  expect(image?.attribs.alt?.trim(), route).toBeTruthy();
+  const picture = image?.parent?.children ?? [];
+
+  const source = DomUtils.getElementsByTagName("source", picture).find(
+    (element) => element.attribs.media === "(prefers-color-scheme: dark)"
+  );
+
+  expect(source?.attribs.srcset, route).toBe(diagramPath(diagram, "dark"));
+
+  const caption = DomUtils.getElementsByTagName(
+    "figcaption",
+    image?.parent?.parent?.children ?? []
+  )
+    .map((element) => DomUtils.textContent(element))
+    .join("")
+    .trim();
+
+  expect(caption, route).not.toBe("");
+  expect(body, route).toContain(caption);
+  expect(body, route).not.toMatch(
+    /<\/?(?:picture|source|img|figure|figcaption)\b/iu
+  );
+};
 
 const manifestAt = Effect.fnUntraced(function* manifestAt(directory: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -195,16 +236,7 @@ it.effect(
               const diagram = diagrams.get(page.route);
 
               if (diagram !== undefined) {
-                expect(html, page.route).toContain(
-                  diagramPath(diagram, "light")
-                );
-                expect(html, page.route).toContain(
-                  diagramPath(diagram, "dark")
-                );
-                expect(html, page.route).toContain("<figcaption>");
-                expect(body, page.route).not.toMatch(
-                  /<\/?(?:picture|source|img|figure|figcaption)\b/iu
-                );
+                expectDiagram(page.route, diagram, html, body);
               }
 
               expect(html).not.toMatch(svxLink);

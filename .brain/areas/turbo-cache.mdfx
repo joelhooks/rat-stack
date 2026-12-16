@@ -95,6 +95,20 @@ Deploy builds and worker gates do not take the reader yet.
 Turbo owns optional signature verification; the Worker preserves the signature tag without verifying archive contents.
 rat-stack CI turns signing on with `remoteCache.signature` in `turbo.json` and the `TURBO_REMOTE_CACHE_SIGNATURE_KEY` secret.
 Turbo signs every upload and rejects an artifact with a missing or wrong signature.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/turbo-cache-trust-dark.svg" width="1200" height="800" />
+<img src="/diagrams/turbo-cache-trust-light.svg" width="1200" height="800" alt="Pull request checks fetch artifacts with TURBO_READER_TOKEN and verify signatures in Turbo. The Worker refuses reader uploads. Main pushes and the uncached nightly use TURBO_TOKEN to upload signed artifacts. R2 expires team-scoped copies after seven days." loading="lazy" />
+</picture>
+<figcaption>Turbo checks the signature. The Worker checks who may read or write. The nightly run writes fresh artifacts without reading cached results.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Turbo checks the signature. The Worker checks who may read or write. The nightly run writes fresh artifacts without reading cached results.
+</AgentOnly>
 A leaked cache token or bucket access alone cannot plant one.
 
 The key is symmetric, and pull request code can read it, so a signature does not prove an artifact came from reviewed code.
