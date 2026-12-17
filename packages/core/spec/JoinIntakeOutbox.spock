@@ -1,0 +1,359 @@
+type Fault =
+    | None
+    | Split
+    | Unordered
+    | NoRearm
+    | StaleAck
+    | SweepClear
+    | LateWake
+    | DropExpiry
+    | ForgetClear
+
+const BUG: Fault;
+const MAX_SEQ: Int;
+const DEADLINE: Int = 2;
+
+type Revision = 0..=MAX_SEQ;
+
+type Slot = 1..=2;
+
+type Sweep =
+    | Idle
+    | Selected
+    | Empty
+
+struct Packet {
+    seq: Revision,
+    wanted: Bool,
+}
+
+const EMPTY: Packet = Packet { seq: 0, wanted: false };
+
+struct State {
+    payload: Bool,
+    delivery: Bool,
+    request: Bool,
+    erased: Bool,
+    seq: Revision,
+    acked: Revision,
+    wake: 0..=3,
+    due: Bool,
+    packet: Map<Slot, Packet>,
+    reply: Map<Slot, Revision>,
+    watermark: Revision,
+    indexed: Bool,
+    highest: Revision,
+    latest: Bool,
+    selected: Sweep,
+    online: Bool,
+}
+
+fn retry(payload: Bool) -> Int {
+    if payload && BUG == LateWake { 3 } else { 1 }
+}
+
+fn arm(payload: Bool, dirty: Bool) -> Int {
+    if dirty { retry(payload) } else if payload { DEADLINE } else { 0 }
+}
+
+impl State {
+    fn owed(self) -> Bool {
+        self.request || self.delivery
+    }
+
+    fn dirty(self) -> Bool {
+        self.seq > self.acked
+    }
+
+    action init() -> State {
+        State {
+            payload: false,
+            delivery: false,
+            request: false,
+            erased: false,
+            seq: 0,
+            acked: 0,
+            wake: 0,
+            due: false,
+            packet: {i -> EMPTY for i: Slot},
+            reply: {i -> 0 for i: Slot},
+            watermark: 0,
+            indexed: false,
+            highest: 0,
+            latest: false,
+            selected: Idle,
+            online: true,
+        }
+    }
+
+    fn commit(self, payload: Bool, delivery: Bool, request: Bool, erased: Bool) -> State {
+        let seq = if BUG == Split { self.seq } else { self.seq + 1 };
+        Self {
+            ..self,
+            payload,
+            delivery,
+            request,
+            erased,
+            seq,
+            wake: arm(payload, seq > self.acked),
+        }
+    }
+
+    action SaveDelivery(self) -> State {
+        require !self.erased && !self.due;
+        self.commit(true, true, false, false)
+    }
+
+    action SaveSettled(self) -> State {
+        require !self.erased && !self.due;
+        self.commit(true, false, false, false)
+    }
+
+    action RequestErase(self) -> State {
+        require !self.request;
+        self.commit(self.payload, self.delivery, true, true)
+    }
+
+    action Remove(self) -> State {
+        require self.payload;
+        self.commit(false, false, self.request, true)
+    }
+
+    action Complete(self) -> State {
+        require self.request && !self.payload;
+        self.commit(false, false, false, true)
+    }
+
+    action TimePasses(self) -> State {
+        require self.payload && !self.due;
+        Self {
+            ..self,
+            due: true,
+        }
+    }
+
+    action Expire(self) -> State {
+        require self.due && self.payload && BUG != DropExpiry;
+        self.commit(false, false, self.request, true)
+    }
+
+    action Capture(self, i: Slot) -> State {
+        require self.dirty() && !(self.due && self.payload);
+        require self.packet[i].seq == 0 && self.reply[i] == 0;
+        let packet = Packet { seq: self.seq, wanted: self.owed() };
+        Self {
+            ..self,
+            packet: self.packet.update(i, packet),
+            wake: if BUG == NoRearm { 0 } else { retry(self.payload) },
+        }
+    }
+
+    action Apply(self, i: Slot) -> State {
+        let packet = self.packet[i];
+        require self.online && packet.seq > 0;
+        let accept = packet.seq > self.watermark || BUG == Unordered;
+        let watermark = if BUG == ForgetClear && !packet.wanted { 0 } else { packet.seq };
+        let newest = packet.seq > self.highest;
+        Self {
+            ..self,
+            packet: self.packet.update(i, EMPTY),
+            reply: self.reply.update(i, packet.seq),
+            watermark: if accept { watermark } else { self.watermark },
+            indexed: if accept { packet.wanted } else { self.indexed },
+            highest: if newest { packet.seq } else { self.highest },
+            latest: if newest { packet.wanted } else { self.latest },
+        }
+    }
+
+    action Ack(self, i: Slot) -> State {
+        require self.reply[i] > 0 && !(self.due && self.payload);
+        let acked = if self.reply[i] == self.seq || BUG == StaleAck {
+            self.seq
+        } else {
+            self.acked
+        };
+        Self {
+            ..self,
+            acked,
+            reply: self.reply.update(i, 0),
+            wake: arm(self.payload, self.seq > acked),
+        }
+    }
+
+    action Crash(self, i: Slot) -> State {
+        require self.packet[i].seq > 0 || self.reply[i] > 0;
+        Self {
+            ..self,
+            packet: self.packet.update(i, EMPTY),
+            reply: self.reply.update(i, 0),
+        }
+    }
+
+    action ToggleIndex(self) -> State {
+        Self {
+            ..self,
+            online: !self.online,
+        }
+    }
+
+    action Select(self) -> State {
+        require self.indexed && self.selected == Idle;
+        Self {
+            ..self,
+            selected: Selected,
+        }
+    }
+
+    action SelectEmpty(self) -> State {
+        require !self.owed() && self.selected == Selected;
+        Self {
+            ..self,
+            selected: Empty,
+        }
+    }
+
+    action Sweep(self) -> State {
+        require self.selected != Idle;
+        let clear = self.selected == Empty && BUG == SweepClear;
+        Self {
+            ..self,
+            selected: Idle,
+            indexed: self.indexed && !clear,
+        }
+    }
+
+    action DropExpiry(self) -> State {
+        require BUG == DropExpiry && self.due && self.payload;
+        Self {
+            ..self,
+            wake: 0,
+        }
+    }
+
+    action write(self) -> State {
+        require self.seq < MAX_SEQ;
+        any {
+            self.SaveDelivery(),
+            self.SaveSettled(),
+            self.RequestErase(),
+            self.Remove(),
+            self.Complete(),
+            self.Expire(),
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.write(),
+            self.ToggleIndex(),
+            self.Select(),
+            self.TimePasses(),
+            self.SelectEmpty(),
+            self.Sweep(),
+            self.DropExpiry(),
+            any i: Slot { self.Capture(i), self.Apply(i), self.Ack(i), self.Crash(i) },
+        }
+    }
+
+    fn TypeOK(self) -> Bool {
+        self.acked <= self.seq
+        && self.watermark <= self.seq
+        && self.highest <= self.seq
+        && (self.delivery ==> self.payload)
+        && all i: Slot {
+            self.packet[i].seq <= self.seq && self.reply[i] <= self.seq
+        }
+    }
+
+    fn NoResurrect(self) -> Bool {
+        self.indexed == self.latest
+    }
+
+    fn OwedIsFindable(self) -> Bool {
+        self.owed() ==> (self.indexed || (self.dirty() && self.wake > 0))
+    }
+
+    fn CleanAgrees(self) -> Bool {
+        !self.dirty() ==> (self.watermark == self.seq && self.indexed == self.owed())
+    }
+
+    fn DirtyArmed(self) -> Bool {
+        self.dirty() ==> self.wake > 0
+    }
+
+    fn Retention(self) -> Bool {
+        self.payload ==> (self.wake > 0 && self.wake <= DEADLINE)
+    }
+}
+
+model safe {
+    const MAX_SEQ = 4;
+    const BUG = None;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::TypeOK,
+        State::NoResurrect,
+        State::OwedIsFindable,
+        State::CleanAgrees,
+        State::DirtyArmed,
+        State::Retention,
+    ];
+}
+
+model DropExpiry {
+    ..safe;
+    const BUG = DropExpiry;
+    invariants = [State::Retention];
+    expect = invariant(State::Retention);
+}
+
+model ForgetClear {
+    ..safe;
+    const BUG = ForgetClear;
+    invariants = [State::NoResurrect];
+    expect = invariant(State::NoResurrect);
+}
+
+model LateWake {
+    ..safe;
+    const BUG = LateWake;
+    invariants = [State::Retention];
+    expect = invariant(State::Retention);
+}
+
+model NoRearm {
+    ..safe;
+    const BUG = NoRearm;
+    invariants = [State::DirtyArmed];
+    expect = invariant(State::DirtyArmed);
+}
+
+model Split {
+    ..safe;
+    const BUG = Split;
+    invariants = [State::OwedIsFindable];
+    expect = invariant(State::OwedIsFindable);
+}
+
+model StaleAck {
+    ..safe;
+    const BUG = StaleAck;
+    invariants = [State::CleanAgrees];
+    expect = invariant(State::CleanAgrees);
+}
+
+model SweepClear {
+    ..safe;
+    const BUG = SweepClear;
+    invariants = [State::OwedIsFindable];
+    expect = invariant(State::OwedIsFindable);
+}
+
+model Unordered {
+    ..safe;
+    const BUG = Unordered;
+    invariants = [State::NoResurrect];
+    expect = invariant(State::NoResurrect);
+}
