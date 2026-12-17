@@ -204,7 +204,7 @@ foldkit-dials is a clear example of the Foldkit rule that every change is a Mess
 
 ## Where rat-stack sits
 
-Rat-stack uses the same four parts and adds [the fence](/lore/the-fence). This comparison is from rat-stack commit `3fb103b`.
+Rat-stack uses the same four parts and adds [the fence](/lore/the-fence). This comparison is from rat-stack commit `3fb103b`. `Mischief` names the site Worker, and `RpcBackend` is the private Worker that handles RPC calls.
 
 - **Alchemy Worker shape**:
   - rat-stack: Class form: `Cloudflare.Worker<Mischief>()`, `Cloudflare.Workers.RpcWorker`, `Cloudflare.Website.Foldkit`

@@ -62,6 +62,6 @@ A human-driven signup check found a five-second application-submission timeout a
 [Commit 222edd8](https://github.com/joelhooks/rat-stack/commit/222edd833ccc19f41da236f6556a5a09dace1582) raised the timeout to twenty seconds and made timeout request an immediate retry.
 
 - The [intake test](https://github.com/joelhooks/rat-stack/blob/222edd833ccc19f41da236f6556a5a09dace1582/packages/core/test/interest-intake.test.ts) uses `TestClock` and a hanging fake HTTP client to check the retry outcome.
-- The [route test](https://github.com/joelhooks/rat-stack/blob/222edd833ccc19f41da236f6556a5a09dace1582/apps/mischief/test/interest.test.ts) checks that GET and POST to `/confirm` return 308. It also checks that the GET redirect preserves the token query.
+- The site Worker’s [route test](https://github.com/joelhooks/rat-stack/blob/222edd833ccc19f41da236f6556a5a09dace1582/apps/mischief/test/interest.test.ts) checks that GET and POST to `/confirm` return 308. It also checks that the GET redirect preserves the token query.
 
 These checks can run without repeating the live check.

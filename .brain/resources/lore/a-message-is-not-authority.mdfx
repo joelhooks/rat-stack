@@ -59,7 +59,7 @@ Only the board owner can change who may publish.
 ## A name outlasts a process
 
 An [AT Protocol](/lore/at-protocol) identifier stays with Bulletin across restarts.
-In [Rat King](/lore/rat-king), a running process borrows custody of the mailbox through a [lease](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/runtime/lease.json).
+In the [Rat King](/lore/rat-king) agent mail system, a running process borrows custody of the mailbox through a [lease](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/lexicons/sh/mschf/ratking/runtime/lease.json).
 The lease has an ID, a generation number and an expiry time.
 
 While Bulletin’s first reader pauses, a second reader takes over with a new generation.

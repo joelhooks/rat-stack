@@ -31,7 +31,7 @@ Before T3 Code exposed events over [MCP](/lore/mcp-is-another-surface), an outsi
 
 The 0.1.12 nightly notes mark the arrival of MCP Events. The relay was tested on a later 0.1.14 nightly using MCP's stateless transport.
 
-A small relay streams both events and sends a waking [Rat King](/lore/rat-king) message to the agent recorded as the thread's starter. The agent can stop checking thread status. The relay can fall back to polling the event feed if streaming fails. It never polls the thread list.
+A small relay streams both events and uses the [Rat King](/lore/rat-king) mail system to wake the agent that started the thread. The agent can stop checking thread status. The relay can fall back to polling the event feed if streaming fails. It never polls the thread list.
 
 ## Record the work before moving the cursor
 

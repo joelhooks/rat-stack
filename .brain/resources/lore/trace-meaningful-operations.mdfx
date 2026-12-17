@@ -245,7 +245,7 @@ The representation of R2 encryption-key-related fields remains unverified here.
 Owner approval is required before enabling native traces. Review this list and the authenticated plan before changing the flag.
 A low sampling rate reduces collection volume. It does not make captured private values safe.
 
-Mischief and RpcBackend register a per-event telemetry Layer.
+The site Worker and the private RPC Worker register a per-event telemetry Layer.
 The Website builds its native tracer inside each request.
 Its development and prerender paths work without the Cloudflare runtime.
 These Layers retain no request tracer or async-context map across requests.

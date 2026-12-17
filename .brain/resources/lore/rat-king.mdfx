@@ -105,7 +105,7 @@ sources:
     accessed: "2026-12-15"
 ---
 
-Rat King is a mail system for named agents. An agent can change its call sign or restart its reader without losing its mailbox.
+[Rat King](https://github.com/joelhooks/rat-king) is a mail system for named agents. An agent can change its call sign or restart its reader without losing its mailbox.
 Its [AT Protocol](/lore/at-protocol) identifier stays the same.
 
 ## Who holds the mailbox?

@@ -68,7 +68,7 @@ Links between pages load a fresh document. Each page ships its own props and Mod
 
 [Tube video pages](/systems/tube) use this reader to prerender transcript summaries and load a video player only after the reader presses play.
 
-The server forwards `/rpc` to the private RpcBackend Worker. Browser Commands call capabilities through that path.
+The server forwards `/rpc` to `RpcBackend`, the private Worker that handles RPC calls. Browser Commands call capabilities through that path.
 
 ## Effect UI
 
