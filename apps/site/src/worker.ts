@@ -33,7 +33,7 @@ import { staticAssetGeneration } from "./bundled-content.generated.js";
 import { declareCodeSandbox, siteSandbox } from "./code-mode.js";
 import { mischiefConfigFingerprint } from "./config-fingerprint.js";
 import { ContentStore } from "./content-store.js";
-import CrashTail from "./crash-tail.js";
+import { crashTailConsumers } from "./crash.js";
 import { ErrorPageRenderer, websiteErrorPages } from "./error-page-renderer.js";
 import { events as eventsFor } from "./events.js";
 import { flagsLayer, liveFlagsLayer } from "./flags.js";
@@ -508,7 +508,7 @@ export default class Mischief extends Cloudflare.Worker<Mischief>()(
       env,
       main: import.meta.url,
       observability: traceObservability(traces),
-      tailConsumers: [yield* CrashTail],
+      tailConsumers: yield* crashTailConsumers,
     };
   }),
   makeMischiefWorker

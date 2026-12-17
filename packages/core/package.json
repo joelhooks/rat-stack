@@ -168,6 +168,11 @@
       "types": "./src/swag.ts",
       "import": "./dist/swag.js",
       "default": "./dist/swag.js"
+    },
+    "./crash-off": {
+      "types": "./src/crash-off.ts",
+      "import": "./dist/crash-off.js",
+      "default": "./dist/crash-off.js"
     }
   },
   "scripts": {
