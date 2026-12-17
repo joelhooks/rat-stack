@@ -61,10 +61,7 @@ export {
   type SandboxLimits,
 } from "./sandbox-service.js";
 
-export {
-  layerSubprocess,
-  type SubprocessOptions,
-} from "./sandbox-subprocess.js";
+export { layerSubprocess, type SubprocessOptions } from "./subprocess-layer.js";
 
 export {
   ExecuteInput,
@@ -77,6 +74,7 @@ export {
   type CodeModeProjection,
   type DeclarationPlacement,
   type ExecuteOptions,
+  type StaticSurfaceNotes,
 } from "./to-code-mode.js";
 
 export { ExecuteError, ExecuteFailure } from "./execute-error.js";

@@ -3,6 +3,7 @@ import type { Cause } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { SandboxError } from "./sandbox-error.js";
+import { forbiddenGuestGlobals } from "./sandbox-guest-globals.js";
 import { Sandbox, diagnosticLedger, sandboxRunner } from "./sandbox-service.js";
 import type {
   Invoke,
@@ -210,7 +211,15 @@ const bridgeFactory = () => {
     }
   };
   const console = freeze({ debug: capture("debug"), error: capture("error"), info: capture("info"), log: capture("log"), warn: capture("warn") });
-  defineProperty(globalThis, "console", { value: console, writable: false, configurable: false });
+  const forbidden = ${JSON.stringify(forbiddenGuestGlobals)};
+  for (let scope = globalThis; scope !== null; scope = Object.getPrototypeOf(scope)) {
+    for (const key of [...forbidden, "console"]) {
+      if (!Reflect.deleteProperty(scope, key) || Object.hasOwn(scope, key)) {
+        throw new ContextError("The sandbox refused to start. Guest globals remained accessible. Fix: review \`forbiddenGuestGlobals\` before retrying.");
+      }
+    }
+  }
+  defineProperty(globalThis, "console", { __proto__: null, value: console, writable: false, configurable: false });
   const deliver = (id, encoded) => {
     const waiter = pending[id];
     delete pending[id];
