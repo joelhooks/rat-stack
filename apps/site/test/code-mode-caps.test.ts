@@ -10,15 +10,14 @@ import type * as Scope from "effect/Scope";
 import type { MischiefRouteOptions } from "../src/app.js";
 import { feedbackAccess } from "../src/auth/feedback-access.js";
 import type { FeedbackBackend } from "../src/auth/feedback-access.js";
-import { legacyMcpSandbox } from "../src/legacy-mcp/durable-object.js";
-import { legacyMcpRuntime } from "../src/legacy-mcp/runtime.js";
-import type { RateLimitBindings } from "../src/rate-limits.js";
-import { sandboxLimits } from "../src/sandbox-loader.js";
-import { WorkerRpcRuntime } from "../src/sandbox-worker-loader.js";
+import { sandboxLimits, WorkerRpcRuntime } from "../src/code-mode.js";
 import type {
   WorkerDispatcher,
   WorkerLoaderBinding,
-} from "../src/sandbox-worker-loader.js";
+} from "../src/code-mode.js";
+import { legacyMcpSandbox } from "../src/legacy-mcp/durable-object.js";
+import { legacyMcpRuntime } from "../src/legacy-mcp/runtime.js";
+import type { RateLimitBindings } from "../src/rate-limits.js";
 import { makeMischief } from "../src/worker.js";
 import {
   disposeFixtureAssets,
@@ -259,7 +258,7 @@ const mischiefSender = Effect.fnUntraced(function* mischiefSender(
 const legacySender = Effect.fnUntraced(function* legacySender() {
   const forward = yield* legacyMcpRuntime(
     Layer.merge(
-      legacyMcpSandbox(scriptedLoader).pipe(Layer.provide(environmentLayer)),
+      legacyMcpSandbox(workerEnvironment).pipe(Layer.provide(environmentLayer)),
       nodeRpcRuntime
     )
   );

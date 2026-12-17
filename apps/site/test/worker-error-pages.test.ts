@@ -7,7 +7,6 @@ import type * as Scope from "effect/Scope";
 
 import type { MischiefRouteOptions } from "../src/app.js";
 import { ReaderErrorPage, readerErrorPath } from "../src/reader-error-page.js";
-import type { WorkerLoaderBinding } from "../src/sandbox-worker-loader.js";
 import { readerContentSecurityPolicy } from "../src/security.js";
 import { makeMischief } from "../src/worker.js";
 import { untouchedRawExecutionContext } from "./fixtures/execution-context.js";
@@ -85,7 +84,7 @@ const requestThroughWorker = Effect.fnUntraced(function* requestThroughWorker(
       load: () => {
         throw new Error("An error page must not invoke the sandbox");
       },
-    } satisfies WorkerLoaderBinding,
+    },
     EXECUTE_GLOBAL: rateLimit,
     EXECUTE_PER_IP: rateLimit,
     INTEREST_PER_IP: rateLimit,

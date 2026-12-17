@@ -1,8 +1,6 @@
-import {
-  resolveLimits,
-  Sandbox,
-  SandboxError,
-} from "@rat-stack/capability/sandbox-port";
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import { siteSandbox } from "@rat-stack/capability/sandbox-off";
+import { resolveLimits, Sandbox } from "@rat-stack/capability/sandbox-port";
 import { Duration, Effect, Layer } from "effect";
 
 import type {
@@ -24,25 +22,7 @@ export const layerWorkerLoader = (
   options: WorkerLoaderSandboxOptions = {}
 ): Layer.Layer<Sandbox> => {
   if (loader === undefined) {
-    const message =
-      "Code mode is unavailable. This Worker has no sandbox binding. Fix: configure `CODE_SANDBOX` before retrying.";
-
-    return Layer.succeed(Sandbox, {
-      run: Effect.fn("Sandbox.unavailable")(() =>
-        Effect.fail(
-          new SandboxError({
-            reason: "protocol",
-            logs: [],
-            message,
-            diagnostic: {
-              kind: "HostFailure",
-              tag: "SandboxUnavailable",
-              message,
-            },
-          })
-        )
-      ),
-    });
+    return siteSandbox({});
   }
 
   const timeout = Duration.fromInputUnsafe(options.timeout ?? "10 seconds");
@@ -77,4 +57,26 @@ export const layerWorkerLoader = (
     });
 
   return Layer.succeed(Sandbox, { run });
+};
+
+export type {
+  WorkerDispatcher,
+  WorkerLoaderBinding,
+  WorkerLoaderSandboxOptions,
+} from "./sandbox-worker-loader.js";
+
+export const declareCodeSandbox = Effect.gen(function* declareCodeSandbox() {
+  if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
+    yield* Cloudflare.WorkerLoader("CODE_SANDBOX");
+  }
+});
+
+export const siteWorkerSandbox = (
+  environment: Cloudflare.WorkerEnvironment["Service"]
+) => {
+  // SAFETY: Alchemy supplies the native Worker Loader declared above in its untyped environment.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The native loader is available only inside workerd.
+  const loader = environment.CODE_SANDBOX as WorkerLoaderBinding | undefined;
+
+  return layerWorkerLoader(loader, sandboxLimits);
 };

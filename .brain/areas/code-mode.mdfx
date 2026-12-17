@@ -68,7 +68,7 @@ The caller gets the result, captured logs, admitted calls in order and a `trunca
 
 Share only materialized values across requests, such as a parsed document. Never hand another request a stream or continuation that still needs I/O from the first request. This applies to an Effect `Cache`, a `ManagedRuntime` build and a long-lived XState [actor](/lore/lifecycles-are-machines). If you share a runtime, await its initialization in each request before handling it.
 
-Mischief's [sandbox adapter](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/apps/site/src/sandbox-loader.ts#L38-L51) loads the module inside each run and provides the Worker Loader layer there.
+Mischief’s [cartridge](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/cloudflare.ts) loads the guest runtime inside each run.
 
 Test a burst of concurrent requests against a cold isolate. Even a probe of `/robots.txt` can warm the runtime and hide the fault. Clan Tails saw up to 49% of requests fail in cold bursts. Look for workerd error 1101 with “Cannot perform I/O on behalf of a different request”.
 
@@ -100,9 +100,7 @@ These controls belong to the adopter. Front-desk runs code mode in production. I
 
 The [code-mode boundary](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/SECURITY.md#principals) limits the guest to its supplied tools. On Workers, `globalOutbound: null` is the platform wall. It blocks direct outbound network access from the guest.
 
-```ts path=apps/site/src/sandbox-worker-loader.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=510-516 {512} title="The host loads the guest without outbound access"
-
-```
+See the [Worker Loader implementation](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/sandbox-worker-loader.ts).
 
 The guest policy is the second wall. The host caps UTF-8 source at 65,536 bytes by default before parsing. It refuses imports and removes [forbidden globals](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-guest-globals.ts). Clan Tails contributed the guest hardening and runtime tests.
 
@@ -116,14 +114,14 @@ Keep the log budget small within the output cap. Return logs only to the caller.
 
 ## Adopt code mode in a Worker
 
-1. Sync `packages/capability`, the Worker Loader adapter and their tests from the same revision.
+1. Add `@rat-stack/code-mode` to your Worker and import `toCodeMode` from the package root. For a Node host use `layerSubprocess` from `@rat-stack/code-mode/node`.
 2. Select the read-only handlers and add the write-list test before projecting them.
 3. Call `toCodeMode` with that list. Mount its toolkit and [layer](/lore/layers-make-dependencies-explicit). Supply the handlers' services.
-4. Bind `CODE_SANDBOX` and provide `layerWorkerLoader` with your limits. Keep outbound access disabled.
+4. Import `declareCodeSandbox` and `siteWorkerSandbox` from `@rat-stack/code-mode/cloudflare`. In the Worker initializer, run `yield* declareCodeSandbox` and provide `siteWorkerSandbox(yield* Cloudflare.WorkerEnvironment)`. The cartridge declares `CODE_SANDBOX` and disables outbound access.
 5. Run the conformance and inventory checks below. Test a cold burst without a warm-up request.
 6. Deploy to a test origin and run the hosted smoke check against its HTTPS URL.
 
-```ts path=apps/site/src/worker.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=343,401-404 title="Mischief provides the adapter and declares the loader binding"
+```ts path=apps/site/src/worker.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=343,401-404 title="The original Worker wiring now supplied by the cartridge"
 
 ```
 

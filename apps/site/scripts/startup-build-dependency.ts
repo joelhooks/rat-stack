@@ -5,7 +5,7 @@ export class StartupBuildDependency extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("StartupBuildDependency", { modules: Schema.Array(Schema.String) }) {
   override get message() {
-    return `A Worker startup bundle includes build-only modules: ${this.modules.join(", ")}. Specification checks, vector files, Markdown rendering, code snippets, Shiki, and OG rendering run at content build time and would bloat every cold start. Fix: move the import into a build script under \`apps/site/scripts\` and read its generated output from \`apps/site/src\`.`;
+    return `A Worker bundle includes Node-only or build-only modules: ${this.modules.join(", ")}. These dependencies require a different runtime or add build tools to cold starts. Fix: use \`@rat-stack/code-mode/cloudflare\` for the sandbox and move content generation to \`apps/site/scripts\`.`;
   }
 }
 
@@ -22,6 +22,9 @@ export const assertBuildOnlyModules = (modules: readonly string[]) => {
       module.includes("/@rat-stack/spec/") ||
       module.includes("/spock-cli/") ||
       module.includes("/spock-cli@") ||
+      /\/(?:code-mode\/(?:src|dist)\/node|capability\/(?:src|dist)\/(?:subprocess-layer|sandbox-subprocess))\.[jt]s$/u.test(
+        module
+      ) ||
       module.includes("/capability/vectors/") ||
       module.includes("/packages/og/") ||
       module.includes("/@rat-stack/og/") ||

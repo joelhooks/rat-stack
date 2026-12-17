@@ -31,9 +31,13 @@ import {
   search,
   read,
 } from "../../src/capabilities/index.js";
+import {
+  declareCodeSandbox,
+  layerWorkerLoader,
+  sandboxLimits,
+} from "../../src/code-mode.js";
+import type { WorkerLoaderBinding } from "../../src/code-mode.js";
 import { privateObservability } from "../../src/observability.js";
-import { layerWorkerLoader, sandboxLimits } from "../../src/sandbox-loader.js";
-import type { WorkerLoaderBinding } from "../../src/sandbox-worker-loader.js";
 import { StaticAssets } from "../../src/static-assets.js";
 import { workerAssetsLayer } from "../../src/worker-content.js";
 
@@ -147,9 +151,7 @@ export default class CodeModeWorker extends Cloudflare.Worker<CodeModeWorker>()(
     observability: privateObservability,
   },
   Effect.gen(function* makeCodeModeWorker() {
-    if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
-      yield* Cloudflare.WorkerLoader("CODE_SANDBOX");
-    }
+    yield* declareCodeSandbox;
 
     const environment = yield* Cloudflare.WorkerEnvironment;
 
