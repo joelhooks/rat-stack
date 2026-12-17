@@ -172,7 +172,18 @@ const renderInline = (
     const claim = corpus.claims.get(claimId);
 
     if (claim === undefined) {
-      return hold(`<code>((${escapeHtml(claimId)}))</code>`);
+      const story = corpus.stories.get(claimId);
+
+      if (story === undefined) {
+        return hold(`<code>((${escapeHtml(claimId)}))</code>`);
+      }
+
+      const storyHref = blockRefPath(story.lessonId, story.id);
+      const storyBody = firstNonEmpty(story.text, story.title, story.id);
+
+      return hold(
+        `<span class="transcluded-claim">${escapeHtml(plainClaimText(storyBody))} <a class="claim-cite" href="${escapeAttr(storyHref)}">[${escapeHtml(story.lessonId)}]</a></span>`
+      );
     }
 
     const href = blockRefPath(claim.lessonId, claim.id);

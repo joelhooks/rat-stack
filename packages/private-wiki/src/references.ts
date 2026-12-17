@@ -116,7 +116,11 @@ export const checkCorpusLinks = (
         });
       }
 
-      if (reference.kind === "BlockRef" && !corpus.claims.has(reference.id)) {
+      if (
+        reference.kind === "BlockRef" &&
+        !corpus.claims.has(reference.id) &&
+        !corpus.stories.has(reference.id)
+      ) {
         broken.push({
           kind: "BlockRef",
           sourceId,

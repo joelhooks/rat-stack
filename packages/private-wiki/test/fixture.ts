@@ -324,7 +324,17 @@ export const syntheticSources = (options?: {
         ts: "03:40",
       },
     ]),
-    storiesJsonl: jsonl([]),
+    storiesJsonl: jsonl([
+      {
+        concepts: ["hand-plane", "tearout"],
+        entities: [],
+        id: "st-ht-001",
+        lessonId: "ht-001",
+        text: "Skewing the smoothing plane rescued a birdseye maple panel.",
+        title: "Birdseye Maple Rescue",
+        ts: ["04:10"],
+      },
+    ]),
     taxonomyJson: JSON.stringify({
       concepts: {
         "bevel-up-plane": {

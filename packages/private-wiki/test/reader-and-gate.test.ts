@@ -64,9 +64,16 @@ describe("corpus loading and link checks", () => {
     expect(corpus.problems.length).toBe(2);
   });
 
-  it("checks wiki links and claim refs while ignoring fenced code", () => {
+  it("checks wiki links and claim or story refs while ignoring fenced code", () => {
     const clean = loadCorpusFromSources(syntheticSources());
     expect(checkCorpusLinks(clean)).toEqual([]);
+
+    const withStoryRef = new Map([
+      ...clean.bodies,
+      ["pb-skew", "Recalls ((st-ht-001)) alongside [[hand-plane]]."],
+    ]);
+
+    expect(checkCorpusLinks({ ...clean, bodies: withStoryRef })).toEqual([]);
 
     const brokenBodies = new Map([
       ...clean.bodies,
