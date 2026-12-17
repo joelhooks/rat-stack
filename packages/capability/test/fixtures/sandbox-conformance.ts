@@ -5,6 +5,20 @@ import { ExecuteError } from "../../src/execute-error.js";
 import type { ExecuteResult } from "../../src/to-code-mode.js";
 
 export const requiredAbsent = [
+  "Atomics",
+  "Cache",
+  "CacheStorage",
+  "Cloudflare",
+  "Navigator",
+  "SharedArrayBuffer",
+  "WebAssembly",
+  "addEventListener",
+  "dispatchEvent",
+  "navigator",
+  "performance",
+  "removeEventListener",
+  "reportError",
+  "scheduler",
   "caches",
   "connect",
   "EventSource",
