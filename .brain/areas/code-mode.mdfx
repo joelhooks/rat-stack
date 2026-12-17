@@ -1,0 +1,155 @@
+---
+title: "Code mode"
+description: "Adopt code mode in a Worker, start with read-only tools, and check what a guest program can reach."
+plain: "An agent sends one program. The host checks each tool call and returns the result, logs and call history."
+diagram: |-
+  Agent
+    ├ search → signatures
+    └ execute → guest
+                 │ tools.read
+                 ↓
+               host checks
+                 ↓
+               handler
+                 ↓
+  caller ← guest ← result
+group: system
+prerequisites: ["/systems/capabilities"]
+terms:
+  - "code mode adoption"
+  - "Worker Loader"
+  - "sandbox conformance"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/to-code-mode.ts
+    title: "Code mode projection"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Discovery, static notes, declarations, tool dispatch and approval."
+    accessed: "2026-12-16"
+  - url: https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/SECURITY.md#principals
+    title: "Code-mode program boundary"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "What a program may call and what the host measures."
+    accessed: "2026-12-16"
+  - url: https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/PROVENANCE.md#clan-tails-code-mode-guest-hardening
+    title: "Clan Tails guest hardening"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Credit for module checks, global isolation and runtime tests."
+    accessed: "2026-12-16"
+---
+
+## What it does
+
+With [code mode](/glossary#c), an agent can find a page, read it and return its title in one program. The guest runs JavaScript. The host runs each [capability](/glossary#c) the guest calls.
+
+`toCodeMode` builds a catalog, TypeScript declarations and two tools from one list of [capabilities](/systems/capabilities):
+
+- `search` finds tools by intent and returns their signatures. `describe` is planned.
+- `execute` takes the body of an async function. The guest calls `tools.<name>(input)` and returns a JSON value. The host checks inputs and outputs against their schemas. A tool can reject with its declared failure.
+
+The caller gets the result, captured logs, admitted calls in order and a `truncated` flag. On failure, use `ExecuteError.kind` to distinguish a bad argument from a failed [handler](/systems/capabilities) or a timeout.
+
+```ts path=packages/capability/src/sandbox-diagnostic-schema.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=5-18 title="Failure kinds the host reports"
+
+```
+
+### What the host supplies
+
+- **Contracts and handlers.** Use `defineContract` with an [Effect](/lore/effect-basics) [Schema](/glossary#s) for input, output and failure. Bind each handler with `implement`.
+- **A sandbox.** Provide the `Sandbox` [service](/lore/services-capture-dependencies) with [Worker](/lore/workers-answer-requests-durable-objects-own-named-state) Loader on Cloudflare or the [subprocess adapter](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-subprocess.ts) in Node.
+- **Limits.** Set the source, call and output budgets below. The [hosted Worker](/systems/agent-front-door) also sets CPU, subrequest and wall-time limits.
+- **Optional authority.** Declare `authorization` on the [contract](/systems/capabilities) and provide [Authorize](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/authorize.ts). The [authority matrix](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/authority-matrix.ts) evaluates policy facts. The host supplies those facts.
+- **Optional guidance.** Pass static `notes` for the `execute` description. Keep the combined text within 2,048 characters. Leave request data out.
+
+```ts path=packages/capability/src/sandbox-limits-schema.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=3-7 title="Budgets per program"
+
+```
+
+### Keep Worker I/O inside one request
+
+Share only materialized values across requests, such as a parsed document. Never hand another request a stream or continuation that still needs I/O from the first request. This applies to an Effect `Cache`, a `ManagedRuntime` build and a long-lived XState [actor](/lore/lifecycles-are-machines). If you share a runtime, await its initialization in each request before handling it.
+
+Mischief's [sandbox adapter](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/apps/site/src/sandbox-loader.ts#L38-L51) loads the module inside each run and provides the Worker Loader layer there.
+
+Test a burst of concurrent requests against a cold isolate. Even a probe of `/robots.txt` can warm the runtime and hide the fault. Clan Tails saw up to 49% of requests fail in cold bursts. Look for workerd error 1101 with “Cannot perform I/O on behalf of a different request”.
+
+## The standard
+
+### Start read-only
+
+Project only contracts with `annotations.readOnly: true`. Test the full candidate list: each contract must be read-only or appear on an explicit write list. Start with an empty write list.
+
+The [projection](/lore/one-capability-every-surface) reports whether all tools are read-only. It does not filter the list for you.
+
+```ts path=packages/capability/src/to-code-mode.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=424-429 title="One write changes the whole execute tool"
+
+```
+
+### Before enabling writes
+
+Keep writes on a separate operator [surface](/lore/one-schema-three-surfaces). Require both a desk review and an independent blind review before enabling them. For each write:
+
+1. Broker the operation through a host capability with `needsApproval: true`.
+2. Check the caller's authority for that specific tool.
+3. Bind the tenant and target on the host. Never let the guest choose either.
+4. Require an [idempotency](/lore/http-responses-need-validation) key so a retry cannot repeat the write.
+5. Record an audit receipt for the decision and outcome.
+
+These controls belong to the adopter. Front-desk runs code mode in production. Its write controls are expected upstream.
+
+### Keep two walls around the guest
+
+The [code-mode boundary](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/SECURITY.md#principals) limits the guest to its supplied tools. On Workers, `globalOutbound: null` is the platform wall. It blocks direct outbound network access from the guest.
+
+```ts path=apps/site/src/sandbox-worker-loader.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=510-516 {512} title="The host loads the guest without outbound access"
+
+```
+
+The guest policy is the second wall. The host caps UTF-8 source at 65,536 bytes by default before parsing. It refuses imports and removes [forbidden globals](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-guest-globals.ts). Clan Tails contributed the guest hardening and runtime tests.
+
+```ts path=packages/capability/src/sandbox-program.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=7,83-92,146-150 title="Check bytes before parsing and reject module access"
+
+```
+
+The global console and the supplied console share one capture and cap. Logs can contain customer data.
+
+Keep the log budget small within the output cap. Return logs only to the caller. Never copy guest logs to shared [telemetry](/lore/trace-meaningful-operations).
+
+## Adopt code mode in a Worker
+
+1. Sync `packages/capability`, the Worker Loader adapter and their tests from the same revision.
+2. Select the read-only handlers and add the write-list test before projecting them.
+3. Call `toCodeMode` with that list. Mount its toolkit and [layer](/lore/layers-make-dependencies-explicit). Supply the handlers' services.
+4. Bind `CODE_SANDBOX` and provide `layerWorkerLoader` with your limits. Keep outbound access disabled.
+5. Run the conformance and inventory checks below. Test a cold burst without a warm-up request.
+6. Deploy to a test origin and run the hosted smoke check against its HTTPS URL.
+
+```ts path=apps/site/src/worker.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=343,401-404 title="Mischief provides the adapter and declares the loader binding"
+
+```
+
+## How to check
+
+**Conformance.** Run the same [fixture](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/test/fixtures/sandbox-conformance.ts) against both adapters. This check requires the host to name the bad input and preserve the call history.
+
+```ts path=packages/capability/test/fixtures/sandbox-conformance.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=96-104 title="A bad argument has a typed failure"
+
+```
+
+**Inventory.** The Worker test walks the guest globals and their prototypes. Only names on the allow list may remain. A new runtime API fails the test until you classify it.
+
+```ts path=apps/site/test/code-mode-runtime.test.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=202-224 title="Fail on any unclassified guest global"
+
+```
+
+```sh
+pnpm --filter @rat-stack/capability exec vitest run test/sandbox-conformance.test.ts
+pnpm --filter @rat-stack/site exec vitest run test/code-mode-runtime.test.ts
+```
+
+**Hosted smoke.** Run `node scripts/smoke-code-mode.ts <url>` against the deployed Website. It calls [MCP](/lore/mcp-is-another-surface) `execute`.
+
+Adapt the page lookup to your own tools if your host has a different catalog. Keep the timeout and forbidden-global checks.
+
+```ts path=scripts/smoke-code-mode.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=74-87 title="Require a page and exactly two calls in order"
+
+```
