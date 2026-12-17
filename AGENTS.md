@@ -69,7 +69,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: Thin project declaration of `alchemy-turbo-cache` `0.1.0`, pinned to Git commit `f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. The external package owns the binary-protocol Worker, lifecycle-expiring R2 bucket, team-scoped writer and opt-in reader credentials and read-only state-to-stdin handoff. Its Git `prepare` builds exports during installation, authorized by the package-specific `allowBuilds` entry. Rat-stack supplies prefix `TurboCache`, team and reader `rat-stack`, seven-day retention and prod-only resource retention. The Stack includes it with `yield* turboCache`. The local seam test preserves the exact four resource FQNs and both credential handoffs, including reader PUT refusal; the README records trust limits and removal steps.
 - **`@rat-stack/crash`**:
   - Path: `packages/crash`
-  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). Mischief's tail consumer provides it in `apps/site/src/crash-tail.ts`
+  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
 - **`@rat-stack/subscriber-delivery`**:
   - Path: `packages/subscriber-delivery`
   - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core
