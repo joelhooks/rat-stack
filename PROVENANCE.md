@@ -26,6 +26,10 @@ rat-stack bans comments in code (see AGENTS.md). Credit for borrowed code lives 
 
 The bundled JetBrains Mono Regular and Bold fonts come from the [JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono) under the [SIL Open Font License](packages/og/assets/fonts/OFL.txt). The display face is [Inter Tight](https://github.com/google/fonts/tree/main/ofl/intertight), instantiated at weight 800 with FontTools under the [SIL Open Font License](packages/og/assets/fonts/InterTight-OFL.txt). The rat is a monochrome extraction of the NB3 ballpoint illustration on the approved Sheet 2 cover. The cartridge plate is a PNG rendition of [the local cartridge illustration](apps/site/content/cartridges/cartridges-hardware-light.webp).
 
+## Cloudflare Tunnel cartridge
+
+Clan Tails (Bramble) contributed the production tunnel design. The MIT sources are `apps/infra/src/remote-tunnel.ts` lines 1–116 at `f6d8af8c72f80d77c9139ac5e27a42a17b7d49b7`, and `apps/infra/src/tunnel-domain.ts` lines 1–132 and `apps/infra/test/tunnel-domain.test.ts` lines 1–144 at `07f10b162ac1a480f2b5203bcecc135e63a4acad`. `packages/tunnel` adapts the declaration, token-free provider, and ingress tests. It uses per-rule cache operations rather than replacing the shared zone phase. T3 Connect's MIT tunnel implementation was read for comparison only; no code was copied.
+
 ## Turbo remote cache
 
 `packages/turbo-cache` now configures the MIT [alchemy-turbo-cache](https://github.com/joelhooks/alchemy-turbo-cache/tree/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8) package at `v0.1.0`, pinned as `github:joelhooks/alchemy-turbo-cache#f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. That package was extracted from rat-stack. The duplicated protocol, state reader and credential handoff source and tests have been removed here; a local adoption test exercises the installed cartridge.
