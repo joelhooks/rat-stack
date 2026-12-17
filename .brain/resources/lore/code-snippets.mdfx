@@ -215,7 +215,7 @@ Its core owns stage schemas, errors, and selection rules. Core imports neither G
 Each entry contains `id`, `adapter`, and `location`. Optional fields are `linkTemplate` and the bootstrap `remote`.
 
 The `/git` adapter reads any configured local Git repository.
-Mischief configures `rat-stack` to the clone used for generation.
+The site’s content build points the `rat-stack` repository entry at the local clone.
 Link templates substitute `{sha}`, `{path}`, `{start}`, and `{end}`.
 A GitHub, GitLab, Forgejo, or link-free entry needs no core change.
 
@@ -233,7 +233,7 @@ A Scope owns resource cleanup.
 
 [Layers](/lore/layer-constructor-pattern) provide the adapters. Shiki acquisition and disposal stay inside a scoped Layer.
 
-Mischief collects Markdown syntax-tree nodes, chooses component renderers, and owns markup, CSS, and reporting.
+The content build collects Markdown syntax-tree nodes, chooses component renderers, and owns markup, CSS, and reporting.
 Syntax styles obey [the fence](/lore/the-fence), including the existing accent rule.
 
 ### Cache boundaries
@@ -281,7 +281,7 @@ The [error model](/lore/error-model) separates expected failures from defects.
 
 ## The testing approach
 
-The package ships property tests for these rules. Mischief also tests the renderer integration.
+The package ships property tests for these rules. The site also tests the renderer integration.
 
 Use a small plain-array reference model for visible line numbers, gaps, and highlights.
 Do not copy production selection logic into the model.

@@ -75,11 +75,13 @@ sources:
 The `packages/events` [cartridge](/lore/cartridges) is a package for one job, with its implementation and required infrastructure.
 It records one JSON event for each HTTP request when capture is enabled.
 
+The diagram labels the site Worker “Mischief.”
+
 <HumanOnly>
 <figure class="home-sketch">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/diagrams/analytics-three-destinations-dark.svg" width="1200" height="800" />
-<img src="/diagrams/analytics-three-destinations-light.svg" width="1200" height="800" alt="Mischief sends a redacted request event through EventSink and Cloudflare Pipelines to Basin. Daily visitor IDs rotate without a cookie. Persistent IDs use an HttpOnly cookie. Separately, the Worker logs the path without the query and a tail Worker archives failures and exceptions in private R2." loading="lazy" />
+<img src="/diagrams/analytics-three-destinations-light.svg" width="1200" height="800" alt="The site Worker sends a redacted request event through EventSink and Cloudflare Pipelines to Basin. Daily visitor IDs rotate without a cookie. Persistent IDs use an HttpOnly cookie. Separately, the Worker logs the path without the query and a tail Worker archives failures and exceptions in private R2." loading="lazy" />
 </picture>
 <figcaption>One request can leave three different records. Basin holds the analytics event, Workers Logs holds the request summary, and the crash archive gets a trace only on failure or exception.</figcaption>
 </figure>
@@ -125,7 +127,7 @@ Each event holds:
 - Credential, email, code, and session query keys are removed.
 - Basin stores an IP address only as a salted hash.
 - Geography comes from `request.cf`, which Cloudflare derives in its data centers. The capture code never derives it from the IP.
-- Latitude, longitude, postal code, and metro code are never stored. The Mischief Worker sets `captureCity` to store city.
+- Latitude, longitude, postal code, and metro code are never stored. The site Worker sets `captureCity` to store city.
 - A missing or malformed `request.cf` field is left out; it never fails the request.
 - In `persistent` mode, the server sets a first-party HttpOnly cookie, which browser scripts cannot read. A browser keeps one id across visits.
 - In `daily` mode, no cookie is set. An id never repeats on a later day.
@@ -151,8 +153,8 @@ Ids as labels explode cardinality, because every id starts a new series ([labels
 
 These HTTP Worker declarations use `privateObservability` from `apps/site/src/observability.ts`:
 
-- Mischief.
-- RpcBackend.
+- The site Worker.
+- `RpcBackend`, the private Worker that handles RPC calls.
 - Website.
 
 The policy disables per-request invocation logs and traces. Application `console` and Effect error logs remain enabled. Effect is the library that describes work with typed failures and required services.
@@ -162,7 +164,7 @@ A service is a named interface for one job.
 
 Cloudflare invocation logs contain request, response, and related metadata. They are separate from custom application messages.
 Alchemy cannot set `redactQueryString`, so invocation logs would store confirm tokens and device codes from query strings.
-Mischief therefore keeps invocation logs off and writes one `HTTP request` log per request with method, path without query, status, and milliseconds.
+The site Worker therefore keeps invocation logs off and writes one `HTTP request` log per request with method, path without query, status, and milliseconds.
 `joinInterest` logs one outcome label (`accepted`, `busy`, `saved_mail_delayed`, `not_open`, or `failed`) and nothing else.
 See [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 
@@ -173,11 +175,11 @@ These settings apply after deployment. They do not erase stored logs from earlie
 
 ## Crash archive
 
-Mischief declares `MischiefCrashTail` as an Alchemy `tailConsumers` entry.
+The site Worker declares `MischiefCrashTail` as an Alchemy `tailConsumers` entry.
 `registerCrashTail` registers a native tail listener through the host Worker's `listen` method.
 Returning a `tail` method from the Effect Worker shape does not register this listener.
 
-The tail Worker receives execution traces after Mischief finishes an invocation.
+The tail Worker receives execution traces after the site Worker finishes an invocation.
 It records failed outcomes and traces with exceptions, including exceptions after a successful response.
 
 Successful traces without exceptions produce no object.
@@ -222,7 +224,7 @@ The archive excludes request headers, bodies, and diagnostic-channel payloads.
 Redaction removes recognized private values from diagnostic text.
 
 The tail Worker has no public HTTP route and disables its own observability.
-Mischief keeps invocation logs and traces disabled.
+The site Worker keeps invocation logs and traces disabled.
 Crash capture operates independently of `EVENTS_ENABLED`.
 
 R2 permits direct object reads without a catalog, pipeline, or sink token.

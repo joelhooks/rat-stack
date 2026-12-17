@@ -126,7 +126,7 @@ Feedback credentials are separate signed values. They cannot authenticate a norm
 The device machine reflects the provider's stored approval facts. Its declared Effect actors inspect the grant and issue the credential.
 The credential machine checks signature, audience, expiry, and the current grant before it returns an author.
 
-Learn owns the `FeedbackAuthor` [port](/lore/hexagonal-architecture). Mischief provides its auth adapter inside each request.
+Learn owns the `FeedbackAuthor` [port](/lore/hexagonal-architecture). The site Worker provides its auth adapter inside each request.
 Learn imports no auth provider.
 
 `AUTH_ENABLED` defaults to false. Off removes sign-in routes, the phone page, feedback HTTP operations, and feedback MCP tools.
