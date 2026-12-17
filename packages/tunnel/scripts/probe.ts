@@ -3,14 +3,17 @@ import { request } from "node:https";
 
 import { Console, Effect, Option, Schema } from "effect";
 
-import { ProbeRequestFailed } from "./probe-request-failed.js";
+import { ProbeRequestFailed } from "./probe-request-failed.ts";
+
+const usage =
+  "node packages/tunnel/scripts/probe.ts https://app.example.com [--health] [--pair-path /v1]";
 
 class InvalidProbeArguments extends Schema.TaggedError<
   InvalidProbeArguments,
   { readonly brand: unique symbol }
 >()("InvalidProbeArguments", { argumentCount: Schema.Int }) {
   override get message() {
-    return `Invalid probe arguments (${this.argumentCount} supplied). This smoke test needs one bare HTTPS origin. Fix: run \`node packages/tunnel/scripts/probe.ts https://app.example.com [--health] [--pair-path /v1]\`.`;
+    return `Invalid probe arguments (${this.argumentCount} supplied). This smoke test needs one bare HTTPS origin. Fix: run \`${usage}\`.`;
   }
 }
 
@@ -207,6 +210,12 @@ export const parseProbeArgs = (args: readonly string[]) => {
 };
 
 const main = Effect.fn("TunnelProbe.run")(function* main(args: string[]) {
+  if (args.length === 1 && args[0] === "--help") {
+    yield* Console.log(`Usage: ${usage}`);
+
+    return 0;
+  }
+
   const parsed = parseProbeArgs(args);
 
   if (parsed === null) {
