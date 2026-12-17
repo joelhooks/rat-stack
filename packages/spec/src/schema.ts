@@ -3,12 +3,13 @@ import type { Duration } from "effect";
 
 export interface ProofRun {
   readonly module: string;
+  readonly model?: string;
   readonly spec: string;
   readonly budget: Duration.Input;
 }
 
 export interface SpecRun extends ProofRun {
-  readonly cfg: string;
+  readonly cfg?: string;
 }
 
 export const TraceStepSchema = Schema.Struct({

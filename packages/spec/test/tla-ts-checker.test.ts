@@ -31,6 +31,15 @@ BY SMTT(1) DEF Earlier
 } as const;
 
 it.layer(tlaTsLayer, { excludeTestServices: true })("tla-ts", (test) => {
+  test.effect("requires a TLA+ configuration before starting a search", () =>
+    Effect.gen(function* missingConfig() {
+      const checker = yield* SpecChecker;
+      const { module, spec, budget } = toggle;
+      const result = yield* checker.check({ module, spec, budget });
+      expect(result.kind === "notChecked" && result.reason).toContain("cfg");
+    })
+  );
+
   test.effect("explores both values and finishes the queue", () =>
     Effect.gen(function* complete() {
       const checker = yield* SpecChecker;
