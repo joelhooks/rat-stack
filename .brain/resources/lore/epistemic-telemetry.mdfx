@@ -1,6 +1,6 @@
 ---
 title: "Epistemic telemetry measures what a check actually proves"
-description: "A test suite can pass while the check for eventual delivery remains unfinished."
+description: "A bounded check can pass while the application still owes a delivery."
 plain: "Did the check finish? What did it cover? Could it catch a mistake?"
 diagram: |-
   Test suite passes
@@ -9,7 +9,7 @@ diagram: |-
     |   bounded-checked
     |
     +-- All work finishes
-        run interrupted
+        fairness unknown
         not-checked
 group: concept
 prerequisites: ["lore.principles-govern-evolution-laws-govern-conformance"]
@@ -24,16 +24,16 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Section 1 defines seven evidence classes. Laws 3 and 7 cover missing readings and unfinished checks."
     accessed: "2026-12-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/test/join-intake-spec.test.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/test/join-intake-spec.test.ts
     title: "JoinIntake protocol tests"
     publisher: "GitHub joelhooks/rat-stack"
-    note: "The tests require specific counterexamples and warn when the settlement check cannot finish."
-    accessed: "2026-12-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.tla
+    note: "The tests require specific counterexamples and require the settlement check to finish."
+    accessed: "2026-12-17"
+  - url: https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/spec/JoinIntake.spock
     title: "JoinIntake delivery model"
     publisher: "GitHub joelhooks/rat-stack"
     note: "SameKey checks the delivery key. OwedIsFindable checks whether pending work appears in the recovery index."
-    accessed: "2026-12-15"
+    accessed: "2026-12-17"
   - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/test/effect-fence-canary.test.ts
     title: "Compiler diagnostic tests"
     publisher: "GitHub joelhooks/rat-stack"
@@ -49,11 +49,11 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "The reporter emits one JSON line per valid summary and warns about missing or unreadable data."
     accessed: "2026-12-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.cfg
+  - url: https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/spec/JoinIntake.spock#L538-L558
     title: "JoinIntake base settings"
     publisher: "GitHub joelhooks/rat-stack"
     note: "The model limits crashes, retries and outages to one each."
-    accessed: "2026-12-15"
+    accessed: "2026-12-17"
   - url: https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary.ts
     title: "Turbo summary fields"
     publisher: "GitHub joelhooks/rat-stack"
@@ -63,8 +63,8 @@ sources:
 
 The test suite passes. Will every pending delivery eventually finish?
 
-Rat Stack's [settlement test](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/test/join-intake-spec.test.ts#L231-L247) can warn when the checker stops early.
-The suite can still pass. The delivery question stays open.
+Rat Stack's [settlement test](https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/test/join-intake-spec.test.ts#L227-L259) requires Spock to finish checking the model.
+It assumes the sweep keeps running. Remove that assumption and the checker finds a loop where work stays pending.
 
 [Epistemic telemetry](/glossary#e) records how strongly the evidence supports a claim about a check or a running system.
 It tells you where the evidence came from, what the check covered and what it missed.
@@ -91,8 +91,8 @@ Keep any counterexample with it. Choose the [evidence class](https://github.com/
 - `not-checked` marks a skipped, interrupted or inconclusive check.
 - `inapplicable` explains why the condition for the law is absent.
 
-The [JoinIntake model](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.tla) tracks one submission.
-Its [base settings](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/packages/core/spec/JoinIntake.cfg) allow at most one crash, one provider retry and one event store outage.
+The [JoinIntake model](https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/spec/JoinIntake.spock) tracks one submission.
+Its [base settings](https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/spec/JoinIntake.spock#L538-L558) allow at most one crash, one provider retry and one event store outage.
 
 The retry key stays fixed within those bounds. That result earns `bounded-checked`.
 The model cannot see the recipient's inbox. The claim that only one copy arrived remains `not-checked`.
@@ -105,12 +105,12 @@ The [compiler test](/lore/the-fence#prove-it-catches) plants a function that dro
 The checker must report `floatingEffect` and accept the clean example.
 An unrelated compiler error would fail the test.
 
-The [TLA+ tests](/lore/model-check-protocols-before-shipping#guard-flips) change the key rule so each delivery job uses its own ID.
+The [Spock tests](/lore/model-check-protocols-before-shipping#guard-flips) change the key rule so each delivery job uses its own ID.
 The checker must report a violation of `SameKey`.
 
-A weaker configuration splits the record and index writes. A crash between them hides pending work from recovery.
+A weaker model splits the record and index writes. A crash between them hides pending work from recovery.
 The test passes when the checker reports a violation of `OwedIsFindable`.
-That pass confirms a flaw in the weaker configuration.
+That pass confirms a flaw in the weaker model.
 
 ## Which work is missing? {#balance}
 
@@ -128,4 +128,5 @@ After a retry, run `pnpm turbo:summary --surface local`.
 
 The [report](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary-report.ts) prints one JSON line per valid summary.
 Compare the [run IDs, revisions and exit codes](https://github.com/joelhooks/rat-stack/blob/4055f47b068eeb552352bdcbe4115700694bc521/scripts/turbo-summary.ts) for the failed attempt and its retry.
-Then check the test log for a settlement warning. The exit code alone cannot answer the delivery question.
+
+Check whether the solver ran. A local run without Z3 can pass while the delivery proof remains `not-checked`. CI requires Z3.

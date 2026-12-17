@@ -237,7 +237,7 @@ The [durability bibliography](/lore/durability-bibliography) lists the books and
 
 - [uncomplect](/skills/uncomplect): a held resource and a provider call in one scope are a braid to separate.
 - [add-a-lifecycle-machine](/skills/add-a-lifecycle-machine): retries, backoff modes, breakers, and a degraded provider are lifecycles.
-- [model-a-protocol](/skills/model-a-protocol): before a design whose steps can crash, retry, or race goes to review, check it with a small TLA+ model.
+- [model-a-protocol](/skills/model-a-protocol): before a design whose steps can crash, retry, or race goes to review, check it with a small Spock model.
 - [investigate-a-failure](/skills/investigate-a-failure): before raising a timeout, join the failure to the calls in flight.
 - [ship](/skills/ship): the deploy driver's typed refusals and bounded waits hold pattern 7.
 

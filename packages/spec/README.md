@@ -1,16 +1,14 @@
 # @rat-stack/spec
 
-Use this private package from Node tests. It runs Aiden Bai’s `tla-ts` 0.0.10 in a fresh child process for each model check or proof. The model, config and result travel over standard input and output. The runner writes no model files. It has no Worker entry point.
+This private Node package pins Spock 0.18.0. Provide `spockLayer` with `it.layer(spockLayer, { excludeTestServices: true })` for real process deadlines. The [core fixture](../core/test/fixtures/protocol-spec.ts) adds Node file services. Each run writes its source to a scoped temporary directory, starts the bundled binary and decodes its JSON report. Keep the checker out of Workers.
 
 ## Check a protocol
 
-Provide `tlaTsLayer` to the test suite. Use `it.layer(tlaTsLayer, { excludeTestServices: true })` for real process deadlines. Call `SpecChecker.check` with the module name, TLA+ source, config text and an Effect duration budget. The [join intake suite](../core/test/join-intake-spec.test.ts) adds Node file services through its [fixture](../core/test/fixtures/protocol-spec.ts).
+Give `SpecChecker.check` a module name, source text, model name and Effect duration budget. The [adapter](src/spock.ts) runs `spock check --exact --no-cache --ignore-expect`. Even when a model declares an expected failure, the test sees the underlying result.
 
-- `checked` means the checker explored at least one state and finished the bounded search with an empty queue. Assert a meaningful floor on distinct states for each safety model.
-- `counterexample` carries the violation and trace. Each step has a zero-based index and a snapshot keyed by variable name. Values use TLA+ notation from `formatValue`, so a boolean is `TRUE` and a string includes its quotes. The action identifies the transition into the state. The label retains parameters and source locations when available. A temporal cycle can point back to index zero through `loopStart`.
-- `notChecked` carries the reason a run could not finish. A budget expiry interrupts the scope and kills the child even during synchronous search. A safety check fails on this outcome. The join liveness test calls `warnNotChecked` to surface an inconclusive run in CI.
-
-Use `onlyInvariant` with the indented invariant block in the join configs. It returns `None` if it cannot replace the block. Check each weakened model for the expected violation and replay the trace against its implementation.
+- `checked` requires a successful search with at least one distinct state and no unchecked claims. Compare state counts and depth with the recorded bounds.
+- `counterexample` carries the violation and trace. Each step has a zero-based index and JSON-encoded field values. A boolean reads as `true` or `false`. The action identifies the transition into the state. A temporal cycle can return to index zero through `loopStart`.
+- `notChecked` carries the reason for an invalid, interrupted or incomplete run. The [process scope](src/checker-process.ts) kills the child on budget expiry. Both safety and settlement tests require a completed check.
 
 ## Replay a race
 
@@ -18,17 +16,27 @@ A `TraceDriver` maps action names to Effects and supplies an observation and a p
 
 Use one `makeBarrier()` per pause. A worker runs `arrive` and waits. The driver runs `awaitArrival` before observing the pause, then `release` to let the worker continue. The [erase race](test/replay.test.ts) shows how the same schedule loses an erase without the guard and preserves it with the guard.
 
+## Check observations against a model
+
+Pass newline-delimited JSON to `TraceChecker.trace`. The first line describes the initial state. Later lines can include the action that led to the observed fields. `spock trace` reports a match, the first divergence or an inconclusive run. Inspect coverage for fields and actions the trace missed. The [local workerd test](../../apps/site/test/delivery-replay.runtime.test.ts) checks receipt recovery after a restart and plants a duplicate effect.
+
 ## Prove a law
 
-Call `ProofChecker.prove` with the module name, source and budget. The built-in backend must discharge at least one obligation and leave no failed, unsupported, missing or omitted proofs to return `proved`. An `unproved` result counts unsupported obligations with failures and includes the prover’s reasons. A stopped or invalid run returns `notChecked`. The [retention example](test/tla-ts-checker.test.ts) proves the integer deadline law and weakens it to check the failure path.
+`ProofChecker.prove` runs `spock prove` with Z3. A proof must discharge every obligation, with at least one obligation and no unchecked claims. A failed obligation gives `unproved`. An unknown solver result or missing solver gives `notChecked`. CI requires Z3. The [delivery suite](../core/test/delivery-replay-spec.test.ts) checks induction for every positive attempt limit.
 
-## Run or remove
+## Run the checks
+
+From the workspace root, run the adapter tests and build the package before invoking dependent suites directly.
 
 ```sh
 pnpm --filter @rat-stack/spec test
+pnpm --filter @rat-stack/spec build
 pnpm --filter @rat-stack/core test test/join-intake-spec.test.ts
+pnpm --filter @rat-stack/site test test/delivery-replay.runtime.test.ts
+packages/spec/node_modules/.bin/spock fmt --check packages/core/spec/*.spock
+packages/spec/node_modules/.bin/spock check packages/core/spec/JoinIntake.spock --model safe --exact
+packages/spec/node_modules/.bin/spock prove packages/core/spec/DeliveryReplay.spock --model unbounded_proof
+packages/spec/node_modules/.bin/spock x types packages/core/spec/DeliveryReplay.spock --model recipient
 ```
 
-The package test builds the runner first. Turbo builds it before dependent workspaces. After editing the runner, run `pnpm --filter @rat-stack/spec build` before invoking core tests directly.
-
-To remove the cartridge, replace or remove the join protocol fixture and its test, remove the core dev dependency on `@rat-stack/spec`, delete this package and run `pnpm install`. Core’s separate `tla-ts` dev dependency supports manual CLI runs. No production composition or cloud resource changes.
+The [evidence ledger](../../SPEC.md) and site telemetry also use this package. Removing the checker would require replacing the protocol suites and runtime trace checks while preserving those readers.

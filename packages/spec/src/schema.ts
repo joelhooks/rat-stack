@@ -8,14 +8,11 @@ export interface ProofRun {
   readonly budget: Duration.Input;
 }
 
-export interface SpecRun extends ProofRun {
-  readonly cfg?: string;
-}
+export type SpecRun = ProofRun;
 
 export const TraceStepSchema = Schema.Struct({
   action: Schema.optional(Schema.String),
   index: Schema.Natural,
-  label: Schema.optional(Schema.String),
   state: Schema.Record(Schema.String, Schema.String),
 });
 
@@ -84,14 +81,3 @@ export const ProofOutcomeSchema = Schema.Union([
 ]);
 
 export type ProofOutcome = typeof ProofOutcomeSchema.Type;
-
-export const RequestJson = Schema.fromJsonString(
-  Schema.Union([
-    Schema.Struct({
-      cfg: Schema.String,
-      operation: Schema.Literal("check"),
-      spec: Schema.String,
-    }),
-    Schema.Struct({ operation: Schema.Literal("prove"), spec: Schema.String }),
-  ])
-);

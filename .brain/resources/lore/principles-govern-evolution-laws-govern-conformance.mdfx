@@ -42,16 +42,16 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "The principle credits pstack and identifies the tests and review that support it."
     accessed: "2026-12-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla
+  - url: https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/spec/JoinIntake.spock
     title: "JoinIntake delivery keys"
     publisher: "GitHub joelhooks/rat-stack"
     note: "SameKey restricts every delivery attempt to the submission ID."
-    accessed: "2026-12-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/test/join-intake-spec.test.ts
+    accessed: "2026-12-17"
+  - url: https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/test/join-intake-spec.test.ts
     title: "JoinIntake guard checks"
     publisher: "GitHub joelhooks/rat-stack"
     note: "The SameKey mutation substitutes the deliverer's identity and links the guard to a behaviour test."
-    accessed: "2026-12-15"
+    accessed: "2026-12-17"
   - url: https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/scripts/oxlint-plugin-boundaries.ts
     title: "Rat Stack import boundaries"
     publisher: "GitHub joelhooks/rat-stack"
@@ -102,7 +102,7 @@ If two designs keep the same promise, let both through. Add a rule when you can 
 
 Rat Stack pairs principles with behaviour checks that fail on a counterexample.
 The [verification ledger](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) shows which checks catch a changed retry key.
-Whether the recipient removes duplicates remains unchecked.
+A stable key alone tells you nothing about how the recipient handles duplicates.
 
 Label each claim separately. Record the revision, conditions and result alongside the method.
 
@@ -114,6 +114,6 @@ Label each claim separately. Record the revision, conditions and result alongsid
 - **Not checked** (`not-checked`) means there is no completed check to report.
 - **Inapplicable** means the condition that activates the law is absent.
 
-The [delivery model](https://github.com/joelhooks/rat-stack/blob/d517135bacc49a092072bcbb75df95fd63b89f3a/packages/core/spec/JoinIntake.tla#L60) checks the key that leaves the application.
+The [Spock delivery model](https://github.com/joelhooks/rat-stack/blob/94b2b9d9c0011d0e2fb399da7c5bb7b42b061c9e/packages/core/spec/JoinIntake.spock#L513-L515) checks the key that leaves the application.
 [Plant a wrong key](/lore/model-check-protocols-before-shipping#guard-flips) to check that the model catches it.
-Observe the recipient to check whether a retry delivers a duplicate.
+The local `workerd` test records recipient writes across a restart. `spock trace` rejects a planted duplicate. Production delivery still needs its own evidence.

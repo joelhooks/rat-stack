@@ -2,33 +2,31 @@
 
 [JoinIntakeOutbox](JoinIntakeOutbox.md) checks the current transactional adapter, recovery alarm and versioned index. The original model below retains the historical counterexamples.
 
-`JoinIntake.tla` models one agent application from the commit that answers it to a delivered or erased contact. The model covers background delivery, the five-minute intake sweep, operator erase, crashes, provider retries, and an outage of the event store (Basin). `packages/core/test/join-intake-spec.test.ts` checks it through the [Node checker](../../spec/README.md). Core pins the same `tla-ts` version for the manual CLI. The skill is [model a protocol](../../../skills/model-a-protocol/SKILL.md).
+[JoinIntake.spock](JoinIntake.spock) models one agent application from the commit that answers it to a delivered or erased contact. The model covers background delivery, the five-minute intake sweep, operator erase, crashes, provider retries, and an outage of the event store (Basin). `packages/core/test/join-intake-spec.test.ts` checks it through the [Node checker](../../spec/README.md). The same package pins Spock 0.18.0 for CLI use. The skill is [model a protocol](../../../skills/model-a-protocol/SKILL.md).
 
 Results hold at these bounds only. They are checked results, not a proof.
 
 Since 2026-11-15, the work-record abstraction covers the separate event-erasure marker, not the sealed contact. `TombstoneBeforeRemove` means the marker completes only after the event tombstone. The sealed payload goes earlier, on acceptance, final refusal, an unusable retry, or its 24-hour deadline. The model does not check payload retention, the metadata writes, or the alarm implementation.
 
-The runtime histories in `test/join-delivery-machine.model.test.ts` and `test/join-erasure.model.test.ts` check settlement, retry identity, and erasure races. `apps/site/test/join-contact-retention.model.test.ts` checks stored sealed bytes, alarms, restarts, and the deadline. `apps/site/test/join-retention-backfill.test.ts` checks legacy migration and dry-run behavior. The historical weaker configs remain unchanged; their counterexamples are not claims that the new storage layout was exhaustively checked.
+The runtime histories in `test/join-delivery-machine.model.test.ts` and `test/join-erasure.model.test.ts` check settlement, retry identity, and erasure races. `apps/site/test/join-contact-retention.model.test.ts` checks stored sealed bytes, alarms, restarts, and the deadline. `apps/site/test/join-retention-backfill.test.ts` checks legacy migration and dry-run behavior. The weaker models describe the earlier protocol. Their counterexamples are not claims that the new storage layout was exhaustively checked.
 
 ## Run it
 
 ```sh
 pnpm --filter @rat-stack/spec build
 pnpm --filter @rat-stack/core exec vitest run test/join-intake-spec.test.ts
-pnpm --filter @rat-stack/core exec tla-ts -config spec/JoinIntake.cfg spec/JoinIntake.tla
+packages/spec/node_modules/.bin/spock check packages/core/spec/JoinIntake.spock --model safe --exact
 ```
 
-Measured on 2026-11-07 with `tla-ts` 0.0.8:
+The [suite](../test/join-intake-spec.test.ts) selects named models from one file. Each variant inherits `..safe;` and declares its expected outcome.
 
-| Config | Kind | Result | Distinct states | Time |
-| --- | --- | --- | --- | --- |
-| `JoinIntake.cfg` | safety | pass | 151,783 | ~1.6 s |
-| `JoinIntakeEraseSticky.cfg` | safety | pass | 134,085 | ~1.4 s |
-| `JoinIntakeSettles.cfg` | liveness | pass | 151,783 | ~5 s |
-| `JoinIntakeIndexAfterRecord.cfg` | weaker | `OwedIsFindable` violated, as expected | 19 | <1 s |
-| `JoinIntakeMarkBeforeSave.cfg` | weaker | `OwedIsFindable` violated, as expected | 43 | <1 s |
-| `JoinIntakeSetStateRace.cfg` | weaker | `EraseWins` violated, as expected | 1,068 | <1 s |
-| `JoinIntakeEarlyErase.cfg` | weaker | `EraseWins` violated, as expected | 93 | <1 s |
+| Model | Kind | Required result |
+| --- | --- | --- |
+| `safe` | safety | 151,783 distinct states at depth 31 |
+| `EraseSticky` | safety | 134,085 distinct states at depth 31 |
+| `JoinIntakeSettles` | liveness | `Settles` holds under weak fairness |
+| `IndexAfterRecord`, `MarkBeforeSave` | weaker | `OwedIsFindable` fails |
+| `SetStateRace`, `EarlyErase` | weaker | `EraseWins` fails |
 
 Bounds: one submission, at most one crash, one provider retry, and one Basin outage.
 
@@ -60,7 +58,7 @@ The original work-record protocol splits the following awaits into steps. A cras
 | `Tombstone` | `settleErase`: `events.erase(marker.contactRef)` with bounded retry; Basin down → `pending` |
 | `Remove` | `contacts.completeErasure` deletes only the marker after its event tombstone; sealed-contact deletion is separate |
 | `FlushIndex` | the former unversioned index write after a save |
-| `PreMark` | a `markPending(true)` before `joinSave`; no code does this, see `JoinIntakeMarkBeforeSave.cfg` |
+| `PreMark` | a `markPending(true)` before `joinSave`; no code does this, see `MarkBeforeSave` |
 | `Refused` in `Save` | `joinContactCell`'s `joinSave`: the erased key, and with `EraseSticky` a stored erase marker |
 | `Crash` | a request, `waitUntil`, sweep run, or operator call that dies between two awaits |
 | `BasinDown`, `BasinBack` | the event store's outage starts or ends |
@@ -68,14 +66,14 @@ The original work-record protocol splits the following awaits into steps. A cras
 ## Assumptions
 
 - **The store writes atomically.** One save writes the record and its sweep-index entry together, and `setState` reads and writes in one step. `JoinContactStore.testLayer` does both. The Durable Object adapter guards split `setState` calls with sticky erasure. Its atomic save includes a versioned outbox. The alarm projects that decision to the separate index.
-- **An erase starts after the request ends.** An operator erases a submission only after its request has answered or died. Nothing enforces this. `JoinIntakeEarlyErase.cfg` checks the case where the assumption fails.
+- **An erase starts after the request ends.** An operator erases a submission only after its request has answered or died. Nothing enforces this. `EarlyErase` checks the case where the assumption fails.
 - **Erased stays erased.** A save after `Remove` is dropped. The Durable Object checks its erased key; the test store keeps an `erased` set.
-- **The sweep keeps running,** and Basin comes back. These are the fairness conditions in `Spec`.
-- **The provider eventually answers** `accepted` or `refused`. `MaxRetries` bounds its `retry` answers.
+- **The sweep keeps running,** and Basin comes back. These are the fairness conditions in `JoinIntakeSettles`.
+- **The provider eventually answers** `accepted` or `refused`. `MAX_RETRIES` bounds its `retry` answers.
 
 ## Invariants
 
-Each safety invariant except `TypeOK` has at least one guard flip that fails it alone.
+Each safety invariant has at least one guard flip that fails it alone.
 
 - `AnswerAtCommit`: the person hears "check your email" only after the contact is committed as ready, or after it was erased.
 - `SameKey`: every provider call carries the submission id that the person was answered with, so the provider can deduplicate.
@@ -83,9 +81,8 @@ Each safety invariant except `TypeOK` has at least one guard flip that fails it 
 - `TombstoneBeforeRemove`: the erase marker completes only after its event tombstone lands.
 - `EraseWins`: once an erase is marked, its work record stays marked until completion.
 - `OwedIsFindable`: a contact with a delivery or erase marker is in the sweep index. This works like an armed alarm: owed work the sweep cannot find is never done.
-- `TypeOK` has no flip.
 
-`Settles` is the liveness property: an owed contact is eventually delivered, refused or removed. It is checked under weak fairness on every step except crashes, outages and starting an erase. A run that tla-ts cannot complete prints a `::warning::not checked:` annotation and does not fail the suite. A counterexample still fails it.
+`Settles` asks whether owed work eventually clears. `JoinIntakeSettles` assumes weak fairness for request, sweep, delivery, erase, index and recovery steps. Removing sweep fairness produces a counterexample loop. An unfinished settlement run fails the suite.
 
 ## Guard flips
 
@@ -99,7 +96,7 @@ Each flip replaces one line of the spec. Checked against only its own invariant,
 | `TombstoneBeforeRemove` | the contact is removed before its tombstone | `test/intake-sweep.model.test.ts` | `intake-erase.ts`: `contacts.erase` before `events.erase` | the erased contact is still stored |
 | `EraseWins` | a delivery result drops the erase marker | `test/intake-sweep.model.test.ts` | `join-contact-store.ts`: `withState` drops `pending === "erase"` | the erase marker gone after a step |
 | `OwedIsFindable` | the store indexes only pending deliveries | `apps/site/test/join-contact-erase.test.ts` | `apps/site/.../join-contact-cell.ts`: ignore erase requests in `project` | `expected Set{} to deeply equal Set{ … }` |
-| `EraseWins`, in `JoinIntakeEraseSticky.cfg` | a late delivery result overwrites the erase marker | `apps/site/test/join-contact-cell.test.ts` | `join-contact-cell.ts`: the stored-marker refusal disabled; separately, `join-contact-store.ts`: `false` passed for `erase` | `expected undefined to be 'erase'`, both times |
+| `EraseWins`, in `EraseSticky` | a late delivery result overwrites the erase marker | `apps/site/test/join-contact-cell.test.ts` | `join-contact-cell.ts`: the stored-marker refusal disabled; separately, `join-contact-store.ts`: `false` passed for `erase` | `expected undefined to be 'erase'`, both times |
 
 The sticky-erase row was mutated on 2026-11-07 at commit `1cf8040`. Disabling the refusal also fails the cell's property, `expected 'sealed-1' to be 'sealed-0'`.
 
@@ -125,9 +122,9 @@ The test checks that each flip's guard occurs once in the spec, that each twin's
 
 ## Weaker environments
 
-Each weaker config checks a failure mode of the original protocol. The test expects each one to fail with its named invariant.
+Each weaker model checks a failure mode of the original protocol. The test expects each one to fail with its named invariant.
 
-### `JoinIntakeIndexAfterRecord.cfg`: `OwedIsFindable`
+### `IndexAfterRecord`: `OwedIsFindable`
 
 The original adapter's `save` wrote the record (`joinSave`) and then the sweep index (`markPending`) in two calls. If the index call fails, the submit path catches the failure and still returns the uniform answer, and no background delivery is queued. The contact then stays `ready` with a delivery marker that the sweep never finds. The erase path has the same gap: the operator sees `pending` for an erase that the sweep never finishes.
 
@@ -135,7 +132,7 @@ The original adapter's `save` wrote the record (`joinSave`) and then the sweep i
 - **Backstop:** `rat-stack intake list` shows the contact's state, and `rat-stack intake redeliver` or `rat-stack intake erase` re-drives it by id.
 - [The outbox model](JoinIntakeOutbox.md) checks recovery from this gap.
 
-### `JoinIntakeMarkBeforeSave.cfg`: `OwedIsFindable`
+### `MarkBeforeSave`: `OwedIsFindable`
 
 The obvious fix for the gap above is to call `markPending(true)` before `joinSave`. The model refuses it in four steps:
 
@@ -148,16 +145,16 @@ The old sweep performed step 3. The current sweep leaves membership changes to t
 
 - **Harm and backstop:** as above.
 
-### `JoinIntakeSetStateRace.cfg`: `EraseWins`
+### `SetStateRace`: `EraseWins`
 
 The adapter's `setState` reads the record and then writes it back in two calls. A background delivery that reads before an erase marks the contact, and writes after the mark, would overwrite the erase marker.
 
-The Durable Object now refuses that write. `joinSave` takes an `erase` flag, stores it in the same value as the sealed contact, and drops any save without the flag once a stored contact carries it. `JoinIntakeEraseSticky.cfg` checks the same split `setState` with that guard and passes every invariant. This config keeps the environment without the guard, so the test shows what the guard prevents.
+The Durable Object now refuses that write. `joinSave` takes an `erase` flag, stores it in the same value as the sealed contact, and drops any save without the flag once a stored contact carries it. `EraseSticky` checks the same split `setState` with that guard and passes every invariant. `SetStateRace` keeps the environment without the guard, so the test shows what the guard prevents.
 
 - **Harm without the guard:** if Basin is down at that moment, the erase stays `pending` with no marker and is never finished, so the contact's data stays stored.
 - **Backstop:** rerunning `rat-stack intake erase` for the id marks and erases it again.
 
-### `JoinIntakeEarlyErase.cfg`: `EraseWins`
+### `EarlyErase`: `EraseWins`
 
 The request reads the contact and then commits it. An erase that marks the contact between those two calls is overwritten by the commit's delivery marker. The window is a few milliseconds of a submission's first request, and an operator has to erase an id that new.
 

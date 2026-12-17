@@ -413,6 +413,7 @@
     },
     "@rat-stack/core#test": {
       "dependsOn": ["build"],
+      "env": ["CI"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",

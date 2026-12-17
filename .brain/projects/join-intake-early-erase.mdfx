@@ -8,7 +8,7 @@ privacy: "public"
 
 # Join intake: an erase inside the request's commit
 
-`JoinIntakeEarlyErase.cfg` in `packages/core/spec/` fails `EraseWins` in 93 distinct states. This card records the gap and the trade-off any fix has to choose. It is not fixed.
+The `EarlyErase` model in `packages/core/spec/JoinIntake.spock` violates `EraseWins`. This card records the gap and the trade-off any fix has to choose. It is not fixed.
 
 ## The gap
 
@@ -39,5 +39,5 @@ Recommendation: choice 1, because it turns the Durable Object's existing behavio
 
 ## Done when
 
-- The chosen rule is in the spec. A safety cfg with `EraseDuringRequest = TRUE` passes every invariant, with `AnswerAtCommit` reworded if choice 1 wins.
+- The chosen rule is in the spec. A Spock model with `ERASE_DURING_REQUEST = true` passes every safety invariant. Update `AnswerAtCommit` if choice 1 wins.
 - `JoinContactStore.testLayer` follows the same rule, and a real-code test fails without it.

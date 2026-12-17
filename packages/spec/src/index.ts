@@ -1,5 +1,3 @@
-export { onlyInvariant, warnNotChecked } from "./helpers.js";
-
 export { EmptyTrace } from "./empty-trace.js";
 
 export { UnmappedAction } from "./unmapped-action.js";
@@ -33,7 +31,7 @@ export type {
 
 export { ProofChecker } from "./proof-checker.js";
 
-export { SpecChecker, tlaTsLayer } from "./service.js";
+export { SpecChecker } from "./service.js";
 
 export {
   SpecLedgerFailure,

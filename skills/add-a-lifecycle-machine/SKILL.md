@@ -153,7 +153,7 @@ Model the deadline independently. Check before, at, and after it. Never use wall
 
 Before trusting the property, temporarily break a lifecycle rule in the machine. Run the new tests and record the failing shrunk input and replay token. Restore the machine, then prove the tests pass. Keep mutation evidence in the packet or review report. Keep it out of production code.
 
-When the machine's steps share state with other writers, such as a sweep, an alarm, or a second request, also [model the protocol](/skills/model-a-protocol). A model test checks one machine's histories; a TLA+ model checks every interleaving across writers.
+When the machine's steps share state with other writers, such as a sweep, an alarm, or a second request, also [model the protocol](/skills/model-a-protocol). A model test checks one machine's histories. A Spock model explores interleavings across writers within the stated bounds.
 
 Named final states also give the lifecycle a balance: runs started equals the sum of runs that reached each final state. If the machine runs in production, count each and alarm on the gap; the alarm never blocks. Keep the run's id off the counter labels and put it on the span. The [Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/workshops/afternoon/exercises/2-telemetry.md#L7-L10) states its timed-poll lifecycle this way.
 
