@@ -45,7 +45,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: Shared `inspectFile`, `search`, and `read` contracts; `inspectFile` handler, lifecycle machine, and `FileInspector`
 - **`@rat-stack/spec`**:
   - Path: `packages/spec`
-  - Role: Dev-only TLA+ checks, proofs and deterministic trace replay. `tlaTsLayer` runs `tla-ts` in scoped Node child processes. Core consumes it only from protocol tests. Keep it out of Worker imports.
+  - Role: Dev-only protocol checks and deterministic Effect replay. `spockLayer` runs Spock 0.18.0 in scoped child processes. Use `spock check` on `.spock` models, `spock prove` with Z3 for induction and `spock trace` for observations from local `workerd` Durable Objects. Keep the checker out of Worker imports.
 - **`@rat-stack/database`**:
   - Path: `packages/database`
   - Role: Database cartridge: the `RunLog` service and the `DatabaseVendor` choice (D1 or Hyperdrive Postgres), with each vendor's schema, migrations, and resources

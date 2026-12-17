@@ -1,8 +1,7 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { SpecChecker, spockLayer, makeBarrier } from "@rat-stack/spec";
+import { SpecChecker, makeBarrier } from "@rat-stack/spec";
 import type { Counterexample } from "@rat-stack/spec";
-import { Effect, FileSystem, Path, Fiber, Layer, Schema } from "effect";
+import { Effect, FileSystem, Path, Fiber, Schema } from "effect";
 
 import {
   applyPendingRevision,
@@ -12,6 +11,7 @@ import {
   JoinOutbox,
 } from "../src/join-intake-outbox.js";
 import { memoryStorage } from "./fixtures/join-memory.js";
+import { protocolLayer } from "./fixtures/protocol-spec.js";
 
 const module = "JoinIntakeOutbox";
 
@@ -157,7 +157,7 @@ const weaker = {
   ForgetClear: "NoResurrect",
 };
 
-it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+it.layer(protocolLayer, {
   excludeTestServices: true,
 })("join intake outbox", (test) => {
   test.effect("exhausts the bounded protocol with no queued states", () =>

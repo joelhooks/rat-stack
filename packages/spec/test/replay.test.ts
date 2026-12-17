@@ -5,27 +5,40 @@ import {
   makeBarrier,
   replayTrace,
   SpecChecker,
-  tlaTsLayer,
+  spockLayer,
 } from "../src/index.js";
 import type { TraceDriver } from "../src/index.js";
 
 const race = {
   budget: "20 seconds",
-  cfg: "INIT Init\nNEXT Next\nINVARIANT Sticky\nCHECK_DEADLOCK FALSE",
   module: "EraseRace",
-  spec: String.raw`---- MODULE EraseRace ----
-VARIABLES marker, erased, read, saved, stale
-Init == /\ marker = FALSE /\ erased = FALSE
-        /\ read = FALSE /\ saved = FALSE /\ stale = FALSE
-Read == /\ ~read /\ read' = TRUE /\ stale' = marker
-        /\ UNCHANGED <<marker, erased, saved>>
-Erase == /\ ~erased /\ marker' = TRUE /\ erased' = TRUE
-         /\ UNCHANGED <<read, saved, stale>>
-Save == /\ read /\ ~saved /\ marker' = stale /\ saved' = TRUE
-        /\ UNCHANGED <<read, erased, stale>>
-Next == Read \/ Erase \/ Save
-Sticky == erased => marker
-====`,
+  spec: `struct State { marker: Bool, erased: Bool, read: Bool, saved: Bool, stale: Bool }
+impl State {
+    action init() -> State {
+        State { marker: false, erased: false, read: false, saved: false, stale: false }
+    }
+    action Read(self) -> State {
+        require !self.read;
+        Self { ..self, read: true, stale: self.marker }
+    }
+    action Erase(self) -> State {
+        require !self.erased;
+        Self { ..self, marker: true, erased: true }
+    }
+    action Save(self) -> State {
+        require self.read && !self.saved;
+        Self { ..self, marker: self.stale, saved: true }
+    }
+    action next(self) -> State { any { self.Read(), self.Erase(), self.Save() } }
+    fn Sticky(self) -> Bool { self.erased ==> self.marker }
+}
+model race {
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [State::Sticky];
+    expect = invariant(State::Sticky);
+}`,
 } as const;
 
 const startWriters = Effect.fnUntraced(function* startWriters(
@@ -51,25 +64,34 @@ const startWriters = Effect.fnUntraced(function* startWriters(
 
   const driver: TraceDriver<boolean> = {
     actions: new Map([
-      ["Read", () => read.release.pipe(Effect.andThen(save.awaitArrival))],
-      ["Erase", () => erase.release.pipe(Effect.andThen(Fiber.join(eraser)))],
-      ["Save", () => save.release.pipe(Effect.andThen(Fiber.join(deliverer)))],
+      [
+        "State::Read",
+        () => read.release.pipe(Effect.andThen(save.awaitArrival)),
+      ],
+      [
+        "State::Erase",
+        () => erase.release.pipe(Effect.andThen(Fiber.join(eraser))),
+      ],
+      [
+        "State::Save",
+        () => save.release.pipe(Effect.andThen(Fiber.join(deliverer))),
+      ],
     ]),
     observe: Ref.get(marker),
-    project: (step) => step.state.marker === "TRUE",
+    project: (step) => step.state.marker === "true",
   };
 
   return driver;
 });
 
-it.layer(tlaTsLayer, { excludeTestServices: true })("trace replay", (test) => {
+it.layer(spockLayer, { excludeTestServices: true })("trace replay", (test) => {
   test.effect("the same stale save loses an erase only without the guard", () =>
     Effect.gen(function* replayRace() {
       const checker = yield* SpecChecker;
       const result = yield* checker.check(race);
       expect(result).toMatchObject({
         kind: "counterexample",
-        violated: "Sticky",
+        violated: "State::Sticky",
       });
 
       if (result.kind !== "counterexample") {
@@ -98,7 +120,7 @@ it.effect("rejects empty traces and reports the first unmapped action", () =>
     const driver: TraceDriver<boolean> = {
       actions: new Map(),
       observe: Effect.succeed(false),
-      project: (step) => step.state.marker === "TRUE",
+      project: (step) => step.state.marker === "true",
     };
 
     const empty = yield* Effect.flip(replayTrace([], driver));
@@ -107,8 +129,8 @@ it.effect("rejects empty traces and reports the first unmapped action", () =>
     const missing = yield* Effect.flip(
       replayTrace(
         [
-          { index: 0, state: { marker: "FALSE" } },
-          { action: "Erase", index: 1, state: { marker: "TRUE" } },
+          { index: 0, state: { marker: "false" } },
+          { action: "State::Erase", index: 1, state: { marker: "true" } },
         ],
         driver
       )
@@ -116,7 +138,7 @@ it.effect("rejects empty traces and reports the first unmapped action", () =>
 
     expect(missing._tag).toBe("UnmappedAction");
     expect(missing).toMatchObject({
-      action: "Erase",
+      action: "State::Erase",
       index: 1,
     });
   })

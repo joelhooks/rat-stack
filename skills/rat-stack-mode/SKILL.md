@@ -24,7 +24,9 @@ A capability is one named action with shared value definitions and a server-side
 
 Read [SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md) before changing a guarantee. Find the applicable law and the example that breaks it. Read the [evidence by law](https://ratstack.sh/spec/telemetry.json). Run `pnpm spec:telemetry` to check citations locally. Rerun the cited checks and record any `not-checked` boundary.
 
-Use [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) to check bounded TLA+ protocols and replay counterexamples against [Effect](/lore/effect-basics). Keep the bounds and assumptions with each result.
+Use [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) and its `spockLayer` to check protocols with Spock 0.18.0. [Model a protocol](/skills/model-a-protocol) shows how to use sum types in a `.spock` file. Inherit a baseline with `..safe;` and name each expected violation with `expect`.
+
+Run `spock fmt --check` and `spock check` before replaying counterexamples in [Effect](/lore/effect-basics). Use `spock x types` for the trace shape and `spock trace` to check local `workerd` observations. Use `spock prove` with Z3 for induction. Keep the bounds and assumptions with each result.
 
 Lean 4.37.0 checks 26 theorems across Shelf, Authority and Verdict. Use `ratstack/conformance` to check 970 portable vectors without loading Effect.
 

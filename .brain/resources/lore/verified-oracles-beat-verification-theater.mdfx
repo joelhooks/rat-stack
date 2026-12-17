@@ -88,7 +88,7 @@ Checking only the bytes would miss a broken flag.
 
 ## Choose a rule worth proving {#pure-rules}
 
-Use [TLA+ model checking](/lore/model-check-protocols-before-shipping) to find orders of writes that lose work.
+Use [Spock model checking](/lore/model-check-protocols-before-shipping) to find orders of writes that lose work.
 Use Lean for a small, pure function when the rule must hold for inputs of any size.
 
 - A policy ladder requires evidence before each promotion.

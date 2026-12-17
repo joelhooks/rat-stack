@@ -1,11 +1,5 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import {
-  SpecChecker,
-  spockLayer,
-  makeBarrier,
-  replayTrace,
-} from "@rat-stack/spec";
+import { SpecChecker, makeBarrier, replayTrace } from "@rat-stack/spec";
 import type { TraceDriver } from "@rat-stack/spec";
 import {
   Context,
@@ -22,6 +16,7 @@ import { IntakeErasure } from "../src/intake-erase.js";
 import { ContactRefSchema } from "../src/intake-events.js";
 import { IntakeSweep } from "../src/intake-sweep.js";
 import { JoinContactStore } from "../src/join-contact-store.js";
+import { protocolLayer } from "./fixtures/protocol-spec.js";
 import { makeScriptedIntakeEvents } from "./fixtures/scripted-intake-events.js";
 import { scriptedIntakeLayer } from "./fixtures/scripted-intake.js";
 
@@ -252,7 +247,7 @@ const prefix = [
   "State::StoreMarker",
 ];
 
-it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+it.layer(protocolLayer, {
   excludeTestServices: true,
 })("join intake sweep cleanup", (test) => {
   test.effect(

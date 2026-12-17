@@ -5,7 +5,6 @@ import {
   ProofChecker,
   replayTrace,
   SpecChecker,
-  spockLayer,
   TraceChecker,
 } from "@rat-stack/spec";
 import type { Counterexample, TraceDriver } from "@rat-stack/spec";
@@ -26,6 +25,7 @@ import {
   JoinDeliveryDeadline,
   runJoinDelivery,
 } from "../src/join-delivery-machine.js";
+import { protocolLayer } from "./fixtures/protocol-spec.js";
 import { scriptedIntakeLayer } from "./fixtures/scripted-intake.js";
 
 const module = "DeliveryReplay";
@@ -446,7 +446,7 @@ const replay = Effect.fnUntraced(
   )
 );
 
-it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+it.layer(protocolLayer, {
   excludeTestServices: true,
 })("delivery replay", (test) => {
   test.effect(

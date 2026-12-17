@@ -12,19 +12,19 @@ The object owns the durable deadlines and the alarm. Each writer applies its cha
 
 ## Bounded check
 
-[SharedAlarm.tla](SharedAlarm.tla) tracks retry, retention and cleanup. Each deadline is 1, 2 or 3. Zero represents inactive work or an unarmed alarm. The [baseline](SharedAlarm.cfg) generated 12,441 states, reached 1,928 distinct states at depth 7 and finished with zero queued. The [runner](../../spec/src/runner.ts) requires an empty queue for `checked`.
+[SharedAlarm.spock](SharedAlarm.spock) tracks retry, retention and cleanup. Each deadline is 1, 2 or 3. Zero represents inactive work or an unarmed alarm. Spock generated 12,441 states for `safe` and reached 1,928 distinct states at depth 7. The [adapter](../../spec/src/spock-report.ts) rejects a search that leaves claims unchecked.
 
-`EarliestObligationArmed` requires a positive alarm no later than every active deadline. `NoStrandedObligation` requires an alarm exactly when at least one obligation is active. Both hold while the object is offline.
+`earliest_obligation_armed` requires a positive alarm no later than every active deadline. `no_stranded_obligation` requires an alarm exactly when at least one obligation is active. Both hold while the object is offline.
 
-`Schedule`, `Complete` and `Cancel` stage one change. Cancelling a retry also schedules cleanup at 1. While the change waits, `Compete` can schedule or reschedule a different obligation repeatedly. `Commit` applies the staged change to the current deadlines and derives the alarm in the same atomic step. A crash discards staged work. Restart preserves every committed deadline and its alarm.
+`schedule`, `complete` and `cancel` stage one change. Cancelling a retry also schedules cleanup at 1. While the change waits, `compete` can schedule or reschedule a different obligation repeatedly. `commit` applies the staged change to the current deadlines and derives the alarm in the same atomic step. A crash discards staged work. Restart preserves every committed deadline and its alarm.
 
-| Weakened configuration | First failure | Invariant |
+| Weakened model | First failure | Invariant |
 | --- | --- | --- |
-| [CompetingOverwrite](SharedAlarmCompetingOverwrite.cfg) | A stale plan arms at 2 after another writer committed an obligation due at 1. | `EarliestObligationArmed` |
-| [ClearWhileOtherActive](SharedAlarmClearWhileOtherActive.cfg) | Completing one obligation clears the alarm while another is active. | `EarliestObligationArmed` |
-| [CancelStrandsCleanup](SharedAlarmCancelStrandsCleanup.cfg) | Cancelling a retry omits the new cleanup deadline from reconciliation. | `NoStrandedObligation` |
-| [CrashBeforeArm](SharedAlarmCrashBeforeArm.cfg) | A crash exposes an obligation before its alarm is committed. | `NoStrandedObligation` |
-| [RestartClearsAlarm](SharedAlarmRestartClearsAlarm.cfg) | Restart drops a competing writer's committed alarm. | `NoStrandedObligation` |
+| `CompetingOverwrite` | A stale plan arms at 2 after another writer committed an obligation due at 1. | `earliest_obligation_armed` |
+| `ClearWhileOtherActive` | Completing one obligation clears the alarm while another is active. | `earliest_obligation_armed` |
+| `CancelStrandsCleanup` | Cancelling a retry omits the new cleanup deadline from reconciliation. | `no_stranded_obligation` |
+| `CrashBeforeArm` | A crash exposes an obligation before its alarm is committed. | `no_stranded_obligation` |
+| `RestartClearsAlarm` | Restart drops a competing writer's committed alarm. | `no_stranded_obligation` |
 
 ## Replay and limits
 

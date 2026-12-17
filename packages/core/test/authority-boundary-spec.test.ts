@@ -1,4 +1,3 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import {
   Approval,
@@ -11,7 +10,6 @@ import {
   makeBarrier,
   replayTrace,
   SpecChecker,
-  spockLayer,
   TraceDivergence,
 } from "@rat-stack/spec";
 import type { Counterexample, TraceDriver, TraceStep } from "@rat-stack/spec";
@@ -19,13 +17,14 @@ import {
   Effect,
   Fiber,
   FileSystem,
-  Layer,
   Path,
   Ref,
   Result,
   Schema,
   SynchronizedRef,
 } from "effect";
+
+import { protocolLayer } from "./fixtures/protocol-spec.js";
 
 const approvalCases = [
   ["NoExecutionAfterRevocation", "no_execution_after_revocation", "forbidden"],
@@ -453,7 +452,7 @@ const startApproval = Effect.fnUntraced(function* startApproval(
   return driver;
 });
 
-it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+it.layer(protocolLayer, {
   excludeTestServices: true,
 })("authority boundary", (test) => {
   test.effect("checks every decision at the modeled bounds", () =>

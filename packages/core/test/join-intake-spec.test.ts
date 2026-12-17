@@ -1,8 +1,9 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { SpecChecker, spockLayer } from "@rat-stack/spec";
+import { SpecChecker } from "@rat-stack/spec";
 import type { SpecRun } from "@rat-stack/spec";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Path } from "effect";
+
+import { protocolLayer } from "./fixtures/protocol-spec.js";
 
 const module = "JoinIntake";
 
@@ -207,7 +208,7 @@ const flips = [
   },
 ] as const;
 
-it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+it.layer(protocolLayer, {
   excludeTestServices: true,
 })("join intake model", (test) => {
   for (const { model, distinct, generated, holds } of safety) {

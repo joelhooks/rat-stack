@@ -1,17 +1,10 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import {
-  makeBarrier,
-  replayTrace,
-  SpecChecker,
-  spockLayer,
-} from "@rat-stack/spec";
+import { makeBarrier, replayTrace, SpecChecker } from "@rat-stack/spec";
 import type { Counterexample, TraceDriver, TraceStep } from "@rat-stack/spec";
 import {
   Effect,
   Fiber,
   FileSystem,
-  Layer,
   Option,
   Path,
   Result,
@@ -20,6 +13,7 @@ import {
 import * as Arbitrary from "effect/Arbitrary";
 
 import { reconcileAlarmDeadline } from "../src/shared-alarm.js";
+import { protocolLayer } from "./fixtures/protocol-spec.js";
 
 const cases = [
   ["CompetingOverwrite", "earliest_obligation_armed"],
@@ -223,7 +217,7 @@ const replay = Effect.fnUntraced(function* replay(
   }
 });
 
-it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+it.layer(protocolLayer, {
   excludeTestServices: true,
 })("shared alarm", (test) => {
   test.effect(

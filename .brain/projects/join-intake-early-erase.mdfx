@@ -8,7 +8,7 @@ privacy: "public"
 
 # Join intake: an erase inside the request's commit
 
-`JoinIntakeEarlyErase.cfg` in `packages/core/spec/` fails `EraseWins` in 93 distinct states. This card records the gap and the trade-off any fix has to choose. It is not fixed.
+The `EarlyErase` model in `packages/core/spec/JoinIntake.spock` violates `EraseWins`. This card records the gap and the trade-off any fix has to choose. It is not fixed.
 
 ## The gap
 
