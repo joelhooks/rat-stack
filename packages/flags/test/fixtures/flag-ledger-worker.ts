@@ -22,9 +22,9 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import {
   cloudflareFlagControlLayer,
   cloudflareFlagsLayer,
-  configFlagsLayer,
   defineFlagLedger,
-} from "../../src/flags.js";
+} from "../../src/cloudflare.js";
+import { configFlagsLayer } from "../../src/config.js";
 import {
   LedgerCommand,
   LedgerFailure,

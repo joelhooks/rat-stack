@@ -5,11 +5,12 @@ import { FlagStorageError, InvalidFlagValue } from "@rat-stack/core/flags";
 import { Effect, Match, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { flagValueKey } from "../src/flags.js";
+import { kvStorage } from "../../spec/test/fixtures/local-storage.js";
+import { localServices } from "../../spec/test/fixtures/runtime-services.js";
+import { flagValueKey } from "../src/kv.js";
 import {
   deployFlagLedger,
   failed,
-  localServices,
   succeeded,
   tenantScope,
 } from "./fixtures/flag-ledger-client.js";
@@ -20,7 +21,6 @@ import {
   readRegistry,
   refusedReadFlag,
 } from "./fixtures/flag-ledger-protocol.js";
-import { kvStorage } from "./fixtures/local-storage.js";
 
 const { test } = Test.make({
   dev: true,

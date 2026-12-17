@@ -37,7 +37,6 @@ const holding =
   (table: string, key: string, column = "key") =>
   (path: string) => {
     const database = new DatabaseSync(path, {
-      readOnly: true,
       timeout: lockWaitMilliseconds,
     });
 

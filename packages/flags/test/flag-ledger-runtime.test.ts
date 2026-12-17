@@ -14,12 +14,18 @@ import { Effect, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import type { HttpClient } from "effect/http";
 
-import { flagValueKey } from "../src/flags.js";
+import {
+  durableObjectStorage,
+  kvStorage,
+} from "../../spec/test/fixtures/local-storage.js";
+import {
+  eventually,
+  localServices,
+} from "../../spec/test/fixtures/runtime-services.js";
+import { flagValueKey } from "../src/kv.js";
 import {
   deployFlagLedger,
-  eventually,
   failed,
-  localServices,
   position,
   receipt,
   succeeded,
@@ -32,7 +38,6 @@ import {
   ladderFlag,
   ladderRungs,
 } from "./fixtures/flag-ledger-protocol.js";
-import { durableObjectStorage, kvStorage } from "./fixtures/local-storage.js";
 
 const { test } = Test.make({
   dev: true,

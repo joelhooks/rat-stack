@@ -1,38 +1,19 @@
-import { NodeCrypto, NodeServices } from "@effect/platform-node";
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Approval } from "@rat-stack/capability/approval";
-import { Effect, FileSystem, Layer, Path, Ref, Schema, Stream } from "effect";
-import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as eventsOff from "@rat-stack/core/events-off";
+import { Flags, eventFlags } from "@rat-stack/core/flags";
+import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { EventSink } from "../src/event-sink.js";
-import { events, memoryEvents } from "../src/events-off.js";
-import { getFlag, listFlags } from "../src/flag-capabilities.js";
-import { FlagTarget } from "../src/flag-control.js";
 import {
-  flipFeatureFlag,
-  recordFlagEvidence,
-} from "../src/flag-write-capabilities.js";
+  verifyEventsOff,
+  verifyFlagDefaults,
+} from "./fixtures/removal-behavior.js";
 import {
-  FlagStorageError,
-  Flags,
-  eventFlags,
-  eventsIdentityMode,
-} from "../src/flags.js";
-
-const dependencies = Schema.Record(Schema.String, Schema.String);
-
-const readManifest = Schema.decodeEffect(
-  Schema.fromJsonString(
-    Schema.Struct({
-      name: Schema.String,
-      type: Schema.String,
-      imports: Schema.optionalKey(Schema.Json),
-      dependencies,
-      devDependencies: dependencies,
-    })
-  )
-);
+  linkDependency,
+  readFallback,
+  readManifest,
+} from "./fixtures/removal.js";
 
 const generatedAssets = {
   "bundled-content": `
@@ -55,18 +36,6 @@ const generatedAssets = {
 };
 
 type Vendor = "d1" | "hyperdrive-postgres";
-
-const linkDependency = Effect.fnUntraced(function* linkDependency(
-  source: string,
-  target: string,
-  name: string
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const link = path.join(target, "node_modules", name);
-  yield* fs.makeDirectory(path.dirname(link), { recursive: true });
-  yield* fs.symlink(path.join(source, "node_modules", name), link);
-});
 
 const installVendor = Effect.fnUntraced(function* installVendor(
   root: string,
@@ -203,19 +172,7 @@ const overlay = Effect.fnUntraced(function* overlay(
     removed !== "database" &&
     Object.hasOwn(manifest.dependencies, cartridge)
   ) {
-    const readme = yield* fs.readFileString(
-      path.join(root, "packages", removed, "README.md")
-    );
-
-    const [, recipe] = readme.split("## Remove the cartridge");
-    const replacement = recipe?.split("```ts")[1]?.split("```")[0];
-
-    if (replacement === undefined) {
-      return yield* Effect.die(
-        `Missing TypeScript fallback in packages/${removed}/README.md`
-      );
-    }
-
+    const { readme, replacement } = yield* readFallback(root, removed);
     yield* fs.writeFileString(path.join(target, `${removed}.ts`), replacement);
 
     if (removed === "events") {
@@ -397,106 +354,6 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
   );
 });
 
-it.effect(
-  "events-off serves the request without visitor cookies, background work or sink deliveries",
-  () =>
-    Effect.gen(function* serveWithoutCapture() {
-      const { capture, recorded } = yield* memoryEvents("unused");
-      const sent = yield* Ref.make(0);
-      const scheduled = yield* Ref.make(0);
+verifyEventsOff(eventsOff);
 
-      const serve = HttpServerRequest.HttpServerRequest.pipe(
-        Effect.map((request) => HttpServerResponse.text(request.url))
-      );
-
-      for (const identityMode of ["daily", "persistent"] as const) {
-        const withEventCapture = capture({
-          identityMode,
-          runInBackground: (task) =>
-            Ref.update(scheduled, (count) => count + 1).pipe(
-              Effect.andThen(task)
-            ),
-        });
-
-        const response = yield* withEventCapture(serve).pipe(
-          Effect.provideService(
-            HttpServerRequest.HttpServerRequest,
-            HttpServerRequest.fromWeb(
-              new Request("https://example.com/retained")
-            )
-          ),
-          Effect.provideService(EventSink, {
-            send: (batch) => Ref.update(sent, (count) => count + batch.length),
-          }),
-          Effect.map(HttpServerResponse.toWeb)
-        );
-
-        expect(response.status).toBe(200);
-        expect(yield* Effect.promise(() => response.text())).toBe("/retained");
-        expect(response.headers.getSetCookie()).toEqual([]);
-      }
-
-      expect(yield* events({ enabled: true, id: "removed" })).toBeUndefined();
-      expect(yield* recorded).toEqual([]);
-      expect(yield* Ref.get(sent)).toBe(0);
-      expect(yield* Ref.get(scheduled)).toBe(0);
-    })
-);
-
-const defaults = Layer.mergeAll(
-  Flags.defaults(eventFlags),
-  Approval.denyAll,
-  NodeCrypto.layer
-);
-
-it.layer(defaults)("without the flags cartridge", (test) => {
-  test.effect("lists the declared flags and returns their defaults", () =>
-    Effect.gen(function* readDefaults() {
-      const flags = yield* listFlags.handler({});
-      expect(flags.map(({ name }) => name)).toEqual(
-        eventFlags.map(({ name }) => name)
-      );
-
-      for (const flag of eventFlags) {
-        expect(yield* getFlag.handler({ context: {}, name: flag.name })).toBe(
-          flag.default
-        );
-      }
-    })
-  );
-
-  test.effect("refuses flips and evidence at the unavailable ledger", () =>
-    Effect.gen(function* refuseMutations() {
-      const { name } = eventsIdentityMode;
-
-      const flip = yield* Effect.flip(
-        flipFeatureFlag.handler({
-          authority: "agent",
-          name,
-          reason: "disable persistence",
-          target: FlagTarget.cases.off.make({}),
-        })
-      );
-
-      const evidence = yield* Effect.flip(
-        recordFlagEvidence.handler({
-          event: "identity-check",
-          name,
-          observed: 1,
-          read: "visitor identity acceptance report",
-          ref: "report",
-          rung: "daily",
-        })
-      );
-
-      for (const error of [flip, evidence]) {
-        expect(error).toBeInstanceOf(FlagStorageError);
-        expect(error).toMatchObject({
-          flag: name,
-          operation: "write",
-          fallback: null,
-        });
-      }
-    })
-  );
-});
+verifyFlagDefaults("without the flags cartridge", Flags.defaults(eventFlags));

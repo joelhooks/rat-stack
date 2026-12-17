@@ -20,6 +20,7 @@ import {
   checkSandboxTrust,
 } from "../../../packages/capability/test/fixtures/sandbox-conformance.js";
 import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.js";
+import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
 import { backlinks } from "../src/capabilities/index.js";
 import { sandboxLimits } from "../src/code-mode.js";
 import { nodeContentLayer } from "../src/node-content.js";
@@ -27,7 +28,6 @@ import { allowedGuestGlobals } from "./fixtures/allowed-guest-globals.js";
 import CodeModeWorker, {
   AdmissionBalance,
 } from "./fixtures/code-mode-worker.js";
-import { deployScratch } from "./fixtures/scratch-deploy.js";
 
 const measureRequest = Effect.fn("measureContentRequest")(
   function* measureRequest(

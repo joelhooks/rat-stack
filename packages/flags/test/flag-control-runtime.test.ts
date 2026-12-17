@@ -13,17 +13,17 @@ import { FlagStorageError, UnknownFlag } from "@rat-stack/core/flags";
 import { Effect, Match, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { durableObjectStorage } from "../../spec/test/fixtures/local-storage.js";
+import { localServices } from "../../spec/test/fixtures/runtime-services.js";
 import {
   deployFlagLedger,
   failed,
-  localServices,
   position,
   succeeded,
   tenantScope,
 } from "./fixtures/flag-ledger-client.js";
 import type { FlagLedgerClient } from "./fixtures/flag-ledger-client.js";
 import { deployFlag, ladderFlag } from "./fixtures/flag-ledger-protocol.js";
-import { durableObjectStorage } from "./fixtures/local-storage.js";
 
 const { test } = Test.make({
   dev: true,

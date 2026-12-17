@@ -165,7 +165,7 @@
       "why": "Every non-dev main-Stack stage adopts production DNSSEC on the shared zone."
     }
   ],
-  "additionalCleanup": "apps/site/test/fixtures/flag-ledger-worker.ts now uses prod-only retention for its matching KV declaration.",
+  "additionalCleanup": "packages/flags/test/fixtures/flag-ledger-worker.ts now uses prod-only retention for its matching KV declaration.",
   "startup": {
     "Mischief": { "before": 1113993, "after": 1113711, "delta": -282 },
     "LearnFeedbackAuth": { "before": 1515481, "after": 1515207, "delta": -274 }
