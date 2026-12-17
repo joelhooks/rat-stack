@@ -5,7 +5,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { defineHelpDesk } from "../../src/workshop-help/help-desk-durable-object.js";
+import { defineHelpDesk } from "../../src/workshop.js";
 import {
   DeskCommand,
   DeskRequest,
