@@ -9,10 +9,9 @@ import {
 } from "@rat-stack/capability";
 import {
   makeBarrier,
-  onlyInvariant,
   replayTrace,
   SpecChecker,
-  tlaTsLayer,
+  spockLayer,
   TraceDivergence,
 } from "@rat-stack/spec";
 import type { Counterexample, TraceDriver, TraceStep } from "@rat-stack/spec";
@@ -29,106 +28,106 @@ import {
 } from "effect";
 
 const approvalCases = [
-  ["NoExecutionAfterRevocation", "forbidden"],
-  ["NoExecutionAfterDowngrade", "forbidden"],
-  ["UnknownFailsClosed", "unknown-fail-closed"],
+  ["NoExecutionAfterRevocation", "no_execution_after_revocation", "forbidden"],
+  ["NoExecutionAfterDowngrade", "no_execution_after_downgrade", "forbidden"],
+  ["UnknownFailsClosed", "unknown_fails_closed", "unknown-fail-closed"],
 ] as const;
+
+type AuthorityModule = "AuthorityBoundary" | "AuthorityBoundaryApproval";
 
 type ApprovalInvariant = (typeof approvalCases)[number][0];
 
 const weaker = [
-  ["StaleRevocation", "NoStaleRevocationExecution"],
-  ["RoleDowngradeWidens", "RoleDowngradeNeverWidens"],
-  ["UnknownAllows", "UnknownFailsClosed"],
-  ["InvokeEditsPolicy", "NoInvokePolicyEscalation"],
-  ["SurfaceBypass", "SurfaceEquivalence"],
+  ["StaleRevocation", "no_stale_revocation_execution"],
+  ["RoleDowngradeWidens", "role_downgrade_never_widens"],
+  ["UnknownAllows", "unknown_fails_closed"],
+  ["InvokeEditsPolicy", "no_invoke_policy_escalation"],
+  ["SurfaceBypass", "surface_equivalence"],
 ] as const;
 
 const flips = [
   {
-    guard: "handlerExecutions' = handlerExecutions\n",
-    invariant: "DenyZeroExecutions",
-    seeded: "handlerExecutions' = handlerExecutions + 1\n",
+    guard: "phase: Denied,",
+    invariant: "deny_zero_executions",
+    seeded: "phase: Denied, executions: self.executions + 1,",
   },
   {
-    guard: "IF EnforceRevocationCheck",
-    invariant: "NoStaleRevocationExecution",
-    seeded: "IF FALSE",
+    guard: "if BUG == StaleRevocation",
+    invariant: "no_stale_revocation_execution",
+    seeded: "if true",
   },
   {
-    guard: "IF RefreshNarrows THEN role ELSE tokenRole",
-    invariant: "RoleDowngradeNeverWidens",
-    seeded: "tokenRole",
+    guard: "if BUG == RoleDowngradeWidens",
+    invariant: "role_downgrade_never_widens",
+    seeded: "if true",
   },
   {
-    guard: 'status = "known" \\/ ~FailClosedOnUnknown',
-    invariant: "UnknownFailsClosed",
-    seeded: "TRUE",
+    guard: "self.lookup == Known || BUG == UnknownAllows",
+    invariant: "unknown_fails_closed",
+    seeded: "true",
   },
   {
-    guard: 'IF v = "local-jwt" THEN Actions',
-    invariant: "NoInvokePolicyEscalation",
-    seeded: 'IF v \\in {"local-jwt", "session"} THEN Actions',
+    guard: "via == LocalJwt ||",
+    invariant: "no_invoke_policy_escalation",
+    seeded: "via == LocalJwt || via == SessionCookie ||",
   },
   {
-    guard: "IF AllowOn(reqSurface)",
-    invariant: "SurfaceEquivalence",
-    seeded: 'IF reqSurface = "http" \\/ AllowOn(reqSurface)',
+    guard: "if self.allow_on(self.surface)",
+    invariant: "surface_equivalence",
+    seeded: "if self.surface == Http || self.allow_on(self.surface)",
   },
 ] as const;
 
-type Config =
-  | ""
-  | (typeof weaker)[number][0]
-  | `Approval${"" | ApprovalInvariant}`;
+type Model = "safe" | (typeof weaker)[number][0] | ApprovalInvariant;
 
 const check = Effect.fnUntraced(function* check(
-  suffix: Config,
+  model: Model,
+  module: AuthorityModule = "AuthorityBoundary",
   flip?: (typeof flips)[number]
 ) {
-  const checker = yield* SpecChecker;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const module = suffix.startsWith("Approval")
-    ? "AuthorityBoundaryApproval"
-    : "AuthorityBoundary";
+  const source = yield* module === "AuthorityBoundary"
+    ? fs.readFileString(
+        path.resolve(import.meta.dirname, "../spec/AuthorityBoundary.spock")
+      )
+    : fs.readFileString(
+        path.resolve(
+          import.meta.dirname,
+          "../spec/AuthorityBoundaryApproval.spock"
+        )
+      );
 
-  const dir = path.resolve(import.meta.dirname, "../spec");
-
-  const cfg = yield* fs.readFileString(
-    path.join(dir, `AuthorityBoundary${suffix}.cfg`)
-  );
-
-  const spec = yield* fs.readFileString(path.join(dir, `${module}.tla`));
   const budget = "20 seconds";
 
-  if (!flip) {
-    return yield* checker.check({ budget, cfg, module, spec });
+  if (flip) {
+    expect(source.split(flip.guard)).toHaveLength(2);
+
+    const spec = `${source.replace(flip.guard, flip.seeded)}
+model mutation { ..safe; invariants = [State::${flip.invariant}]; }`;
+
+    return yield* SpecChecker.use((checker) =>
+      checker.check({ budget, model: "mutation", module, spec })
+    );
   }
 
-  expect(cfg.split("\n").map((line) => line.trim())).toContain(flip.invariant);
-  expect(spec.split(flip.guard)).toHaveLength(2);
-  const single = yield* Effect.fromOption(onlyInvariant(cfg, flip.invariant));
-
-  return yield* checker.check({
-    budget,
-    cfg: single,
-    module,
-    spec: spec.replace(flip.guard, flip.seeded),
-  });
+  return yield* SpecChecker.use((checker) =>
+    checker.check({ budget, model, module, spec: source })
+  );
 });
 
 const counterexample = Effect.fnUntraced(function* counterexample(
-  suffix: Config,
+  model: Model,
   invariant: string,
+  module: AuthorityModule = "AuthorityBoundary",
   flip?: (typeof flips)[number]
 ) {
-  const result = yield* check(suffix, flip);
+  const result = yield* check(model, module, flip);
   expect(result).toMatchObject({
     kind: "counterexample",
-    kindDetail: "invariant-violation",
-    violated: invariant,
+    kindDetail: "invariant",
+    violated: `State::${invariant}`,
   });
 
   if (result.kind !== "counterexample") {
@@ -147,9 +146,9 @@ const makeAuthority = Effect.fnUntraced(function* makeAuthority(
     grantActive: true,
     grantRevision: 0,
     revocationEpoch: 0,
-    role: "internal-member",
+    role: "Member",
     tokenEpoch: 0,
-    tokenRole: "internal-member",
+    tokenRole: "Member",
   });
 
   const read = SynchronizedRef.get(store);
@@ -165,7 +164,7 @@ const makeAuthority = Effect.fnUntraced(function* makeAuthority(
   const downgrade = SynchronizedRef.update(store, (current) => ({
     ...current,
     revocationEpoch: current.revocationEpoch + 1,
-    role: "external-collaborator",
+    role: "Collaborator",
   }));
 
   const execute = Effect.fnUntraced(function* execute(
@@ -174,7 +173,7 @@ const makeAuthority = Effect.fnUntraced(function* makeAuthority(
     commit: Effect.Effect<void>
   ) {
     yield* checkRequest;
-    const allowed = cached.grantActive && cached.role === "internal-member";
+    const allowed = cached.grantActive && cached.role === "Member";
     yield* commit;
     yield* SynchronizedRef.updateEffect(store, (current) => {
       const fresh =
@@ -204,7 +203,7 @@ const makeAuthority = Effect.fnUntraced(function* makeAuthority(
   const probeToken = SynchronizedRef.updateEffect(store, (current) =>
     current.grantActive &&
     current.tokenEpoch === current.revocationEpoch &&
-    current.tokenRole === "internal-member"
+    current.tokenRole === "Member"
       ? Effect.as(writePost, current)
       : Effect.succeed(current)
   );
@@ -227,13 +226,13 @@ const makeAuthority = Effect.fnUntraced(function* makeAuthority(
 });
 
 const project = ({ state }: TraceStep) => ({
-  executions: Number(state.handlerExecutions),
-  grantActive: state.grantActive === "TRUE",
-  grantRevision: Number(state.grantRevision),
-  revocationEpoch: Number(state.revocationEpoch),
+  executions: Number(state.executions),
+  grantActive: state.grant_active === "true",
+  grantRevision: Number(state.grant_revision),
+  revocationEpoch: Number(state.revocation_epoch),
   role: state.role,
-  tokenEpoch: Number(state.tokenEpoch),
-  tokenRole: state.tokenRole,
+  tokenEpoch: Number(state.token_epoch),
+  tokenRole: state.token_role,
 });
 
 type Race = "StaleRevocation" | "RoleDowngradeWidens";
@@ -269,7 +268,7 @@ const startRace = Effect.fnUntraced(function* startRace(
   const driver: TraceDriver<ReturnType<typeof project>> = {
     actions: new Map([
       [
-        "StartRequest",
+        "State::start_request",
         () =>
           start.release.pipe(
             Effect.andThen(
@@ -278,15 +277,15 @@ const startRace = Effect.fnUntraced(function* startRace(
           ),
       ],
       [
-        "CheckRequest",
+        "State::check_request",
         () => checked.release.pipe(Effect.andThen(commit.awaitArrival)),
       ],
       [
-        revoking ? "RevokePeerGrant" : "DowngradeRole",
+        revoking ? "State::revoke_peer_grant" : "State::downgrade_role",
         () => change.release.pipe(Effect.andThen(Fiber.join(owner))),
       ],
       [
-        revoking ? "AuthorizeAndExecute" : "RefreshToken",
+        revoking ? "State::authorize_and_execute" : "State::refresh_token",
         () => commit.release.pipe(Effect.andThen(Fiber.join(request))),
       ],
     ]),
@@ -301,9 +300,9 @@ const replayRace = Effect.fnUntraced(function* replayRace(
   race: Race,
   trace: Counterexample["trace"]
 ) {
-  const request = trace.find((step) => step.action === "StartRequest");
-  expect(request?.state.reqAction).toBe('"write-post"');
-  expect(['"federated-jwt"', '"oauth"']).toContain(request?.state.reqVia);
+  const request = trace.find((step) => step.action === "State::start_request");
+  expect(request?.state.op).toBe('"WritePost"');
+  expect(['"FederatedJwt"', '"Oauth"']).toContain(request?.state.via);
 
   const weak = yield* startRace(race, false);
   yield* replayTrace(trace, weak.driver);
@@ -323,12 +322,12 @@ const replayRace = Effect.fnUntraced(function* replayRace(
       actual: {
         executions: 0,
         tokenEpoch: 1,
-        tokenRole: '"external-collaborator"',
+        tokenRole: '"Collaborator"',
       },
       expected: {
         executions: 0,
         tokenEpoch: 1,
-        tokenRole: '"internal-member"',
+        tokenRole: '"Member"',
       },
     });
     yield* weak.probeToken;
@@ -432,54 +431,62 @@ const startApproval = Effect.fnUntraced(function* startApproval(
 
   const driver: TraceDriver<Effect.Success<typeof observe>> = {
     actions: new Map([
-      ["AuthorizeRequest", () => pending.awaitArrival],
-      ["RevokePeerGrant", () => Ref.set(active, false)],
-      ["DowngradeRole", () => Ref.set(member, false)],
-      ["LookupUnavailable", () => Ref.set(known, false)],
+      ["State::authorize_request", () => pending.awaitArrival],
+      ["State::revoke_peer_grant", () => Ref.set(active, false)],
+      ["State::downgrade_role", () => Ref.set(member, false)],
+      ["State::lookup_unavailable", () => Ref.set(known, false)],
       [
-        "GrantApproval",
+        "State::grant_approval",
         () => pending.release.pipe(Effect.andThen(granted.awaitArrival)),
       ],
-      ["AuthorizeAndExecute", () => finish],
+      ["State::authorize_and_execute", () => finish],
     ]),
     observe,
     project: ({ state }) => ({
-      active: state.grantActive === "TRUE",
+      active: state.grant_active === "true",
       executions: state.phase === '"Executed"' ? 1 : 0,
-      known: state.lookupStatus === '"known"',
-      member: state.role === '"internal-member"',
+      known: state.lookup === '"Known"',
+      member: state.role === '"Member"',
     }),
   };
 
   return driver;
 });
 
-it.layer(Layer.merge(NodeServices.layer, tlaTsLayer), {
+it.layer(Layer.merge(NodeServices.layer, spockLayer), {
   excludeTestServices: true,
 })("authority boundary", (test) => {
   test.effect("checks every decision at the modeled bounds", () =>
     Effect.gen(function* safety() {
-      const outcome = yield* check("");
-      expect(outcome).toMatchObject({ kind: "checked" });
-      expect(
-        outcome.kind === "checked" && outcome.distinct
-      ).toBeGreaterThanOrEqual(12_968);
+      expect(yield* check("safe")).toEqual({
+        kind: "checked",
+        distinct: 12_968,
+        generated: 23_336,
+        depth: 9,
+      });
     })
   );
 
   test.effect("checks authority across the approval wait", () =>
     Effect.gen(function* approvalSafety() {
-      const outcome = yield* check("Approval");
-      expect(
-        outcome.kind === "checked" && outcome.distinct
-      ).toBeGreaterThanOrEqual(32);
+      expect(yield* check("safe", "AuthorityBoundaryApproval")).toEqual({
+        kind: "checked",
+        distinct: 32,
+        generated: 44,
+        depth: 6,
+      });
     })
   );
 
-  for (const [invariant, verdict] of approvalCases) {
+  for (const [model, invariant, verdict] of approvalCases) {
     test.effect(`rechecking after approval enforces ${invariant}`, () =>
       Effect.gen(function* replayApproval() {
-        const trace = yield* counterexample(`Approval${invariant}`, invariant);
+        const trace = yield* counterexample(
+          model,
+          invariant,
+          "AuthorityBoundaryApproval"
+        );
+
         const weak = yield* startApproval(false, verdict);
         yield* replayTrace(trace, weak);
         expect((yield* weak.observe).executions).toBe(1);
@@ -510,7 +517,9 @@ it.layer(Layer.merge(NodeServices.layer, tlaTsLayer), {
 
   for (const flip of flips) {
     test.effect(`${flip.invariant} alone catches the changed guard`, () =>
-      Effect.asVoid(counterexample("", flip.invariant, flip))
+      Effect.asVoid(
+        counterexample("safe", flip.invariant, "AuthorityBoundary", flip)
+      )
     );
   }
 });

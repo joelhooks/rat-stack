@@ -1,0 +1,425 @@
+type Phase =
+    | Pending
+    | Waiting
+    | Done
+    | DeadLetter
+    | Dropped
+
+type RemoteEffect =
+    | Open
+    | Applied
+    | NotApplied
+    | Unknown
+
+type Bug =
+    | Safe
+    | MissingDedupe
+    | ForgetLedger
+    | FreshKeyOnRetry
+    | SilentDrop
+    | CoerceUnknown
+    | LostAckOverwritesDeadLetter
+
+const MAX_ATTEMPTS: Int;
+const DUPLICATES: Bool;
+const BUG: Bug;
+
+fn key(attempt: Int) -> Int {
+    if BUG == FreshKeyOnRetry { attempt } else { 1 }
+}
+
+struct State {
+    phase: Phase,
+    attempts: Int,
+    keys: Set<Int>,
+    dead_effects: Set<Int>,
+    ledger: Set<Int>,
+    effects: Int,
+    uncertain: Bool,
+    external_effects: Int,
+    remote_effect: RemoteEffect,
+    packet: Int,
+    copies: Set<Int>,
+    replies: Set<Int>,
+    sender_up: Bool,
+    recipient_up: Bool,
+}
+
+impl State {
+    fn positive_limit() -> Bool {
+        MAX_ATTEMPTS >= 1
+    }
+
+    action init() -> State {
+        State {
+            phase: Pending,
+            attempts: 0,
+            keys: {},
+            dead_effects: {},
+            ledger: {},
+            effects: 0,
+            uncertain: false,
+            external_effects: 0,
+            remote_effect: Open,
+            packet: 0,
+            copies: {},
+            replies: {},
+            sender_up: true,
+            recipient_up: true,
+        }
+    }
+
+    action send(self) -> State {
+        require self.sender_up && self.phase == Pending && self.attempts < MAX_ATTEMPTS;
+        let attempt = self.attempts + 1;
+        Self {
+            ..self,
+            attempts: attempt,
+            phase: Waiting,
+            keys: self.keys | {key(attempt)},
+            packet: attempt,
+        }
+    }
+
+    action duplicate(self) -> State {
+        require DUPLICATES && !self.uncertain && self.packet > 0 && !(self.attempts in self.copies);
+        Self {
+            ..self,
+            copies: self.copies | {self.attempts},
+        }
+    }
+
+    action receive(self, attempt: Int) -> State {
+        require self.recipient_up && !self.uncertain;
+        let k = key(attempt);
+        let replay = k in self.ledger && BUG != MissingDedupe;
+        Self {
+            ..self,
+            ledger: self.ledger | {k},
+            effects: if replay { self.effects } else { self.effects + 1 },
+            replies: self.replies | {attempt},
+        }
+    }
+
+    action apply(self) -> State {
+        require self.packet > 0;
+        let received = self.receive(self.packet);
+        Self {
+            ..received,
+            packet: 0,
+        }
+    }
+
+    action apply_copy(self, i: Int) -> State {
+        require i != self.packet;
+        let received = self.receive(i);
+        Self {
+            ..received,
+            copies: self.copies - {i},
+        }
+    }
+
+    fn outcome(self, ambiguous: Bool) -> RemoteEffect {
+        if self.ledger != {} {
+            Applied
+        } else if ambiguous && BUG != CoerceUnknown {
+            Unknown
+        } else {
+            NotApplied
+        }
+    }
+
+    action retry_or_close(self, ambiguous: Bool) -> State {
+        require self.sender_up && self.phase == Waiting;
+        let phase = if self.attempts < MAX_ATTEMPTS {
+            Pending
+        } else if BUG == SilentDrop {
+            Dropped
+        } else {
+            DeadLetter
+        };
+        Self {
+            ..self,
+            phase,
+            uncertain: ambiguous,
+            dead_effects: if phase == DeadLetter { {self.effects} } else { self.dead_effects },
+            remote_effect:
+                if phase == DeadLetter { self.outcome(ambiguous) } else { self.remote_effect },
+        }
+    }
+
+    action unconfirmed(self) -> State {
+        require self.packet > 0 && self.ledger == {} && self.copies == {};
+        let closed = self.retry_or_close(true);
+        let applied = one_of({0, 1});
+        Self {
+            ..closed,
+            packet: 0,
+            external_effects: self.external_effects + applied,
+        }
+    }
+
+    action drop_packet(self) -> State {
+        require self.packet > 0 && !(self.attempts in self.copies);
+        let closed = self.retry_or_close(self.uncertain);
+        Self {
+            ..closed,
+            packet: 0,
+        }
+    }
+
+    action lose_ack(self) -> State {
+        require self.attempts in self.replies;
+        let closed = self.retry_or_close(self.uncertain);
+        Self {
+            ..closed,
+            replies: self.replies - {self.attempts},
+        }
+    }
+
+    action timeout(self) -> State {
+        require self.attempts in self.replies;
+        let closed = self.retry_or_close(self.uncertain);
+        Self {
+            ..closed,
+            replies: self.replies,
+        }
+    }
+
+    action ack(self, i: Int) -> State {
+        require self.sender_up;
+        let accepted = (self.phase == Waiting && i == self.attempts)
+        || (self.phase == DeadLetter && BUG == LostAckOverwritesDeadLetter);
+        Self {
+            ..self,
+            phase: if accepted { Done } else { self.phase },
+            replies: self.replies - {i},
+        }
+    }
+
+    action crash_sender(self) -> State {
+        require self.sender_up;
+        Self {
+            ..self,
+            sender_up: false,
+        }
+    }
+
+    action recover_sender(self) -> State {
+        require !self.sender_up;
+        Self {
+            ..self,
+            sender_up: true,
+        }
+    }
+
+    action crash_recipient(self) -> State {
+        require self.recipient_up;
+        Self {
+            ..self,
+            recipient_up: false,
+        }
+    }
+
+    action recover_recipient(self) -> State {
+        require !self.recipient_up;
+        Self {
+            ..self,
+            recipient_up: true,
+            ledger: if BUG == ForgetLedger { {} } else { self.ledger },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.send(),
+            self.apply(),
+            self.lose_ack(),
+            self.timeout(),
+            self.drop_packet(),
+            self.unconfirmed(),
+            self.duplicate(),
+            self.crash_sender(),
+            self.recover_sender(),
+            self.crash_recipient(),
+            self.recover_recipient(),
+            any i in self.copies {
+                self.apply_copy(i)
+            },
+            any i in self.replies {
+                self.ack(i)
+            },
+        }
+    }
+
+    fn receipt_consistent(self) -> Bool {
+        (self.ledger == {} && self.effects == 0) || (self.ledger == {1} && self.effects == 1)
+    }
+
+    fn network_consistent(self) -> Bool {
+        self.attempts >= 0
+        && self.attempts <= MAX_ATTEMPTS
+        && self.packet >= 0
+        && (
+            self.packet > 0
+            ==> (
+                self.phase == Waiting && self.packet == self.attempts
+                && !(self.packet in self.replies)
+            )
+        )
+        && self.copies <= (1..=self.attempts)
+        && self.replies <= (1..=self.attempts)
+        && (self.replies != {} ==> self.ledger != {})
+        && (self.uncertain ==> self.ledger == {} && self.copies == {})
+        && (self.ledger == {} ==> self.copies <= {self.packet})
+    }
+
+    fn outcome_consistent(self) -> Bool {
+        self.external_effects >= 0
+        && self.external_effects <= self.attempts
+        && (self.phase != DeadLetter ==> self.remote_effect == Open)
+        && (
+            self.phase == DeadLetter && !self.uncertain
+            ==> self.remote_effect == self.outcome(false)
+        )
+    }
+
+    fn at_most_one_effect(self) -> Bool {
+        self.effects <= 1
+    }
+
+    fn stable_key_across_retries(self) -> Bool {
+        self.keys == (if self.attempts == 0 { {} } else { {1} })
+    }
+
+    fn no_silent_drop(self) -> Bool {
+        (self.phase == Done && self.effects > 0)
+        || (self.phase == Pending && self.attempts < MAX_ATTEMPTS)
+        || (
+            self.phase == Waiting && self.attempts > 0
+            && (self.packet == self.attempts || self.attempts in self.replies)
+        )
+        || (self.phase == DeadLetter && self.attempts == MAX_ATTEMPTS && self.dead_effects != {})
+    }
+
+    fn dead_letter_is_terminal(self) -> Bool {
+        self.dead_effects != {}
+        ==> self.phase == DeadLetter
+        && self.dead_effects == {self.effects}
+        && self.receipt_consistent()
+    }
+
+    fn unknown_remote_effect_preserved(self) -> Bool {
+        self.phase == DeadLetter && self.uncertain ==> self.remote_effect == Unknown
+    }
+}
+
+model safe {
+    const MAX_ATTEMPTS = 5;
+    const DUPLICATES = true;
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::receipt_consistent,
+        State::network_consistent,
+        State::outcome_consistent,
+        State::at_most_one_effect,
+        State::stable_key_across_retries,
+        State::no_silent_drop,
+        State::dead_letter_is_terminal,
+        State::unknown_remote_effect_preserved,
+    ];
+}
+
+model unbounded_proof {
+    const DUPLICATES = true;
+    const BUG = Safe;
+    assumptions = [State::positive_limit];
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::at_most_one_effect,
+        State::stable_key_across_retries,
+        State::no_silent_drop,
+        State::dead_letter_is_terminal,
+        State::unknown_remote_effect_preserved,
+    ];
+    inductive = [
+        State::receipt_consistent,
+        State::network_consistent,
+        State::at_most_one_effect,
+        State::stable_key_across_retries,
+        State::no_silent_drop,
+        State::dead_letter_is_terminal,
+        State::unknown_remote_effect_preserved,
+    ];
+}
+
+model MissingDedupe {
+    ..safe;
+    const BUG = MissingDedupe;
+    const DUPLICATES = false;
+    invariants = [State::at_most_one_effect];
+    expect = invariant(State::at_most_one_effect);
+}
+
+model Duplicate {
+    ..safe;
+    const BUG = MissingDedupe;
+    invariants = [State::at_most_one_effect];
+    expect = invariant(State::at_most_one_effect);
+}
+
+model ForgetLedger {
+    ..safe;
+    const BUG = ForgetLedger;
+    const DUPLICATES = false;
+    invariants = [State::at_most_one_effect];
+    expect = invariant(State::at_most_one_effect);
+}
+
+model FreshKeyOnRetry {
+    ..safe;
+    const BUG = FreshKeyOnRetry;
+    invariants = [State::stable_key_across_retries];
+    expect = invariant(State::stable_key_across_retries);
+}
+
+model FreshKeyDuplicates {
+    ..safe;
+    const BUG = FreshKeyOnRetry;
+    invariants = [State::at_most_one_effect];
+    expect = invariant(State::at_most_one_effect);
+}
+
+model CoerceUnknown {
+    ..safe;
+    const BUG = CoerceUnknown;
+    invariants = [State::unknown_remote_effect_preserved];
+    expect = invariant(State::unknown_remote_effect_preserved);
+}
+
+model SilentDrop {
+    ..safe;
+    const BUG = SilentDrop;
+    invariants = [State::no_silent_drop];
+    expect = invariant(State::no_silent_drop);
+}
+
+model LostAckOverwritesDeadLetter {
+    ..safe;
+    const BUG = LostAckOverwritesDeadLetter;
+    invariants = [State::dead_letter_is_terminal];
+    expect = invariant(State::dead_letter_is_terminal);
+}
+
+model recipient {
+    ..safe;
+    hidden = [
+        State::send,
+        State::drop_packet,
+    ];
+}
