@@ -37,7 +37,8 @@ switch (kind) {
   }
   case "network": {
     const document = Schema.decodeUnknownSync(SandboxResponse)(response);
-    if (status !== "422" || document.kind !== "ExecutionFailure" || !document.message.toLowerCase().includes("not permitted to access the internet")) fail("network access did not return HTTP 422 with a refused-fetch ExecuteError");
+    const refusedFetch = document.message === "fetch is not defined" || document.message.toLowerCase().includes("not permitted to access the internet");
+    if (status !== "422" || document.kind !== "ExecutionFailure" || !refusedFetch) fail("network access did not return HTTP 422 with a refused-fetch ExecuteError");
     console.log(`execute network blocked: HTTP ${status}`); break;
   }
   case "timeout": {

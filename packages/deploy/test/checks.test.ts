@@ -175,11 +175,16 @@ it.effect.prop(
   {
     completeFailure: Schema.Boolean,
     networkKind: Schema.Literals(["ExecutionFailure", "TimeoutExceeded"]),
-    refusedFetch: Schema.Boolean,
+    networkMessage: Schema.Literals([
+      "This worker is not permitted to access the internet via global functions",
+      "fetch is not defined",
+      "Unrelated execution failure",
+      "fetch is not defined in a different program",
+    ]),
     status: Schema.Literals([200, 422, 500]),
     timeoutKind: Schema.Literals(["TimeoutExceeded", "ExecutionFailure"]),
   },
-  ({ status, completeFailure, timeoutKind, networkKind, refusedFetch }) =>
+  ({ status, completeFailure, timeoutKind, networkKind, networkMessage }) =>
     Effect.gen(function* qualifiesSandboxDiagnostics() {
       const rpc = yield* searchServer(1);
 
@@ -199,10 +204,7 @@ it.effect.prop(
         const failure = new ExecuteError({
           kind: timeout ? timeoutKind : networkKind,
           logs: [],
-          message:
-            network && refusedFetch
-              ? "This worker is not permitted to access the internet"
-              : "Unrelated execution failure",
+          message: network ? networkMessage : "Execution timed out",
           toolCalls: [],
           truncated: false,
         });
@@ -247,7 +249,11 @@ it.effect.prop(
             : "failed"
         );
         expect(network?.outcome).toBe(
-          status === 422 && networkKind === "ExecutionFailure" && refusedFetch
+          status === 422 &&
+            networkKind === "ExecutionFailure" &&
+            (networkMessage ===
+              "This worker is not permitted to access the internet via global functions" ||
+              networkMessage === "fetch is not defined")
             ? "passed"
             : "failed"
         );
