@@ -211,6 +211,7 @@ const parameterizedReadBoundaries = new Map(
         "packages/code-mode/README.md",
         "packages/events/README.md",
         "packages/flags/README.md",
+        "packages/observability/README.md",
         "tsconfig.base.json"
       ),
       ...temporary(),

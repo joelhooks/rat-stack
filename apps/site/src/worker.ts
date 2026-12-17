@@ -1,3 +1,6 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- Infra compiles this entry from its imports and needs the Worker cache declaration.
+/// <reference path="./cloudflare-workers.d.ts" />
+
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import {
   Flags,
@@ -52,6 +55,9 @@ import { interestOperatorOptions } from "./interest/operator-options.js";
 import LegacyMcp from "./legacy-mcp/durable-object.js";
 import { LEGACY_SESSION_HEADER } from "./legacy-mcp/session.js";
 import {
+  logRequestIncident,
+  observeRequestIncidents,
+  observeRequestLog,
   privateTelemetry,
   traceObservability,
   traceSettings,
@@ -60,11 +66,6 @@ import { outerHttpPrivacyRegistration } from "./outer-http-privacy.js";
 import { rateLimitsFrom, rateLimitDeclarations } from "./rate-limits.js";
 import type { RateLimitBindings } from "./rate-limits.js";
 import { withReaderWebsite } from "./reader-website.js";
-import {
-  logRequestIncident,
-  observeRequestIncidents,
-} from "./request-incidents.js";
-import { observeRequestLog } from "./request-log.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
 import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
 import {

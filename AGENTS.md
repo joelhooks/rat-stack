@@ -67,6 +67,9 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/turbo-cache`**:
   - Path: `packages/turbo-cache`
   - Role: Thin project declaration of `alchemy-turbo-cache` `0.1.0`, pinned to Git commit `f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. The external package owns the binary-protocol Worker, lifecycle-expiring R2 bucket, team-scoped writer and opt-in reader credentials and read-only state-to-stdin handoff. Its Git `prepare` builds exports during installation, authorized by the package-specific `allowBuilds` entry. Rat-stack supplies prefix `TurboCache`, team and reader `rat-stack`, seven-day retention and prod-only resource retention. The Stack includes it with `yield* turboCache`. The local seam test preserves the exact four resource FQNs and both credential handoffs, including reader PUT refusal; the README records trust limits and removal steps.
+- **`@rat-stack/observability`**:
+  - Path: `packages/observability`
+  - Role: Private native tracing, Worker telemetry and sampling, request logs and redacted incidents. Only `apps/site/src/observability.ts` and `apps/web/src/observability.ts` import the cartridge. Both can switch to `@rat-stack/core/observability-off`. HTTP privacy stays in the site and applies independently. Crash archiving stays in `@rat-stack/crash`. See `packages/observability/README.md` for removal.
 - **`@rat-stack/crash`**:
   - Path: `packages/crash`
   - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). Mischief's tail consumer provides it in `apps/site/src/crash-tail.ts`
