@@ -70,6 +70,7 @@ export {
   toCodeMode,
   invokerFor,
   toExecuteCapability,
+  type CodeModeHost,
   type CodeModeOptions,
   type CodeModeProjection,
   type DeclarationPlacement,

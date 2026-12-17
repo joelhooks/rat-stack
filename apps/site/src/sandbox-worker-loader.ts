@@ -559,6 +559,7 @@ export const layerWorkerLoader = (
                   return Effect.fail(
                     sandboxError("protocol", message, [], {
                       kind: "HostFailure",
+                      tag: "SandboxSetup",
                       message,
                     })
                   );

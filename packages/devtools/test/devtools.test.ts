@@ -303,7 +303,7 @@ describe("devtools", () => {
       return Effect.gen(function* recordsCodeModeDuration() {
         const result = yield* projection.capability
           .handler({
-            code: "observed program",
+            code: 'await tools.timed({}); return tools.lookup({id:"missing"});',
           })
           .pipe(Effect.flip);
 

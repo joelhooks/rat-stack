@@ -5,8 +5,11 @@ export const DIAGNOSTIC_TAG_MAX = 128;
 export const SandboxDiagnostic = Schema.Struct({
   kind: Schema.Literals([
     "ParseError",
+    "LoopDetected",
+    "RateLimited",
     "ExecutionFailure",
     "UnknownTool",
+    "PermissionDenied",
     "InvalidToolInput",
     "InvalidToolOutput",
     "InvalidDataValue",

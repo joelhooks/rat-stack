@@ -18,9 +18,10 @@ export {
   SearchResult,
   toCodeMode,
   toExecuteCapability,
+  type CodeModeHost,
   type CodeModeOptions,
   type DeclarationPlacement,
   type ExecuteOptions,
-  type CodeModeProjection,
   type StaticSurfaceNotes,
+  type CodeModeProjection,
 } from "./to-code-mode.js";

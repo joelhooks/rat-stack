@@ -5,12 +5,17 @@ import {
   ExecuteFailure,
   toExecuteCapability,
 } from "@rat-stack/capability/code-mode";
+import {
+  CodeModeAdmission,
+  openAdmissionWindow,
+} from "@rat-stack/capability/code-mode/admission";
 import { defineContract } from "@rat-stack/capability/contract";
 import { toHttpApi } from "@rat-stack/capability/http-api";
 import { implement } from "@rat-stack/capability/implement";
 import { AssetReadError } from "@rat-stack/core/contracts";
 import * as AlchemyHttp from "alchemy/Http";
-import { Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Schema, Schedule } from "effect";
+import type { HttpServerRequest } from "effect/http";
 import { HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
@@ -31,6 +36,32 @@ import { layerWorkerLoader, sandboxLimits } from "../../src/sandbox-loader.js";
 import type { WorkerLoaderBinding } from "../../src/sandbox-worker-loader.js";
 import { StaticAssets } from "../../src/static-assets.js";
 import { workerAssetsLayer } from "../../src/worker-content.js";
+
+const ProbeCaller = Context.Reference<string>(
+  "@rat-stack/site/test/fixtures/code-mode-worker/ProbeCaller",
+  { defaultValue: () => "fixture" }
+);
+
+const callerFromRequest = {
+  failure: Schema.Never,
+  tag: ProbeCaller,
+  from: (request: HttpServerRequest.HttpServerRequest) =>
+    Effect.succeed(request.headers["x-probe-caller"] ?? "fixture"),
+};
+
+export const AdmissionBalance = Schema.Struct({
+  starts: Schema.Natural,
+  finishes: Schema.Natural,
+  refused: Schema.Natural,
+  active: Schema.Natural,
+  completed: Schema.Natural,
+  failed: Schema.Natural,
+  timedOut: Schema.Natural,
+  interrupted: Schema.Natural,
+  hostLoss: Schema.Natural,
+  toolsActive: Schema.Natural,
+  mismatch: Schema.Boolean,
+});
 
 const assetProbeContract = defineContract("assetProbe", {
   description: "Prime local assets without loading content caches",
@@ -135,6 +166,81 @@ export default class CodeModeWorker extends Cloudflare.Worker<CodeModeWorker>()(
       probeExecute.capability.handler(input).pipe(Effect.provide(setupSandbox))
     );
 
+    const gate = yield* openAdmissionWindow({
+      repeats: 1,
+      repeatMs: 60_000,
+      intervalMs: 120_000,
+      callerLimit: 2,
+    });
+
+    const admissionBalance = implement(
+      defineContract("admissionBalance", {
+        description: "Read the fixture's admission and RPC counters",
+        failure: Schema.Never,
+        input: Schema.Struct({}),
+        output: AdmissionBalance,
+      }),
+      () =>
+        Effect.gen(function* counters() {
+          const activity = yield* ProbeActivity;
+
+          return {
+            ...(yield* gate.balance),
+            toolsActive: (yield* activity.read(false)).active,
+          };
+        })
+    );
+
+    const heldProbe = implement(probe.contract, ({ value }) =>
+      ProbeActivity.use((activity) =>
+        activity.around(
+          gate.balance.pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced("10 millis"),
+              until: (state) => state.refused >= 2,
+            }),
+            Effect.as(value)
+          )
+        )
+      )
+    );
+
+    const unavailable = implement(
+      defineContract("unavailable", {
+        description: "Fail before sandbox load without a binding",
+        failure: ExecuteFailure,
+        input: ExecuteInput,
+        output: ExecuteResult,
+      }),
+      (input) =>
+        probeExecute.capability
+          .handler(input)
+          .pipe(Effect.provide(layerWorkerLoader()))
+    );
+
+    const admissionProbe = implement(
+      defineContract("admissionProbe", {
+        description: "Exercise isolate-local admission across requests",
+        failure: ExecuteFailure,
+        input: ExecuteInput,
+        output: ExecuteResult,
+      }),
+      (input) =>
+        ProbeCaller.use((caller) =>
+          toExecuteCapability([heldProbe, probeMetrics], {
+            host: {
+              caller,
+              visible: (contract) =>
+                contract.name === "probe" || caller === "left",
+              authorize: (request) =>
+                Effect.succeed(request.caller === caller ? "allow" : "deny"),
+            },
+          })
+            .capability.handler(input)
+            .pipe(Effect.provideService(CodeModeAdmission, gate))
+        )
+    );
+
     const projection = toHttpApi(
       "CodeModeTest",
       [
@@ -145,8 +251,11 @@ export default class CodeModeWorker extends Cloudflare.Worker<CodeModeWorker>()(
         sandboxProbe,
         sandboxLimited,
         sandboxSetupProbe,
+        admissionProbe,
+        admissionBalance,
+        unavailable,
       ],
-      { prefix: "/api" }
+      { prefix: "/api", provide: [callerFromRequest] }
     );
 
     return {

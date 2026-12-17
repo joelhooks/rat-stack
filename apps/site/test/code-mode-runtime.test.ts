@@ -3,7 +3,7 @@ import * as Test from "@alchemy.run/test/Vitest";
 import { expect } from "@effect/vitest";
 import { ExecuteError, ExecuteResult } from "@rat-stack/capability/code-mode";
 import { forbiddenGuestGlobals } from "@rat-stack/capability/sandbox";
-import { Clock, Effect, FileSystem, Schema } from "effect";
+import { Clock, Effect, FileSystem, Schema, Fiber, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import {
@@ -24,7 +24,9 @@ import { backlinks } from "../src/capabilities/index.js";
 import { nodeContentLayer } from "../src/node-content.js";
 import { sandboxLimits } from "../src/sandbox-loader.js";
 import { allowedGuestGlobals } from "./fixtures/allowed-guest-globals.js";
-import CodeModeWorker from "./fixtures/code-mode-worker.js";
+import CodeModeWorker, {
+  AdmissionBalance,
+} from "./fixtures/code-mode-worker.js";
 import { deployScratch } from "./fixtures/scratch-deploy.js";
 
 const measureRequest = Effect.fn("measureContentRequest")(
@@ -71,11 +73,13 @@ test.provider(
       const executeProgram = Effect.fn("executeConformanceProgram")(
         function* executeConformanceProgram(
           code: string,
-          path = "sandboxProbe"
+          path = "sandboxProbe",
+          caller?: string
         ) {
           const response = yield* HttpClientRequest.post(
             new URL(`/api/${path}`, url)
           ).pipe(
+            HttpClientRequest.setHeader("x-probe-caller", caller ?? "fixture"),
             HttpClientRequest.bodyJson({ code }),
             Effect.flatMap(HttpClient.execute)
           );
@@ -96,6 +100,105 @@ test.provider(
         Effect.timeout("15 seconds")
       );
 
+      const balance = HttpClientRequest.post(
+        new URL("/api/admissionBalance", url)
+      ).pipe(
+        HttpClientRequest.bodyJson({}),
+        Effect.flatMap(HttpClient.execute),
+        Effect.flatMap((response) => response.json),
+        Effect.flatMap(Schema.decodeUnknownEffect(AdmissionBalance))
+      );
+
+      const admitted = (caller: string, code: string) =>
+        executeProgram(code, "admissionProbe", caller);
+
+      const inventoryCode =
+        'return Object.keys(tools).includes("probeMetrics");';
+
+      const cold = yield* Effect.all(
+        [
+          admitted("left", inventoryCode),
+          admitted("right", inventoryCode).pipe(Effect.delay("10 millis")),
+        ],
+        { concurrency: "unbounded" }
+      );
+
+      expect(cold.map((entry) => entry.result)).toEqual([true, false]);
+
+      const held = yield* admitted(
+        "left",
+        "return tools.probe({value:7});"
+      ).pipe(Effect.forkChild);
+
+      const busy = yield* balance.pipe(
+        Effect.repeat({
+          schedule: Schedule.spaced("10 millis"),
+          until: (state) => state.toolsActive === 1,
+        }),
+        Effect.timeout("5 seconds")
+      );
+
+      expect(busy).toMatchObject({
+        starts: 3,
+        finishes: 2,
+        active: 1,
+        refused: 0,
+        mismatch: false,
+      });
+
+      expect(
+        yield* Effect.flip(admitted("right", ` /* same */ ${inventoryCode}`))
+      ).toMatchObject({
+        kind: "LoopDetected",
+        retry: { started: "no", safe: false },
+      });
+      expect(yield* balance).toMatchObject({
+        toolsActive: 1,
+        active: 1,
+        refused: 1,
+        finishes: 2,
+        mismatch: false,
+      });
+      expect(yield* Effect.flip(admitted("left", "return 3;"))).toMatchObject({
+        kind: "RateLimited",
+        scope: "caller",
+        retry: { started: "no", safe: true },
+      });
+      expect(yield* Fiber.join(held)).toMatchObject({
+        result: 7,
+        toolCalls: ["probe"],
+      });
+
+      expect(
+        yield* Effect.flip(
+          admitted("right", "await new Promise(() => {}); return 1;")
+        )
+      ).toMatchObject({
+        kind: "TimeoutExceeded",
+        retry: { started: "yes", safe: true },
+      });
+      expect(yield* balance).toEqual({
+        starts: 4,
+        finishes: 4,
+        active: 0,
+        refused: 2,
+        completed: 3,
+        timedOut: 1,
+        interrupted: 0,
+        hostLoss: 0,
+        failed: 0,
+        mismatch: false,
+        toolsActive: 0,
+      });
+
+      expect(
+        yield* Effect.flip(executeProgram("return 1;", "unavailable"))
+      ).toMatchObject({
+        kind: "HostFailure",
+        tag: "SandboxUnavailable",
+        retry: { started: "no", safe: true },
+      });
+
       const lockedGlobal = yield* executeProgram(
         "return 1;",
         "sandboxSetupProbe"
@@ -103,6 +206,8 @@ test.provider(
 
       expect(lockedGlobal).toMatchObject({
         kind: "HostFailure",
+        tag: "SandboxSetup",
+        retry: { started: "no", safe: false },
         toolCalls: [],
       });
       expect(lockedGlobal.message).toContain(

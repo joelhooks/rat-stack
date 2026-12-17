@@ -203,6 +203,10 @@ it.effect.prop(
 
         const failure = new ExecuteError({
           kind: timeout ? timeoutKind : networkKind,
+          retry: {
+            started: "yes",
+            safe: timeout && timeoutKind === "TimeoutExceeded",
+          },
           logs: [],
           message: network ? networkMessage : "Execution timed out",
           toolCalls: [],

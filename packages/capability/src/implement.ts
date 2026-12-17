@@ -1,8 +1,13 @@
 import { Data, Effect } from "effect";
 
 import { Approval } from "./approval.js";
-import { AuthorizationDenied, Authorize, CurrentSurface } from "./authorize.js";
-import type { AuthorizationSpec } from "./authorize.js";
+import {
+  AuthorizationDenied,
+  Authorize,
+  CurrentSurface,
+  InvocationGrant,
+} from "./authorize.js";
+import type { AuthorizationSpec, AuthorizeService } from "./authorize.js";
 import { CallWatch } from "./call-watch.js";
 import type { Around } from "./call-watch.js";
 import type {
@@ -35,7 +40,8 @@ export const implement = <
 
   const checkAuthorization = Effect.fnUntraced(function* checkAuthorization(
     spec: AuthorizationSpec,
-    input: InputOf<ContractType>["Type"]
+    input: InputOf<ContractType>["Type"],
+    extra?: AuthorizeService
   ) {
     const surface = yield* CurrentSurface;
 
@@ -43,7 +49,7 @@ export const implement = <
       return yield* AuthorizationDenied.refusal(name, "forbidden");
     }
 
-    const policy = yield* Authorize;
+    const policy = extra ?? (yield* Authorize);
 
     return yield* policy
       .authorize({
@@ -64,17 +70,38 @@ export const implement = <
       const watch = yield* CallWatch;
 
       const run = Effect.gen(function* gatedHandler() {
-        if (authorization !== undefined) {
-          yield* checkAuthorization(authorization, input);
-        }
+        const current = yield* InvocationGrant;
+        const grant = current?.capabilityName === name ? current : undefined;
+
+        const check = Effect.gen(function* grants() {
+          if (authorization !== undefined) {
+            yield* checkAuthorization(authorization, input);
+          }
+
+          if (grant !== undefined) {
+            yield* checkAuthorization(
+              authorization ?? { action: name, policyClass: "invoke" },
+              input,
+              grant
+            );
+          }
+        });
+
+        yield* check;
 
         if (contract.needsApproval) {
           const approval = yield* Approval;
           yield* approval.approve(name, input);
 
-          if (authorization !== undefined) {
-            yield* checkAuthorization(authorization, input);
-          }
+          yield* check;
+        }
+
+        if (grant !== undefined) {
+          yield* grant.onStart;
+
+          return yield* handler(input).pipe(
+            Effect.provideService(InvocationGrant, null)
+          );
         }
 
         return yield* handler(input);

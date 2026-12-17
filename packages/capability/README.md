@@ -27,3 +27,13 @@ A refusal stops the call before approval or handler entry. Projections receive a
 - `resourceGrant` lists actions granted to this principal on this resource. An empty list records a known absence of permission. `peerGrant: "active"` means a current grant from the sender to the target inbox. A known revoked or expired grant denies delivery. Unavailable evidence yields `deny:unknown-fail-closed`.
 - OAuth uses `board` for channels, `space` for workspaces and organization policy, and `inbox` for inboxes. Scope names include `board:write`, `space:claim`, `inbox:read` and `inbox:deliver`. A domain wildcard covers invocation only. Policy changes require the exact administrative scope, owner authority and an explicit resource grant.
 - The reference policy limits federated credentials to external collaborators. It treats channel creation as an owner operation. A session can elevate a collaborator's claim permission explicitly. Local and federated collaborator credentials cannot claim.
+
+## Code mode grants and admission
+
+Build a projection for one authenticated caller. Supply a nonblank opaque key in `host.caller`. Omit the host only for an intentionally shared anonymous bucket. Use `visible` to omit a tool from discovery and execution. The broker calls `authorize` with decoded input inside the watched handler boundary. A revoked grant returns `deny`. Existing contract policy and approval still apply.
+
+Provide `CodeModeAdmission` from a scoped `openAdmissionWindow()` to enforce local limits. The default port has no limits. Use a shared admission port for deployment-wide limits. Never reuse a request's runtime, layer, grant or pending promise in another Worker request. The local window retains only completed data. Each update uses its own scoped actor.
+
+Retry only when `retry.safe` is true. Respect `retryAfterMs` for a rate limit. Unknown host loss never permits automatic retry. A timeout may be retried only if no write handler started.
+
+The grant and admission additions come from Clan Tails, written from the 2026-12-16 behavioral specification without consulting the reference implementation. The section 6 name review covered the projection, execution evidence, tests and patch additions. The trace uses `run.outputBytes`. No external runtime or storage is required.

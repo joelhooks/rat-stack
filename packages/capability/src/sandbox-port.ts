@@ -6,6 +6,8 @@ import type { SandboxDiagnosticData } from "./sandbox-diagnostic-schema.js";
 import type { SandboxError } from "./sandbox-error.js";
 import type { SandboxLimits } from "./sandbox-limits-schema.js";
 
+export { SandboxError } from "./sandbox-error.js";
+
 export { resolveLimits } from "./sandbox-limits-schema.js";
 
 export type InvokeOutcome =
