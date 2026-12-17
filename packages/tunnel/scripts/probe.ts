@@ -1,15 +1,74 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- HttpClient normalizes request paths, and this probe must send each path byte-exact.
+import { request } from "node:https";
+
 import { Console, Effect, Option, Schema } from "effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
+
+import { ProbeRequestFailed } from "./probe-request-failed.js";
 
 class InvalidProbeArguments extends Schema.TaggedError<
   InvalidProbeArguments,
   { readonly brand: unique symbol }
 >()("InvalidProbeArguments", { argumentCount: Schema.Int }) {
   override get message() {
-    return `Invalid probe arguments (${this.argumentCount} supplied). This smoke test needs one bare HTTPS origin. Fix: run \`node packages/tunnel/scripts/probe.ts https://app.example.com [--health]\`.`;
+    return `Invalid probe arguments (${this.argumentCount} supplied). This smoke test needs one bare HTTPS origin. Fix: run \`node packages/tunnel/scripts/probe.ts https://app.example.com [--health] [--pair-path /v1]\`.`;
   }
 }
+
+export interface ProbeCase {
+  readonly method: string;
+  readonly path: string;
+  readonly status: number;
+}
+
+const refusedPairPaths = (prefix: string) => [
+  `${prefix}/pair`,
+  `${prefix}/pair/x`,
+  `/${prefix}/pair`,
+  `${prefix}/%70air`,
+  `${prefix}//pair`,
+  `${prefix}/pair?x`,
+];
+
+export const probeCases = ({
+  health,
+  pairPrefix,
+}: {
+  readonly health: boolean;
+  readonly pairPrefix: string | undefined;
+}): ProbeCase[] => [
+  { method: "GET", path: "/", status: 404 },
+  ...(pairPrefix === undefined
+    ? []
+    : [
+        { method: "GET", path: pairPrefix, status: 404 },
+        ...refusedPairPaths(pairPrefix).flatMap((path) => [
+          { method: "GET", path, status: 404 },
+          { method: "POST", path, status: 404 },
+        ]),
+      ]),
+  ...(health
+    ? [
+        { method: "GET", path: "/health", status: 200 },
+        ...["HEAD", "POST", "PUT", "DELETE"].map((method) => ({
+          method,
+          path: "/health",
+          status: 404,
+        })),
+        ...[
+          "/healthz",
+          "/health/x",
+          "/health/../v1/pair",
+          "/health%2f..%2fv1%2fpair",
+        ].map((path) => ({ method: "GET", path, status: 404 })),
+      ]
+    : []),
+];
+
+export const requestTarget = (origin: URL, path: string) => ({
+  hostname: origin.hostname,
+  port: origin.port === "" ? 443 : Number(origin.port),
+  path,
+});
 
 interface ProbeReading {
   readonly actual: number;
@@ -55,65 +114,108 @@ export const classifyProbe = ({
   } as const;
 };
 
-const probe = Effect.fn("TunnelProbe.get")(function* probe({
-  origin,
-  path,
-  status,
-}: {
-  origin: URL;
-  path: string;
-  status: number;
-}) {
-  const response = yield* HttpClient.get(new URL(path, origin)).pipe(
-    Effect.option
-  );
+interface RawResponse {
+  readonly status: number;
+  readonly cacheControl: string | undefined;
+  readonly cacheStatus: string | undefined;
+}
+
+const header = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value.join(", ") : value;
+
+const send = (origin: URL, { method, path }: ProbeCase) =>
+  Effect.callback<RawResponse, ProbeRequestFailed>((resume, signal) => {
+    const outgoing = request(
+      { ...requestTarget(origin, path), method, signal, timeout: 15_000 },
+      (incoming) => {
+        incoming.resume();
+        incoming.on("end", () => {
+          resume(
+            Effect.succeed({
+              status: incoming.statusCode ?? 0,
+              cacheControl: header(incoming.headers["cache-control"]),
+              cacheStatus: header(incoming.headers["cf-cache-status"]),
+            })
+          );
+        });
+      }
+    );
+
+    outgoing.on("timeout", () => {
+      outgoing.destroy();
+    });
+    outgoing.on("error", () => {
+      resume(Effect.fail(new ProbeRequestFailed({ method, path })));
+    });
+    outgoing.end();
+  });
+
+const probe = Effect.fn("TunnelProbe.request")(function* probe(
+  origin: URL,
+  item: ProbeCase
+) {
+  const response = yield* send(origin, item).pipe(Effect.option);
 
   if (Option.isNone(response)) {
-    yield* Console.log(`FAIL GET ${path}: no HTTP response`);
+    yield* Console.log(`FAIL ${item.method} ${item.path}: no HTTP response`);
 
     return false;
   }
 
-  const { status: actual, headers } = response.value;
+  const { status: actual, cacheControl, cacheStatus } = response.value;
 
   const { edgeCache, outcome, privateNoStore } = classifyProbe({
     actual,
-    expected: status,
-    cacheControl: headers["cache-control"],
-    cacheStatus: headers["cf-cache-status"],
+    expected: item.status,
+    cacheControl,
+    cacheStatus,
   });
 
   yield* Console.log(
-    `${outcome} GET ${path}: HTTP ${actual} (expected ${status}), CF-Cache-Status ${edgeCache}, private/no-store ${privateNoStore ? "present" : "missing"}`
+    `${outcome} ${item.method} ${item.path}: HTTP ${actual} (expected ${item.status}), CF-Cache-Status ${edgeCache}, private/no-store ${privateNoStore ? "present" : "missing"}`
   );
 
   return outcome !== "FAIL";
 });
 
-const main = Effect.fn("TunnelProbe.run")(function* main(args: string[]) {
-  const [hostname, health, ...rest] = args;
+export const parseProbeArgs = (args: readonly string[]) => {
+  const [hostname, ...flags] = args;
   const origin = hostname === undefined ? null : URL.parse(hostname);
+  let health = false;
+  let pairPrefix: string | undefined;
 
-  if (
-    !origin ||
-    origin.protocol !== "https:" ||
-    origin.origin !== hostname ||
-    rest.length !== 0 ||
-    (health !== undefined && health !== "--health")
-  ) {
+  for (let index = 0; index < flags.length; index += 1) {
+    const flag = flags[index];
+
+    if (flag === "--health" && !health) {
+      health = true;
+    } else if (
+      flag === "--pair-path" &&
+      pairPrefix === undefined &&
+      /^(?:\/(?!\.+(?:\/|$))[A-Za-z0-9._~-]+)+$/u.test(flags[index + 1] ?? "")
+    ) {
+      pairPrefix = flags[index + 1];
+      index += 1;
+    } else {
+      return null;
+    }
+  }
+
+  return origin && origin.protocol === "https:" && origin.origin === hostname
+    ? { origin, health, pairPrefix }
+    : null;
+};
+
+const main = Effect.fn("TunnelProbe.run")(function* main(args: string[]) {
+  const parsed = parseProbeArgs(args);
+
+  if (parsed === null) {
     return yield* new InvalidProbeArguments({ argumentCount: args.length });
   }
 
-  const cases = [
-    { path: "/", status: 404 },
-    { path: "/v1", status: 404 },
-    ...(health === "--health" ? [{ path: "/health", status: 200 }] : []),
-  ];
-
-  const results = yield* Effect.forEach(
-    ({ path, status }: { path: string; status: number }) =>
-      probe({ origin, path, status })
-  )(cases);
+  const results = yield* Effect.forEach(probeCases(parsed), (item) =>
+    probe(parsed.origin, item)
+  );
 
   return results.every(Boolean) ? 0 : 1;
 });
@@ -123,11 +225,7 @@ if (import.meta.main) {
     main(process.argv.slice(2)).pipe(
       Effect.catchTag("InvalidProbeArguments", (error) =>
         Console.error(error.message).pipe(Effect.as(2))
-      ),
-      Effect.provideService(FetchHttpClient.RequestInit, {
-        redirect: "manual",
-      }),
-      Effect.provide(FetchHttpClient.layer)
+      )
     )
   );
 }
