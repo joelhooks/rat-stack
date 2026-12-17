@@ -1,15 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
-import {
-  Context,
-  Duration,
-  Effect,
-  Layer,
-  Option,
-  Schema,
-  Stream,
-} from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Context, Effect, Layer, Schema, Stream } from "effect";
+import { ChildProcess } from "effect/process";
 
+import { checkerProcess } from "./checker-process.js";
 import { ProofChecker } from "./proof-checker.js";
 import {
   notChecked,
@@ -38,68 +31,41 @@ const decodeProof = Schema.decodeEffect(
 
 export const tlaTsLayer = Layer.effectContext(
   Effect.gen(function* makeCheckers() {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const runProcess = yield* checkerProcess;
 
-    const execute = Effect.fnUntraced(
-      function* execute<A>(
-        run: ProofRun,
-        request: typeof RequestJson.Type,
-        decode: (output: string) => Effect.Effect<A, Schema.SchemaError>
-      ) {
-        const input = yield* encodeRequest(request);
-
-        const command = ChildProcess.make(
-          process.execPath,
-          [`${import.meta.dirname}/../dist/runner.js`],
-          {
-            killSignal: "SIGKILL",
-            stdin: Stream.succeed(input).pipe(Stream.encodeText),
-          }
-        );
-
-        const handle = yield* spawner.spawn(command);
-
-        const [output, diagnostic, exit] = yield* Effect.all(
-          [
-            handle.stdout.pipe(Stream.decodeText, Stream.mkString),
-            handle.stderr.pipe(Stream.decodeText, Stream.mkString),
-            handle.exitCode,
-          ],
-          { concurrency: 3 }
-        );
-
-        if (exit !== 0) {
-          return notChecked(
-            `${run.module} runner exited ${exit}: ${diagnostic.trim()}`
-          );
-        }
-
-        return yield* decode(output);
-      },
-      Effect.scoped,
-      (effect, run) =>
-        effect.pipe(
-          Effect.timeoutOption(run.budget),
-          Effect.map(
-            Option.getOrElse(() =>
-              notChecked(
-                `${run.module} exceeded its ${Duration.format(Duration.fromInputUnsafe(run.budget))} budget`
-              )
+    const execute = <A>(
+      run: ProofRun,
+      request: typeof RequestJson.Type,
+      decode: (output: string) => Effect.Effect<A, Schema.SchemaError>
+    ) =>
+      runProcess(
+        run,
+        encodeRequest(request).pipe(
+          Effect.map((input) =>
+            ChildProcess.make(
+              process.execPath,
+              [`${import.meta.dirname}/../dist/runner.js`],
+              {
+                killSignal: "SIGKILL",
+                stdin: Stream.succeed(input).pipe(Stream.encodeText),
+              }
             )
-          ),
-          Effect.match({
-            onFailure: (error) => notChecked(`${run.module}: ${error.message}`),
-            onSuccess: (value) => value,
-          })
-        )
-    );
+          )
+        ),
+        (output, exit) =>
+          exit === 0
+            ? decode(output)
+            : Effect.succeed(notChecked(`${run.module} runner exited ${exit}`))
+      );
 
     const check = Effect.fn("SpecChecker.check")((run: SpecRun) =>
-      execute(
-        run,
-        { cfg: run.cfg, operation: "check", spec: run.spec },
-        decodeCheck
-      )
+      run.cfg === undefined
+        ? Effect.succeed(notChecked(`${run.module}: tla-ts requires a cfg`))
+        : execute(
+            run,
+            { cfg: run.cfg, operation: "check", spec: run.spec },
+            decodeCheck
+          )
     );
 
     const prove = Effect.fn("ProofChecker.prove")((run: ProofRun) =>

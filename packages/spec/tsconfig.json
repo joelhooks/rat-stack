@@ -10,6 +10,8 @@
           "@effect/platform-node/NodeRuntime",
           "@effect/platform-node/NodeServices",
           "@effect/vitest",
+          "effect/FileSystem",
+          "effect/Path",
           "effect/Stdio",
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner"

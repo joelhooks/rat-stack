@@ -1290,6 +1290,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      spock-cli:
+        specifier: 0.18.0
+        version: 0.18.0
       tla-ts:
         specifier: 0.0.10
         version: 0.0.10
@@ -5093,6 +5096,11 @@ packages:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
     engines: {node: '>= 10.x'}
 
+  spock-cli@0.18.0:
+    resolution: {integrity: sha512-5gUo9heUbEHtOGN4lTDLwb2xZMAErXF3RRJJRc9nIUpJR0E4oYh67fec2Ba5IQiYgSxkT2/ZgBpb+myAkuI8CQ==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   sql.js@1.17.0:
     resolution: {integrity: sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==}
 
@@ -8685,6 +8693,8 @@ snapshots:
   spdx-license-ids@3.0.24: {}
 
   split2@4.2.0: {}
+
+  spock-cli@0.18.0: {}
 
   sql.js@1.17.0: {}
 

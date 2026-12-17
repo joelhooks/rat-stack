@@ -46,3 +46,15 @@ export {
   buildEpistemicTelemetry,
   EpistemicTelemetryReport,
 } from "./telemetry.js";
+
+export { spockLayer } from "./spock.js";
+
+export {
+  TraceChecker,
+  TraceCoverageSchema,
+  TraceDiverged,
+  TraceMatched,
+  TraceOutcomeSchema,
+} from "./trace-checker.js";
+
+export type { TraceCoverage, TraceOutcome, TraceRun } from "./trace-checker.js";
