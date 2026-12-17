@@ -75,7 +75,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: Isolated Tokenmaxx attendee directory and setup help. The `Workshop` Worker binds `WorkshopLegacyMcp` and `WorkshopHelpDesk`. Operator tools are HTTP-only. Only `apps/site/src/workshop.ts` imports this package. The Stack yields its default export. Public pages, signup and inbound forwarding remain independent. See `packages/workshop/README.md` for removal and state retention.
 - **`@rat-stack/crash`**:
   - Path: `packages/crash`
-  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). Mischief's tail consumer provides it in `apps/site/src/crash-tail.ts`
+  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
 - **`@rat-stack/subscriber-delivery`**:
   - Path: `packages/subscriber-delivery`
   - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core
