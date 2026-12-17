@@ -6,7 +6,8 @@ import {
   DeliveryOutcome,
   DeliveryState,
 } from "@rat-stack/core/delivery-ledger";
-import { Effect, Schema } from "effect";
+import { spockLayer, TraceChecker } from "@rat-stack/spec";
+import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpClient } from "effect/http";
 
@@ -26,6 +27,43 @@ const Snapshot = Schema.Struct({
   effects: Schema.Int,
   generation: Schema.Int,
   state: DeliveryState,
+});
+
+const remoteEffects = {
+  applied: "Applied",
+  "not-applied": "NotApplied",
+  unknown: "Unknown",
+};
+
+const observe = ({ effects, state }: typeof Snapshot.Type, key: string) => ({
+  effects,
+  ledger: state.receipt === null ? [] : [state.receipt.key === key ? 1 : 2],
+});
+
+const traceRecipient = Effect.fnUntraced(function* traceRecipient(
+  lines: readonly object[]
+) {
+  const files = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  const spec = yield* files.readFileString(
+    path.resolve(
+      import.meta.dirname,
+      "../../../packages/core/spec/DeliveryReplay.spock"
+    )
+  );
+
+  const trace = lines.map((line) => JSON.stringify(line)).join("\n");
+
+  return yield* TraceChecker.use((checker) =>
+    checker.trace({
+      budget: "20 seconds",
+      model: "recipient",
+      module: "DeliveryReplay",
+      spec,
+      trace,
+    })
+  );
 });
 
 test.provider(
@@ -71,6 +109,7 @@ test.provider(
           )
         );
 
+      const initial = yield* inspect();
       yield* call("attempt=1&loseAck", 504);
       const first = yield* inspect();
       expect(first.effects).toBe(1);
@@ -85,7 +124,39 @@ test.provider(
       expect(restarted.generation).toBeGreaterThan(first.generation);
       expect(restarted.state).toEqual(first.state);
 
-      for (const attempt of [2, 3, 4, 5, 6]) {
+      expect(yield* apply(2)).toEqual(
+        DeliveryOutcome.cases.Replayed.make({ receipt })
+      );
+      const replayed = yield* inspect();
+
+      const replayTrace = (effects: number) =>
+        traceRecipient([
+          { state: observe(initial, id) },
+          {
+            action: "apply",
+            state: { ...observe(first, id), attempts: receipt.attempt },
+          },
+          { action: "lose_ack", state: observe(first, id) },
+          { action: "crash_recipient", state: { recipient_up: false } },
+          { action: "recover_recipient", state: observe(restarted, id) },
+          {
+            action: "apply",
+            state: { ...observe(replayed, id), attempts: 2, effects },
+          },
+        ]);
+
+      expect(yield* replayTrace(replayed.effects)).toMatchObject({
+        kind: "matched",
+        matched: 6,
+      });
+      const planted = yield* replayTrace(replayed.effects + 1);
+
+      expect(planted).toMatchObject({ kind: "diverged", line: 6, matched: 5 });
+      expect(planted.kind === "diverged" && planted.summary).toContain(
+        "effects: observed 2, expected 1"
+      );
+
+      for (const attempt of [3, 4, 5, 6]) {
         expect(yield* apply(attempt)).toEqual(
           DeliveryOutcome.cases.Replayed.make({ receipt })
         );
@@ -120,6 +191,7 @@ test.provider(
         },
       });
       const remote = yield* random.uuidV4();
+      const open = yield* inspect("unconfirmed");
       yield* call("attempt=5&key=unconfirmed&loseAck", 504, remote);
       const recipient = yield* inspect("unconfirmed", remote);
       expect(recipient.effects).toBe(1);
@@ -136,6 +208,31 @@ test.provider(
         receipt: null,
         deadLetter: uncertain,
       });
+      const closed = yield* Effect.fromNullishOr(afterRestart.state.deadLetter);
+
+      const uncertainTrace = yield* traceRecipient([
+        { state: { ledger: observe(open, "unconfirmed").ledger } },
+        {
+          action: "unconfirmed",
+          state: {
+            attempts: uncertain.attempts,
+            external_effects: recipient.effects,
+            ledger: observe(beforeRestart, "unconfirmed").ledger,
+            remote_effect: remoteEffects[uncertain.remoteEffect],
+          },
+        },
+        { action: "crash_sender", state: { sender_up: false } },
+        {
+          action: "recover_sender",
+          state: {
+            ledger: observe(afterRestart, "unconfirmed").ledger,
+            remote_effect: remoteEffects[closed.remoteEffect],
+            attempts: closed.attempts,
+          },
+        },
+      ]);
+
+      expect(uncertainTrace).toMatchObject({ kind: "matched", matched: 4 });
       expect(yield* close(2, "unconfirmed")).toEqual(uncertain);
       expect(yield* apply(1, "unconfirmed")).toEqual(
         DeliveryOutcome.cases.DeadLettered.make({ deadLetter: uncertain })
@@ -179,5 +276,8 @@ test.provider(
       const bypass = yield* apply(2, "new-key-on-retry");
       expect(bypass._tag).toBe("Applied");
       expect((yield* inspect()).effects).toBe(3);
-    }).pipe(Effect.scoped, Effect.provide(localServices))
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(localServices, spockLayer))
+    )
 );

@@ -1,0 +1,140 @@
+type Phase =
+    | Ready
+    | ApprovalPending
+    | ApprovalGranted
+    | Executed
+    | Denied
+
+type Role =
+    | Member
+    | Collaborator
+
+type Lookup =
+    | Known
+    | Unknown
+
+const RECHECK: Bool;
+
+struct State {
+    phase: Phase,
+    grant_active: Bool,
+    role: Role,
+    lookup: Lookup,
+}
+
+impl State {
+    action init() -> State {
+        let grant_active = one_of({true, false});
+        let role = one_of({Member, Collaborator});
+        let lookup = one_of({Known, Unknown});
+        State { phase: Ready, grant_active, role, lookup }
+    }
+
+    fn can_post(self) -> Bool {
+        self.grant_active && self.role == Member && self.lookup == Known
+    }
+
+    action authorize_request(self) -> State {
+        require self.phase == Ready;
+        Self {
+            ..self,
+            phase: if self.can_post() { ApprovalPending } else { Denied },
+        }
+    }
+
+    action revoke_peer_grant(self) -> State {
+        require self.phase == ApprovalPending && self.grant_active;
+        Self {
+            ..self,
+            grant_active: false,
+        }
+    }
+
+    action downgrade_role(self) -> State {
+        require self.phase == ApprovalPending && self.role == Member;
+        Self {
+            ..self,
+            role: Collaborator,
+        }
+    }
+
+    action lookup_unavailable(self) -> State {
+        require self.phase == ApprovalPending && self.lookup == Known;
+        Self {
+            ..self,
+            lookup: Unknown,
+        }
+    }
+
+    action grant_approval(self) -> State {
+        require self.phase == ApprovalPending;
+        Self {
+            ..self,
+            phase: ApprovalGranted,
+        }
+    }
+
+    action authorize_and_execute(self) -> State {
+        require self.phase == ApprovalGranted;
+        Self {
+            ..self,
+            phase: if RECHECK && !self.can_post() { Denied } else { Executed },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.authorize_request(),
+            self.revoke_peer_grant(),
+            self.downgrade_role(),
+            self.lookup_unavailable(),
+            self.grant_approval(),
+            self.authorize_and_execute(),
+        }
+    }
+
+    fn no_execution_after_revocation(self) -> Bool {
+        self.phase == Executed ==> self.grant_active
+    }
+
+    fn no_execution_after_downgrade(self) -> Bool {
+        self.phase == Executed ==> self.role == Member
+    }
+
+    fn unknown_fails_closed(self) -> Bool {
+        self.phase == Executed ==> self.lookup == Known
+    }
+}
+
+model safe {
+    const RECHECK = true;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::no_execution_after_revocation,
+        State::no_execution_after_downgrade,
+        State::unknown_fails_closed,
+    ];
+}
+
+model NoExecutionAfterDowngrade {
+    ..safe;
+    const RECHECK = false;
+    invariants = [State::no_execution_after_downgrade];
+    expect = invariant(State::no_execution_after_downgrade);
+}
+
+model NoExecutionAfterRevocation {
+    ..safe;
+    const RECHECK = false;
+    invariants = [State::no_execution_after_revocation];
+    expect = invariant(State::no_execution_after_revocation);
+}
+
+model UnknownFailsClosed {
+    ..safe;
+    const RECHECK = false;
+    invariants = [State::unknown_fails_closed];
+    expect = invariant(State::unknown_fails_closed);
+}

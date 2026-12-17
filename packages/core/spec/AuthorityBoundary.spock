@@ -1,0 +1,341 @@
+type Role =
+    | Member
+    | Collaborator
+    | Owner
+    | Unauthenticated
+
+type Surface =
+    | Session
+    | Http
+    | Mcp
+
+type Credential =
+    | FederatedJwt
+    | Oauth
+    | SessionCookie
+    | LocalJwt
+
+type Operation =
+    | WritePost
+    | Read
+    | InboxDeliver
+    | InboxRead
+    | GrantMutate
+    | PolicyAdmin
+
+type Phase =
+    | Idle
+    | Cached
+    | Checked
+    | Executed
+    | Denied
+
+type Lookup =
+    | Known
+    | Unknown
+
+type Bug =
+    | Safe
+    | StaleRevocation
+    | RoleDowngradeWidens
+    | UnknownAllows
+    | InvokeEditsPolicy
+    | SurfaceBypass
+
+const BUG: Bug;
+
+fn policy_edit(op: Operation) -> Bool {
+    op == GrantMutate || op == PolicyAdmin
+}
+
+fn role_allows(role: Role, op: Operation) -> Bool {
+    match role {
+        Owner => true,
+        Member => !policy_edit(op),
+        Collaborator => op == Read || op == InboxDeliver,
+        Unauthenticated => false,
+    }
+}
+
+fn credential_allows(via: Credential, op: Operation) -> Bool {
+    via == LocalJwt || (!policy_edit(op) && op != InboxRead)
+}
+
+struct State {
+    role: Role,
+    grant_active: Bool,
+    grant_revision: 0..=2,
+    revocation_epoch: 0..=2,
+    lookup: Lookup,
+    phase: Phase,
+    surface: Surface,
+    via: Credential,
+    op: Operation,
+    cached_rev: 0..=2,
+    cached_epoch: 0..=2,
+    cached_role: Role,
+    cached_grant: Bool,
+    executions: 0..=1,
+    token_role: Role,
+    token_epoch: 0..=2,
+}
+
+impl State {
+    action init() -> State {
+        let role = one_of({Member, Collaborator, Owner, Unauthenticated});
+        let revoked = one_of({true, false});
+        State {
+            role,
+            grant_active: !revoked,
+            grant_revision: 0,
+            revocation_epoch: 0,
+            lookup: Known,
+            phase: Idle,
+            surface: Session,
+            via: SessionCookie,
+            op: Read,
+            cached_rev: 0,
+            cached_epoch: 0,
+            cached_role: Unauthenticated,
+            cached_grant: false,
+            executions: 0,
+            token_role: role,
+            token_epoch: 0,
+        }
+    }
+
+    fn in_flight(self) -> Bool {
+        self.phase == Cached || self.phase == Checked
+    }
+
+    fn fresh(self) -> Bool {
+        self.cached_rev == self.grant_revision
+        && self.cached_epoch == self.revocation_epoch
+        && self.cached_role == self.role
+    }
+
+    fn effective(self, role: Role, active: Bool, op: Operation) -> Bool {
+        role_allows(role, op) && credential_allows(self.via, op) && (active || policy_edit(op))
+    }
+
+    fn allowed(self, role: Role, active: Bool) -> Bool {
+        (self.lookup == Known || BUG == UnknownAllows)
+        && (
+            self.effective(role, active, self.op)
+            || (
+                BUG == InvokeEditsPolicy && policy_edit(self.op)
+                && self.effective(role, active, Read)
+            )
+        )
+    }
+
+    fn decision(self) -> Bool {
+        if BUG == StaleRevocation {
+            self.allowed(self.cached_role, self.cached_grant)
+        } else {
+            self.fresh() && self.allowed(self.role, self.grant_active)
+        }
+    }
+
+    fn allow_on(self, surface: Surface) -> Bool {
+        self.decision() || (BUG == SurfaceBypass && surface == Mcp)
+    }
+
+    action start_request(self, surface: Surface, via: Credential, op: Operation) -> State {
+        require self.phase == Idle;
+        Self {
+            ..self,
+            surface,
+            via,
+            op,
+            phase: Cached,
+            cached_rev: self.grant_revision,
+            cached_epoch: self.revocation_epoch,
+            cached_role: self.role,
+            cached_grant: self.grant_active,
+        }
+    }
+
+    action check_request(self) -> State {
+        require self.phase == Cached && self.lookup == Known;
+        Self {
+            ..self,
+            phase: Checked,
+        }
+    }
+
+    action revoke_peer_grant(self) -> State {
+        require self.in_flight() && self.grant_active;
+        Self {
+            ..self,
+            grant_active: false,
+            grant_revision: self.grant_revision + 1,
+        }
+    }
+
+    action remove_workspace_member(self) -> State {
+        require self.in_flight() && (self.role == Member || self.role == Collaborator);
+        Self {
+            ..self,
+            role: Unauthenticated,
+            revocation_epoch: self.revocation_epoch + 1,
+        }
+    }
+
+    action downgrade_role(self) -> State {
+        require self.in_flight() && self.role == Member;
+        Self {
+            ..self,
+            role: Collaborator,
+            revocation_epoch: self.revocation_epoch + 1,
+        }
+    }
+
+    action refresh_token(self) -> State {
+        require self.in_flight()
+        && self.lookup == Known
+        && self.role != Unauthenticated
+        && self.token_epoch != self.revocation_epoch;
+        Self {
+            ..self,
+            token_role: if BUG == RoleDowngradeWidens { self.token_role } else { self.role },
+            token_epoch: self.revocation_epoch,
+        }
+    }
+
+    action lookup_unavailable(self) -> State {
+        require self.in_flight() && self.lookup == Known;
+        Self {
+            ..self,
+            lookup: Unknown,
+        }
+    }
+
+    action lookup_recovers(self) -> State {
+        require self.in_flight() && self.lookup == Unknown;
+        Self {
+            ..self,
+            lookup: Known,
+        }
+    }
+
+    action authorize_and_execute(self) -> State {
+        require self.phase == Checked;
+        if self.allow_on(self.surface) {
+            Self {
+                ..self,
+                phase: Executed,
+                executions: self.executions + 1,
+            }
+        } else {
+            Self {
+                ..self,
+                phase: Denied,
+            }
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any s: Surface,
+            v: Credential,
+            op: Operation {
+                self.start_request(s, v, op)
+            },
+            self.check_request(),
+            self.revoke_peer_grant(),
+            self.remove_workspace_member(),
+            self.downgrade_role(),
+            self.refresh_token(),
+            self.lookup_unavailable(),
+            self.lookup_recovers(),
+            self.authorize_and_execute(),
+        }
+    }
+
+    fn deny_zero_executions(self) -> Bool {
+        self.phase == Denied ==> self.executions == 0
+    }
+
+    fn no_invoke_policy_escalation(self) -> Bool {
+        self.executions > 0
+        ==> (policy_edit(self.op) ==> self.role == Owner && self.via == LocalJwt)
+        && (self.via == SessionCookie ==> self.op != InboxRead)
+    }
+
+    fn no_stale_revocation_execution(self) -> Bool {
+        self.executions > 0
+        ==> self.cached_rev == self.grant_revision && self.cached_epoch == self.revocation_epoch
+    }
+
+    fn role_downgrade_never_widens(self) -> Bool {
+        self.token_epoch == self.revocation_epoch
+        ==> all op: Operation {
+            role_allows(self.token_role, op) ==> role_allows(self.role, op)
+        }
+    }
+
+    fn unknown_fails_closed(self) -> Bool {
+        self.lookup == Unknown ==> self.executions == 0
+    }
+
+    fn surface_equivalence(self) -> Bool {
+        let executed = self.phase == Executed;
+        (executed || self.phase == Denied)
+        ==> executed == self.decision()
+        && (self.executions == 1) == self.decision()
+        && all s: Surface {
+            self.allow_on(s) == executed
+        }
+    }
+}
+
+model safe {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::deny_zero_executions,
+        State::no_stale_revocation_execution,
+        State::role_downgrade_never_widens,
+        State::unknown_fails_closed,
+        State::no_invoke_policy_escalation,
+        State::surface_equivalence,
+    ];
+}
+
+model StaleRevocation {
+    ..safe;
+    const BUG = StaleRevocation;
+    invariants = [State::no_stale_revocation_execution];
+    expect = invariant(State::no_stale_revocation_execution);
+}
+
+model RoleDowngradeWidens {
+    ..safe;
+    const BUG = RoleDowngradeWidens;
+    invariants = [State::role_downgrade_never_widens];
+    expect = invariant(State::role_downgrade_never_widens);
+}
+
+model UnknownAllows {
+    ..safe;
+    const BUG = UnknownAllows;
+    invariants = [State::unknown_fails_closed];
+    expect = invariant(State::unknown_fails_closed);
+}
+
+model InvokeEditsPolicy {
+    ..safe;
+    const BUG = InvokeEditsPolicy;
+    invariants = [State::no_invoke_policy_escalation];
+    expect = invariant(State::no_invoke_policy_escalation);
+}
+
+model SurfaceBypass {
+    ..safe;
+    const BUG = SurfaceBypass;
+    invariants = [State::surface_equivalence];
+    expect = invariant(State::surface_equivalence);
+}

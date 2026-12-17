@@ -1,8 +1,17 @@
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { makeBarrier, replayTrace } from "@rat-stack/spec";
+import {
+  makeBarrier,
+  ProofChecker,
+  replayTrace,
+  SpecChecker,
+  spockLayer,
+  TraceChecker,
+} from "@rat-stack/spec";
 import type { Counterexample, TraceDriver } from "@rat-stack/spec";
-import { Clock, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { Clock, Config, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import type { Scope } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 
 import {
@@ -10,17 +19,13 @@ import {
   makeMemoryDeliveryLedger,
   memoryDeliveryLedgerLayer,
 } from "../src/delivery-ledger.js";
+import type { DeliveryReceipt } from "../src/delivery-ledger.js";
 import { ContactRefSchema } from "../src/intake-events.js";
 import { JoinContactStore } from "../src/join-contact-store.js";
 import {
   JoinDeliveryDeadline,
   runJoinDelivery,
 } from "../src/join-delivery-machine.js";
-import {
-  checkSpec,
-  onlyInvariant,
-  protocolLayer,
-} from "./fixtures/protocol-spec.js";
 import { scriptedIntakeLayer } from "./fixtures/scripted-intake.js";
 
 const module = "DeliveryReplay";
@@ -30,51 +35,62 @@ const submissionId = "1";
 const maxAttempts = 5;
 
 const cases = [
-  ["MissingDedupe", "AtMostOneEffect"],
-  ["Duplicate", "AtMostOneEffect"],
-  ["ForgetLedger", "AtMostOneEffect"],
-  ["FreshKeyOnRetry", "StableKeyAcrossRetries"],
-  ["FreshKeyOnRetry", "AtMostOneEffect"],
-  ["SilentDrop", "NoSilentDrop"],
-  ["CoerceUnknown", "UnknownRemoteEffectPreserved"],
-  ["LostAckOverwritesDeadLetter", "DeadLetterIsTerminal"],
+  ["MissingDedupe", "at_most_one_effect"],
+  ["Duplicate", "at_most_one_effect"],
+  ["ForgetLedger", "at_most_one_effect"],
+  ["FreshKeyOnRetry", "stable_key_across_retries"],
+  ["FreshKeyOnRetry", "at_most_one_effect"],
+  ["SilentDrop", "no_silent_drop"],
+  ["CoerceUnknown", "unknown_remote_effect_preserved"],
+  ["LostAckOverwritesDeadLetter", "dead_letter_is_terminal"],
 ] as const;
 
 type Fault = (typeof cases)[number][0];
 
-const check = Effect.fnUntraced(function* check(
-  suffix: Fault | "",
-  invariant?: string
-) {
+const budget = "20 seconds";
+
+const specification = Effect.gen(function* specification() {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const base = path.resolve(import.meta.dirname, "../spec", module);
 
-  const configs = {
-    "": files.readFileString(`${base}.cfg`),
-    MissingDedupe: files.readFileString(`${base}MissingDedupe.cfg`),
-    Duplicate: files.readFileString(`${base}Duplicate.cfg`),
-    ForgetLedger: files.readFileString(`${base}ForgetLedger.cfg`),
-    FreshKeyOnRetry: files.readFileString(`${base}FreshKeyOnRetry.cfg`),
-    CoerceUnknown: files.readFileString(`${base}CoerceUnknown.cfg`),
-    SilentDrop: files.readFileString(`${base}SilentDrop.cfg`),
-    LostAckOverwritesDeadLetter: files.readFileString(
-      `${base}LostAckOverwritesDeadLetter.cfg`
-    ),
-  };
-
-  const cfg = yield* configs[suffix];
-
-  return yield* checkSpec({
-    budget: "20 seconds",
-    module,
-    cfg:
-      invariant === undefined
-        ? cfg
-        : yield* Effect.fromOption(onlyInvariant(cfg, invariant)),
-    spec: yield* files.readFileString(`${base}.tla`),
-  });
+  return yield* files.readFileString(
+    path.resolve(import.meta.dirname, "../spec/DeliveryReplay.spock")
+  );
 });
+
+const check = Effect.fnUntraced(function* check(
+  model: Fault | "FreshKeyDuplicates" | "safe"
+) {
+  const spec = yield* specification;
+
+  return yield* SpecChecker.use((checker) =>
+    checker.check({ budget, model, module, spec })
+  );
+});
+
+const hasSolver = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+  spawner.exitCode(ChildProcess.make("z3", ["-version"]))
+).pipe(Effect.isSuccess, Effect.provide(NodeServices.layer));
+
+const traceRecipient = Effect.fnUntraced(function* traceRecipient(
+  lines: readonly object[]
+) {
+  const spec = yield* specification;
+  const trace = lines.map((line) => JSON.stringify(line)).join("\n");
+
+  return yield* TraceChecker.use((checker) =>
+    checker.trace({ budget, model: "recipient", module, spec, trace })
+  );
+});
+
+const observedKeys = (receipt: typeof DeliveryReceipt.Type | null) =>
+  receipt === null ? [] : [Number(receipt.key)];
+
+const remoteEffects = {
+  applied: "Applied",
+  "not-applied": "NotApplied",
+  unknown: "Unknown",
+};
 
 const makeRecipient = Effect.fnUntraced(function* makeRecipient(fault?: Fault) {
   let ledger = yield* DeliveryLedger;
@@ -276,18 +292,18 @@ const replay = Effect.fnUntraced(
 
     const phase = Effect.gen(function* phase() {
       if (confirmed) {
-        return "done";
+        return "Done";
       }
 
       if ((yield* ledgerState).deadLetter !== null) {
-        return "dead_letter";
+        return "DeadLetter";
       }
 
       if (active) {
-        return "waiting";
+        return "Waiting";
       }
 
-      return (yield* read)?.pending === "delivery" ? "pending" : "dropped";
+      return (yield* read)?.pending === "delivery" ? "Pending" : "Dropped";
     });
 
     const driver: TraceDriver<
@@ -302,12 +318,15 @@ const replay = Effect.fnUntraced(
       JoinContactStore | Scope.Scope
     > = {
       actions: new Map([
-        ["Send", send],
-        ["CrashRecipient", recipient.crash],
-        ["RecoverRecipient", recipient.recover],
-        ["Apply", () => active?.apply ?? Effect.die("No packet to deliver")],
+        ["State::send", send],
+        ["State::crash_recipient", recipient.crash],
+        ["State::recover_recipient", recipient.recover],
         [
-          "Duplicate",
+          "State::apply",
+          () => active?.apply ?? Effect.die("No packet to deliver"),
+        ],
+        [
+          "State::duplicate",
           () =>
             Effect.sync(() => {
               const key = keys.at(-1);
@@ -316,16 +335,16 @@ const replay = Effect.fnUntraced(
             }),
         ],
         [
-          "ApplyCopy",
+          "State::apply_copy",
           () =>
             copy === undefined
               ? Effect.die("No duplicate packet")
               : recipient.receive(copy.key, copy.attempt),
         ],
-        ["LoseAck", expire],
-        ["DropPacket", expire],
+        ["State::lose_ack", expire],
+        ["State::drop_packet", expire],
         [
-          "Unconfirmed",
+          "State::unconfirmed",
           () => {
             uncertain = true;
 
@@ -333,26 +352,30 @@ const replay = Effect.fnUntraced(
           },
         ],
         [
-          "Timeout",
+          "State::timeout",
           () => {
             lateAck = true;
 
             return expire();
           },
         ],
-        ["Ack", acknowledge],
+        ["State::ack", acknowledge],
       ]),
       observe: Effect.gen(function* observe() {
+        const { deadLetter } = yield* ledgerState;
+
         return {
           attempts: keys.length,
           effects: recipient.deliveries.length,
           phase: JSON.stringify(yield* phase),
           remoteEffect: JSON.stringify(
-            (yield* ledgerState).deadLetter?.remoteEffect ?? "open"
+            deadLetter === null
+              ? "Open"
+              : remoteEffects[deadLetter.remoteEffect]
           ),
           keys:
-            invariant === "StableKeyAcrossRetries"
-              ? `<<${keys.join(", ")}>>`
+            invariant === "stable_key_across_retries"
+              ? JSON.stringify([...new Set(keys.map(Number))])
               : undefined,
         };
       }),
@@ -360,8 +383,9 @@ const replay = Effect.fnUntraced(
         attempts: Number(state.attempts),
         effects: Number(state.effects),
         phase: String(state.phase),
-        remoteEffect: String(state.remoteEffect),
-        keys: invariant === "StableKeyAcrossRetries" ? state.keys : undefined,
+        remoteEffect: String(state.remote_effect),
+        keys:
+          invariant === "stable_key_across_retries" ? state.keys : undefined,
       }),
     };
 
@@ -373,7 +397,7 @@ const replay = Effect.fnUntraced(
       yield* replayTrace(trace, driver);
     }
 
-    if (invariant === "AtMostOneEffect") {
+    if (invariant === "at_most_one_effect") {
       expect(recipient.receipts).toEqual([
         "Applied",
         fault ? "Applied" : "Replayed",
@@ -385,30 +409,30 @@ const replay = Effect.fnUntraced(
       );
       yield* acknowledge();
       expect(yield* read).toBeUndefined();
-    } else if (invariant === "StableKeyAcrossRetries") {
+    } else if (invariant === "stable_key_across_retries") {
       expect(keys).toEqual([submissionId, fault ? "2" : submissionId]);
       yield* expire();
     } else {
       expect(keys).toHaveLength(maxAttempts);
 
       if (!fault) {
-        expect(yield* phase).toBe("dead_letter");
+        expect(yield* phase).toBe("DeadLetter");
         const { receipt, deadLetter } = yield* ledgerState;
         expect(deadLetter).toMatchObject({
           key: submissionId,
           attempts: maxAttempts,
           remoteEffect: new Map([
-            ["DeadLetterIsTerminal", "applied"],
-            ["UnknownRemoteEffectPreserved", "unknown"],
-            ["NoSilentDrop", "not-applied"],
+            ["dead_letter_is_terminal", "applied"],
+            ["unknown_remote_effect_preserved", "unknown"],
+            ["no_silent_drop", "not-applied"],
           ]).get(invariant),
         });
-        expect(receipt !== null).toBe(invariant === "DeadLetterIsTerminal");
+        expect(receipt !== null).toBe(invariant === "dead_letter_is_terminal");
       }
 
       expect(yield* read).toBeUndefined();
       expect(recipient.deliveries).toEqual(
-        invariant === "DeadLetterIsTerminal" ? [submissionId] : []
+        invariant === "dead_letter_is_terminal" ? [submissionId] : []
       );
     }
   },
@@ -422,50 +446,168 @@ const replay = Effect.fnUntraced(
   )
 );
 
-it.layer(protocolLayer, { excludeTestServices: true })(
-  "delivery replay",
-  (test) => {
-    test.effect(
-      "exhausts delivery and restart schedules with zero queued states",
-      () =>
-        Effect.gen(function* safety() {
-          const result = yield* check("");
-          expect(result.kind).toBe("checked");
-          expect(result.kind === "checked" && result.distinct).toBe(15_196);
-        })
-    );
+it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+  excludeTestServices: true,
+})("delivery replay", (test) => {
+  test.effect(
+    "exhausts delivery and restart schedules with zero queued states",
+    () =>
+      Effect.gen(function* safety() {
+        expect(yield* check("safe")).toEqual({
+          kind: "checked",
+          distinct: 15_196,
+          generated: 71_075,
+          depth: 24,
+        });
+      })
+  );
 
-    for (const [suffix, invariant] of cases) {
-      test.effect(`${suffix} breaks ${invariant} only without its guard`, () =>
-        Effect.gen(function* witness() {
-          const result = yield* check(
-            suffix,
-            suffix === "FreshKeyOnRetry" && invariant === "AtMostOneEffect"
-              ? invariant
-              : undefined
-          );
+  test.effect("proves delivery safety for every positive attempt limit", () =>
+    Effect.gen(function* induction() {
+      const spec = yield* specification;
+      const ci = yield* Config.String("CI").pipe(Config.withDefault("false"));
 
-          expect(result).toMatchObject({
-            kind: "counterexample",
-            kindDetail: "invariant-violation",
-            violated: invariant,
-          });
-
-          if (result.kind !== "counterexample") {
-            return yield* Effect.die(result);
-          }
-
-          if (invariant === "AtMostOneEffect" && suffix !== "Duplicate") {
-            expect(result.trace.map((step) => step.action)).toContain(
-              "LoseAck"
-            );
-          }
-
-          yield* replay(result.trace, invariant, suffix);
-
-          return yield* replay(result.trace, invariant);
-        })
+      const result = yield* ProofChecker.use((checker) =>
+        checker.prove({ budget, model: "unbounded_proof", module, spec })
       );
-    }
+
+      if (ci !== "true" && !(yield* hasSolver)) {
+        expect(result.kind === "notChecked" && result.reason).toContain("z3");
+
+        return;
+      }
+
+      expect(result).toMatchObject({
+        kind: "proved",
+        backend: "spock-z3",
+        missing: 0,
+        omitted: 0,
+      });
+      expect(result.kind === "proved" && result.obligations).toBeGreaterThan(0);
+    })
+  );
+
+  test.effect(
+    "matches receipt replay after losing the reply and restarting, and pinpoints a repeated effect",
+    () =>
+      Effect.gen(function* lostAck() {
+        const ledger = yield* makeMemoryDeliveryLedger();
+
+        const recipient = yield* makeRecipient().pipe(
+          Effect.provideService(DeliveryLedger, ledger)
+        );
+
+        const snapshot = Effect.gen(function* snapshot() {
+          const { receipt } = yield* ledger.readState(submissionId);
+
+          return {
+            effects: recipient.deliveries.length,
+            ledger: observedKeys(receipt),
+          };
+        });
+
+        const initial = yield* snapshot;
+        yield* recipient.receive(submissionId, 1);
+        const first = yield* snapshot;
+        yield* recipient.crash();
+        yield* recipient.recover();
+        const restarted = yield* snapshot;
+        yield* recipient.receive(submissionId, 2);
+        expect(recipient.receipts).toEqual(["Applied", "Replayed"]);
+        const replayed = yield* snapshot;
+
+        const prefix = [
+          { state: initial },
+          { action: "apply", state: { ...first, attempts: 1 } },
+          { action: "lose_ack", state: first },
+          { action: "crash_recipient", state: { recipient_up: false } },
+          { action: "recover_recipient", state: restarted },
+        ];
+
+        const observe = (effects: number) =>
+          traceRecipient([
+            ...prefix,
+            { action: "apply", state: { ...replayed, effects, attempts: 2 } },
+          ]);
+
+        expect(yield* observe(replayed.effects)).toMatchObject({
+          kind: "matched",
+          matched: 6,
+        });
+        const planted = yield* observe(replayed.effects + 1);
+
+        expect(planted).toMatchObject({
+          kind: "diverged",
+          line: 6,
+          matched: 5,
+        });
+        expect(planted.kind === "diverged" && planted.summary).toContain(
+          "effects: observed 2, expected 1"
+        );
+      })
+  );
+
+  test.effect("preserves uncertainty at exhaustion without a receipt", () =>
+    Effect.gen(function* exhaustion() {
+      const ledger = yield* makeMemoryDeliveryLedger();
+      const initial = yield* ledger.readState(submissionId);
+      yield* ledger.recordDeadLetter({
+        key: submissionId,
+        attempts: maxAttempts,
+        reason: "unconfirmed",
+      });
+      const { receipt, deadLetter } = yield* ledger.readState(submissionId);
+      const closed = yield* Effect.fromNullishOr(deadLetter);
+
+      const result = yield* traceRecipient([
+        {
+          state: {
+            ledger: observedKeys(initial.receipt),
+          },
+        },
+        {
+          action: "unconfirmed",
+          state: {
+            attempts: closed.attempts,
+            ledger: observedKeys(receipt),
+            remote_effect: remoteEffects[closed.remoteEffect],
+          },
+        },
+      ]);
+
+      expect(result).toMatchObject({ kind: "matched", matched: 2 });
+    })
+  );
+
+  for (const [suffix, invariant] of cases) {
+    test.effect(`${suffix} breaks ${invariant} only without its guard`, () =>
+      Effect.gen(function* witness() {
+        const result = yield* check(
+          suffix === "FreshKeyOnRetry" && invariant === "at_most_one_effect"
+            ? "FreshKeyDuplicates"
+            : suffix
+        );
+
+        expect(result).toMatchObject({
+          kind: "counterexample",
+          kindDetail: "invariant",
+          violated: `State::${invariant}`,
+        });
+
+        if (result.kind !== "counterexample") {
+          return yield* Effect.die(result);
+        }
+
+        if (invariant === "at_most_one_effect" && suffix !== "Duplicate") {
+          expect(result.trace.map((step) => step.action)).toContain(
+            "State::lose_ack"
+          );
+        }
+
+        yield* replay(result.trace, invariant, suffix);
+
+        return yield* replay(result.trace, invariant);
+      })
+    );
   }
-);
+});
