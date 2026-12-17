@@ -122,6 +122,11 @@
       "import": "./dist/sandbox-program.js",
       "default": "./dist/sandbox-program.js"
     },
+    "./code-mode/admission": {
+      "types": "./src/admission.ts",
+      "import": "./dist/admission.js",
+      "default": "./dist/admission.js"
+    },
     "./code-mode/execute": {
       "types": "./src/to-code-mode.ts",
       "import": "./dist/to-code-mode.js",
@@ -144,13 +149,16 @@
     "pretest": "test -n \"$TURBO_HASH\" || pnpm run --silent build"
   },
   "dependencies": {
+    "@xstate/effect": "1.0.0-beta.5",
     "acorn": "8.19.0",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "xstate": "6.0.0-beta.12"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
     "@effect/vitest": "4.2.0",
     "@types/node": "24.19.4",
+    "fast-check": "4.11.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }

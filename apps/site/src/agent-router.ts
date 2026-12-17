@@ -271,9 +271,9 @@ curl --request POST '${origin}/a2a' --header 'content-type: application/json' \\
   .join(", ")}.
 - **Limits:** each IP may make 120 API or MCP requests per 60 seconds. \`execute\` also allows 6 calls per IP and 300 total per 60 seconds.
 
-### Run code: one program instead of several calls
+### Run code
 
-\`POST /api/execute\` or the MCP \`execute\` tool runs \`code\` as the body of an async function. Call tools as \`await tools.<name>(input)\`, and find signatures with \`await tools.$codemode.search({ query })\`. \`return\` sets \`result\`; \`console.log\` output appears in \`logs\`. Imports, \`fetch\` and \`joinInterest\` are unavailable.
+\`POST /api/execute\` or MCP \`execute\` runs \`code\` as an async function body. Call \`await tools.<name>(input)\`, find signatures with \`await tools.$codemode.search({ query })\`. \`return\` sets \`result\`; \`console.log\` output appears in \`logs\`. Imports, \`fetch\` and \`joinInterest\` are unavailable.
 
 \`\`\`js
 const found = await tools.search({ query: "cartridges", limit: 1 });
@@ -287,7 +287,7 @@ curl --request POST '${origin}/api/execute' \\
   --data '{"code":"return 1 + 1"}'
 \`\`\`
 
-The response is \`{"logs":[],"result":2,"toolCalls":[],"truncated":false}\`. A failed program returns HTTP 422 with \`_tag: "ExecuteError"\`, \`kind\`, \`message\`, and the same logs, call history, and truncation fields.`;
+Returns \`{"logs":[],"result":2,"toolCalls":[],"truncated":false}\`. HTTP 422: \`_tag: "ExecuteError"\`, \`kind\`, \`message\`, logs and call history. Retry only if \`retry.safe\`, after \`retryAfterMs\` if set.`;
 
 const pinsSection = (origin: string, catalog: ContentCatalog) =>
   `## Stack pins

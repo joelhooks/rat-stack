@@ -115,9 +115,11 @@ it.effect(
       expect(yield* restricted.handler({})).toBe("changed");
 
       const invoke = yield* invokerFor([restricted]);
-      expect(yield* invoke("restricted", {})).toMatchObject({
+      const refusal = yield* invoke("restricted", {});
+      expect(refusal).toHaveProperty("error._tag", "PermissionDenied");
+      expect(refusal).toMatchObject({
         ok: false,
-        error: { verdict: "forbidden" },
+        diagnostic: { kind: "PermissionDenied" },
       });
     }).pipe(Effect.provide(Authorize.allowAll))
 );
@@ -364,8 +366,14 @@ for (const [initial, after, status] of decisions) {
         });
 
         checkCall("code-mode");
+
+        if (decision === "allow") {
+          expect(executed.structuredContent).toMatchObject({
+            result: expected,
+          });
+        }
+
         expect(executed.structuredContent).toMatchObject({
-          result: expected,
           toolCalls: ["post"],
         });
         expect(JSON.stringify(executed)).not.toContain("private-");
@@ -386,7 +394,19 @@ for (const [initial, after, status] of decisions) {
 
           checkCall("code-mode");
           expect(uncaught.isError).toBe(true);
-          expect(JSON.stringify(uncaught.content)).toContain(decision);
+          expect(executed.structuredContent).toHaveProperty(
+            "result._tag",
+            "PermissionDenied"
+          );
+          const text = JSON.stringify(uncaught.content);
+          expect(text).toContain("Permission denied");
+          expect(text).not.toContain(decision);
+          expect(JSON.stringify(executed.structuredContent)).not.toContain(
+            decision
+          );
+          expect(JSON.stringify(executed.structuredContent)).not.toContain(
+            "capabilityName"
+          );
         }
       }).pipe(Effect.provide(services))
   );

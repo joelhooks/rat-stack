@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+export const defaultMaxCodeBytes = 65_536;
+
 export interface SandboxLimits {
   readonly maxCodeBytes?: number | undefined;
   readonly maxToolCalls?: number | undefined;

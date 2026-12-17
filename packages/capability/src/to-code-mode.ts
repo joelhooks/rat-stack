@@ -1,9 +1,14 @@
 // @effect-diagnostics anyUnknownInErrorContext:off unsafeEffectTypeAssertion:off missingEffectContext:off -- See to-toolkit.ts: a projection over a heterogeneous list erases error and requirement types at the boundary and recovers them for callers.
 import type { Layer } from "effect";
-import { Effect, Match, Schema } from "effect";
+import { Context, Effect, Match, Schema, Tracer } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { CurrentSurface } from "./authorize.js";
+import {
+  AuthorizationDenied,
+  CurrentSurface,
+  InvocationGrant,
+} from "./authorize.js";
+import type { AuthorizationRequest } from "./authorize.js";
 import {
   discoverCatalog,
   toCatalog,
@@ -18,7 +23,7 @@ import type {
   ContractOf,
   FailureSchemaOf,
 } from "./contract.js";
-import { ExecuteError, ExecuteFailure } from "./execute-error.js";
+import { ExecuteFailure } from "./execute-error.js";
 import { implement } from "./implement.js";
 import { resolveLimits } from "./sandbox-limits-schema.js";
 import { Sandbox } from "./sandbox-port.js";
@@ -99,7 +104,7 @@ const searchPage = Effect.fnUntraced(function* searchCatalogPage(
 });
 
 const executeIntro =
-  "Run a JavaScript program against the capabilities. The program is the body of an async function with `tools` in scope; `return` a JSON value to get it back, and `console.log` is captured into `logs`. Each `tools.<name>(input)` call is validated against that capability's input schema, runs on the host, and resolves with its output or rejects with its declared failure. Execution problems fail with a typed `ExecuteError` carrying kind, message, optional tag, logs, toolCalls, and truncated. `toolCalls` lists admitted calls in order. `truncated` marks output cuts. At most 8 tool calls run concurrently. Only host cancellation interrupts execution.";
+  "Run a JavaScript program against the capabilities. The program is the body of an async function with `tools` in scope; `return` a JSON value to get it back, and `console.log` is captured into `logs`. Each `tools.<name>(input)` call is validated against that capability's input schema, runs on the host, and resolves with its output or rejects with its declared failure. Execution problems fail with a typed `ExecuteError` carrying kind, message, optional tag, logs, toolCalls, truncated and retry guidance. Check retry.started and retry.safe before repeating a program; wait at least retryAfterMs when supplied. `toolCalls` lists admitted calls in order. `truncated` marks output cuts. At most 8 tool calls run concurrently. Only host cancellation interrupts execution.";
 
 const signaturesDescription = (catalog: Catalog): string =>
   [
@@ -155,7 +160,18 @@ const surfaceNotes = (notes: StaticSurfaceNotes = []) => {
   return text;
 };
 
+export interface CodeModeHost {
+  readonly caller: string;
+  readonly visible: (contract: AnyCapability["contract"]) => boolean;
+  readonly authorize: (request: {
+    readonly caller: string;
+    readonly contract: AnyCapability["contract"];
+    readonly input: unknown;
+  }) => Effect.Effect<"allow" | "deny">;
+}
+
 export interface ExecuteOptions extends SandboxLimits {
+  readonly host?: CodeModeHost;
   readonly declarations?: DeclarationPlacement | undefined;
   readonly notes?: StaticSurfaceNotes | undefined;
   readonly catalogBudget?: number | undefined;
@@ -165,13 +181,8 @@ export interface CodeModeOptions extends ExecuteOptions {
   readonly searchLimit?: number | undefined;
 }
 
-type NeedsApprovalOf<Caps extends readonly AnyCapability[]> = ContractOf<
-  Caps[number]
->["authorization"] extends undefined
-  ? true extends ContractOf<Caps[number]>["needsApproval"]
-    ? true
-    : false
-  : false;
+type NeedsApprovalOf<Caps extends readonly AnyCapability[]> =
+  true extends ContractOf<Caps[number]>["needsApproval"] ? boolean : false;
 
 export interface CodeModeProjection<Caps extends readonly AnyCapability[]> {
   readonly catalog: Catalog;
@@ -198,8 +209,30 @@ export interface CodeModeProjection<Caps extends readonly AnyCapability[]> {
   >;
 }
 
+const validateCaller = (host?: CodeModeHost) => {
+  if (host !== undefined && host.caller.trim() === "") {
+    throw new RangeError(
+      "Invalid code mode caller. An admission key cannot be blank. Fix: supply a nonempty `caller`."
+    );
+  }
+};
+
 export const invokerFor = <const Caps extends readonly AnyCapability[]>(
-  capabilities: Caps
+  capabilities: Caps,
+  aliases: ReadonlyMap<string, string> = new Map(),
+  host?: CodeModeHost
+) => {
+  validateCaller(host);
+
+  return grantInvoker(capabilities, aliases, host);
+};
+
+const grantInvoker = <const Caps extends readonly AnyCapability[]>(
+  capabilities: Caps,
+  aliases: ReadonlyMap<string, string> = new Map(),
+  host?: CodeModeHost,
+  discovery?: AnyCapability,
+  markWrite: Effect.Effect<void> = Effect.void
 ): Effect.Effect<Invoke, never, RequirementsOf<Caps>> =>
   Effect.gen(function* buildInvoker() {
     const diagnostics = import("./sandbox-diagnostic.js");
@@ -215,15 +248,18 @@ export const invokerFor = <const Caps extends readonly AnyCapability[]>(
     );
 
     const context = yield* Effect.context<RequirementsOf<Caps>>();
+    const callParent = Context.pick(Tracer.ParentSpan);
 
-    const byName = new Map(
-      capabilities.map(
-        (capability) => [capability.contract.name, capability] as const
-      )
-    );
+    const byName = new Map<string, AnyCapability>();
+
+    for (const item of capabilities) {
+      if (item === discovery || (host?.visible(item.contract) ?? true)) {
+        byName.set(item.contract.name, item);
+      }
+    }
 
     const invoke: Invoke = (name, input) => {
-      const item = byName.get(name);
+      const item = byName.get(aliases.get(name) ?? name);
 
       if (item === undefined) {
         return Effect.succeed(
@@ -238,40 +274,85 @@ export const invokerFor = <const Caps extends readonly AnyCapability[]>(
         input: unknown
       ) => Effect.Effect<unknown, unknown, RequirementsOf<Caps>>;
 
+      const { contract } = item;
+
+      const grant = {
+        capabilityName: contract.name,
+        authorize: Effect.fn("CodeMode.authorizeCall")(
+          (request: AuthorizationRequest) =>
+            host === undefined || item === discovery
+              ? Effect.void
+              : host
+                  .authorize({
+                    caller: host.caller,
+                    contract,
+                    input: request.input,
+                  })
+                  .pipe(
+                    Effect.flatMap((decision) =>
+                      decision === "allow"
+                        ? Effect.void
+                        : Effect.fail(
+                            AuthorizationDenied.refusal(
+                              contract.name,
+                              "forbidden"
+                            )
+                          )
+                    )
+                  )
+        ),
+        onStart:
+          contract.annotations.readOnly && !contract.annotations.destructive
+            ? Effect.void
+            : markWrite,
+      };
+
       const encodeOutput = Schema.encodeUnknownEffect(item.contract.output);
 
       const encodeFailure = Schema.encodeUnknownEffect(
         wireFailureSchema(failureSchemaOf(item.contract))
       );
 
-      return Schema.decodeUnknownEffect(item.contract.input)(input).pipe(
+      return Schema.decodeUnknownEffect(item.contract.input, {
+        onExcessProperty: "error",
+      })(input).pipe(
         Effect.matchEffect({
           onFailure: () =>
             Effect.succeed(
               invokeFailure(
                 "InvalidInput",
-                "Capability input does not match its schema"
+                `Capability input is invalid. The accepted fields are ${Object.keys(item.contract.input.fields).join(", ") || "none"}. Fix: check the signature with \`search\`.`
               )
             ),
           onSuccess: (decoded) =>
             run(decoded).pipe(
               Effect.provideService(CurrentSurface, "code-mode"),
-              Effect.provideContext(context),
+              Effect.provideService(InvocationGrant, grant),
+              Effect.updateContext((active: Context.Context<never>) =>
+                Context.mergeAll(active, context, callParent(active))
+              ),
               Effect.matchEffect({
                 onFailure: (error) =>
-                  encodeFailure(error).pipe(
-                    Effect.map((encoded): InvokeOutcome => ({
-                      diagnostic: toolDiagnostic(encoded),
-                      error: encoded,
-                      ok: false,
-                    })),
-                    Effect.orElseSucceed(() =>
-                      invokeFailure(
-                        "UnencodableFailure",
-                        "Capability failure does not match its declared schema"
+                  Schema.is(AuthorizationDenied)(error)
+                    ? Effect.succeed(
+                        invokeFailure(
+                          "PermissionDenied",
+                          "Permission denied. This action is unavailable. Fix: choose an allowed tool with `search`."
+                        )
                       )
-                    )
-                  ),
+                    : encodeFailure(error).pipe(
+                        Effect.map((encoded): InvokeOutcome => ({
+                          diagnostic: toolDiagnostic(encoded),
+                          error: encoded,
+                          ok: false,
+                        })),
+                        Effect.orElseSucceed(() =>
+                          invokeFailure(
+                            "UnencodableFailure",
+                            "Capability failure does not match its declared schema"
+                          )
+                        )
+                      ),
                 onSuccess: (output) =>
                   encodeOutput(output).pipe(
                     Effect.map((value): InvokeOutcome => ({
@@ -302,8 +383,18 @@ export const toExecuteCapability = <
 ) => {
   const limits = resolveLimits(options ?? {});
 
-  const catalog = toCatalog(capabilities);
+  const host = options?.host;
+
+  validateCaller(host);
+
+  const visible: Caps[number][] = capabilities.filter(
+    ({ contract }) => host?.visible(contract) ?? true
+  );
+
+  const catalog = toCatalog(visible);
   const declarations = toTypeScript(catalog);
+
+  const names = catalog.capabilities.map(({ name }) => name);
 
   const placed =
     options?.declarations === "signatures"
@@ -325,6 +416,7 @@ export const toExecuteCapability = <
 
   const discoverySearch = implement(
     defineContract("$codemode.search", {
+      annotations: { idempotent: true, readOnly: true },
       description: "Search available code-mode capability signatures",
       failure: Schema.Never,
       input: SearchInput,
@@ -335,24 +427,20 @@ export const toExecuteCapability = <
   );
 
   const hasApproval =
-    capabilities.every((item) => item.contract.authorization === undefined) &&
-    capabilities.some((item) => item.contract.needsApproval);
+    visible.every((item) => item.contract.authorization === undefined) &&
+    visible.some((item) => item.contract.needsApproval);
 
-  // SAFETY: NeedsApprovalOf checks the same tuple for absent authorization and at least one approval requirement.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- every and some mirror the two conditions in NeedsApprovalOf.
+  // SAFETY: A visible subset can require approval only if at least one original contract does.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the runtime subset narrows the static approval requirement.
   const needsApproval = hasApproval as NeedsApprovalOf<Caps>;
 
   const executeContract = defineContract("execute", {
     annotations: {
-      destructive: capabilities.some(
+      destructive: visible.some(
         (item) => item.contract.annotations.destructive
       ),
-      openWorld: capabilities.some(
-        (item) => item.contract.annotations.openWorld
-      ),
-      readOnly: capabilities.every(
-        (item) => item.contract.annotations.readOnly
-      ),
+      openWorld: visible.some((item) => item.contract.annotations.openWorld),
+      readOnly: visible.every((item) => item.contract.annotations.readOnly),
     },
     description,
     failure: ExecuteFailure,
@@ -365,39 +453,28 @@ export const toExecuteCapability = <
   const capability = implement(
     executeContract,
     Effect.fn("CodeMode.execute")(function* execute({ code }) {
-      const runtime = import("./sandbox-result.js");
+      const runtime = import("./execute-run.js");
 
-      const { sandboxRunner } = yield* Effect.promise(
+      const { executeRun } = yield* Effect.promise(
         runtime.finally.bind(runtime, undefined)
       );
 
-      const invoke = yield* invokerFor([...capabilities, discoverySearch]);
+      const lookup = discoverySearch;
 
-      const sandbox = yield* Sandbox;
-
-      const run = yield* sandboxRunner(sandbox.run, limits)(
+      return yield* executeRun({
         code,
-        invoke,
-        catalog.capabilities.map((entry) => entry.name)
-      );
-
-      if (run.diagnostic !== null && run.diagnostic !== undefined) {
-        return yield* new ExecuteError({
-          ...run.diagnostic,
-          logs: run.logs,
-          toolCalls: run.toolCalls ?? [],
-          truncated: run.truncated ?? false,
-        });
-      }
-
-      return {
-        logs: run.logs,
-        // SAFETY: every Sandbox implementation must JSON-round-trip a successful result before crossing this boundary.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- every Sandbox JSON-round-trips a successful result before this boundary.
-        result: run.result as typeof ExecuteResult.Type.result,
-        toolCalls: run.toolCalls ?? [],
-        truncated: run.truncated ?? false,
-      };
+        caller: host?.caller ?? "anonymous",
+        names,
+        limits,
+        invoke: (markWrite) =>
+          grantInvoker(
+            [...visible, lookup],
+            new Map(),
+            host,
+            lookup,
+            markWrite
+          ),
+      });
     })
   );
 
@@ -423,21 +500,15 @@ export const toCodeMode = <
   })
     .annotate(
       Tool.Readonly,
-      capabilities.every(
-        (capability) => capability.contract.annotations.readOnly
-      )
+      executeProjection.capability.contract.annotations.readOnly
     )
     .annotate(
       Tool.Destructive,
-      capabilities.some(
-        (capability) => capability.contract.annotations.destructive
-      )
+      executeProjection.capability.contract.annotations.destructive
     )
     .annotate(
       Tool.OpenWorld,
-      capabilities.some(
-        (capability) => capability.contract.annotations.openWorld
-      )
+      executeProjection.capability.contract.annotations.openWorld
     );
 
   const toolkit = Toolkit.make(search, execute);

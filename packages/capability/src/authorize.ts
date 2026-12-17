@@ -23,6 +23,14 @@ export interface AuthorizeService {
   ) => Effect.Effect<void, AuthorizationDenied>;
 }
 
+export const InvocationGrant = Context.Reference<
+  | (AuthorizeService & {
+      readonly capabilityName: string;
+      readonly onStart: Effect.Effect<void>;
+    })
+  | null
+>("@rat-stack/capability/InvocationGrant", { defaultValue: () => null });
+
 export const CurrentSurface = Context.Reference<typeof SurfaceKind.Type>(
   "@rat-stack/capability/CurrentSurface",
   { defaultValue: () => "session" }

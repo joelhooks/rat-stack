@@ -128,6 +128,7 @@ export const bodyFor = (url: string, body: string, swagHealthy = true) => {
   if (body.includes("while(true)")) {
     return new ExecuteError({
       kind: "TimeoutExceeded",
+      retry: { started: "yes", safe: true },
       logs: [],
       message: "The program exceeded its time limit",
       toolCalls: [],
@@ -138,6 +139,7 @@ export const bodyFor = (url: string, body: string, swagHealthy = true) => {
   if (body.includes("fetch")) {
     return new ExecuteError({
       kind: "ExecutionFailure",
+      retry: { started: "yes", safe: false },
       logs: [],
       message:
         "This worker is not permitted to access the internet via global functions",

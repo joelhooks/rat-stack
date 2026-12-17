@@ -30,11 +30,20 @@ export const toolDiagnostic = (failure: unknown): SandboxDiagnosticData =>
       kind: "ToolFailure",
       message: "Capability execution failed",
     }),
-    onSome: ({ _tag, message }) => ({
-      kind: "ToolFailure",
-      message: modelSafeMessage(
-        message ?? `Capability failed${_tag === undefined ? "" : ` (${_tag})`}`
-      ),
-      tag: _tag,
-    }),
+    onSome: (decoded) =>
+      Schema.is(AuthorizationDenied)(decoded)
+        ? {
+            kind: "PermissionDenied",
+            tag: "PermissionDenied",
+            message:
+              "Permission denied. This action is unavailable. Fix: choose an allowed tool with `search`.",
+          }
+        : {
+            kind: "ToolFailure",
+            message: modelSafeMessage(
+              decoded.message ??
+                `Capability failed${decoded._tag === undefined ? "" : ` (${decoded._tag})`}`
+            ),
+            tag: decoded._tag,
+          },
   });

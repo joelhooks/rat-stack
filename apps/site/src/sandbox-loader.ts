@@ -1,4 +1,8 @@
-import { resolveLimits, Sandbox } from "@rat-stack/capability/sandbox-port";
+import {
+  resolveLimits,
+  Sandbox,
+  SandboxError,
+} from "@rat-stack/capability/sandbox-port";
 import { Duration, Effect, Layer } from "effect";
 
 import type {
@@ -16,9 +20,31 @@ export const sandboxLimits: WorkerLoaderSandboxOptions = {
 };
 
 export const layerWorkerLoader = (
-  loader: WorkerLoaderBinding,
+  loader?: WorkerLoaderBinding,
   options: WorkerLoaderSandboxOptions = {}
 ): Layer.Layer<Sandbox> => {
+  if (loader === undefined) {
+    const message =
+      "Code mode is unavailable. This Worker has no sandbox binding. Fix: configure `CODE_SANDBOX` before retrying.";
+
+    return Layer.succeed(Sandbox, {
+      run: Effect.fn("Sandbox.unavailable")(() =>
+        Effect.fail(
+          new SandboxError({
+            reason: "protocol",
+            logs: [],
+            message,
+            diagnostic: {
+              kind: "HostFailure",
+              tag: "SandboxUnavailable",
+              message,
+            },
+          })
+        )
+      ),
+    });
+  }
+
   const timeout = Duration.fromInputUnsafe(options.timeout ?? "10 seconds");
 
   const configured = resolveLimits(options);

@@ -81,7 +81,11 @@ const inspectProgram = (program: Program) => {
 };
 
 export const checkProgram = Effect.fn("Sandbox.checkProgram")(
-  function* checkProgram(code: string, maxCodeBytes = DEFAULT_MAX_CODE_BYTES) {
+  function* checkProgram(
+    code: string,
+    maxCodeBytes = DEFAULT_MAX_CODE_BYTES,
+    tokensForDigest?: string[]
+  ) {
     if (
       code.length > maxCodeBytes ||
       encoder.encode(code).byteLength > maxCodeBytes
@@ -101,7 +105,12 @@ export const checkProgram = Effect.fn("Sandbox.checkProgram")(
         parse(source, {
           ecmaVersion: "latest",
           sourceType: "module",
-          onToken: ({ type: { label } }) => {
+          onInsertedSemicolon: () => {
+            tokensForDigest?.push(";");
+          },
+          onToken: ({ type: { label }, start, end }) => {
+            tokensForDigest?.push(source.slice(start, end));
+
             if (
               label === "(" ||
               label === "[" ||
