@@ -1,11 +1,9 @@
+import { AssetReadError } from "@rat-stack/core/contracts";
 import { WorkshopPublicData } from "@rat-stack/core/tokenmaxx-workshop";
 import { WorkshopDirectory } from "@rat-stack/core/workshop-directory";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
 
-import { staticAssetGeneration } from "./bundled-content.generated.js";
-import { AssetReadError } from "./static-assets-error.js";
-import { StaticAssets } from "./static-assets.js";
-import { workshopAssets } from "./workshop-assets.js";
+import { WorkshopAssets, workshopAssets } from "./workshop-assets.js";
 
 const [workshopPath] = workshopAssets.data;
 
@@ -22,7 +20,7 @@ export const workshopDirectoryForGeneration = (generation: string) =>
   Layer.effect(
     WorkshopDirectory,
     Effect.gen(function* makeWorkshopDirectory() {
-      const assets = yield* StaticAssets;
+      const assets = yield* WorkshopAssets;
 
       const completed = yield* Ref.make<
         Option.Option<typeof WorkshopPublicData.Type>
@@ -66,7 +64,3 @@ export const workshopDirectoryForGeneration = (generation: string) =>
       return WorkshopDirectory.of({ data });
     })
   );
-
-export const workshopDirectoryLayer = workshopDirectoryForGeneration(
-  staticAssetGeneration
-);

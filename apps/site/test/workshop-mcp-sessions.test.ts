@@ -10,9 +10,8 @@ import * as HttpRouter from "effect/http/HttpRouter";
 
 import { openLegacySession } from "../src/legacy-mcp/session.js";
 import type { StoredSession } from "../src/legacy-mcp/session.js";
-import { workshopMcpForward } from "../src/workshop-mcp-loader.js";
-import type { workshopRoutes } from "../src/workshop-runtime.js";
-import { workshopRoutesFor } from "../src/workshop-runtime.js";
+import { workshopMcpForward, workshopRoutesFor } from "../src/workshop.js";
+import type { workshopRoutes } from "../src/workshop.js";
 import { workshopHelpWithoutAssets } from "./fixtures/workshop-help.js";
 
 const directory = Layer.effect(

@@ -92,7 +92,7 @@ const installVendor = Effect.fnUntraced(function* installVendor(
 });
 
 const overlay = Effect.fnUntraced(function* overlay(
-  removed: "code-mode" | "events" | "flags" | "database",
+  removed: "code-mode" | "events" | "flags" | "workshop" | "database",
   vendor?: Vendor
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -220,7 +220,7 @@ const overlay = Effect.fnUntraced(function* overlay(
       const text = yield* fs.readFileString(path.join(target, file));
 
       for (const match of text.matchAll(
-        /["'`](?<name>@rat-stack\/(?:code-mode|events|flags|database))(?:\/|["'`])/gu
+        /["'`](?<name>@rat-stack\/(?:code-mode|events|flags|workshop|database))(?:\/|["'`])/gu
       )) {
         if (match.groups?.name === cartridge) {
           imports.push(file);
@@ -274,6 +274,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
     ["code-mode", "@rat-stack/code-mode/site"],
     ["events", "@rat-stack/events/site"],
     ["flags", "@rat-stack/flags/kv"],
+    ["workshop", "@rat-stack/workshop/cloudflare"],
   ] as const) {
     test.effect(
       `the site typechecks without ${name} and rejects a retained import`,
