@@ -338,8 +338,8 @@ Properties cover:
 - No sensitive query keys.
 
 The visitor model follows ids across devices, cookies, and days.
-The observability test checks every application Worker declaration against a named privacy policy.
-HTTP Workers use `privateObservability`; the tail Worker uses the stricter `silentObservability`.
+The observability test checks every application Worker declaration under `apps/` against a named privacy policy (`privateObservability` for HTTP Workers).
+The crash tail Worker lives in `packages/crash/src/crash-tail.ts` outside that scan and declares an inline observability object with observability, logs, invocation logs, and traces disabled.
 
 ## Removing it
 
