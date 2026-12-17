@@ -12,6 +12,7 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc --noEmit -p tsconfig.json",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/core... run --silent build",
     "test": "vitest run",
     "smoke": "node src/smoke-cli.ts",
     "backfill": "node src/backfill-cli.ts"
