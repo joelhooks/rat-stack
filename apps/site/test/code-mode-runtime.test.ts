@@ -74,13 +74,14 @@ test.provider(
         function* executeConformanceProgram(
           code: string,
           path = "sandboxProbe",
-          caller?: string
+          caller?: string,
+          input: Schema.Json = null
         ) {
           const response = yield* HttpClientRequest.post(
             new URL(`/api/${path}`, url)
           ).pipe(
             HttpClientRequest.setHeader("x-probe-caller", caller ?? "fixture"),
-            HttpClientRequest.bodyJson({ code }),
+            HttpClientRequest.bodyJson({ code, input }),
             Effect.flatMap(HttpClient.execute)
           );
 
@@ -196,7 +197,73 @@ test.provider(
       ).toMatchObject({
         kind: "HostFailure",
         tag: "SandboxUnavailable",
+        retryAfterMs: 30_000,
         retry: { started: "no", safe: true },
+      });
+
+      let nested: Schema.Json = 42;
+
+      for (let i = 0; i < 65; i += 1) {
+        nested = [nested];
+      }
+
+      for (const input of [
+        nested,
+        { toJSON: "not permitted" },
+        { ["__proto__"]: 0 },
+        { nested: { constructor: "x" } },
+      ]) {
+        expect(
+          yield* Effect.flip(
+            executeProgram("return input;", "sandboxProbe", "fixture", input)
+          )
+        ).toMatchObject({
+          kind: "InvalidDataValue",
+          toolCalls: [],
+          retry: { started: "no", safe: false },
+        });
+      }
+
+      const payload = { value: 37, text: "separate data" };
+      expect(
+        yield* executeProgram(
+          "return [await tools.fixture.probe({value:input.value}), input.text];",
+          "sandboxProbe",
+          "fixture",
+          payload
+        )
+      ).toMatchObject({
+        result: [37, "separate data"],
+        toolCalls: ["fixture.probe"],
+      });
+      expect(
+        yield* Effect.flip(
+          executeProgram(
+            "return input;",
+            "sandboxProbe",
+            "fixture",
+            "é".repeat(32_768)
+          )
+        )
+      ).toMatchObject({
+        kind: "InvalidDataValue",
+        toolCalls: [],
+        retry: { started: "no", safe: false },
+      });
+
+      expect(
+        yield* executeProgram(
+          "const n:number=42; return await tools.fixture.probe({value:n});"
+        )
+      ).toMatchObject({ result: 42, toolCalls: ["fixture.probe"] });
+      expect(
+        yield* Effect.flip(executeProgram("const n:number=42;\nreturn ; + ;"))
+      ).toMatchObject({
+        kind: "ParseError",
+        line: 2,
+        column: 12,
+        retry: { started: "no", safe: false },
+        toolCalls: [],
       });
 
       const lockedGlobal = yield* executeProgram(

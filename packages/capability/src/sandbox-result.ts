@@ -4,6 +4,7 @@ import { DIAGNOSTIC_TAG_MAX } from "./sandbox-diagnostic-schema.js";
 import { modelSafeMessage } from "./sandbox-diagnostic.js";
 import type { SandboxDiagnosticData } from "./sandbox-diagnostic.js";
 import { SandboxError } from "./sandbox-error.js";
+import { snapshotInput } from "./sandbox-input.js";
 import { invokeFailure } from "./sandbox-invoke.js";
 import { boundOutput, jsonPrefix, resolveLimits } from "./sandbox-limits.js";
 import type { SandboxLimits } from "./sandbox-limits.js";
@@ -15,8 +16,15 @@ const boundDiagnostic = ({
   kind,
   message,
   tag,
+  line,
+  column,
 }: SandboxDiagnosticData): SandboxDiagnosticData => {
-  const bounded = { kind, message: modelSafeMessage(message) };
+  const detail = { kind, message: modelSafeMessage(message) };
+
+  const bounded =
+    line === undefined || column === undefined
+      ? detail
+      : { ...detail, line, column };
 
   return tag === undefined
     ? bounded
@@ -59,7 +67,8 @@ export const sandboxRunner = (
     code: string,
     invoke: Invoke,
     names: readonly string[],
-    limits: SandboxLimits
+    limits: SandboxLimits,
+    input: Schema.Json
   ) => Effect.Effect<SandboxRun, SandboxError>,
   defaults: SandboxLimits = {}
 ) => {
@@ -69,7 +78,8 @@ export const sandboxRunner = (
     code: string,
     invoke: Invoke,
     names: readonly string[] = [],
-    overrides: SandboxLimits = {}
+    overrides: SandboxLimits = {},
+    data: Schema.Json = null
   ): Effect.Effect<SandboxRun, SandboxError> => {
     const limits = resolveLimits({
       maxCodeBytes: overrides.maxCodeBytes ?? configured.maxCodeBytes,
@@ -114,10 +124,19 @@ export const sandboxRunner = (
 
         toolCalls.push(recorded(name));
 
-        return invoke(name, input);
+        const snapshot = snapshotInput(input);
+
+        return snapshot === null
+          ? Effect.succeed(
+              invokeFailure(
+                "InvalidInput",
+                "Tool input was refused. It must be bounded plain JSON without reserved keys or credentials. Fix: check the tool's `input`."
+              )
+            )
+          : invoke(name, snapshot.value);
       };
 
-      const outcome = yield* run(code, admitted, names, limits).pipe(
+      const outcome = yield* run(code, admitted, names, limits, data).pipe(
         Effect.flatMap((value) =>
           Schema.decodeUnknownEffect(Schema.Json)(value.result).pipe(
             Effect.map((result): SandboxRun => ({

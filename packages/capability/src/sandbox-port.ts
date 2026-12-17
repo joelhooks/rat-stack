@@ -39,7 +39,8 @@ export class Sandbox extends Context.Service<
       code: string,
       invoke: Invoke,
       names?: readonly string[],
-      limits?: SandboxLimits
+      limits?: SandboxLimits,
+      input?: Schema.Json
     ) => Effect.Effect<SandboxRun, SandboxError>;
   }
 >()("@rat-stack/capability/sandbox-port/Sandbox") {}

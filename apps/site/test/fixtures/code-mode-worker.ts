@@ -76,7 +76,9 @@ const assetProbe = implement(assetProbeContract, () =>
   )
 );
 
-const probeExecute = toExecuteCapability([probe, probeMetrics]);
+const probeExecute = toExecuteCapability([probe, probeMetrics], {
+  pathFor: (name) => `fixture.${name}`,
+});
 
 const limitedExecute = toExecuteCapability([probe, probeMetrics], {
   maxOutputBytes: 128,

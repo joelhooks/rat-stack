@@ -4,6 +4,7 @@ import { Hex } from "effect/encoding";
 import { withAdmission } from "./admission-port.js";
 import { CurrentSurface } from "./authorize.js";
 import { ExecuteError } from "./execute-error.js";
+import { snapshotInput } from "./sandbox-input.js";
 import type { SandboxLimits } from "./sandbox-limits-schema.js";
 import { Sandbox } from "./sandbox-port.js";
 import type { Invoke, SandboxRun } from "./sandbox-port.js";
@@ -22,6 +23,7 @@ const digest = (value: string) =>
 interface RunRequest<R> {
   readonly caller: string;
   readonly code: string;
+  readonly data: Schema.Json;
   readonly names: readonly string[];
   readonly limits: SandboxLimits;
   readonly invoke: (
@@ -31,11 +33,14 @@ interface RunRequest<R> {
 
 const notStarted = { started: "no", safe: false } as const;
 
-const retryFor = (run: SandboxRun, wrote: boolean): ExecuteError["retry"] => {
+const retryFor = (
+  run: SandboxRun,
+  wrote: boolean
+): Pick<ExecuteError, "retry" | "retryAfterMs"> => {
   const { diagnostic } = run;
 
   if (diagnostic?.kind === "ParseError") {
-    return notStarted;
+    return { retry: notStarted };
   }
 
   if (diagnostic?.kind === "HostFailure" || diagnostic?.tag === "HostDefect") {
@@ -44,27 +49,29 @@ const retryFor = (run: SandboxRun, wrote: boolean): ExecuteError["retry"] => {
       !wrote &&
       diagnostic.tag === "SandboxUnavailable"
     ) {
-      return { started: "no", safe: true };
+      return { retry: { started: "no", safe: true }, retryAfterMs: 30_000 };
     }
 
     if (
       (run.toolCalls?.length ?? 0) === 0 &&
       diagnostic.tag === "SandboxSetup"
     ) {
-      return notStarted;
+      return { retry: notStarted };
     }
 
-    return { started: "unknown", safe: false };
+    return { retry: { started: "unknown", safe: false } };
   }
 
   return {
-    started: "yes",
-    safe: diagnostic?.kind === "TimeoutExceeded" && !wrote,
+    retry: {
+      started: "yes",
+      safe: diagnostic?.kind === "TimeoutExceeded" && !wrote,
+    },
   };
 };
 
 const noRun = (
-  kind: "ParseError",
+  kind: "InvalidDataValue" | "ParseError",
   message: string,
   position?: SandboxRun["diagnostic"]
 ) =>
@@ -81,16 +88,23 @@ const noRun = (
 const runProgram = Effect.fnUntraced(function* runProgram<R>(
   request: RunRequest<R>
 ) {
-  const { code, limits, names, caller } = request;
-  const serialized = JSON.stringify(null);
-  const inputBytes = encoder.encode(serialized).length;
+  const { code, data, limits, names, caller } = request;
+  const snapshot = snapshotInput(data);
   yield* Effect.annotateCurrentSpan({
     "run.surface": yield* CurrentSurface,
-    "run.inputBytes": inputBytes,
+    "run.inputBytes": snapshot?.bytes ?? 0,
   });
 
+  if (snapshot === null) {
+    return yield* noRun(
+      "InvalidDataValue",
+      "The input was refused. Plain JSON must fit 65536 UTF-8 bytes and 64 levels, without reserved keys or credentials. Fix: send smaller non-sensitive `input`."
+    );
+  }
+
   const tokens: string[] = [];
-  yield* checkProgram(code, limits.maxCodeBytes, tokens).pipe(
+
+  const body = yield* checkProgram(code, limits.maxCodeBytes, tokens).pipe(
     Effect.mapError((error) =>
       noRun("ParseError", error.message, error.diagnostic)
     )
@@ -98,7 +112,7 @@ const runProgram = Effect.fnUntraced(function* runProgram<R>(
 
   const [codeDigest, inputDigest, callerKey, grantDigest] = yield* Effect.all([
     digest(JSON.stringify(tokens)),
-    digest(serialized),
+    digest(snapshot.serialized),
     digest(caller),
     digest(JSON.stringify(names)),
   ]);
@@ -152,10 +166,11 @@ const runProgram = Effect.fnUntraced(function* runProgram<R>(
       );
 
     const result = yield* sandboxRunner(sandbox.run, limits)(
-      code,
+      body,
       traced,
       names,
-      limits
+      limits,
+      snapshot.value
     );
 
     const evidence = {
@@ -168,7 +183,7 @@ const runProgram = Effect.fnUntraced(function* runProgram<R>(
       return yield* new ExecuteError({
         ...result.diagnostic,
         ...evidence,
-        retry: retryFor(result, wrote),
+        ...retryFor(result, wrote),
       });
     }
 

@@ -8,6 +8,7 @@ import {
   invokeFailure,
   diagnosticLedger,
   forbiddenGuestGlobals,
+  guestPaths,
 } from "@rat-stack/capability/sandbox";
 import type {
   Invoke,
@@ -43,7 +44,10 @@ export interface WorkerDispatcher {
 }
 
 export interface DynamicWorkerEntrypoint extends ReleasableStub {
-  readonly run: (dispatcher: WorkerDispatcher) => Promise<string>;
+  readonly run: (
+    dispatcher: WorkerDispatcher,
+    input: Schema.Json
+  ) => Promise<string>;
 }
 
 export interface DynamicWorker extends ReleasableStub {
@@ -265,7 +269,7 @@ export const programBegan = () => began;
 const programSource = (code: string): string =>
   `import { beginProgram as __ratstackBegin } from "./marker.js";
 __ratstackBegin();
-export default async function (tools, console) {
+export default async function (tools, console, input) {
 ${code}
 }
 `;
@@ -386,7 +390,7 @@ const prepareGuest = (capturedConsole) => {
 };
 
 export default class CodeExecutor extends WorkerEntrypoint {
-  async run(dispatcher) {
+  async run(dispatcher, data) {
     if (entered) return seal({ __proto__: null, kind: "threw", logs: emptyLogs(), message: "The executor already ran" });
     entered = true;
     const logs = emptyLogs();
@@ -423,6 +427,8 @@ export default class CodeExecutor extends WorkerEntrypoint {
     } catch {
       return seal({ __proto__: null, kind: "setupFailed" });
     }
+    ${guestPaths}
+    let paths;
     const tools = new ContextProxy(create(null), {
       __proto__: null,
       ownKeys: () => names,
@@ -430,10 +436,11 @@ export default class CodeExecutor extends WorkerEntrypoint {
         includes(names, name) ? { __proto__: null, configurable: true, enumerable: true } : undefined,
       get: (_target, name) => {
         if (typeof name !== "string") return undefined;
+        if (paths?.[name] !== undefined) return paths[name];
         if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
         return async (input = {}) => {
           if (name.length > nameCap) throw new ContextError("Tool name is too long");
-          const encoded = stringify(input);
+          const encoded = encodeCall(input);
           if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
           if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
           const outcome = await dispatcher.call(name, parse(encoded));
@@ -446,6 +453,7 @@ export default class CodeExecutor extends WorkerEntrypoint {
       }
     });
 
+    paths = bindPaths(names, tools);
     let program;
     try {
       program = (await import("./program.js")).default;
@@ -453,7 +461,7 @@ export default class CodeExecutor extends WorkerEntrypoint {
       return seal(programBegan() ? failure(cause, logs) : { __proto__: null, kind: "unparsed", logs: emptyLogs() });
     }
     let value;
-    try { value = await program(tools, console); } catch (cause) { return seal(failure(cause, logs)); }
+    try { value = await program(tools, console, data); } catch (cause) { return seal(failure(cause, logs)); }
     let encoded;
     try { encoded = stringify(value === undefined ? null : value); } catch (cause) { return seal(failure(cause, logs)); }
     if (typeof encoded !== "string") return seal({ __proto__: null, kind: "done", logs });
@@ -499,101 +507,103 @@ export const layerWorkerLoader = (
     code: string,
     invoke: Invoke,
     names: readonly string[],
-    limits: SandboxLimits
+    limits: SandboxLimits,
+    data: Schema.Json
   ) => {
     const ledger = diagnosticLedger();
 
-    const execute = Effect.acquireUseRelease(
-      Effect.try({
-        catch: (cause) => rejectionOf(cause, timeout),
-        try: () =>
-          loader.load({
-            compatibilityDate,
-            globalOutbound: null,
-            limits: {
-              cpuMs: options.cpuMs ?? Math.max(10, Math.ceil(timeoutMs / 4)),
-              subRequests: options.subRequests ?? 5,
-            },
-            mainModule: "executor.js",
-            modules: {
-              "executor.js": executorSource(names, capsFor(limits)),
-              "marker.js": markerSource,
-              "program.js": programSource(code),
-            },
-          }),
-      }),
-      (worker) =>
-        Effect.acquireUseRelease(
-          Effect.try({
-            catch: (cause) => rejectionOf(cause, timeout),
-            try: () => worker.getEntrypoint(),
-          }),
-          (entrypoint) =>
-            makeRpcDispatcher(invoke, ledger, limits.maxToolCalls).pipe(
-              Effect.flatMap((dispatcher) =>
-                Effect.tryPromise({
-                  catch: (cause) => rejectionOf(cause, timeout),
-                  try: () => entrypoint.run(dispatcher),
-                })
-              ),
-              Effect.flatMap((outcome) =>
-                decodeGuestOutcome(outcome).pipe(
-                  // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Oxlint mistakes this Effect handler for a Promise callback.
-                  Effect.mapError((error) =>
-                    sandboxError(
-                      "protocol",
-                      `Unreadable Dynamic Worker response: ${error.message}`
+    const execute = (body: string) =>
+      Effect.acquireUseRelease(
+        Effect.try({
+          catch: (cause) => rejectionOf(cause, timeout),
+          try: () =>
+            loader.load({
+              compatibilityDate,
+              globalOutbound: null,
+              limits: {
+                cpuMs: options.cpuMs ?? Math.max(10, Math.ceil(timeoutMs / 4)),
+                subRequests: options.subRequests ?? 5,
+              },
+              mainModule: "executor.js",
+              modules: {
+                "executor.js": executorSource(names, capsFor(limits)),
+                "marker.js": markerSource,
+                "program.js": programSource(body),
+              },
+            }),
+        }),
+        (worker) =>
+          Effect.acquireUseRelease(
+            Effect.try({
+              catch: (cause) => rejectionOf(cause, timeout),
+              try: () => worker.getEntrypoint(),
+            }),
+            (entrypoint) =>
+              makeRpcDispatcher(invoke, ledger, limits.maxToolCalls).pipe(
+                Effect.flatMap((dispatcher) =>
+                  Effect.tryPromise({
+                    catch: (cause) => rejectionOf(cause, timeout),
+                    try: () => entrypoint.run(dispatcher, data),
+                  })
+                ),
+                Effect.flatMap((outcome) =>
+                  decodeGuestOutcome(outcome).pipe(
+                    // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Oxlint mistakes this Effect handler for a Promise callback.
+                    Effect.mapError((error) =>
+                      sandboxError(
+                        "protocol",
+                        `Unreadable Dynamic Worker response: ${error.message}`
+                      )
                     )
                   )
-                )
-              ),
-              Effect.flatMap((outcome) => {
-                if (outcome.kind === "done") {
-                  return Effect.succeed(finishedRun(outcome));
-                }
+                ),
+                Effect.flatMap((outcome) => {
+                  if (outcome.kind === "done") {
+                    return Effect.succeed(finishedRun(outcome));
+                  }
 
-                if (outcome.kind === "setupFailed") {
-                  const message =
-                    "The sandbox refused to start. The guest globals could not be isolated. Fix: review the runtime globals and update `sandbox-worker-loader.ts` before retrying.";
+                  if (outcome.kind === "setupFailed") {
+                    const message =
+                      "The sandbox refused to start. The guest globals could not be isolated. Fix: review the runtime globals and update `sandbox-worker-loader.ts` before retrying.";
+
+                    return Effect.fail(
+                      sandboxError("protocol", message, [], {
+                        kind: "HostFailure",
+                        tag: "SandboxSetup",
+                        message,
+                      })
+                    );
+                  }
+
+                  if (outcome.kind === "unparsed") {
+                    return Effect.fail(
+                      sandboxError(
+                        "exited",
+                        parseDiagnostic.message,
+                        [],
+                        parseDiagnostic
+                      )
+                    );
+                  }
 
                   return Effect.fail(
-                    sandboxError("protocol", message, [], {
-                      kind: "HostFailure",
-                      tag: "SandboxSetup",
-                      message,
+                    new SandboxError({
+                      diagnostic: ledger.resolve(outcome.diagnosticId),
+                      logs: outcome.logs,
+                      message: outcome.message,
+                      reason: "threw",
+                      truncated: outcome.truncated === true,
                     })
                   );
-                }
-
-                if (outcome.kind === "unparsed") {
-                  return Effect.fail(
-                    sandboxError(
-                      "exited",
-                      parseDiagnostic.message,
-                      [],
-                      parseDiagnostic
-                    )
-                  );
-                }
-
-                return Effect.fail(
-                  new SandboxError({
-                    diagnostic: ledger.resolve(outcome.diagnosticId),
-                    logs: outcome.logs,
-                    message: outcome.message,
-                    reason: "threw",
-                    truncated: outcome.truncated === true,
-                  })
-                );
-              })
-            ),
-          disposeQuietly
-        ),
-      disposeQuietly
-    );
+                })
+              ),
+            disposeQuietly
+          ),
+        disposeQuietly
+      );
 
     return checkProgram(code, limits.maxCodeBytes).pipe(
-      Effect.andThen(execute),
+      Effect.flatMap(execute),
       Effect.timeoutOrElse({
         duration: timeout,
         orElse: () =>

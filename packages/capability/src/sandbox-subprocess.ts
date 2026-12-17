@@ -4,6 +4,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { SandboxError } from "./sandbox-error.js";
 import { forbiddenGuestGlobals } from "./sandbox-guest-globals.js";
+import { guestPaths } from "./sandbox-paths.js";
 import { Sandbox, diagnosticLedger, sandboxRunner } from "./sandbox-service.js";
 import type {
   Invoke,
@@ -156,12 +157,18 @@ const bridgeFactory = () => {
   const takeTruncated = () => truncated;
   const pending = create(null);
   let nextId = 1;
+  ${guestPaths}
+  let paths;
+  let data;
   let names = [];
   let configured = false;
   const configure = (encoded, outputCap) => {
     if (configured) return;
     configured = true;
     names = parse(encoded);
+    data = parse(globalThis.__programData);
+    delete globalThis.__programData;
+    paths = bindPaths(names, tools);
     logCap = min(logCeiling, outputCap);
     resultCap = min(resultCeiling, outputCap);
   };
@@ -170,10 +177,11 @@ const bridgeFactory = () => {
     getOwnPropertyDescriptor: (_target, name) => includes(names, name) ? line({ configurable: true, enumerable: true }) : undefined,
     get: (_target, name) => {
       if (typeof name !== "string") return undefined;
+      if (paths?.[name] !== undefined) return paths[name];
       if (name === "$codemode") return freeze({ search: (input) => tools["$codemode.search"](input) });
       return (input) => new ContextPromise((resolve, reject) => {
         if (name.length > nameCap) throw new ContextError("Tool name is too long");
-        const encoded = stringify(input === undefined ? {} : input);
+        const encoded = encodeCall(input === undefined ? {} : input);
         if (typeof encoded !== "string") throw new ContextError("Tool input must be JSON");
         if (encoded.length > inputCap) throw new ContextError("Tool input is too large");
         const id = nextId++;
@@ -252,7 +260,7 @@ const bridgeFactory = () => {
   const execute = async (program) => {
     try {
       let result;
-      try { result = await program(tools, console); } catch (error) { fail(error); return; }
+      try { result = await program(tools, console, data); } catch (error) { fail(error); return; }
       let encoded;
       try { encoded = stringify(result === undefined ? null : result); } catch (error) { fail(error); return; }
       if (typeof encoded !== "string") {
@@ -385,13 +393,14 @@ rl.on("line", (text) => {
   }, timeoutMillis);
   let program;
   try {
-    program = new Script('__ratstack.start(async function (tools, console) {\n"use strict";\n' + message.code + "\n})", { filename: "program.js" });
+    program = new Script("__ratstack.start(async function (tools, console, input) {\n'use strict';\n" + message.code + "\n})", { filename: "program.js" });
   } catch {
     finish({ type: "error", reason: "parse", message: "The program has invalid JavaScript syntax" });
     return;
   }
   const outputCap = isSafeInteger(message.outputCap) && message.outputCap >= 0 ? message.outputCap : resultCeiling;
   hostLogCap = Math.min(logCeiling, outputCap);
+  context.__programData = stringify(message.input ?? null);
   const configured = runTimed(new Script("__ratstack.configure(" + stringify(stringify(message.names)) + ", " + String(outputCap) + ")"));
   if (configured !== undefined) {
     if (configured.timedOut) settle(configured);
@@ -455,6 +464,7 @@ type HostMessage =
   | {
       readonly code: string;
       readonly names: readonly string[];
+      readonly input: Schema.Json;
       readonly outputCap: number | undefined;
       readonly timeoutMillis: number;
       readonly type: "run";
@@ -499,13 +509,16 @@ const makeSubprocess = (options?: SubprocessOptions) =>
       code: string,
       invoke: Invoke,
       names: readonly string[],
-      limits: SandboxLimits
+      limits: SandboxLimits,
+      data: Schema.Json
     ) {
+      const runtime = import("./sandbox-program.js");
+
       const { checkProgram } = yield* Effect.promise(
-        () => import("./sandbox-program.js")
+        runtime.finally.bind(runtime, undefined)
       );
 
-      yield* checkProgram(code, limits.maxCodeBytes);
+      const body = yield* checkProgram(code, limits.maxCodeBytes);
 
       const handle = yield* spawner.spawn(command).pipe(
         Effect.mapError(
@@ -531,7 +544,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
         Queue.offer(outbox, encoder.encode(`${JSON.stringify(message)}\n`));
 
       yield* send({
-        code,
+        code: body,
+        input: data,
         names,
         outputCap: limits.maxOutputBytes,
         timeoutMillis: Duration.toMillis(timeout),
@@ -616,8 +630,8 @@ const makeSubprocess = (options?: SubprocessOptions) =>
 
     return {
       run: sandboxRunner(
-        (code, invoke, names, limits) =>
-          run(code, invoke, names, limits).pipe(
+        (code, invoke, names, limits, data) =>
+          run(code, invoke, names, limits, data).pipe(
             Effect.timeoutOrElse({
               duration: timeout,
               orElse: () =>

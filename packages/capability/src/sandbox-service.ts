@@ -1,3 +1,5 @@
+export { guestPaths } from "./sandbox-paths.js";
+
 export { Sandbox } from "./sandbox-port.js";
 
 export type { Invoke, InvokeOutcome, SandboxRun } from "./sandbox-port.js";
