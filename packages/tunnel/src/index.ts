@@ -5,20 +5,27 @@ import { Effect, Layer } from "effect";
 import { CacheBypass, cacheBypassProvider } from "./cache-bypass.js";
 import type { TunnelRoute } from "./ingress.js";
 import { tunnelIngress } from "./ingress.js";
+import { NoStore, noStoreProvider } from "./no-store.js";
 import { RemoteTunnel, remoteTunnelProvider } from "./remote-tunnel.js";
 
 export type { TunnelRoute } from "./ingress.js";
 
+export { tunnelIngress } from "./ingress.js";
+
+export { RemoteTunnel, remoteTunnelProvider } from "./remote-tunnel.js";
+
 interface TunnelDomainResources {
   readonly cache: Effect.Success<ReturnType<typeof CacheBypass>>;
   readonly configuration: Cloudflare.Tunnel.Configuration;
+  readonly noStore?: Effect.Success<ReturnType<typeof NoStore>>;
   readonly record: Cloudflare.DNS.Record;
   readonly tunnel: Effect.Success<ReturnType<typeof RemoteTunnel>>;
 }
 
 export const tunnelProviders = Layer.mergeAll(
   remoteTunnelProvider,
-  cacheBypassProvider
+  cacheBypassProvider,
+  noStoreProvider
 );
 
 export const tunnelDomain = Effect.fn("TunnelDomain.declare")(function* declare(
@@ -43,8 +50,16 @@ export const tunnelDomain = Effect.fn("TunnelDomain.declare")(function* declare(
     zoneId: Cloudflare.Zone.Zone.lookup({ name: zone }).zoneId,
   });
 
+  const noStore =
+    route.noStore === true
+      ? yield* NoStore(`${id}NoStore`, {
+          hostname: route.hostname,
+          zoneId: cache.zoneId,
+        })
+      : undefined;
+
   const record = yield* Cloudflare.DNS.Record(`${id}Dns`, {
-    zoneId: cache.zoneId,
+    zoneId: noStore?.zoneId ?? cache.zoneId,
     name: route.hostname,
     type: "CNAME",
     content: Output.interpolate`${configuration.tunnelId}.cfargotunnel.com`,
@@ -58,5 +73,5 @@ export const tunnelDomain = Effect.fn("TunnelDomain.declare")(function* declare(
     record,
   };
 
-  return resources;
+  return noStore ? { ...resources, noStore } : resources;
 });

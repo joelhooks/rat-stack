@@ -7,6 +7,7 @@ export interface TunnelRoute {
   readonly origin: string;
   readonly path: string;
   readonly publishHealth?: boolean;
+  readonly noStore?: boolean;
 }
 
 export class InvalidTunnelRoute extends Schema.TaggedError<

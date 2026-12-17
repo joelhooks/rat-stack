@@ -1,13 +1,6 @@
-import { CloudflareEnvironment } from "@alchemy.run/cloudflare";
-import {
-  apiTokenCredentials,
-  Credentials,
-} from "@distilled.cloud/cloudflare/Credentials";
 import { expect, it } from "@effect/vitest";
-import { noopSession } from "alchemy/Report";
-import { Effect, Layer, Redacted, Ref, Schema } from "effect";
+import { Effect, Layer, Ref, Schema } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { CacheBypass, cacheBypassProvider } from "../src/cache-bypass.js";
 import {
@@ -15,44 +8,18 @@ import {
   RemoteTunnelAttributes,
   remoteTunnelProvider,
 } from "../src/remote-tunnel.js";
-
-const apiToken = Redacted.make("fixture-placeholder");
-
-const accountId = "account-fixture";
-
-const hostname = "app.example.test";
-
-const identity = {
-  fqn: "AppTunnel",
-  id: "AppTunnel",
-  instanceId: "fixture-instance",
-};
-
-const deployInput = { ...identity, bindings: [], session: noopSession };
-
-const cloudflare = (client: HttpClient.HttpClient) =>
-  Layer.mergeAll(
-    Layer.succeed(HttpClient.HttpClient, client),
-    Layer.succeed(
-      Credentials,
-      Effect.succeed(apiTokenCredentials({ apiToken }))
-    ),
-    Layer.succeed(
-      CloudflareEnvironment,
-      Effect.succeed({
-        type: "apiToken",
-        accountId,
-        apiToken,
-        source: { type: "env" },
-      })
-    )
-  );
-
-const envelope = (
-  request: Parameters<typeof HttpClientResponse.fromWeb>[0],
-  result: Schema.Json
-) =>
-  HttpClientResponse.fromWeb(request, Response.json({ success: true, result }));
+import {
+  accountId,
+  cloudflare,
+  deployInput,
+  envelope,
+  hostname,
+  identity,
+  ruleBody,
+  ruleset as fixtureRuleset,
+  rulesPath as fixtureRulesPath,
+  zoneId,
+} from "./fixtures.js";
 
 it.effect(
   "only the declared non-secret tunnel attributes reach state on create and read",
@@ -110,6 +77,95 @@ it.effect(
           keys.every((key) => !/token|secret|credential/iu.test(key))
         ).toBe(true);
       }
+    })
+);
+
+it.effect.each([
+  { ownership: "package", ref: `rat_stack_tunnel_${identity.instanceId}` },
+  { ownership: "adopted", ref: "original" },
+])(
+  "repairs $ownership cache drift by ID and replays without writes",
+  ({ ownership, ref }) =>
+    Effect.gen(function* test() {
+      const news = { hostname, zoneId };
+
+      const output = {
+        configured: true,
+        ruleId: "original",
+        rulesetId: fixtureRuleset.id,
+        zoneId,
+      };
+
+      const desired = {
+        action: "set_cache_settings",
+        action_parameters: { cache: false },
+        expression: `http.host eq "${hostname}"`,
+        enabled: true,
+      };
+
+      const current = yield* Ref.make<Schema.Json>({
+        ...desired,
+        id: output.ruleId,
+        ref,
+        version: "1",
+        action_parameters: { cache: true },
+      });
+
+      const writes: string[] = [];
+
+      const client = HttpClient.make((request, url) =>
+        Effect.gen(function* handle() {
+          if (request.method !== "GET") {
+            writes.push(`${request.method} ${url.pathname}`);
+            const body = yield* ruleBody(request);
+            expect(body).toEqual(
+              ownership === "package" ? { ...desired, ref } : desired
+            );
+            yield* Ref.set(current, {
+              ...body,
+              id: output.ruleId,
+              ref,
+              version: "2",
+            });
+          }
+
+          return envelope(request, {
+            ...fixtureRuleset,
+            phase: "http_request_cache_settings",
+            rules: [yield* Ref.get(current)],
+          });
+        })
+      );
+
+      const provider = yield* CacheBypass.Provider.pipe(
+        Effect.provide(
+          cacheBypassProvider.pipe(Layer.provide(cloudflare(client)))
+        )
+      );
+
+      const input = { ...deployInput, news, olds: news, output };
+
+      const read =
+        provider.read?.bind(provider) ??
+        (() => Effect.die("Expected a read provider"));
+
+      expect(yield* read(input)).toEqual({ ...output, configured: false });
+      const repaired = yield* provider.reconcile(input);
+      expect(repaired).toEqual(output);
+      expect(yield* read(input)).toEqual(output);
+      expect(yield* provider.reconcile({ ...input, output: repaired })).toEqual(
+        output
+      );
+      yield* Ref.set(current, {
+        ...desired,
+        id: output.ruleId,
+        ref: "another-owner",
+        version: "3",
+      });
+      const refused = yield* Effect.flip(provider.reconcile(input));
+      expect(refused._tag).toBe("TunnelRuleUnconfirmed");
+      yield* provider.delete({ ...deployInput, olds: news, output });
+      expect(writes).toEqual([`PATCH ${fixtureRulesPath}/original`]);
     })
 );
 

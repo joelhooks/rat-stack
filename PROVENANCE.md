@@ -30,6 +30,8 @@ The bundled JetBrains Mono Regular and Bold fonts come from the [JetBrains Mono 
 
 Clan Tails (Bramble) contributed the production tunnel design. The MIT sources are `apps/infra/src/remote-tunnel.ts` lines 1–116 at `f6d8af8c72f80d77c9139ac5e27a42a17b7d49b7`, and `apps/infra/src/tunnel-domain.ts` lines 1–132 and `apps/infra/test/tunnel-domain.test.ts` lines 1–144 at `07f10b162ac1a480f2b5203bcecc135e63a4acad`. `packages/tunnel` adapts the declaration, token-free provider, and ingress tests. It uses per-rule cache operations rather than replacing the shared zone phase. T3 Connect's MIT tunnel implementation was read for comparison only; no code was copied.
 
+Clan Tails (Bramble) also contributed the optional `noStore` header transform, the shared host-rule provider, the in-place migration from an Alchemy `Cloudflare.Ruleset.Ruleset` cache bypass, and three fixes found in its production deploy: an empty `position.after` anchor, a `ref` sent for legacy rules with an implicit reference, and a matching bypass re-patched on every deploy. The patch was written against `af9ed905` and applied unchanged, except for its vendoring note.
+
 ## Turbo remote cache
 
 `packages/turbo-cache` now configures the MIT [alchemy-turbo-cache](https://github.com/joelhooks/alchemy-turbo-cache/tree/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8) package at `v0.1.0`, pinned as `github:joelhooks/alchemy-turbo-cache#f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. That package was extracted from rat-stack. The duplicated protocol, state reader and credential handoff source and tests have been removed here; a local adoption test exercises the installed cartridge.
