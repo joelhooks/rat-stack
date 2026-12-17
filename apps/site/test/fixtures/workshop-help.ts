@@ -8,7 +8,7 @@ import { Effect, Layer } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { memoryHelpDesk } from "../../../../packages/core/test/fixtures/help-desk-memory.js";
-import { helpGuideForGeneration } from "../../src/workshop-help/guide.js";
+import { helpGuideForGeneration } from "../../src/workshop.js";
 
 const memoryDesk = Layer.unwrap(
   memoryHelpDesk.pipe(Effect.map((desk) => desk.layer))

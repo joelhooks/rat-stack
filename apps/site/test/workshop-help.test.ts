@@ -14,7 +14,7 @@ import { NOT_AN_ATTENDEE } from "../../../packages/core/src/tokenmaxx-help-not-a
 import { OPERATOR_UNAUTHORIZED } from "../../../packages/core/src/tokenmaxx-help-unauthorized.js";
 import { memoryHelpDesk } from "../../../packages/core/test/fixtures/help-desk-memory.js";
 import { buildHelpGuide } from "../scripts/tokenmaxx-help.ts";
-import { workshopRoutes } from "../src/workshop-runtime.js";
+import { workshopRoutes } from "../src/workshop.js";
 import { plantedOpenAiKey as leakedKey } from "./fixtures/planted-key.js";
 
 const email = "attendee@example.test";

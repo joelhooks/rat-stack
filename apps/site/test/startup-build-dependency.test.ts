@@ -2,6 +2,25 @@ import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { assertBuildOnlyModules } from "../scripts/startup-build-dependency.ts";
+import { assertWorkshopIsolation } from "../scripts/startup-workshop-isolation.ts";
+
+it.effect("rejects Workshop entry points and lazy modules in Mischief", () =>
+  Effect.gen(function* workshopIsolation() {
+    const modules = [
+      "../../packages/workshop/dist/cloudflare.js",
+      "../../packages/workshop/src/workshop-mcp-runtime.ts",
+      "../../node_modules/@rat-stack/workshop/dist/index.js",
+      "../../packages/core/src/workshop-directory.ts",
+    ];
+
+    const error = yield* assertWorkshopIsolation([
+      "../src/worker.ts",
+      ...modules,
+    ]).pipe(Effect.flip);
+
+    expect(error.modules).toEqual(modules);
+  })
+);
 
 it.effect("rejects build-only modules in the composed Worker graph", () =>
   Effect.gen(function* graphBoundary() {

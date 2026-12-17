@@ -11,10 +11,12 @@ import { HttpRouter } from "effect/http";
 import { emitAssets } from "../scripts/emit-assets.ts";
 import { contentAssetsForBuild } from "../src/asset-deployment.js";
 import { AssetReadError } from "../src/static-assets-error.js";
-import { StaticAssets } from "../src/static-assets.js";
-import { workshopAssets } from "../src/workshop-assets.js";
-import { workshopDirectoryForGeneration } from "../src/workshop-directory.js";
-import { workshopRoutes } from "../src/workshop-runtime.js";
+import {
+  WorkshopAssets,
+  workshopAssets,
+  workshopDirectoryForGeneration,
+  workshopRoutes,
+} from "../src/workshop.js";
 import { workshopHelpForTest } from "./fixtures/workshop-help.js";
 
 it.effect(
@@ -78,9 +80,9 @@ it.effect(
       expect(upload).toBeDefined();
 
       const assets = Layer.succeed(
-        StaticAssets,
-        StaticAssets.of({
-          read: Effect.fn("StaticAssets.read")((target) =>
+        WorkshopAssets,
+        WorkshopAssets.of({
+          read: Effect.fn("WorkshopAssets.read")((target) =>
             fs
               .readFile(
                 path.join(
