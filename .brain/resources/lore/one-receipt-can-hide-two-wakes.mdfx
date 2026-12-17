@@ -59,7 +59,7 @@ Should it try again?
 
 ## Follow one lost response
 
-1. The [Rat King](/lore/rat-king) mailbox stores the signed envelope and issues an admission receipt.
+1. The mailbox in [Rat King](/lore/rat-king), an agent mail system, stores the signed envelope and issues an admission receipt.
 2. The hosted [adapter](/glossary#a) [asks the agent to wake](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/hosted-wake.ts#L21-L65). The response to the sender goes missing.
 3. The sender authenticates a new request and sends the same envelope bytes to the same mailbox.
 4. The mailbox finds the sender and message ID. It [returns the original receipt](https://github.com/joelhooks/rat-king/blob/33dee0d9401aa747347b1a6776e9a5988971dc25/apps/mailbox/src/mailbox.ts#L461-L472) after comparing the bytes.

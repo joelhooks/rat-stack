@@ -165,7 +165,7 @@ The operator script recomputes the digest before it opens an envelope, and refus
 Anyone who swaps or rewrites a vault row after the commit gets a contact the desk will not open.
 
 The site holds only the public key.
-The private key is held outside Cloudflare in the fleet's secret store, with an escrow copy in the `shitrat` 1Password vault.
+The private key is held outside Cloudflare in a secret store, with an escrow copy in 1Password.
 Only the operator script uses it.
 
 The vault is the `SwagVaultDatabase` D1 database. `SwagWorker` reads it, and the site writes to it through a plain D1 binding of the same database.
