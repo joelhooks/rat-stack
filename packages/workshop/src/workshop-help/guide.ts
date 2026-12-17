@@ -4,8 +4,7 @@ import { GuideTable } from "@rat-stack/core/tokenmaxx-help-guide";
 import type { GuideRow } from "@rat-stack/core/tokenmaxx-help-guide";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
 
-import { staticAssetGeneration } from "../bundled-content.generated.js";
-import { StaticAssets } from "../static-assets.js";
+import { WorkshopAssets } from "../workshop-assets.js";
 
 export const HELP_GUIDE_ASSET = "/_content/tokenmaxx-help.json";
 
@@ -17,7 +16,7 @@ export const helpGuideForGeneration = (generation: string) =>
   Layer.effect(
     SetupHelpGuide,
     Effect.gen(function* makeHelpGuide() {
-      const assets = yield* StaticAssets;
+      const assets = yield* WorkshopAssets;
 
       const completed = yield* Ref.make<
         Option.Option<readonly (typeof GuideRow.Type)[]>
@@ -61,5 +60,3 @@ export const helpGuideForGeneration = (generation: string) =>
       return SetupHelpGuide.of({ rows });
     })
   );
-
-export const helpGuideLayer = helpGuideForGeneration(staticAssetGeneration);

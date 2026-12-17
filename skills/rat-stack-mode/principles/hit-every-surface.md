@@ -18,7 +18,7 @@ The usual defect is a change that works on the path you tried and is missing eve
   - the site's `readerCapabilities`, `contentCapabilities`, `capabilities` and `authenticatedCapabilities`;
   - the browser's WebMCP lists: `webMcpContracts` in `apps/web/src/client/web-mcp-contracts.ts`, `tubePageContracts` in `web-mcp.ts`, and `suggestionWebMcp` in `web-mcp-suggestions.ts`;
   - `capabilityGroups` in `apps/site/src/capability-groups.ts`, which drives the A2A agent card;
-  - the Workshop's attendee and operator help lists in `apps/site/src/workshop-runtime.ts`.
+  - the Workshop's attendee and operator help lists in `packages/workshop/src/workshop-runtime.ts`.
 
   The sandbox's list is a security boundary, so read `SECURITY.md` before adding to it.
 

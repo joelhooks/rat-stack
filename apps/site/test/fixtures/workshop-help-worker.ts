@@ -3,8 +3,7 @@ import { Effect } from "effect";
 
 import { contentAssetsForBuild } from "../../src/asset-deployment.js";
 import { staticAssetGeneration } from "../../src/bundled-content.generated.js";
-import { workshopAssets } from "../../src/workshop-assets.js";
-import { workshopWorkerInit } from "../../src/workshop-worker-body.js";
+import { workshopAssets, workshopWorkerInit } from "../../src/workshop.js";
 
 export default class WorkshopHelpWorker extends Cloudflare.Worker<WorkshopHelpWorker>()(
   "WorkshopHelpWorker",
