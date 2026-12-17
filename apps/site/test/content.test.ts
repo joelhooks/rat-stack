@@ -1095,6 +1095,7 @@ it.layer(contentServices)("generated content", (test) => {
           video.page === undefined ? [] : [`/tube/${video.slug}`]
         ),
         "/search",
+        "/cartridges",
         "/systems",
         "/glossary",
         "/--no-verify",

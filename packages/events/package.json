@@ -42,5 +42,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Capture request analytics and redact private visitor data.",
+      "resources": {
+        "summary": "R2 bucket, Basin stream and visitor salt",
+        "sourcePath": "packages/events/src/basin.ts",
+        "exportName": "Basin"
+      },
+      "pullOut": "Switch the site export to @rat-stack/core/events-off and drop the adapter.",
+      "systems": [
+        "analytics"
+      ],
+      "retainedState": "Production retains the bucket, stream and salt."
+    }
   }
 }

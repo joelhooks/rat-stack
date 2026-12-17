@@ -42,6 +42,7 @@ export const readerWebsiteRoutes: readonly string[] = [
   "/lore/*",
   "/prompts",
   "/prompts/*",
+  "/cartridges",
   "/systems",
   "/systems/*",
   "/skills",

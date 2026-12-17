@@ -66,5 +66,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Read feature flags and record changes with their evidence.",
+      "resources": {
+        "summary": "KV namespace and optional Durable Object ledger",
+        "sourcePath": "packages/flags/src/cloudflare.ts",
+        "exportName": "cloudflareFlagsLayer"
+      },
+      "pullOut": "Supply flag defaults and detach the operator commands before removing the adapter.",
+      "systems": [
+        "flags"
+      ],
+      "retainedState": "Production retains KV. Drain pending ledger writes and assign an owner for receipts."
+    }
   }
 }

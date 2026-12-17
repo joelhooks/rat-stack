@@ -5,6 +5,7 @@ import { Effect, FileSystem, Layer, Path, Ref, Schema, Stream } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
 import { EventSink } from "../src/event-sink.js";
 import { events, memoryEvents } from "../src/events-off.js";
 import { getFlag, listFlags } from "../src/flag-capabilities.js";
@@ -123,7 +124,7 @@ const installVendor = Effect.fnUntraced(function* installVendor(
 });
 
 const overlay = Effect.fnUntraced(function* overlay(
-  removed: "code-mode" | "events" | "flags" | "database",
+  removed: (typeof siteCartridges)[number]["name"] | "database",
   vendor?: Vendor
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -263,7 +264,7 @@ const overlay = Effect.fnUntraced(function* overlay(
       const text = yield* fs.readFileString(path.join(target, file));
 
       for (const match of text.matchAll(
-        /["'`](?<name>@rat-stack\/(?:code-mode|events|flags|database))(?:\/|["'`])/gu
+        /["'`](?<name>@rat-stack\/[a-z0-9-]+)(?:\/|["'`])/gu
       )) {
         if (match.groups?.name === cartridge) {
           imports.push(file);
@@ -313,11 +314,7 @@ const expectMissing = (output: string, file: string, specifier: string) => {
 };
 
 it.layer(NodeServices.layer)("cartridge removal", (test) => {
-  for (const [name, specifier] of [
-    ["code-mode", "@rat-stack/code-mode/site"],
-    ["events", "@rat-stack/events/site"],
-    ["flags", "@rat-stack/flags/kv"],
-  ] as const) {
+  for (const { name, specifier } of siteCartridges) {
     test.effect(
       `the site typechecks without ${name} and rejects a retained import`,
       () =>

@@ -88,6 +88,7 @@ import {
   cafeDirectoryMarkdown,
   cafeNewsMarkdown,
 } from "./cafe-pages.ts";
+import { cartridgeMarkdown, loadCartridges } from "./cartridges.ts";
 import { collectBuildFences } from "./code-inputs.ts";
 import { codeComponent } from "./code-pipeline.ts";
 import { buildCommunity } from "./community-graph.ts";
@@ -1607,6 +1608,7 @@ const program = Effect.gen(function* generateContent() {
     ["/", "Home"],
     ["/skills", "Skill index"],
     ["/lore", "Lore index"],
+    ["/cartridges", "Cartridges index"],
     ["/systems", "Systems index"],
     ["/llms.txt", "Agent guide"],
     ["/llms-full.txt", "Full agent guide"],
@@ -1616,6 +1618,7 @@ const program = Effect.gen(function* generateContent() {
   titles.set("/", "Home");
   titles.set("/skills", "Learn the stack");
   titles.set("/lore", "Rat Stack lore");
+  titles.set("/cartridges", "Rat Stack cartridges");
   titles.set("/systems", "Rat Stack systems");
   titles.set("/llms.txt", "Agent guide");
   titles.set("/llms-full.txt", "Full agent guide");
@@ -1751,6 +1754,7 @@ const program = Effect.gen(function* generateContent() {
 
   const loreRoutes = new Set([
     "/lore",
+    "/cartridges",
     "/systems",
     "/skills",
     ...skillTexts.map((skill) => skill.routePath),
@@ -1998,10 +2002,17 @@ const program = Effect.gen(function* generateContent() {
     }),
   ].join("\n");
 
+  const catalogEntries = yield* loadCartridges(
+    root,
+    new Set(systemTexts.map(({ routePath }) => routePath))
+  );
+
+  const cartridgesIndexSourceMarkdown = cartridgeMarkdown(catalogEntries);
+
   const systemsIndexSourceMarkdown = [
     "# Rat Stack systems",
     "",
-    "Each shipped system has a page with its behavior, standard, and checks.",
+    "Each shipped system has a page with its behavior, standard, and checks. Browse the [cartridge catalog](/cartridges) for package wiring and removal steps.",
     "",
     entryList(systemTexts),
     "",
@@ -2395,6 +2406,21 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "Lore"
   );
 
+  const cartridgesIndexBody = yield* compileMarkdownBody(
+    cartridgesIndexSourceMarkdown,
+    "ratstack-cartridges.md",
+    highlighter,
+    emptyTargets,
+    loreTermIndex,
+    "/cartridges"
+  );
+
+  const cartridgesIndexMarkdown = renderAgentPage(
+    withNewsCallout(cartridgeMarkdown(catalogEntries, true), "/cartridges"),
+    "/cartridges",
+    "Cartridges"
+  );
+
   const systemsIndexBody = yield* compileMarkdownBody(
     systemsIndexSourceMarkdown,
     "ratstack-systems.md",
@@ -2481,6 +2507,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "/",
     "/skills",
     "/lore",
+    "/cartridges",
     "/systems",
     "/auth.md",
     "/llms.txt",
@@ -2528,6 +2555,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       "/",
       "/skills",
       "/lore",
+      "/cartridges",
       "/systems",
       trapRoutePath,
       ...publicSpecs.map((spec) => spec.routePath),
@@ -2883,6 +2911,13 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     title: "Rat Stack lore | rat-stack",
   } as const;
 
+  const cartridgesIndexMetadata = {
+    description:
+      "Find the packages, cloud resources and removal checks for each Rat Stack cartridge.",
+    path: "/cartridges",
+    title: "Rat Stack cartridges | rat-stack",
+  };
+
   const systemsIndexMetadata = {
     description:
       "The systems rat-stack ships, the standard each keeps, and how to check it.",
@@ -2920,6 +2955,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       description: loreIndexMetadata.description,
       route: "/lore",
       title: loreIndexMetadata.title,
+    },
+    {
+      bodyHtml: cartridgesIndexBody.bodyHtml,
+      description: cartridgesIndexMetadata.description,
+      route: "/cartridges",
+      title: cartridgesIndexMetadata.title,
     },
     {
       bodyHtml: systemsIndexBody.bodyHtml,
@@ -3075,6 +3116,11 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     "ratstack-lore.md"
   )}`;
 
+  const cartridgesIndexBodyHtml = `${cartridgesIndexBody.bodyHtml}${pageFooterHtml(
+    "/cartridges",
+    "ratstack-cartridges.md"
+  )}`;
+
   const systemsIndexBodyHtml = `${systemsIndexBody.bodyHtml}${pageFooterHtml(
     "/systems",
     "ratstack-systems.md"
@@ -3146,6 +3192,8 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       skillIndexBodyHtml,
       loreIndexMarkdown,
       loreIndexBodyHtml,
+      cartridgesIndexMarkdown,
+      cartridgesIndexBodyHtml,
       systemsIndexMarkdown,
       systemsIndexBodyHtml,
       glossaryIndexMarkdown,
@@ -3262,6 +3310,11 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       description: loreIndexMetadata.description,
       routePath: "/lore",
       title: "Rat Stack lore",
+    },
+    {
+      description: cartridgesIndexMetadata.description,
+      routePath: "/cartridges",
+      title: "Rat Stack cartridges",
     },
     {
       description: systemsIndexMetadata.description,
@@ -3583,6 +3636,12 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     loreIndexBodyHtml,
     loreIndexMetadata,
     "ratstack-lore.md"
+  );
+
+  const cartridgesIndexDocumentHtml = yield* makeDocument(
+    cartridgesIndexBodyHtml,
+    cartridgesIndexMetadata,
+    "ratstack-cartridges.md"
   );
 
   const systemsIndexDocumentHtml = yield* makeDocument(
@@ -3921,6 +3980,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     ...resources.map((resource) => resource.routePath),
     "/",
     "/lore",
+    "/cartridges",
     "/systems",
     "/skills",
     "/glossary",
@@ -3978,6 +4038,11 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       documentHtml: loreIndexDocumentHtml,
       routePath: "/lore",
       text: `${loreIndexMarkdown}${pageFooterMarkdown("/lore")}`,
+    },
+    {
+      documentHtml: cartridgesIndexDocumentHtml,
+      routePath: "/cartridges",
+      text: `${cartridgesIndexMarkdown}${pageFooterMarkdown("/cartridges")}`,
     },
     {
       documentHtml: systemsIndexDocumentHtml,
@@ -4079,6 +4144,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   const siteIndex = yield* buildSiteGraph({
+    cartridges: catalogEntries,
     community,
     peers: peerRows,
     videos: tubeData.videos,
@@ -4229,6 +4295,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   const collectionPages = [
+    { routePath: "/cartridges", sourcePath: "apps/site/scripts/cartridges.ts" },
     { routePath: "/community", sourcePath: cafePeopleFile },
     { routePath: "/directory", sourcePath: cafeProjectsFile },
     ...cafeNewsPages.map(({ href }) => ({

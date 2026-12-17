@@ -129,6 +129,7 @@ it.effect(
             video.page === undefined ? [] : [`/tube/${video.slug}`]
           ),
           "/search",
+          "/cartridges",
           "/systems",
           "/skills",
           "/glossary",

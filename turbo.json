@@ -463,6 +463,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
+        "$TURBO_ROOT$/scripts/cartridge-seams.ts",
         "$TURBO_ROOT$/scripts/check-release-age-exclusions.ts",
         "$TURBO_ROOT$/scripts/check-suppressions.ts",
         "$TURBO_ROOT$/scripts/npm-registry-unreachable.ts",
@@ -479,6 +480,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
+        "$TURBO_ROOT$/scripts/cartridge-seams.ts",
         "$TURBO_ROOT$/scripts/check-release-age-exclusions.ts",
         "$TURBO_ROOT$/scripts/check-suppressions.ts",
         "$TURBO_ROOT$/scripts/npm-registry-unreachable.ts",
@@ -495,6 +497,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
+        "$TURBO_ROOT$/scripts/cartridge-seams.ts",
         "$TURBO_ROOT$/scripts/check-release-age-exclusions.ts",
         "$TURBO_ROOT$/scripts/check-suppressions.ts",
         "$TURBO_ROOT$/scripts/npm-registry-unreachable.ts",
