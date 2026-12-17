@@ -2,12 +2,12 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import { Catalog, CatalogHandlers } from "@rat-stack/catalog/Catalog.model";
 import { OperatorApi } from "@rat-stack/catalog/OperatorApi.api";
+import { privateObservability } from "@rat-stack/core/observability-off";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import { privateObservability } from "../../site/src/observability.js";
 import { D1CatalogStore } from "./Catalog/D1CatalogStore.ts";
 import { OperatorTokenLive } from "./OperatorToken.ts";
 

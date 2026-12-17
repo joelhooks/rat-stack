@@ -17,9 +17,5 @@
       }
     ]
   },
-  "include": [
-    "src/**/*.ts",
-    "test/**/*.ts",
-    "../site/src/cloudflare-workers.d.ts"
-  ]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }

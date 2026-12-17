@@ -160,6 +160,28 @@ describe("architecture boundary rules", () => {
     }
   );
 
+  lintTest("keeps observability imports in the two app seams", (fixture) => {
+    for (const source of [
+      'import { traceSettings } from "@rat-stack/observability";',
+      'export * from "@rat-stack/observability/off";',
+      'const tracer = import("@rat-stack/observability");',
+      'type Off = typeof import("@rat-stack/observability/off");',
+      'export * from "../../../../packages/observability/src/native-tracer.js";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/web/src",
+        "packages/core/test",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the observability cartridge directly."
+        );
+      }
+
+      fixture("packages/observability/test", source).passes();
+    }
+  });
+
   lintTest(
     "lets only the site seam import the code mode cartridge",
     (fixture) => {
@@ -185,6 +207,28 @@ describe("architecture boundary rules", () => {
       }
     }
   );
+
+  lintTest("lets only the site seam import the crash cartridge", (fixture) => {
+    for (const source of [
+      'import { CrashArchive } from "@rat-stack/crash";',
+      'export * from "@rat-stack/crash/site";',
+      'const archive = import("@rat-stack/crash/r2");',
+      'type Off = typeof import("@rat-stack/crash/off");',
+      'export * from "../../../../packages/crash/src/crash-tail.js";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "apps/infra/src",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the crash cartridge directly."
+        );
+      }
+
+      fixture("packages/crash/test", source).passes();
+    }
+  });
 
   lintTest("lets only the site seam import Workshop", (fixture) => {
     for (const source of [

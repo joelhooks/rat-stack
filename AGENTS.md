@@ -64,15 +64,21 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/tunnel`**:
   - Path: `packages/tunnel`
   - Role: Cloudflare Tunnel cartridge for one loopback origin. `tunnelDomain` declares token-free tunnel state, ordered ingress, a host-only cache bypass, and proxied DNS. Callers supply the resource ID and provide `tunnelProviders` alongside the Cloudflare providers. Rat-stack's Stack does not include it. The package README covers connector custody, scoped planning, and removal.
+- **`@rat-stack/private-wiki`**:
+  - Path: `packages/private-wiki`
+  - Role: Private structured corpus wiki cartridge for SKOS taxonomies, atomic claims, and source-cited LLM wikis. Decodes `data/*.jsonl`, `taxonomy/concepts.json`, `scripts/aliases.json`, `llms.txt`, and markdown bodies at the boundary, serves HTML/JSON/Markdown/search/graph/taxonomy/`/healthz` with `noindex, nofollow` and `private` headers, provides a composable `AccessGate` (`?k=` share-key bootstrap into an `HttpOnly; Secure; SameSite=Lax` HMAC-SHA256 cookie, passphrase login/logout, optional Bearer, or `AccessGate.open` for tailnet loopback), and projects read-only bounded `privateWikiCodeMode` capabilities through `@rat-stack/capability` with a surface fence (`["cli", "code-mode", "session"]`) that refuses public/external MCP and HTTP API surfaces. `@rat-stack/private-wiki/node` owns the Effect `FileSystem` loader and static prerenderer; `@rat-stack/private-wiki/off` provides the disabled seam. Rat-stack's public site does not mount it; downstream private corpora wire it in one line against their own private data. All tests use synthetic fixtures.
 - **`@rat-stack/turbo-cache`**:
   - Path: `packages/turbo-cache`
   - Role: Thin project declaration of `alchemy-turbo-cache` `0.1.0`, pinned to Git commit `f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. The external package owns the binary-protocol Worker, lifecycle-expiring R2 bucket, team-scoped writer and opt-in reader credentials and read-only state-to-stdin handoff. Its Git `prepare` builds exports during installation, authorized by the package-specific `allowBuilds` entry. Rat-stack supplies prefix `TurboCache`, team and reader `rat-stack`, seven-day retention and prod-only resource retention. The Stack includes it with `yield* turboCache`. The local seam test preserves the exact four resource FQNs and both credential handoffs, including reader PUT refusal; the README records trust limits and removal steps.
+- **`@rat-stack/observability`**:
+  - Path: `packages/observability`
+  - Role: Private native tracing, Worker telemetry and sampling, request logs and redacted incidents. Only `apps/site/src/observability.ts` and `apps/web/src/observability.ts` import the cartridge. Both can switch to `@rat-stack/core/observability-off`. HTTP privacy stays in the site and applies independently. Crash archiving stays in `@rat-stack/crash`. See `packages/observability/README.md` for removal.
 - **`@rat-stack/workshop`**:
   - Path: `packages/workshop`
   - Role: Isolated Tokenmaxx attendee directory and setup help. The `Workshop` Worker binds `WorkshopLegacyMcp` and `WorkshopHelpDesk`. Operator tools are HTTP-only. Only `apps/site/src/workshop.ts` imports this package. The Stack yields its default export. Public pages, signup and inbound forwarding remain independent. See `packages/workshop/README.md` for removal and state retention.
 - **`@rat-stack/crash`**:
   - Path: `packages/crash`
-  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). Mischief's tail consumer provides it in `apps/site/src/crash-tail.ts`
+  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
 - **`@rat-stack/subscriber-delivery`**:
   - Path: `packages/subscriber-delivery`
   - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core

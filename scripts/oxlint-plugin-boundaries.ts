@@ -72,10 +72,16 @@ const isWithin = (filename: string, directory: string) =>
 
 const siteCartridges = [
   { name: "code-mode", messageId: "codeModeSeam" },
+  { name: "crash", messageId: "crashSeam" },
   { name: "events", messageId: "eventsSeam" },
+  { name: "observability", messageId: "observabilitySeam" },
   { name: "flags", messageId: "flagsSeam" },
   { name: "workshop", messageId: "workshopSeam" },
 ] as const;
+
+const isCartridgeSeam = (filename: string, name: string) =>
+  filename === `apps/site/src/${name}.ts` ||
+  (name === "observability" && filename === "apps/web/src/observability.ts");
 
 const isPackage = (filename: string) => isWithin(filename, "packages");
 
@@ -203,7 +209,7 @@ const importModule = (
       target !== null &&
       isWithin(target, owner) &&
       !isWithin(filename, owner) &&
-      filename !== `apps/site/src/${name}.ts`
+      !isCartridgeSeam(filename, name)
     ) {
       context.report({ messageId, node });
     }
@@ -926,8 +932,12 @@ const noCrossLayerImports = defineRule({
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
       codeModeSeam:
         "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
+      crashSeam:
+        "This module reaches the crash cartridge directly. Removing the archive would leave this import unresolved. Fix: wire the tail only in `apps/site/src/crash.ts`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
+      observabilitySeam:
+        "This module reaches the observability cartridge directly. Removing tracing would leave this import unresolved. Fix: use the local `apps/site/src/observability.ts` or `apps/web/src/observability.ts` seam.",
       workshopSeam:
         "This module reaches the Workshop cartridge directly. Removing the isolated Worker would leave this import unresolved. Fix: wire Workshop only in `apps/site/src/workshop.ts`.",
       flagsSeam:

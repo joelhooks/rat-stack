@@ -139,6 +139,11 @@
       "import": "./dist/event-sink.js",
       "default": "./dist/event-sink.js"
     },
+    "./observability-off": {
+      "types": "./src/observability-off.ts",
+      "import": "./dist/observability-off.js",
+      "default": "./dist/observability-off.js"
+    },
     "./events-off": {
       "types": "./src/events-off.ts",
       "import": "./dist/events-off.js",
@@ -168,6 +173,11 @@
       "types": "./src/swag.ts",
       "import": "./dist/swag.js",
       "default": "./dist/swag.js"
+    },
+    "./crash-off": {
+      "types": "./src/crash-off.ts",
+      "import": "./dist/crash-off.js",
+      "default": "./dist/crash-off.js"
     }
   },
   "scripts": {

@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
+import { privateObservability } from "@rat-stack/core/observability-off";
 import { Swag, SwagHandlers } from "@rat-stack/swag/Swag.model";
 import { SwagIntakeApi } from "@rat-stack/swag/SwagIntakeApi.api";
 import { SwagOperatorApi } from "@rat-stack/swag/SwagOperatorApi.api";
@@ -13,7 +14,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import { privateObservability } from "../../site/src/observability.js";
 import { routeSwag } from "./SwagRoutes.ts";
 import {
   SWAG_INTAKE_TOKEN,

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Ref, Schema } from "effect";
+import { Effect, Ref, Schema, SchemaAST } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
 import { crashArchiveLayer } from "../src/crash-r2.js";
 import {
   captureCrashes,
   CrashRecordSchema,
+  InvalidCrashTrace,
   projectCrash,
 } from "../src/crash.js";
 
@@ -407,4 +408,16 @@ describe("privacy-safe crash archive", () => {
         expect(background.logs?.[0]?.level).toBe("error");
       })
   );
+});
+
+it("keeps raw validation causes out of InvalidCrashTrace and its encoding", () => {
+  expect(Object.keys(InvalidCrashTrace.fields)).not.toContain("cause");
+  const encoded = SchemaAST.toEncoded(InvalidCrashTrace.ast);
+  expect(SchemaAST.isObjects(encoded)).toBe(true);
+
+  if (SchemaAST.isObjects(encoded)) {
+    expect(encoded.propertySignatures.map((field) => field.name)).not.toContain(
+      "cause"
+    );
+  }
 });

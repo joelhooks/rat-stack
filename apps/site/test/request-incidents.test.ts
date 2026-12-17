@@ -13,7 +13,7 @@ import { PRIVATE_INCIDENT_PATHS } from "../src/http-privacy.js";
 import {
   logRequestIncident,
   observeRequestIncidents,
-} from "../src/request-incidents.js";
+} from "../src/observability.js";
 
 const ContentFailure = Schema.TaggedStruct("ContentFailure", {
   message: Schema.String,

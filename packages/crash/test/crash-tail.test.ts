@@ -2,11 +2,11 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { makeWorkerRuntimeContext } from "@alchemy.run/cloudflare/Workers/WorkerRuntimeContext";
 import type { WorkerRuntimeContext } from "@alchemy.run/cloudflare/Workers/WorkerRuntimeContext";
 import { expect, it } from "@effect/vitest";
-import { CrashRecordSchema } from "@rat-stack/crash";
-import { crashArchiveLayer } from "@rat-stack/crash/r2";
 import { Context, Effect, Ref, Schema } from "effect";
 
+import { crashArchiveLayer } from "../src/crash-r2.js";
 import { registerCrashTail } from "../src/crash-tail-listener.js";
+import { CrashRecordSchema } from "../src/crash.js";
 
 const WorkerHost = Context.Service<Cloudflare.Worker, WorkerRuntimeContext>(
   Cloudflare.Worker.Self.key

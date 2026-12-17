@@ -1,19 +1,22 @@
 import { makeRequestEffect as untypedRequestEffect } from "@alchemy.run/cloudflare/Workers";
 import { expect, it } from "@effect/vitest";
+import { observeRequestLog } from "@rat-stack/core/observability-off";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import { buildEventTelemetry } from "alchemy/Telemetry";
 import {
   Context,
   Effect,
   Layer,
+  Logger,
   Option,
   Predicate,
   Schema,
   Tracer,
 } from "effect";
 import type { Scope } from "effect";
-import { HttpServerResponse } from "effect/http";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
+import { privateHttpResponse } from "../src/http-privacy.js";
 import { outerHttpPrivacyRegistration } from "../src/outer-http-privacy.js";
 
 type ScopedHandledEffect = Effect.Effect<unknown, never, Scope.Scope>;
@@ -137,4 +140,50 @@ it.effect(
         expect(exported).toEqual([]);
       }
     }).pipe(Effect.scoped)
+);
+
+it.effect(
+  "observability-off contains request defects without logging or tracing customer data",
+  () =>
+    Effect.gen(function* privateFailure() {
+      const logs: unknown[] = [];
+      const spans: string[] = [];
+
+      const tracer = Tracer.make({
+        span(options) {
+          spans.push(options.name);
+
+          return new Tracer.NativeSpan(options);
+        },
+      });
+
+      const request = HttpServerRequest.fromWeb(
+        new Request("https://example.test/private?token=secret", {
+          headers: { "x-customer": "private-value" },
+        })
+      );
+
+      const app = HttpServerRequest.HttpServerRequest.pipe(
+        Effect.flatMap((incoming) =>
+          Effect.die(new Error(incoming.url + incoming.headers["x-customer"]))
+        ),
+        Effect.withSpan("request")
+      );
+
+      const response = yield* app.pipe(
+        privateHttpResponse,
+        observeRequestLog,
+        Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+        Effect.provideService(Tracer.Tracer, tracer),
+        Effect.provide(
+          Logger.layer([Logger.make(({ message }) => logs.push(message))])
+        ),
+        Effect.map(HttpServerResponse.toWeb)
+      );
+
+      expect(response.status).toBe(500);
+      expect(yield* Effect.promise(() => response.text())).toBe("");
+      expect(logs).toEqual([]);
+      expect(spans).toEqual([]);
+    })
 );

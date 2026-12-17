@@ -79,6 +79,7 @@
     "@rat-stack/intake-live": "workspace:*",
     "@rat-stack/learn": "workspace:*",
     "@rat-stack/lore": "workspace:*",
+    "@rat-stack/observability": "workspace:*",
     "@rat-stack/subscriber-delivery": "workspace:*",
     "@rat-stack/swag": "workspace:*",
     "@rat-stack/workshop": "workspace:*",

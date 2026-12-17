@@ -14,7 +14,7 @@ export const observeRequestLog = Effect.fnUntraced(function* observeRequestLog<
   yield* Effect.logInfo("HTTP request", {
     method: request.method,
     ms: finished - started,
-    path: new URL(request.url, "https://ratstack.sh").pathname,
+    path: new URL(request.url, "https://request.invalid").pathname,
     status: response.status,
   });
 

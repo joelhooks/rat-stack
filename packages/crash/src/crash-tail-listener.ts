@@ -1,11 +1,12 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { Effect, Schema } from "effect";
+
 import {
   captureCrashes,
   CrashArchive,
   InvalidCrashTrace,
   TraceSchema,
-} from "@rat-stack/crash";
-import { Effect, Schema } from "effect";
+} from "./crash.js";
 
 const decodeTraces = Schema.decodeUnknownEffect(Schema.Array(TraceSchema));
 
