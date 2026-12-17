@@ -5,7 +5,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { expect } from "vitest";
 
-import { observeRequestLog } from "../src/request-log.js";
+import { observeRequestLog } from "../src/observability.js";
 
 const Segment = Schema.String.check(Schema.isPattern(/^[a-z0-9]{1,12}$/u));
 

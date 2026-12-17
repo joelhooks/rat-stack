@@ -31,6 +31,7 @@
     "@rat-stack/core": "workspace:*",
     "@rat-stack/devtools": "workspace:*",
     "@rat-stack/motion": "workspace:*",
+    "@rat-stack/observability": "workspace:*",
     "@rat-stack/site": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0",

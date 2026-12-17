@@ -1,18 +1,13 @@
-import { Effect, Layer } from "effect";
+import { observeRequestIncidents } from "@rat-stack/core/observability-off";
+import { Cause, Effect, Layer } from "effect";
 import { HttpMiddleware, HttpRouter } from "effect/http";
+import * as HttpServerError from "effect/http/HttpServerError";
+import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { UNSUBSCRIBE_PATH } from "./interest/unsubscribe.js";
+import { SWAG_PRIVATE_PATHS } from "./private-paths.js";
 
-export const SWAG_PRIVATE_PATHS: ReadonlySet<string> = new Set([
-  "/swag",
-  "/api/requestSwag",
-  "/api/swagRequest",
-]);
-
-export const PRIVATE_INCIDENT_PATHS: ReadonlySet<string> = new Set([
-  ...SWAG_PRIVATE_PATHS,
-  "/mcp",
-]);
+export { SWAG_PRIVATE_PATHS, PRIVATE_INCIDENT_PATHS } from "./private-paths.js";
 
 export const privateMcpTracingLayer = HttpRouter.middleware((httpEffect) =>
   httpEffect.pipe(Effect.withTracerEnabled(false))
@@ -41,3 +36,16 @@ export const privateHttpTracingLayer = Layer.effect(
     };
   })
 );
+
+export const privateHttpResponse = <E, R>(
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
+) =>
+  observeRequestIncidents(app).pipe(
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterrupts(cause),
+      (cause) =>
+        HttpServerError.causeResponse(cause).pipe(
+          Effect.map(([response]) => response)
+        )
+    )
+  );

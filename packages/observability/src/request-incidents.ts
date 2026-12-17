@@ -14,8 +14,6 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { PRIVATE_INCIDENT_PATHS } from "./http-privacy.js";
-
 const ErrorIdentity = Schema.Struct({
   _tag: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
@@ -163,8 +161,8 @@ const newIncidentId = Effect.gen(function* newIncidentIdOf() {
   return yield* crypto.uuidV4();
 });
 
-export const logRequestIncident = Effect.fnUntraced(
-  function* logRequestIncident(
+export const requestIncidents = (privatePaths: ReadonlySet<string>) => {
+  const logRequestIncident = Effect.fnUntraced(function* logRequestIncident(
     cause: Cause.Cause<unknown>,
     boundary: "content" | "fetch" | "response-body" | "initialization",
     incidentId?: string
@@ -179,8 +177,8 @@ export const logRequestIncident = Effect.fnUntraced(
 
     const withheld =
       Option.isSome(request) &&
-      PRIVATE_INCIDENT_PATHS.has(
-        new URL(request.value.url, "https://ratstack.sh").pathname
+      privatePaths.has(
+        new URL(request.value.url, "https://request.invalid").pathname
       );
 
     const sanitized = Cause.fromReasons(
@@ -247,76 +245,78 @@ export const logRequestIncident = Effect.fnUntraced(
     });
 
     return resolvedIncidentId;
-  }
-);
+  });
 
-export const observeRequestIncidents = Effect.fnUntraced(
-  function* observeRequestIncidents<E, R>(
-    app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
-  ) {
-    let response = yield* app.pipe(
-      Effect.catchCauseIf(
-        (cause) => !Cause.hasInterrupts(cause),
-        (cause) =>
-          HttpServerError.causeResponse(cause).pipe(
-            Effect.flatMap(([converted]) =>
-              converted.status === 500
-                ? logRequestIncident(cause, "fetch").pipe(
-                    Effect.map((id) =>
-                      HttpServerResponse.setHeader(
-                        converted,
-                        "X-Incident-Id",
-                        id
+  const observeRequestIncidents = Effect.fnUntraced(
+    function* observeRequestIncidents<E, R>(
+      app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
+    ) {
+      let response = yield* app.pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterrupts(cause),
+          (cause) =>
+            HttpServerError.causeResponse(cause).pipe(
+              Effect.flatMap(([converted]) =>
+                converted.status === 500
+                  ? logRequestIncident(cause, "fetch").pipe(
+                      Effect.map((id) =>
+                        HttpServerResponse.setHeader(
+                          converted,
+                          "X-Incident-Id",
+                          id
+                        )
                       )
                     )
-                  )
-                : Effect.succeed(converted)
+                  : Effect.succeed(converted)
+              )
             )
-          )
-      )
-    );
-
-    if (
-      response.status === 500 &&
-      response.headers["x-incident-id"] === undefined
-    ) {
-      const id = yield* logRequestIncident(
-        Cause.fail(new ReturnedServerError()),
-        "fetch"
+        )
       );
 
-      response = HttpServerResponse.setHeader(response, "X-Incident-Id", id);
-    }
+      if (
+        response.status === 500 &&
+        response.headers["x-incident-id"] === undefined
+      ) {
+        const id = yield* logRequestIncident(
+          Cause.fail(new ReturnedServerError()),
+          "fetch"
+        );
 
-    if (!Predicate.isTagged(response.body, "Stream")) {
-      return response;
-    }
+        response = HttpServerResponse.setHeader(response, "X-Incident-Id", id);
+      }
 
-    const context = yield* Effect.context<
-      HttpServerRequest.HttpServerRequest | SecureRandom.SecureRandom
-    >();
+      if (!Predicate.isTagged(response.body, "Stream")) {
+        return response;
+      }
 
-    const incidentId =
-      response.headers["x-incident-id"] ?? (yield* newIncidentId);
+      const context = yield* Effect.context<
+        HttpServerRequest.HttpServerRequest | SecureRandom.SecureRandom
+      >();
 
-    const body = HttpBody.stream(
-      response.body.stream.pipe(
-        Stream.catchCause((cause) =>
-          Cause.hasInterrupts(cause)
-            ? Stream.failCause(cause)
-            : Stream.fromEffect(
-                logRequestIncident(cause, "response-body", incidentId)
-              ).pipe(Stream.flatMap(() => Stream.failCause(cause)))
+      const incidentId =
+        response.headers["x-incident-id"] ?? (yield* newIncidentId);
+
+      const body = HttpBody.stream(
+        response.body.stream.pipe(
+          Stream.catchCause((cause) =>
+            Cause.hasInterrupts(cause)
+              ? Stream.failCause(cause)
+              : Stream.fromEffect(
+                  logRequestIncident(cause, "response-body", incidentId)
+                ).pipe(Stream.flatMap(() => Stream.failCause(cause)))
+          ),
+          Stream.provideContext(context)
         ),
-        Stream.provideContext(context)
-      ),
-      response.body.contentType,
-      response.body.contentLength
-    );
+        response.body.contentType,
+        response.body.contentLength
+      );
 
-    return HttpServerResponse.setBody(response, body).pipe(
-      HttpServerResponse.setHeaders(response.headers),
-      HttpServerResponse.setHeader("X-Incident-Id", incidentId)
-    );
-  }
-);
+      return HttpServerResponse.setBody(response, body).pipe(
+        HttpServerResponse.setHeaders(response.headers),
+        HttpServerResponse.setHeader("X-Incident-Id", incidentId)
+      );
+    }
+  );
+
+  return { logRequestIncident, observeRequestIncidents };
+};

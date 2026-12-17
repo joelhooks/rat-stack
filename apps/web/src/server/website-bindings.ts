@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Predicate, Schema } from "effect";
 
-import { privateNativeTracerLayer } from "../../../site/src/native-tracer.js";
+import { privateNativeTracerLayer } from "../observability.js";
 import type { BackendFetch } from "./rpc.js";
 import {
   BindingFailure,
