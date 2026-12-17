@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 import privateAuth from "../site/src/auth/private-worker.js";
 import { SWAG_VAULT_BINDING } from "../site/src/swag/swag-vault-d1.js";
 import Mischief from "../site/src/worker.js";
-import Workshop from "../site/src/workshop-worker.js";
+import Workshop from "../site/src/workshop.js";
 import { Website } from "../web/src/website.js";
 import { ratstackState } from "./src/state-store.js";
 

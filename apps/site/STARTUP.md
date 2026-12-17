@@ -28,7 +28,7 @@ The measurements in this file show why the ceiling protected nothing. The beta.8
 
 ## Isolated Workshop Worker
 
-The `Workshop` Worker serves only the six read-only workshop capabilities. Cloudflare zone routes claim `ratstack.sh/tokenmaxx/mcp*`, `ratstack.sh/tokenmaxx/rpc*`, `ratstack.sh/tokenmaxx/api/*` and `ratstack.sh/tokenmaxx/openapi.json`; routes take precedence over Mischief's custom domain. It binds public static assets only, with no secrets or production data stores. `apps/infra/alchemy.run.ts` declares it as a new resource beside Mischief. The desk reviews its infrastructure plan before deployment.
+The `Workshop` Worker serves the attendee directory and setup help through `@rat-stack/workshop`. The Stack imports the Worker from `apps/site/src/workshop.ts`. Cloudflare zone routes claim `ratstack.sh/tokenmaxx/mcp*`, `ratstack.sh/tokenmaxx/rpc*`, `ratstack.sh/tokenmaxx/api/*` and `ratstack.sh/tokenmaxx/openapi.json`. They take precedence over Mischief's custom domain. Workshop binds its own session and help desk Durable Objects. Operator actions are HTTP-only.
 
 Workshop contracts live in `packages/core/src/workshop-contracts.ts`, separate from the main core contract catalog. The startup gate checks every module in Mischief's analysis, including dynamic-only modules, and refuses workshop imports. The prerendered workshop pages stay in the main site's assets. Workshop asset reads validate the generation and cache successful reads only.
 
