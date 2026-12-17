@@ -58,7 +58,7 @@
         "sourcePath": "packages/workshop/src/cloudflare.ts",
         "exportName": "defineWorkshop"
       },
-      "pullOut": "Switch apps/site/src/workshop.ts to @rat-stack/workshop/off (or remove the Stack yield) and delete the package.",
+      "pullOut": "Replace apps/site/src/workshop.ts with `export default Effect.void` (or use `@rat-stack/workshop/off` while installed), clean up the Workshop startup-report entry and tests per the README, and delete the package.",
       "retainedState": "WorkshopLegacyMcp and WorkshopHelpDesk Durable Object state stays in Cloudflare unless explicitly removed from the Stack."
     }
   }

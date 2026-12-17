@@ -54,7 +54,7 @@
         "sourcePath": "packages/private-wiki/src/service.ts",
         "exportName": "PrivateWiki"
       },
-      "pullOut": "Switch the private app to @rat-stack/private-wiki/off and delete the package."
+      "pullOut": "Replace the consumer seam with a plain 503/404 response handler and detach `privateWikiCodeMode` (or use `@rat-stack/private-wiki/off` while installed), then remove the dependency and delete the package."
     }
   }
 }
