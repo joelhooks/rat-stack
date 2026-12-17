@@ -1,16 +1,10 @@
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Option, Path } from "effect";
-
-import {
-  checkSpec,
-  onlyInvariant,
-  protocolLayer,
-  warnNotChecked,
-} from "./fixtures/protocol-spec.js";
+import { SpecChecker, spockLayer } from "@rat-stack/spec";
+import type { SpecRun } from "@rat-stack/spec";
+import { Effect, FileSystem, Layer, Path } from "effect";
 
 const module = "JoinIntake";
-
-const budget = "20 seconds";
 
 const files = Effect.gen(function* readSpecFiles() {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -21,20 +15,30 @@ const files = Effect.gen(function* readSpecFiles() {
     fileSystem.readFileString(path.join(root, file));
 
   return {
-    cfg: (name: string) => read(`packages/core/spec/${name}.cfg`),
     read,
-    spec: yield* read(`packages/core/spec/${module}.tla`),
+    spec: yield* read(`packages/core/spec/${module}.spock`),
   };
 });
 
+const check = (
+  model: string,
+  spec: string,
+  budget: SpecRun["budget"] = "20 seconds"
+) =>
+  SpecChecker.use((checker) => checker.check({ budget, model, module, spec }));
+
 const safety = [
   {
-    cfg: module,
+    model: "safe",
+    distinct: 151_783,
+    generated: 536_902,
     holds:
       "holds every safety invariant through crashes, provider retries and a Basin outage",
   },
   {
-    cfg: "JoinIntakeEraseSticky",
+    model: "EraseSticky",
+    distinct: 134_085,
+    generated: 478_542,
     holds:
       "holds every safety invariant when setState reads then writes and the store refuses a save over an erase marker",
   },
@@ -42,25 +46,25 @@ const safety = [
 
 const weaker = [
   {
-    cfg: "JoinIntakeIndexAfterRecord",
+    model: "IndexAfterRecord",
     environment:
       "the Durable Object store writes the record before the sweep index",
     violates: "OwedIsFindable",
   },
   {
-    cfg: "JoinIntakeSetStateRace",
+    model: "SetStateRace",
     environment:
       "the Durable Object store's setState reads and then writes in two calls",
     violates: "EraseWins",
   },
   {
-    cfg: "JoinIntakeEarlyErase",
+    model: "EarlyErase",
     environment:
       "an erase lands between the request's commit read and commit write",
     violates: "EraseWins",
   },
   {
-    cfg: "JoinIntakeMarkBeforeSave",
+    model: "MarkBeforeSave",
     environment:
       "the store marks the sweep index before the record and the sweep clears it between",
     violates: "OwedIsFindable",
@@ -70,7 +74,7 @@ const weaker = [
 const flips = [
   {
     bug: "a late delivery result overwriting the erase marker",
-    cfg: "JoinIntakeEraseSticky",
+    model: "EraseSticky",
     code: [
       {
         file: "apps/site/src/interest/join-contact-cell.ts",
@@ -81,10 +85,9 @@ const flips = [
         guard: "pending: contact.pending,",
       },
     ],
-    guard:
-      'Refused(p) == erasedKey \\/ (EraseSticky /\\ pend = "erase" /\\ p # "erase")',
+    guard: "ERASE_STICKY && self.contact.pend == Erase",
     invariant: "EraseWins",
-    seeded: "Refused(p) == erasedKey",
+    seeded: "false && self.contact.pend == Erase",
     twin: {
       file: "apps/site/test/join-contact-cell.test.ts",
       title:
@@ -93,7 +96,7 @@ const flips = [
   },
   {
     bug: "the answer leaving before the commit",
-    cfg: module,
+    model: "safe",
     code: [
       {
         file: "packages/core/src/join-intake.ts",
@@ -101,9 +104,9 @@ const flips = [
           'yield* contacts.save(\n          withPending(withState(committed, "ready"), "delivery")\n        );\n\n        yield* request.afterResponse(',
       },
     ],
-    guard: 'Answer ==\n  /\\ req = "committing"',
+    guard: "self.req == Committing",
     invariant: "AnswerAtCommit",
-    seeded: 'Answer ==\n  /\\ req = "recorded"',
+    seeded: "self.req == RequestPhase::Recorded",
     twin: {
       file: "packages/core/test/join-answer-at-commit.model.test.ts",
       title:
@@ -112,16 +115,16 @@ const flips = [
   },
   {
     bug: "a deliverer sending its own key",
-    cfg: module,
+    model: "safe",
     code: [
       {
         file: "packages/core/src/join-delivery-machine.ts",
         guard: "submissionId: input.submissionId,",
       },
     ],
-    guard: "KeyFor(d) == Sub",
+    guard: "self.keys | {Submission}",
     invariant: "SameKey",
-    seeded: "KeyFor(d) == d",
+    seeded: "self.keys | {Own(d)}",
     twin: {
       file: "packages/core/test/join-answer-at-commit.model.test.ts",
       title:
@@ -130,7 +133,7 @@ const flips = [
   },
   {
     bug: "delivery ignoring the erase marker",
-    cfg: module,
+    model: "safe",
     code: [
       {
         file: "packages/core/src/join-delivery-machine.ts",
@@ -138,9 +141,9 @@ const flips = [
           "const erasure = yield* contacts.readErasure(input.submissionId);",
       },
     ],
-    guard: 'IF rec \\in {"absent", "held"} \\/ pend = "erase"',
+    guard: "self.contact.rec in {Absent, Record::Held} || erase",
     invariant: "NoSendAfterErase",
-    seeded: 'IF rec \\in {"absent", "held"}',
+    seeded: "self.contact.rec in {Absent, Record::Held}",
     twin: {
       file: "packages/core/test/intake-sweep.model.test.ts",
       title:
@@ -149,7 +152,7 @@ const flips = [
   },
   {
     bug: "the erase marker removed before its event tombstone",
-    cfg: module,
+    model: "safe",
     code: [
       {
         file: "packages/core/src/intake-erase.ts",
@@ -157,9 +160,9 @@ const flips = [
           '.completeErasure(submissionId)\n            .pipe(Effect.as("erased" as const))',
       },
     ],
-    guard: 'idx["eraser"] = "none"\n  /\\ epc\' = "tombstoning"',
+    guard: "epc: ErasePhase::Tombstoning",
     invariant: "TombstoneBeforeRemove",
-    seeded: 'idx["eraser"] = "none"\n  /\\ epc\' = "removing"',
+    seeded: "epc: ErasePhase::Removing",
     twin: {
       file: "packages/core/test/intake-sweep.model.test.ts",
       title:
@@ -168,16 +171,16 @@ const flips = [
   },
   {
     bug: "a delivery result dropping the erase marker",
-    cfg: module,
+    model: "safe",
     code: [
       {
         file: "packages/core/src/join-contact-store.ts",
         guard: 'return pending === "erase" ||',
       },
     ],
-    guard: 'IF p = "erase" THEN "erase"',
+    guard: "if p == Erase { Erase }",
     invariant: "EraseWins",
-    seeded: 'IF FALSE THEN "erase"',
+    seeded: "if p == Erase { Mark::None }",
     twin: {
       file: "packages/core/test/intake-sweep.model.test.ts",
       title:
@@ -186,16 +189,16 @@ const flips = [
   },
   {
     bug: "the store indexing only pending deliveries",
-    cfg: module,
+    model: "safe",
     code: [
       {
         file: "apps/site/src/interest/join-contact-cell.ts",
         guard: "contact.erase || contact.deliveryPending === true",
       },
     ],
-    guard: 'indexed\' = (p # "none")',
+    guard: "indexed: p != None",
     invariant: "OwedIsFindable",
-    seeded: 'indexed\' = (p = "delivery")',
+    seeded: "indexed: p == Delivery",
     twin: {
       file: "apps/site/test/join-contact-erase.test.ts",
       title:
@@ -204,148 +207,124 @@ const flips = [
   },
 ] as const;
 
-it.layer(protocolLayer, { excludeTestServices: true })(
-  "join intake model",
-  (test) => {
-    for (const { cfg: name, holds } of safety) {
-      test.effect(holds, () =>
-        Effect.gen(function* safetyHolds() {
-          const { cfg, spec } = yield* files;
-
-          const outcome = yield* checkSpec({
-            budget,
-            cfg: yield* cfg(name),
-            module,
-            spec,
-          });
-
-          expect(outcome).toMatchObject({ kind: "checked" });
-          expect(
-            outcome.kind === "checked" && outcome.distinct
-          ).toBeGreaterThan(100_000);
-        })
-      );
-    }
-
-    test.effect(
-      "settles every owed delivery or erase while the sweep keeps running",
-      () =>
-        Effect.gen(function* liveness() {
-          const { cfg, spec } = yield* files;
-
-          const outcome = yield* checkSpec({
-            budget,
-            cfg: yield* cfg("JoinIntakeSettles"),
-            module,
-            spec,
-          });
-
-          yield* warnNotChecked("JoinIntakeSettles", outcome);
-          expect(outcome.kind).not.toBe("counterexample");
-        })
-    );
-
-    for (const { cfg: name, environment, violates } of weaker) {
-      test.effect(`${violates} fails when ${environment}`, () =>
-        Effect.gen(function* weakerEnvironment() {
-          const { cfg, spec } = yield* files;
-
-          const outcome = yield* checkSpec({
-            budget,
-            cfg: yield* cfg(name),
-            module,
-            spec,
-          });
-
-          expect(outcome).toMatchObject({
-            kindDetail: "invariant-violation",
-            kind: "counterexample",
-            violated: violates,
-          });
-          expect(
-            outcome.kind === "counterexample" && outcome.trace.length
-          ).toBeGreaterThan(0);
-        })
-      );
-    }
-
-    for (const {
-      bug,
-      cfg: name,
-      code,
-      guard,
-      invariant,
-      seeded,
-      twin,
-    } of flips) {
-      test.effect(`${invariant} alone catches ${bug}`, () =>
-        Effect.gen(function* guardFlip() {
-          const { cfg, read, spec } = yield* files;
-
-          expect(spec.split(guard)).toHaveLength(2);
-          expect(yield* read(twin.file)).toContain(twin.title);
-
-          for (const site of code) {
-            expect(yield* read(site.file)).toContain(site.guard);
-          }
-
-          const single = onlyInvariant(yield* cfg(name), invariant);
-
-          expect(Option.isSome(single)).toBe(true);
-
-          const outcome = yield* checkSpec({
-            budget,
-            cfg: Option.getOrElse(single, () => ""),
-            module,
-            spec: spec.replace(guard, seeded),
-          });
-
-          expect(outcome).toMatchObject({
-            kindDetail: "invariant-violation",
-            kind: "counterexample",
-            violated: invariant,
-          });
-          expect(
-            outcome.kind === "counterexample" && outcome.trace.length
-          ).toBeGreaterThan(0);
-        })
-      );
-    }
-
-    test.effect("never reports a spec that does not parse as checked", () =>
-      Effect.gen(function* malformed() {
-        const { cfg, spec } = yield* files;
-
-        const outcome = yield* checkSpec({
-          budget,
-          cfg: yield* cfg(module),
-          module,
-          spec: spec.replace("Owed ==", "Owed == (("),
+it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+  excludeTestServices: true,
+})("join intake model", (test) => {
+  for (const { model, distinct, generated, holds } of safety) {
+    test.effect(holds, () =>
+      Effect.gen(function* safetyHolds() {
+        const { spec } = yield* files;
+        expect(yield* check(model, spec)).toEqual({
+          kind: "checked",
+          distinct,
+          generated,
+          depth: 31,
         });
-
-        expect(outcome.kind).toBe("notChecked");
-        expect(outcome.kind === "notChecked" ? outcome.reason : "").toContain(
-          "TlaSyntaxError"
-        );
-      })
-    );
-
-    test.effect("never reports a run stopped by its budget as checked", () =>
-      Effect.gen(function* budgetKill() {
-        const { cfg, spec } = yield* files;
-
-        const outcome = yield* checkSpec({
-          budget: "1 millis",
-          cfg: yield* cfg(module),
-          module,
-          spec,
-        });
-
-        expect(outcome.kind).toBe("notChecked");
-        expect(outcome.kind === "notChecked" ? outcome.reason : "").toContain(
-          "budget"
-        );
       })
     );
   }
-);
+
+  test.effect(
+    "settles every owed delivery or erase while the sweep keeps running",
+    () =>
+      Effect.gen(function* liveness() {
+        const { spec } = yield* files;
+        expect(yield* check("JoinIntakeSettles", spec)).toMatchObject({
+          kind: "checked",
+        });
+      })
+  );
+
+  test.effect("delivery can remain owed without fair sweeps", () =>
+    Effect.gen(function* noSweepFairness() {
+      const { spec } = yield* files;
+
+      const unfair = spec.replace(
+        "weakly_fair(fn(s: State) { s.SweepVisit() }),",
+        ""
+      );
+
+      const outcome = yield* check("JoinIntakeSettles", unfair);
+      expect(outcome).toMatchObject({
+        kind: "counterexample",
+        kindDetail: "property",
+        violated: "State::Settles",
+      });
+      expect(outcome.kind === "counterexample" && outcome.loopStart).toBeTypeOf(
+        "number"
+      );
+    })
+  );
+
+  for (const { model, environment, violates } of weaker) {
+    test.effect(`${violates} fails when ${environment}`, () =>
+      Effect.gen(function* weakerEnvironment() {
+        const { spec } = yield* files;
+        const outcome = yield* check(model, spec);
+        expect(outcome).toMatchObject({
+          kindDetail: "invariant",
+          kind: "counterexample",
+          violated: `State::${violates}`,
+        });
+        expect(
+          outcome.kind === "counterexample" && outcome.trace.length
+        ).toBeGreaterThan(0);
+      })
+    );
+  }
+
+  for (const { bug, model, code, guard, invariant, seeded, twin } of flips) {
+    test.effect(`${invariant} alone catches ${bug}`, () =>
+      Effect.gen(function* guardFlip() {
+        const { read, spec } = yield* files;
+        expect(spec.split(guard)).toHaveLength(2);
+        expect(yield* read(twin.file)).toContain(twin.title);
+
+        for (const site of code) {
+          expect(yield* read(site.file)).toContain(site.guard);
+        }
+
+        const mutated = `${spec.replace(guard, seeded)}
+model isolated {
+    ..${model};
+    invariants = [State::${invariant}];
+}`;
+
+        const outcome = yield* check("isolated", mutated);
+        expect(outcome).toMatchObject({
+          kindDetail: "invariant",
+          kind: "counterexample",
+          violated: `State::${invariant}`,
+        });
+        expect(
+          outcome.kind === "counterexample" && outcome.trace.length
+        ).toBeGreaterThan(0);
+      })
+    );
+  }
+
+  test.effect("never reports a spec that does not parse as checked", () =>
+    Effect.gen(function* malformed() {
+      const { spec } = yield* files;
+
+      const outcome = yield* check(
+        "safe",
+        spec.replace("fn owed(", "fn owed((")
+      );
+
+      expect(outcome.kind === "notChecked" && outcome.reason).toContain(
+        "expected a parameter"
+      );
+    })
+  );
+
+  test.effect("never reports a run stopped by its budget as checked", () =>
+    Effect.gen(function* budgetKill() {
+      const { spec } = yield* files;
+      const outcome = yield* check("safe", spec, "1 millis");
+      expect(outcome.kind === "notChecked" && outcome.reason).toContain(
+        "budget"
+      );
+    })
+  );
+});

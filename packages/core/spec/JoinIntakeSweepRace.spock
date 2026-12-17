@@ -1,0 +1,169 @@
+const GUARDED: Bool;
+
+type Eraser =
+    | Start
+    | Armed
+    | Stored
+    | Marked
+    | Stopped
+    | Failed
+    | Pending
+
+type Sweep =
+    | Start
+    | Selected
+    | Idle
+    | Empty
+    | Done
+
+struct State {
+    eraser: Eraser,
+    sweep: Sweep,
+    marker: Bool,
+    indexed: Bool,
+    version: 0..=2,
+    selectedVersion: 0..=2,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            eraser: Start,
+            sweep: Start,
+            marker: false,
+            indexed: false,
+            version: 0,
+            selectedVersion: 0,
+        }
+    }
+
+    fn markPending(self, eraser: Eraser) -> State {
+        Self {
+            ..self,
+            indexed: true,
+            version: self.version + 1,
+            eraser,
+        }
+    }
+
+    action PreMark(self) -> State {
+        require self.eraser == Start;
+        self.markPending(Armed)
+    }
+
+    action StoreMarker(self) -> State {
+        require self.eraser == Armed;
+        Self {
+            ..self,
+            marker: true,
+            eraser: Stored,
+        }
+    }
+
+    action PostMark(self) -> State {
+        require self.eraser == Stored;
+        self.markPending(Marked)
+    }
+
+    action StopBeforePostMark(self) -> State {
+        require self.eraser == Stored;
+        Self {
+            ..self,
+            eraser: Stopped,
+        }
+    }
+
+    action DeleteFails(self) -> State {
+        require self.eraser == Marked;
+        Self {
+            ..self,
+            eraser: Failed,
+        }
+    }
+
+    action ReturnPending(self) -> State {
+        require self.eraser == Failed;
+        Self {
+            ..self,
+            eraser: Pending,
+        }
+    }
+
+    action Select(self) -> State {
+        require self.sweep == Start && self.indexed;
+        Self {
+            ..self,
+            sweep: Selected,
+            selectedVersion: self.version,
+        }
+    }
+
+    action Idle(self) -> State {
+        require self.sweep == Selected && !self.marker;
+        Self {
+            ..self,
+            sweep: Idle,
+        }
+    }
+
+    action ReadEmpty(self) -> State {
+        require self.sweep == Idle && !self.marker;
+        Self {
+            ..self,
+            sweep: Empty,
+        }
+    }
+
+    action Cleanup(self) -> State {
+        require self.sweep == Empty;
+        let stale = self.version != self.selectedVersion;
+        Self {
+            ..self,
+            indexed: GUARDED && stale && self.indexed,
+            sweep: Done,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.PreMark(),
+            self.StoreMarker(),
+            self.PostMark(),
+            self.StopBeforePostMark(),
+            self.DeleteFails(),
+            self.ReturnPending(),
+            self.Select(),
+            self.Idle(),
+            self.ReadEmpty(),
+            self.Cleanup(),
+        }
+    }
+
+    fn ReturnedPendingFindable(self) -> Bool {
+        self.eraser == Pending ==> (self.marker && self.indexed)
+    }
+
+    fn CrashOrReturnFindable(self) -> Bool {
+        self.eraser in {Stopped, Pending} ==> (self.marker && self.indexed)
+    }
+}
+
+model safe {
+    const GUARDED = true;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [State::ReturnedPendingFindable];
+}
+
+model CrashWindow {
+    ..safe;
+    invariants = [State::CrashOrReturnFindable];
+    expect = invariant(State::CrashOrReturnFindable);
+}
+
+model Unversioned {
+    ..safe;
+    const GUARDED = false;
+    expect = invariant(State::ReturnedPendingFindable);
+}

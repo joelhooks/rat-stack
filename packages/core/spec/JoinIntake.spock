@@ -1,0 +1,616 @@
+const MAX_CRASHES: Int;
+const MAX_RETRIES: Int;
+const MAX_OUTAGES: Int;
+const ERASE_DURING_REQUEST: Bool;
+const INDEX_AFTER_RECORD: Bool;
+const SET_STATE_READS_THEN_WRITES: Bool;
+const MARK_BEFORE_SAVE: Bool;
+const ERASE_STICKY: Bool;
+
+type Deliverer =
+    | Background
+    | Sweep
+
+type Writer =
+    | Request
+    | Eraser
+    | Deliver(Deliverer)
+
+type Key =
+    | Submission
+    | Own(Deliverer)
+
+type Record =
+    | Absent
+    | Held
+    | Ready
+    | Accepted
+    | Refused
+
+type Mark =
+    | None
+    | Delivery
+    | Erase
+
+type Result =
+    | Accepted
+    | Refused
+    | Retry
+
+type Events =
+    | None
+    | Recorded
+    | Tombstoned
+
+type RequestPhase =
+    | Start
+    | Held
+    | Recorded
+    | Read
+    | Committing
+    | Answered
+    | Dead
+
+type DeliveryPhase =
+    | Idle
+    | Queued
+    | Sending
+    | SettleRead
+    | Settling
+    | Flushing
+
+type ErasePhase =
+    | Idle
+    | Marking
+    | Flushing
+    | Tombstoning
+    | Parked
+    | Removing
+    | Clearing
+    | Done
+
+type IndexPhase =
+    | None
+    | Armed
+    | Mark
+    | Clear
+
+struct Contact {
+    rec: Record,
+    pend: Mark,
+}
+
+const ABSENT: Contact = Contact { rec: Absent, pend: None };
+
+struct State {
+    contact: Contact,
+    indexed: Bool,
+    erasedKey: Bool,
+    events: Events,
+    basinUp: Bool,
+    req: RequestPhase,
+    reqSeen: Contact,
+    answered: Bool,
+    dpc: Map<Deliverer, DeliveryPhase>,
+    dseen: Map<Deliverer, Contact>,
+    sawErase: Map<Deliverer, Bool>,
+    result: Map<Deliverer, Result>,
+    keys: Set<Key>,
+    sentAfterErase: Bool,
+    epc: ErasePhase,
+    eseen: Contact,
+    marked: Bool,
+    tombstoned: Bool,
+    removed: Bool,
+    idx: Map<Writer, IndexPhase>,
+    crashes: 0..=MAX_CRASHES,
+    retries: 0..=MAX_RETRIES,
+    outages: 0..=MAX_OUTAGES,
+}
+
+fn keepMark(p: Mark, rec: Record) -> Mark {
+    if p == Erase { Erase } else if p == Delivery && rec == Ready { Delivery } else { None }
+}
+
+fn stateFor(r: Result) -> Record {
+    match r {
+        Retry => Ready,
+        Accepted => Record::Accepted,
+        Refused => Record::Refused,
+    }
+}
+
+impl State {
+    action init() -> State {
+        State {
+            contact: ABSENT,
+            indexed: false,
+            erasedKey: false,
+            events: None,
+            basinUp: true,
+            req: Start,
+            reqSeen: ABSENT,
+            answered: false,
+            dpc: {d -> DeliveryPhase::Idle for d: Deliverer},
+            dseen: {d -> ABSENT for d: Deliverer},
+            sawErase: {d -> false for d: Deliverer},
+            result: {d -> Result::Refused for d: Deliverer},
+            keys: {},
+            sentAfterErase: false,
+            epc: Idle,
+            eseen: ABSENT,
+            marked: false,
+            tombstoned: false,
+            removed: false,
+            idx: {w -> IndexPhase::None for w: Writer},
+            crashes: 0,
+            retries: 0,
+            outages: 0,
+        }
+    }
+
+    fn refused(self, p: Mark) -> Bool {
+        self.erasedKey || (ERASE_STICKY && self.contact.pend == Erase && p != Erase)
+    }
+
+    action save(self, w: Writer, rec: Record, p: Mark) -> State {
+        let armed = INDEX_AFTER_RECORD && MARK_BEFORE_SAVE && p != None;
+        require !armed || self.idx[w] == Armed;
+        let contact = Contact { rec, pend: p };
+        if self.refused(p) {
+            Self {
+                ..self,
+                idx: self.idx.update(w, None),
+            }
+        } else if INDEX_AFTER_RECORD {
+            let phase = if armed { IndexPhase::None } else if p == None { Clear } else { Mark };
+            Self {
+                ..self,
+                contact,
+                idx: self.idx.update(w, phase),
+            }
+        } else {
+            Self {
+                ..self,
+                contact,
+                indexed: p != None,
+            }
+        }
+    }
+
+    fn atSave(self, w: Writer) -> Bool {
+        match w {
+            Request => self.req == Read,
+            Eraser => self.epc == Marking,
+            Deliver(d) => self.dpc[d] == Settling,
+        }
+    }
+
+    action PreMark(self, w: Writer) -> State {
+        require INDEX_AFTER_RECORD && MARK_BEFORE_SAVE;
+        require self.idx[w] == None && self.atSave(w);
+        Self {
+            ..self,
+            indexed: true,
+            idx: self.idx.update(w, Armed),
+        }
+    }
+
+    action FlushIndex(self, w: Writer) -> State {
+        require self.idx[w] in {Mark, Clear};
+        Self {
+            ..self,
+            indexed: self.idx[w] == Mark,
+            idx: self.idx.update(w, None),
+        }
+    }
+
+    action SaveHeld(self) -> State {
+        require self.req == Start;
+        let saved = self.save(Request, Held, None);
+        Self {
+            ..saved,
+            req: Held,
+        }
+    }
+
+    action RecordEvents(self) -> State {
+        require self.req == Held && self.idx[Request] == None;
+        let events = if self.events == None { Events::Recorded } else { self.events };
+        Self {
+            ..self,
+            events,
+            req: Recorded,
+        }
+    }
+
+    action CommitRead(self) -> State {
+        require self.req == Recorded;
+        let answered = self.contact.rec == Absent;
+        Self {
+            ..self,
+            reqSeen: self.contact,
+            req: if answered { Answered } else { Read },
+            answered,
+        }
+    }
+
+    action CommitWrite(self) -> State {
+        require self.req == Read;
+        let pending = if self.reqSeen.pend == Erase { Erase } else { Delivery };
+        let saved = self.save(Request, Ready, pending);
+        Self {
+            ..saved,
+            req: Committing,
+        }
+    }
+
+    action Answer(self) -> State {
+        require self.req == Committing && self.idx[Request] == None;
+        Self {
+            ..self,
+            answered: true,
+            req: Answered,
+            dpc: self.dpc.update(Background, Queued),
+        }
+    }
+
+    action RequestStep(self) -> State {
+        any {
+            self.SaveHeld(),
+            self.RecordEvents(),
+            self.CommitRead(),
+            self.CommitWrite(),
+            self.Answer(),
+        }
+    }
+
+    action SweepVisit(self) -> State {
+        require self.dpc[Sweep] == Idle && self.idx[Deliver(Sweep)] == None && self.indexed;
+        match self.contact.pend {
+            Erase => {
+                require self.epc == Parked;
+                Self {
+                    ..self,
+                    epc: Tombstoning,
+                }
+            },
+            Delivery => {
+                require self.contact.rec == Ready;
+                Self {
+                    ..self,
+                    dpc: self.dpc.update(Sweep, Queued),
+                }
+            },
+            None => Self {
+                ..self,
+                indexed: false,
+            },
+        }
+    }
+
+    action DeliveryRead(self, d: Deliverer) -> State {
+        require self.dpc[d] == Queued;
+        let erase = self.contact.pend == Erase;
+        let blocked = self.contact.rec in {Absent, Record::Held} || erase;
+        Self {
+            ..self,
+            sawErase: self.sawErase.update(d, erase),
+            dpc: self.dpc.update(d, if blocked { SettleRead } else { Sending }),
+            result: if blocked { self.result.update(d, Refused) } else { self.result },
+        }
+    }
+
+    action DeliverySend(self, d: Deliverer) -> State {
+        require self.dpc[d] == Sending;
+        let r = one_of({Result::Accepted, Result::Refused, Retry});
+        require r != Retry || self.retries < MAX_RETRIES;
+        Self {
+            ..self,
+            keys: self.keys | {Submission},
+            sentAfterErase: self.sentAfterErase || self.sawErase[d],
+            result: self.result.update(d, r),
+            retries: if r == Retry { self.retries + 1 } else { self.retries },
+            dpc: self.dpc.update(d, SettleRead),
+        }
+    }
+
+    action SettleRead(self, d: Deliverer) -> State {
+        require self.dpc[d] == SettleRead;
+        Self {
+            ..self,
+            dseen: self.dseen.update(d, self.contact),
+            dpc: self.dpc.update(d, Settling),
+        }
+    }
+
+    action SettleWrite(self, d: Deliverer) -> State {
+        require self.dpc[d] == Settling;
+        let seen = if SET_STATE_READS_THEN_WRITES { self.dseen[d] } else { self.contact };
+        let rec = stateFor(self.result[d]);
+        let flushing = Self {
+            ..self,
+            dpc: self.dpc.update(d, Flushing),
+        };
+        if seen.rec == Absent {
+            flushing
+        } else {
+            flushing.save(Deliver(d), rec, keepMark(seen.pend, rec))
+        }
+    }
+
+    action DeliveryDone(self, d: Deliverer) -> State {
+        require self.dpc[d] == Flushing && self.idx[Deliver(d)] == None;
+        Self {
+            ..self,
+            dpc: self.dpc.update(d, Idle),
+        }
+    }
+
+    action DeliveryStep(self, d: Deliverer) -> State {
+        any {
+            self.DeliveryRead(d),
+            self.DeliverySend(d),
+            self.SettleRead(d),
+            self.SettleWrite(d),
+            self.DeliveryDone(d),
+        }
+    }
+
+    action EraseRead(self) -> State {
+        require self.epc == Idle && self.contact.rec != Absent;
+        require ERASE_DURING_REQUEST || self.req in {Answered, Dead};
+        Self {
+            ..self,
+            eseen: self.contact,
+            epc: if self.contact.pend == Erase { Tombstoning } else { Marking },
+        }
+    }
+
+    action EraseMark(self) -> State {
+        require self.epc == Marking;
+        let saved = self.save(Eraser, self.eseen.rec, Erase);
+        Self {
+            ..saved,
+            marked: true,
+            epc: Flushing,
+        }
+    }
+
+    action EraseMarked(self) -> State {
+        require self.epc == Flushing && self.idx[Eraser] == None;
+        Self {
+            ..self,
+            epc: ErasePhase::Tombstoning,
+        }
+    }
+
+    action Tombstone(self) -> State {
+        require self.epc == Tombstoning;
+        if self.basinUp {
+            Self {
+                ..self,
+                events: Tombstoned,
+                tombstoned: true,
+                epc: Removing,
+            }
+        } else {
+            Self {
+                ..self,
+                epc: Parked,
+            }
+        }
+    }
+
+    action Remove(self) -> State {
+        require self.epc == Removing;
+        Self {
+            ..self,
+            contact: ABSENT,
+            erasedKey: true,
+            removed: true,
+            epc: Clearing,
+            idx: if INDEX_AFTER_RECORD { self.idx.update(Eraser, Clear) } else { self.idx },
+            indexed: INDEX_AFTER_RECORD && self.indexed,
+        }
+    }
+
+    action EraseDone(self) -> State {
+        require self.epc == Clearing && self.idx[Eraser] == None;
+        Self {
+            ..self,
+            epc: Done,
+        }
+    }
+
+    action EraseStep(self) -> State {
+        any {
+            self.EraseMark(),
+            self.EraseMarked(),
+            self.Tombstone(),
+            self.Remove(),
+            self.EraseDone(),
+        }
+    }
+
+    action BasinDown(self) -> State {
+        require self.basinUp && self.outages < MAX_OUTAGES;
+        Self {
+            ..self,
+            basinUp: false,
+            outages: self.outages + 1,
+        }
+    }
+
+    action BasinBack(self) -> State {
+        require !self.basinUp;
+        Self {
+            ..self,
+            basinUp: true,
+        }
+    }
+
+    fn inFlight(self, w: Writer) -> Bool {
+        match w {
+            Request => self.req in {RequestPhase::Held, RequestPhase::Recorded, Read, Committing},
+            Eraser => self.epc in {Marking, ErasePhase::Flushing, Tombstoning, Removing, Clearing},
+            Deliver(d) => self.dpc[d] != Idle,
+        }
+    }
+
+    action Crash(self, w: Writer) -> State {
+        require self.crashes < MAX_CRASHES && self.inFlight(w);
+        let crashed = Self {
+            ..self,
+            crashes: self.crashes + 1,
+            idx: self.idx.update(w, None),
+        };
+        match w {
+            Request => Self {
+                ..crashed,
+                req: Dead,
+            },
+            Deliver(d) => Self {
+                ..crashed,
+                dpc: self.dpc.update(d, Idle),
+            },
+            Eraser => Self {
+                ..crashed,
+                epc:
+                    match self.epc {
+                        Marking => ErasePhase::Idle,
+                        Clearing => Done,
+                        _ => Parked,
+                    },
+            },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.RequestStep(),
+            self.SweepVisit(),
+            any d: Deliverer {
+                self.DeliveryStep(d)
+            },
+            self.EraseRead(),
+            self.EraseStep(),
+            any w: Writer { self.FlushIndex(w), self.PreMark(w), self.Crash(w) },
+            self.BasinDown(),
+            self.BasinBack(),
+        }
+    }
+
+    fn owed(self) -> Bool {
+        self.contact.rec != Absent && self.contact.pend != None
+    }
+
+    fn AnswerAtCommit(self) -> Bool {
+        self.answered
+        ==> (self.removed || self.contact.rec in {Ready, Record::Accepted, Record::Refused})
+    }
+
+    fn SameKey(self) -> Bool {
+        self.keys <= {Submission}
+    }
+
+    fn NoSendAfterErase(self) -> Bool {
+        !self.sentAfterErase
+    }
+
+    fn TombstoneBeforeRemove(self) -> Bool {
+        self.removed ==> self.tombstoned
+    }
+
+    fn EraseWins(self) -> Bool {
+        self.marked ==> (self.contact.rec == Absent || self.contact.pend == Erase)
+    }
+
+    fn OwedIsFindable(self) -> Bool {
+        self.owed() ==> self.indexed
+    }
+
+    fn Settles() -> Temporal {
+        leads_to(fn(s: State) { s.owed() }, fn(s: State) { !s.owed() })
+    }
+}
+
+model safe {
+    const MAX_CRASHES = 1;
+    const MAX_RETRIES = 1;
+    const MAX_OUTAGES = 1;
+    const ERASE_DURING_REQUEST = false;
+    const INDEX_AFTER_RECORD = false;
+    const SET_STATE_READS_THEN_WRITES = false;
+    const MARK_BEFORE_SAVE = false;
+    const ERASE_STICKY = false;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::AnswerAtCommit,
+        State::SameKey,
+        State::NoSendAfterErase,
+        State::TombstoneBeforeRemove,
+        State::EraseWins,
+        State::OwedIsFindable,
+    ];
+}
+
+model EarlyErase {
+    ..safe;
+    const ERASE_DURING_REQUEST = true;
+    invariants = [State::EraseWins];
+    expect = invariant(State::EraseWins);
+}
+
+model EraseSticky {
+    ..safe;
+    const SET_STATE_READS_THEN_WRITES = true;
+    const ERASE_STICKY = true;
+    expect = ok;
+}
+
+model IndexAfterRecord {
+    ..safe;
+    const INDEX_AFTER_RECORD = true;
+    invariants = [State::OwedIsFindable];
+    expect = invariant(State::OwedIsFindable);
+}
+
+model MarkBeforeSave {
+    ..safe;
+    const INDEX_AFTER_RECORD = true;
+    const MARK_BEFORE_SAVE = true;
+    invariants = [State::OwedIsFindable];
+    expect = invariant(State::OwedIsFindable);
+}
+
+model SetStateRace {
+    ..safe;
+    const SET_STATE_READS_THEN_WRITES = true;
+    invariants = [State::EraseWins];
+    expect = invariant(State::EraseWins);
+}
+
+model JoinIntakeSettles {
+    ..safe;
+    invariants = [];
+    properties = [State::Settles];
+    fairness = [
+        weakly_fair(fn(s: State) { s.RequestStep() }),
+        weakly_fair(fn(s: State) { s.SweepVisit() }),
+        all d: Deliverer {
+            weakly_fair(fn(s: State) { s.DeliveryStep(d) })
+        },
+        weakly_fair(fn(s: State) { s.EraseStep() }),
+        all w: Writer {
+            weakly_fair(fn(s: State) { s.FlushIndex(w) })
+        },
+        all w: Writer {
+            weakly_fair(fn(s: State) { s.PreMark(w) })
+        },
+        weakly_fair(fn(s: State) { s.BasinBack() }),
+    ];
+    expect = ok;
+}

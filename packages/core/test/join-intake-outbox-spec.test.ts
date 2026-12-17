@@ -1,7 +1,8 @@
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { makeBarrier } from "@rat-stack/spec";
+import { SpecChecker, spockLayer, makeBarrier } from "@rat-stack/spec";
 import type { Counterexample } from "@rat-stack/spec";
-import { Effect, FileSystem, Path, Fiber, Schema } from "effect";
+import { Effect, FileSystem, Path, Fiber, Layer, Schema } from "effect";
 
 import {
   applyPendingRevision,
@@ -11,21 +12,22 @@ import {
   JoinOutbox,
 } from "../src/join-intake-outbox.js";
 import { memoryStorage } from "./fixtures/join-memory.js";
-import { checkSpec, protocolLayer } from "./fixtures/protocol-spec.js";
 
 const module = "JoinIntakeOutbox";
 
-const check = Effect.fnUntraced(function* check(suffix: string) {
+const budget = "20 seconds";
+
+const check = Effect.fnUntraced(function* check(model: string) {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const base = path.resolve(import.meta.dirname, "../spec", module);
 
-  return yield* checkSpec({
-    budget: "20 seconds",
-    module,
-    cfg: yield* files.readFileString(`${base}${suffix}.cfg`),
-    spec: yield* files.readFileString(`${base}.tla`),
-  });
+  const spec = yield* files.readFileString(
+    path.resolve(import.meta.dirname, "../spec", `${module}.spock`)
+  );
+
+  return yield* SpecChecker.use((checker) =>
+    checker.check({ budget, model, module, spec })
+  );
 });
 
 const replay = Effect.fnUntraced(function* replay(
@@ -69,13 +71,16 @@ const replay = Effect.fnUntraced(function* replay(
   for (const step of trace.slice(1)) {
     const { seq, watermark, acked, delivery } = step.state;
 
-    if (step.action === "SaveDelivery" || step.action === "SaveSettled") {
+    if (
+      step.action === "State::SaveDelivery" ||
+      step.action === "State::SaveSettled"
+    ) {
       yield* local.transaction((tx) =>
-        commitPending(tx, id, delivery === "TRUE")
+        commitPending(tx, id, delivery === "true")
       );
-    } else if (step.action === "Capture") {
+    } else if (step.action === "State::Capture") {
       attempts.set(String(seq), yield* capture());
-    } else if (step.action === "Apply") {
+    } else if (step.action === "State::Apply") {
       const attempt = attempts.get(String(watermark));
 
       if (attempt === undefined) {
@@ -83,7 +88,7 @@ const replay = Effect.fnUntraced(function* replay(
       }
 
       yield* attempt.apply;
-    } else if (step.action === "Ack") {
+    } else if (step.action === "State::Ack") {
       const attempt = attempts.get(String(watermark));
 
       if (attempt === undefined) {
@@ -104,7 +109,7 @@ const replay = Effect.fnUntraced(function* replay(
     if (step !== trace.at(-1)) {
       expect(String(row.ackedSeq)).toBe(acked);
       expect(index.entries.has("pending:trace")).toBe(
-        step.state.indexed === "TRUE"
+        step.state.indexed === "true"
       );
     }
   }
@@ -152,41 +157,42 @@ const weaker = {
   ForgetClear: "NoResurrect",
 };
 
-it.layer(protocolLayer, { excludeTestServices: true })(
-  "join intake outbox",
-  (test) => {
-    test.effect("exhausts the bounded protocol with no queued states", () =>
-      Effect.gen(function* safety() {
-        const outcome = yield* check("");
-        expect(outcome.kind === "checked" && outcome.distinct).toBeGreaterThan(
-          90_000
-        );
-        expect(outcome.kind).toBe("checked");
+it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+  excludeTestServices: true,
+})("join intake outbox", (test) => {
+  test.effect("exhausts the bounded protocol with no queued states", () =>
+    Effect.gen(function* safety() {
+      const outcome = yield* check("safe");
+      expect(outcome).toEqual({
+        kind: "checked",
+        distinct: 111_158,
+        generated: 620_905,
+        depth: 21,
+      });
+    })
+  );
+
+  for (const [model, violated] of Object.entries(weaker)) {
+    test.effect(`${model} breaks ${violated}`, () =>
+      Effect.gen(function* mutation() {
+        const outcome = yield* check(model);
+
+        expect(outcome).toMatchObject({
+          kind: "counterexample",
+          kindDetail: "invariant",
+          violated: `State::${violated}`,
+        });
+        expect(
+          outcome.kind === "counterexample" && outcome.trace.length
+        ).toBeGreaterThan(0);
+
+        if (
+          outcome.kind === "counterexample" &&
+          (model === "Unordered" || model === "StaleAck")
+        ) {
+          yield* replay(outcome.trace, model === "StaleAck");
+        }
       })
     );
-
-    for (const [suffix, violated] of Object.entries(weaker)) {
-      test.effect(`${suffix} breaks ${violated}`, () =>
-        Effect.gen(function* mutation() {
-          const outcome = yield* check(suffix);
-
-          expect(outcome).toMatchObject({
-            kind: "counterexample",
-            kindDetail: "invariant-violation",
-            violated,
-          });
-          expect(
-            outcome.kind === "counterexample" && outcome.trace.length
-          ).toBeGreaterThan(0);
-
-          if (
-            outcome.kind === "counterexample" &&
-            (suffix === "Unordered" || suffix === "StaleAck")
-          ) {
-            yield* replay(outcome.trace, suffix === "StaleAck");
-          }
-        })
-      );
-    }
   }
-);
+});

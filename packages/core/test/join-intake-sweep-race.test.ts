@@ -1,5 +1,11 @@
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { makeBarrier, replayTrace } from "@rat-stack/spec";
+import {
+  SpecChecker,
+  spockLayer,
+  makeBarrier,
+  replayTrace,
+} from "@rat-stack/spec";
 import type { TraceDriver } from "@rat-stack/spec";
 import {
   Context,
@@ -16,7 +22,6 @@ import { IntakeErasure } from "../src/intake-erase.js";
 import { ContactRefSchema } from "../src/intake-events.js";
 import { IntakeSweep } from "../src/intake-sweep.js";
 import { JoinContactStore } from "../src/join-contact-store.js";
-import { checkSpec, protocolLayer } from "./fixtures/protocol-spec.js";
 import { makeScriptedIntakeEvents } from "./fixtures/scripted-intake-events.js";
 import { scriptedIntakeLayer } from "./fixtures/scripted-intake.js";
 
@@ -24,19 +29,21 @@ const module = "JoinIntakeSweepRace";
 
 const submissionId = "sweep-submission";
 
+const budget = "20 seconds";
+
 const check = Effect.fnUntraced(function* check(
-  suffix: "" | "CrashWindow" | "Unversioned"
+  model: "safe" | "CrashWindow" | "Unversioned"
 ) {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const base = path.resolve(import.meta.dirname, "../spec", module);
 
-  return yield* checkSpec({
-    budget: "20 seconds",
-    cfg: yield* files.readFileString(`${base}${suffix}.cfg`),
-    module,
-    spec: yield* files.readFileString(`${base}.tla`),
-  });
+  const spec = yield* files.readFileString(
+    path.resolve(import.meta.dirname, "../spec", `${module}.spock`)
+  );
+
+  return yield* SpecChecker.use((checker) =>
+    checker.check({ budget, model, module, spec })
+  );
 });
 
 type Barrier = Effect.Success<ReturnType<typeof makeBarrier>>;
@@ -188,15 +195,15 @@ const startRace = Effect.fnUntraced(function* startRace(guarded: boolean) {
 
   const driver: TraceDriver<Effect.Success<typeof observe>> = {
     actions: new Map([
-      ["PreMark", advance(erasing, preMark, storeMarker)],
-      ["Select", advance(sweeping, select, idle)],
-      ["Idle", advance(sweeping, idle, readEmpty)],
-      ["ReadEmpty", advance(sweeping, readEmpty, cleanup)],
-      ["StoreMarker", advance(erasing, storeMarker, postMark)],
-      ["PostMark", advance(erasing, postMark, deleteFails)],
-      ["DeleteFails", advance(erasing, deleteFails, returnPending)],
+      ["State::PreMark", advance(erasing, preMark, storeMarker)],
+      ["State::Select", advance(sweeping, select, idle)],
+      ["State::Idle", advance(sweeping, idle, readEmpty)],
+      ["State::ReadEmpty", advance(sweeping, readEmpty, cleanup)],
+      ["State::StoreMarker", advance(erasing, storeMarker, postMark)],
+      ["State::PostMark", advance(erasing, postMark, deleteFails)],
+      ["State::DeleteFails", advance(erasing, deleteFails, returnPending)],
       [
-        "ReturnPending",
+        "State::ReturnPending",
         Effect.fnUntraced(function* pending() {
           yield* returnPending.release;
           const counts = yield* Fiber.join(erasing);
@@ -204,7 +211,7 @@ const startRace = Effect.fnUntraced(function* startRace(guarded: boolean) {
         }),
       ],
       [
-        "Cleanup",
+        "State::Cleanup",
         Effect.fnUntraced(function* clear() {
           yield* cleanup.release;
           const counts = yield* Fiber.join(sweeping);
@@ -214,8 +221,8 @@ const startRace = Effect.fnUntraced(function* startRace(guarded: boolean) {
     ]),
     observe,
     project: ({ state }) => ({
-      indexed: state.indexed === "TRUE",
-      marker: state.marker === "TRUE",
+      indexed: state.indexed === "true",
+      marker: state.marker === "true",
       version: Number(state.version),
     }),
   };
@@ -237,104 +244,111 @@ const startRace = Effect.fnUntraced(function* startRace(guarded: boolean) {
   return { driver, recover };
 });
 
-const prefix = ["PreMark", "Select", "Idle", "ReadEmpty", "StoreMarker"];
+const prefix = [
+  "State::PreMark",
+  "State::Select",
+  "State::Idle",
+  "State::ReadEmpty",
+  "State::StoreMarker",
+];
 
-it.layer(protocolLayer, { excludeTestServices: true })(
-  "join intake sweep cleanup",
-  (test) => {
-    test.effect(
-      "clearing only the selected version keeps returned pending erasures findable",
-      () =>
-        Effect.gen(function* guardedSafety() {
-          const result = yield* check("");
-          expect(result).toMatchObject({ kind: "checked" });
-          expect(
-            result.kind === "checked" && result.distinct
-          ).toBeGreaterThanOrEqual(34);
-        })
-    );
+it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+  excludeTestServices: true,
+})("join intake sweep cleanup", (test) => {
+  test.effect(
+    "clearing only the selected version keeps returned pending erasures findable",
+    () =>
+      Effect.gen(function* guardedSafety() {
+        const result = yield* check("safe");
+        expect(result).toEqual({
+          kind: "checked",
+          distinct: 34,
+          generated: 43,
+          depth: 10,
+        });
+      })
+  );
 
-    test.effect(
-      "a crash before the second mark can strand a marker even with versioned cleanup",
-      () =>
-        Effect.gen(function* crashWindow() {
-          const result = yield* check("CrashWindow");
-          expect(result).toMatchObject({
-            kind: "counterexample",
-            kindDetail: "invariant-violation",
-            violated: "CrashOrReturnFindable",
-          });
+  test.effect(
+    "a crash before the second mark can strand a marker even with versioned cleanup",
+    () =>
+      Effect.gen(function* crashWindow() {
+        const result = yield* check("CrashWindow");
+        expect(result).toMatchObject({
+          kind: "counterexample",
+          kindDetail: "invariant",
+          violated: "State::CrashOrReturnFindable",
+        });
 
-          if (result.kind === "counterexample") {
-            expect(result.trace.slice(1).map((step) => step.action)).toEqual([
-              ...prefix,
-              "StopBeforePostMark",
-              "Cleanup",
-            ]);
-            expect(result.trace.at(-1)?.state).toMatchObject({
-              indexed: "FALSE",
-              marker: "TRUE",
-            });
-          }
-        })
-    );
-
-    test.effect(
-      "the same stale cleanup loses the next erase retry only without the version guard",
-      () =>
-        Effect.gen(function* replayCleanup() {
-          const result = yield* check("Unversioned");
-          expect(result).toMatchObject({
-            kind: "counterexample",
-            kindDetail: "invariant-violation",
-            violated: "ReturnedPendingFindable",
-          });
-
-          if (result.kind !== "counterexample") {
-            return;
-          }
-
-          const { trace } = result;
-          expect(trace.slice(1).map((step) => step.action)).toEqual([
+        if (result.kind === "counterexample") {
+          expect(result.trace.slice(1).map((step) => step.action)).toEqual([
             ...prefix,
-            "PostMark",
-            "DeleteFails",
-            "ReturnPending",
-            "Cleanup",
+            "State::StopBeforePostMark",
+            "State::Cleanup",
           ]);
+          expect(result.trace.at(-1)?.state).toMatchObject({
+            indexed: "false",
+            marker: "true",
+          });
+        }
+      })
+  );
 
-          const unguarded = yield* startRace(false);
-          yield* replayTrace(trace, unguarded.driver);
-          expect(yield* unguarded.driver.observe).toMatchObject({
-            indexed: false,
-            marker: true,
-          });
-          expect(yield* unguarded.recover).toMatchObject({
-            attempts: 0,
-            state: { indexed: false, marker: true },
-          });
+  test.effect(
+    "the same stale cleanup loses the next erase retry only without the version guard",
+    () =>
+      Effect.gen(function* replayCleanup() {
+        const result = yield* check("Unversioned");
+        expect(result).toMatchObject({
+          kind: "counterexample",
+          kindDetail: "invariant",
+          violated: "State::ReturnedPendingFindable",
+        });
 
-          const guarded = yield* startRace(true);
+        if (result.kind !== "counterexample") {
+          return;
+        }
 
-          const divergence = yield* replayTrace(trace, guarded.driver).pipe(
-            Effect.catchTag("TraceDivergence", Effect.succeed)
-          );
+        const { trace } = result;
+        expect(trace.slice(1).map((step) => step.action)).toEqual([
+          ...prefix,
+          "State::PostMark",
+          "State::DeleteFails",
+          "State::ReturnPending",
+          "State::Cleanup",
+        ]);
 
-          expect(yield* guarded.driver.observe).toMatchObject({
-            indexed: true,
-            marker: true,
-          });
-          expect(divergence).toMatchObject({
-            actual: { indexed: true, marker: true },
-            expected: { indexed: false, marker: true },
-            index: trace.length - 1,
-          });
-          expect(yield* guarded.recover).toMatchObject({
-            attempts: 1,
-            counts: { erased: 1 },
-            state: { indexed: false, marker: false },
-          });
-        })
-    );
-  }
-);
+        const unguarded = yield* startRace(false);
+        yield* replayTrace(trace, unguarded.driver);
+        expect(yield* unguarded.driver.observe).toMatchObject({
+          indexed: false,
+          marker: true,
+        });
+        expect(yield* unguarded.recover).toMatchObject({
+          attempts: 0,
+          state: { indexed: false, marker: true },
+        });
+
+        const guarded = yield* startRace(true);
+
+        const divergence = yield* replayTrace(trace, guarded.driver).pipe(
+          Effect.catchTag("TraceDivergence", Effect.succeed)
+        );
+
+        expect(yield* guarded.driver.observe).toMatchObject({
+          indexed: true,
+          marker: true,
+        });
+        expect(divergence).toMatchObject({
+          actual: { indexed: true, marker: true },
+          expected: { indexed: false, marker: true },
+          index: trace.length - 1,
+        });
+        expect(yield* guarded.recover).toMatchObject({
+          attempts: 1,
+          counts: { erased: 1 },
+          state: { indexed: false, marker: false },
+        });
+      })
+  );
+});
