@@ -1,6 +1,3 @@
-// oxlint-disable-next-line typescript/triple-slash-reference -- The Worker runtime module has no Node-resolvable declaration of its own.
-/// <reference path="./cloudflare-workers.d.ts" />
-
 import {
   Sandbox,
   SandboxError,
@@ -20,7 +17,6 @@ import type {
 } from "@rat-stack/capability/sandbox";
 import { checkProgram } from "@rat-stack/capability/sandbox-program";
 import {
-  Context,
   Duration,
   Effect,
   Fiber,
@@ -30,6 +26,7 @@ import {
   Semaphore,
 } from "effect";
 
+import { WorkerRpcRuntime } from "./rpc-runtime.js";
 import { StubDisposeFailed } from "./stub-dispose-failed.js";
 
 interface ReleasableStub {
@@ -155,29 +152,6 @@ const disposeQuietly = (stub: ReleasableStub): Effect.Effect<void> =>
 const decodeCallInput = Schema.decodeUnknownOption(Schema.Json);
 
 const decodeCallName = Schema.decodeUnknownOption(Schema.String);
-
-export interface WorkerRpcRuntimeService {
-  readonly load: Effect.Effect<
-    { readonly RpcTarget: new () => object },
-    SandboxError
-  >;
-}
-
-export const WorkerRpcRuntime = Context.Reference<WorkerRpcRuntimeService>(
-  "@rat-stack/site/WorkerRpcRuntime",
-  {
-    defaultValue: () => ({
-      load: Effect.tryPromise({
-        catch: (error) =>
-          sandboxError(
-            "protocol",
-            `Unable to load the Cloudflare RPC runtime: ${messageOf(error)}`
-          ),
-        try: () => import("cloudflare:workers"),
-      }),
-    }),
-  }
-);
 
 const makeRpcDispatcher = Effect.fn("makeRpcDispatcher")(
   function* makeRpcDispatcher(

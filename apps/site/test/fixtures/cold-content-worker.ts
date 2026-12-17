@@ -5,10 +5,10 @@ import { HttpRouter } from "effect/http";
 
 import { mischiefRoutes, readerResponseHeaders } from "../../src/app.js";
 import { staticAssetGeneration } from "../../src/bundled-content.generated.js";
+import { siteSandbox } from "../../src/code-mode.js";
 import { ContentStore } from "../../src/content-store.js";
 import { privateObservability } from "../../src/observability.js";
 import { withReaderWebsite } from "../../src/reader-website.js";
-import { layerWorkerLoader, sandboxLimits } from "../../src/sandbox-loader.js";
 import { StaticAssets } from "../../src/static-assets.js";
 import { workerAssetsLayer } from "../../src/worker-content.js";
 
@@ -51,14 +51,13 @@ export default class ColdContentWorker extends Cloudflare.Worker<ColdContentWork
       mischiefRoutes({ assets, contentStore: store }).pipe(
         Layer.provide(AlchemyHttp.Platform),
         Layer.provide(
-          layerWorkerLoader(
-            {
+          siteSandbox({
+            CODE_SANDBOX: {
               load: () => {
                 throw new Error("Unexpected sandbox request");
               },
             },
-            sandboxLimits
-          )
+          })
         )
       )
     ).pipe(Effect.orDie);

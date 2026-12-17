@@ -40,6 +40,9 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/capability`**:
   - Path: `packages/capability`
   - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections
+- **`@rat-stack/code-mode`**:
+  - Path: `packages/code-mode`
+  - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
 - **`@rat-stack/core`**:
   - Path: `packages/core`
   - Role: Shared `inspectFile`, `search`, and `read` contracts; `inspectFile` handler, lifecycle machine, and `FileInspector`

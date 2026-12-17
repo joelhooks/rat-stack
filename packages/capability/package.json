@@ -107,6 +107,16 @@
       "import": "./dist/to-web-mcp.js",
       "default": "./dist/to-web-mcp.js"
     },
+    "./sandbox-off": {
+      "types": "./src/sandbox-off.ts",
+      "import": "./dist/sandbox-off.js",
+      "default": "./dist/sandbox-off.js"
+    },
+    "./sandbox-node": {
+      "types": "./src/subprocess-layer.ts",
+      "import": "./dist/subprocess-layer.js",
+      "default": "./dist/subprocess-layer.js"
+    },
     "./sandbox-port": {
       "types": "./src/sandbox-port.ts",
       "import": "./dist/sandbox-port.js",

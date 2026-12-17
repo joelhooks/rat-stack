@@ -71,6 +71,7 @@ const isWithin = (filename: string, directory: string) =>
   filename === directory || filename.startsWith(`${directory}/`);
 
 const siteCartridges = [
+  { name: "code-mode", messageId: "codeModeSeam" },
   { name: "events", messageId: "eventsSeam" },
   { name: "flags", messageId: "flagsSeam" },
 ] as const;
@@ -922,6 +923,8 @@ const noCrossLayerImports = defineRule({
         "packages/capability cannot import packages/core domain code. Core depends on capability, so this import makes a cycle. Fix: move the shared type into `packages/capability`, or pass the value in as a parameter.",
       eventsBasinOwner:
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
+      codeModeSeam:
+        "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
       flagsSeam:

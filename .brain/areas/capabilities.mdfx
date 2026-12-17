@@ -135,7 +135,7 @@ The host decides each run's label: a timeout, parse error or host failure is mea
 On the site Worker, the program is its own module, so it cannot reach the executor's state.
 On the CLI the VM context holds no host function; the child reads guest output from a string outbox after each timed evaluation.
 Both limits are optional; zero is a valid limit.
-Production sets both: `sandboxLimits` in `apps/site/src/sandbox-loader.ts` for the site’s `/api/execute` and MCP `execute`, and `codeModeLimits` in `apps/cli/src/surfaces.ts` for the CLI's code mode.
+Production sets both: `sandboxLimits` in `packages/code-mode/src/cloudflare.ts` for the site’s `/api/execute` and MCP `execute`, and `codeModeLimits` in `apps/cli/src/surfaces.ts` for the CLI's code mode.
 The output cap clears the largest real `read` result, the changelog page, with room for it to grow; the call cap sits well above the documented examples and a search that reads every match.
 Cutting an over-cap value scans only up to the cap, but serializing what the program returned still costs time in proportion to its size.
 

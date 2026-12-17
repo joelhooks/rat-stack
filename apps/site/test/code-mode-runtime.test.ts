@@ -21,8 +21,8 @@ import {
 } from "../../../packages/capability/test/fixtures/sandbox-conformance.js";
 import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.js";
 import { backlinks } from "../src/capabilities/index.js";
+import { sandboxLimits } from "../src/code-mode.js";
 import { nodeContentLayer } from "../src/node-content.js";
-import { sandboxLimits } from "../src/sandbox-loader.js";
 import { allowedGuestGlobals } from "./fixtures/allowed-guest-globals.js";
 import CodeModeWorker, {
   AdmissionBalance,

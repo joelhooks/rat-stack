@@ -31,13 +31,13 @@ sources:
     publisher: "GitHub"
     note: "packages/capability/src/to-code-mode.ts"
     accessed: "2026-10-02"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/sandbox-worker-loader.ts
-    title: "apps/site/src/sandbox-worker-loader.ts"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/sandbox-worker-loader.ts
+    title: "packages/code-mode/src/sandbox-worker-loader.ts"
     publisher: "GitHub"
-    note: "apps/site/src/sandbox-worker-loader.ts"
+    note: "packages/code-mode/src/sandbox-worker-loader.ts"
     accessed: "2026-10-02"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/sandbox-loader.ts
-    title: "apps/site/src/sandbox-loader.ts"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/cloudflare.ts
+    title: "packages/code-mode/src/cloudflare.ts"
     publisher: "GitHub"
     note: "Configures the production sandbox limits."
     accessed: "2026-12-13"
@@ -108,8 +108,8 @@ Three typed calls use one outer request. This run measures neither latency nor t
 [`packages/capability/src/to-code-mode.ts`](https://github.com/joelhooks/rat-stack/blob/main/packages/capability/src/to-code-mode.ts) builds the catalog and TypeScript declarations. Every call from sandbox code returns to application code that validates input and runs the handler.
 That code encodes the output or declared failure.
 
-[`sandbox-worker-loader.ts`](https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/sandbox-worker-loader.ts) runs a fresh Dynamic Worker, a Worker loaded to execute sandbox code, with no outbound network.
-[`sandbox-loader.ts`](https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/sandbox-loader.ts) configures its limits:
+[`sandbox-worker-loader.ts`](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/sandbox-worker-loader.ts) runs a fresh Dynamic Worker, a Worker loaded to execute sandbox code, with no outbound network.
+[`cloudflare.ts`](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/cloudflare.ts) configures its limits:
 
 - A 100 ms CPU limit.
 - Five subrequests.

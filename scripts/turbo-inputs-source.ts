@@ -208,6 +208,7 @@ const parameterizedReadBoundaries = new Map(
         "packages/auth/tsconfig.json",
         "packages/*/package.json",
         "packages/*/src/**",
+        "packages/code-mode/README.md",
         "packages/events/README.md",
         "packages/flags/README.md",
         "tsconfig.base.json"
