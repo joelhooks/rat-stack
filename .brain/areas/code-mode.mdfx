@@ -31,7 +31,7 @@ sources:
     note: "What a program may call and what the host measures."
     accessed: "2026-12-16"
   - url: https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/PROVENANCE.md#clan-tails-code-mode-guest-hardening
-    title: "Clan Tails guest hardening"
+    title: "Credit for the guest hardening"
     publisher: "GitHub joelhooks/rat-stack"
     note: "Credit for module checks, global isolation and runtime tests."
     accessed: "2026-12-16"
@@ -68,9 +68,9 @@ The caller gets the result, captured logs, admitted calls in order and a `trunca
 
 Share only materialized values across requests, such as a parsed document. Never hand another request a stream or continuation that still needs I/O from the first request. This applies to an Effect `Cache`, a `ManagedRuntime` build and a long-lived XState [actor](/lore/lifecycles-are-machines). If you share a runtime, await its initialization in each request before handling it.
 
-Mischief’s [cartridge](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/cloudflare.ts) loads the guest runtime inside each run.
+The site’s [Code Mode cartridge](https://github.com/joelhooks/rat-stack/blob/2a61acd3dbd79ff390e0136c917fee80a90a697b/packages/code-mode/src/cloudflare.ts) loads the guest runtime inside each run.
 
-Test a burst of concurrent requests against a cold isolate. Even a probe of `/robots.txt` can warm the runtime and hide the fault. Clan Tails saw up to 49% of requests fail in cold bursts. Look for workerd error 1101 with “Cannot perform I/O on behalf of a different request”.
+Test a burst of concurrent requests against a cold isolate. Even a probe of `/robots.txt` can warm the runtime and hide the fault. One production adopter saw up to 49% of requests fail in cold bursts until it moved runtime setup into each request. Look for workerd error 1101 with “Cannot perform I/O on behalf of a different request”.
 
 ## The standard
 
@@ -94,7 +94,7 @@ Keep writes on a separate operator [surface](/lore/one-schema-three-surfaces). R
 4. Require an [idempotency](/lore/http-responses-need-validation) key so a retry cannot repeat the write.
 5. Record an audit receipt for the decision and outcome.
 
-These controls belong to the adopter. Front-desk runs code mode in production. Its write controls are expected upstream.
+These controls belong to the adopter. rat-stack's own hosted surface is read-only, so it ships none of them yet.
 
 ### Keep two walls around the guest
 
@@ -104,7 +104,7 @@ The [code-mode boundary](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bd
 
 ```
 
-The guest policy is the second wall. The host caps UTF-8 source at 65,536 bytes by default before parsing. It refuses imports and removes [forbidden globals](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-guest-globals.ts). Clan Tails contributed the guest hardening and runtime tests.
+The guest policy is the second wall. The host caps UTF-8 source at 65,536 bytes by default before parsing. It refuses imports and removes [forbidden globals](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-guest-globals.ts). An outside contributor wrote the guest hardening and runtime tests; [PROVENANCE.md](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/PROVENANCE.md#clan-tails-code-mode-guest-hardening) credits them.
 
 ```ts path=packages/capability/src/sandbox-program.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=7,83-92,146-150 title="Check bytes before parsing and reject module access"
 
