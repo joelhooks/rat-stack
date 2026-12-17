@@ -100,7 +100,9 @@ These controls belong to the adopter. Front-desk runs code mode in production. I
 
 The [code-mode boundary](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/SECURITY.md#principals) limits the guest to its supplied tools. On Workers, `globalOutbound: null` is the platform wall. It blocks direct outbound network access from the guest.
 
-See the [Worker Loader implementation](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/sandbox-worker-loader.ts).
+```ts path=packages/code-mode/src/sandbox-worker-loader.ts at=2a61acd3dbd79ff390e0136c917fee80a90a697b lines=494-500 {496} title="The host loads the guest without outbound access"
+
+```
 
 The guest policy is the second wall. The host caps UTF-8 source at 65,536 bytes by default before parsing. It refuses imports and removes [forbidden globals](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-guest-globals.ts). Clan Tails contributed the guest hardening and runtime tests.
 
@@ -121,7 +123,7 @@ Keep the log budget small within the output cap. Return logs only to the caller.
 5. Run the conformance and inventory checks below. Test a cold burst without a warm-up request.
 6. Deploy to a test origin and run the hosted smoke check against its HTTPS URL.
 
-```ts path=apps/site/src/worker.ts at=1319fc2e6bdb893722134079285fc8f77c7a7ee0 lines=343,401-404 title="The original Worker wiring now supplied by the cartridge"
+```ts path=packages/code-mode/src/cloudflare.ts at=2a61acd3dbd79ff390e0136c917fee80a90a697b lines=68-82 title="The cartridge declares the binding and supplies the sandbox layer"
 
 ```
 
@@ -140,6 +142,7 @@ Keep the log budget small within the output cap. Return logs only to the caller.
 ```
 
 ```sh
+pnpm --filter @rat-stack/code-mode test
 pnpm --filter @rat-stack/capability exec vitest run test/sandbox-conformance.test.ts
 pnpm --filter @rat-stack/site exec vitest run test/code-mode-runtime.test.ts
 ```
