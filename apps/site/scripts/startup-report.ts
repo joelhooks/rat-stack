@@ -62,7 +62,7 @@ const workerEntries = {
   Workshop: {
     build: {},
     directory: "dist/startup-workshop",
-    main: "../src/workshop-worker.ts",
+    main: "../src/workshop.ts",
   },
 };
 

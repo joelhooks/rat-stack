@@ -74,6 +74,7 @@ const siteCartridges = [
   { name: "code-mode", messageId: "codeModeSeam" },
   { name: "events", messageId: "eventsSeam" },
   { name: "flags", messageId: "flagsSeam" },
+  { name: "workshop", messageId: "workshopSeam" },
 ] as const;
 
 const isPackage = (filename: string) => isWithin(filename, "packages");
@@ -927,6 +928,8 @@ const noCrossLayerImports = defineRule({
         "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
+      workshopSeam:
+        "This module reaches the Workshop cartridge directly. Removing the isolated Worker would leave this import unresolved. Fix: wire Workshop only in `apps/site/src/workshop.ts`.",
       flagsSeam:
         "This module reaches the flags cartridge directly. Removing the adapter would leave this import unresolved. Fix: use `@rat-stack/core/flags` for the port and wire adapters only in `apps/site/src/flags.ts`.",
       infraOwner:
