@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainAi from "@alchemy.run/domain/Ai";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
+import { privateObservability } from "@rat-stack/core/observability-off";
 import {
   ImageVerifier,
   MemesModelLive,
@@ -20,7 +21,6 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { privateObservability } from "../../site/src/observability.js";
 import { getImage, putImage, verifyImage } from "./images.ts";
 import {
   acceptsBearer,

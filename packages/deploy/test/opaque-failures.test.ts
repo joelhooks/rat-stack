@@ -9,14 +9,12 @@ import { IntakeEventsUnavailable } from "../../core/src/intake-events-unavailabl
 import { InvalidInterestToken } from "../../core/src/invalid-interest-token.js";
 import { JoinContactUnreadable } from "../../core/src/join-contact-unreadable.js";
 import { JoinRetentionBackfillUnavailable } from "../../core/src/join-retention-unavailable.js";
-import { InvalidCrashTrace } from "../../crash/src/invalid-crash-trace.js";
 import { DeployStepError } from "../src/contracts.js";
 import { RollbackFailed } from "../src/rollback-failed.js";
 
 const opaqueFailures = [
   ["IntakeApplicationsUnavailable", IntakeApplicationsUnavailable],
   ["IntakeEventsUnavailable", IntakeEventsUnavailable],
-  ["InvalidCrashTrace", InvalidCrashTrace],
   ["InvalidInterestToken", InvalidInterestToken],
   ["JoinContactUnreadable", JoinContactUnreadable],
   ["JoinRetentionBackfillUnavailable", JoinRetentionBackfillUnavailable],

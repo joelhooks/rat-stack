@@ -1,11 +1,43 @@
 {
   "extends": ["//"],
   "tasks": {
-    "build": { "dependsOn": ["$TURBO_EXTENDS$", "check:expiry"] },
+    "build": {
+      "dependsOn": ["$TURBO_EXTENDS$", "check:expiry"]
+    },
     "check:expiry": {
       "dependsOn": ["^build"],
       "cache": false,
       "outputs": []
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/{local-storage,runtime-services,scratch-deploy}.ts"
+      ]
+    },
+    "check": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/{local-storage,runtime-services,scratch-deploy}.ts"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/{local-storage,runtime-services,scratch-deploy}.ts"
+      ]
+    },
+    "typecheck:fast": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/{local-storage,runtime-services,scratch-deploy}.ts"
+      ]
+    },
+    "typecheck:tsc": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/{local-storage,runtime-services,scratch-deploy}.ts"
+      ]
     }
   }
 }

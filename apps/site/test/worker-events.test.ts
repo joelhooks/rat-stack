@@ -1,6 +1,13 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { expect, it } from "@effect/vitest";
 import type { IdentityMode } from "@rat-stack/core/event-sink";
+import {
+  Flags,
+  decodeFlag,
+  eventFlags,
+  eventsIdentityMode,
+} from "@rat-stack/core/flags";
+import type { Flag } from "@rat-stack/core/flags";
 import { InterestDirectory } from "@rat-stack/core/interest";
 import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import type { ConfigError } from "effect/Config";
@@ -52,9 +59,7 @@ const runtimeServices = Layer.provideMerge(
   Cloudflare.Workers.RateLimitBinding,
   Layer.mergeAll(
     Layer.succeed(Cloudflare.Workers.WorkerEnvironment, workerEnvironment),
-    ConfigProvider.layer(
-      ConfigProvider.fromUnknown({ EVENTS_IDENTITY_MODE: "persistent" })
-    )
+    ConfigProvider.layer(ConfigProvider.fromUnknown({}))
   )
 );
 
@@ -63,7 +68,7 @@ interface Seen {
   readonly identityMode: IdentityMode;
 }
 
-const fetchThrough = (capture?: RequestCapture) =>
+const fetchThrough = (capture?: RequestCapture, liveFlags?: Flags["Service"]) =>
   Effect.acquireUseRelease(
     Effect.sync(() => {
       const previous = globalThis.__ALCHEMY_RUNTIME__;
@@ -101,7 +106,10 @@ const fetchThrough = (capture?: RequestCapture) =>
         const erasedWorkerInit: unknown = makeMischief(
           unavailableLegacyMcp,
           InterestDirectory.memory,
-          capture
+          capture,
+          undefined,
+          undefined,
+          liveFlags
         ).pipe(Effect.provide(runtimeServices));
 
         // SAFETY: runtimeServices provides the bindings Alchemy erases from the init effect type.
@@ -149,7 +157,7 @@ const fetchThrough = (capture?: RequestCapture) =>
   );
 
 it.effect(
-  "the Worker hands each request to the capture port with live settings and runs its background work through waitUntil",
+  "the Worker hands each request to the capture port with default or live settings and runs its background work through waitUntil",
   () =>
     Effect.gen(function* wireCapture() {
       const seen = yield* Ref.make<readonly Seen[]>([]);
@@ -171,12 +179,24 @@ it.effect(
           return response;
         });
 
-      const result = yield* fetchThrough(capture);
+      const override = Flags.of({
+        registry: eventFlags,
+        get: Effect.fn("Flags.get")(<A>(flag: Flag<A>) =>
+          decodeFlag(flag)(
+            flag.name === eventsIdentityMode.name ? "persistent" : flag.default
+          )
+        ),
+      });
 
-      expect(result.status).toBe(404);
-      expect(result.backgroundRuns).toBe(1);
+      for (const flags of [undefined, override]) {
+        const result = yield* fetchThrough(capture, flags);
+
+        expect(result.status).toBe(404);
+        expect(result.backgroundRuns).toBe(1);
+      }
 
       expect(yield* Ref.get(seen)).toStrictEqual([
+        { captureCity: true, identityMode: "daily" },
         { captureCity: true, identityMode: "persistent" },
       ]);
     }).pipe(Effect.scoped)

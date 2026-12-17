@@ -92,10 +92,10 @@ import {
 import type { LegacyMcpRouter, JsonRpcEnvelope } from "./legacy-mcp/routing.js";
 import type { modernMcpLayer } from "./mcp-surface.js";
 import { acceptedMediaTypes, acceptsHtml } from "./negotiation.js";
+import { logRequestIncident } from "./observability.js";
 import { promptLibraryLayer } from "./prompt-library.js";
 import type { RateLimitName, RateLimits } from "./rate-limits.js";
 import { IncidentDetails, NoVerifyDetails } from "./reader-error-page.js";
-import { logRequestIncident } from "./request-incidents.js";
 import {
   hasSearchInput,
   searchKindOf,

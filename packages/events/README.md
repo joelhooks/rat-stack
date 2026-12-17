@@ -25,11 +25,13 @@ export { events, memoryEvents } from "@rat-stack/events/site";
    export { events, memoryEvents } from "@rat-stack/core/events-off";
    ```
 
-2. Delete `packages/events`.
-3. Delete the `@rat-stack/events` line in `apps/site/package.json`.
-4. Run `pnpm install`, `pnpm git-snapshot`, then `pnpm turbo run check test build --summarize`.
+2. Remove `@rat-stack/events` from `apps/site/package.json` and delete `packages/events`. Keep the site tests and the CLI unchanged.
+3. Delete every key beginning with `packages/events/` from `tools/oxlint/landmines/baseline.json`. The budget check rejects entries for deleted files.
+4. In `.brain/data/retention-policy.json`, move the `${id}VisitorSalt` row from `resources` to a retained-state record with the operator and disposition for each stage. Keep the Basin package and its bucket and stream policies. Intake also uses Basin.
+5. In `SPEC.md`, retire the L3 request geography citation and the L6 Events procedure. Keep the evidence labels and the remaining citations. Record the fallback in `README.md`, `AGENTS.md` and `.brain/areas/analytics.mdfx`. Keep the system page and historical code references.
+6. Run `pnpm install` to refresh `pnpm-lock.yaml`, then `pnpm git-snapshot`, `pnpm check:landmines` and `pnpm turbo run check test build --summarize`. Review the infrastructure plan separately before applying changes.
 
-The Worker builds and serves with capture off. Tests that read `memoryEvents` still run. They assert that telemetry never holds private values, which holds with nothing recorded.
+The disposable application check in `apps/site/test/cartridge-removal.test.ts` runs the fallback above with the package absent. It typechecks both apps including fixtures, runs Worker and privacy tests and checks that a planted CLI import fails. The full gate checks the repository records after removal.
 
 ### State disposition
 

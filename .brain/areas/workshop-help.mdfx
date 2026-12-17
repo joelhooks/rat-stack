@@ -35,7 +35,7 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "Rules that remove keys, tokens, private key blocks, and email addresses before storage."
     accessed: "2026-11-15"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/workshop-help/help-desk-durable-object.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/workshop/src/workshop-help/help-desk-durable-object.ts
     title: "Help desk Durable Object"
     publisher: "GitHub joelhooks/rat-stack"
     note: "SQLite storage, limits, newest-first pages, and the 14-day expiry alarm."

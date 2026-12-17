@@ -12,6 +12,7 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc --noEmit -p tsconfig.json",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/core... run --silent build",
     "test": "vitest run",
     "upload": "node scripts/upload.ts"
   },
@@ -19,6 +20,7 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@alchemy.run/domain": "2.0.0-beta.87",
     "@effect/platform-node": "4.2.0",
+    "@rat-stack/core": "workspace:*",
     "@rat-stack/memes": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"

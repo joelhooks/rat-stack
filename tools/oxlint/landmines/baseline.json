@@ -60,7 +60,7 @@
       "reason": "Waits for workerd startup and HTTP calls to the code-mode Worker."
     }
   ],
-  "apps/site/test/flag-control-runtime.test.ts": [
+  "packages/flags/test/flag-control-runtime.test.ts": [
     {
       "budget": [
         "test",
@@ -106,7 +106,7 @@
       "reason": "Waits for workerd to return every planted Durable Object failure through its operator RPC."
     }
   ],
-  "apps/site/test/flag-ledger-runtime.test.ts": [
+  "packages/flags/test/flag-ledger-runtime.test.ts": [
     {
       "budget": [
         "test",
@@ -205,7 +205,7 @@
       "reason": "Waits for repeated workerd RPCs to record attempts, then reads all journal pages."
     }
   ],
-  "apps/site/test/flag-read-runtime.test.ts": [
+  "packages/flags/test/flag-read-runtime.test.ts": [
     {
       "budget": [
         "test",

@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "effect/Arbitrary",
+          "effect/crypto/SecureRandom",
+          "effect/http/HttpBody",
+          "effect/http/HttpRouter",
+          "effect/http/HttpServerError",
+          "effect/http/HttpServerRequest",
+          "effect/http/HttpServerResponse",
+          "@effect/vitest"
+        ]
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

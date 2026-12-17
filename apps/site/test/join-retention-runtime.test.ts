@@ -6,13 +6,13 @@ import { Effect, Option, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import { durableObjectStorage } from "../../../packages/spec/test/fixtures/local-storage.js";
+import { localServices } from "../../../packages/spec/test/fixtures/runtime-services.js";
+import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
 import { JOIN_CONTACT_KEY } from "../src/interest/join-contact-cell.js";
-import { localServices } from "./fixtures/flag-ledger-client.js";
-import { durableObjectStorage } from "./fixtures/local-storage.js";
 import RetentionBackfillWorker, {
   SYNTHETIC_FAULT_SECRET,
 } from "./fixtures/retention-backfill-worker.js";
-import { deployScratch } from "./fixtures/scratch-deploy.js";
 
 const { test } = Test.make({
   dev: true,

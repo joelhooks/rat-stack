@@ -9,10 +9,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import {
-  traceObservability,
-  traceSettings,
-} from "../../site/src/observability.js";
+import { traceObservability, traceSettings } from "./observability.js";
 import { WebsiteContentManifestError } from "./website-content-manifest-error.js";
 
 const contentManifestPath = fileURLToPath(

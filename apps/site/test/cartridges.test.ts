@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer } from "effect";
+import { Effect, FileSystem, Layer, Path } from "effect";
 
 import { cartridgeMarkdown, loadCartridges } from "../scripts/cartridges.ts";
 import type { Cartridge } from "../scripts/cartridges.ts";
@@ -16,6 +16,15 @@ import {
   sitemapXml,
 } from "./content-fixture.js";
 import { fixtureBytes, generatedReaderPage } from "./generated-content.js";
+
+const installedCartridges = Effect.gen(function* loadInstalled() {
+  const path = yield* Path.Path;
+  const root = path.resolve(import.meta.dirname, "../../..");
+
+  const systems = new Set(sitemapMarkdown().match(/\/systems\/[a-z0-9-]+/gu));
+
+  return yield* loadCartridges(root, systems);
+});
 
 const fixtureGraph = (entries: readonly Cartridge[]) => {
   const graph = graphBuilder();
@@ -100,17 +109,21 @@ it.layer(NodeServices.layer)((test) => {
   );
 });
 
-it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
+const catalogLayer = Layer.mergeAll(
+  NodeServices.layer,
+  ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer))
+);
+
+it.layer(catalogLayer)((test) => {
   test.effect(
     "the catalog and package are reachable from each cartridge fragment",
     () =>
       Effect.gen(function* traverse() {
-        for (const [slug, system] of [
-          ["events", "analytics"],
-          ["code-mode", "code-mode"],
-          ["turbo-cache", "turbo-cache"],
-        ] as const) {
-          const nodeId = `cartridge:${slug}`;
+        const installed = yield* installedCartridges;
+        expect(installed.length).toBeGreaterThan(0);
+
+        for (const cartridge of installed) {
+          const nodeId = `cartridge:${cartridge.slug}`;
 
           const result = yield* siteNeighbors.handler({
             nodeId,
@@ -118,59 +131,79 @@ it.layer(ContentStore.layer.pipe(Layer.provide(nodeAssetsLayer)))((test) => {
           });
 
           expect(
-            yield* siteNeighbors.handler({ nodeId: `/cartridges#${slug}` })
+            yield* siteNeighbors.handler({
+              nodeId: `/cartridges#${cartridge.slug}`,
+            })
           ).toEqual(result);
+
+          const expectedNeighbors = [
+            "page:/cartridges",
+            "page:/lore/cartridges",
+            ...(cartridge.systems ?? []).map(
+              (system) => `page:/systems/${system}`
+            ),
+            `package:${cartridge.name}`,
+            "repo:joelhooks/rat-stack",
+            ...(cartridge.pin?.repo === undefined
+              ? []
+              : [
+                  `package:${cartridge.pin.name}`,
+                  `repo:${cartridge.pin.repo}`,
+                ]),
+          ];
+
           expect(result.neighbors.map((row) => row.node.id)).toEqual(
-            expect.arrayContaining([
-              "page:/cartridges",
-              "page:/lore/cartridges",
-              `page:/systems/${system}`,
-              `package:@rat-stack/${slug}`,
-              "repo:joelhooks/rat-stack",
-              ...(slug === "turbo-cache"
-                ? [
-                    "repo:joelhooks/alchemy-turbo-cache",
-                    "package:alchemy-turbo-cache",
-                  ]
-                : []),
-            ])
+            expect.arrayContaining(expectedNeighbors)
           );
         }
       })
   );
-});
 
-it("shares the reader's evidence with agents, sitemaps and the social card", () => {
-  const html = generatedReaderPage("/cartridges");
-  const md = fixtureBytes("/cartridges.md").toString("utf-8");
+  test.effect(
+    "shares the reader's evidence with agents, sitemaps and the social card",
+    () =>
+      Effect.gen(function* verifyCatalogSurfaces() {
+        const installed = yield* installedCartridges;
+        expect(installed.length).toBeGreaterThan(0);
 
-  for (const fact of [
-    "cartridge:events",
-    "Automated removal",
-    "Documented removal",
-    "Lint-enforced seam",
-    "Vendor isolation",
-    "Production exclusion",
-    "Adoption tested",
-    "Removal unverified",
-    "better-auth",
-    "alchemy-turbo-cache",
-  ]) {
-    expect(html).toContain(fact);
-    expect(md).toContain(fact);
-  }
+        const html = generatedReaderPage("/cartridges");
+        const md = fixtureBytes("/cartridges.md").toString("utf-8");
+        const fullText = llmsFullText(origin);
 
-  expect(html).toContain('id="code-mode"');
-  expect(html).not.toContain("siteNeighbors({");
-  expect(md).toContain(
-    'siteNeighbors({ nodeId: "cartridge:events", direction: "both" })'
-  );
-  expect(llmsText(origin)).toContain("/cartridges.md");
-  expect(llmsFullText(origin)).toContain("cartridge:code-mode");
-  expect(sitemapXml(origin)).toContain(`${origin}/cartridges<`);
-  expect(sitemapMarkdown()).toContain("/cartridges");
-  expect(html).toContain("/og/cartridges.png?v=");
-  expect(fixtureBytes("/og/cartridges.png").subarray(1, 4).toString()).toBe(
-    "PNG"
+        for (const cartridge of installed) {
+          const nodeId = `cartridge:${cartridge.slug}`;
+
+          const hasAutomatedRemoval = cartridge.proofs.some(
+            ({ label }) => label === "Automated removal"
+          );
+
+          const facts = [
+            nodeId,
+            ...cartridge.proofs.map(({ label }) => label),
+            ...(hasAutomatedRemoval ? [] : ["Removal unverified"]),
+            ...(cartridge.pin ? [cartridge.pin.name] : []),
+          ];
+
+          for (const fact of facts) {
+            expect(html, cartridge.slug).toContain(fact);
+            expect(md, cartridge.slug).toContain(fact);
+          }
+
+          expect(html, cartridge.slug).toContain(`id="${cartridge.slug}"`);
+          expect(md, cartridge.slug).toContain(
+            `siteNeighbors({ nodeId: "${nodeId}", direction: "both" })`
+          );
+          expect(fullText, cartridge.slug).toContain(nodeId);
+        }
+
+        expect(html).not.toContain("siteNeighbors({");
+        expect(llmsText(origin)).toContain("/cartridges.md");
+        expect(sitemapXml(origin)).toContain(`${origin}/cartridges<`);
+        expect(sitemapMarkdown()).toContain("/cartridges");
+        expect(html).toContain("/og/cartridges.png?v=");
+        expect(
+          fixtureBytes("/og/cartridges.png").subarray(1, 4).toString()
+        ).toBe("PNG");
+      })
   );
 });

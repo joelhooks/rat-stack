@@ -84,7 +84,12 @@ it.layer(NodeServices.layer)("content task cache", (test) => {
           })
         );
 
-        for (const pkg of ["code-snippets", "core", "flags", "intake-live"]) {
+        for (const pkg of [
+          "code-snippets",
+          "core",
+          "devtools",
+          "intake-live",
+        ]) {
           yield* write(
             `packages/${pkg}/package.json`,
             JSON.stringify({ name: `@rat-stack/${pkg}` })

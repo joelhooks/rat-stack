@@ -303,7 +303,7 @@
       "outputs": []
     },
     "@rat-stack/site#test": {
-      "dependsOn": ["build", "test:runtime"],
+      "dependsOn": ["build", "test:runtime", "@rat-stack/devtools#build"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -339,15 +339,11 @@
         "!$TURBO_ROOT$/packages/*/.alchemy/local/**",
         "!$TURBO_ROOT$/packages/*/.alchemy/bundles/**",
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json",
-        "!test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts"
+        "!test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts"
       ]
     },
     "@rat-stack/site#test:runtime": {
-      "dependsOn": [
-        "@rat-stack/core#build",
-        "@rat-stack/flags#build",
-        "@rat-stack/intake-live#build"
-      ],
+      "dependsOn": ["@rat-stack/core#build", "@rat-stack/intake-live#build"],
       "env": ["CI"],
       "inputs": [
         "package.json",
@@ -356,7 +352,8 @@
         "src/**",
         "!src/**/*.generated.*",
         "test/fixtures/**",
-        "test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/**",
+        "test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts",
         ".env.schema",
         "$TURBO_ROOT$/.env.schema",
         "$TURBO_ROOT$/package.json",
@@ -431,7 +428,7 @@
         "$TURBO_ROOT$/packages/capability/test/**",
         "$TURBO_ROOT$/packages/catalog/test/Feedback.property.test.ts",
         "$TURBO_ROOT$/packages/database/test/run-log.test.ts",
-        "$TURBO_ROOT$/packages/events/test/request-geo.test.ts",
+        "$TURBO_ROOT$/packages/*/test/request-geo.test.ts",
         "$TURBO_ROOT$/packages/swag/formal/**",
         "$TURBO_ROOT$/packages/swag/scripts/check-lean.ts",
         "$TURBO_ROOT$/packages/swag/test/Shelf.lean.oracle.ts",
@@ -443,6 +440,7 @@
         "$TURBO_ROOT$/.brain/resources/lore/epistemic-telemetry.mdfx",
         "$TURBO_ROOT$/packages/spec/test/ledger.test.ts",
         "$TURBO_ROOT$/apps/web/test/production-bundle.test.ts",
+        "$TURBO_ROOT$/apps/site/test/cartridge-removal.test.ts",
         "$TURBO_ROOT$/apps/site/test/join-contact*.test.ts",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/tools/**",
@@ -522,159 +520,6 @@
       "outputs": ["dist/**"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
-    "@rat-stack/catalog-server#build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/catalog-server#typecheck": {
-      "dependsOn": ["^typecheck"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/catalog-server#typecheck:tsc": {
-      "dependsOn": ["^typecheck:tsc"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/catalog-server#typecheck:fast": {
-      "dependsOn": ["^typecheck:fast"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/catalog-server#test": {
-      "dependsOn": ["build"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/site/src/observability.ts"
-      ]
-    },
-    "@rat-stack/swag-server#build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/swag-server#typecheck": {
-      "dependsOn": ["^typecheck"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/swag-server#typecheck:tsc": {
-      "dependsOn": ["^typecheck:tsc"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/swag-server#typecheck:fast": {
-      "dependsOn": ["^typecheck:fast"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/swag-server#test": {
-      "dependsOn": ["build"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/site/src/observability.ts"
-      ]
-    },
-    "@rat-stack/memes-server#build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/memes-server#typecheck": {
-      "dependsOn": ["^typecheck"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/memes-server#typecheck:tsc": {
-      "dependsOn": ["^typecheck:tsc"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/memes-server#typecheck:fast": {
-      "dependsOn": ["^typecheck:fast"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "$TURBO_ROOT$/apps/site/src/observability.ts",
-        "$TURBO_ROOT$/apps/site/src/native-tracer.ts",
-        "$TURBO_ROOT$/apps/site/src/cloudflare-workers.d.ts"
-      ]
-    },
-    "@rat-stack/memes-server#test": {
-      "dependsOn": ["build"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/site/src/observability.ts"
-      ]
-    },
     "@rat-stack/deploy#typecheck": {
       "dependsOn": ["^typecheck"],
       "outputs": [],
@@ -727,6 +572,11 @@
         "$TURBO_ROOT$/.brain/**",
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json"
       ]
+    },
+    "@rat-stack/private-wiki#test": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "inputs": ["$TURBO_DEFAULT$", "README.md"]
     }
   }
 }
