@@ -3,9 +3,8 @@ import { Flags } from "@rat-stack/core/flags";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { siteSandbox } from "../code-mode.js";
 import { liveFlagsLayer } from "../flags.js";
-import { layerWorkerLoader, sandboxLimits } from "../sandbox-loader.js";
-import type { WorkerLoaderBinding } from "../sandbox-worker-loader.js";
 import { workerAssetsLayer } from "../worker-content.js";
 import { legacySessionFetch } from "./session.js";
 import type { StoredSession } from "./session.js";
@@ -14,19 +13,14 @@ const SESSION_KEY = "session";
 
 const loadLegacyMcpRuntime = Effect.promise(() => import("./runtime.js"));
 
-export const legacyMcpSandbox = (loader: WorkerLoaderBinding) =>
-  Layer.merge(layerWorkerLoader(loader, sandboxLimits), workerAssetsLayer);
+export const legacyMcpSandbox = (
+  environment: Cloudflare.WorkerEnvironment["Service"]
+) => Layer.merge(siteSandbox(environment), workerAssetsLayer);
 
 export default class LegacyMcp extends Cloudflare.DurableObject<LegacyMcp>()(
   "LegacyMcp",
   Effect.gen(function* makeLegacyMcp() {
     const environment = yield* Cloudflare.WorkerEnvironment;
-
-    // SAFETY: the object shares its Worker's environment. The Worker declares this binding; the object only reads it. This is the one boundary cast.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the object shares its Worker's environment, which Alchemy types as a dictionary.
-    const bindings = environment as {
-      readonly CODE_SANDBOX: WorkerLoaderBinding;
-    };
 
     const state = yield* Cloudflare.DurableObjectState;
 
@@ -35,7 +29,7 @@ export default class LegacyMcp extends Cloudflare.DurableObject<LegacyMcp>()(
     const { legacyMcpRuntime } = yield* loadLegacyMcpRuntime;
 
     const forward = yield* legacyMcpRuntime(
-      legacyMcpSandbox(bindings.CODE_SANDBOX),
+      legacyMcpSandbox(environment),
       flags
     );
 

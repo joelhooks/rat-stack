@@ -8,6 +8,8 @@ export {
   type SearchMatch,
 } from "./catalog.js";
 
+export { projectDiscovery } from "./discovery.js";
+
 export { SandboxDiagnostic } from "./sandbox-diagnostic-schema.js";
 
 export { ExecuteError, ExecuteFailure } from "./execute-error.js";

@@ -8,7 +8,6 @@ import type * as Scope from "effect/Scope";
 
 import type { MischiefRouteOptions } from "../src/app.js";
 import type { RateLimitBindings } from "../src/rate-limits.js";
-import type { WorkerLoaderBinding } from "../src/sandbox-worker-loader.js";
 import { makeMischief } from "../src/worker.js";
 import type { RequestCapture } from "../src/worker.js";
 import { untouchedRawExecutionContext } from "./fixtures/execution-context.js";
@@ -41,7 +40,7 @@ const workerEnvironment = {
     load: () => {
       throw new Error("The events request must not invoke the sandbox");
     },
-  } satisfies WorkerLoaderBinding,
+  },
   WEBSITE: { fetch: fetchFixtureAsset },
 };
 

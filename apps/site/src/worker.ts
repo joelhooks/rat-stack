@@ -30,6 +30,7 @@ import { feedbackGatewayBuild } from "./auth/build-options.js";
 import type { feedbackAccess } from "./auth/feedback-access.js";
 import { feedbackInfrastructure } from "./auth/infrastructure.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
+import { declareCodeSandbox, siteSandbox } from "./code-mode.js";
 import { mischiefConfigFingerprint } from "./config-fingerprint.js";
 import { ContentStore } from "./content-store.js";
 import CrashTail from "./crash-tail.js";
@@ -64,8 +65,6 @@ import {
   observeRequestIncidents,
 } from "./request-incidents.js";
 import { observeRequestLog } from "./request-log.js";
-import { layerWorkerLoader, sandboxLimits } from "./sandbox-loader.js";
-import type { WorkerLoaderBinding } from "./sandbox-worker-loader.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
 import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
 import {
@@ -190,11 +189,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
 
   // SAFETY: these are the native runtime bindings declared above. Alchemy types the environment as a dictionary it fills in at runtime, so this is the one boundary cast.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Alchemy types the Worker environment as a dictionary, so the declared bindings need one boundary cast.
-  const bindings = environment as RateLimitBindings & {
-    readonly CODE_SANDBOX: WorkerLoaderBinding;
-  };
-
-  const loader = bindings.CODE_SANDBOX;
+  const bindings = environment as RateLimitBindings;
 
   const rateLimits = rateLimitsFrom({
     API_PER_IP: bindings.API_PER_IP,
@@ -340,7 +335,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
       ),
     },
   }).pipe(
-    Layer.provide(layerWorkerLoader(loader, sandboxLimits)),
+    Layer.provide(siteSandbox(environment)),
     Layer.provide(
       joinServices === undefined
         ? Layer.empty
@@ -399,9 +394,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
 });
 
 const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
-  if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
-    yield* Cloudflare.WorkerLoader("CODE_SANDBOX");
-  }
+  yield* declareCodeSandbox;
 
   const feedback = (yield* feedbackInfrastructure).pipe(Option.getOrUndefined);
   const liveFlags = yield* Flags.pipe(Effect.provide(liveFlagsLayer));

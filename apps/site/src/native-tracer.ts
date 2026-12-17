@@ -1,3 +1,6 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- Infra compiles the Worker from its imports and needs the site runtime declarations.
+/// <reference path="./cloudflare-workers.d.ts" />
+
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import {

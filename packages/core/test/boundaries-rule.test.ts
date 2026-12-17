@@ -160,6 +160,32 @@ describe("architecture boundary rules", () => {
     }
   );
 
+  lintTest(
+    "lets only the site seam import the code mode cartridge",
+    (fixture) => {
+      for (const source of [
+        'import { Sandbox } from "@rat-stack/code-mode";',
+        'export * from "@rat-stack/code-mode/site";',
+        'const adapter = import("@rat-stack/code-mode/cloudflare");',
+        'const sandbox = require("@rat-stack/code-mode/node");',
+        'type Off = typeof import("@rat-stack/code-mode/off");',
+        'export * from "../../../../packages/code-mode/src/cloudflare.js";',
+      ]) {
+        for (const area of [
+          "apps/site/src",
+          "apps/site/test",
+          "packages/core/test",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the code mode cartridge directly."
+          );
+        }
+
+        fixture("packages/code-mode/test", source).passes();
+      }
+    }
+  );
+
   lintTest("lets only the site seam import the events cartridge", (fixture) => {
     for (const source of [
       'import { events } from "@rat-stack/events/site";',

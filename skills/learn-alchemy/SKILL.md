@@ -71,7 +71,7 @@ The Stack is an Effect. Importing it describes work. The CLI runs it during a pl
 
 `apps/site/src/rate-limits.ts` keeps the four native binding names and their numeric namespace IDs together. `rateLimitsFrom` calls the native `.limit({ key })` method and turns a failed runtime call into a defect instead of failing open.
 
-`apps/site/src/sandbox-worker-loader.ts` consumes the `CODE_SANDBOX` binding. It loads a fresh Dynamic Worker with limits and `globalOutbound: null`, so the code-mode Worker can compute and call declared capabilities without reaching the network. A capability is one named action with shared value definitions and a server-side implementation.
+`packages/code-mode/src/sandbox-worker-loader.ts` consumes the `CODE_SANDBOX` binding. It loads a fresh Dynamic Worker with limits and `globalOutbound: null`, so the code-mode Worker can compute and call declared capabilities without reaching the network. A capability is one named action with shared value definitions and a server-side implementation.
 
 Sam describes the constructor as a Layer: declare dependencies in the Effect, use them, then return the implementation. In his React analogy, dependencies are the hooks at the top. The returned Worker is the component.
 
@@ -125,7 +125,7 @@ Keep an existing tool when it already owns the state and the team knows its revi
 4. Read `apps/infra/package.json` for plan, deploy, dev, and destroy scripts.
 5. Read `apps/site/src/worker.ts` for Worker construction and binding consumers.
 6. Read `apps/site/src/rate-limits.ts` for native rate-limit types and limits.
-7. Read `apps/site/src/sandbox-worker-loader.ts` for the fresh-isolate sandbox boundary.
+7. Read `packages/code-mode/src/sandbox-worker-loader.ts` for the fresh-isolate sandbox boundary.
 8. Read `.brain/archives/projects/ratstack-sh/deploy-ratstack-sh.svx` for real deployment history and failures.
 9. Read `.brain/archives/projects/ratstack-sh/research-alchemy-effect-worker.svx` for the Worker shape and local-dev research.
 

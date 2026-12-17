@@ -31,7 +31,7 @@ sources:
     publisher: "GitHub joelhooks/rat-stack"
     note: "The hosted content and execute capability list."
     accessed: "2026-10-01"
-  - url: https://github.com/joelhooks/rat-stack/blob/main/apps/site/src/sandbox-worker-loader.ts
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/src/sandbox-worker-loader.ts
     title: "Code-mode Worker loader"
     publisher: "GitHub joelhooks/rat-stack"
     note: "Isolated execution and outbound network limits."
