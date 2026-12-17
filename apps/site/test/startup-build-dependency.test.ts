@@ -12,6 +12,8 @@ it.effect("rejects build-only modules in the composed Worker graph", () =>
       "../../packages/og/src/render.ts",
       "../../packages/spec/dist/telemetry.js",
       "../../node_modules/@rat-stack/spec/dist/index.js",
+      "../../node_modules/spock-cli/bin/bundled.cjs",
+      "../../node_modules/.pnpm/spock-cli@0.18.0/vendor/linux-x64/spock",
       "../../packages/capability/vectors/authority-boundary.v1.json",
       "../../node_modules/.pnpm/satori@0.64.3/node_modules/satori/dist/index.js",
       "../../node_modules/.pnpm/@resvg+resvg-js@2.6.2/node_modules/@resvg/resvg-js/index.js",

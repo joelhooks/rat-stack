@@ -20,6 +20,8 @@ export const assertBuildOnlyModules = (modules: readonly string[]) => {
       module.includes("/@shikijs/") ||
       module.includes("/packages/spec/") ||
       module.includes("/@rat-stack/spec/") ||
+      module.includes("/spock-cli/") ||
+      module.includes("/spock-cli@") ||
       module.includes("/capability/vectors/") ||
       module.includes("/packages/og/") ||
       module.includes("/@rat-stack/og/") ||
