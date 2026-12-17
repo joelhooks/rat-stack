@@ -724,6 +724,11 @@
         "$TURBO_ROOT$/.brain/**",
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json"
       ]
+    },
+    "@rat-stack/private-wiki#test": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "inputs": ["$TURBO_DEFAULT$", "README.md"]
     }
   }
 }
