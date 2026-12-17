@@ -1054,6 +1054,34 @@ export const searchCorpusIndex = (
   };
 };
 
+const formatChapterPages = (page: PageRow | undefined): string => {
+  const start = Predicate.isNumber(page?.frontmatter.pageStart)
+    ? page.frontmatter.pageStart
+    : 0;
+
+  const end = Predicate.isNumber(page?.frontmatter.pageEnd)
+    ? page.frontmatter.pageEnd
+    : 0;
+
+  if (start > 0 && end > start) {
+    return `pp. ${String(start)}–${String(end)}`;
+  }
+
+  return start > 0 ? `p. ${String(start)}` : "";
+};
+
+const formatSourceDuration = (
+  entry: Entry,
+  page: PageRow | undefined,
+  lesson: LessonRow | undefined
+): string => {
+  if (entry.type === "chapter") {
+    return formatChapterPages(page);
+  }
+
+  return lesson === undefined ? "" : durationLabel(lesson.duration);
+};
+
 const resolveLessonView = (
   corpus: CorpusSnapshot,
   config: CorpusConfig,
@@ -1110,7 +1138,7 @@ const resolveLessonView = (
       entry.type === "chapter"
         ? config.chapterGroupLabel
         : courseLabel(lesson?.course ?? "", config),
-    duration: lesson === undefined ? "" : durationLabel(lesson.duration),
+    duration: formatSourceDuration(entry, page, lesson),
     entry,
     next: nextId === "" ? null : Option.getOrNull(entryFor(corpus, nextId)),
     previous: prevId === "" ? null : Option.getOrNull(entryFor(corpus, prevId)),

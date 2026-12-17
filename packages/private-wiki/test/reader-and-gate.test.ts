@@ -118,6 +118,17 @@ describe("private wiki HTTP reader (open tailnet mode)", () => {
           const parsedLesson = decodePageView(yield* getText(lessonJson));
           expect(parsedLesson._tag).toBe("Lesson");
 
+          const chapterJson = yield* handlePrivateWikiRequest(
+            new Request("https://wiki.internal/wiki/hb-01.json")
+          );
+
+          expect(chapterJson.status).toBe(200);
+          const parsedChapter = decodePageView(yield* getText(chapterJson));
+          expect(parsedChapter._tag).toBe("Lesson");
+          expect(parsedChapter).toMatchObject({
+            duration: "pp. 30–55",
+          });
+
           const lessonMd = yield* handlePrivateWikiRequest(
             new Request("https://wiki.internal/wiki/ht-001.md")
           );

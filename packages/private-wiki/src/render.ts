@@ -176,10 +176,14 @@ const renderInline = (
     }
 
     const href = blockRefPath(claim.lessonId, claim.id);
-    const label = claim.page > 0 ? `p. ${String(claim.page)}` : claim.ts;
+
+    const citeLabel =
+      claim.page > 0 && config.pageCitationPrefix !== ""
+        ? `${config.pageCitationPrefix}-p${String(claim.page)}`
+        : `${claim.lessonId}${claim.ts === "" ? "" : ` · ${claim.ts}`}`;
 
     return hold(
-      `<span class="transcluded-claim">${escapeHtml(plainClaimText(claim.text))} <a class="claim-cite" href="${escapeAttr(href)}">[${escapeHtml(claim.lessonId)}${label === "" ? "" : ` · ${escapeHtml(label)}`}]</a></span>`
+      `<span class="transcluded-claim">${escapeHtml(plainClaimText(claim.text))} <a class="claim-cite" href="${escapeAttr(href)}">[${escapeHtml(citeLabel)}]</a></span>`
     );
   });
 
