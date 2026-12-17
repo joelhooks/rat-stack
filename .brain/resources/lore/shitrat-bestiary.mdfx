@@ -46,7 +46,7 @@ sources:
     accessed: "2026-11-07"
 ---
 
-[ShitRat](/lore/shitrat)'s field guide keeps two labels on each specimen.
+[ShitRat](/lore/shitrat), Joel Hooks’ AI familiar, keeps two labels on each specimen in this field guide.
 **Habitat** points to its real rule or implementation.
 **Legend has it…** supplies the temperament, teeth, and dubious eating habits.
 
@@ -94,7 +94,7 @@ Your illustrative snippet has requested a solicitor.
 
 **Habitat:** [`apps/site/STARTUP.md`](https://github.com/joelhooks/rat-stack/blob/81e9a318e6ce3e767c62be6c2505605bfbb1f021/apps/site/STARTUP.md).
 It counts JavaScript in the static startup graph, including each shared module once.
-At this revision, Mischief's shrink-only ceiling is **1,114,000 bytes**.
+At this revision, the site Worker’s shrink-only ceiling is **1,114,000 bytes**.
 A [total upload above 2,500,000 bytes](https://github.com/joelhooks/rat-stack/blob/81e9a318e6ce3e767c62be6c2505605bfbb1f021/apps/site/STARTUP.md) warns; that measurement does not itself fail the size gate.
 
 **Legend has it…** the ceiling is a python that swallowed a tape measure.
@@ -105,7 +105,7 @@ The python was released on November 14, 2026. Nobody could find who had brought 
 
 ## Mischief
 
-**Habitat:** [the site's Worker](https://github.com/joelhooks/rat-stack/blob/81e9a318e6ce3e767c62be6c2505605bfbb1f021/apps/site/src/worker.ts), in `apps/site/src/worker.ts`.
+**Habitat:** Mischief is [the site's Worker](https://github.com/joelhooks/rat-stack/blob/81e9a318e6ce3e767c62be6c2505605bfbb1f021/apps/site/src/worker.ts), in `apps/site/src/worker.ts`.
 The [rename commit](https://github.com/joelhooks/rat-stack/commit/246600bd53978883a6a4c1f5a6ff45e3f1ff2f0c) moves `apps/mischief` to `apps/site` and renames the package to `@rat-stack/site`.
 Worker names, resource IDs, and TypeScript symbols retain their names.
 Mischief therefore survives the directory rename.

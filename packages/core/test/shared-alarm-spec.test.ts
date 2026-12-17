@@ -1,10 +1,17 @@
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { makeBarrier, replayTrace } from "@rat-stack/spec";
+import {
+  makeBarrier,
+  replayTrace,
+  SpecChecker,
+  spockLayer,
+} from "@rat-stack/spec";
 import type { Counterexample, TraceDriver, TraceStep } from "@rat-stack/spec";
 import {
   Effect,
   Fiber,
   FileSystem,
+  Layer,
   Option,
   Path,
   Result,
@@ -13,44 +20,32 @@ import {
 import * as Arbitrary from "effect/Arbitrary";
 
 import { reconcileAlarmDeadline } from "../src/shared-alarm.js";
-import { checkSpec, protocolLayer } from "./fixtures/protocol-spec.js";
 
 const cases = [
-  ["CompetingOverwrite", "EarliestObligationArmed"],
-  ["ClearWhileOtherActive", "EarliestObligationArmed"],
-  ["CancelStrandsCleanup", "NoStrandedObligation"],
-  ["CrashBeforeArm", "NoStrandedObligation"],
-  ["RestartClearsAlarm", "NoStrandedObligation"],
+  ["CompetingOverwrite", "earliest_obligation_armed"],
+  ["ClearWhileOtherActive", "earliest_obligation_armed"],
+  ["CancelStrandsCleanup", "no_stranded_obligation"],
+  ["CrashBeforeArm", "no_stranded_obligation"],
+  ["RestartClearsAlarm", "no_stranded_obligation"],
 ] as const;
 
 type Fault = (typeof cases)[number][0];
 
-const check = Effect.fnUntraced(function* check(suffix: Fault | "") {
+const check = Effect.fnUntraced(function* check(model: Fault | "safe") {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const module = "SharedAlarm";
-  const base = path.resolve(import.meta.dirname, "../spec", module);
 
-  const configs = {
-    "": files.readFileString(`${base}.cfg`),
-    CompetingOverwrite: files.readFileString(`${base}CompetingOverwrite.cfg`),
-    ClearWhileOtherActive: files.readFileString(
-      `${base}ClearWhileOtherActive.cfg`
-    ),
-    CancelStrandsCleanup: files.readFileString(
-      `${base}CancelStrandsCleanup.cfg`
-    ),
-    CrashBeforeArm: files.readFileString(`${base}CrashBeforeArm.cfg`),
-    RestartClearsAlarm: files.readFileString(`${base}RestartClearsAlarm.cfg`),
-  };
+  const spec = yield* files.readFileString(
+    path.resolve(import.meta.dirname, "../spec/SharedAlarm.spock")
+  );
 
-  return yield* checkSpec({
-    budget: "20 seconds",
-    module,
-    cfg: yield* configs[suffix],
-    spec: yield* files.readFileString(`${base}.tla`),
-  });
+  return yield* SpecChecker.use((checker) =>
+    checker.check({ budget: "20 seconds", model, module, spec })
+  );
 });
+
+const targets = { retry: "Retry", retention: "Retention", cleanup: "Cleanup" };
 
 const names = ["retry", "retention", "cleanup"] as const;
 
@@ -93,20 +88,23 @@ const replay = Effect.fnUntraced(function* replay(
   }: TraceStep) {
     expect(online).toBe(true);
     expect(pending).toBeUndefined();
-    const target = names.find((name) => JSON.stringify(name) === state.target);
+
+    const target = names.find(
+      (name) => JSON.stringify({ Some: targets[name] }) === state.target
+    );
 
     if (target === undefined) {
       return yield* Effect.die("Missing obligation");
     }
 
-    const cancelRetry = action === "Cancel" && target === "retry";
+    const cancelRetry = action === "State::cancel" && target === "retry";
 
     const update = (current: Deadlines) =>
       cancelRetry
         ? { ...current, retry: 0, cleanup: 1 }
         : {
             ...current,
-            [target]: action === "Schedule" ? Number(state.deadline) : 0,
+            [target]: action === "State::schedule" ? Number(state.deadline) : 0,
           };
 
     const staged = update(due);
@@ -118,9 +116,12 @@ const replay = Effect.fnUntraced(function* replay(
         yield* barrier.arrive;
         due = update(due);
 
-        if (fault === "CompetingOverwrite" && action === "Schedule") {
+        if (fault === "CompetingOverwrite" && action === "State::schedule") {
           alarm = captured;
-        } else if (fault === "ClearWhileOtherActive" && action === "Complete") {
+        } else if (
+          fault === "ClearWhileOtherActive" &&
+          action === "State::complete"
+        ) {
           alarm = 0;
         } else if (fault === "CancelStrandsCleanup" && cancelRetry) {
           alarm = arm({ ...due, cleanup: 0 });
@@ -137,7 +138,7 @@ const replay = Effect.fnUntraced(function* replay(
       crash: Effect.gen(function* interrupt() {
         yield* Fiber.interrupt(fiber);
 
-        if (fault === "CrashBeforeArm" && action === "Schedule") {
+        if (fault === "CrashBeforeArm" && action === "State::schedule") {
           due = staged;
         }
       }),
@@ -180,14 +181,14 @@ const replay = Effect.fnUntraced(function* replay(
 
   const driver: TraceDriver<Deadlines & { alarm: number; online: boolean }> = {
     actions: new Map([
-      ["Schedule", begin],
-      ["Complete", begin],
-      ["Cancel", begin],
-      ["Compete", compete],
-      ["Commit", commit],
-      ["Crash", crash],
+      ["State::schedule", begin],
+      ["State::complete", begin],
+      ["State::cancel", begin],
+      ["State::compete", compete],
+      ["State::commit", commit],
+      ["State::crash", crash],
       [
-        "Restart",
+        "State::restart",
         () =>
           Effect.sync(() => {
             expect(online).toBe(false);
@@ -205,7 +206,7 @@ const replay = Effect.fnUntraced(function* replay(
       retention: Number(state.retention),
       cleanup: Number(state.cleanup),
       alarm: Number(state.alarm),
-      online: state.online === "TRUE",
+      online: state.online === "true",
     }),
   };
 
@@ -222,42 +223,43 @@ const replay = Effect.fnUntraced(function* replay(
   }
 });
 
-it.layer(protocolLayer, { excludeTestServices: true })(
-  "shared alarm",
-  (test) => {
-    test.effect(
-      "exhausts competing updates and restarts with zero queued states",
-      () =>
-        Effect.gen(function* safety() {
-          expect(yield* check("")).toMatchObject({
-            kind: "checked",
-            distinct: 1928,
-          });
-        })
+it.layer(Layer.merge(NodeServices.layer, spockLayer), {
+  excludeTestServices: true,
+})("shared alarm", (test) => {
+  test.effect(
+    "exhausts competing updates and restarts with zero queued states",
+    () =>
+      Effect.gen(function* safety() {
+        expect(yield* check("safe")).toMatchObject({
+          kind: "checked",
+          distinct: 1928,
+          generated: 12_441,
+          depth: 7,
+        });
+      })
+  );
+
+  for (const [fault, invariant] of cases) {
+    test.effect(`${fault} breaks ${invariant} only without its guard`, () =>
+      Effect.gen(function* witness() {
+        const result = yield* check(fault);
+        expect(result).toMatchObject({
+          kind: "counterexample",
+          kindDetail: "invariant",
+          violated: `State::${invariant}`,
+        });
+
+        if (result.kind !== "counterexample") {
+          return yield* Effect.die(result);
+        }
+
+        yield* replay(result.trace, fault);
+
+        return yield* replay(result.trace);
+      })
     );
-
-    for (const [fault, invariant] of cases) {
-      test.effect(`${fault} breaks ${invariant} only without its guard`, () =>
-        Effect.gen(function* witness() {
-          const result = yield* check(fault);
-          expect(result).toMatchObject({
-            kind: "counterexample",
-            kindDetail: "invariant-violation",
-            violated: invariant,
-          });
-
-          if (result.kind !== "counterexample") {
-            return yield* Effect.die(result);
-          }
-
-          yield* replay(result.trace, fault);
-
-          return yield* replay(result.trace);
-        })
-      );
-    }
   }
-);
+});
 
 it.prop(
   "the earliest active deadline wins regardless of name, order or retired work",

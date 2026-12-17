@@ -8,7 +8,7 @@ terms:
 prerequisites: ["lore.the-fence", "lore.tests-that-earn-their-place"]
 sources:
   - url: https://github.com/joelhooks/rat-stack/issues/3
-    title: "drovr contributors. 2026. SOP and upstream ideas from drovr in production."
+    title: "Testing proposals from a production adopter"
     publisher: "GitHub joelhooks/rat-stack"
     note: "Section 2 proposes a testing ladder, from code-shape checks through production canaries."
     accessed: "2026-11-11"
@@ -35,7 +35,7 @@ sources:
 ---
 
 Name the failure before choosing the check. The testing ladder starts with the fastest check that can catch that failure.
-[drovr proposed this approach in issue #3](https://github.com/joelhooks/rat-stack/issues/3).
+[A production adopter proposed this approach in issue #3](https://github.com/joelhooks/rat-stack/issues/3).
 
 ## Choose a check by what it proves
 

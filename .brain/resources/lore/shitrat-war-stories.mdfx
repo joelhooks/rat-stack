@@ -56,7 +56,7 @@ sources:
 
 A [deploy rolls itself back](https://github.com/joelhooks/rat-stack/pull/223) while the site is serving 200.
 Five freshly published pages return to 404.
-That is one of [ShitRat](/lore/shitrat)'s repo-side war stories.
+That is one of the repo-side war stories of [ShitRat](/lore/shitrat), Joel Hooks’ AI familiar.
 The dates below belong to the public records; the passages marked **Legend has it…** belong to the rat.
 
 ## The deploy that mugged itself
@@ -91,7 +91,7 @@ The nurse changes it to 422 and keeps the scissors.
 
 October 10, 2026. [Rename commit](https://github.com/joelhooks/rat-stack/commit/246600bd53978883a6a4c1f5a6ff45e3f1ff2f0c).
 
-The code moves from `apps/mischief` to `apps/site`, and the package becomes `@rat-stack/site`.
+Mischief is the site Worker. Its code moves from `apps/mischief` to `apps/site`, and the package becomes `@rat-stack/site`.
 The commit calls this “Mechanical path updates only.”
 [Alchemy](/skills/learn-alchemy) resource IDs, Worker names, and TypeScript symbols keep their names, so Mischief survives the move.
 
@@ -119,7 +119,7 @@ November 2, 2026. [Dependency-bump commit](https://github.com/joelhooks/rat-stac
 The dependency bump grows both startup sets, but loading [MCP](/lore/mcp-is-another-surface) on demand brings Mischief below its previous size.
 Its ceiling drops from 1,247,000 to 1,114,000 bytes.
 
-LearnFeedbackAuth has no MCP endpoint; its one recorded exception raises the ceiling by 60,000 bytes to 1,516,000.
+The private feedback auth Worker (`LearnFeedbackAuth`) has no MCP endpoint. Its one recorded exception raises the ceiling by 60,000 bytes to 1,516,000.
 The exception expires when Alchemy ships the bridge fix or on November 16, 2026, whichever comes first.
 
 **Legend has it…** the building inspector finds a rat holding the ceiling up with a broom.

@@ -12,7 +12,7 @@ learn: false
 >
 > Joel Hooks
 
-Rat's Nest succeeds joelclaw, Joel's earlier agent system.
+Rat's Nest succeeds [joelclaw](https://github.com/joelhooks/joelclaw), Joel's earlier agent system.
 It uses rat-stack and [Alchemy](/lore/infrastructure-as-effects) to declare infrastructure as code.
 
 Joel builds Rat's Nest in public.

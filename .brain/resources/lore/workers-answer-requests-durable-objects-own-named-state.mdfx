@@ -43,7 +43,7 @@ sources:
     note: "Stores one sealed contact under the join-contact key."
     accessed: "2026-11-08"
   - url: https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/apps/site/src/worker.ts
-    title: "Mischief Worker composition"
+    title: "Site Worker composition"
     publisher: "GitHub joelhooks/rat-stack"
     note: "Binds the Interest and InterestIndex namespaces and addresses objects with getByName."
     accessed: "2026-11-08"
@@ -115,7 +115,7 @@ The `Interest` object hands the cell its own storage:
 
 ```
 
-The Worker binds the namespaces once, in its init phase:
+The site Worker (`Mischief` in the source) binds the namespaces once, in its init phase:
 
 ```ts repo=rat-stack path=apps/site/src/worker.ts at=a3f5a14861ce89913e82bea0f7ba02c83e8d4725 lines=386-388 title="Bind the Durable Object namespaces"
 

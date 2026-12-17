@@ -1,0 +1,247 @@
+type Obligation =
+    | Retry
+    | Retention
+    | Cleanup
+
+type Operation =
+    | Idle
+    | Schedule
+    | Complete
+    | Cancel
+
+type Bug =
+    | Safe
+    | CompetingOverwrite
+    | ClearWhileOtherActive
+    | CancelStrandsCleanup
+    | CrashBeforeArm
+    | RestartClearsAlarm
+
+type Time = 0..=3;
+
+type Deadline = 1..=3;
+
+const BUG: Bug;
+
+struct State {
+    retry: Time,
+    retention: Time,
+    cleanup: Time,
+    alarm: Time,
+    online: Bool,
+    op: Operation,
+    target: Option<Obligation>,
+    deadline: Time,
+    captured: Time,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            retry: 0,
+            retention: 0,
+            cleanup: 0,
+            alarm: 0,
+            online: true,
+            op: Idle,
+            target: None,
+            deadline: 0,
+            captured: 0,
+        }
+    }
+
+    fn due(self, name: Obligation) -> Time {
+        match name {
+            Retry => self.retry,
+            Retention => self.retention,
+            Cleanup => self.cleanup
+        }
+    }
+
+    fn earliest(self) -> Time {
+        let active = {self.retry, self.retention, self.cleanup} - {0};
+        if active == {} { 0 } else { active.min() }
+    }
+
+    fn update(self, op: Operation, name: Obligation, at: Time) -> State {
+        match name {
+            Retry => Self {
+                ..self,
+                retry: at,
+                cleanup: if op == Cancel { 1 } else { self.cleanup },
+            },
+            Retention => Self {
+                ..self,
+                retention: at,
+            },
+            Cleanup => Self {
+                ..self,
+                cleanup: at,
+            },
+        }
+    }
+
+    fn reset(self) -> State {
+        Self {
+            ..self,
+            op: Idle,
+            target: None,
+            deadline: 0,
+            captured: 0,
+        }
+    }
+
+    fn begin(self, op: Operation, name: Obligation, at: Time) -> State {
+        Self {
+            ..self,
+            op,
+            target: Some(name),
+            deadline: at,
+            captured: self.update(op, name, at).earliest(),
+        }
+    }
+
+    action schedule(self, name: Obligation, at: Deadline) -> State {
+        require self.online && self.op == Idle && self.due(name) != at;
+        self.begin(Schedule, name, at)
+    }
+
+    action complete(self, name: Obligation) -> State {
+        require self.online && self.op == Idle && self.due(name) > 0;
+        self.begin(Complete, name, 0)
+    }
+
+    action cancel(self, name: Obligation) -> State {
+        require self.online && self.op == Idle && self.due(name) > 0;
+        self.begin(Cancel, name, 0)
+    }
+
+    action compete(self, name: Obligation, at: Deadline) -> State {
+        require self.op != Idle && Some(name) != self.target && self.due(name) != at;
+        let changed = self.update(Schedule, name, at);
+        Self {
+            ..changed,
+            alarm: changed.earliest(),
+        }
+    }
+
+    action commit(self) -> State {
+        require let Some(name) = self.target;
+        let changed = self.update(self.op, name, self.deadline).reset();
+        let alarm = if BUG == CompetingOverwrite && self.op == Schedule {
+            self.captured
+        } else if BUG == ClearWhileOtherActive && self.op == Complete {
+            0
+        } else if BUG == CancelStrandsCleanup && self.op == Cancel && name == Retry {
+            changed.update(Complete, Cleanup, 0).earliest()
+        } else {
+            changed.earliest()
+        };
+        Self {
+            ..changed,
+            alarm,
+        }
+    }
+
+    action crash(self) -> State {
+        require self.online;
+        let durable = match self.target {
+            Some(name) => if BUG == CrashBeforeArm && self.op == Schedule {
+                self.update(self.op, name, self.deadline)
+            } else {
+                self
+            },
+            None => self,
+        };
+        Self {
+            ..durable.reset(),
+            online: false,
+        }
+    }
+
+    action restart(self) -> State {
+        require !self.online;
+        Self {
+            ..self,
+            online: true,
+            alarm: if BUG == RestartClearsAlarm { 0 } else { self.alarm },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any name: Obligation,
+            at: Deadline { self.schedule(name, at), self.compete(name, at) },
+            any name: Obligation { self.complete(name), self.cancel(name) },
+            self.commit(),
+            self.crash(),
+            self.restart(),
+        }
+    }
+
+    fn offline_is_idle(self) -> Bool {
+        !self.online
+        ==> self.op == Idle && self.target == None && self.deadline == 0 && self.captured == 0
+    }
+
+    fn earliest_obligation_armed(self) -> Bool {
+        all name: Obligation {
+            self.due(name) > 0 ==> self.alarm > 0 && self.alarm <= self.due(name)
+        }
+    }
+
+    fn no_stranded_obligation(self) -> Bool {
+        (self.alarm == 0) == (
+            all name: Obligation {
+                self.due(name) == 0
+            }
+        )
+    }
+}
+
+model safe {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::offline_is_idle,
+        State::earliest_obligation_armed,
+        State::no_stranded_obligation,
+    ];
+}
+
+model CompetingOverwrite {
+    ..safe;
+    const BUG = CompetingOverwrite;
+    invariants = [State::earliest_obligation_armed];
+    expect = invariant(State::earliest_obligation_armed);
+}
+
+model ClearWhileOtherActive {
+    ..safe;
+    const BUG = ClearWhileOtherActive;
+    invariants = [State::earliest_obligation_armed];
+    expect = invariant(State::earliest_obligation_armed);
+}
+
+model CancelStrandsCleanup {
+    ..safe;
+    const BUG = CancelStrandsCleanup;
+    invariants = [State::no_stranded_obligation];
+    expect = invariant(State::no_stranded_obligation);
+}
+
+model CrashBeforeArm {
+    ..safe;
+    const BUG = CrashBeforeArm;
+    invariants = [State::no_stranded_obligation];
+    expect = invariant(State::no_stranded_obligation);
+}
+
+model RestartClearsAlarm {
+    ..safe;
+    const BUG = RestartClearsAlarm;
+    invariants = [State::no_stranded_obligation];
+    expect = invariant(State::no_stranded_obligation);
+}
