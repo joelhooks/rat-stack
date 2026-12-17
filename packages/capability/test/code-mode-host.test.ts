@@ -192,6 +192,41 @@ it.effect("a write alias grants and invokes its canonical write contract", () =>
 const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 
 it.effect(
+  "the discovered path and its callable parent resolve against the same grant",
+  () =>
+    Effect.gen(function* paths() {
+      let serial = 0;
+
+      const { capability, discovery } = toExecuteCapability(
+        [task("find", true), task("get", true)],
+        {
+          pathFor: (name) => {
+            serial += 1;
+            const group = serial <= 2 ? "desk" : "changed";
+
+            return name === "find" ? `${group}.record.find` : `${group}.record`;
+          },
+        }
+      );
+
+      const { declarations } = yield* discovery.types.handler({});
+      expect(declarations).toContain("desk");
+
+      const run = yield* capability
+        .handler({
+          code: "return [await tools.desk.record(input),await tools.desk.record.find(input)];",
+          input: { id: "one" },
+        })
+        .pipe(Effect.provide(sandbox));
+
+      expect(run).toMatchObject({
+        result: ["one", "one"],
+        toolCalls: ["desk.record", "desk.record.find"],
+      });
+    })
+);
+
+it.effect(
   "a hidden long write has the same history, truncation and retry as a missing name",
   () =>
     Effect.gen(function* identical() {
@@ -222,7 +257,7 @@ it.effect(
 );
 
 it.effect(
-  "checks the host caller for every call and refuses revoked and hidden calls before the handler",
+  "checks the host caller for every alias and refuses revoked and hidden calls before the handler",
   () =>
     Effect.gen(function* authorization() {
       const seen = yield* Ref.make<readonly string[]>([]);
@@ -258,34 +293,157 @@ it.effect(
             Ref.update(seen, (items) => [...items, id]).pipe(Effect.as(id))
         );
 
-      const { capability, catalog, declarations } = toExecuteCapability(
+      const { capability, discovery, declarations } = toExecuteCapability(
         [tool("read"), tool("unlisted")],
-        { host }
+        { host, pathFor: (name) => `desk.${name}` }
       );
 
       const run = (code: string) =>
         capability.handler({ code }).pipe(Effect.provide(sandbox));
 
       const refusal = yield* Effect.flip(
-        run('await tools.read({id:"first"}); return tools.read({id:"second"});')
+        run(
+          'await tools.desk.read({id:"first"}); return tools.read({id:"second"});'
+        )
       );
 
       expect(refusal).toMatchObject({
         kind: "PermissionDenied",
-        toolCalls: ["read", "read"],
+        toolCalls: ["desk.read", "read"],
       });
       expect(JSON.stringify(refusal)).not.toContain(caller);
       expect(
-        yield* Effect.flip(run("return tools.read({bad:true});"))
+        yield* Effect.flip(run("return tools.desk.read({bad:true});"))
       ).toMatchObject({ kind: "InvalidToolInput" });
+      expect(
+        yield* Effect.flip(run('return tools.desk.unlisted({id:"hidden"});'))
+      ).toMatchObject({ kind: "UnknownTool" });
       expect(
         yield* Effect.flip(run('return tools.unlisted({id:"hidden"});'))
       ).toMatchObject({ kind: "UnknownTool" });
       expect(yield* Ref.get(seen)).toEqual(["first"]);
       expect(declarations).not.toContain("unlisted");
-      expect(JSON.stringify(catalog)).not.toContain("unlisted");
-      const guest = yield* run("return Object.keys(tools);");
+      expect(JSON.stringify(yield* discovery.search.handler({}))).not.toContain(
+        "unlisted"
+      );
+      expect(
+        yield* discovery.details.handler({ paths: ["desk.unlisted"] })
+      ).toEqual({ tools: [{ path: "desk.unlisted", error: "unknown_tool" }] });
+      const guest = yield* run("return [Object.keys(tools),input];");
       expect(JSON.stringify(guest)).not.toContain(caller);
       expect(JSON.stringify(guest)).not.toContain("unlisted");
     })
+);
+
+it("rejects ambiguous or reserved paths before building a guest", () => {
+  for (const path of [
+    "",
+    "read.find",
+    "desk..find",
+    "constructor.find",
+    "mail.prototype",
+    "__proto__.find",
+    "$codemode.find",
+    "desk.then",
+    "codemode.search",
+    "bad key.find",
+  ]) {
+    expect(
+      () => toExecuteCapability([task("read", true)], { pathFor: () => path }),
+      path
+    ).toThrow(RangeError);
+  }
+
+  expect(() => toExecuteCapability([task("codemode.search", true)])).toThrow(
+    RangeError
+  );
+});
+
+it.effect(
+  "a dotted contract can own its path, but the private discovery name is not callable",
+  () =>
+    Effect.gen(function* identity() {
+      const { capability } = toExecuteCapability([task("desk.read", true)], {
+        pathFor: (name) => name,
+      });
+
+      const run = (code: string) =>
+        capability.handler({ code }).pipe(Effect.provide(sandbox));
+
+      expect(yield* run('return tools.desk.read({id:"x"})')).toMatchObject({
+        result: "x",
+      });
+      expect(
+        yield* Effect.flip(run('return tools["codemode.search"]({})'))
+      ).toMatchObject({ kind: "UnknownTool" });
+    })
+);
+
+it.effect(
+  "hidden and absent namespaces have identical discovery and digests",
+  () =>
+    Effect.gen(function* visibility() {
+      const options = {
+        host: {
+          caller: "test",
+          visible: ({ name }: { readonly name: string }) => name !== "hidden",
+          authorize: () => Effect.succeed("allow" as const),
+        },
+        purposes: new Map([["secret", "not public"]]),
+        pathFor: (name: string) =>
+          name === "hidden" ? "secret.read" : "desk.read",
+      };
+
+      const visible = task("read", true);
+
+      const collect = Effect.fnUntraced(function* collect(
+        projection: ReturnType<typeof make>
+      ) {
+        const { discovery, capability } = projection;
+
+        return [
+          yield* discovery.search.handler({}),
+          yield* discovery.search.handler({ query: "read", limit: 1 }),
+          yield* discovery.types.handler({}),
+          yield* discovery.types.handler({ namespace: "secret" }),
+          yield* capability
+            .handler({
+              code: 'return tools.$codemode.search({query:"read",limit:1});',
+            })
+            .pipe(Effect.provide(sandbox)),
+        ];
+      });
+
+      const make = (hidden: boolean) =>
+        toExecuteCapability(
+          hidden ? [visible, task("hidden", true)] : [visible],
+          options
+        );
+
+      expect(yield* collect(make(true))).toEqual(yield* collect(make(false)));
+    })
+);
+
+it.effect("erased declarations never turn references into calls", () =>
+  Effect.gen(function* separate() {
+    const { capability } = toExecuteCapability([task("send", true)], {
+      pathFor: () => "mail.send",
+    });
+
+    for (const declaration of [
+      "type Payload = { id: string }",
+      "interface Payload { id: string }",
+    ]) {
+      const code = [
+        "const fn = tools.mail.send",
+        declaration,
+        '({id:"one"})',
+        'return "ok";',
+      ].join("\n");
+
+      expect(
+        yield* capability.handler({ code }).pipe(Effect.provide(sandbox))
+      ).toMatchObject({ result: "ok", toolCalls: [] });
+    }
+  })
 );

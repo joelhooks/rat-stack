@@ -23,6 +23,7 @@ import type {
   ContractOf,
   FailureSchemaOf,
 } from "./contract.js";
+import { projectDiscovery } from "./discovery.js";
 import { ExecuteFailure } from "./execute-error.js";
 import { implement } from "./implement.js";
 import { resolveLimits } from "./sandbox-limits-schema.js";
@@ -54,6 +55,7 @@ export const SearchResult = Schema.Struct({
 
 export const ExecuteInput = Schema.Struct({
   code: Schema.String,
+  input: Schema.optionalKey(Schema.Json),
 });
 
 export const ExecuteResult = Schema.Struct({
@@ -104,7 +106,7 @@ const searchPage = Effect.fnUntraced(function* searchCatalogPage(
 });
 
 const executeIntro =
-  "Run a JavaScript program against the capabilities. The program is the body of an async function with `tools` in scope; `return` a JSON value to get it back, and `console.log` is captured into `logs`. Each `tools.<name>(input)` call is validated against that capability's input schema, runs on the host, and resolves with its output or rejects with its declared failure. Execution problems fail with a typed `ExecuteError` carrying kind, message, optional tag, logs, toolCalls, truncated and retry guidance. Check retry.started and retry.safe before repeating a program; wait at least retryAfterMs when supplied. `toolCalls` lists admitted calls in order. `truncated` marks output cuts. At most 8 tool calls run concurrently. Only host cancellation interrupts execution.";
+  "Run a JavaScript program against the capabilities. TypeScript annotations are erased, not checked. Syntax errors report one-based line and column. The program is the body of an async function with `tools` in scope; `return` a JSON value to get it back, and `console.log` is captured into `logs`. Each `tools.<name>(input)` call is validated against that capability's input schema, runs on the host, and resolves with its output or rejects with its declared failure. Execution problems fail with a typed `ExecuteError` carrying kind, message, optional tag, logs, toolCalls, truncated and retry guidance. Check retry.started and retry.safe before repeating a program; wait at least retryAfterMs when supplied. `toolCalls` lists admitted calls in order. `truncated` marks output cuts. At most 8 tool calls run concurrently. Only host cancellation interrupts execution.";
 
 const signaturesDescription = (catalog: Catalog): string =>
   [
@@ -172,6 +174,8 @@ export interface CodeModeHost {
 
 export interface ExecuteOptions extends SandboxLimits {
   readonly host?: CodeModeHost;
+  readonly purposes?: ReadonlyMap<string, string>;
+  readonly pathFor?: (name: string) => string;
   readonly declarations?: DeclarationPlacement | undefined;
   readonly notes?: StaticSurfaceNotes | undefined;
   readonly catalogBudget?: number | undefined;
@@ -192,7 +196,7 @@ export interface CodeModeProjection<Caps extends readonly AnyCapability[]> {
     readonly execute: Tool.Tool<
       "execute",
       {
-        readonly parameters: Schema.Struct<{ readonly code: Schema.String }>;
+        readonly parameters: typeof ExecuteInput;
         readonly success: typeof ExecuteResult;
         readonly failure: FailureSchemaOf<
           typeof ExecuteFailure,
@@ -254,7 +258,10 @@ const grantInvoker = <const Caps extends readonly AnyCapability[]>(
 
     for (const item of capabilities) {
       if (item === discovery || (host?.visible(item.contract) ?? true)) {
-        byName.set(item.contract.name, item);
+        byName.set(
+          item === discovery ? "$codemode.search" : item.contract.name,
+          item
+        );
       }
     }
 
@@ -375,6 +382,17 @@ const grantInvoker = <const Caps extends readonly AnyCapability[]>(
     return invoke;
   });
 
+const invalidPath = () =>
+  new RangeError(
+    "Invalid code mode path. Names must be unique, unambiguous and non-reserved. Fix: provide distinct identifiers in `pathFor` and contract names."
+  );
+
+const reserved = (part: string) =>
+  part === "$codemode" ||
+  part === "then" ||
+  part === "prototype" ||
+  Object.hasOwn(Object.prototype, part);
+
 export const toExecuteCapability = <
   const Caps extends readonly [AnyCapability, ...AnyCapability[]],
 >(
@@ -392,11 +410,71 @@ export const toExecuteCapability = <
   );
 
   const catalog = toCatalog(visible);
-  const declarations = toTypeScript(catalog);
+  const pathFor = options?.pathFor;
 
-  const names = catalog.capabilities.map(({ name }) => name);
+  const flat = new Set(catalog.capabilities.map((entry) => entry.name));
 
-  const placed =
+  for (const name of flat) {
+    if (name === "codemode.search" || name.split(".").some(reserved)) {
+      throw invalidPath();
+    }
+  }
+
+  const aliases = new Map<string, string>();
+
+  const paths = catalog.capabilities.map((entry) => {
+    if (pathFor === undefined) {
+      return entry;
+    }
+
+    const path = pathFor(entry.name);
+    const parts = path.split(".");
+    const root = parts[0] ?? "";
+
+    if (
+      path.length > 160 ||
+      path === "codemode.search" ||
+      parts.some(
+        (part) => reserved(part) || !/^[$A-Z_a-z][$\w]*$/u.test(part)
+      ) ||
+      aliases.has(path) ||
+      (flat.has(path) && path !== entry.name) ||
+      (parts.length > 1 && flat.has(root))
+    ) {
+      throw invalidPath();
+    }
+
+    aliases.set(path, entry.name);
+
+    return { ...entry, name: path };
+  });
+
+  const project = () =>
+    projectDiscovery({ version: "1", capabilities: paths }, options?.purposes);
+
+  const discovery = pathFor === undefined ? undefined : project();
+  const names = [...new Set([...flat, ...aliases.keys()])];
+
+  const declarations =
+    discovery === undefined
+      ? toTypeScript(catalog)
+      : toTypeScript(
+          {
+            ...catalog,
+            capabilities: catalog.capabilities.filter(
+              (entry) => !aliases.has(entry.name) || entry.name.includes(".")
+            ),
+          },
+          [
+            ...paths,
+            ...toCatalog([discovery.search]).capabilities.map((entry) => ({
+              ...entry,
+              name: "$codemode.search",
+            })),
+          ]
+        );
+
+  const standardDescription = () =>
     options?.declarations === "signatures"
       ? signaturesDescription(catalog)
       : executeDescription(
@@ -410,6 +488,14 @@ export const toExecuteCapability = <
               )
           )
         );
+
+  const placed =
+    pathFor === undefined
+      ? standardDescription()
+      : [
+          executeIntro,
+          "Pass JSON separately as `input`. Find paths with `codemode.search`, request full declarations with `codemode.describe` or call `tools.$codemode.search({query})` inside the program.",
+        ].join("\n");
 
   const notes = surfaceNotes(options?.notes);
   const description = notes === "" ? placed : `${placed}\n\n${notes}`;
@@ -452,33 +538,35 @@ export const toExecuteCapability = <
 
   const capability = implement(
     executeContract,
-    Effect.fn("CodeMode.execute")(function* execute({ code }) {
+    Effect.fn("CodeMode.execute")(function* execute({ code, input }) {
       const runtime = import("./execute-run.js");
 
       const { executeRun } = yield* Effect.promise(
         runtime.finally.bind(runtime, undefined)
       );
 
-      const lookup = discoverySearch;
+      const lookup = discovery?.search ?? discoverySearch;
 
       return yield* executeRun({
         code,
+        data: input ?? null,
         caller: host?.caller ?? "anonymous",
         names,
         limits,
         invoke: (markWrite) =>
-          grantInvoker(
-            [...visible, lookup],
-            new Map(),
-            host,
-            lookup,
-            markWrite
-          ),
+          grantInvoker([...visible, lookup], aliases, host, lookup, markWrite),
       });
     })
   );
 
-  return { capability, catalog, declarations } as const;
+  return {
+    capability,
+    catalog,
+    declarations,
+    get discovery() {
+      return discovery ?? project();
+    },
+  } as const;
 };
 
 export const toCodeMode = <

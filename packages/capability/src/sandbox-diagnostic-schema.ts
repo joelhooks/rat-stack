@@ -19,6 +19,8 @@ export const SandboxDiagnostic = Schema.Struct({
     "HostFailure",
   ]),
   message: Schema.String,
+  line: Schema.optionalKey(Schema.Natural),
+  column: Schema.optionalKey(Schema.Natural),
   tag: Schema.optional(
     Schema.String.check(Schema.isMaxLength(DIAGNOSTIC_TAG_MAX))
   ),

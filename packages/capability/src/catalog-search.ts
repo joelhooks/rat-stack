@@ -37,12 +37,12 @@ const termForms = (term: string): readonly string[] => [
   ...(term.endsWith("s") && term.length > 2 ? [term.slice(0, -1)] : []),
 ];
 
-export const searchCatalog = (
+export const rankCatalog = (
   catalog: Catalog,
   query: string,
   limit = 5,
   offset = 0
-): readonly SearchMatch[] => {
+) => {
   const trimmed = query.trim();
   const pathQuery = trimmed.startsWith("tools.") ? trimmed.slice(6) : trimmed;
 
@@ -78,10 +78,8 @@ export const searchCatalog = (
     );
 
     return {
-      description: entry.description,
-      name: entry.name,
+      entry,
       score,
-      signature: signatureOf(entry),
     };
   });
 
@@ -89,6 +87,21 @@ export const searchCatalog = (
     .filter(
       (match) => exact !== undefined || wanted.length === 0 || match.score > 0
     )
-    .toSorted((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .toSorted(
+      (a, b) => b.score - a.score || a.entry.name.localeCompare(b.entry.name)
+    )
     .slice(offset, offset + limit);
 };
+
+export const searchCatalog = (
+  catalog: Catalog,
+  query: string,
+  limit = 5,
+  offset = 0
+): readonly SearchMatch[] =>
+  rankCatalog(catalog, query, limit, offset).map(({ entry, score }) => ({
+    name: entry.name,
+    description: entry.description,
+    score,
+    signature: signatureOf(entry),
+  }));

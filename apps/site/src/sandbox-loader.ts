@@ -61,14 +61,14 @@ export const layerWorkerLoader = (
     timeout,
   };
 
-  const run: Sandbox["Service"]["run"] = (code, invoke, names, limits) =>
+  const run: Sandbox["Service"]["run"] = (code, invoke, names, limits, input) =>
     Effect.suspend(() => {
       const loaded = import("./sandbox-worker-loader.js");
 
       return Effect.promise(loaded.finally.bind(loaded, undefined)).pipe(
         Effect.flatMap((runtime) =>
           Sandbox.use((sandbox) =>
-            sandbox.run(code, invoke, names, limits)
+            sandbox.run(code, invoke, names, limits, input)
           ).pipe(
             Effect.provide(runtime.layerWorkerLoader(loader, runtimeOptions))
           )

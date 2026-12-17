@@ -346,6 +346,15 @@ const checkSandboxBridgeErrors = Effect.fnUntraced(
     for (const [code, message] of [
       ['await tools["x".repeat(2000)]({});', "Tool name is too long"],
       [
+        "await tools.probe({toJSON(){return {value:1}}});",
+        "Tool input must be JSON",
+      ],
+      ['await tools.probe({["__proto__"]:1});', "Tool input must be JSON"],
+      [
+        "let v=null; for(let i=0;i<70;i++) v=[v];await tools.probe(v);",
+        "Tool input must be JSON",
+      ],
+      [
         'await tools.probe({ value: 1, pad: "x".repeat(5000000) });',
         "Tool input is too large",
       ],

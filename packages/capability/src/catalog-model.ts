@@ -218,7 +218,7 @@ const definitions = (
 const docComment = (lines: readonly string[]): string =>
   ["/**", ...lines.map((line) => ` * ${line}`), " */"].join("\n");
 
-export const signatureOf = (entry: CatalogEntry): string => {
+const docsOf = (entry: CatalogEntry): string => {
   const notes = [entry.description];
 
   if (entry.annotations.readOnly) {
@@ -239,7 +239,38 @@ export const signatureOf = (entry: CatalogEntry): string => {
     notes.push(`@throws ${failure}`);
   }
 
-  return `${docComment(notes)}\nreadonly ${quoteKey(entry.name)}: (input: ${typeOf(entry.input)}) => Promise<${typeOf(entry.output)}>;`;
+  return docComment(notes);
+};
+
+export const signatureOf = (entry: CatalogEntry): string =>
+  `${docsOf(entry)}\nreadonly ${quoteKey(entry.name)}: (input: ${typeOf(entry.input)}) => Promise<${typeOf(entry.output)}>;`;
+
+const pathMembers = (entries: readonly CatalogEntry[], prefix = ""): string => {
+  const parts = new Set(
+    entries.map(({ name }) => name.slice(prefix.length).split(".")[0] ?? "")
+  );
+
+  return [...parts]
+    .map((part) => {
+      const path = prefix + part;
+      const leaf = entries.find((entry) => entry.name === path);
+
+      const children = entries.filter((entry) =>
+        entry.name.startsWith(`${path}.`)
+      );
+
+      if (leaf !== undefined && children.length === 0) {
+        return signatureOf({ ...leaf, name: part });
+      }
+
+      const call =
+        leaf === undefined
+          ? ""
+          : `${docsOf(leaf)}\n(input: ${typeOf(leaf.input)}): Promise<${typeOf(leaf.output)}>;`;
+
+      return `readonly ${quoteKey(part)}: {\n${call}\n${pathMembers(children, `${path}.`)}\n};`;
+    })
+    .join("\n");
 };
 
 const keyList = (node: JsonSchemaNode): string => {
@@ -298,10 +329,13 @@ export const signatureLineOf = (entry: CatalogEntry): string =>
 export const toSignatureLines = (catalog: Catalog): string =>
   catalog.capabilities.map(signatureLineOf).join("\n");
 
-export const toTypeScript = (catalog: Catalog): string => {
+export const toTypeScript = (
+  catalog: Catalog,
+  paths: readonly CatalogEntry[] = []
+): string => {
   const named = new Map<string, JsonSchemaNode>();
 
-  for (const entry of catalog.capabilities) {
+  for (const entry of [...catalog.capabilities, ...paths]) {
     for (const [name, schema] of [
       ...definitions(entry.input),
       ...definitions(entry.output),
@@ -321,6 +355,11 @@ export const toTypeScript = (catalog: Catalog): string => {
       .map((line) => `  ${line}`)
       .join("\n")
   );
+
+  if (paths.length > 0) {
+    members.push(pathMembers(paths));
+    aliases.push("declare const input: unknown;");
+  }
 
   return [...aliases, "declare const tools: {", ...members, "};", ""].join(
     "\n"
