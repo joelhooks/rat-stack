@@ -15,15 +15,18 @@ import * as Arbitrary from "effect/Arbitrary";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { eventually, localServices } from "./fixtures/flag-ledger-client.js";
+import { durableObjectRow } from "../../../packages/spec/test/fixtures/local-storage.js";
+import {
+  eventually,
+  localServices,
+} from "../../../packages/spec/test/fixtures/runtime-services.js";
+import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
 import {
   DeskCommand,
   DeskRequest,
   fixtureLimits,
 } from "./fixtures/help-desk-protocol.js";
 import HelpDeskWorker from "./fixtures/help-desk-worker.js";
-import { durableObjectRow } from "./fixtures/local-storage.js";
-import { deployScratch } from "./fixtures/scratch-deploy.js";
 
 const { test } = Test.make({
   dev: true,

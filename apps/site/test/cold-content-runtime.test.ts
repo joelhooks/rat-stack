@@ -4,8 +4,8 @@ import { expect } from "@effect/vitest";
 import { Effect } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
 import ColdContentWorker from "./fixtures/cold-content-worker.js";
-import { deployScratch } from "./fixtures/scratch-deploy.js";
 
 const { test } = Test.make({
   dev: true,

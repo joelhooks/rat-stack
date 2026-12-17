@@ -1,0 +1,294 @@
+import { NodeServices } from "@effect/platform-node";
+import { expect, it } from "@effect/vitest";
+import { Effect, FileSystem, Path, Schema, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import {
+  linkDependency,
+  readFallback,
+  readManifest,
+} from "../../../packages/core/test/fixtures/removal.js";
+
+const readTrackedSources = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({ files: Schema.Record(Schema.String, Schema.String) })
+  )
+);
+
+const linkModules = Effect.fnUntraced(function* linkModules(
+  workspace: string,
+  source: string,
+  target: string,
+  retained: readonly string[],
+  removed: string,
+  packages: Set<string>
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(path.join(target, "node_modules/@rat-stack"), {
+    recursive: true,
+  });
+
+  for (const name of retained) {
+    if (name.startsWith("@rat-stack/")) {
+      expect(name).not.toBe(`@rat-stack/${removed}`);
+      const directory = name.slice("@rat-stack/".length);
+      packages.add(directory);
+      yield* fs.symlink(
+        path.join(workspace, "packages", directory),
+        path.join(target, "node_modules", name)
+      );
+    } else {
+      yield* linkDependency(source, target, name);
+    }
+  }
+});
+
+const copyApp = Effect.fnUntraced(function* copyApp(
+  root: string,
+  workspace: string,
+  app: "site" | "cli",
+  removed: string,
+  packages: Set<string>
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const source = path.join(root, "apps", app);
+  const target = path.join(workspace, "apps", app);
+  yield* fs.makeDirectory(target, { recursive: true });
+
+  const manifest = yield* readManifest(
+    yield* fs.readFileString(path.join(source, "package.json"))
+  );
+
+  const cartridge = `@rat-stack/${removed}`;
+
+  const dependencies = Object.fromEntries(
+    Object.entries(manifest.dependencies).filter(
+      ([name]) => app !== "site" || name !== cartridge
+    )
+  );
+
+  const retained = Object.keys({
+    ...dependencies,
+    ...manifest.devDependencies,
+  });
+
+  expect(retained).not.toContain(cartridge);
+  yield* fs.writeFileString(
+    path.join(target, "package.json"),
+    JSON.stringify({ ...manifest, dependencies })
+  );
+  yield* linkModules(workspace, source, target, retained, removed, packages);
+
+  for (const name of yield* fs.readDirectory(source)) {
+    if (
+      ["src", "test", "scripts"].includes(name) ||
+      name.endsWith(".ts") ||
+      name.startsWith("tsconfig")
+    ) {
+      yield* fs.copy(path.join(source, name), path.join(target, name));
+    }
+  }
+
+  return target;
+});
+
+const run = Effect.fnUntraced(function* run(
+  cwd: string,
+  command: string,
+  args: readonly string[]
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const handle = yield* spawner.spawn(
+    ChildProcess.make(command, args, { cwd })
+  );
+
+  const output = yield* Stream.mkString(Stream.decodeText(handle.all));
+
+  return { output, status: yield* handle.exitCode };
+});
+
+it.layer(NodeServices.layer)("installed application removal", (test) => {
+  for (const removed of ["events", "flags"] as const) {
+    test.effect(
+      `site and CLI work without ${removed}, including test fixtures`,
+      () =>
+        Effect.gen(function* verifyRemoval() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = path.resolve(import.meta.dirname, "../../..");
+
+          const snapshot = yield* readTrackedSources(
+            yield* fs.readFileString(
+              path.join(root, ".brain/data/git-snapshot.json")
+            )
+          );
+
+          const contentDependencies = Object.keys(snapshot.files).filter(
+            (file) => file.startsWith(`packages/${removed}/`)
+          );
+
+          expect(
+            contentDependencies,
+            "The content build reads these files even for pinned snippets"
+          ).toEqual([]);
+
+          const workspace = yield* fs.makeTempDirectoryScoped({
+            prefix: "removed-apps-",
+          });
+
+          const packages = new Set<string>();
+
+          const site = yield* copyApp(
+            root,
+            workspace,
+            "site",
+            removed,
+            packages
+          );
+
+          const cli = yield* copyApp(root, workspace, "cli", removed, packages);
+          yield* fs.makeDirectory(path.join(workspace, "packages"));
+
+          for (const name of packages) {
+            const source = path.join(root, "packages", name);
+            const target = path.join(workspace, "packages", name);
+            yield* fs.makeDirectory(target);
+
+            for (const entry of [
+              "src",
+              "test",
+              "package.json",
+              "dist",
+              "vectors",
+            ]) {
+              const from = path.join(source, entry);
+              const to = path.join(target, entry);
+
+              if (yield* fs.exists(from)) {
+                yield* entry === "src"
+                  ? fs.copy(from, to)
+                  : fs.symlink(from, to);
+              }
+            }
+
+            const manifest = yield* readManifest(
+              yield* fs.readFileString(path.join(source, "package.json"))
+            );
+
+            yield* linkModules(
+              workspace,
+              source,
+              target,
+              Object.keys({
+                ...manifest.dependencies,
+                ...manifest.devDependencies,
+              }),
+              removed,
+              packages
+            );
+          }
+
+          yield* linkDependency(root, workspace, "effect");
+          yield* linkDependency(root, workspace, "@effect/platform-node");
+
+          for (const name of [
+            "apps/web",
+            "scripts",
+            ".brain",
+            "tsconfig.base.json",
+            "package.json",
+          ]) {
+            yield* fs.symlink(
+              path.join(root, name),
+              path.join(workspace, name)
+            );
+          }
+
+          const seam = path.join(site, "src", `${removed}.ts`);
+
+          if (yield* fs.exists(path.join(root, "packages", removed))) {
+            const { replacement } = yield* readFallback(root, removed);
+            yield* fs.writeFileString(seam, replacement);
+          }
+
+          const behavior =
+            removed === "events"
+              ? `import * as adapter from "../src/events.js";
+            import {verifyEventsOff} from "../../../packages/core/test/fixtures/removal-behavior.js";
+            verifyEventsOff(adapter);`
+              : `import {flagsLayer,liveFlagsLayer} from "../src/flags.js";
+            import {verifyFlagDefaults} from "../../../packages/core/test/fixtures/removal-behavior.js";
+            verifyFlagDefaults("config fallback", flagsLayer);
+            verifyFlagDefaults("live fallback", liveFlagsLayer);`;
+
+          yield* fs.writeFileString(
+            path.join(site, "test/removed.test.ts"),
+            behavior
+          );
+
+          const check = (cwd: string) =>
+            run(cwd, path.join(root, "node_modules/.bin/effect-tsrs"), [
+              "diagnostics",
+              "--project",
+              "tsconfig.json",
+              "--strict",
+              "--type-check",
+            ]);
+
+          for (const cwd of [site, cli]) {
+            const clean = yield* check(cwd);
+            expect(clean.status, clean.output).toBe(0);
+          }
+
+          yield* fs.makeDirectory(path.join(site, "dist"));
+          yield* fs.symlink(
+            path.join(root, "apps/site/dist/content"),
+            path.join(site, "dist/content")
+          );
+
+          const tests = yield* run(
+            site,
+            path.join(root, "apps/site/node_modules/.bin/vitest"),
+            [
+              "run",
+              "--no-isolate",
+              "removed.test.ts",
+              "worker-events.test.ts",
+              "mcp-privacy.test.ts",
+              "join-interest.test.ts",
+              "intake-applications.test.ts",
+              "swag.test.ts",
+            ]
+          );
+
+          expect(tests.status, tests.output).toBe(0);
+
+          const routes = yield* run(
+            cli,
+            path.join(root, "apps/cli/node_modules/.bin/vitest"),
+            ["run", "serve.test.ts"]
+          );
+
+          expect(routes.status, routes.output).toBe(0);
+
+          const specifier =
+            removed === "events"
+              ? "@rat-stack/events/site"
+              : "@rat-stack/flags/kv";
+
+          yield* fs.writeFileString(
+            path.join(cli, "test/retained.ts"),
+            `export * from "${specifier}";\n`
+          );
+          const planted = yield* check(cli);
+          expect(planted.status, planted.output).toBe(1);
+          expect(planted.output).toContain(
+            `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`
+          );
+        })
+    );
+  }
+});

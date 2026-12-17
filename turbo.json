@@ -303,7 +303,7 @@
       "outputs": []
     },
     "@rat-stack/site#test": {
-      "dependsOn": ["build", "test:runtime"],
+      "dependsOn": ["build", "test:runtime", "@rat-stack/devtools#build"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -339,15 +339,11 @@
         "!$TURBO_ROOT$/packages/*/.alchemy/local/**",
         "!$TURBO_ROOT$/packages/*/.alchemy/bundles/**",
         "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json",
-        "!test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts"
+        "!test/{join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts"
       ]
     },
     "@rat-stack/site#test:runtime": {
-      "dependsOn": [
-        "@rat-stack/core#build",
-        "@rat-stack/flags#build",
-        "@rat-stack/intake-live#build"
-      ],
+      "dependsOn": ["@rat-stack/core#build", "@rat-stack/intake-live#build"],
       "env": ["CI"],
       "inputs": [
         "package.json",
@@ -356,7 +352,8 @@
         "src/**",
         "!src/**/*.generated.*",
         "test/fixtures/**",
-        "test/{flag-control-runtime,flag-ledger-runtime,flag-read-runtime,join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/**",
+        "test/{join-contact-runtime,join-intake-outbox.runtime,workshop-help-desk-runtime}.test.ts",
         ".env.schema",
         "$TURBO_ROOT$/.env.schema",
         "$TURBO_ROOT$/package.json",
@@ -431,7 +428,7 @@
         "$TURBO_ROOT$/packages/capability/test/**",
         "$TURBO_ROOT$/packages/catalog/test/Feedback.property.test.ts",
         "$TURBO_ROOT$/packages/database/test/run-log.test.ts",
-        "$TURBO_ROOT$/packages/events/test/request-geo.test.ts",
+        "$TURBO_ROOT$/packages/*/test/request-geo.test.ts",
         "$TURBO_ROOT$/packages/swag/formal/**",
         "$TURBO_ROOT$/packages/swag/scripts/check-lean.ts",
         "$TURBO_ROOT$/packages/swag/test/Shelf.lean.oracle.ts",
@@ -443,6 +440,7 @@
         "$TURBO_ROOT$/.brain/resources/lore/epistemic-telemetry.mdfx",
         "$TURBO_ROOT$/packages/spec/test/ledger.test.ts",
         "$TURBO_ROOT$/apps/web/test/production-bundle.test.ts",
+        "$TURBO_ROOT$/apps/site/test/cartridge-removal.test.ts",
         "$TURBO_ROOT$/apps/site/test/join-contact*.test.ts",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/tools/**",

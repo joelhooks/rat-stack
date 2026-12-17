@@ -6,10 +6,10 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { emailHashOf } from "../../../packages/core/src/tokenmaxx-help-handlers.js";
-import { localServices } from "./fixtures/flag-ledger-client.js";
-import { durableObjectValues } from "./fixtures/local-storage.js";
+import { durableObjectValues } from "../../../packages/spec/test/fixtures/local-storage.js";
+import { localServices } from "../../../packages/spec/test/fixtures/runtime-services.js";
+import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
 import { plantedOpenAiKey as leakedKey } from "./fixtures/planted-key.js";
-import { deployScratch } from "./fixtures/scratch-deploy.js";
 import WorkshopHelpWorker from "./fixtures/workshop-help-worker.js";
 
 const { test } = Test.make({

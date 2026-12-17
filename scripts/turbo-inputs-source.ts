@@ -109,6 +109,23 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(),
     ],
     "apps/site/test/asset-deployment.test.ts": temporary(),
+    "apps/site/test/cartridge-removal.test.ts": [
+      ...hashed(
+        "apps/site/**/*.ts",
+        "apps/cli/**/*.ts",
+        "apps/web/src/**",
+        "apps/*/package.json",
+        "apps/*/tsconfig*.json",
+        "packages/*/src/**",
+        "packages/*/test/**",
+        "packages/*/package.json",
+        "packages/capability/vectors/**",
+        "scripts/**",
+        ".brain/**",
+        "tsconfig.base.json"
+      ),
+      ...temporary(),
+    ],
     "apps/site/test/atomic-report.test.ts": temporary(),
     "apps/site/test/bibliography.test.ts": hashed(
       ".brain/**",
@@ -127,7 +144,7 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("apps/site/dist/content/**"),
       ...temporary(),
     ],
-    "apps/site/test/fixtures/local-storage.ts": temporary(),
+    "packages/spec/test/fixtures/local-storage.ts": temporary(),
     "apps/site/test/generated-content.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/og-route-gate.test.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/reader-asset-headers.test.ts": temporary(
@@ -200,6 +217,7 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
+    "packages/core/test/fixtures/removal.ts": hashed("packages/*/README.md"),
     "packages/core/test/cartridge-removal.test.ts": [
       ...sourceTree("apps/site/src/**"),
       ...hashed(
@@ -208,9 +226,7 @@ const parameterizedReadBoundaries = new Map(
         "packages/auth/tsconfig.json",
         "packages/*/package.json",
         "packages/*/src/**",
-        "packages/code-mode/README.md",
-        "packages/events/README.md",
-        "packages/flags/README.md",
+        "packages/*/README.md",
         "tsconfig.base.json"
       ),
       ...temporary(),
@@ -288,6 +304,7 @@ const parameterizedReadBoundaries = new Map(
         "skills/rat-stack-mode/principles/**",
         "apps/site/src/events.ts",
         "apps/site/src/flags.ts",
+        "apps/site/test/cartridge-removal.test.ts",
         "apps/site/test/join-contact-retention.model.test.ts",
         "apps/web/test/production-bundle.test.ts",
         "packages/*/README.md",
@@ -298,7 +315,7 @@ const parameterizedReadBoundaries = new Map(
         "packages/capability/test/**",
         "packages/catalog/test/Feedback.property.test.ts",
         "packages/database/test/run-log.test.ts",
-        "packages/events/test/request-geo.test.ts",
+        "packages/*/test/request-geo.test.ts",
         "packages/spec/test/ledger.test.ts"
       ),
     ],

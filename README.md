@@ -258,12 +258,9 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Delete: `packages/capability/src/to-toolkit.ts`, `packages/capability/src/toolkit.ts`, their test, and `packages/capability/test/mcp-harness.ts`; the `./toolkit` export in `packages/capability/package.json`; `tools` and `mcpServer` in `apps/cli/src/surfaces.ts`; the `mcp` command; the MCP cases in `apps/cli/test/cli.e2e.test.ts`. Code mode imports from `packages/capability/src/to-toolkit.ts`, so cutting MCP cuts code mode too
 - **Default flags only**:
   - Keep: Core's `Flags` port and declarations
-  - Delete: Replace `apps/site/src/flags.ts` with core imports and `export const flagsLayer = Flags.defaults(eventFlags); export const liveFlagsLayer = flagsLayer;`; remove `packages/flags` and its dependency in `apps/site/package.json`. Readers use defaults; the CLI writer fails with a named read-only error
+  - Follow the removal procedure in `packages/flags/README.md`. The site and CLI read declared defaults. The unavailable ledger refuses flips and evidence.
 - **No analytics**:
-  - Delete: `packages/events`; the `@rat-stack/events` line in `apps/site/package.json`
-  - Change: the one line in `apps/site/src/events.ts` becomes `export { events, memoryEvents } from "@rat-stack/core/events-off";`
-  - Then: `pnpm install`, `pnpm git-snapshot`, and the gate
-  - Optional: `EVENTS_ENABLED`, `EVENTS_SINK_TOKEN`, and `EVENTS_IDENTITY_MODE` in `apps/site/.env.schema` and `apps/site/src/config-fingerprint.ts`, and the events flags in `packages/core/src/flags.ts`. The Worker ignores them once capture is off. Details: `packages/events/README.md`
+  - Follow the removal procedure in `packages/events/README.md`. The Worker serves without visitor cookies or capture work.
 - **No account auth or database (`auth` and `database`, with protected feedback and browser dev identity)**:
   - Delete: `packages/auth` and `packages/database`; their dependencies in `apps/site/package.json`, and `@rat-stack/auth` in `apps/web/package.json`; `apps/site/src/auth/{binding-client,foundation,infrastructure,private-capabilities,private-tag,private-worker}.ts` and `apps/site/test/feedback-auth.test.ts`
   - Delete: `apps/web/src/dev/{client,features,devtools}`, `apps/web/test/overlay{,-entry,.scene}.test.ts`; the overlay and recording cases in `apps/web/test/dev-server.test.ts` and the development-build case in `apps/web/test/production-bundle.test.ts`. Keep its production no-leak check

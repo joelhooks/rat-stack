@@ -1,14 +1,13 @@
 import type * as Test from "@alchemy.run/test/Vitest";
-import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { FlagPosition, FlagReceipt } from "@rat-stack/core/flag-control";
 import type { FlagChange } from "@rat-stack/core/flag-control";
-import { Effect, Layer, Schedule, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import { deployScratch } from "../../../spec/test/fixtures/scratch-deploy.js";
 import { LedgerCommand, LedgerOutcome } from "./flag-ledger-protocol.js";
 import FlagLedgerWorker from "./flag-ledger-worker.js";
-import { deployScratch } from "./scratch-deploy.js";
 
 const encodeCommand = Schema.encodeEffect(Schema.fromJsonString(LedgerCommand));
 
@@ -122,20 +121,6 @@ export type FlagLedgerClient = ReturnType<typeof flagLedgerClient>;
 export const position = succeeded(FlagPosition);
 
 export const receipt = succeeded(FlagReceipt);
-
-export const eventually = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-  until: (value: A) => boolean
-) =>
-  effect.pipe(
-    Effect.repeat({ schedule: Schedule.spaced("25 millis"), until }),
-    Effect.timeout("15 seconds")
-  );
-
-export const localServices = Layer.merge(
-  NodeServices.layer,
-  NodeCrypto.layerSecureRandom
-);
 
 export const deployFlagLedger = Effect.fnUntraced(
   function* deployFlagLedger(stack: Test.ScratchStack) {
