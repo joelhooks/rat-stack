@@ -158,6 +158,7 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("apps/site/dist/content/**"),
       ...temporary(),
     ],
+    "packages/og/test/artworks.test.ts": hashed("packages/og/assets/**"),
     "packages/spec/test/fixtures/local-storage.ts": temporary(),
     "apps/site/test/generated-content.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/og-route-gate.test.ts": hashed("apps/site/dist/content/**"),

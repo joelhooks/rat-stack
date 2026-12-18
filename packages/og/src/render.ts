@@ -5,6 +5,10 @@ import { svgProblems } from "./brief.ts";
 import { pageKind } from "./page.ts";
 import type { OgPage } from "./page.ts";
 
+export { approvedOgArtworks, ogArtworkByRoute } from "./artworks/index.ts";
+
+export type { ApprovedOgArtwork } from "./artworks/index.ts";
+
 export { ogImagePath } from "./coverage.ts";
 
 export {

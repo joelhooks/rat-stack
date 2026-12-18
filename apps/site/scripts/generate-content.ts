@@ -31,6 +31,7 @@ import {
   cardDigest,
   pageBrief,
   ogAssets,
+  ogArtworkByRoute,
   ogImagePath,
   renderRatPng,
 } from "@rat-stack/og";
@@ -858,15 +859,6 @@ const reportCodeDiagnostics = (diagnostics: readonly Diagnostics[]) =>
     { discard: true }
   );
 
-const cartridgeApproval = {
-  assetId: "cartridges",
-  light: "cartridges.png",
-  dark: "cartridges.png",
-  sha256: "31854ec423a793d5e030ea395bbbd5f00dc671a43f8cad11b74c73d4957c6c03",
-  briefDigest:
-    "3631bb9d341ceb3a2a3832bf60d08a535ab04151a41cd6dbe0f7ff5a69c19370",
-};
-
 const validateBriefs = Effect.fnUntraced(function* validateBriefs(
   pages: readonly OgPage[]
 ) {
@@ -874,11 +866,15 @@ const validateBriefs = Effect.fnUntraced(function* validateBriefs(
 
   for (const page of pages) {
     const input = pageBrief(page);
+    const approval = ogArtworkByRoute.get(page.routePath);
 
     const brief = yield* Schema.decodeEffect(VisualBrief)(
-      page.artwork === undefined
+      approval === undefined
         ? input
-        : { ...input, artwork: cartridgeApproval }
+        : {
+            ...input,
+            artwork: { ...approval, light: approval.file, dark: approval.file },
+          }
     );
 
     if (page.artwork !== undefined) {
@@ -891,7 +887,7 @@ const validateBriefs = Effect.fnUntraced(function* validateBriefs(
         return yield* violation(
           `Artwork for ${brief.route} is stale.`,
           `${problems.join(", ")}.`,
-          "review the illustration and update its approval in `apps/site/scripts/generate-content.ts`."
+          "review the illustration and update its approval in `packages/og/src/artworks/`."
         );
       }
     }
@@ -1009,7 +1005,6 @@ const program = Effect.gen(function* generateContent() {
     );
 
   const displayFont = yield* readOgAsset(ogAssets.display);
-  const cartridges = yield* readOgAsset(ogAssets.cartridges);
 
   const ratSvg = yield* readText(
     path.relative(root, fileURLToPath(ogAssets.rat))
@@ -3230,7 +3225,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     title: "Glossary | rat-stack",
   } as const;
 
-  const ogPages: readonly OgPage[] = [
+  const pages: readonly OgPage[] = [
     ...cafeNewsPages.map((page) => ({
       description: page.description,
       routePath: page.href,
@@ -3331,14 +3326,28 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       routePath,
       title: name,
     })),
-    ...loreTexts.map(({ description, routePath, title }) => {
-      const page = { description, routePath, title };
-
-      return routePath === "/lore/cartridges"
-        ? { ...page, artwork: cartridges.toString("base64") }
-        : page;
-    }),
+    ...loreTexts.map(({ description, routePath, title }) => ({
+      description,
+      routePath,
+      title,
+    })),
   ];
+
+  const attachArtwork = (page: OgPage) => {
+    const approval = ogArtworkByRoute.get(page.routePath);
+
+    return approval === undefined
+      ? Effect.succeed(page)
+      : readOgAsset(approval.url).pipe(
+          Effect.map((bytes) => ({
+            ...page,
+            artwork: bytes.toString("base64"),
+            artworkCaption: approval.caption,
+          }))
+        );
+  };
+
+  const ogPages = yield* Effect.all(pages.map(attachArtwork));
 
   const briefs = yield* validateBriefs(ogPages);
 
