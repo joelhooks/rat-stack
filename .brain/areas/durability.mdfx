@@ -106,8 +106,8 @@ The incidents come from a production email platform on 2026-10-23.
 
 - **Problem:** a serial loop lets provider latency set throughput. An unbounded fan-out floods the provider.
 - **Primitive:** `Effect.forEach` with `concurrency`, or a `Semaphore`.
-- **Seam:** the application listing in `apps/site/src/interest/applications.ts` reads 8 at a time, in id order. `intakeRedeliver` stops at the first outcome other than accepted and returns the rest.
-- **Fence:** `apps/site/test/intake-applications-concurrency.test.ts`.
+- **Seam:** the application listing in `packages/interest/src/applications.ts` reads 8 at a time, in id order. `intakeRedeliver` stops at the first outcome other than accepted and returns the rest.
+- **Fence:** `packages/interest/test/intake-applications-concurrency.test.ts`.
 - **Principle:** [bound-in-flight-work-with-keys](https://github.com/joelhooks/rat-stack/blob/main/skills/durability/principles/bound-in-flight-work-with-keys.md).
 
 ### 5. Scope waiters to the request

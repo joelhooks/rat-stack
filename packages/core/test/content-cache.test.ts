@@ -34,7 +34,7 @@ const contentInputs = [
 
 const tasks = ["build", "typecheck", "test", "generate", "check"];
 
-const runtimeTask = "@rat-stack/site#test:runtime";
+const runtimeTask = "@rat-stack/interest#test:runtime";
 
 it.layer(NodeServices.layer)("content task cache", (test) => {
   test.effect(
@@ -76,13 +76,30 @@ it.layer(NodeServices.layer)("content task cache", (test) => {
           JSON.stringify({
             name: "@rat-stack/site",
             scripts: Object.fromEntries(
-              [...tasks, "test:runtime", "check:git-history"].map((task) => [
-                task,
-                "echo ok",
-              ])
+              [...tasks, "check:git-history"].map((task) => [task, "echo ok"])
             ),
           })
         );
+
+        const installed = yield* fileSystem.exists(
+          path.join(root, "packages/interest/package.json")
+        );
+
+        if (installed) {
+          yield* write(
+            "packages/interest/package.json",
+            JSON.stringify({
+              name: "@rat-stack/interest",
+              scripts: { test: "echo ok", "test:runtime": "echo ok" },
+            })
+          );
+          yield* write(
+            "packages/interest/turbo.json",
+            yield* fileSystem.readFileString(
+              path.join(root, "packages/interest/turbo.json")
+            )
+          );
+        }
 
         for (const pkg of [
           "code-snippets",
@@ -114,6 +131,7 @@ it.layer(NodeServices.layer)("content task cache", (test) => {
                 "run",
                 ...tasks,
                 "--filter=@rat-stack/site",
+                ...(installed ? ["--filter=@rat-stack/interest"] : []),
                 "--dry=json",
                 "--cache=local:rw",
               ],
@@ -125,15 +143,25 @@ it.layer(NodeServices.layer)("content task cache", (test) => {
 
           return Object.fromEntries(
             result.tasks
-              .filter(({ taskId }) => taskId.startsWith("@rat-stack/site#"))
+              .filter(
+                ({ taskId }) =>
+                  taskId.startsWith("@rat-stack/site#") ||
+                  taskId === runtimeTask
+              )
               .map(({ hash, taskId }) => [taskId, hash])
           );
         });
 
         const before = yield* hashes();
-        expect(Object.keys(before)).toHaveLength(tasks.length + 2);
+        expect(Object.keys(before)).toHaveLength(
+          tasks.length + (installed ? 2 : 1)
+        );
         expect(before["@rat-stack/site#check:git-history"]).toBeDefined();
-        expect(before[runtimeTask]).toBeDefined();
+
+        if (installed) {
+          expect(before[runtimeTask]).toBeDefined();
+        }
+
         yield* write("scratch/unrelated.txt", "after");
         const unrelated = yield* hashes();
         expect(unrelated["@rat-stack/site#build"]).toBe(
@@ -151,7 +179,7 @@ it.layer(NodeServices.layer)("content task cache", (test) => {
               );
             }
 
-            if (input === newsInput) {
+            if (installed && input === newsInput) {
               expect(after[runtimeTask], input).toBe(before[runtimeTask]);
             }
 

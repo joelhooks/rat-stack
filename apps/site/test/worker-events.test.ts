@@ -8,7 +8,6 @@ import {
   eventsIdentityMode,
 } from "@rat-stack/core/flags";
 import type { Flag } from "@rat-stack/core/flags";
-import { InterestDirectory } from "@rat-stack/core/interest";
 import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import type { ConfigError } from "effect/Config";
 import type * as Scope from "effect/Scope";
@@ -105,7 +104,6 @@ const fetchThrough = (capture?: RequestCapture, liveFlags?: Flags["Service"]) =>
 
         const erasedWorkerInit: unknown = makeMischief(
           unavailableLegacyMcp,
-          InterestDirectory.memory,
           capture,
           undefined,
           undefined,

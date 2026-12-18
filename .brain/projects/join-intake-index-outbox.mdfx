@@ -41,4 +41,4 @@ The old sweep performed step 3. Marking again after the save still loses to a cr
 
 ## Evidence
 
-The [workerd suite](https://github.com/joelhooks/rat-stack/blob/main/apps/site/test/join-intake-outbox.runtime.test.ts) exercises failed writes, outages and out-of-order messages. Moving the outbox write outside the transaction left sealed bytes committed after a fault. Removing the index guard let an older revision overwrite a newer one.
+The [workerd suite](https://github.com/joelhooks/rat-stack/blob/main/packages/interest/test/join-intake-outbox.runtime.test.ts) exercises failed writes, outages and out-of-order messages. Moving the outbox write outside the transaction left sealed bytes committed after a fault. Removing the index guard let an older revision overwrite a newer one.

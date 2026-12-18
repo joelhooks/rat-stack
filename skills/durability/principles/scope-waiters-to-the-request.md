@@ -8,7 +8,7 @@ Construct every waiting primitive inside the Effect or Layer body that owns it, 
 
 **Effect primitive:** `Layer.effect(Tag, Ref.make(...))`, not `Layer.succeed(Tag, Ref.makeUnsafe(...))`. The same holds for `Deferred`, `Cache`, `Semaphore`, `Queue`, `Latch`, `PubSub`, `PartitionedSemaphore`, and `TxSemaphore`.
 
-**Example:** `packages/database/src/connection-lease.ts` builds its `RcRef` per execution scope under a `Semaphore` that the lease creates. `apps/site/src/interest/interest-durable-object.ts` keeps storage per Durable Object instance.
+**Example:** `packages/database/src/connection-lease.ts` builds its `RcRef` per execution scope under a `Semaphore` that the lease creates. `packages/interest/src/interest-durable-object.ts` keeps storage per Durable Object instance.
 
 **Incident:** drovr, 2026-10-23 (cars #2344 and #2348). Cross-request waiters in a Worker isolate made another caller hang or receive a 503.
 

@@ -8,7 +8,7 @@ Results hold at these bounds only. They are checked results, not a proof.
 
 Since 2026-11-15, the work-record abstraction covers the separate event-erasure marker, not the sealed contact. `TombstoneBeforeRemove` means the marker completes only after the event tombstone. The sealed payload goes earlier, on acceptance, final refusal, an unusable retry, or its 24-hour deadline. The model does not check payload retention, the metadata writes, or the alarm implementation.
 
-The runtime histories in `test/join-delivery-machine.model.test.ts` and `test/join-erasure.model.test.ts` check settlement, retry identity, and erasure races. `apps/site/test/join-contact-retention.model.test.ts` checks stored sealed bytes, alarms, restarts, and the deadline. `apps/site/test/join-retention-backfill.test.ts` checks legacy migration and dry-run behavior. The weaker models describe the earlier protocol. Their counterexamples are not claims that the new storage layout was exhaustively checked.
+The runtime histories in `test/join-delivery-machine.model.test.ts` and `test/join-erasure.model.test.ts` check settlement, retry identity, and erasure races. `packages/interest/test/join-contact-retention.model.test.ts` checks stored sealed bytes, alarms, restarts, and the deadline. `packages/interest/test/join-retention-backfill.test.ts` checks legacy migration and dry-run behavior. The weaker models describe the earlier protocol. Their counterexamples are not claims that the new storage layout was exhaustively checked.
 
 ## Run it
 
@@ -37,9 +37,9 @@ Bounds: one submission, at most one crash, one provider retry, and one Basin out
 - `packages/core/src/intake-sweep.ts`: `IntakeSweep`
 - `packages/core/src/intake-erase.ts`: `settleErase`
 - `packages/core/src/join-contact-store.ts`: `withState`, `withPending`
-- `apps/site/src/interest/join-contact-store.ts`: `joinContactStoreLayer`
-- `apps/site/src/interest/join-contact-cell.ts`: the Durable Object's `joinSave`, `joinRead` and `joinErase`
-- `apps/site/src/interest/intake-sweep.ts`: `sweepPendingIntake`
+- `packages/interest/src/join-contact-store.ts`: `joinContactStoreLayer`
+- `packages/interest/src/join-contact-cell.ts`: the Durable Object's `joinSave`, `joinRead` and `joinErase`
+- `packages/interest/src/intake-sweep.ts`: `sweepPendingIntake`
 
 ## Action map
 
@@ -95,8 +95,8 @@ Each flip replaces one line of the spec. Checked against only its own invariant,
 | `NoSendAfterErase` | delivery ignores the erase marker | `test/intake-sweep.model.test.ts` | `join-delivery-machine.ts`: the `pending === "erase"` refusal removed | a send after the erase request |
 | `TombstoneBeforeRemove` | the contact is removed before its tombstone | `test/intake-sweep.model.test.ts` | `intake-erase.ts`: `contacts.erase` before `events.erase` | the erased contact is still stored |
 | `EraseWins` | a delivery result drops the erase marker | `test/intake-sweep.model.test.ts` | `join-contact-store.ts`: `withState` drops `pending === "erase"` | the erase marker gone after a step |
-| `OwedIsFindable` | the store indexes only pending deliveries | `apps/site/test/join-contact-erase.test.ts` | `apps/site/.../join-contact-cell.ts`: ignore erase requests in `project` | `expected Set{} to deeply equal Set{ … }` |
-| `EraseWins`, in `EraseSticky` | a late delivery result overwrites the erase marker | `apps/site/test/join-contact-cell.test.ts` | `join-contact-cell.ts`: the stored-marker refusal disabled; separately, `join-contact-store.ts`: `false` passed for `erase` | `expected undefined to be 'erase'`, both times |
+| `OwedIsFindable` | the store indexes only pending deliveries | `packages/interest/test/join-contact-erase.test.ts` | `apps/site/.../join-contact-cell.ts`: ignore erase requests in `project` | `expected Set{} to deeply equal Set{ … }` |
+| `EraseWins`, in `EraseSticky` | a late delivery result overwrites the erase marker | `packages/interest/test/join-contact-cell.test.ts` | `join-contact-cell.ts`: the stored-marker refusal disabled; separately, `join-contact-store.ts`: `false` passed for `erase` | `expected undefined to be 'erase'`, both times |
 
 The sticky-erase row was mutated on 2026-11-07 at commit `1cf8040`. Disabling the refusal also fails the cell's property, `expected 'sealed-1' to be 'sealed-0'`.
 
@@ -116,7 +116,7 @@ The second review's sweep-hold mutation was compiled and tested: removing only `
 
 Two paging mutations also failed the generated tests: including the previous cursor's ID again returned `synthetic-000` instead of `synthetic-001`, replay `[0,"-72462705547771",0,0,[1,0,0,0,1,1,0],"PropertyError"]`; dropping the page's `current` count from the script's sum returned zero instead of one, replay `[0,"6557043426597053",6,1,[1,1,1],"PropertyError"]`. Both were restored before validation.
 
-`apps/site/test/join-contact-runtime.test.ts` saves deliberately unreadable bytes through the real `Interest` Durable Object in workerd. It verifies a native alarm is armed, then observes SQLite directly without another contact read. Expiry deletes the payload, leaves intake statements intact, and creates no subject-erasure marker. A subject-erasure marker explicitly created before expiry survives it. This checks the actual Alchemy handler wiring and storage alarm, not a memory stub or read-time expiry.
+`packages/interest/test/join-contact-runtime.test.ts` saves deliberately unreadable bytes through the real `Interest` Durable Object in workerd. It verifies a native alarm is armed, then observes SQLite directly without another contact read. Expiry deletes the payload, leaves intake statements intact, and creates no subject-erasure marker. A subject-erasure marker explicitly created before expiry survives it. This checks the actual Alchemy handler wiring and storage alarm, not a memory stub or read-time expiry.
 
 The test checks that each flip's guard occurs once in the spec, that each twin's title is still in its file, and that each code guard is still in its source. That ties the model to the code. It does not prove the twin still fails without the guard; only another hand mutation proves that.
 
@@ -217,7 +217,7 @@ Each of these mutations was restored before validation:
 
 ### Fourth-review falsification checks
 
-`apps/site/test/join-legacy-erasure.model.test.ts` seeds real sealed payloads and an event vault, removes legacy metadata and the native deadline header, then runs explicit erasure. Generated histories include held/ready rows, existing/absent metadata, persistent payload-delete failure, and sweep recovery. The vault must empty on the first erase, and every observed durable erase marker must already be indexed.
+`packages/interest/test/join-legacy-erasure.model.test.ts` seeds real sealed payloads and an event vault, removes legacy metadata and the native deadline header, then runs explicit erasure. Generated histories include held/ready rows, existing/absent metadata, persistent payload-delete failure, and sweep recovery. The vault must empty on the first erase, and every observed durable erase marker must already be indexed.
 
 - Skipping the readable-row recovery read failed with legacy data and no delete outage. Replay `[0,"8373962223740777",2,0,[],"PropertyError"]`.
 - Removing the pre-marker pending-index write failed the durable-marker reachability invariant. Replay `[0,"8512305694330455",0,0,[0],"PropertyError"]`.

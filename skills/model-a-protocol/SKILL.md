@@ -58,7 +58,7 @@ spock=packages/spec/node_modules/.bin/spock
 "$spock" x types packages/core/spec/DeliveryReplay.spock --model recipient
 ```
 
-Use `spock x types` to inspect the TypeScript shape of trace observations. To check a recorded run, pass the file to `spock trace packages/core/spec/DeliveryReplay.spock observations.jsonl --model recipient`. The [workerd test](https://github.com/joelhooks/rat-stack/blob/main/apps/site/test/delivery-replay.runtime.test.ts) feeds the checker observations from live local Durable Objects. It also plants a second effect and requires a divergence.
+Use `spock x types` to inspect the TypeScript shape of trace observations. To check a recorded run, pass the file to `spock trace packages/core/spec/DeliveryReplay.spock observations.jsonl --model recipient`. The [workerd test](https://github.com/joelhooks/rat-stack/blob/main/packages/interest/test/delivery-replay.runtime.test.ts) feeds the checker observations from live local Durable Objects. It also plants a second effect and requires a divergence.
 
 ## Read the result
 

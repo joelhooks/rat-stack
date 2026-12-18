@@ -18,7 +18,7 @@ Use one `makeBarrier()` per pause. A worker runs `arrive` and waits. The driver 
 
 ## Check observations against a model
 
-Pass newline-delimited JSON to `TraceChecker.trace`. The first line describes the initial state. Later lines can include the action that led to the observed fields. `spock trace` reports a match, the first divergence or an inconclusive run. Inspect coverage for fields and actions the trace missed. The [local workerd test](../../apps/site/test/delivery-replay.runtime.test.ts) checks receipt recovery after a restart and plants a duplicate effect.
+Pass newline-delimited JSON to `TraceChecker.trace`. The first line describes the initial state. Later lines can include the action that led to the observed fields. `spock trace` reports a match, the first divergence or an inconclusive run. Inspect coverage for fields and actions the trace missed. The [local workerd test](../../packages/interest/test/delivery-replay.runtime.test.ts) checks receipt recovery after a restart and plants a duplicate effect.
 
 ## Prove a law
 
@@ -32,7 +32,7 @@ From the workspace root, run the adapter tests and build the package before invo
 pnpm --filter @rat-stack/spec test
 pnpm --filter @rat-stack/spec build
 pnpm --filter @rat-stack/core test test/join-intake-spec.test.ts
-pnpm --filter @rat-stack/site test test/delivery-replay.runtime.test.ts
+pnpm --filter @rat-stack/interest test test/delivery-replay.runtime.test.ts
 packages/spec/node_modules/.bin/spock fmt --check packages/core/spec/*.spock
 packages/spec/node_modules/.bin/spock check packages/core/spec/JoinIntake.spock --model safe --exact
 packages/spec/node_modules/.bin/spock prove packages/core/spec/DeliveryReplay.spock --model unbounded_proof

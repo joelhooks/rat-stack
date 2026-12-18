@@ -118,6 +118,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
     "events",
     "flags",
     "agent-front-door",
+    "interest",
     "learn-feedback",
   ] as const) {
     test.effect(
@@ -232,7 +233,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             for (const suite of [
               "api-refusal",
               "code-mode-caps",
-              "join-interest",
+              "interest-live/join-interest",
               "legacy-mcp-routing",
               "legacy-mcp-session",
               "mcp-privacy",
@@ -241,6 +242,13 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
                 force: true,
               });
             }
+          }
+
+          if (removed === "interest") {
+            yield* fs.remove(path.join(site, "test/interest-live"), {
+              recursive: true,
+              force: true,
+            });
           }
 
           if (removed === "learn-feedback") {
@@ -254,6 +262,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           const behavior = {
             "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',
+            interest: 'import "./fixtures/interest-removed.js";',
             events: `import * as adapter from "../src/events.js";
             import {verifyEventsOff} from "../../../packages/core/test/fixtures/removal-behavior.js";
             verifyEventsOff(adapter);`,
@@ -309,7 +318,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
                     "http-privacy.test.ts",
                     "workshop-mcp-sessions.test.ts",
                     "worker-events.test.ts",
-                    "intake-applications.test.ts",
+                    "interest-live/intake-applications.test.ts",
                   ]
                 : [
                     ...(removed === "learn-feedback"
@@ -317,8 +326,17 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
                       : []),
                     "worker-events.test.ts",
                     "mcp-privacy.test.ts",
-                    "join-interest.test.ts",
-                    "intake-applications.test.ts",
+                    ...(removed === "interest"
+                      ? [
+                          "unsubscribe.test.ts",
+                          "suggest.test.ts",
+                          "agent-feedback.test.ts",
+                          "rate-limits.test.ts",
+                        ]
+                      : [
+                          "interest-live/join-interest.test.ts",
+                          "interest-live/intake-applications.test.ts",
+                        ]),
                     "swag.test.ts",
                   ]),
             ]
@@ -338,16 +356,20 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             "agent-front-door": "@rat-stack/agent-front-door/cloudflare",
             events: "@rat-stack/events/site",
             flags: "@rat-stack/flags/kv",
+            interest: "@rat-stack/interest",
             "learn-feedback": "@rat-stack/learn-feedback",
           }[removed];
+
+          const recipient =
+            withoutAgents || removed === "interest" ? site : cli;
 
           yield* fs.writeFileString(
             withoutAgents
               ? path.join(site, "src/retained.ts")
-              : path.join(cli, "test/retained.ts"),
+              : path.join(recipient, "test/retained.ts"),
             `export * from "${specifier}";\n`
           );
-          const planted = yield* check(withoutAgents ? site : cli);
+          const planted = yield* check(recipient);
           expect(planted.status, planted.output).toBe(1);
           expect(planted.output).toContain(
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`
