@@ -10,6 +10,7 @@ import {
 } from "./authorize.js";
 import type { AuthorizationRequest } from "./authorize.js";
 import {
+  catalogEntryOf,
   discoverCatalog,
   toCatalog,
   toSignatureLines,
@@ -22,10 +23,19 @@ import type {
   ApprovalRequirement,
   ContractOf,
   FailureSchemaOf,
+  RequirementsOf,
 } from "./contract.js";
 import { projectDiscovery } from "./discovery.js";
 import { ExecuteFailure } from "./execute-error.js";
 import { implement } from "./implement.js";
+import {
+  addressOf,
+  capabilityOf,
+  checkGuestPaths,
+  checkMountSurface,
+  reservedGuestSegment,
+} from "./mount-address.js";
+import type { Projectable, Unmount } from "./mount-address.js";
 import { resolveLimits } from "./sandbox-limits-schema.js";
 import { Sandbox } from "./sandbox-port.js";
 import type {
@@ -33,7 +43,6 @@ import type {
   InvokeOutcome,
   SandboxLimits,
 } from "./sandbox-service.js";
-import type { RequirementsOf } from "./to-toolkit.js";
 import { wireFailureSchema } from "./wire-failure.js";
 
 export const SearchMatch = Schema.Struct({
@@ -185,10 +194,14 @@ export interface CodeModeOptions extends ExecuteOptions {
   readonly searchLimit?: number | undefined;
 }
 
-type NeedsApprovalOf<Caps extends readonly AnyCapability[]> =
-  true extends ContractOf<Caps[number]>["needsApproval"] ? boolean : false;
+type GuestEntry = Projectable<"code-mode">;
 
-export interface CodeModeProjection<Caps extends readonly AnyCapability[]> {
+type NeedsApprovalOf<Caps extends readonly GuestEntry[]> =
+  true extends ContractOf<Unmount<Caps[number]>>["needsApproval"]
+    ? boolean
+    : false;
+
+export interface CodeModeProjection<Caps extends readonly GuestEntry[]> {
   readonly catalog: Catalog;
   readonly declarations: string;
   readonly toolkit: Toolkit.Toolkit<{
@@ -228,16 +241,17 @@ export const invokerFor = <const Caps extends readonly AnyCapability[]>(
 ) => {
   validateCaller(host);
 
-  return grantInvoker(capabilities, aliases, host);
+  return grantInvoker<RequirementsOf<Caps>>(capabilities, aliases, host);
 };
 
-const grantInvoker = <const Caps extends readonly AnyCapability[]>(
-  capabilities: Caps,
+const grantInvoker = <Requirements>(
+  capabilities: readonly AnyCapability[],
   aliases: ReadonlyMap<string, string> = new Map(),
   host?: CodeModeHost,
   discovery?: AnyCapability,
-  markWrite: Effect.Effect<void> = Effect.void
-): Effect.Effect<Invoke, never, RequirementsOf<Caps>> =>
+  markWrite: Effect.Effect<void> = Effect.void,
+  mounted?: ReadonlyMap<string, AnyCapability>
+): Effect.Effect<Invoke, never, Requirements> =>
   Effect.gen(function* buildInvoker() {
     const diagnostics = import("./sandbox-diagnostic.js");
 
@@ -251,35 +265,43 @@ const grantInvoker = <const Caps extends readonly AnyCapability[]>(
       invocation.finally.bind(invocation, undefined)
     );
 
-    const context = yield* Effect.context<RequirementsOf<Caps>>();
+    const context = yield* Effect.context<Requirements>();
     const callParent = Context.pick(Tracer.ParentSpan);
 
-    const byName = new Map<string, AnyCapability>();
+    const byName = new Map(mounted);
 
-    for (const item of capabilities) {
-      if (item === discovery || (host?.visible(item.contract) ?? true)) {
-        byName.set(
-          item === discovery ? "$codemode.search" : item.contract.name,
-          item
-        );
+    if (mounted === undefined) {
+      for (const item of capabilities) {
+        if (host?.visible(item.contract) ?? true) {
+          byName.set(item.contract.name, item);
+        }
       }
+    }
+
+    if (discovery !== undefined) {
+      byName.set("$codemode.search", discovery);
     }
 
     const invoke: Invoke = (name, input) => {
       const item = byName.get(aliases.get(name) ?? name);
 
-      if (item === undefined) {
+      if (
+        item === undefined ||
+        (mounted !== undefined &&
+          item !== discovery &&
+          host?.visible(item.contract) === false)
+      ) {
         return Effect.succeed(
           invokeFailure("UnknownCapability", `No capability named ${name}`)
         );
       }
 
-      // SAFETY: `AnyCapability` erased this capability's requirements to `unknown`; they are a subset of `RequirementsOf<Caps>`, which `context` carries. The input is decoded by its schema first.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projection boundary erases the handler type; RequirementsOf<Caps> restores it.
+      // SAFETY: `AnyCapability` erased this capability's requirements to `unknown`; they are a subset of `Requirements` from the input capabilities, which `context` carries. The input is decoded by its schema first.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Projection callers supply RequirementsOf for the same capabilities.
       const run = item.handler as (
         // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the sandbox decodes the input with the capability schema before this handler runs.
         input: unknown
-      ) => Effect.Effect<unknown, unknown, RequirementsOf<Caps>>;
+      ) => Effect.Effect<unknown, unknown, Requirements>;
 
       const { contract } = item;
 
@@ -387,15 +409,31 @@ const invalidPath = () =>
     "Invalid code mode path. Names must be unique, unambiguous and non-reserved. Fix: provide distinct identifiers in `pathFor` and contract names."
   );
 
-const reserved = (part: string) =>
-  part === "$codemode" ||
-  part === "then" ||
-  part === "prototype" ||
-  Object.hasOwn(Object.prototype, part);
+const guestPathsOf = (
+  entries: readonly GuestEntry[],
+  pathFor: ExecuteOptions["pathFor"]
+) => {
+  if (pathFor !== undefined) {
+    throw new RangeError(
+      "Mounted code-mode entries cannot use legacy aliases. Legacy aliases also retain the flat names. Fix: remove `pathFor` and use only the composed names."
+    );
+  }
 
-export const toExecuteCapability = <
-  const Caps extends readonly [AnyCapability, ...AnyCapability[]],
->(
+  const paths = entries.map(addressOf);
+  checkGuestPaths(paths);
+
+  for (const path of paths) {
+    if (
+      path.length > 160 ||
+      path === "codemode.search" ||
+      path.split(".").some(reservedGuestSegment)
+    ) {
+      throw invalidPath();
+    }
+  }
+};
+
+export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
   capabilities: Caps,
   options?: ExecuteOptions
 ) => {
@@ -405,17 +443,39 @@ export const toExecuteCapability = <
 
   validateCaller(host);
 
-  const visible: Caps[number][] = capabilities.filter(
-    ({ contract }) => host?.visible(contract) ?? true
-  );
+  if (capabilities.length === 0) {
+    throw new RangeError(
+      "No code-mode capabilities selected. An empty view has no guest tools. Fix: omit `execute` or pick a code-mode capability."
+    );
+  }
 
-  const catalog = toCatalog(visible);
+  const strict = checkMountSurface("code-mode", capabilities);
   const pathFor = options?.pathFor;
+
+  if (strict) {
+    guestPathsOf(capabilities, pathFor);
+  }
+
+  const addressed = capabilities
+    .map((entry) => [addressOf(entry), capabilityOf(entry)] as const)
+    .filter(([, { contract }]) => host?.visible(contract) ?? true);
+
+  const visible = addressed.map(([, capability]) => capability);
+
+  const catalog: Catalog = {
+    version: "1",
+    capabilities: addressed.map(([name, { contract }]) =>
+      catalogEntryOf(contract, name)
+    ),
+  };
 
   const flat = new Set(catalog.capabilities.map((entry) => entry.name));
 
   for (const name of flat) {
-    if (name === "codemode.search" || name.split(".").some(reserved)) {
+    if (
+      name === "codemode.search" ||
+      name.split(".").some(reservedGuestSegment)
+    ) {
       throw invalidPath();
     }
   }
@@ -435,7 +495,8 @@ export const toExecuteCapability = <
       path.length > 160 ||
       path === "codemode.search" ||
       parts.some(
-        (part) => reserved(part) || !/^[$A-Z_a-z][$\w]*$/u.test(part)
+        (part) =>
+          reservedGuestSegment(part) || !/^[$A-Z_a-z][$\w]*$/u.test(part)
       ) ||
       aliases.has(path) ||
       (flat.has(path) && path !== entry.name) ||
@@ -452,8 +513,9 @@ export const toExecuteCapability = <
   const project = () =>
     projectDiscovery({ version: "1", capabilities: paths }, options?.purposes);
 
-  const discovery = pathFor === undefined ? undefined : project();
+  const discovery = strict || pathFor !== undefined ? project() : undefined;
   const names = [...new Set([...flat, ...aliases.keys()])];
+  const mounted = strict ? new Map(addressed) : undefined;
 
   const declarations =
     discovery === undefined
@@ -461,9 +523,12 @@ export const toExecuteCapability = <
       : toTypeScript(
           {
             ...catalog,
-            capabilities: catalog.capabilities.filter(
-              (entry) => !aliases.has(entry.name) || entry.name.includes(".")
-            ),
+            capabilities: strict
+              ? []
+              : catalog.capabilities.filter(
+                  (entry) =>
+                    !aliases.has(entry.name) || entry.name.includes(".")
+                ),
           },
           [
             ...paths,
@@ -489,13 +554,24 @@ export const toExecuteCapability = <
           )
         );
 
-  const placed =
-    pathFor === undefined
-      ? standardDescription()
-      : [
-          executeIntro,
-          "Pass JSON separately as `input`. Find paths with `codemode.search`, request full declarations with `codemode.describe` or call `tools.$codemode.search({query})` inside the program.",
-        ].join("\n");
+  const placed = Match.value({
+    discovery: discovery !== undefined,
+    strict,
+  }).pipe(
+    Match.when({ strict: true }, () =>
+      [
+        executeIntro,
+        "Mounted tools use `tools.namespace.leaf`. Find paths with `tools.$codemode.search({query})` inside the program.",
+      ].join("\n")
+    ),
+    Match.when({ discovery: false }, standardDescription),
+    Match.orElse(() =>
+      [
+        executeIntro,
+        "Pass JSON separately as `input`. Find paths with `codemode.search`, request full declarations with `codemode.describe` or call `tools.$codemode.search({query})` inside the program.",
+      ].join("\n")
+    )
+  );
 
   const notes = surfaceNotes(options?.notes);
   const description = notes === "" ? placed : `${placed}\n\n${notes}`;
@@ -554,7 +630,14 @@ export const toExecuteCapability = <
         names,
         limits,
         invoke: (markWrite) =>
-          grantInvoker([...visible, lookup], aliases, host, lookup, markWrite),
+          grantInvoker<RequirementsOf<Caps>>(
+            visible,
+            aliases,
+            host,
+            lookup,
+            markWrite,
+            mounted
+          ),
       });
     })
   );
@@ -569,9 +652,7 @@ export const toExecuteCapability = <
   } as const;
 };
 
-export const toCodeMode = <
-  const Caps extends readonly [AnyCapability, ...AnyCapability[]],
->(
+export const toCodeMode = <const Caps extends readonly GuestEntry[]>(
   capabilities: Caps,
   options?: CodeModeOptions
 ): CodeModeProjection<Caps> => {

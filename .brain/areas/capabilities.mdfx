@@ -153,6 +153,20 @@ A downstream storage adapter owns its statement and row limits.
 - `pnpm --filter @rat-stack/site exec vitest run test/code-mode-caps.test.ts` drives the site Worker (`makeMischief`) with feedback off and on. It also drives the legacy MCP durable object’s sandbox. Both HTTP `/api/execute` and MCP `execute` must hold the site caps, including exact boundary cases.
 - `pnpm --filter @rat-stack/devtools test` checks handler duration and failure recording during code-mode execution.
 
+## Compose cartridges
+
+Use `cartridge(capabilities).pick({ entry: "read_record" }, ["http", "mcp", "rpc", "code-mode"])` to choose actions and surfaces. Pass those picks to `composeCartridges` under a namespace key such as `inventory`. The host exposes only the actions it picks.
+
+Pass each surface's `entries` to its existing projector. The `names` map connects exposed names to original action names. The tool, RPC tag, and HTTP operation use `inventory__entry`. Code mode calls `tools.inventory.entry`.
+
+The default HTTP path is `/api/inventory__entry`. A custom owner route keeps its method and path parameters under that prefix. The host can set an `httpPath` with the same parameters.
+
+Each mounted address uses the original contract, authorization, approval, and Effect requirements. Only surfaces permitted by both the host and the owner appear. Composition rejects ambiguous names, paths, and same-method routes before registration. The flat name stops working once the capability is mounted.
+
+Caller authorization still runs on invocation. The adapter does not filter discovery per caller. Remove a pick to remove its addresses. The public site does not use this adapter.
+
+Run `pnpm --filter @rat-stack/capability exec vitest run test/compose-cartridges.test.ts` to check the mounted calls, policy identity, and rejected compositions.
+
 ## Removing an interface
 
 The README's Keep or cut table lists the files for "No HTTP", "No MCP", and "No code mode." Cutting MCP cuts code mode, because code mode is built on the MCP toolkit.

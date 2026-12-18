@@ -17,7 +17,6 @@ import { ApprovalDenied } from "./approval.js";
 import { AuthorizationDenied, CurrentSurface } from "./authorize.js";
 import { failureSchemaOf } from "./contract.js";
 import type {
-  AnyCapability,
   AnyContract,
   FailureOf,
   HttpMethod,
@@ -25,13 +24,20 @@ import type {
   HttpRouteOf,
   InputOf,
   InputSchema,
-  NameOf,
   OutputOf,
   PathParamNames,
   PlainSchema,
+  RequirementsOf,
 } from "./contract.js";
 import { inputJsonSchemaOf } from "./input-json-schema.js";
-import type { RequirementsOf } from "./to-toolkit.js";
+import {
+  addressOf,
+  capabilityOf,
+  checkHttpRoutes,
+  checkMountSurface,
+  checkUniqueAddresses,
+} from "./mount-address.js";
+import type { AddressOf, Projectable, Unmount } from "./mount-address.js";
 import { wireFailureSchema } from "./wire-failure.js";
 
 export const GROUP = "capabilities";
@@ -151,13 +157,20 @@ type RestFieldsOf<C, Path extends string> = Omit<
   PathParamNames<Path>
 >;
 
+type EndpointPath<C, Path extends `/${string}`> = C extends {
+  readonly capability: unknown;
+}
+  ? `/${string}`
+  : Path;
+
 type RoutedEndpointOf<
-  C,
+  Entry,
   Route extends HttpRoute,
+  C = Unmount<Entry>,
 > = HttpApiEndpoint.HttpApiEndpoint<
-  NameOf<C>,
+  AddressOf<Entry>,
   Route["method"],
-  Route["path"],
+  EndpointPath<Entry, Route["path"]>,
   [PathParamNames<Route["path"]>] extends [never]
     ? never
     : Schema.Struct<ParamFieldsOf<C, Route["path"]>>,
@@ -173,14 +186,16 @@ type RoutedEndpointOf<
 >;
 
 export type EndpointOf<C> =
-  HttpRouteOf<C> extends HttpRoute
-    ? RoutedEndpointOf<C, HttpRouteOf<C>>
-    : PostEndpointOf<C>;
+  C extends Projectable<"http">
+    ? HttpRouteOf<Unmount<C>> extends HttpRoute
+      ? RoutedEndpointOf<C, HttpRouteOf<Unmount<C>>>
+      : PostEndpointOf<C>
+    : never;
 
-type PostEndpointOf<C> = ReturnType<
+type PostEndpointOf<Entry, C = Unmount<Entry>> = ReturnType<
   typeof HttpApiEndpoint.post<
-    NameOf<C>,
-    `/${NameOf<C>}`,
+    AddressOf<Entry>,
+    EndpointPath<Entry, `/${AddressOf<Entry>}`>,
     never,
     never,
     InputOf<C>,
@@ -207,23 +222,15 @@ const apiFor = <const Id extends string, Group extends HttpApiGroup.Constraint>(
     .add(group)
     .annotateMerge(OpenApi.annotations({ title: id }));
 
-export type EndpointsOf<Caps extends readonly AnyCapability[]> = {
+export type EndpointsOf<Caps extends readonly Projectable<"http">[]> = {
   readonly [K in keyof Caps]: EndpointOf<Caps[K]>;
 };
 
-type UnmiddledGroupOf<Caps extends readonly AnyCapability[]> = ReturnType<
-  typeof groupFor<
-    EndpointsOf<Caps> extends readonly [
-      HttpApiEndpoint.Constraint,
-      ...HttpApiEndpoint.Constraint[],
-    ]
-      ? EndpointsOf<Caps>
-      : never
-  >
->;
+type UnmiddledGroupOf<Caps extends readonly Projectable<"http">[]> =
+  HttpApiGroup.HttpApiGroup<typeof GROUP, EndpointsOf<Caps>[number]>;
 
 export type GroupOf<
-  Caps extends readonly AnyCapability[],
+  Caps extends readonly Projectable<"http">[],
   Middleware extends HttpApiMiddleware.AnyId = never,
 > = [Middleware] extends [never]
   ? UnmiddledGroupOf<Caps>
@@ -234,7 +241,7 @@ export type GroupOf<
 
 export type ApiOf<
   Id extends string,
-  Caps extends readonly AnyCapability[],
+  Caps extends readonly Projectable<"http">[],
   Middleware extends HttpApiMiddleware.AnyId = never,
 > = ReturnType<typeof apiFor<Id, GroupOf<Caps, Middleware>>>;
 
@@ -338,7 +345,7 @@ export interface HttpApiProjectionOptions<
 
 export interface HttpApiProjection<
   Id extends string,
-  Caps extends readonly AnyCapability[],
+  Caps extends readonly Projectable<"http">[],
   Middleware extends HttpApiMiddleware.AnyId = never,
 > {
   readonly api: ApiOf<Id, Caps, Middleware>;
@@ -352,6 +359,7 @@ export interface HttpApiProjection<
 }
 
 const routedEndpoint = (
+  operation: string,
   contract: AnyContract,
   http: HttpRoute,
   error: readonly Schema.Top[]
@@ -380,7 +388,7 @@ const routedEndpoint = (
           )
         );
 
-  return route(http.method)(contract.name, http.path, {
+  return route(http.method)(operation, http.path, {
     error,
     params: names.length === 0 ? undefined : Schema.Struct(params),
     success: contract.output,
@@ -392,21 +400,20 @@ type RequestPart = object | undefined;
 
 const inputOf = (
   contract: AnyContract,
+  http: HttpRoute | undefined,
   request: {
     readonly params?: RequestPart;
     readonly payload?: RequestPart;
     readonly query?: RequestPart;
   }
 ): Effect.Effect<unknown, HttpApiError.HttpApiSchemaError> => {
-  if (contract.http === undefined) {
+  if (http === undefined) {
     return Effect.succeed(request.payload);
   }
 
-  const parts = BODY_METHODS.has(contract.http.method)
-    ? request.payload
-    : request.query;
+  const parts = BODY_METHODS.has(http.method) ? request.payload : request.query;
 
-  if (pathParamNames(contract.http.path).length === 0) {
+  if (pathParamNames(http.path).length === 0) {
     return Effect.succeed(parts);
   }
 
@@ -510,7 +517,7 @@ const withPrefix = <Id extends string>(
 
 export const toHttpApi = <
   const Id extends string,
-  const Caps extends readonly [AnyCapability, ...AnyCapability[]],
+  const Caps extends readonly Projectable<"http">[],
   const Hooks extends readonly AnyHttpProvide[] = readonly [],
 >(
   id: Id,
@@ -523,22 +530,49 @@ export const toHttpApi = <
 
   const refusal = refusalParts(options?.decodeRefusal);
 
-  const endpoints = capabilities.map(({ contract }) => {
-    const error = [refusal.badRequest, ...httpFailure(contract), ...hostErrors];
+  const entries = capabilities.map((entry) => {
+    const capability = capabilityOf(entry);
+    const name = addressOf(entry);
+    const http = "capability" in entry ? entry.route : capability.contract.http;
+    const path: `/${string}` = http?.path ?? `/${name}`;
 
-    return contract.http === undefined
-      ? post(contract.name, `/${contract.name}`, {
-          error,
-          payload: contract.input,
-          success: contract.output,
-        })
-      : routedEndpoint(contract, contract.http, error);
+    return { capability, http, name, path };
   });
+
+  if (checkMountSurface("http", capabilities)) {
+    checkUniqueAddresses(entries.map(({ name }) => name));
+    checkHttpRoutes(
+      entries.map(({ http, path }) => ({
+        method: http?.method ?? "POST",
+        path,
+      }))
+    );
+  }
+
+  const endpoints = entries.map(
+    ({ capability: { contract }, http, name, path }) => {
+      const error = [
+        refusal.badRequest,
+        ...httpFailure(contract),
+        ...hostErrors,
+      ];
+
+      return contract.http === undefined
+        ? post(name, path, {
+            error,
+            payload: contract.input,
+            success: contract.output,
+          })
+        : routedEndpoint(name, contract, http ?? contract.http, error);
+    }
+  );
 
   const [first, ...rest] = endpoints;
 
   if (first === undefined) {
-    throw new Error("toHttpApi needs at least one capability");
+    throw new Error(
+      "No HTTP capabilities selected. An empty view has no routes. Fix: omit `toHttpApi` or pick an HTTP capability."
+    );
   }
 
   const middleware = [
@@ -568,7 +602,7 @@ export const toHttpApi = <
     }) => Effect.Effect<unknown, unknown, RequirementsOf<Caps>>
   > = {};
 
-  for (const capability of capabilities) {
+  for (const { capability, http, name } of entries) {
     // SAFETY: `Any` erased this capability's requirements to `unknown`; they are a subset of `RequirementsOf<Caps>`. HttpApi decodes the payload.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projection boundary erases the handler type; RequirementsOf<Caps> restores it.
     const run = capability.handler as (
@@ -581,8 +615,8 @@ export const toHttpApi = <
         ? <A, E, R>(handled: Effect.Effect<A, E, R>) => handled
         : declaredFailuresOnly(capability.contract);
 
-    implementations[capability.contract.name] = (request) =>
-      Effect.flatMap(inputOf(capability.contract, request), (input) =>
+    implementations[name] = (request) =>
+      Effect.flatMap(inputOf(capability.contract, http, request), (input) =>
         failureGuard(
           run(input).pipe(Effect.provideService(CurrentSurface, "http"))
         )
@@ -620,12 +654,13 @@ export const toHttpApi = <
 
   const emptyInputsByOperationId: ReadonlyMap<string, JsonSchema.JsonSchema> =
     new Map(
-      capabilities
+      entries
         .filter(
-          ({ contract }) => Object.keys(contract.input.fields).length === 0
+          ({ capability: { contract } }) =>
+            Object.keys(contract.input.fields).length === 0
         )
-        .map(({ contract }) => [
-          `${GROUP}.${contract.name}`,
+        .map(({ capability: { contract }, name }) => [
+          `${GROUP}.${name}`,
           inputJsonSchemaOf(contract.input),
         ])
     );

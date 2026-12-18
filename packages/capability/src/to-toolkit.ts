@@ -10,11 +10,17 @@ import type {
   FailureOf,
   InputOf,
   InputSchema,
-  NameOf,
   OutputOf,
   PlainSchema,
   RequirementsOf as CapabilityRequirementsOf,
 } from "./contract.js";
+import {
+  addressOf,
+  capabilityOf,
+  checkMountSurface,
+  checkUniqueAddresses,
+} from "./mount-address.js";
+import type { AddressOf, Projectable, Unmount } from "./mount-address.js";
 import { emptyInputJsonSchema, hasNoInputFields } from "./tool-input-schema.js";
 import { wireFailureSchema } from "./wire-failure.js";
 
@@ -40,17 +46,22 @@ const toolFor = <
   });
 
 export type ToolOf<C> = ReturnType<
-  typeof toolFor<NameOf<C>, InputOf<C>, OutputOf<C>, FailureOf<C>>
+  typeof toolFor<
+    AddressOf<C>,
+    InputOf<Unmount<C>>,
+    OutputOf<Unmount<C>>,
+    FailureOf<Unmount<C>>
+  >
 >;
 
-export type ToolsOf<Caps extends readonly AnyCapability[]> = {
-  readonly [C in Caps[number] as NameOf<C>]: ToolOf<C>;
+export type ToolsOf<Caps extends readonly Projectable<"mcp">[]> = {
+  readonly [C in Caps[number] as AddressOf<C>]: ToolOf<C>;
 };
 
-export type RequirementsOf<Caps extends readonly AnyCapability[]> =
-  CapabilityRequirementsOf<Caps[number]>;
+export type RequirementsOf<Caps extends readonly Projectable<"mcp">[]> =
+  CapabilityRequirementsOf<Caps>;
 
-export interface ToolkitProjection<Caps extends readonly AnyCapability[]> {
+export interface ToolkitProjection<Caps extends readonly Projectable<"mcp">[]> {
   readonly toolkit: Toolkit.Toolkit<ToolsOf<Caps>>;
   readonly layer: Layer.Layer<
     Tool.HandlersFor<ToolsOf<Caps>>,
@@ -59,8 +70,11 @@ export interface ToolkitProjection<Caps extends readonly AnyCapability[]> {
   >;
 }
 
-const emptyInputTool = (contract: AnyCapability["contract"]): Tool.Any =>
-  Tool.dynamic(contract.name, {
+const emptyInputTool = (
+  name: string,
+  contract: AnyCapability["contract"]
+): Tool.Any =>
+  Tool.dynamic(name, {
     description: contract.description,
     failure: wireFailureSchema(failureSchemaOf(contract)),
     needsApproval: contract.needsApproval,
@@ -68,11 +82,14 @@ const emptyInputTool = (contract: AnyCapability["contract"]): Tool.Any =>
     success: contract.output,
   });
 
-const toTool = ({ contract }: AnyCapability) => {
+const toTool = (entry: Projectable<"mcp">) => {
+  const { contract } = capabilityOf(entry);
+  const name = addressOf(entry);
+
   const tool = hasNoInputFields(contract)
-    ? emptyInputTool(contract)
+    ? emptyInputTool(name, contract)
     : toolFor(
-        contract.name,
+        name,
         contract.description,
         contract.input,
         contract.output,
@@ -87,10 +104,16 @@ const toTool = ({ contract }: AnyCapability) => {
     .annotate(Tool.OpenWorld, contract.annotations.openWorld);
 };
 
-export const toToolkit = <const Caps extends readonly AnyCapability[]>(
+export const toToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
   capabilities: Caps
 ): ToolkitProjection<Caps> => {
-  const made: unknown = Toolkit.make(...capabilities.map(toTool));
+  const entries = [...capabilities];
+
+  if (checkMountSurface("mcp", entries)) {
+    checkUniqueAddresses(entries.map(addressOf));
+  }
+
+  const made: unknown = Toolkit.make(...entries.map(toTool));
   // SAFETY: `Toolkit.make` is variadic over a tuple of tools; the tuple type is recovered by `ToolsOf<Caps>`, which `map` over the runtime array cannot carry. One cast at this boundary keeps every caller fully typed.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projection boundary recovers the tool tuple type that map cannot carry.
   const toolkit = made as Toolkit.Toolkit<ToolsOf<Caps>>;
@@ -105,7 +128,9 @@ export const toToolkit = <const Caps extends readonly AnyCapability[]>(
         (parameters: unknown) => Effect.Effect<unknown, unknown>
       > = {};
 
-      for (const capability of capabilities) {
+      for (const entry of entries) {
+        const capability = capabilityOf(entry);
+
         // SAFETY: `Any` erased this capability's requirements to `unknown`; they are a subset of `RequirementsOf<Caps>`, which `context` carries.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projection boundary erases the handler type; RequirementsOf<Caps> restores it.
         const run = capability.handler as (
@@ -117,9 +142,7 @@ export const toToolkit = <const Caps extends readonly AnyCapability[]>(
           capability.contract.input
         );
 
-        handlers[capability.contract.name] = hasNoInputFields(
-          capability.contract
-        )
+        handlers[addressOf(entry)] = hasNoInputFields(capability.contract)
           ? (parameters) =>
               decodeEmptyInput(parameters).pipe(
                 Effect.orDie,
@@ -134,7 +157,7 @@ export const toToolkit = <const Caps extends readonly AnyCapability[]>(
               );
       }
 
-      // SAFETY: same boundary as the toolkit cast: the record is keyed by the capabilities' names, which is exactly `HandlersFrom<ToolsOf<Caps>>`.
+      // SAFETY: same boundary as the toolkit cast: the record is keyed by the exposed tool names, which is exactly `HandlersFrom<ToolsOf<Caps>>`.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- projection boundary: the record keyed by capability names is HandlersFrom<ToolsOf<Caps>>.
       return handlers as unknown as Toolkit.HandlersFrom<ToolsOf<Caps>>;
     })

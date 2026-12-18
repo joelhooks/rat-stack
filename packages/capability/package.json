@@ -62,6 +62,11 @@
       "import": "./dist/contract.js",
       "default": "./dist/contract.js"
     },
+    "./compose": {
+      "types": "./src/compose-cartridges.ts",
+      "import": "./dist/compose-cartridges.js",
+      "default": "./dist/compose-cartridges.js"
+    },
     "./define": {
       "types": "./src/define.ts",
       "import": "./dist/define.js",
