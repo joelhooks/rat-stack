@@ -6,8 +6,8 @@ import { DatabaseVendor } from "@rat-stack/database";
 import { Data, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 
-import { feedbackAuthBuild } from "../../src/auth/build-options.js";
-import { privateFeedbackRoutes } from "../../src/auth/private-worker.js";
+import { feedbackAuthBuild } from "../../src/build-options.js";
+import { privateFeedbackRoutes } from "../../src/private-worker.js";
 
 const databaseVendors = Data.taggedEnum<DatabaseVendor["Service"]>();
 

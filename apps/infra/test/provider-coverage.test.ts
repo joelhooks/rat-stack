@@ -8,6 +8,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 
+import site from "../../site/package.json" with { type: "json" };
 import stack from "../alchemy.run.js";
 
 const services = Layer.mergeAll(
@@ -29,6 +30,59 @@ const services = Layer.mergeAll(
     )
   )
 );
+
+const installed = Object.hasOwn(site.dependencies, "@rat-stack/learn-feedback");
+
+const foundation = {
+  "LearnFeedbackAuth/LearnFeedback-d1": ["Cloudflare.D1Database", "retain"],
+  "LearnFeedbackAuth/LearnFeedback-d1-schema": ["Drizzle.Schema", "retain"],
+  "LearnFeedbackAuth/LearnFeedbackSecret": ["Alchemy.Random", "retain"],
+};
+
+const checkFeedbackPlan = (
+  compiled: Effect.Success<typeof stack>,
+  enabled: boolean
+) => {
+  const resources = Object.values(compiled.resources)
+    .filter((resource) => resource.FQN.includes("LearnFeedback"))
+    .map(
+      ({ FQN, Type, RemovalPolicy }) => [FQN, [Type, RemovalPolicy]] as const
+    );
+
+  const expected = installed ? foundation : {};
+
+  expect(Object.fromEntries(resources)).toEqual(
+    enabled
+      ? { ...expected, LearnFeedbackAuth: ["Cloudflare.Worker", "destroy"] }
+      : expected
+  );
+
+  const service = compiled.bindings.Mischief?.filter(
+    (binding) => binding.sid === "LearnFeedbackAuth"
+  );
+
+  expect(service).toHaveLength(enabled ? 1 : 0);
+
+  const migrations = Object.values(compiled.actions)
+    .filter((action) => action.Type === "BetterAuth.Migrate")
+    .map((action) => action.FQN);
+
+  expect(migrations).toEqual(
+    enabled ? ["LearnFeedbackAuth/LearnFeedbackMigrate"] : []
+  );
+
+  if (enabled) {
+    expect(compiled.resources.LearnFeedbackAuth?.Props).toMatchObject({
+      workersDev: false,
+    });
+    expect(service?.at(0)?.data).toMatchObject({
+      bindings: [{ type: "service", name: "LearnFeedbackAuth" }],
+    });
+    expect(compiled.bindings.LearnFeedbackAuth).toMatchObject([
+      { data: { bindings: [{ type: "d1", name: "LearnFeedback-d1" }] } },
+    ]);
+  }
+};
 
 it.effect.prop(
   "the production Stack provides every declared resource type in every auth and events flag combination",
@@ -52,9 +106,7 @@ it.effect.prop(
           const resources = Object.values(compiled.resources);
 
           expect(resources.length).toBeGreaterThan(0);
-          expect(
-            resources.some((resource) => resource.Type === "Drizzle.Schema")
-          ).toBe(true);
+          checkFeedbackPlan(compiled, installed && authEnabled);
 
           for (const resource of resources) {
             const provider = yield* tryFindProviderRegistrationByType(
@@ -68,10 +120,6 @@ it.effect.prop(
           }
 
           const actions = Object.values(compiled.actions);
-
-          expect(
-            actions.some((action) => action.Type === "BetterAuth.Migrate")
-          ).toBe(authEnabled);
 
           for (const action of actions) {
             expect(action.Kind, action.FQN).toBe("action");

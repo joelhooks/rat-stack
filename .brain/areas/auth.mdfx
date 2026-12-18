@@ -60,8 +60,11 @@ The stock device-token exchange is disabled.
 
 The site Worker serves the phone page and the public feedback projections.
 It calls the private `LearnFeedbackAuth` Worker through a [Worker binding](/lore/bindings).
-That Worker owns Better Auth, the D1 database, and the signing secret.
-It has no public route and sets `workersDev` to false.
+The private Worker has no public route and sets `workersDev` to false.
+
+The `@rat-stack/learn-feedback` package declares the Worker, D1 database and signing secret.
+When sign-in is off, the database and secret stay in the Stack.
+Anonymous `send_feedback` uses the separate Catalog inbox.
 
 The diagram labels the site Worker “Mischief.”
 

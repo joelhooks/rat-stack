@@ -38,8 +38,6 @@ import {
   sitemapMarkdown,
 } from "./agent-router.js";
 import { apiDecodeRefusal } from "./api-refusal.js";
-import { feedbackRequests } from "./auth/feedback-access.js";
-import type { feedbackAccess } from "./auth/feedback-access.js";
 import { cafeDirectoryLayer } from "./cafe-directory.js";
 import { cafeAtomFeed } from "./cafe-feed.js";
 import {
@@ -83,6 +81,7 @@ import { retiredInterestRoutes } from "./interest/retired-routes.js";
 import { interestRoutes } from "./interest/routes.js";
 import type { InterestOptions } from "./interest/routes.js";
 import { UNSUBSCRIBE_PATH, unsubscribeRoutes } from "./interest/unsubscribe.js";
+import { disabledFeedbackRequests } from "./learn-feedback-off.js";
 import {
   inspectMcpRequest,
   legacySessionOf,
@@ -1320,7 +1319,20 @@ export interface WebBotAuthOptions {
 
 export interface MischiefRouteOptions {
   readonly flags?: Flags["Service"] | undefined;
-  readonly feedback?: ReturnType<typeof feedbackAccess> | undefined;
+  readonly feedback?:
+    | {
+        readonly requests: typeof disabledFeedbackRequests;
+        readonly routes: Layer.Layer<
+          never,
+          never,
+          | HttpRouter.HttpRouter
+          | HttpRouter.Request.From<
+              "Error",
+              Effect.Error<AlchemyHttp.HttpEffect>
+            >
+        >;
+      }
+    | undefined;
   readonly contentStore?: ContentStore["Service"] | undefined;
   readonly assets?: StaticAssets["Service"] | undefined;
   readonly interest?: Omit<InterestOptions, "rateLimits"> | undefined;
@@ -1458,7 +1470,9 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
         webBotAuthRoutes(options.webBotAuth ?? { enabled: false }),
         assetRoutes(assets, store)
       ).pipe(
-        Layer.provideMerge(options.feedback?.requests ?? feedbackRequests()),
+        Layer.provideMerge(
+          options.feedback?.requests ?? disabledFeedbackRequests
+        ),
         Layer.provideMerge(contentRequests(store, learner)),
         Layer.provideMerge(promptLibraryLayer),
         Layer.provideMerge(

@@ -5,13 +5,17 @@ import { feedbackBindingAccess } from "./binding-client.js";
 import { feedbackFoundation } from "./foundation.js";
 import { LearnFeedbackAuth } from "./private-tag.js";
 
+export const feedbackEnabled = Config.Boolean("AUTH_ENABLED").pipe(
+  Config.withDefault(false)
+);
+
 export const feedbackInfrastructure = Effect.gen(
   function* feedbackInfrastructure() {
-    yield* feedbackFoundation;
+    if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
+      yield* feedbackFoundation;
+    }
 
-    const enabled = yield* Config.Boolean("AUTH_ENABLED").pipe(
-      Config.withDefault(false)
-    );
+    const enabled = yield* feedbackEnabled;
 
     if (!enabled) {
       return yield* Effect.succeedNone;

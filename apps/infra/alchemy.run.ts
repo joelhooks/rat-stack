@@ -17,7 +17,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import privateAuth from "../site/src/auth/private-worker.js";
+import { feedbackStack } from "../site/src/learn-feedback.js";
 import { SWAG_VAULT_BINDING } from "../site/src/swag/swag-vault-d1.js";
 import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop.js";
@@ -274,14 +274,5 @@ export default Alchemy.Stack(
       memesUrl: memes.url,
       memeImageBucket: memeImages.bucketName,
     };
-  }).pipe(
-    Effect.provide(
-      Layer.unwrap(
-        Config.Boolean("AUTH_ENABLED").pipe(
-          Config.withDefault(false),
-          Effect.map((enabled) => (enabled ? privateAuth : Layer.empty))
-        )
-      )
-    )
-  )
+  }).pipe(Effect.provide(feedbackStack))
 );

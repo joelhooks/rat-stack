@@ -14,8 +14,10 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { mischiefRoutes } from "../src/app.js";
-import { feedbackBindingAccess } from "../src/auth/binding-client.js";
-import { privateFeedbackRoutes } from "../src/auth/private-worker.js";
+import {
+  feedbackBindingAccess,
+  privateFeedbackRoutes,
+} from "../src/learn-feedback.js";
 import { TestSandbox } from "./test-sandbox.js";
 
 type WebHandler = (request: Request) => Promise<Response>;

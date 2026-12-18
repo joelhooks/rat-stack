@@ -1,8 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { privateObservability } from "@rat-stack/core/observability-off";
 import type { RuntimeContext } from "alchemy";
 import type { HttpEffect } from "alchemy/Http";
 
-import { privateObservability } from "../observability.js";
 import { feedbackAuthBuild } from "./build-options.js";
 
 export const feedbackAuthDeployment = {

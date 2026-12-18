@@ -68,14 +68,14 @@
     },
     {
       "resource": "LearnFeedbackAuth/LearnFeedback-d1 (and its Drizzle schema declaration)",
-      "file": "apps/site/src/auth/foundation.ts",
+      "file": "packages/learn-feedback/src/foundation.ts",
       "before": "always retain scope",
       "after": "retain scope only in prod",
       "why": "Keep production feedback and auth data. Other stages own independent databases and rebuildable migrations."
     },
     {
       "resource": "LearnFeedbackAuth/LearnFeedbackSecret",
-      "file": "apps/site/src/auth/foundation.ts",
+      "file": "packages/learn-feedback/src/foundation.ts",
       "before": "always retain",
       "after": "retain only in prod",
       "why": "Keep the prod auth secret with prod data. Non-prod secrets are not shared with prod."

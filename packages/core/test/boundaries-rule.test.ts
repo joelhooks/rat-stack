@@ -230,6 +230,30 @@ describe("architecture boundary rules", () => {
     }
   });
 
+  lintTest("lets only the site seam import learn feedback", (fixture) => {
+    for (const source of [
+      'import { feedbackInfrastructure } from "@rat-stack/learn-feedback";',
+      'export * from "@rat-stack/learn-feedback/cloudflare";',
+      'type Auth = typeof import("@rat-stack/learn-feedback");',
+      'const adapter = require("@rat-stack/learn-feedback");',
+      'const adapter = import("@rat-stack/learn-feedback");',
+      'export * from "../../../../packages/learn-feedback/src/private-worker.js";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "apps/infra/src",
+        "packages/core/test",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the learn feedback cartridge directly."
+        );
+      }
+
+      fixture("packages/learn-feedback/test", source).passes();
+    }
+  });
+
   lintTest("lets only the site seam import Workshop", (fixture) => {
     for (const source of [
       'import { workshopRoutes } from "@rat-stack/workshop";',

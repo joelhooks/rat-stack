@@ -926,6 +926,8 @@ const noCrossLayerImports = defineRule({
         "This module reaches the crash cartridge directly. Removing the archive would leave this import unresolved. Fix: wire the tail only in `apps/site/src/crash.ts`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
+      learnFeedbackSeam:
+        "This module reaches the learn feedback cartridge directly. Removing learner sign-in would leave this import unresolved. Fix: wire learner feedback only in `apps/site/src/learn-feedback.ts`.",
       observabilitySeam:
         "This module reaches the observability cartridge directly. Removing tracing would leave this import unresolved. Fix: use the local `apps/site/src/observability.ts` or `apps/web/src/observability.ts` seam.",
       workshopSeam:
