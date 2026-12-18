@@ -74,6 +74,20 @@ const parameterizedReadBoundaries = new Map(
       "apps/site/dist/content/**"
     ),
     "apps/memes/scripts/manifest.ts": hashed("apps/memes/fixtures/**"),
+    "apps/site/scripts/cartridges.ts": [
+      ...hashed(
+        "packages/*/package.json",
+        "packages/*/README.md",
+        "packages/*/src/**",
+        "packages/*/test/**",
+        "apps/*/src/**",
+        "apps/*/test/**",
+        "apps/infra/alchemy.run.ts",
+        "scripts/**",
+        "pnpm-lock.yaml"
+      ),
+      ...temporary(),
+    ],
     "apps/site/scripts/code-inputs.ts": contentRoots,
     "apps/site/scripts/doc-fences.ts": contentRoots,
     "apps/site/scripts/emit-assets.ts": [

@@ -68,5 +68,21 @@
     "sql.js": "1.17.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Store run history and supply a database to Auth.",
+      "resources": {
+        "summary": "D1 or Hyperdrive with an existing Postgres database",
+        "sourcePath": "packages/database/src/vendor.ts",
+        "exportName": "DatabaseVendor"
+      },
+      "pullOut": "Replace Auth and RunLog consumers before detaching the database.",
+      "systems": [
+        "database"
+      ],
+      "provision": "apps/site/src/auth/foundation.ts",
+      "retainedState": "A vendor swap does not copy rows. Back up and migrate data before cutover."
+    }
   }
 }

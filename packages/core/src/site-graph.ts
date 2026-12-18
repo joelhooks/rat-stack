@@ -12,6 +12,7 @@ const id = Schema.NonEmptyString;
 
 export const SiteNodeKind = Schema.Literals([
   "page",
+  "cartridge",
   "lore",
   "resource",
   "system",

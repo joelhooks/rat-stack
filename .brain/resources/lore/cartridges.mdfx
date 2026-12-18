@@ -59,6 +59,8 @@ A cartridge is a package that owns one job and the resources it needs.
 A service is the named interface callers use for that job. Its service tag identifies the service.
 A Layer describes how to build services and supply their dependencies.
 
+Browse the [cartridge catalog](/cartridges) for wiring, removal checks and retained resources.
+
 An Alchemy Layer can also declare the cloud resources behind a service.
 `Layer.provide` supplies the chosen implementation to the application.
 Replacing that Layer changes the implementation and its dependencies without changing callers.

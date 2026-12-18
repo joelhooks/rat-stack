@@ -19,6 +19,7 @@ export const publicPaths = (catalog: Pick<ContentCatalogData, "resources">) =>
     "/tokenmaxx.md",
     "/skills",
     "/lore",
+    "/cartridges",
     "/systems",
     "/glossary",
     "/.well-known/agent-card.json",

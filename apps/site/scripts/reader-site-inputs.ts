@@ -81,6 +81,7 @@ const readerSource = Schema.Struct({
 const indexSources = new Map([
   ["/", "VISION.md"],
   ["/lore", ".brain/resources/lore"],
+  ["/cartridges", "packages"],
   ["/systems", ".brain/areas"],
   ["/skills", "skills"],
   ["/glossary", ".brain/resources/lore"],

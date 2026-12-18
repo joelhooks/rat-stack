@@ -14,6 +14,7 @@ export const readerRoutePaths: readonly string[] = [
 
 export const readerBodyRoutePaths: readonly string[] = [
   "/AGENTS.md",
+  "/cartridges",
   "/README.md",
   "/VISION.md",
   "/debt.md",

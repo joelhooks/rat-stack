@@ -46,5 +46,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Run the isolated Tokenmaxx Workshop directory and attendee help desk.",
+      "systems": [
+        "workshop-help"
+      ],
+      "resources": {
+        "summary": "Workshop Worker, WorkshopLegacyMcp DO, WorkshopHelpDesk DO, and scoped assets",
+        "sourcePath": "packages/workshop/src/cloudflare.ts",
+        "exportName": "defineWorkshop"
+      },
+      "pullOut": "Replace apps/site/src/workshop.ts with `export default Effect.void` (or use `@rat-stack/workshop/off` while installed), clean up the Workshop startup-report entry and tests per the README, and delete the package.",
+      "retainedState": "WorkshopLegacyMcp and WorkshopHelpDesk Durable Object state stays in Cloudflare unless explicitly removed from the Stack."
+    }
   }
 }

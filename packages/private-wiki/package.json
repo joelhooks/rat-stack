@@ -45,5 +45,16 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Serve a private authenticated Markdown wiki with capability and Code Mode surfaces.",
+      "resources": {
+        "summary": "PrivateWiki service, session gate, and HTTP/capability router",
+        "sourcePath": "packages/private-wiki/src/service.ts",
+        "exportName": "PrivateWiki"
+      },
+      "pullOut": "Replace the consumer seam with a plain 503/404 response handler and detach `privateWikiCodeMode` (or use `@rat-stack/private-wiki/off` while installed), then remove the dependency and delete the package."
+    }
   }
 }

@@ -45,5 +45,19 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Emit private native traces, request logs, and redacted Worker incidents.",
+      "systems": [
+        "analytics"
+      ],
+      "resources": {
+        "summary": "Worker telemetry layer and native tracer",
+        "sourcePath": "packages/observability/src/index.ts",
+        "exportName": "privateTelemetry"
+      },
+      "pullOut": "Switch apps/site/src/observability.ts and apps/web/src/observability.ts to @rat-stack/core/observability-off and delete the package."
+    }
   }
 }

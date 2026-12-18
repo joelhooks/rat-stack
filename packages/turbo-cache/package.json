@@ -37,5 +37,22 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Share signed Turbo build artifacts across runs.",
+      "resources": {
+        "summary": "Cache Worker, R2 bucket and team credentials",
+        "sourcePath": "packages/turbo-cache/src/index.ts",
+        "exportName": "turboCache"
+      },
+      "pullOut": "Remove the Stack declaration, token handoff and CI credentials.",
+      "systems": [
+        "turbo-cache"
+      ],
+      "provision": "apps/infra/alchemy.run.ts",
+      "retainedState": "Production resources remain until an operator retires them.",
+      "dependency": "alchemy-turbo-cache"
+    }
   }
 }

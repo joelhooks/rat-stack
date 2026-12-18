@@ -38,5 +38,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Inspect, replay and compare capability calls during development.",
+      "resources": {
+        "summary": "In-memory logs only. No cloud resources",
+        "sourcePath": "packages/devtools/src/call-log.ts",
+        "exportName": "CallLog"
+      },
+      "pullOut": "Remove the development overlay, tool registrations and recording layers.",
+      "systems": [
+        "devtools"
+      ],
+      "provision": "apps/web/src/dev/devtools/routes.ts"
+    }
   }
 }

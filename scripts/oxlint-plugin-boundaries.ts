@@ -12,6 +12,8 @@ import type {
   Variable,
 } from "@oxlint/plugins";
 
+import { siteCartridges } from "./cartridge-seams.ts";
+
 type RuleContext = Context;
 
 type NodeOfType<Type extends ESTree.Node["type"]> = Extract<
@@ -69,19 +71,6 @@ const workspacePath = (filename: string) => {
 
 const isWithin = (filename: string, directory: string) =>
   filename === directory || filename.startsWith(`${directory}/`);
-
-const siteCartridges = [
-  { name: "code-mode", messageId: "codeModeSeam" },
-  { name: "crash", messageId: "crashSeam" },
-  { name: "events", messageId: "eventsSeam" },
-  { name: "observability", messageId: "observabilitySeam" },
-  { name: "flags", messageId: "flagsSeam" },
-  { name: "workshop", messageId: "workshopSeam" },
-] as const;
-
-const isCartridgeSeam = (filename: string, name: string) =>
-  filename === `apps/site/src/${name}.ts` ||
-  (name === "observability" && filename === "apps/web/src/observability.ts");
 
 const isPackage = (filename: string) => isWithin(filename, "packages");
 
@@ -202,14 +191,15 @@ const importModule = (
     context.report({ messageId: "eventsBasinOwner", node });
   }
 
-  for (const { name, messageId } of siteCartridges) {
+  for (const { name, messageId, seam, extraSeams } of siteCartridges) {
     const owner = `packages/${name}`;
 
     if (
       target !== null &&
       isWithin(target, owner) &&
       !isWithin(filename, owner) &&
-      !isCartridgeSeam(filename, name)
+      filename !== seam &&
+      !extraSeams.some((allowed) => allowed === filename)
     ) {
       context.report({ messageId, node });
     }

@@ -56,5 +56,19 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Run agent programs in isolated Workers or Node subprocesses.",
+      "resources": {
+        "summary": "Worker Loader binding",
+        "sourcePath": "packages/code-mode/src/cloudflare.ts",
+        "exportName": "declareCodeSandbox"
+      },
+      "pullOut": "Use the sandbox-off export and remove the sandbox bindings and CLI adapter.",
+      "systems": [
+        "code-mode"
+      ]
+    }
   }
 }

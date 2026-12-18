@@ -30,5 +30,17 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Route a hostname to one loopback origin. Rat Stack does not deploy this adapter.",
+      "resources": {
+        "summary": "Cloudflare Tunnel, ingress, proxied DNS and cache bypass",
+        "sourcePath": "packages/tunnel/src/index.ts",
+        "exportName": "tunnelDomain"
+      },
+      "pullOut": "Withdraw DNS, stop the connector and retire its token before removing the declaration.",
+      "retainedState": "The host connector and its token require separate cleanup."
+    }
   }
 }

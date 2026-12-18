@@ -7,10 +7,12 @@ import { Effect, Predicate, Schema } from "effect";
 
 import type { SearchResource } from "../src/content-data.ts";
 import { agentSkillPath } from "../src/content-routes.ts";
+import type { Cartridge } from "./cartridges.ts";
 import { buildError } from "./content-error.ts";
 import { reviews } from "./garden.ts";
 import { graphBuilder, origin } from "./site-graph-builder.ts";
 import type { Builder } from "./site-graph-builder.ts";
+import { collectCartridges } from "./site-graph-cartridges.ts";
 import { collectCommunity } from "./site-graph-community.ts";
 import type { CommunityInputs } from "./site-graph-community.ts";
 import { frontmatterData, parseContentMarkdown } from "./svx-ast.ts";
@@ -23,6 +25,7 @@ interface DocumentSource {
 }
 
 interface Inputs extends CommunityInputs {
+  readonly cartridges: readonly Cartridge[];
   readonly related: readonly {
     readonly from: string;
     readonly to: string;
@@ -437,6 +440,7 @@ export const compileSiteGraph = (input: Inputs) => {
   const graph = graphBuilder();
   collectCommunity(graph, input);
   const terms = collectPages(graph, input);
+  collectCartridges(graph, input.cartridges);
   collectGarden(graph, input.related);
 
   for (const doc of [...input.documents, ...principles(graph, input.bundle)]) {

@@ -337,7 +337,7 @@ ${connectSection(origin, catalog)}
 
 ## Site graph
 
-[All cited edges](${origin}/graph.md). Routes alias IDs, e.g. \`/lore/init-runs-twice\` → \`page:/lore/init-runs-twice\`. Prefixes include \`page:\`, \`profile:\`, \`glossary:\`, \`learn:\`, \`video:\`, \`repo:\`, \`package:\`, \`news:\`, \`project:\`, \`principle:\`, \`topic:\`.
+[Cartridges](${origin}/cartridges.md) · [Cited edges](${origin}/graph.md). Routes alias IDs. Prefixes include \`page:\`, \`profile:\`, \`glossary:\`, \`learn:\`, \`video:\`, \`repo:\`, \`package:\`, \`cartridge:\`, \`news:\`, \`project:\`, \`principle:\`, \`topic:\`.
 
 - HTTP — \`POST /api/siteNeighbors\` with \`{"nodeId":"/lore/init-runs-twice","direction":"out"}\`.
 - MCP — \`siteNeighbors\` with \`{"nodeId":"glossary:effect","direction":"in","relation":"mentions-term"}\`.

@@ -73,5 +73,22 @@
     "drizzle-kit": "1.0.0-rc.5",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Authenticate people and resolve their sessions with Better Auth.",
+      "resources": {
+        "summary": "Better Auth tables in the selected database",
+        "sourcePath": "packages/auth/src/database-auth.ts",
+        "exportName": "databaseAuthLayer"
+      },
+      "pullOut": "Replace the private authentication service and its session middleware.",
+      "systems": [
+        "auth"
+      ],
+      "provision": "apps/site/src/auth/private-worker.ts",
+      "retainedState": "Disabling sign-in leaves users, sessions and signing material in place.",
+      "dependency": "better-auth"
+    }
   }
 }

@@ -51,5 +51,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Archive Worker crash traces for private investigation.",
+      "systems": [
+        "analytics"
+      ],
+      "resources": {
+        "summary": "R2 crash archive and tail Worker",
+        "sourcePath": "packages/crash/src/crash-r2.ts",
+        "exportName": "CrashBucket"
+      },
+      "pullOut": "Switch apps/site/src/crash.ts to @rat-stack/core/crash-off and delete the package.",
+      "retainedState": "Review retention of archived traces separately."
+    }
   }
 }
