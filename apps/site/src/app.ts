@@ -77,11 +77,13 @@ import {
 } from "./executor-skills.js";
 import { flagsLayer } from "./flags.js";
 import { privateHttpTracingLayer } from "./http-privacy.js";
-import { joinRequestMiddleware } from "./interest/join-request.js";
-import { withAvailablePageTicket } from "./interest/page-ticket.js";
+import {
+  joinRequestMiddleware,
+  withAvailablePageTicket,
+  interestRoutes,
+} from "./interest.js";
+import type { InterestOptions } from "./interest.js";
 import { retiredInterestRoutes } from "./interest/retired-routes.js";
-import { interestRoutes } from "./interest/routes.js";
-import type { InterestOptions } from "./interest/routes.js";
 import { UNSUBSCRIBE_PATH, unsubscribeRoutes } from "./interest/unsubscribe.js";
 import {
   inspectMcpRequest,
@@ -1439,12 +1441,14 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
         swagRequestMiddleware(options.swag, store),
         options.feedback === undefined ? apiRoutes : authenticatedApiRoutes,
         options.feedback?.routes ?? Layer.empty,
-        options.interest === undefined
-          ? Layer.empty
-          : interestRoutes({
-              ...options.interest,
-              rateLimits: options.rateLimits,
-            }),
+        interestRoutes(
+          options.interest === undefined
+            ? undefined
+            : {
+                ...options.interest,
+                rateLimits: options.rateLimits,
+              }
+        ),
         lazyMcpRoutes(options.feedback !== undefined),
         securityHeadersMiddleware,
         errorPages,

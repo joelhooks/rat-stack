@@ -230,6 +230,31 @@ describe("architecture boundary rules", () => {
     }
   });
 
+  lintTest(
+    "lets only the site seam import the interest cartridge",
+    (fixture) => {
+      for (const source of [
+        'import { interestRoutes } from "@rat-stack/interest";',
+        'export * from "@rat-stack/interest/cloudflare";',
+        'const disabled = import("@rat-stack/interest/off");',
+        'export * from "../../../../packages/interest/src/cloudflare.js";',
+      ]) {
+        for (const area of [
+          "apps/site/src",
+          "apps/site/test",
+          "apps/infra/src",
+          "packages/core/test",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the interest cartridge directly."
+          );
+        }
+
+        fixture("packages/interest/test", source).passes();
+      }
+    }
+  );
+
   lintTest("lets only the site seam import Workshop", (fixture) => {
     for (const source of [
       'import { workshopRoutes } from "@rat-stack/workshop";',

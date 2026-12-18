@@ -28,6 +28,13 @@ export const siteCartridges = [
     specifier: "@rat-stack/flags/cloudflare",
   },
   {
+    name: "interest",
+    messageId: "interestSeam",
+    seam: "apps/site/src/interest.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/interest",
+  },
+  {
     name: "observability",
     messageId: "observabilitySeam",
     seam: "apps/site/src/observability.ts",

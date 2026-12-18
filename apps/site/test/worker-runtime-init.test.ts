@@ -2,7 +2,6 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { expect, it } from "@effect/vitest";
 import authority from "@rat-stack/capability/vectors/authority-boundary.v1.json" with { type: "json" };
 import verdicts from "@rat-stack/capability/vectors/verdict-lattice.v1.json" with { type: "json" };
-import { InterestDirectory } from "@rat-stack/core/interest";
 import { EpistemicTelemetryReport } from "@rat-stack/spec";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import type { ConfigError } from "effect/Config";
@@ -82,8 +81,7 @@ it.effect(
           );
 
           const erasedWorkerInit: unknown = makeMischief(
-            unavailableLegacyMcp,
-            InterestDirectory.memory
+            unavailableLegacyMcp
           ).pipe(Effect.provide(runtimeServices));
 
           // SAFETY: runtimeServices provides the bindings Alchemy erases from the init effect type.

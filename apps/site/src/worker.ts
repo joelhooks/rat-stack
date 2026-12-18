@@ -7,17 +7,12 @@ import {
   eventsEnabled,
   eventsIdentityMode,
 } from "@rat-stack/core/flags";
-import { InterestMode, InterestTokens } from "@rat-stack/core/interest";
-import type { InterestDirectory } from "@rat-stack/core/interest";
 import type { RequestCaptureSettings } from "@rat-stack/core/request-capture";
 import { webCryptoLayer } from "@rat-stack/core/web-crypto";
-import { intakeLiveLayer, intakeInstance } from "@rat-stack/intake-live";
-import { subscriberDeliveryLayer } from "@rat-stack/subscriber-delivery";
 import { Stage } from "alchemy";
-import { Duration, Schema } from "effect";
+import { Schema } from "effect";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -40,18 +35,7 @@ import { crashTailConsumers } from "./crash.js";
 import { ErrorPageRenderer, websiteErrorPages } from "./error-page-renderer.js";
 import { events as eventsFor } from "./events.js";
 import { flagsLayer, liveFlagsLayer } from "./flags.js";
-import { intakeApplicationsLayer } from "./interest/applications.js";
-import { interestDirectoryLayer } from "./interest/directory.js";
-import {
-  SWEEP_PENDING_INTAKE_CRON,
-  deliveryDeadlineLayer,
-  scheduleIntakeSweep,
-} from "./interest/intake-sweep.js";
-import Interest from "./interest/interest-durable-object.js";
-import InterestIndex from "./interest/interest-index-durable-object.js";
-import { agentSignupLayer } from "./interest/join-layer.js";
-import type { AgentSignupOptions } from "./interest/join-layer.js";
-import { interestOperatorOptions } from "./interest/operator-options.js";
+import { declareInterest } from "./interest.js";
 import LegacyMcp from "./legacy-mcp/durable-object.js";
 import { LEGACY_SESSION_HEADER } from "./legacy-mcp/session.js";
 import {
@@ -106,9 +90,8 @@ export type RequestCapture = <RB>(
 
 export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
   legacyMcp: NonNullable<MischiefRouteOptions["legacyMcp"]>,
-  interestDirectory: Layer.Layer<InterestDirectory>,
   capture?: RequestCapture,
-  agentSignup?: AgentSignupOptions,
+  signup?: Effect.Success<typeof declareInterest>,
   feedback?: ReturnType<typeof feedbackAccess>,
   liveFlags?: Flags["Service"]
 ) {
@@ -141,47 +124,6 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     Config.Redacted("WEB_BOT_AUTH_PRIVATE_JWK")
   );
 
-  const interestMode = yield* Config.schema(
-    Schema.Literals(["capture", "doi", "drovr"]),
-    "INTEREST_MODE"
-  ).pipe(Config.withDefault("doi" as const));
-
-  const interestTokenSecret = yield* Config.option(
-    Config.Redacted("INTEREST_TOKEN_SECRET")
-  );
-
-  const interestOperatorToken = yield* Config.option(
-    Config.Redacted("INTEREST_OPERATOR_TOKEN")
-  );
-
-  const drovrIntakeUrl = yield* Config.option(
-    Config.String("DROVR_INTAKE_URL")
-  );
-
-  const drovrIntakeTimeoutSeconds = yield* Config.option(
-    Config.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 60, minimum: 1 })),
-      "DROVR_INTAKE_TIMEOUT_SECONDS"
-    )
-  );
-
-  const joinDeliveryDeadlineSeconds = yield* Config.option(
-    Config.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 28, minimum: 5 })),
-      "JOIN_DELIVERY_DEADLINE_SECONDS"
-    )
-  );
-
-  const drovrApiBase = yield* Config.option(Config.String("DROVR_API_BASE"));
-
-  const drovrAgentIntakeCredential = yield* Config.option(
-    Config.Redacted("DROVR_AGENT_INTAKE_CREDENTIAL")
-  );
-
-  const drovrIntakeCredential = yield* Config.option(
-    Config.Redacted("DROVR_INTAKE_CREDENTIAL")
-  );
-
   const identityMode = yield* Flags.use((flags) =>
     flags.get(eventsIdentityMode, {}).pipe(Effect.orDie)
   ).pipe(Effect.provide(flagsLayer));
@@ -198,61 +140,6 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     EXECUTE_PER_IP: bindings.EXECUTE_PER_IP,
     INTEREST_PER_IP: bindings.INTEREST_PER_IP,
   });
-
-  const interestServices = Option.isNone(interestTokenSecret)
-    ? undefined
-    : yield* Layer.build(
-        Layer.mergeAll(
-          interestDirectory,
-          InterestTokens.layer(interestTokenSecret.value),
-          InterestMode.layer(interestMode),
-          subscriberDeliveryLayer({
-            agentIntake: {
-              credential: drovrAgentIntakeCredential,
-              url: drovrIntakeUrl,
-            },
-            confirm: {
-              base: drovrApiBase,
-              credential: drovrIntakeCredential,
-            },
-            intake: {
-              credential: drovrIntakeCredential,
-              url: drovrIntakeUrl,
-            },
-            intakeTimeout: drovrIntakeTimeoutSeconds.pipe(
-              Option.map(Duration.seconds),
-              Option.getOrUndefined
-            ),
-          })
-        )
-      );
-
-  const interest =
-    interestServices === undefined
-      ? undefined
-      : {
-          operatorToken: interestOperatorToken.pipe(
-            Option.map(Redacted.value),
-            Option.getOrUndefined
-          ),
-          services: interestServices,
-        };
-
-  const joinServices =
-    agentSignup !== undefined && interestServices !== undefined
-      ? yield* Layer.build(
-          agentSignupLayer(agentSignup, interestServices).pipe(
-            Layer.provide(deliveryDeadlineLayer(joinDeliveryDeadlineSeconds))
-          )
-        )
-      : undefined;
-
-  yield* scheduleIntakeSweep(agentSignup, joinServices);
-
-  const operatorOptions = yield* interestOperatorOptions(
-    agentSignup,
-    joinServices
-  );
 
   const assetBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
     environment.ASSETS
@@ -319,9 +206,8 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     contentStore,
     feedback,
     flags: liveFlags,
-    interest:
-      interest === undefined ? undefined : { ...interest, ...operatorOptions },
-    joinTokens: interestServices,
+    interest: signup?.interest,
+    joinTokens: signup?.joinTokens,
     legacyMcp,
     rateLimits,
     staticCache: cloudflareStaticCache,
@@ -337,11 +223,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     },
   }).pipe(
     Layer.provide(siteSandbox(environment)),
-    Layer.provide(
-      joinServices === undefined
-        ? Layer.empty
-        : Layer.succeedContext(joinServices)
-    )
+    Layer.provide(signup?.layer ?? Layer.empty)
   );
 
   const website = Schema.decodeUnknownEffect(AssetBindingSchema)(
@@ -401,40 +283,7 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
   const liveFlags = yield* Flags.pipe(Effect.provide(liveFlagsLayer));
 
   const legacyMcp = yield* LegacyMcp;
-  const interests = yield* Interest;
-  const interestIndex = yield* InterestIndex;
-  const sweepCron = yield* Cloudflare.Workers.CronEventSource;
-
-  const tokenSecret = yield* Config.option(
-    Config.Redacted("INTEREST_TOKEN_SECRET")
-  );
-
-  const typesafeApiKey = yield* Config.option(
-    Config.Redacted("TYPESAFE_API_KEY")
-  );
-
-  const agentSignup = Option.isNone(tokenSecret)
-    ? undefined
-    : ({
-        applications: intakeApplicationsLayer(
-          () => interestIndex.getByName("index").applicationIds(),
-          (actor) => interests.getByName(intakeInstance(actor))
-        ),
-        applicationIds: () => interestIndex.getByName("index").applicationIds(),
-        contacts: (submissionId: string) =>
-          interests.getByName(`join:${submissionId}`),
-        intake: intakeLiveLayer({
-          interests: (name) => interests.getByName(name),
-          tokenSecret: tokenSecret.value,
-          typesafeApiKey,
-        }).pipe(Layer.provide(FetchHttpClient.layer)),
-        noteApplication: (submissionId) =>
-          interestIndex.getByName("index").noteApplication(submissionId),
-        sweep: {
-          ids: () => interestIndex.getByName("index").pendingIds(),
-          schedule: (run) => sweepCron(SWEEP_PENDING_INTAKE_CRON, () => run),
-        },
-      } satisfies AgentSignupOptions | undefined);
+  const signup = yield* declareInterest;
 
   const enabled = yield* Flags.use((flags) =>
     flags.get(eventsEnabled, {}).pipe(Effect.orDie)
@@ -457,12 +306,8 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
           );
       },
     },
-    interestDirectoryLayer(
-      (address) => interests.getByName(address),
-      () => interestIndex.getByName("index")
-    ),
     capture,
-    agentSignup,
+    signup,
     feedback,
     liveFlags
   );
@@ -471,7 +316,6 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
     Layer.mergeAll(
       Cloudflare.Workers.RateLimitBinding,
       Cloudflare.Workers.FetchBinding,
-      Cloudflare.Workers.CronEventSourceLive,
       outerHttpPrivacyRegistration,
       privateTelemetry
     )

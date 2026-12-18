@@ -303,7 +303,7 @@
       "outputs": []
     },
     "@rat-stack/site#test": {
-      "dependsOn": ["build", "test:runtime", "@rat-stack/devtools#build"],
+      "dependsOn": ["build", "@rat-stack/devtools#build"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -338,28 +338,8 @@
         "!$TURBO_ROOT$/apps/*/.alchemy/bundles/**",
         "!$TURBO_ROOT$/packages/*/.alchemy/local/**",
         "!$TURBO_ROOT$/packages/*/.alchemy/bundles/**",
-        "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json",
-        "!test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts"
+        "!$TURBO_ROOT$/.brain/data/unlinked-mentions.generated.json"
       ]
-    },
-    "@rat-stack/site#test:runtime": {
-      "dependsOn": ["@rat-stack/core#build", "@rat-stack/intake-live#build"],
-      "env": ["CI"],
-      "inputs": [
-        "package.json",
-        "tsconfig.json",
-        "vitest.runtime*.ts",
-        "src/**",
-        "!src/**/*.generated.*",
-        "test/fixtures/**",
-        "$TURBO_ROOT$/packages/spec/test/fixtures/**",
-        "test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts",
-        ".env.schema",
-        "$TURBO_ROOT$/.env.schema",
-        "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/tsconfig.json"
-      ],
-      "outputs": []
     },
     "@rat-stack/site#check": {
       "dependsOn": [
@@ -441,7 +421,8 @@
         "$TURBO_ROOT$/packages/spec/test/ledger.test.ts",
         "$TURBO_ROOT$/apps/web/test/production-bundle.test.ts",
         "$TURBO_ROOT$/apps/site/test/cartridge-removal.test.ts",
-        "$TURBO_ROOT$/apps/site/test/join-contact*.test.ts",
+        "$TURBO_ROOT$/packages/interest/test/join-contact*.test.ts",
+        "$TURBO_ROOT$/packages/*/turbo.json",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/tools/**",
         "$TURBO_ROOT$/vendor/README.md",

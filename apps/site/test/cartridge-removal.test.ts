@@ -111,7 +111,7 @@ const run = Effect.fnUntraced(function* run(
 });
 
 it.layer(NodeServices.layer)("installed application removal", (test) => {
-  for (const removed of ["events", "flags"] as const) {
+  for (const removed of ["events", "flags", "interest"] as const) {
     test.effect(
       `site and CLI work without ${removed}, including test fixtures`,
       () =>
@@ -214,15 +214,23 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             yield* fs.writeFileString(seam, replacement);
           }
 
-          const behavior =
-            removed === "events"
-              ? `import * as adapter from "../src/events.js";
+          if (removed === "interest") {
+            yield* fs.remove(path.join(site, "test/interest-live"), {
+              recursive: true,
+              force: true,
+            });
+          }
+
+          const behavior = {
+            interest: 'import "./fixtures/interest-removed.js";',
+            events: `import * as adapter from "../src/events.js";
             import {verifyEventsOff} from "../../../packages/core/test/fixtures/removal-behavior.js";
-            verifyEventsOff(adapter);`
-              : `import {flagsLayer,liveFlagsLayer} from "../src/flags.js";
+            verifyEventsOff(adapter);`,
+            flags: `import {flagsLayer,liveFlagsLayer} from "../src/flags.js";
             import {verifyFlagDefaults} from "../../../packages/core/test/fixtures/removal-behavior.js";
             verifyFlagDefaults("config fallback", flagsLayer);
-            verifyFlagDefaults("live fallback", liveFlagsLayer);`;
+            verifyFlagDefaults("live fallback", liveFlagsLayer);`,
+          }[removed];
 
           yield* fs.writeFileString(
             path.join(site, "test/removed.test.ts"),
@@ -258,8 +266,14 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               "removed.test.ts",
               "worker-events.test.ts",
               "mcp-privacy.test.ts",
-              "join-interest.test.ts",
-              "intake-applications.test.ts",
+              ...(removed === "interest"
+                ? [
+                    "unsubscribe.test.ts",
+                    "suggest.test.ts",
+                    "agent-feedback.test.ts",
+                    "rate-limits.test.ts",
+                  ]
+                : ["join-interest.test.ts", "intake-applications.test.ts"]),
               "swag.test.ts",
             ]
           );
@@ -274,16 +288,18 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           expect(routes.status, routes.output).toBe(0);
 
-          const specifier =
-            removed === "events"
-              ? "@rat-stack/events/site"
-              : "@rat-stack/flags/kv";
+          const specifier = {
+            interest: "@rat-stack/interest",
+            events: "@rat-stack/events/site",
+            flags: "@rat-stack/flags/kv",
+          }[removed];
 
+          const recipient = removed === "interest" ? site : cli;
           yield* fs.writeFileString(
-            path.join(cli, "test/retained.ts"),
+            path.join(recipient, "test/retained.ts"),
             `export * from "${specifier}";\n`
           );
-          const planted = yield* check(cli);
+          const planted = yield* check(recipient);
           expect(planted.status, planted.output).toBe(1);
           expect(planted.output).toContain(
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`

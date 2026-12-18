@@ -1,0 +1,36 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "dependsOn": ["build", "test:runtime"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/core/test/fixtures/**",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/**",
+        "$TURBO_ROOT$/packages/core/spec/**",
+        "!test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts"
+      ],
+      "outputs": []
+    },
+    "test:runtime": {
+      "dependsOn": ["@rat-stack/core#build", "@rat-stack/intake-live#build"],
+      "env": ["CI"],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "vitest.runtime*.ts",
+        "src/**",
+        "!src/**/*.generated.*",
+        "test/fixtures/**",
+        "$TURBO_ROOT$/packages/spec/test/fixtures/**",
+        "test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts",
+        ".env.schema",
+        "$TURBO_ROOT$/.env.schema",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
+      "outputs": []
+    }
+  }
+}
