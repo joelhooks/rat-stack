@@ -10,8 +10,8 @@ import type { FeedbackInbox, QueuedFeedback } from "@rat-stack/core/feedback";
 import { Effect, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import { CATALOG_SERVICE_ORIGIN } from "../suggestions/catalog-queue.js";
-import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
+import { CATALOG_SERVICE_ORIGIN } from "./catalog-queue.ts";
+import type { ServiceFetcher } from "./catalog-queue.ts";
 
 const offline = () => new FeedbackOffline({ message: FEEDBACK_OFFLINE });
 

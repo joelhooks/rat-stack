@@ -76,6 +76,8 @@ const parameterizedReadBoundaries = new Map(
     "apps/memes/scripts/manifest.ts": hashed("apps/memes/fixtures/**"),
     "apps/site/scripts/cartridges.ts": [
       ...hashed(
+        "apps/*/package.json",
+        "apps/*/README.md",
         "packages/*/package.json",
         "packages/*/README.md",
         "packages/*/src/**",
@@ -127,6 +129,7 @@ const parameterizedReadBoundaries = new Map(
       ...hashed(
         "apps/site/**/*.ts",
         "apps/cli/**/*.ts",
+        "apps/catalog/src/**",
         "apps/web/src/**",
         "apps/*/package.json",
         "apps/*/tsconfig*.json",
@@ -231,7 +234,10 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
-    "packages/core/test/fixtures/removal.ts": hashed("packages/*/README.md"),
+    "packages/core/test/fixtures/removal.ts": hashed(
+      "packages/*/README.md",
+      "apps/*/README.md"
+    ),
     "packages/core/test/cartridge-removal.test.ts": [
       ...sourceTree("apps/site/src/**"),
       ...hashed(

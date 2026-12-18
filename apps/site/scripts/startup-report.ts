@@ -2,6 +2,7 @@ import { WorkerBundle } from "@alchemy.run/cloudflare/Workers/Sources/Rolldown";
 import { NodeServices } from "@effect/platform-node";
 import { Context, Effect, FileSystem, Option, Schema } from "effect";
 
+import { catalogWorkerEntry } from "../src/catalog.ts";
 import {
   feedbackAuthEntry,
   feedbackGatewayBuild,
@@ -34,11 +35,7 @@ const PreviousMetrics = Schema.fromJsonString(
 );
 
 const workerEntries = {
-  CatalogWorker: {
-    build: {},
-    directory: "dist/startup-catalog",
-    main: "../../catalog/src/CatalogWorker.ts",
-  },
+  CatalogWorker: catalogWorkerEntry,
   LearnFeedbackAuth: feedbackAuthEntry,
   Mischief: {
     build: feedbackGatewayBuild,

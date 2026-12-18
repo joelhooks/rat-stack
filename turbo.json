@@ -397,6 +397,7 @@
         "$TURBO_ROOT$/*",
         "$TURBO_ROOT$/.github/workflows/**",
         "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/apps/*/README.md",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/**/tsconfig*.json",
         "$TURBO_ROOT$/apps/*/src/**",

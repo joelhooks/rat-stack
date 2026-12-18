@@ -17,18 +17,22 @@ const CatalogLive = OperatorTokenLive.pipe(
   Layer.provide(DomainCloudflare.layerDurableObjects())
 );
 
+export const catalogEnvironment = Config.option(
+  Config.Redacted("CATALOG_OPERATOR_TOKEN")
+).pipe(
+  Effect.map(
+    Option.match({
+      onNone: () => ({}),
+      onSome: (value) => ({ CATALOG_OPERATOR_TOKEN: value }),
+    })
+  )
+);
+
 export default class CatalogWorker extends Cloudflare.Worker<CatalogWorker>()(
   "CatalogWorker",
   Effect.gen(function* catalogWorkerProps() {
-    const token = yield* Config.option(
-      Config.Redacted("CATALOG_OPERATOR_TOKEN")
-    );
-
     return {
-      env: Option.match(token, {
-        onNone: () => ({}),
-        onSome: (value) => ({ CATALOG_OPERATOR_TOKEN: value }),
-      }),
+      env: yield* catalogEnvironment,
       main: import.meta.url,
       observability: privateObservability,
     };

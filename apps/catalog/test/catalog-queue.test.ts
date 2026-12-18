@@ -2,27 +2,23 @@ import * as Domain from "@alchemy.run/domain";
 import { expect, it } from "@effect/vitest";
 import { Catalog, CatalogHandlers } from "@rat-stack/catalog/Catalog.model";
 import { CatalogMemory } from "@rat-stack/catalog/Catalog/CatalogMemory";
-import { Operator } from "@rat-stack/catalog/Operator.context";
-import {
-  OperatorToken,
-  Unauthorized,
-} from "@rat-stack/catalog/Operator.middleware";
 import { OperatorApi } from "@rat-stack/catalog/OperatorApi.api";
+import {
+  FeedbackGate,
+  FeedbackInbox,
+  sendFeedback,
+} from "@rat-stack/core/feedback";
 import { SuggestionsOffline } from "@rat-stack/core/suggest";
 import type { QueuedSuggestion } from "@rat-stack/core/suggest";
-import { DateTime, Effect, Layer, Redacted } from "effect";
+import { DateTime, Effect, Layer, Option, Redacted } from "effect";
 import { HttpRouter } from "effect/http";
 
-import { catalogSuggestionQueue } from "../src/suggestions/catalog-queue.js";
-import type { ServiceFetcher } from "../src/suggestions/catalog-queue.js";
+import { catalogSuggestionQueue } from "../src/catalog-queue.ts";
+import type { ServiceFetcher } from "../src/catalog-queue.ts";
+import { operatorTokenLayer } from "../src/OperatorToken.ts";
+import { catalogOptions } from "../src/site.ts";
 
 const token = "synthetic-catalog-token-that-must-not-leak";
-
-const bearerOnly = Layer.succeed(OperatorToken, (effect, { headers }) =>
-  headers.authorization === `Bearer ${token}`
-    ? Effect.provideService(effect, Operator, { authenticated: true })
-    : Effect.fail(new Unauthorized())
-);
 
 const catalogRoutes = Layer.unwrap(
   Effect.gen(function* hostCatalog() {
@@ -32,7 +28,7 @@ const catalogRoutes = Layer.unwrap(
   })
 ).pipe(
   Layer.provide(
-    bearerOnly.pipe(
+    operatorTokenLayer(Option.some(Redacted.make(token))).pipe(
       Layer.provideMerge(
         Catalog.layer(CatalogHandlers.pipe(Layer.provide(CatalogMemory)))
       ),
@@ -71,7 +67,13 @@ it.effect(
     Effect.gen(function* queueThroughCatalog() {
       const catalog = yield* catalogService;
       const now = yield* DateTime.now;
-      const queue = catalogSuggestionQueue(catalog, Redacted.make(token));
+
+      const { suggestions } = catalogOptions({
+        CATALOG: catalog,
+        CATALOG_OPERATOR_TOKEN: token,
+      });
+
+      const { queue } = suggestions;
 
       expect(queue.available).toBe(true);
 
@@ -101,5 +103,71 @@ it.effect(
         expect(JSON.stringify(failure)).not.toContain(token);
         expect(String(failure)).not.toContain(token);
       }
+    }).pipe(Effect.scoped)
+);
+
+it.effect("both ports require a service and a non-empty token", () =>
+  Effect.gen(function* missingBindings() {
+    const catalog = yield* catalogService;
+
+    for (const environment of [
+      { CATALOG: catalog },
+      { CATALOG: catalog, CATALOG_OPERATOR_TOKEN: "" },
+      { CATALOG_OPERATOR_TOKEN: token },
+      { CATALOG: {}, CATALOG_OPERATOR_TOKEN: token },
+    ]) {
+      expect(catalogOptions(environment)).toMatchObject({
+        suggestions: { queue: { available: false } },
+        agentFeedback: { inbox: { available: false } },
+      });
+    }
+  }).pipe(Effect.scoped)
+);
+
+it.effect(
+  "feedback merges through the private API and distinguishes refusal from a lost answer",
+  () =>
+    Effect.gen(function* reportThroughCatalog() {
+      const catalog = yield* catalogService;
+
+      const report = {
+        actual: "Missing route.",
+        expected: "A route.",
+        kind: "bug",
+        subject: "search",
+      } as const;
+
+      const send = (service: ServiceFetcher, secret: string) => {
+        const { agentFeedback } = catalogOptions({
+          CATALOG: service,
+          CATALOG_OPERATOR_TOKEN: secret,
+        });
+
+        return sendFeedback.handler(report).pipe(
+          Effect.provideService(FeedbackGate, {
+            allow: () => Effect.succeed("allowed"),
+          }),
+          Effect.provideService(FeedbackInbox, agentFeedback.inbox)
+        );
+      };
+
+      expect((yield* send(catalog, token)).outcome).toBe("new");
+      expect((yield* send(catalog, token)).outcome).toBe("merged");
+
+      const refused = yield* Effect.flip(
+        send(catalog, "synthetic-wrong-token")
+      );
+
+      expect(refused._tag).toBe("FeedbackOffline");
+
+      const lost = yield* Effect.flip(
+        send(
+          { fetch: () => Promise.reject(new Error(`refused ${token}`)) },
+          token
+        )
+      );
+
+      expect(lost._tag).toBe("FeedbackUnconfirmed");
+      expect(JSON.stringify([lost, refused])).not.toContain(token);
     }).pipe(Effect.scoped)
 );

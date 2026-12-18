@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle/Providers";
-import CatalogWorker from "@rat-stack/catalog-server/CatalogWorker";
 import MemesWorker, { MemeImages } from "@rat-stack/memes-server/memes-worker";
 import SwagWorker from "@rat-stack/swag-server/SwagWorker";
 import { SwagVaultDatabase } from "@rat-stack/swag/Vault/SwagVaultD1";
@@ -18,33 +17,13 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { dnsAid } from "../site/src/agent-front-door.js";
+import { catalogStack } from "../site/src/catalog.js";
 import { feedbackStack } from "../site/src/learn-feedback.js";
 import { SWAG_VAULT_BINDING } from "../site/src/swag/swag-vault-d1.js";
 import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop.js";
 import { Website } from "../web/src/website.js";
 import { ratstackState } from "./src/state-store.js";
-
-const suggestionQueueBinding = Effect.fn("suggestionQueueBinding")(
-  function* suggestionQueueBinding(
-    site: Effect.Success<typeof Mischief>,
-    catalog: Effect.Success<typeof CatalogWorker>
-  ) {
-    const token = yield* Config.option(
-      Config.Redacted("CATALOG_OPERATOR_TOKEN")
-    );
-
-    yield* site.bind`${catalog}`({
-      bindings: [
-        { name: "CATALOG", service: catalog.workerName, type: "service" },
-      ],
-      env: Option.match(token, {
-        onNone: () => ({}),
-        onSome: (value) => ({ CATALOG_OPERATOR_TOKEN: value }),
-      }),
-    });
-  }
-);
 
 const optionalEnv = (name: string, value: Option.Option<Redacted.Redacted>) =>
   Option.match(value, {
@@ -222,9 +201,7 @@ export default Alchemy.Stack(
     yield* Workshop;
     yield* turboCache;
 
-    const catalog = yield* CatalogWorker.pipe(retain(stage === "prod"));
-
-    yield* suggestionQueueBinding(mischief, catalog);
+    const catalog = yield* catalogStack(mischief);
 
     const swagVault = yield* SwagVaultDatabase.pipe(retain(stage === "prod"));
     const swag = yield* SwagWorker.pipe(retain(stage === "prod"));
@@ -236,7 +213,7 @@ export default Alchemy.Stack(
 
     return {
       ...gatewayUrls,
-      catalogUrl: catalog.url,
+      ...catalog,
       swagUrl: swag.url,
       memesUrl: memes.url,
       memeImageBucket: memeImages.bucketName,

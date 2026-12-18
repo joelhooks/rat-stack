@@ -166,6 +166,24 @@ it.layer(catalogLayer)((test) => {
         const installed = yield* installedCartridges;
         expect(installed.length).toBeGreaterThan(0);
 
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const catalog = installed.filter(({ slug }) => slug === "catalog");
+
+        const hasCatalog = yield* fs.exists(
+          path.resolve(import.meta.dirname, "../../catalog/package.json")
+        );
+
+        expect(catalog).toHaveLength(hasCatalog ? 1 : 0);
+
+        if (hasCatalog) {
+          expect(catalog[0]).toMatchObject({
+            name: "@rat-stack/catalog-server",
+            sourcePath: "apps/catalog/package.json",
+            wire: "apps/site/src/catalog.ts",
+          });
+        }
+
         const html = generatedReaderPage("/cartridges");
         const md = fixtureBytes("/cartridges.md").toString("utf-8");
         const fullText = llmsFullText(origin);
@@ -179,6 +197,7 @@ it.layer(catalogLayer)((test) => {
 
           const facts = [
             nodeId,
+            `tree/main/${path.dirname(cartridge.sourcePath)}`,
             ...cartridge.proofs.map(({ label }) => label),
             ...(hasAutomatedRemoval ? [] : ["Removal unverified"]),
             ...(cartridge.pin ? [cartridge.pin.name] : []),

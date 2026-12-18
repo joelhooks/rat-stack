@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 
 export const deadDefinitions = [
   "assetDirectoryForBuild",
+  "catalogStack",
   "openContact",
   "openCommittedContact",
   "icebergSink",

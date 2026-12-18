@@ -20,6 +20,7 @@
           "effect/http/HttpClient",
           "effect/http/HttpClientRequest",
           "effect/http/HttpClientResponse",
+          "effect/http/HttpRouter",
           "effect/http/HttpServerRequest",
           "effect/http/HttpServerResponse",
           "effect/testing/TestConsole"

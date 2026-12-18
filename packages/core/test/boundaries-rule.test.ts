@@ -277,6 +277,40 @@ describe("architecture boundary rules", () => {
     }
   );
 
+  lintTest(
+    "lets only the site seam import the Catalog cartridge",
+    (fixture) => {
+      for (const source of [
+        'import { catalogStack } from "@rat-stack/catalog-server/site";',
+        'export * from "@rat-stack/catalog-server/CatalogWorker";',
+        'type Adapter = typeof import("@rat-stack/catalog-server");',
+        'const adapter = require("@rat-stack/catalog-server/site");',
+        'const adapter = import("@rat-stack/catalog-server/site");',
+        'export * from "../../../../apps/catalog/src/site.js";',
+        'export * from "@rat-stack/catalog/OperatorApi.api";',
+        'export * from "../../../../packages/catalog/src/Catalog.model.js";',
+      ]) {
+        for (const area of [
+          "apps/site/src",
+          "apps/site/test",
+          "apps/infra/src",
+          "packages/core/test",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the Catalog cartridge directly."
+          );
+        }
+
+        fixture("apps/catalog/test", source).passes();
+      }
+
+      fixture(
+        "packages/catalog/test",
+        'import { Catalog } from "@rat-stack/catalog/Catalog.model";'
+      ).passes();
+    }
+  );
+
   lintTest("lets only the site seam import learn feedback", (fixture) => {
     for (const source of [
       'import { feedbackInfrastructure } from "@rat-stack/learn-feedback";',

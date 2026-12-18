@@ -7,6 +7,13 @@ export const siteCartridges = [
     specifier: "@rat-stack/agent-front-door",
   },
   {
+    name: "catalog",
+    messageId: "catalogSeam",
+    seam: "apps/site/src/catalog.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/catalog-server/site",
+  },
+  {
     name: "code-mode",
     messageId: "codeModeSeam",
     seam: "apps/site/src/code-mode.ts",
@@ -63,3 +70,9 @@ export const siteCartridges = [
     specifier: "@rat-stack/workshop/cloudflare",
   },
 ] as const;
+
+export const cartridgeDirectory = (name: string) =>
+  name === "catalog" ? "apps/catalog" : `packages/${name}`;
+
+export const cartridgePackage = (name: string) =>
+  name === "catalog" ? "@rat-stack/catalog-server" : `@rat-stack/${name}`;

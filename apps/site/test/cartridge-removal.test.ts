@@ -8,6 +8,10 @@ import {
   readFallback,
   readManifest,
 } from "../../../packages/core/test/fixtures/removal.js";
+import {
+  cartridgeDirectory,
+  cartridgePackage,
+} from "../../../scripts/cartridge-seams.ts";
 
 const readTrackedSources = Schema.decodeEffect(
   Schema.fromJsonString(
@@ -31,11 +35,16 @@ const linkModules = Effect.fnUntraced(function* linkModules(
 
   for (const name of retained) {
     if (name.startsWith("@rat-stack/")) {
-      expect(name).not.toBe(`@rat-stack/${removed}`);
-      const directory = name.slice("@rat-stack/".length);
+      expect(name).not.toBe(cartridgePackage(removed));
+
+      const directory =
+        name === "@rat-stack/catalog-server"
+          ? "apps/catalog"
+          : `packages/${name.slice("@rat-stack/".length)}`;
+
       packages.add(directory);
       yield* fs.symlink(
-        path.join(workspace, "packages", directory),
+        path.join(workspace, directory),
         path.join(target, "node_modules", name)
       );
     } else {
@@ -61,7 +70,7 @@ const copyApp = Effect.fnUntraced(function* copyApp(
     yield* fs.readFileString(path.join(source, "package.json"))
   );
 
-  const cartridge = `@rat-stack/${removed}`;
+  const cartridge = cartridgePackage(removed);
 
   const dependencies = Object.fromEntries(
     Object.entries(manifest.dependencies).filter(
@@ -113,8 +122,49 @@ const run = Effect.fnUntraced(function* run(
   return { output, status: yield* handle.exitCode };
 });
 
+const remainingSuites = (removed: string) => {
+  if (removed === "agent-front-door") {
+    return [
+      "http-privacy.test.ts",
+      "workshop-mcp-sessions.test.ts",
+      "worker-events.test.ts",
+      "interest-live/intake-applications.test.ts",
+    ];
+  }
+
+  return [
+    "worker-events.test.ts",
+    "mcp-privacy.test.ts",
+    "swag.test.ts",
+    ...(removed === "catalog"
+      ? [
+          "agent-feedback.test.ts",
+          "suggest.test.ts",
+          "rate-limits.test.ts",
+          "feedback-auth.test.ts",
+          "worker-runtime-init.test.ts",
+        ]
+      : []),
+    ...(removed === "learn-feedback"
+      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
+      : []),
+    ...(removed === "interest"
+      ? [
+          "unsubscribe.test.ts",
+          "suggest.test.ts",
+          "agent-feedback.test.ts",
+          "rate-limits.test.ts",
+        ]
+      : [
+          "interest-live/join-interest.test.ts",
+          "interest-live/intake-applications.test.ts",
+        ]),
+  ];
+};
+
 it.layer(NodeServices.layer)("installed application removal", (test) => {
   for (const removed of [
+    "catalog",
     "events",
     "flags",
     "agent-front-door",
@@ -136,7 +186,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           );
 
           const contentDependencies = Object.keys(snapshot.files).filter(
-            (file) => file.startsWith(`packages/${removed}/`)
+            (file) => file.startsWith(`${cartridgeDirectory(removed)}/`)
           );
 
           expect(
@@ -162,8 +212,8 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           yield* fs.makeDirectory(path.join(workspace, "packages"));
 
           for (const name of packages) {
-            const source = path.join(root, "packages", name);
-            const target = path.join(workspace, "packages", name);
+            const source = path.join(root, name);
+            const target = path.join(workspace, name);
             yield* fs.makeDirectory(target);
 
             for (const entry of [
@@ -218,9 +268,21 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           const seam = path.join(site, "src", `${removed}.ts`);
 
-          if (yield* fs.exists(path.join(root, "packages", removed))) {
+          if (yield* fs.exists(path.join(root, cartridgeDirectory(removed)))) {
             const { replacement } = yield* readFallback(root, removed);
             yield* fs.writeFileString(seam, replacement);
+          }
+
+          if (removed === "catalog") {
+            for (const directory of [
+              "apps/catalog",
+              "packages/catalog",
+              "apps/site/node_modules/@rat-stack/catalog-server",
+            ]) {
+              expect(yield* fs.exists(path.join(workspace, directory))).toBe(
+                false
+              );
+            }
           }
 
           const withoutAgents = removed === "agent-front-door";
@@ -261,6 +323,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           }
 
           const behavior = {
+            catalog: 'import "./fixtures/catalog-removed.js";',
             "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',
             interest: 'import "./fixtures/interest-removed.js";',
             events: `import * as adapter from "../src/events.js";
@@ -313,32 +376,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               "run",
               "--no-isolate",
               "removed.test.ts",
-              ...(withoutAgents
-                ? [
-                    "http-privacy.test.ts",
-                    "workshop-mcp-sessions.test.ts",
-                    "worker-events.test.ts",
-                    "interest-live/intake-applications.test.ts",
-                  ]
-                : [
-                    ...(removed === "learn-feedback"
-                      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
-                      : []),
-                    "worker-events.test.ts",
-                    "mcp-privacy.test.ts",
-                    ...(removed === "interest"
-                      ? [
-                          "unsubscribe.test.ts",
-                          "suggest.test.ts",
-                          "agent-feedback.test.ts",
-                          "rate-limits.test.ts",
-                        ]
-                      : [
-                          "interest-live/join-interest.test.ts",
-                          "interest-live/intake-applications.test.ts",
-                        ]),
-                    "swag.test.ts",
-                  ]),
+              ...remainingSuites(removed),
             ]
           );
 
@@ -353,6 +391,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           expect(routes.status, routes.output).toBe(0);
 
           const specifier = {
+            catalog: "@rat-stack/catalog-server/site",
             "agent-front-door": "@rat-stack/agent-front-door/cloudflare",
             events: "@rat-stack/events/site",
             flags: "@rat-stack/flags/kv",
@@ -361,7 +400,9 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           }[removed];
 
           const recipient =
-            withoutAgents || removed === "interest" ? site : cli;
+            withoutAgents || removed === "interest" || removed === "catalog"
+              ? site
+              : cli;
 
           yield* fs.writeFileString(
             withoutAgents

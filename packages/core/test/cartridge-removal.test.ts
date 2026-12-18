@@ -5,7 +5,10 @@ import { Flags, eventFlags } from "@rat-stack/core/flags";
 import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
+import {
+  cartridgePackage,
+  siteCartridges,
+} from "../../../scripts/cartridge-seams.ts";
 import {
   verifyEventsOff,
   verifyFlagDefaults,
@@ -115,7 +118,7 @@ const overlay = Effect.fnUntraced(function* overlay(
     yield* fs.readFileString(path.join(source, "package.json"))
   );
 
-  const cartridge = `@rat-stack/${removed}`;
+  const cartridge = cartridgePackage(removed);
 
   const retained =
     vendor === undefined
