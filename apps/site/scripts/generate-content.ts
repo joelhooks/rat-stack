@@ -30,8 +30,8 @@ import {
   artworkProblems,
   cardDigest,
   pageBrief,
-  ogAssets,
   ogArtworkByRoute,
+  ogAssets,
   ogImagePath,
   renderRatPng,
 } from "@rat-stack/og";
@@ -873,7 +873,13 @@ const validateBriefs = Effect.fnUntraced(function* validateBriefs(
         ? input
         : {
             ...input,
-            artwork: { ...approval, light: approval.file, dark: approval.file },
+            artwork: {
+              assetId: approval.assetId,
+              light: approval.file,
+              dark: approval.file,
+              sha256: approval.sha256,
+              briefDigest: approval.briefDigest,
+            },
           }
     );
 
@@ -3225,7 +3231,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     title: "Glossary | rat-stack",
   } as const;
 
-  const pagesForCards: readonly OgPage[] = [
+  const pageInputs: readonly OgPage[] = [
     ...cafeNewsPages.map((page) => ({
       description: page.description,
       routePath: page.href,
@@ -3333,19 +3339,27 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
     })),
   ];
 
-  const ogPages = yield* Effect.forEach((page: OgPage) => {
+  const attachArtwork = Effect.fnUntraced(function* attachArtwork(
+    page: OgPage
+  ) {
     const approval = ogArtworkByRoute.get(page.routePath);
 
-    return approval === undefined
-      ? Effect.succeed(page)
-      : readOgAsset(approval.url).pipe(
-          Effect.map((bytes) => ({
-            ...page,
-            artwork: bytes.toString("base64"),
-            artworkCaption: approval.caption,
-          }))
-        );
-  })(pagesForCards);
+    if (approval === undefined) {
+      return page;
+    }
+
+    const bytes = yield* readOgAsset(approval.url);
+
+    return {
+      ...page,
+      artwork: bytes.toString("base64"),
+      artworkCaption: approval.caption,
+    };
+  });
+
+  const ogPages = yield* Effect.forEach(pageInputs, attachArtwork, {
+    discard: false,
+  });
 
   const briefs = yield* validateBriefs(ogPages);
 

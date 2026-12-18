@@ -5,7 +5,6 @@ import { expect, it } from "@effect/vitest";
 import { Resvg } from "@resvg/resvg-js";
 import { Effect, FileSystem } from "effect";
 
-import { hasOgPngDimensions } from "../src/coverage.ts";
 import {
   approvedOgArtworks,
   cardDigest,
@@ -13,64 +12,71 @@ import {
   ogAssets,
   renderMarks,
   renderOgSvg,
-  surfaceFor,
 } from "../src/render.ts";
 
 it.layer(NodeServices.layer)((test) => {
-  for (const plate of approvedOgArtworks) {
-    test.effect(`prints ${plate.file} on light and dark cards`, () =>
-      Effect.gen(function* printPlate() {
-        const fs = yield* FileSystem.FileSystem;
+  test.effect("composites each approved RGBA plate on both card surfaces", () =>
+    Effect.gen(function* composite() {
+      const fs = yield* FileSystem.FileSystem;
 
-        const read = (url: URL) =>
-          fs
-            .readFile(fileURLToPath(url))
-            .pipe(Effect.map((bytes) => Buffer.from(bytes)));
+      const read = (url: URL) =>
+        fs
+          .readFile(fileURLToPath(url))
+          .pipe(Effect.map((bytes) => Buffer.from(bytes)));
 
-        const bytes = yield* read(plate.url);
-        expect(ogArtworkByRoute.get(plate.routePath)).toEqual(plate);
-        expect(cardDigest(bytes)).toBe(plate.sha256);
-        expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
-        expect(bytes.readUInt32BE(16)).toBe(720);
-        expect(bytes.readUInt32BE(20)).toBe(480);
-        expect([...bytes.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0]);
+      const display = yield* read(ogAssets.display);
+      const regular = yield* read(ogAssets.regular);
+      const bold = yield* read(ogAssets.bold);
+      const marks = renderMarks((yield* read(ogAssets.rat)).toString());
 
-        const display = yield* read(ogAssets.display);
-        const regular = yield* read(ogAssets.regular);
-        const bold = yield* read(ogAssets.bold);
-        const rat = yield* read(ogAssets.rat);
-        const marks = renderMarks(rat.toString());
+      expect(ogArtworkByRoute.size).toBe(approvedOgArtworks.length);
 
-        const alternate =
-          surfaceFor(plate.routePath) === "light" ? "/lore/the-fence" : "/";
+      for (const approval of approvedOgArtworks) {
+        const png = yield* read(approval.url);
+        expect(cardDigest(png), approval.file).toBe(approval.sha256);
+        expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+        expect(png.readUInt32BE(16)).toBe(720);
+        expect(png.readUInt32BE(20)).toBe(480);
+        expect([...png.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0]);
 
-        for (const routePath of [plate.routePath, alternate] as const) {
-          const page = {
-            routePath,
-            title: plate.assetId,
-            description: plate.caption,
-            artwork: bytes.toString("base64"),
-            artworkCaption: plate.caption,
-          };
-
+        for (const [routePath, paper] of [
+          ["/", "f4f1eaff"],
+          ["/lore/the-fence", "181825ff"],
+        ] as const) {
           const svg = yield* Effect.promise(() =>
-            renderOgSvg(page, display, regular, bold, marks)
+            renderOgSvg(
+              {
+                routePath,
+                title: approval.assetId,
+                description: approval.caption,
+                artwork: png.toString("base64"),
+              },
+              display,
+              regular,
+              bold,
+              marks
+            )
           );
 
           const card = new Resvg(svg).render();
-          expect(hasOgPngDimensions(card.asPng())).toBe(true);
+          expect([card.width, card.height]).toEqual([1200, 630]);
           const { pixels } = card;
 
-          const rgb = (x: number, y: number) =>
-            pixels.readUInt32BE((y * card.width + x) * 4);
+          const pixel = (x: number, y: number) => {
+            const start = (y * card.width + x) * 4;
 
-          const paper =
-            surfaceFor(routePath) === "light" ? 0xf4_f1_ea_ff : 0x18_18_25_ff;
+            return pixels.toString("hex", start, start + 4);
+          };
 
-          expect(rgb(750, 190)).toBe(paper);
-          expect(rgb(939, 311)).not.toBe(paper);
+          for (const x of [744, 1134]) {
+            for (const y of [184, 438]) {
+              expect(pixel(x, y), approval.file).toBe(paper);
+            }
+          }
+
+          expect(pixel(939, 311), approval.file).not.toBe(paper);
         }
-      })
-    );
-  }
+      }
+    })
+  );
 });

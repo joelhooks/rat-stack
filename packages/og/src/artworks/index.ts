@@ -1,14 +1,16 @@
+import { batch1 } from "./batch-1.ts";
 import { batch2 } from "./batch-2.ts";
-import { cartridges } from "./cartridges.ts";
+import { cartridgeArtwork } from "./cartridges.ts";
 import type { ApprovedOgArtwork } from "./types.ts";
 
 export type { ApprovedOgArtwork } from "./types.ts";
 
 export const approvedOgArtworks: readonly ApprovedOgArtwork[] = [
-  cartridges,
+  cartridgeArtwork,
+  ...batch1,
   ...batch2,
 ];
 
-export const ogArtworkByRoute = new Map(
+export const ogArtworkByRoute: ReadonlyMap<string, ApprovedOgArtwork> = new Map(
   approvedOgArtworks.map((artwork) => [artwork.routePath, artwork])
 );
