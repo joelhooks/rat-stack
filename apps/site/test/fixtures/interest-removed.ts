@@ -1,12 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { JOIN_NOT_OPEN } from "@rat-stack/core/join-interest";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 
 import { mischiefRoutes } from "../../src/app.js";
 import { SIGNUP_UNAVAILABLE } from "../../src/interest/unavailable.js";
-import { rateLimitsFrom } from "../../src/rate-limits.js";
-import { swagLimitsFrom } from "../../src/swag/swag-limits.js";
 import { TestSandbox } from "../test-sandbox.js";
 
 it.effect(
@@ -62,37 +60,5 @@ it.effect(
         (yield* call("/api/registerInterest", { method: "POST" })).status
       ).toBe(410);
       expect((yield* call("/operator/interest")).status).toBe(404);
-    })
-);
-
-it.effect(
-  "swag still refuses requests denied by the shared native IP binding",
-  () =>
-    Effect.gen(function* checkSwagGate() {
-      const keys: string[] = [];
-      const allow = { limit: () => Promise.resolve({ success: true }) };
-
-      const bindings = {
-        API_PER_IP: allow,
-        EXECUTE_PER_IP: allow,
-        EXECUTE_GLOBAL: allow,
-        INTEREST_PER_IP: {
-          limit: ({ key }: { readonly key: string }) => {
-            keys.push(key);
-
-            return Promise.resolve({ success: false });
-          },
-        },
-      };
-
-      const rates = rateLimitsFrom(bindings);
-
-      expect(
-        yield* swagLimitsFrom(rates, Option.none()).perAddress(
-          "request",
-          "203.0.113.2"
-        )
-      ).toBe(false);
-      expect(keys).toEqual(["swag-request:203.0.113.2"]);
     })
 );

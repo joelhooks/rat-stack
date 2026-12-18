@@ -8,7 +8,6 @@ import { mischiefRoutes, readerResponseHeaders } from "../../src/app.js";
 import { ContentStore } from "../../src/content-store.js";
 import { rateLimitNamespaceIds } from "../../src/rate-limits.js";
 import { withReaderWebsite } from "../../src/reader-website.js";
-import { swagSubmitNamespaceId } from "../../src/swag/swag-limits.js";
 import { FileAssets } from "../generated-content.js";
 import { TestSandbox } from "../test-sandbox.js";
 
@@ -112,6 +111,5 @@ it.effect(
       }
 
       expect(rateLimitNamespaceIds("prod")).toEqual({ INTEREST_PER_IP: 1004 });
-      expect(swagSubmitNamespaceId("prod")).toBe(1005);
     })
 );

@@ -59,12 +59,7 @@ import type { RateLimitBindings } from "./rate-limits.js";
 import { withReaderWebsite } from "./reader-website.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
 import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
-import {
-  SWAG_SUBMIT_GLOBAL,
-  swagSubmitDeclaration,
-} from "./swag/swag-limits.js";
-import { swagOptionsFrom } from "./swag/swag-options.js";
-import { SWAG_VAULT_BINDING } from "./swag/swag-vault-d1.js";
+import { declareSwagLimit, siteSwag } from "./swag.js";
 import {
   chromeWebMcpTrialToken,
   edgeWebMcpTrialToken,
@@ -109,10 +104,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
       "INTEREST_PER_IP",
       interestDeclaration(stageRateLimits.INTEREST_PER_IP)
     );
-    yield* Cloudflare.RateLimit(
-      SWAG_SUBMIT_GLOBAL,
-      swagSubmitDeclaration(yield* Stage)
-    );
+    yield* declareSwagLimit;
   }
 
   const webBotAuth = yield* webBotSettings;
@@ -180,13 +172,8 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
         )
       : undefined;
 
-  const swag = yield* swagOptionsFrom(
-    {
-      service: environment.SWAG,
-      vault: environment[SWAG_VAULT_BINDING],
-      submitLimit: environment[SWAG_SUBMIT_GLOBAL],
-    },
-    rateLimits
+  const swag = yield* siteSwag(environment, (key) =>
+    rateLimits.limit("INTEREST_PER_IP", key)
   );
 
   const workerRoutes = mischiefRoutes({

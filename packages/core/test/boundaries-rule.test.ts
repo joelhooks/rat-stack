@@ -301,6 +301,35 @@ describe("architecture boundary rules", () => {
     }
   });
 
+  lintTest("keeps Swag server imports behind the site seam", (fixture) => {
+    for (const source of [
+      'import { swagStack } from "@rat-stack/swag-server/site";',
+      'export * from "@rat-stack/swag-server/SwagWorker";',
+      'type Desk = typeof import("@rat-stack/swag-server/swag-desk");',
+      'const adapter = require("@rat-stack/swag-server");',
+      'const adapter = import("@rat-stack/swag-server/site");',
+      'export * from "../../../../apps/swag/src/swag-request.ts";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "apps/infra/src",
+        "packages/core/test",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the Swag cartridge directly."
+        );
+      }
+
+      fixture("apps/swag/test", source).passes();
+    }
+
+    fixture(
+      "apps/site/scripts",
+      'import { SHELF } from "@rat-stack/swag/Shelf/Shelf.id";'
+    ).passes();
+  });
+
   lintTest("lets only the site seam import Workshop", (fixture) => {
     for (const source of [
       'import { workshopRoutes } from "@rat-stack/workshop";',

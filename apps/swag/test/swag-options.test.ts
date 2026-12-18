@@ -3,7 +3,7 @@ import { toBase64Url } from "@rat-stack/swag/Contact/ContactEnvelope";
 import { generateDropKeys } from "@rat-stack/swag/Contact/ContactOperator";
 import { ConfigProvider, Effect, Option, Schema } from "effect";
 
-import { swagOptionsFrom } from "../src/swag/swag-options.js";
+import { swagOptionsFrom } from "../src/swag-options.ts";
 
 const offCurve = toBase64Url(
   new Uint8Array([4, ...Array.from({ length: 64 }, () => 1)])
@@ -80,7 +80,7 @@ it.effect(
             submitLimit:
               breakage === "submit limit" ? undefined : bindings.submitLimit,
           },
-          { limit: () => Effect.succeed(true) }
+          () => Effect.succeed(true)
         ).pipe(
           Effect.provide(
             ConfigProvider.layer(ConfigProvider.fromUnknown(secrets))

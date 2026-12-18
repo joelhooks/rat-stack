@@ -1,11 +1,12 @@
 import { expect, it } from "@effect/vitest";
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
-import { rateLimitNamespaceIds } from "../src/rate-limits.js";
+import { rateLimitNamespaceIds, rateLimitsFrom } from "../src/rate-limits.js";
 import {
+  swagLimitsFrom,
   swagSubmitDeclaration,
   swagSubmitNamespaceId,
-} from "../src/swag/swag-limits.js";
+} from "../src/swag.js";
 
 const Stage = Schema.String.check(
   Schema.isMinLength(1),
@@ -35,4 +36,36 @@ it.prop(
     expect(Object.values(rateLimitNamespaceIds("prod"))).not.toContain(swag);
     expect(swag).toBeGreaterThanOrEqual(existingBlocksEnd);
   }
+);
+
+it.effect(
+  "swag still refuses requests denied by the shared native IP binding",
+  () =>
+    Effect.gen(function* checkSwagGate() {
+      const keys: string[] = [];
+      const allow = { limit: () => Promise.resolve({ success: true }) };
+
+      const bindings = {
+        API_PER_IP: allow,
+        EXECUTE_PER_IP: allow,
+        EXECUTE_GLOBAL: allow,
+        INTEREST_PER_IP: {
+          limit: ({ key }: { readonly key: string }) => {
+            keys.push(key);
+
+            return Promise.resolve({ success: false });
+          },
+        },
+      };
+
+      const rates = rateLimitsFrom(bindings);
+
+      expect(
+        yield* swagLimitsFrom(
+          (key) => rates.limit("INTEREST_PER_IP", key),
+          Option.none()
+        ).perAddress("request", "203.0.113.2")
+      ).toBe(false);
+      expect(keys).toEqual(["swag-request:203.0.113.2"]);
+    })
 );

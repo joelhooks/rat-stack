@@ -42,7 +42,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections
 - **`@rat-stack/agent-front-door`**:
   - Path: `packages/agent-front-door`
-  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the interest and swag limits. Workshop shares session primitives through capability. See the package README for removal and retention.
+  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the shared interest limit. The Swag server owns its global submission limit. Workshop shares session primitives through capability. See the package README for removal and retention.
 - **`@rat-stack/code-mode`**:
   - Path: `packages/code-mode`
   - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
@@ -85,6 +85,12 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/interest`**:
   - Path: `packages/interest`
   - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
+- **`@rat-stack/swag`**:
+  - Path: `packages/swag`
+  - Role: Swag Domain model, Shelf inventory and shipment history, contact and evidence schemas, vault migrations and Lean inventory proofs. The operator scripts and specification checks use this library independently of the server.
+- **`@rat-stack/swag-server`**:
+  - Path: `apps/swag`
+  - Role: SwagWorker, the D1 vault connection and the public intake adapters. Only `apps/site/src/swag.ts` imports the server. The main Stack calls `swagStack(mischief)` through that seam. The site keeps page copy, citation lookup, privacy and `INTEREST_PER_IP` (1004). The cartridge owns `SWAG_SUBMIT_GLOBAL` (1005). See `apps/swag/README.md` before disconnecting the retained Worker, Shelf or vault.
 - **`@rat-stack/subscriber-delivery`**:
   - Path: `packages/subscriber-delivery`
   - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core

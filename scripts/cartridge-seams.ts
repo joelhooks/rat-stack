@@ -56,6 +56,14 @@ export const siteCartridges = [
     specifier: "@rat-stack/observability",
   },
   {
+    name: "swag-server",
+    messageId: "swagSeam",
+    seam: "apps/site/src/swag.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/swag-server/site",
+    directory: "apps/swag",
+  },
+  {
     name: "workshop",
     messageId: "workshopSeam",
     seam: "apps/site/src/workshop.ts",
@@ -63,3 +71,9 @@ export const siteCartridges = [
     specifier: "@rat-stack/workshop/cloudflare",
   },
 ] as const;
+
+export const cartridgeDirectory = (name: string) => {
+  const entry = siteCartridges.find((item) => item.name === name);
+
+  return entry && "directory" in entry ? entry.directory : `packages/${name}`;
+};

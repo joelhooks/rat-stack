@@ -172,7 +172,16 @@ const overlay = Effect.fnUntraced(function* overlay(
     Object.hasOwn(manifest.dependencies, cartridge)
   ) {
     const { readme, replacement } = yield* readFallback(root, removed);
-    yield* fs.writeFileString(path.join(target, `${removed}.ts`), replacement);
+    const seam = siteCartridges.find((entry) => entry.name === removed);
+
+    if (seam === undefined) {
+      return yield* Effect.die(`No import seam for ${removed}`);
+    }
+
+    yield* fs.writeFileString(
+      path.join(cwd, "src", path.basename(seam.seam)),
+      replacement
+    );
 
     if (removed === "events") {
       const lines = readme.toLowerCase().split("\n");
