@@ -1078,6 +1078,19 @@
       "reason": "Local CLI cafe directory, also behind the local serve and mcp commands; it re-reads per call on the operator's machine, never in a Worker."
     }
   ],
+  "apps/web/test/reader-pages-plugin.test.ts": [
+    {
+      "budget": [
+        "test",
+        [
+          "a one-shot build's in-memory modules match what serve reads from disk"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "The first test in the block also waits for the shared layer, which runs a full reader prepare into a temp root; about 2 s idle, past 5 s on a loaded CI runner (main 123490c7)."
+    }
+  ],
   "apps/site/test/cartridge-removal.test.ts": [
     {
       "budget": [
