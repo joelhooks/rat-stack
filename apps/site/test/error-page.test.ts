@@ -68,6 +68,7 @@ it.effect("serves a framed 404 and next actions in both representations", () =>
           }
 
           if (accept === "text/html") {
+            expect(body).toContain('<a href="/llms.txt">Agent guide</a>');
             expect(body).toContain('class="error-code">404</span>');
             expect(body).toContain("<header>");
             expect(body).toContain("<footer>");
@@ -75,6 +76,7 @@ it.effect("serves a framed 404 and next actions in both representations", () =>
           } else {
             expect(body.startsWith("# 404 Not found")).toBe(true);
             expect(body).toContain("- [Home](/)");
+            expect(body).toContain("- [Agent guide](/llms.txt)");
           }
         }
 

@@ -49,13 +49,15 @@ const searchResults = (h: DocsHtml, model: DocsModel): DocsView =>
     Loading: () => h.p("Searching the docs…"),
   });
 
-const searchView = (h: DocsHtml, model: DocsModel) =>
+const searchView = (h: DocsHtml, model: DocsModel, showAgentGuide: boolean) =>
   h.section.attr("aria-label", searchCopy.heading).children(
-    h.p(
-      `${searchCopy.intro} `,
-      h.a.attr("href", agentGuideRouter()).children("The agent guide"),
-      ` ${searchCopy.agents}`
-    ),
+    showAgentGuide
+      ? h.p(
+          `${searchCopy.intro} `,
+          h.a.attr("href", agentGuideRouter()).children("The agent guide"),
+          ` ${searchCopy.agents}`
+        )
+      : h.p(searchCopy.intro),
     h.p(
       h.a
         .attr("href", "/lore/a-browser-send-follows-one-path")
@@ -65,7 +67,13 @@ const searchView = (h: DocsHtml, model: DocsModel) =>
         .attr("href", "/lore/error-model#how-do-i-handle-errors-in-effect")
         .children("How search handles invalid filters")
     ),
-    h.el("noscript").children(searchCopy.noscript),
+    h
+      .el("noscript")
+      .children(
+        showAgentGuide
+          ? searchCopy.noscript
+          : "Search runs in your browser and needs JavaScript."
+      ),
     h.form
       .attrs({
         action: "/search",
@@ -136,12 +144,12 @@ const readView = (h: DocsHtml, model: DocsModel) =>
     })
   );
 
-export const view = (h: DocsHtml, model: DocsModel) =>
+export const view = (h: DocsHtml, model: DocsModel, showAgentGuide: boolean) =>
   AppRoute.match(model.route, {
     NotFound: () =>
       h.section
         .attr("aria-label", "Page not found")
         .children(h.h2("Page not found"), backToSearch(h, "Back to search")),
     Read: () => readView(h, model),
-    Search: () => searchView(h, model),
+    Search: () => searchView(h, model, showAgentGuide),
   });

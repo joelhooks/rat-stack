@@ -84,7 +84,7 @@ const markdown = (body: string) =>
     headers: { "cache-control": "no-store" },
   });
 
-export const swagRoutes = (options: SwagOptions | undefined) =>
+export const swagRoutes = (options: SwagOptions | undefined, hosted: boolean) =>
   Layer.unwrap(
     Effect.gen(function* buildSwagRoutes() {
       const tickets = yield* Effect.serviceOption(IntakeTicket);
@@ -115,6 +115,12 @@ export const swagRoutes = (options: SwagOptions | undefined) =>
         "GET",
         "/swag",
         Effect.gen(function* swagTicketPage() {
+          if (!hosted) {
+            return markdown(
+              "# Swag from ratstack.sh\n\nSwag requests are offline. [View the wall](/swag/wall).\n"
+            );
+          }
+
           const ip = yield* clientIp;
 
           const allowed =
