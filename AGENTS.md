@@ -82,6 +82,9 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/crash`**:
   - Path: `packages/crash`
   - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
+- **`@rat-stack/interest`**:
+  - Path: `packages/interest`
+  - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
 - **`@rat-stack/subscriber-delivery`**:
   - Path: `packages/subscriber-delivery`
   - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core

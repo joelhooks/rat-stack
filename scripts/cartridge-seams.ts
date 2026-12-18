@@ -35,6 +35,13 @@ export const siteCartridges = [
     specifier: "@rat-stack/flags/cloudflare",
   },
   {
+    name: "interest",
+    messageId: "interestSeam",
+    seam: "apps/site/src/interest.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/interest",
+  },
+  {
     name: "learn-feedback",
     messageId: "learnFeedbackSeam",
     seam: "apps/site/src/learn-feedback.ts",

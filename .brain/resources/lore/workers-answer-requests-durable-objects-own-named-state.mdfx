@@ -99,21 +99,8 @@ Cloudflare lists these properties. [What are Durable Objects?](https://developer
 ## Worked example: one object per join submission
 
 The join intake keeps each submission's contact in its own `Interest` object.
-The contact lives under one storage key:
-
-```ts repo=rat-stack path=apps/site/src/interest/join-contact-cell.ts at=a3f5a14861ce89913e82bea0f7ba02c83e8d4725 lines=3-3 title="One key per object"
-
-```
-
-```ts repo=rat-stack path=apps/site/src/interest/join-contact-cell.ts at=a3f5a14861ce89913e82bea0f7ba02c83e8d4725 lines=24-25 title="The cell reads that key from the storage it is given"
-
-```
-
-The `Interest` object hands the cell its own storage:
-
-```ts repo=rat-stack path=apps/site/src/interest/interest-durable-object.ts at=a3f5a14861ce89913e82bea0f7ba02c83e8d4725 lines=118-122 title="The cell is backed by the object's storage"
-
-```
+The [contact cell](https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/apps/site/src/interest/join-contact-cell.ts#L24-L25) reads the sealed contact under `join-contact`.
+The [Interest object](https://github.com/joelhooks/rat-stack/blob/a3f5a14861ce89913e82bea0f7ba02c83e8d4725/apps/site/src/interest/interest-durable-object.ts#L118-L122) supplies its own storage.
 
 The site Worker (`Mischief` in the source) binds the namespaces once, in its init phase:
 

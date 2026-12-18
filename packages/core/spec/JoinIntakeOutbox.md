@@ -4,7 +4,7 @@ A delivery or erasure can survive an index outage. The contact Durable Object co
 
 ## What was checked
 
-Run `pnpm --filter @rat-stack/core test test/join-intake-outbox-spec.test.ts` and `pnpm --filter @rat-stack/site test:runtime`. The `safe` model in [JoinIntakeOutbox.spock](JoinIntakeOutbox.spock) with `MAX_SEQ = 4` and `BUG = None` reached 111,158 distinct states at depth 21. The checker requires a complete result. Each weakened Spock model checks one named invariant and must return a nonempty trace.
+Run `pnpm --filter @rat-stack/core test test/join-intake-outbox-spec.test.ts` and `pnpm --filter @rat-stack/interest test:runtime`. The `safe` model in [JoinIntakeOutbox.spock](JoinIntakeOutbox.spock) with `MAX_SEQ = 4` and `BUG = None` reached 111,158 distinct states at depth 21. The checker requires a complete result. Each weakened Spock model checks one named invariant and must return a nonempty trace.
 
 | Invariant | What it checks | Weakened model |
 | --- | --- | --- |

@@ -50,11 +50,13 @@ import { renderErrorPage } from "./error-page.js";
 import type { ErrorPage } from "./error-page.js";
 import { flagsLayer } from "./flags.js";
 import { privateHttpTracingLayer } from "./http-privacy.js";
-import { joinRequestMiddleware } from "./interest/join-request.js";
-import { withAvailablePageTicket } from "./interest/page-ticket.js";
+import {
+  joinRequestMiddleware,
+  withAvailablePageTicket,
+  interestRoutes,
+} from "./interest.js";
+import type { InterestOptions } from "./interest.js";
 import { retiredInterestRoutes } from "./interest/retired-routes.js";
-import { interestRoutes } from "./interest/routes.js";
-import type { InterestOptions } from "./interest/routes.js";
 import { UNSUBSCRIBE_PATH, unsubscribeRoutes } from "./interest/unsubscribe.js";
 import { disabledFeedbackRequests } from "./learn-feedback-off.js";
 import { acceptedMediaTypes, acceptsHtml } from "./negotiation.js";
@@ -1000,12 +1002,14 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
         swagRequestMiddleware(options.swag, store),
         agentRoutes(options),
         options.feedback?.routes ?? Layer.empty,
-        options.interest === undefined
-          ? Layer.empty
-          : interestRoutes({
-              ...options.interest,
-              rateLimits: options.rateLimits,
-            }),
+        interestRoutes(
+          options.interest === undefined
+            ? undefined
+            : {
+                ...options.interest,
+                rateLimits: options.rateLimits,
+              }
+        ),
         securityHeadersMiddleware,
         errorPages,
         protectAgents(options),

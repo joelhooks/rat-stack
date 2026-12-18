@@ -468,6 +468,9 @@ importers:
       '@rat-stack/intake-live':
         specifier: workspace:*
         version: link:../../packages/intake-live
+      '@rat-stack/interest':
+        specifier: workspace:*
+        version: link:../../packages/interest
       '@rat-stack/learn':
         specifier: workspace:*
         version: link:../../packages/learn
@@ -480,9 +483,6 @@ importers:
       '@rat-stack/observability':
         specifier: workspace:*
         version: link:../../packages/observability
-      '@rat-stack/subscriber-delivery':
-        specifier: workspace:*
-        version: link:../../packages/subscriber-delivery
       '@rat-stack/swag':
         specifier: workspace:*
         version: link:../../packages/swag
@@ -1210,6 +1210,52 @@ importers:
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/interest:
+    dependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-bun@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(@effect/sql-pg@4.2.0(effect@4.2.0))(@types/node@24.19.4)(alchemy@2.0.0-beta.87(@effect/platform-bun@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(effect@4.2.0)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.0)(pg@8.23.1)(typescript@7.0.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+      '@rat-stack/capability':
+        specifier: workspace:*
+        version: link:../capability
+      '@rat-stack/core':
+        specifier: workspace:*
+        version: link:../core
+      '@rat-stack/intake-live':
+        specifier: workspace:*
+        version: link:../intake-live
+      '@rat-stack/subscriber-delivery':
+        specifier: workspace:*
+        version: link:../subscriber-delivery
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-bun@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(effect@4.2.0)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+    devDependencies:
+      '@alchemy.run/test':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/vitest@4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))))(alchemy@2.0.0-beta.87(@effect/platform-bun@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(effect@4.2.0)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@rat-stack/spec':
+        specifier: workspace:*
+        version: link:../spec
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4

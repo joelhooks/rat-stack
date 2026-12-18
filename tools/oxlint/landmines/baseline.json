@@ -243,7 +243,7 @@
       "reason": "Waits for Git subprocesses to create fixtures, fetch pinned objects, and verify shallow-clone rejection."
     }
   ],
-  "apps/site/test/interest-capture-runtime.test.ts": [
+  "apps/site/test/interest-live/interest-capture-runtime.test.ts": [
     {
       "budget": [
         "test",
@@ -254,7 +254,7 @@
       "reason": "Waits for workerd startup, request capture, and the Durable Object storage inspection."
     }
   ],
-  "apps/site/test/interest-runtime.test.ts": [
+  "apps/site/test/interest-live/interest-runtime.test.ts": [
     {
       "budget": [
         "test",
@@ -265,7 +265,7 @@
       "reason": "Waits for the local Interest Worker to reject retired submissions and for persisted storage inspection."
     }
   ],
-  "apps/site/test/join-contact-runtime.test.ts": [
+  "packages/interest/test/join-contact-runtime.test.ts": [
     {
       "budget": [
         "test",
@@ -278,7 +278,7 @@
       "reason": "Waits for workerd to deliver the Interest alarm and for storage readback after cleanup."
     }
   ],
-  "apps/site/test/join-retention-runtime.test.ts": [
+  "packages/interest/test/join-retention-runtime.test.ts": [
     {
       "budget": [
         "test",
@@ -347,7 +347,7 @@
       "reason": "Suite test allowance for content generation, Worker responses, and subprocess tests."
     }
   ],
-  "apps/site/vitest.runtime.config.ts": [
+  "packages/interest/vitest.runtime.config.ts": [
     {
       "budget": ["config", ["test"], "hookTimeout", "30000"],
       "reason": "Suite hook allowance for workerd fixture startup and teardown."

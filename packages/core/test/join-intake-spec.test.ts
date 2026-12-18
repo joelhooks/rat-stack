@@ -17,6 +17,9 @@ const files = Effect.gen(function* readSpecFiles() {
 
   return {
     read,
+    installed: yield* fileSystem.exists(
+      path.join(root, "packages/interest/package.json")
+    ),
     spec: yield* read(`packages/core/spec/${module}.spock`),
   };
 });
@@ -78,11 +81,11 @@ const flips = [
     model: "EraseSticky",
     code: [
       {
-        file: "apps/site/src/interest/join-contact-cell.ts",
+        file: "packages/interest/src/join-contact-cell.ts",
         guard: "if (held?.erase === true && !erase)",
       },
       {
-        file: "apps/site/src/interest/join-contact-store.ts",
+        file: "packages/interest/src/join-contact-store.ts",
         guard: "pending: contact.pending,",
       },
     ],
@@ -90,7 +93,7 @@ const flips = [
     invariant: "EraseWins",
     seeded: "false && self.contact.pend == Erase",
     twin: {
-      file: "apps/site/test/join-contact-cell.test.ts",
+      file: "packages/interest/test/join-contact-cell.test.ts",
       title:
         "a delivery result read before an erase cannot overwrite the erase marker",
     },
@@ -193,7 +196,7 @@ const flips = [
     model: "safe",
     code: [
       {
-        file: "apps/site/src/interest/join-contact-cell.ts",
+        file: "packages/interest/src/join-contact-cell.ts",
         guard: "contact.erase || contact.deliveryPending === true",
       },
     ],
@@ -201,7 +204,7 @@ const flips = [
     invariant: "OwedIsFindable",
     seeded: "indexed: p == Delivery",
     twin: {
-      file: "apps/site/test/join-contact-erase.test.ts",
+      file: "packages/interest/test/join-contact-erase.test.ts",
       title:
         "keeps the sweep's pending index in step with each contact's marker and clears it on erase",
     },
@@ -277,12 +280,15 @@ it.layer(protocolLayer, {
   for (const { bug, model, code, guard, invariant, seeded, twin } of flips) {
     test.effect(`${invariant} alone catches ${bug}`, () =>
       Effect.gen(function* guardFlip() {
-        const { read, spec } = yield* files;
+        const { read, spec, installed } = yield* files;
         expect(spec.split(guard)).toHaveLength(2);
-        expect(yield* read(twin.file)).toContain(twin.title);
 
-        for (const site of code) {
-          expect(yield* read(site.file)).toContain(site.guard);
+        if (installed || !twin.file.startsWith("packages/interest/")) {
+          expect(yield* read(twin.file)).toContain(twin.title);
+
+          for (const site of code) {
+            expect(yield* read(site.file)).toContain(site.guard);
+          }
         }
 
         const mutated = `${spec.replace(guard, seeded)}

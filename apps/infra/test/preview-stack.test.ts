@@ -41,6 +41,10 @@ it.effect.prop(
       Effect.tap((stack) =>
         Effect.gen(function* checkPreviewDeclaration() {
           expect(previewResourcesAllowed(stack.resources)).toBe(true);
+          expect(Object.keys(stack.resources).toSorted()).toEqual([
+            "RpcBackend",
+            "Website",
+          ]);
           expect(stack.resources.Website?.Props).toMatchObject({
             assets: {
               htmlHandling: "drop-trailing-slash",
