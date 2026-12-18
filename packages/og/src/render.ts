@@ -1,9 +1,14 @@
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 
+import { cartridges } from "./artworks/cartridges.ts";
 import { svgProblems } from "./brief.ts";
 import { pageKind } from "./page.ts";
 import type { OgPage } from "./page.ts";
+
+export { approvedOgArtworks, ogArtworkByRoute } from "./artworks/index.ts";
+
+export type { ApprovedOgArtwork } from "./artworks/index.ts";
 
 export { ogImagePath } from "./coverage.ts";
 
@@ -27,7 +32,7 @@ export const ogAssets = {
   ),
   display: new URL("../assets/fonts/InterTight-ExtraBold.ttf", import.meta.url),
   rat: new URL("../assets/rat.svg", import.meta.url),
-  cartridges: new URL("../assets/cartridges.png", import.meta.url),
+  cartridges: cartridges.url,
 };
 
 export const renderMarks = (svg: string) => {
@@ -212,8 +217,13 @@ export const renderOgSvg = (
     );
   };
 
+  const longestWord = Math.max(
+    ...title.split(/\s+/u).map((word) => word.length)
+  );
+
   return draw(
     Math.min(
+      artwork === undefined ? 192 : Math.floor(width / (longestWord * 0.55)),
       short ? 192 : 174,
       Math.floor(Math.sqrt((width * 790) / title.length))
     )

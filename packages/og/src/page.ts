@@ -5,6 +5,7 @@ export interface OgPage {
   readonly routePath: `/${string}`;
   readonly title: string;
   readonly artwork?: string;
+  readonly artworkCaption?: string;
 }
 
 export const pageKind = (route: string) =>
@@ -15,13 +16,15 @@ export const pageBrief = ({
   title,
   description,
   artwork,
+  artworkCaption,
 }: OgPage): Brief => {
   const kind = pageKind(route);
 
   const caption =
-    artwork === undefined
+    artworkCaption ??
+    (artwork === undefined
       ? "A ballpoint drawing of a rat."
-      : "Three removable cartridges labeled database, auth and flags.";
+      : "Three removable cartridges labeled database, auth and flags.");
 
   return {
     route,
