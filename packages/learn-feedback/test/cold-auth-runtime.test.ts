@@ -5,7 +5,7 @@ import { FeedbackRequest } from "@rat-stack/core/learn";
 import { Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
+import { deployScratch } from "../../spec/test/fixtures/scratch-deploy.js";
 import ColdAuthWorker from "./fixtures/cold-auth-worker.js";
 
 const { test } = Test.make({

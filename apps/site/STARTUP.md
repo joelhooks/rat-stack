@@ -115,7 +115,7 @@ WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.169.1 check startup \
 
 Sampled active time sums sample deltas outside V8's `(idle)` and `(program)` frames. These are local cold module-evaluation profiles, not Cloudflare CPU accounting or first-request latency. The first auth request still pays for the deferred implementation.
 
-`test/cold-auth-runtime.test.ts` starts a fresh local workerd Worker with the production lazy Layer and routes (`d1AuthLayer` and `privateFeedbackRoutes`), a real D1 binding, and Better Auth migrations. The fixture provides its services with `Effect.provide` inside init. The production `src/auth/private-worker.ts` instead uses `Layer.build` with `Namespace.set`; the fixture does not reproduce that whole composition. Its first request creates a feedback device, its next request reads the persisted pending device, and an anonymous session request succeeds. Existing HTTP and auth tests cover sign-in, approval, feedback credentials, and writes. A planted runtime-only chunk-load failure makes the first-request test fail with HTTP 500 instead of 200. A planted static implementation import grew startup to 1,515,818 bytes and failed the then-restored 1,456,000-byte ceiling. It also exceeds the follow-up 628,000-byte ceiling. Both mutations were removed.
+`packages/learn-feedback/test/cold-auth-runtime.test.ts` starts a fresh local workerd Worker with the production lazy Layer and routes (`d1AuthLayer` and `privateFeedbackRoutes`), a real D1 binding, and Better Auth migrations. The fixture provides its services with `Effect.provide` inside init. The production `packages/learn-feedback/src/private-worker.ts` instead uses `Layer.build` with `Namespace.set`; the fixture does not reproduce that whole composition. Its first request creates a feedback device, its next request reads the persisted pending device, and an anonymous session request succeeds. Existing HTTP and auth tests cover sign-in, approval, feedback credentials, and writes. A planted runtime-only chunk-load failure makes the first-request test fail with HTTP 500 instead of 200. A planted static implementation import grew startup to 1,515,818 bytes and failed the then-restored 1,456,000-byte ceiling. It also exceeds the follow-up 628,000-byte ceiling. Both mutations were removed.
 
 #### Measurement receipt
 
@@ -186,7 +186,7 @@ Use a disposable checkout of `2b7310c`. Keep mutations uncommitted, and undo eac
 
    Expect the report to show LearnFeedbackAuth's static startup at about 1,515,818 bytes, a jump of about 897 KB since the last run. Undo the added import and expression replacement.
 
-After removing the mutations, rebuild `@rat-stack/auth`, rerun `test/cold-auth-runtime.test.ts`, and rerun `startup:check` with the commands above. The cold request test must pass again, and the report must show the startup set back near 618,566 bytes.
+After removing the mutations, rebuild `@rat-stack/auth`, rerun `apps/site/test/cold-auth-runtime.test.ts`, and rerun `startup:check` with the commands above. The cold request test must pass again, and the report must show the startup set back near 618,566 bytes. On current `main`, this runtime test lives at `packages/learn-feedback/test/cold-auth-runtime.test.ts` (`pnpm --filter @rat-stack/learn-feedback exec vitest run test/cold-auth-runtime.test.ts`).
 
 No WorkerBridge replacement or minification experiment was needed. Beta.85's `getSharedBuild` installs its Node layers unconditionally, with no caller option to omit them. Its Rolldown builder already sets `minify: true`. Both remain unchanged.
 

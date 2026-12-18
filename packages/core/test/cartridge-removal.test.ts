@@ -46,7 +46,7 @@ const installVendor = Effect.fnUntraced(function* installVendor(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  for (const name of ["database", "auth"]) {
+  for (const name of ["database", "auth", "learn-feedback"]) {
     const source = path.join(root, "packages", name);
     const target = path.join(cwd, "packages", name);
     yield* fs.makeDirectory(target, { recursive: true });
@@ -65,7 +65,10 @@ const installVendor = Effect.fnUntraced(function* installVendor(
       ...manifest.dependencies,
       ...manifest.devDependencies,
     })) {
-      if (dependency !== "@rat-stack/database") {
+      if (
+        dependency !== "@rat-stack/database" &&
+        dependency !== "@rat-stack/auth"
+      ) {
         yield* linkDependency(source, target, dependency);
       }
     }
@@ -124,7 +127,9 @@ const overlay = Effect.fnUntraced(function* overlay(
       : manifest.dependencies;
 
   const localPackages =
-    vendor === undefined ? [] : ["@rat-stack/database", "@rat-stack/auth"];
+    vendor === undefined
+      ? []
+      : ["@rat-stack/database", "@rat-stack/auth", "@rat-stack/learn-feedback"];
 
   yield* fs.writeFileString(
     path.join(cwd, "package.json"),
@@ -190,9 +195,11 @@ const overlay = Effect.fnUntraced(function* overlay(
     }
   }
 
+  const feedback = path.join(cwd, "packages/learn-feedback/src");
+
   if (vendor !== undefined) {
     yield* installVendor(root, cwd, vendor);
-    const foundation = path.join(target, "auth/foundation.ts");
+    const foundation = path.join(feedback, "foundation.ts");
     const original = yield* fs.readFileString(foundation);
 
     const selection =
@@ -257,7 +264,7 @@ const overlay = Effect.fnUntraced(function* overlay(
     linkDependency(source, cwd, cartridge)
   );
 
-  return { check, restore, target };
+  return { check, feedback, restore, target };
 });
 
 const expectMissing = (output: string, file: string, specifier: string) => {
@@ -306,13 +313,25 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
         Effect.gen(function* checkVendorSwap() {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { check, target } = yield* overlay("database", vendor);
+
+          if (
+            !(yield* fs.exists(
+              path.resolve(
+                import.meta.dirname,
+                "../../learn-feedback/package.json"
+              )
+            ))
+          ) {
+            return;
+          }
+
+          const { check, feedback } = yield* overlay("database", vendor);
           const clean = yield* check();
           expect(clean.status, clean.output).toBe(0);
 
           const specifier = `@rat-stack/database/vendor/${excluded}`;
           yield* fs.writeFileString(
-            path.join(target, "auth/private-worker.ts"),
+            path.join(feedback, "private-worker.ts"),
             `\nexport { databaseVendor as leakedVendor } from "${specifier}";\n`,
             { flag: "a" }
           );

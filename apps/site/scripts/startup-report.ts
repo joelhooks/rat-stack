@@ -3,9 +3,9 @@ import { NodeServices } from "@effect/platform-node";
 import { Context, Effect, FileSystem, Option, Schema } from "effect";
 
 import {
-  feedbackAuthBuild,
+  feedbackAuthEntry,
   feedbackGatewayBuild,
-} from "../src/auth/build-options.ts";
+} from "../src/learn-feedback.ts";
 import { PublicAuthBundleLeak } from "./startup-auth-dependency.ts";
 import { assertBuildOnlyModules } from "./startup-build-dependency.ts";
 import { assertNoDeadDefinitions } from "./startup-dead-definitions.ts";
@@ -39,11 +39,7 @@ const workerEntries = {
     directory: "dist/startup-catalog",
     main: "../../catalog/src/CatalogWorker.ts",
   },
-  LearnFeedbackAuth: {
-    build: feedbackAuthBuild,
-    directory: "dist/startup-auth",
-    main: "../src/auth/private-worker.ts",
-  },
+  LearnFeedbackAuth: feedbackAuthEntry,
   Mischief: {
     build: feedbackGatewayBuild,
     directory: "dist/startup",
@@ -78,7 +74,13 @@ const measureWorker = Effect.fn("measureWorker")(function* measureWorker(
     services: Context.empty(),
   };
 
-  const { build, directory, main } = workerEntries[worker];
+  const definition = workerEntries[worker];
+
+  if (definition === undefined) {
+    return yield* Effect.void;
+  }
+
+  const { build, directory, main } = definition;
   const entryPath = new URL(main, import.meta.url).pathname;
 
   if (!(yield* fs.exists(entryPath))) {
@@ -144,7 +146,7 @@ const measureWorker = Effect.fn("measureWorker")(function* measureWorker(
     yield* assertWorkshopIsolation(modules);
 
     const authModules = modules.filter((path) =>
-      /(?:^|\/)packages\/auth\/(?:dist|src)\/|(?:^|\/)better-auth(?:@|\/)|(?:^|\/)@better-auth\//u.test(
+      /(?:^|\/)packages\/(?:auth|database)\/(?:dist|src)\/|(?:^|\/)better-auth(?:@|\/)|(?:^|\/)@better-auth\//u.test(
         path
       )
     );

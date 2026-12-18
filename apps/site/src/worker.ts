@@ -34,9 +34,6 @@ import {
 import { mischiefRoutes, readerResponseHeaders } from "./app.js";
 import type { MischiefRouteOptions } from "./app.js";
 import { contentAssetsForBuild } from "./asset-deployment.js";
-import { feedbackGatewayBuild } from "./auth/build-options.js";
-import type { feedbackAccess } from "./auth/feedback-access.js";
-import { feedbackInfrastructure } from "./auth/infrastructure.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
 import { declareCodeSandbox, siteSandbox } from "./code-mode.js";
 import { mischiefConfigFingerprint } from "./config-fingerprint.js";
@@ -57,6 +54,10 @@ import InterestIndex from "./interest/interest-index-durable-object.js";
 import { agentSignupLayer } from "./interest/join-layer.js";
 import type { AgentSignupOptions } from "./interest/join-layer.js";
 import { interestOperatorOptions } from "./interest/operator-options.js";
+import {
+  feedbackGatewayBuild,
+  feedbackInfrastructure,
+} from "./learn-feedback.js";
 import {
   logRequestIncident,
   observeRequestIncidents,
@@ -116,7 +117,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
   interestDirectory: Layer.Layer<InterestDirectory>,
   capture?: RequestCapture,
   agentSignup?: AgentSignupOptions,
-  feedback?: ReturnType<typeof feedbackAccess>,
+  feedback?: MischiefRouteOptions["feedback"],
   liveFlags?: Flags["Service"]
 ) {
   if (globalThis.__ALCHEMY_RUNTIME__ !== true) {

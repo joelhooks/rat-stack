@@ -88,6 +88,9 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/learn`**:
   - Path: `packages/learn`
   - Role: Source-derived public concept deck and the learning lifecycle. Stateless capabilities return compact progress; `@rat-stack/learn/local` owns the local JSONL adapter and capabilities. The CLI provides the filesystem platform for core's `LearnerProgress` port.
+- **`@rat-stack/learn-feedback`**:
+  - Path: `packages/learn-feedback`
+  - Role: Learner device approval and authenticated card feedback. Only `apps/site/src/learn-feedback.ts` imports the cartridge. The main Stack provides its private `LearnFeedbackAuth` Worker through that seam. With `AUTH_ENABLED` off, the foundation still declares `LearnFeedback-d1` and `LearnFeedbackSecret`. Anonymous `send_feedback` stays with Catalog. See `packages/learn-feedback/README.md` for removal and retention.
 - **`@rat-stack/og`**:
   - Path: `packages/og`
   - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Website prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.

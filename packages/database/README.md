@@ -1,6 +1,6 @@
 # Database
 
-The [feedback foundation](../../apps/site/src/auth/foundation.ts) chooses one `DatabaseVendor`. To switch vendors, change only the module specifier on its `databaseVendor` import between `@rat-stack/database/vendor/d1` (the default) and `@rat-stack/database/vendor/hyperdrive-postgres`. The private Worker supplies that resource to `databaseAuthLayer`. Better Auth loads the matching Cloudflare adapter and manages its own tables. The public Worker forwards enabled requests to the private Worker.
+The [feedback foundation](../learn-feedback/src/foundation.ts) chooses one `DatabaseVendor`. To switch vendors, change only the module specifier on its `databaseVendor` import between `@rat-stack/database/vendor/d1` (the default) and `@rat-stack/database/vendor/hyperdrive-postgres`. The private Worker supplies that resource to `databaseAuthLayer`. Better Auth loads the matching Cloudflare adapter and manages its own tables. The public Worker forwards enabled requests to the private Worker.
 
 For Hyperdrive, configure `DATABASE_POSTGRES_HOST`, `DATABASE_POSTGRES_DATABASE`, `DATABASE_POSTGRES_USER`, and the secret `DATABASE_POSTGRES_PASSWORD` at deploy time. `DATABASE_POSTGRES_PORT` defaults to 5432. Supply an existing Postgres database reachable by Hyperdrive and the migration runner. The runner connects directly to the origin over TLS. The private Worker uses the Hyperdrive binding with query caching disabled.
 

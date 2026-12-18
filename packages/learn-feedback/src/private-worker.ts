@@ -11,6 +11,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 
 import { feedbackRequests } from "./feedback-access.js";
 import { feedbackFoundation } from "./foundation.js";
+import { feedbackEnabled } from "./infrastructure.js";
 import { feedbackPrivateApi } from "./private-capabilities.js";
 import { feedbackAuthDeployment, LearnFeedbackAuth } from "./private-tag.js";
 
@@ -69,10 +70,24 @@ const makePrivateAuth = Effect.fn("makePrivateAuth")(
   }
 );
 
-export default LearnFeedbackAuth.make(
+const privateAuth = LearnFeedbackAuth.make(
   {
     ...feedbackAuthDeployment,
     main: import.meta.url,
   },
   Effect.suspend(makePrivateAuth)
 );
+
+export const feedbackAuthEntry = {
+  build: feedbackAuthDeployment.build,
+  directory: "dist/startup-auth",
+  main: import.meta.url,
+};
+
+export const feedbackStack = Layer.unwrap(
+  feedbackEnabled.pipe(
+    Effect.map((enabled) => (enabled ? privateAuth : Layer.empty))
+  )
+);
+
+export default privateAuth;

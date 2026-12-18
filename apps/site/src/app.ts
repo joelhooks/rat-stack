@@ -8,6 +8,7 @@ import { IntakeTicket } from "@rat-stack/core/intake";
 import type { InterestTokens } from "@rat-stack/core/interest";
 import { webCryptoLayer } from "@rat-stack/core/web-crypto";
 import { Learner } from "@rat-stack/learn/learner";
+import type * as AlchemyHttp from "alchemy/Http";
 import type { Context } from "effect";
 import { Cause, Effect, Layer, Option, Predicate, Schema } from "effect";
 import * as HttpHeaders from "effect/http/Headers";
@@ -30,8 +31,6 @@ import {
   searchResultsMarkdown,
   sitemapMarkdown,
 } from "./agent-router.js";
-import { feedbackRequests } from "./auth/feedback-access.js";
-import type { feedbackAccess } from "./auth/feedback-access.js";
 import { cafeDirectoryLayer } from "./cafe-directory.js";
 import { cafeAtomFeed } from "./cafe-feed.js";
 import { listCafeNews, search } from "./capabilities/index.js";
@@ -57,6 +56,7 @@ import { retiredInterestRoutes } from "./interest/retired-routes.js";
 import { interestRoutes } from "./interest/routes.js";
 import type { InterestOptions } from "./interest/routes.js";
 import { UNSUBSCRIBE_PATH, unsubscribeRoutes } from "./interest/unsubscribe.js";
+import { disabledFeedbackRequests } from "./learn-feedback-off.js";
 import { acceptedMediaTypes, acceptsHtml } from "./negotiation.js";
 import { logRequestIncident } from "./observability.js";
 import { promptLibraryLayer } from "./prompt-library.js";
@@ -901,7 +901,20 @@ const securityHeadersMiddleware = HttpRouter.middleware(
 
 export interface MischiefRouteOptions {
   readonly flags?: Flags["Service"] | undefined;
-  readonly feedback?: ReturnType<typeof feedbackAccess> | undefined;
+  readonly feedback?:
+    | {
+        readonly requests: typeof disabledFeedbackRequests;
+        readonly routes: Layer.Layer<
+          never,
+          never,
+          | HttpRouter.HttpRouter
+          | HttpRouter.Request.From<
+              "Error",
+              Effect.Error<AlchemyHttp.HttpEffect>
+            >
+        >;
+      }
+    | undefined;
   readonly contentStore?: ContentStore["Service"] | undefined;
   readonly assets?: StaticAssets["Service"] | undefined;
   readonly interest?: Omit<InterestOptions, "rateLimits"> | undefined;
@@ -1002,7 +1015,9 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           : staticCaching(options.staticCache),
         assetRoutes(assets, store)
       ).pipe(
-        Layer.provideMerge(options.feedback?.requests ?? feedbackRequests()),
+        Layer.provideMerge(
+          options.feedback?.requests ?? disabledFeedbackRequests
+        ),
         Layer.provideMerge(contentRequests(store, learner)),
         Layer.provideMerge(promptLibraryLayer),
         Layer.provideMerge(
