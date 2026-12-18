@@ -1,9 +1,14 @@
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 
+import { cartridges } from "./artworks/cartridges.ts";
 import { svgProblems } from "./brief.ts";
 import { pageKind } from "./page.ts";
 import type { OgPage } from "./page.ts";
+
+export { approvedOgArtworks, ogArtworkByRoute } from "./artworks/index.ts";
+
+export type { ApprovedOgArtwork } from "./artworks/index.ts";
 
 export { ogImagePath } from "./coverage.ts";
 
@@ -27,7 +32,7 @@ export const ogAssets = {
   ),
   display: new URL("../assets/fonts/InterTight-ExtraBold.ttf", import.meta.url),
   rat: new URL("../assets/rat.svg", import.meta.url),
-  cartridges: new URL("../assets/cartridges.png", import.meta.url),
+  cartridges: cartridges.url,
 };
 
 export const renderMarks = (svg: string) => {
@@ -95,6 +100,7 @@ export const renderOgSvg = (
   const kind = pageKind(route).toUpperCase();
   const number = String(edition(route)).padStart(4, "0");
   const short = artwork === undefined && title.length <= 13;
+  const singleLine = short || (artwork !== undefined && !/\s/u.test(title));
   const columnWidth = artwork === undefined ? 766 : 642;
   const width = short ? 1104 : columnWidth;
 
@@ -206,7 +212,7 @@ export const renderOgSvg = (
         }
       },
     }).then((svg) =>
-      height > (short ? size * 1.2 : 427) && size > 12
+      height > (singleLine ? size * 1.2 : 427) && size > 12
         ? draw(Math.floor(size * 0.9))
         : svg
     );

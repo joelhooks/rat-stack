@@ -349,6 +349,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/learn/src/local-preferences.ts": unbounded(
       "Preferences read a caller-selected local persistence file"
     ),
+    "packages/og/test/artworks.test.ts": hashed("packages/og/assets/**"),
     "packages/private-wiki/src/node.ts": temporary(),
     "packages/private-wiki/test/node-and-removal.test.ts": [
       ...hashed("packages/private-wiki/README.md"),
