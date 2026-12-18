@@ -57,7 +57,7 @@ Effect describes work with typed failures and required services. Schema describe
 
 [Auth](/systems/auth) uses the selected database vendor in the web development backend and the optional private `LearnFeedbackAuth` Worker.
 `AUTH_ENABLED` controls the public feedback sign-in surface. The database foundation stays declared when that surface is off.
-See `apps/site/src/auth/foundation.ts` and `apps/site/src/auth/private-worker.ts` for the composition.
+See `packages/learn-feedback/src/foundation.ts` and `packages/learn-feedback/src/private-worker.ts` for the composition.
 
 ## The standard
 

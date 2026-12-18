@@ -1,3 +1,12 @@
+import {
+  inspectMcpRequest,
+  legacySessionOf,
+  MODERN_MCP_VERSION,
+  routeLegacyMcp,
+  LEGACY_SESSION_HEADER,
+  legacySessionFetch,
+} from "@rat-stack/capability/legacy-mcp";
+import type { StoredSession } from "@rat-stack/capability/legacy-mcp";
 import { webCryptoLayer } from "@rat-stack/core/web-crypto";
 import {
   workshopAssets,
@@ -10,17 +19,6 @@ import { Effect, Layer } from "effect";
 
 import { contentAssetsForBuild } from "./asset-deployment.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
-import {
-  inspectMcpRequest,
-  legacySessionOf,
-  MODERN_MCP_VERSION,
-  routeLegacyMcp,
-} from "./legacy-mcp/routing.js";
-import {
-  LEGACY_SESSION_HEADER,
-  legacySessionFetch,
-} from "./legacy-mcp/session.js";
-import type { StoredSession } from "./legacy-mcp/session.js";
 import { privateObservability } from "./observability.js";
 import { StaticAssets } from "./static-assets.js";
 import { workerAssetsLayer } from "./worker-content.js";

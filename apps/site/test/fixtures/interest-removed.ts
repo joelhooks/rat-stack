@@ -72,18 +72,20 @@ it.effect(
       const keys: string[] = [];
       const allow = { limit: () => Promise.resolve({ success: true }) };
 
-      const rates = rateLimitsFrom({
+      const bindings = {
         API_PER_IP: allow,
         EXECUTE_PER_IP: allow,
         EXECUTE_GLOBAL: allow,
         INTEREST_PER_IP: {
-          limit: ({ key }) => {
+          limit: ({ key }: { readonly key: string }) => {
             keys.push(key);
 
             return Promise.resolve({ success: false });
           },
         },
-      });
+      };
+
+      const rates = rateLimitsFrom(bindings);
 
       expect(
         yield* swagLimitsFrom(rates, Option.none()).perAddress(

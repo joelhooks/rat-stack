@@ -69,15 +69,18 @@ const copyApp = Effect.fnUntraced(function* copyApp(
     )
   );
 
-  const retained = Object.keys({
-    ...dependencies,
-    ...manifest.devDependencies,
-  });
+  const devDependencies = { ...manifest.devDependencies };
+
+  if (app === "site" && removed === "learn-feedback") {
+    delete devDependencies["@rat-stack/auth"];
+  }
+
+  const retained = Object.keys({ ...dependencies, ...devDependencies });
 
   expect(retained).not.toContain(cartridge);
   yield* fs.writeFileString(
     path.join(target, "package.json"),
-    JSON.stringify({ ...manifest, dependencies })
+    JSON.stringify({ ...manifest, dependencies, devDependencies })
   );
   yield* linkModules(workspace, source, target, retained, removed, packages);
 
@@ -111,7 +114,13 @@ const run = Effect.fnUntraced(function* run(
 });
 
 it.layer(NodeServices.layer)("installed application removal", (test) => {
-  for (const removed of ["events", "flags", "interest"] as const) {
+  for (const removed of [
+    "events",
+    "flags",
+    "agent-front-door",
+    "interest",
+    "learn-feedback",
+  ] as const) {
     test.effect(
       `site and CLI work without ${removed}, including test fixtures`,
       () =>
@@ -214,6 +223,27 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             yield* fs.writeFileString(seam, replacement);
           }
 
+          const withoutAgents = removed === "agent-front-door";
+
+          if (withoutAgents) {
+            expect(
+              yield* fs.exists(path.join(workspace, "packages", removed))
+            ).toBe(false);
+
+            for (const suite of [
+              "api-refusal",
+              "code-mode-caps",
+              "interest-live/join-interest",
+              "legacy-mcp-routing",
+              "legacy-mcp-session",
+              "mcp-privacy",
+            ]) {
+              yield* fs.remove(path.join(site, "test", `${suite}.test.ts`), {
+                force: true,
+              });
+            }
+          }
+
           if (removed === "interest") {
             yield* fs.remove(path.join(site, "test/interest-live"), {
               recursive: true,
@@ -221,7 +251,17 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             });
           }
 
+          if (removed === "learn-feedback") {
+            yield* fs.remove(path.join(site, "test/feedback-auth.test.ts"), {
+              force: true,
+            });
+            expect(
+              yield* fs.exists(path.join(workspace, "packages/learn-feedback"))
+            ).toBe(false);
+          }
+
           const behavior = {
+            "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',
             interest: 'import "./fixtures/interest-removed.js";',
             events: `import * as adapter from "../src/events.js";
             import {verifyEventsOff} from "../../../packages/core/test/fixtures/removal-behavior.js";
@@ -230,6 +270,15 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             import {verifyFlagDefaults} from "../../../packages/core/test/fixtures/removal-behavior.js";
             verifyFlagDefaults("config fallback", flagsLayer);
             verifyFlagDefaults("live fallback", liveFlagsLayer);`,
+            "learn-feedback": `import {expect, it} from "@effect/vitest";
+            import {Effect, Option} from "effect";
+            import {feedbackInfrastructure, feedbackAuthEntry} from "../src/learn-feedback.js";
+            it.effect("removal supplies no sign-in or private Worker", () =>
+              Effect.gen(function* removedAccess() {
+                expect(Option.isNone(yield* feedbackInfrastructure)).toBe(true);
+                expect(feedbackAuthEntry).toBeUndefined();
+              })
+            );`,
           }[removed];
 
           yield* fs.writeFileString(
@@ -264,17 +313,32 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               "run",
               "--no-isolate",
               "removed.test.ts",
-              "worker-events.test.ts",
-              "mcp-privacy.test.ts",
-              ...(removed === "interest"
+              ...(withoutAgents
                 ? [
-                    "unsubscribe.test.ts",
-                    "suggest.test.ts",
-                    "agent-feedback.test.ts",
-                    "rate-limits.test.ts",
+                    "http-privacy.test.ts",
+                    "workshop-mcp-sessions.test.ts",
+                    "worker-events.test.ts",
+                    "interest-live/intake-applications.test.ts",
                   ]
-                : ["join-interest.test.ts", "intake-applications.test.ts"]),
-              "swag.test.ts",
+                : [
+                    ...(removed === "learn-feedback"
+                      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
+                      : []),
+                    "worker-events.test.ts",
+                    "mcp-privacy.test.ts",
+                    ...(removed === "interest"
+                      ? [
+                          "unsubscribe.test.ts",
+                          "suggest.test.ts",
+                          "agent-feedback.test.ts",
+                          "rate-limits.test.ts",
+                        ]
+                      : [
+                          "interest-live/join-interest.test.ts",
+                          "interest-live/intake-applications.test.ts",
+                        ]),
+                    "swag.test.ts",
+                  ]),
             ]
           );
 
@@ -289,14 +353,20 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           expect(routes.status, routes.output).toBe(0);
 
           const specifier = {
-            interest: "@rat-stack/interest",
+            "agent-front-door": "@rat-stack/agent-front-door/cloudflare",
             events: "@rat-stack/events/site",
             flags: "@rat-stack/flags/kv",
+            interest: "@rat-stack/interest",
+            "learn-feedback": "@rat-stack/learn-feedback",
           }[removed];
 
-          const recipient = removed === "interest" ? site : cli;
+          const recipient =
+            withoutAgents || removed === "interest" ? site : cli;
+
           yield* fs.writeFileString(
-            path.join(recipient, "test/retained.ts"),
+            withoutAgents
+              ? path.join(site, "src/retained.ts")
+              : path.join(recipient, "test/retained.ts"),
             `export * from "${specifier}";\n`
           );
           const planted = yield* check(recipient);

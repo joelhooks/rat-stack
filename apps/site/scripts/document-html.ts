@@ -1,3 +1,4 @@
+import { publishAgentGuide } from "./agent-discovery.ts";
 import type { CopyPromptSpec } from "./component-data.ts";
 
 export const escapeHtmlText = (value: string) =>
@@ -55,8 +56,11 @@ export const renderCopyPrompt = (spec: CopyPromptSpec) => {
     : copyControl(spec);
 };
 
-const siteNavigation =
-  '<header><nav aria-label="Primary navigation" class="site-nav"><a class="brand" href="/"><strong>🐀 Rat Stack</strong></a> <div class="site-links"><ul><li><a href="/skills">skills</a></li> <li><a href="/lore">lore</a></li> <li><a href="/systems">systems</a></li> <li><a href="/news">news</a></li> <li><a href="/community">community</a></li> <li><a href="/glossary">glossary</a></li> <li><a href="/search">search</a></li></ul> <ul><li><a href="/llms.txt">agent guide</a></li></ul></div></nav></header>';
+const guideNavigation = publishAgentGuide
+  ? ' <ul><li><a href="/llms.txt">agent guide</a></li></ul>'
+  : "";
+
+const siteNavigation = `<header><nav aria-label="Primary navigation" class="site-nav"><a class="brand" href="/"><strong>🐀 Rat Stack</strong></a> <div class="site-links"><ul><li><a href="/skills">skills</a></li> <li><a href="/lore">lore</a></li> <li><a href="/systems">systems</a></li> <li><a href="/news">news</a></li> <li><a href="/community">community</a></li> <li><a href="/glossary">glossary</a></li> <li><a href="/search">search</a></li></ul>${guideNavigation}</div></nav></header>`;
 
 const siteFooter =
   '<footer><hr> <nav aria-label="More pages" class="site-reference"><ul><li><a href="/learn">learn mode</a></li> <li><a href="/tube">RatTube</a></li> <li><a href="/log">change log</a></li> <li><a href="/resources/peers">peers</a></li> <li><a href="https://github.com/joelhooks/rat-stack">source</a></li></ul></nav></footer>';

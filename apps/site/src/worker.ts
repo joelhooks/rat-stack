@@ -11,22 +11,23 @@ import type { RequestCaptureSettings } from "@rat-stack/core/request-capture";
 import { webCryptoLayer } from "@rat-stack/core/web-crypto";
 import { Stage } from "alchemy";
 import { Schema } from "effect";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import type * as HttpServerRequest from "effect/http/HttpServerRequest";
+import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
 import { catalogFeedbackInbox } from "./agent-feedback/catalog-inbox.js";
+import {
+  bindLegacyMcp,
+  declareAgentLimits,
+  webBotSettings,
+} from "./agent-front-door.js";
 import { mischiefRoutes, readerResponseHeaders } from "./app.js";
 import type { MischiefRouteOptions } from "./app.js";
 import { contentAssetsForBuild } from "./asset-deployment.js";
-import { feedbackGatewayBuild } from "./auth/build-options.js";
-import type { feedbackAccess } from "./auth/feedback-access.js";
-import { feedbackInfrastructure } from "./auth/infrastructure.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
 import { declareCodeSandbox, siteSandbox } from "./code-mode.js";
 import { mischiefConfigFingerprint } from "./config-fingerprint.js";
@@ -36,8 +37,10 @@ import { ErrorPageRenderer, websiteErrorPages } from "./error-page-renderer.js";
 import { events as eventsFor } from "./events.js";
 import { flagsLayer, liveFlagsLayer } from "./flags.js";
 import { declareInterest } from "./interest.js";
-import LegacyMcp from "./legacy-mcp/durable-object.js";
-import { LEGACY_SESSION_HEADER } from "./legacy-mcp/session.js";
+import {
+  feedbackGatewayBuild,
+  feedbackInfrastructure,
+} from "./learn-feedback.js";
 import {
   logRequestIncident,
   observeRequestIncidents,
@@ -47,7 +50,11 @@ import {
   traceSettings,
 } from "./observability.js";
 import { outerHttpPrivacyRegistration } from "./outer-http-privacy.js";
-import { rateLimitsFrom, rateLimitDeclarations } from "./rate-limits.js";
+import {
+  interestDeclaration,
+  rateLimitsFrom,
+  rateLimitNamespaceIds,
+} from "./rate-limits.js";
 import type { RateLimitBindings } from "./rate-limits.js";
 import { withReaderWebsite } from "./reader-website.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
@@ -89,26 +96,18 @@ export type RequestCapture = <RB>(
 >;
 
 export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
-  legacyMcp: NonNullable<MischiefRouteOptions["legacyMcp"]>,
+  legacyMcp: MischiefRouteOptions["legacyMcp"],
   capture?: RequestCapture,
   signup?: Effect.Success<typeof declareInterest>,
-  feedback?: ReturnType<typeof feedbackAccess>,
+  feedback?: MischiefRouteOptions["feedback"],
   liveFlags?: Flags["Service"]
 ) {
   if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
-    const stageRateLimits = rateLimitDeclarations(yield* Stage);
-    yield* Cloudflare.RateLimit("API_PER_IP", stageRateLimits.API_PER_IP);
-    yield* Cloudflare.RateLimit(
-      "EXECUTE_GLOBAL",
-      stageRateLimits.EXECUTE_GLOBAL
-    );
-    yield* Cloudflare.RateLimit(
-      "EXECUTE_PER_IP",
-      stageRateLimits.EXECUTE_PER_IP
-    );
+    const stageRateLimits = rateLimitNamespaceIds(yield* Stage);
+    yield* declareAgentLimits(stageRateLimits);
     yield* Cloudflare.RateLimit(
       "INTEREST_PER_IP",
-      stageRateLimits.INTEREST_PER_IP
+      interestDeclaration(stageRateLimits.INTEREST_PER_IP)
     );
     yield* Cloudflare.RateLimit(
       SWAG_SUBMIT_GLOBAL,
@@ -116,13 +115,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     );
   }
 
-  const webBotAuthEnabled = yield* Config.Boolean("WEB_BOT_AUTH_ENABLED").pipe(
-    Config.withDefault(false)
-  );
-
-  const webBotAuthPrivateJwk = yield* Config.option(
-    Config.Redacted("WEB_BOT_AUTH_PRIVATE_JWK")
-  );
+  const webBotAuth = yield* webBotSettings;
 
   const identityMode = yield* Flags.use((flags) =>
     flags.get(eventsIdentityMode, {}).pipe(Effect.orDie)
@@ -134,12 +127,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Alchemy types the Worker environment as a dictionary, so the declared bindings need one boundary cast.
   const bindings = environment as RateLimitBindings;
 
-  const rateLimits = rateLimitsFrom({
-    API_PER_IP: bindings.API_PER_IP,
-    EXECUTE_GLOBAL: bindings.EXECUTE_GLOBAL,
-    EXECUTE_PER_IP: bindings.EXECUTE_PER_IP,
-    INTEREST_PER_IP: bindings.INTEREST_PER_IP,
-  });
+  const rateLimits = rateLimitsFrom(bindings);
 
   const assetBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
     environment.ASSETS
@@ -214,13 +202,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     suggestions: { queue: suggestionQueue },
     agentFeedback: { inbox: feedbackInbox },
     swag: Option.getOrUndefined(swag),
-    webBotAuth: {
-      enabled: webBotAuthEnabled,
-      privateJwk: webBotAuthPrivateJwk.pipe(
-        Option.map(Redacted.value),
-        Option.getOrUndefined
-      ),
-    },
+    webBotAuth,
   }).pipe(
     Layer.provide(siteSandbox(environment)),
     Layer.provide(signup?.layer ?? Layer.empty)
@@ -282,7 +264,7 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
   const feedback = (yield* feedbackInfrastructure).pipe(Option.getOrUndefined);
   const liveFlags = yield* Flags.pipe(Effect.provide(liveFlagsLayer));
 
-  const legacyMcp = yield* LegacyMcp;
+  const legacyMcp = yield* bindLegacyMcp;
   const signup = yield* declareInterest;
 
   const enabled = yield* Flags.use((flags) =>
@@ -291,26 +273,7 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
 
   const capture = yield* eventsFor({ enabled, id: "Mischief" });
 
-  return yield* makeMischief(
-    {
-      forward: (session, request) => {
-        const headers = new Headers(request.headers);
-        headers.set(LEGACY_SESSION_HEADER, session);
-
-        return legacyMcp
-          .getByName(session)
-          .fetch(HttpServerRequest.fromWeb(new Request(request, { headers })))
-          .pipe(
-            Effect.map((response) => HttpServerResponse.toWeb(response)),
-            Effect.orDie
-          );
-      },
-    },
-    capture,
-    signup,
-    feedback,
-    liveFlags
-  );
+  return yield* makeMischief(legacyMcp, capture, signup, feedback, liveFlags);
 }).pipe(
   Effect.provide(
     Layer.mergeAll(

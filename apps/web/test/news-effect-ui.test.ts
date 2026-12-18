@@ -107,7 +107,9 @@ const newsFixture = (
       metadata: {
         canonicalPath: path,
         description: "News fixture",
-        discoveryLinks: [],
+        discoveryLinks: [
+          { rel: "describedby", href: "/llms.txt", type: "text/markdown" },
+        ],
         jsonLd: "none",
         ogImageAlt: "A rat beside the page title.",
         ogImagePath: "/og.png",

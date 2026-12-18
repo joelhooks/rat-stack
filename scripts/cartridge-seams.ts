@@ -1,5 +1,12 @@
 export const siteCartridges = [
   {
+    name: "agent-front-door",
+    messageId: "agentFrontDoorSeam",
+    seam: "apps/site/src/agent-front-door.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/agent-front-door",
+  },
+  {
     name: "code-mode",
     messageId: "codeModeSeam",
     seam: "apps/site/src/code-mode.ts",
@@ -33,6 +40,13 @@ export const siteCartridges = [
     seam: "apps/site/src/interest.ts",
     extraSeams: [],
     specifier: "@rat-stack/interest",
+  },
+  {
+    name: "learn-feedback",
+    messageId: "learnFeedbackSeam",
+    seam: "apps/site/src/learn-feedback.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/learn-feedback",
   },
   {
     name: "observability",

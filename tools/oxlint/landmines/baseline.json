@@ -721,6 +721,12 @@
       "reason": "Suite test allowance for intake model runs, encryption, and mirrored event writes."
     }
   ],
+  "packages/learn-feedback/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Preserve the site suite's allowance for local D1 migrations and cold workerd startup, which exceeded five seconds under Turbo."
+    }
+  ],
   "packages/learn/vitest.config.ts": [
     {
       "budget": ["config", ["test"], "hookTimeout", "30000"],

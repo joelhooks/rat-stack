@@ -261,14 +261,14 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Follow the removal procedure in `packages/flags/README.md`. The site and CLI read declared defaults. The unavailable ledger refuses flips and evidence.
 - **No analytics**:
   - Follow the removal procedure in `packages/events/README.md`. The Worker serves without visitor cookies or capture work.
-- **No account auth or database (`auth` and `database`, with protected feedback and browser dev identity)**:
-  - Delete: `packages/auth` and `packages/database`; their dependencies in `apps/site/package.json`, and `@rat-stack/auth` in `apps/web/package.json`; `apps/site/src/auth/{binding-client,foundation,infrastructure,private-capabilities,private-tag,private-worker}.ts` and `apps/site/test/feedback-auth.test.ts`
+- **No authenticated learner feedback**
+  - Follow [the removal steps](https://github.com/joelhooks/rat-stack/blob/main/packages/learn-feedback/README.md#remove-the-cartridge). The public deck and anonymous `send_feedback` remain available.
+- **No account auth or database (including browser dev identity)**
+  - Remove authenticated learner feedback first. Delete `packages/auth` and `packages/database`, then remove `@rat-stack/auth` from the web manifest.
   - Delete: `apps/web/src/dev/{client,features,devtools}`, `apps/web/test/overlay{,-entry,.scene}.test.ts`; the overlay and recording cases in `apps/web/test/dev-server.test.ts` and the development-build case in `apps/web/test/production-bundle.test.ts`. Keep its production no-leak check
-  - Change: in `apps/site/src/worker.ts`, remove the `feedbackInfrastructure` import and call, and pass `undefined` in the feedback argument to `makeMischief`. Keep the unavailable feedback port in `auth/feedback-access.ts`; it cannot write feedback
-  - Change: remove the `privateAuth` import and `AUTH_ENABLED` provider wrapper from `apps/infra/alchemy.run.ts`; remove `LearnFeedbackAuth` from the entry list in `apps/site/scripts/startup-report.ts`, and remove its `feedbackAuthBuild` import
   - Change: replace `devtoolsRoutes` with `contentRoutes` from `./content-routes.js` in `apps/web/src/dev/backend.ts`; point the `development` condition of `#devtools-overlay` at `./src/client/no-devtools.ts`; remove `@rat-stack/devtools` and `@effect/ui-devtools` from `apps/web/package.json` and remove `@effect/ui-devtools` and `src/dev/client/entry.ts` from Vite's `optimizeDeps`
   - Change: in `packages/core/test/boundaries-rule.test.ts`, remove the auth-only `testPeople` fixture; replace `authDistribution` with a `devtools` import from `@rat-stack/devtools/dist/index.js`, and `authBarrel` with a `packages/core/src` re-export from `@rat-stack/devtools`. Keep their refusal assertions. Remove auth test people from the allowed dev fixture
-  - Change: in `apps/infra/test/provider-coverage.test.ts`, keep both events modes and every provider-registration assertion; remove the auth-mode loop and the assertions requiring `Drizzle.Schema` and `BetterAuth.Migrate`. Remove the two database excerpt fences from `.brain/resources/lore/scopes-own-resources.svx` and refer to its linked source instead
+  - Remove the two database excerpt fences from `.brain/resources/lore/scopes-own-resources.svx` and refer to its linked source instead
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`
   - Keep: the unused `AUTH_ENABLED` schema/fingerprint input can stay. `WEB_BOT_AUTH_ENABLED` and `WEB_BOT_AUTH_PRIVATE_JWK` protect a different interface; do not remove them with account auth. Never replace protected feedback with an unauthenticated writer
 - **No devtools (keep the CLI and browser reader)**:

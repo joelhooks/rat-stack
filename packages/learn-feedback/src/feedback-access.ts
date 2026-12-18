@@ -1,4 +1,3 @@
-import { LearnUnauthenticated } from "@rat-stack/core/learn";
 import { FeedbackAuthor } from "@rat-stack/learn/feedback-author";
 import { RuntimeContext } from "alchemy";
 import type { HttpEffect } from "alchemy/Http";
@@ -6,25 +5,7 @@ import { Context, Effect, Layer, Option } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { feedbackApprovalScript } from "../client/feedback-approval.js";
-
-const unavailable = new LearnUnauthenticated({
-  message: "Learn feedback sign-in is disabled.",
-});
-
-const unavailableAuthor = FeedbackAuthor.of({
-  inspectCredential: Effect.fn("FeedbackAuthor.inspectCredential")(() =>
-    Effect.succeed({ state: "unauthenticated" })
-  ),
-  inspectDevice: Effect.fn("FeedbackAuthor.inspectDevice")(() =>
-    Effect.fail(unavailable)
-  ),
-  issue: Effect.fn("FeedbackAuthor.issue")(() => Effect.fail(unavailable)),
-  request: Effect.fail(unavailable),
-  save: Effect.fn("FeedbackAuthor.save")(() =>
-    Effect.die(new Error("Disabled feedback writer was invoked"))
-  ),
-});
+import { feedbackApprovalScript } from "./feedback-approval.js";
 
 type InRequest<Value> =
   Value extends Effect.Effect<infer A, infer E>
@@ -39,16 +20,10 @@ export type FeedbackBackend = {
   readonly [Key in keyof FeedbackPort]: InRequest<FeedbackPort[Key]>;
 };
 
-export const feedbackRequests = (identity?: FeedbackBackend) =>
+export const feedbackRequests = (identity: FeedbackBackend) =>
   HttpRouter.middleware(
     (httpEffect) =>
       Effect.gen(function* provideFeedbackAuthor() {
-        if (identity === undefined) {
-          return yield* httpEffect.pipe(
-            Effect.provideService(FeedbackAuthor, unavailableAuthor)
-          );
-        }
-
         const requestRuntime = yield* Effect.serviceOption(RuntimeContext);
 
         if (Option.isNone(requestRuntime)) {

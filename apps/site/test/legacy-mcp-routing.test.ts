@@ -1,13 +1,13 @@
 import { expect, it } from "@effect/vitest";
+import { openLegacySession } from "@rat-stack/capability/legacy-mcp";
+import type { StoredSession } from "@rat-stack/capability/legacy-mcp";
 import { Effect, Layer, Option, Ref, Scope } from "effect";
 import type { Schema } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 
+import { legacyMcpRuntime } from "../src/agent-front-door.js";
 import { mischiefRoutes } from "../src/app.js";
 import type { LegacyMcpRouter } from "../src/app.js";
-import { legacyMcpRuntime } from "../src/legacy-mcp/runtime.js";
-import { openLegacySession } from "../src/legacy-mcp/session.js";
-import type { StoredSession } from "../src/legacy-mcp/session.js";
 import { rateLimitsFrom } from "../src/rate-limits.js";
 import type { RateLimitBindings } from "../src/rate-limits.js";
 import { TestSandbox } from "./test-sandbox.js";

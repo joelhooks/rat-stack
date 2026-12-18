@@ -27,7 +27,9 @@ export const readerFlagsFixture: ReaderPageFlags = {
     metadata: {
       canonicalPath: "/",
       description: "A fixture page with one copy prompt.",
-      discoveryLinks: [],
+      discoveryLinks: [
+        { rel: "describedby", href: "/llms.txt", type: "text/markdown" },
+      ],
       jsonLd: "none",
       ogImageAlt: "A rat beside the page title.",
       ogImagePath: "/og.png",

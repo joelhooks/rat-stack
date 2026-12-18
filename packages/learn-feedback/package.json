@@ -1,0 +1,61 @@
+{
+  "name": "@rat-stack/learn-feedback",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/learn-feedback... run --silent build"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@rat-stack/auth": "workspace:*",
+    "@rat-stack/capability": "workspace:*",
+    "@rat-stack/core": "workspace:*",
+    "@rat-stack/database": "workspace:*",
+    "@rat-stack/learn": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@alchemy.run/test": "2.0.0-beta.87",
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Let a learner approve an agent to leave feedback on learn cards.",
+      "systems": [
+        "auth",
+        "database"
+      ],
+      "resources": {
+        "summary": "Private LearnFeedbackAuth Worker, LearnFeedback-d1 database and LearnFeedbackSecret",
+        "sourcePath": "packages/learn-feedback/src/infrastructure.ts",
+        "exportName": "feedbackInfrastructure"
+      },
+      "pullOut": "Switch apps/site/src/learn-feedback.ts to the disabled adapter and remove the package and its integration test. Anonymous send_feedback stays connected to Catalog.",
+      "retainedState": "With AUTH_ENABLED off, D1 and the secret stay declared. Production retains them on removal. Review the plan before changing any stage."
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/Arbitrary",
+          "effect/ai/McpProtocol",
+          "effect/ai/McpServer",
+          "effect/crypto/SecureRandom",
+          "effect/http-api/HttpApiBuilder",
+          "effect/http-api/HttpApiError",
+          "effect/http-api/HttpApiSchema",
+          "effect/http/HttpEffect",
+          "effect/http/HttpRouter",
+          "effect/http/HttpServerRequest",
+          "effect/http/HttpServerResponse"
+        ]
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

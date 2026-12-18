@@ -86,7 +86,6 @@
       "systems": [
         "auth"
       ],
-      "provision": "apps/site/src/auth/private-worker.ts",
       "retainedState": "Disabling sign-in leaves users, sessions and signing material in place.",
       "dependency": "better-auth"
     }

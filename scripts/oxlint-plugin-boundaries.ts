@@ -922,12 +922,16 @@ const noCrossLayerImports = defineRule({
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
       codeModeSeam:
         "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
+      agentFrontDoorSeam:
+        "This module reaches the agent front door cartridge directly. Removal would leave this import unresolved. Fix: wire the transports only in `apps/site/src/agent-front-door.ts`.",
       crashSeam:
         "This module reaches the crash cartridge directly. Removing the archive would leave this import unresolved. Fix: wire the tail only in `apps/site/src/crash.ts`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
       interestSeam:
         "This module reaches the interest cartridge directly. Removing signup would leave this import unresolved. Fix: use the seam in `apps/site/src/interest.ts`.",
+      learnFeedbackSeam:
+        "This module reaches the learn feedback cartridge directly. Removing learner sign-in would leave this import unresolved. Fix: wire learner feedback only in `apps/site/src/learn-feedback.ts`.",
       observabilitySeam:
         "This module reaches the observability cartridge directly. Removing tracing would leave this import unresolved. Fix: use the local `apps/site/src/observability.ts` or `apps/web/src/observability.ts` seam.",
       workshopSeam:
