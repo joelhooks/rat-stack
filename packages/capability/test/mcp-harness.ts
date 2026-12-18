@@ -24,7 +24,8 @@ export const serverLayer = McpServer.layerHttp({
 );
 
 export const makeMcpClient = Effect.fnUntraced(function* makeMcpClient<A, E>(
-  appLayer: Layer.Layer<A, E, HttpRouter.HttpRouter>
+  appLayer: Layer.Layer<A, E, HttpRouter.HttpRouter>,
+  headers?: () => Readonly<Record<string, string>>
 ) {
   const { dispose, handler } = HttpRouter.toWebHandler(appLayer, {
     disableLogger: true,
@@ -40,6 +41,10 @@ export const makeMcpClient = Effect.fnUntraced(function* makeMcpClient<A, E>(
     init?: RequestInit
   ): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
+
+    for (const [name, value] of Object.entries(headers?.() ?? {})) {
+      request.headers.set(name, value);
+    }
 
     if (sessionId !== null) {
       request.headers.set("Mcp-Session-Id", sessionId);

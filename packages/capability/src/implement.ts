@@ -2,7 +2,7 @@ import { Data, Effect } from "effect";
 
 import { Approval } from "./approval.js";
 import {
-  AuthorizationDenied,
+  authorizeInput,
   Authorize,
   CurrentSurface,
   InvocationGrant,
@@ -45,24 +45,12 @@ export const implement = <
   ) {
     const surface = yield* CurrentSurface;
 
-    if (spec.surfaces !== undefined && !spec.surfaces.includes(surface)) {
-      return yield* AuthorizationDenied.refusal(name, "forbidden");
-    }
-
-    const policy = extra ?? (yield* Authorize);
-
-    return yield* policy
-      .authorize({
-        ...spec,
-        capabilityName: name,
-        input,
-        surface,
-      })
-      .pipe(
-        Effect.mapError(({ verdict }) =>
-          AuthorizationDenied.refusal(name, verdict)
-        )
-      );
+    return yield* authorizeInput(extra ?? (yield* Authorize), {
+      ...spec,
+      capabilityName: name,
+      input,
+      surface,
+    });
   });
 
   const implementationHandler = Effect.fnUntraced(

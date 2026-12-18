@@ -5,10 +5,17 @@ import { Tool, Toolkit } from "effect/ai";
 
 import {
   AuthorizationDenied,
+  Authorize,
   CurrentSurface,
   InvocationGrant,
 } from "./authorize.js";
 import type { AuthorizationRequest } from "./authorize.js";
+import { callerView } from "./caller-view.js";
+import type {
+  AuthenticateCaller,
+  CallerAuthority,
+  CallerHeaders,
+} from "./caller-view.js";
 import {
   catalogEntryOf,
   discoverCatalog,
@@ -250,7 +257,8 @@ const grantInvoker = <Requirements>(
   host?: CodeModeHost,
   discovery?: AnyCapability,
   markWrite: Effect.Effect<void> = Effect.void,
-  mounted?: ReadonlyMap<string, AnyCapability>
+  mounted?: ReadonlyMap<string, AnyCapability>,
+  checkVisible?: (address: string) => Effect.Effect<boolean>
 ): Effect.Effect<Invoke, never, Requirements> =>
   Effect.gen(function* buildInvoker() {
     const diagnostics = import("./sandbox-diagnostic.js");
@@ -282,17 +290,22 @@ const grantInvoker = <Requirements>(
       byName.set("$codemode.search", discovery);
     }
 
-    const invoke: Invoke = (name, input) => {
-      const item = byName.get(aliases.get(name) ?? name);
+    const invoke: Invoke = Effect.fnUntraced(function* invoke(name, input) {
+      const address = aliases.get(name) ?? name;
+      const item = byName.get(address);
 
       if (
         item === undefined ||
         (mounted !== undefined &&
           item !== discovery &&
-          host?.visible(item.contract) === false)
+          host?.visible(item.contract) === false) ||
+        (item !== discovery &&
+          checkVisible !== undefined &&
+          !(yield* checkVisible(address)))
       ) {
-        return Effect.succeed(
-          invokeFailure("UnknownCapability", `No capability named ${name}`)
+        return invokeFailure(
+          "UnknownCapability",
+          `No capability named ${name}`
         );
       }
 
@@ -342,7 +355,7 @@ const grantInvoker = <Requirements>(
         wireFailureSchema(failureSchemaOf(item.contract))
       );
 
-      return Schema.decodeUnknownEffect(item.contract.input, {
+      return yield* Schema.decodeUnknownEffect(item.contract.input, {
         onExcessProperty: "error",
       })(input).pipe(
         Effect.matchEffect({
@@ -399,7 +412,7 @@ const grantInvoker = <Requirements>(
             ),
         })
       );
-    };
+    });
 
     return invoke;
   });
@@ -433,13 +446,57 @@ const guestPathsOf = (
   }
 };
 
-export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
+const guestCallerView = (
+  caller: CallerAuthority,
+  entries: readonly GuestEntry[],
+  catalog: Catalog
+) => {
+  const byAddress = new Map(entries.map((entry) => [addressOf(entry), entry]));
+
+  const readCatalog = callerView(caller, "code-mode", entries).pipe(
+    Effect.map((selected): Catalog => {
+      const permitted = new Set(selected.map(addressOf));
+
+      return {
+        ...catalog,
+        capabilities: catalog.capabilities.filter(({ name }) =>
+          permitted.has(name)
+        ),
+      };
+    })
+  );
+
+  const checkVisible = Effect.fnUntraced(function* checkVisible(
+    address: string
+  ) {
+    const entry = byAddress.get(address);
+
+    if (entry === undefined) {
+      return false;
+    }
+
+    const selected = yield* callerView(caller, "code-mode", [entry]);
+
+    return selected.length > 0;
+  });
+
+  return { checkVisible, readCatalog };
+};
+
+const richDiscovery = (
+  mounted: boolean,
+  pathFor: ExecuteOptions["pathFor"],
+  caller: CallerAuthority | undefined
+) => mounted || pathFor !== undefined || caller !== undefined;
+
+const projectExecute = <const Caps extends readonly GuestEntry[]>(
   capabilities: Caps,
-  options?: ExecuteOptions
+  options?: ExecuteOptions,
+  caller?: CallerAuthority
 ) => {
   const limits = resolveLimits(options ?? {});
 
-  const host = options?.host;
+  const host = caller === undefined ? options?.host : undefined;
 
   validateCaller(host);
 
@@ -450,7 +507,7 @@ export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
   }
 
   const strict = checkMountSurface("code-mode", capabilities);
-  const pathFor = options?.pathFor;
+  const pathFor = caller === undefined ? options?.pathFor : undefined;
 
   if (strict) {
     guestPathsOf(capabilities, pathFor);
@@ -510,10 +567,19 @@ export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
     return { ...entry, name: path };
   });
 
-  const project = () =>
-    projectDiscovery({ version: "1", capabilities: paths }, options?.purposes);
+  const view = caller && guestCallerView(caller, capabilities, catalog);
 
-  const discovery = strict || pathFor !== undefined ? project() : undefined;
+  const project = () =>
+    projectDiscovery(
+      { version: "1", capabilities: paths },
+      options?.purposes,
+      view?.readCatalog
+    );
+
+  const discovery = richDiscovery(strict, pathFor, caller)
+    ? project()
+    : undefined;
+
   const names = [...new Set([...flat, ...aliases.keys()])];
   const mounted = strict ? new Map(addressed) : undefined;
 
@@ -523,12 +589,13 @@ export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
       : toTypeScript(
           {
             ...catalog,
-            capabilities: strict
-              ? []
-              : catalog.capabilities.filter(
-                  (entry) =>
-                    !aliases.has(entry.name) || entry.name.includes(".")
-                ),
+            capabilities:
+              strict || caller !== undefined
+                ? []
+                : catalog.capabilities.filter(
+                    (entry) =>
+                      !aliases.has(entry.name) || entry.name.includes(".")
+                  ),
           },
           [
             ...paths,
@@ -626,7 +693,7 @@ export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
       return yield* executeRun({
         code,
         data: input ?? null,
-        caller: host?.caller ?? "anonymous",
+        caller: caller?.caller ?? host?.caller ?? "anonymous",
         names,
         limits,
         invoke: (markWrite) =>
@@ -636,7 +703,8 @@ export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
             host,
             lookup,
             markWrite,
-            mounted
+            mounted,
+            view?.checkVisible
           ),
       });
     })
@@ -650,6 +718,123 @@ export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
       return discovery ?? project();
     },
   } as const;
+};
+
+export const toExecuteCapability = <const Caps extends readonly GuestEntry[]>(
+  capabilities: Caps,
+  options?: ExecuteOptions
+) => projectExecute(capabilities, options);
+
+type GuestDiscovery = ReturnType<typeof projectDiscovery>;
+
+type DiscoveryInput<K extends "search" | "details"> = Parameters<
+  GuestDiscovery[K]["handler"]
+>[0];
+
+type DiscoveryOutput<K extends "search" | "details"> =
+  GuestDiscovery[K]["contract"]["output"]["Type"];
+
+type CallerExecution<Caps extends readonly GuestEntry[]> = ReturnType<
+  ReturnType<typeof projectExecute<Caps[number][]>>["capability"]["handler"]
+>;
+
+interface CallerCodeMode<Caps extends readonly GuestEntry[], R> {
+  readonly declarations: (
+    headers: CallerHeaders
+  ) => Effect.Effect<string | undefined, never, R>;
+  readonly describe: (
+    headers: CallerHeaders,
+    input: DiscoveryInput<"details">
+  ) => Effect.Effect<DiscoveryOutput<"details"> | undefined, never, R>;
+  readonly execute: (
+    headers: CallerHeaders,
+    input: typeof ExecuteInput.Type
+  ) => Effect.Effect<
+    typeof ExecuteResult.Type,
+    Effect.Error<CallerExecution<Caps>> | AuthorizationDenied,
+    Exclude<Effect.Services<CallerExecution<Caps>>, Authorize> | R
+  >;
+  readonly search: (
+    headers: CallerHeaders,
+    input: DiscoveryInput<"search">
+  ) => Effect.Effect<DiscoveryOutput<"search"> | undefined, never, R>;
+}
+
+export const callerCodeMode = <const Caps extends readonly GuestEntry[], R>(
+  capabilities: Caps,
+  authenticate: AuthenticateCaller<R>,
+  options?: Omit<ExecuteOptions, "host" | "pathFor">
+): CallerCodeMode<Caps, R> => {
+  const project = Effect.fn("CallerCodeMode.project")(function* project(
+    headers: CallerHeaders
+  ) {
+    const caller = yield* authenticate(headers);
+
+    if (caller === undefined) {
+      return yield* Effect.undefined;
+    }
+
+    const entries = yield* callerView<"code-mode", Caps[number]>(
+      caller,
+      "code-mode",
+      capabilities
+    );
+
+    return entries.length === 0
+      ? undefined
+      : { caller, projection: projectExecute(entries, options, caller) };
+  });
+
+  const execute = Effect.fn("CallerCodeMode.execute")(function* execute(
+    headers: CallerHeaders,
+    input: typeof ExecuteInput.Type
+  ) {
+    const selected = yield* project(headers);
+
+    if (selected === undefined) {
+      return yield* AuthorizationDenied.refusal("execute", "forbidden");
+    }
+
+    return yield* selected.projection.capability
+      .handler(input)
+      .pipe(Effect.provideService(Authorize, selected.caller.policy));
+  });
+
+  const searchView = Effect.fn("CallerCodeMode.search")(function* searchView(
+    headers: CallerHeaders,
+    input: DiscoveryInput<"search">
+  ) {
+    const selected = yield* project(headers);
+
+    if (selected === undefined) {
+      return yield* Effect.undefined;
+    }
+
+    return yield* selected.projection.discovery.search.handler(input);
+  });
+
+  const describe = Effect.fn("CallerCodeMode.describe")(function* describe(
+    headers: CallerHeaders,
+    input: DiscoveryInput<"details">
+  ) {
+    const selected = yield* project(headers);
+
+    if (selected === undefined) {
+      return yield* Effect.undefined;
+    }
+
+    return yield* selected.projection.discovery.details.handler(input);
+  });
+
+  const declarations = Effect.fn("CallerCodeMode.declarations")(
+    function* declarations(headers: CallerHeaders) {
+      const selected = yield* project(headers);
+
+      return selected?.projection.declarations;
+    }
+  );
+
+  return { declarations, describe, execute, search: searchView };
 };
 
 export const toCodeMode = <const Caps extends readonly GuestEntry[]>(

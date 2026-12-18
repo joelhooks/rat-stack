@@ -40,6 +40,7 @@
           "effect/http/HttpClientRequest",
           "effect/http/HttpPlatform",
           "effect/http/HttpRouter",
+          "effect/http/HttpServerError",
           "effect/http/HttpServer",
           "effect/http/HttpServerRequest",
           "effect/http/HttpServerResponse",
