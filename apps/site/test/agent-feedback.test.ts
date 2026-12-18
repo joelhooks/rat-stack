@@ -1,68 +1,21 @@
-import * as Domain from "@alchemy.run/domain";
 import { expect, it } from "@effect/vitest";
-import { Catalog, CatalogHandlers } from "@rat-stack/catalog/Catalog.model";
-import { CatalogMemory } from "@rat-stack/catalog/Catalog/CatalogMemory";
-import { Operator } from "@rat-stack/catalog/Operator.context";
-import {
-  OperatorToken,
-  Unauthorized,
-} from "@rat-stack/catalog/Operator.middleware";
-import { OperatorApi } from "@rat-stack/catalog/OperatorApi.api";
 import {
   FEEDBACK_RECEIVED,
   sendFeedbackContract,
 } from "@rat-stack/core/feedback";
 import { IntakeTicket } from "@rat-stack/core/intake";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
-import { catalogFeedbackInbox } from "../src/agent-feedback/catalog-inbox.js";
 import { mischiefRoutes } from "../src/app.js";
 import type { MischiefRouteOptions } from "../src/app.js";
 import { TestSandbox } from "./test-sandbox.js";
-
-const token = "synthetic-catalog-token-that-must-not-leak";
 
 const metadata = {
   "io.modelcontextprotocol/clientCapabilities": {},
   "io.modelcontextprotocol/clientInfo": { name: "FeedbackTest", version: "1" },
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
 };
-
-const bearerOnly = Layer.succeed(OperatorToken, (effect, { headers }) =>
-  headers.authorization === `Bearer ${token}`
-    ? Effect.provideService(effect, Operator, { authenticated: true })
-    : Effect.fail(new Unauthorized())
-);
-
-const catalogRoutes = Layer.unwrap(
-  Effect.gen(function* hostCatalog() {
-    const api = yield* OperatorApi;
-
-    return HttpRouter.add("*", "/*", api.fetch);
-  })
-).pipe(
-  Layer.provide(
-    bearerOnly.pipe(
-      Layer.provideMerge(
-        Catalog.layer(CatalogHandlers.pipe(Layer.provide(CatalogMemory)))
-      ),
-      Layer.provide(Domain.InMemory)
-    )
-  )
-);
-
-const catalogService = Effect.gen(function* serveCatalog() {
-  const { dispose, handler } = HttpRouter.toWebHandler(catalogRoutes, {
-    disableLogger: true,
-  });
-
-  yield* Effect.addFinalizer(() => Effect.promise(dispose));
-
-  const respond: (request: Request) => Promise<Response> = handler;
-
-  return { fetch: respond };
-});
 
 const serve = Effect.fnUntraced(function* serve(options: MischiefRouteOptions) {
   const services = yield* Layer.build(IntakeTicket.testLayer);
@@ -108,15 +61,24 @@ const report = {
 };
 
 it.effect(
-  "HTTP and MCP feedback pass the rate gate and merge in the catalog inbox",
+  "HTTP and MCP feedback pass the rate gate and submit the same report id",
   () =>
     Effect.gen(function* feedbackThroughProjections() {
-      const catalog = yield* catalogService;
+      const ids = new Set<string>();
       const gateKeys: string[] = [];
 
       const send = yield* serve({
         agentFeedback: {
-          inbox: catalogFeedbackInbox(catalog, Redacted.make(token)),
+          inbox: {
+            available: true,
+            record: ({ id }) =>
+              Effect.sync(() => {
+                const outcome = ids.has(id) ? "merged" : "new";
+                ids.add(id);
+
+                return { outcome };
+              }),
+          },
         },
         rateLimits: {
           limit: (name, key) =>
@@ -177,77 +139,40 @@ it.effect(
     }).pipe(Effect.scoped)
 );
 
-it.effect(
-  "without a catalog or a limiter the tool is offline, a refused token is offline, an unanswered write is unconfirmed, and no token leaks",
-  () =>
-    Effect.gen(function* offlineInbox() {
-      const unconfigured = yield* serve({
-        rateLimits: { limit: () => Effect.succeed(true) },
-      });
+it.effect("without an inbox or a limiter the tool is offline", () =>
+  Effect.gen(function* offlineInbox() {
+    const unconfigured = yield* serve({
+      rateLimits: { limit: () => Effect.succeed(true) },
+    });
 
-      const offline = yield* unconfigured(
-        post("https://ratstack.sh/api/send_feedback", report)
-      );
+    const offline = yield* unconfigured(
+      post("https://ratstack.sh/api/send_feedback", report)
+    );
 
-      expect(offline.status).toBeGreaterThanOrEqual(400);
-      expect(offline.body).toContain("FeedbackOffline");
+    expect(offline.status).toBeGreaterThanOrEqual(400);
+    expect(offline.body).toContain("FeedbackOffline");
 
-      const unreachable = yield* serve({
-        agentFeedback: {
-          inbox: catalogFeedbackInbox(
-            { fetch: () => Promise.reject(new Error(`refused ${token}`)) },
-            Redacted.make(token)
-          ),
+    const limiterDown = yield* serve({
+      agentFeedback: {
+        inbox: {
+          available: true,
+          record: () =>
+            Effect.die("an unavailable limiter must stop recording"),
         },
-        rateLimits: { limit: () => Effect.succeed(true) },
-      });
+      },
+      rateLimits: {
+        limit: (name) =>
+          name === "INTEREST_PER_IP"
+            ? Effect.die("limiter binding rejected")
+            : Effect.succeed(true),
+      },
+    });
 
-      const failed = yield* unreachable(
-        post("https://ratstack.sh/api/send_feedback", report)
-      );
+    const gated = yield* limiterDown(
+      post("https://ratstack.sh/api/send_feedback", report)
+    );
 
-      expect(failed.body).toContain("FeedbackUnconfirmed");
-      expect(failed.body).not.toContain(token);
-
-      const catalog = yield* catalogService;
-
-      const wrongToken = yield* serve({
-        agentFeedback: {
-          inbox: catalogFeedbackInbox(
-            catalog,
-            Redacted.make("synthetic-wrong-token")
-          ),
-        },
-        rateLimits: { limit: () => Effect.succeed(true) },
-      });
-
-      const refused = yield* wrongToken(
-        post("https://ratstack.sh/api/send_feedback", report)
-      );
-
-      expect(refused.body).toContain("FeedbackOffline");
-
-      const limiterDown = yield* serve({
-        agentFeedback: {
-          inbox: {
-            available: true,
-            record: () =>
-              Effect.die("an unavailable limiter must stop recording"),
-          },
-        },
-        rateLimits: {
-          limit: (name) =>
-            name === "INTEREST_PER_IP"
-              ? Effect.die("limiter binding rejected")
-              : Effect.succeed(true),
-        },
-      });
-
-      const gated = yield* limiterDown(
-        post("https://ratstack.sh/api/send_feedback", report)
-      );
-
-      expect(gated.status).toBeGreaterThanOrEqual(400);
-      expect(gated.body).toContain("FeedbackOffline");
-    }).pipe(Effect.scoped)
+    expect(gated.status).toBeGreaterThanOrEqual(400);
+    expect(gated.body).toContain("FeedbackOffline");
+  }).pipe(Effect.scoped)
 );

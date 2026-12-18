@@ -12,7 +12,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import type { ContentStore } from "../content-store.js";
 import { SWAG_PRIVATE_PATHS } from "../http-privacy.js";
-import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
+import type { AssetBinding as ServiceFetcher } from "../static-assets.js";
 import { swagPage, swagWallPage } from "./swag-copy.js";
 import { swagDesk } from "./swag-desk.js";
 import type { SwagKeys } from "./swag-desk.js";

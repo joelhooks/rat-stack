@@ -2,6 +2,21 @@
 
 This private Worker hosts the Catalog Domain model and its D1 index. The Item and Feedback event logs are authoritative. `CatalogIndex` projects committed sightings and decisions, and `FeedbackIndex` projects agent feedback reports and resolutions, through `CatalogStore`; D1 is a replaceable copy.
 
+## Remove the cartridge
+
+The site and main Stack both use `apps/site/src/catalog.ts`. Replace its contents with this line.
+
+```ts
+export * from "./catalog-off.js";
+```
+
+1. Remove `@rat-stack/catalog-server` from `apps/site/package.json` and delete `apps/catalog`. Keep a copy of these instructions. The independent model in `packages/catalog` can stay. No site or infra imports depend on it.
+2. Run `pnpm install` to refresh the workspace links and lockfile. Run `pnpm turbo run check test build --summarize`. The startup report skips Catalog and the rebuilt cartridge index drops its entry.
+3. Check that `/suggest` issues no ticket. Suggestion calls return `SuggestionsOffline` and anonymous `send_feedback` returns `FeedbackOffline`. Signup, swag, the shared `INTEREST_PER_IP` limit, authenticated learner feedback and public pages stay wired.
+4. Review the Alchemy plan before any deployment. The disabled Stack omits `catalogUrl`, the private service binding, the operator secret on Mischief and all Catalog declarations. Keep Domain providers for the other models. Restore the package, dependency and original seam together to reconnect.
+
+**Protect the event logs.** Production retains `CatalogWorker`, `CatalogIndexDatabase` and the Domain backfill resources. Other stages use destroy. The Worker's Durable Object namespaces hold the authoritative Item and Feedback histories. D1 alone cannot restore them. Retained resources can keep serving private requests and incur charges. Inventory the Worker, namespaces, migrations, backfill and secret access before removal. Arrange explicit owner approval for any replacement or deletion. Verify recovery and access revocation separately.
+
 ## Provision the operator token
 
 The owner supplies `CATALOG_OPERATOR_TOKEN` through the approved deployment configuration. The variable is sensitive and optional in `.env.schema`. Worker props bind a configured value through Alchemy's redacted environment binding, which Cloudflare stores as `secret_text`. The runtime Config reader receives the secret through Alchemy's environment decoding.

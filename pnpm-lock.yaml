@@ -352,9 +352,6 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(redis@6.2.1)
-      '@rat-stack/catalog-server':
-        specifier: workspace:*
-        version: link:../catalog
       '@rat-stack/memes-server':
         specifier: workspace:*
         version: link:../memes
@@ -447,9 +444,9 @@ importers:
       '@rat-stack/capability':
         specifier: workspace:*
         version: link:../../packages/capability
-      '@rat-stack/catalog':
+      '@rat-stack/catalog-server':
         specifier: workspace:*
-        version: link:../../packages/catalog
+        version: link:../catalog
       '@rat-stack/code-mode':
         specifier: workspace:*
         version: link:../../packages/code-mode

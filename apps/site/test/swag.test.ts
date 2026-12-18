@@ -50,7 +50,7 @@ import { mischiefRoutes } from "../src/app.js";
 import type { MischiefRouteOptions } from "../src/app.js";
 import { ContentStore } from "../src/content-store.js";
 import { memoryEvents } from "../src/events.js";
-import type { ServiceFetcher } from "../src/suggestions/catalog-queue.js";
+import type { AssetBinding as ServiceFetcher } from "../src/static-assets.js";
 import { spotCheckFor } from "../src/swag/swag-desk.js";
 import { swagPagesOf } from "../src/swag/swag-pages.js";
 import type { SwagOptions } from "../src/swag/swag-request.js";

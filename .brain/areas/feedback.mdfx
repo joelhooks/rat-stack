@@ -51,6 +51,10 @@ A later identical report reopens it.
 Run `pnpm --filter @rat-stack/core test` for the handler: merging of identical reports, distinct ids for different reports, the rate gate, the offline default and input refusals.
 Run `pnpm --filter @rat-stack/catalog test` for generated report, resolve and dismiss histories checked against an independent model.
 Run `pnpm --filter @rat-stack/catalog-server test` to compare the memory and D1 `FeedbackInbox` Query against the same model.
+The server tests also check how the inbox handles a refused token and a lost reply.
+
+Run `pnpm --filter @rat-stack/site test` to check the shared rate limit and report IDs over HTTP and MCP.
+
 Run `node scripts/effect-style-audit.ts <checkout>` to see whether a fleet app's tracked runtime source names `send_feedback`. The audit finds the name; it does not prove the tool is registered on MCP or HTTP, so confirm each surface the app serves: `send_feedback` in its MCP `tools/list`, and a `POST` to its HTTP route that returns a receipt or a named failure.
 
 After a deploy, call `send_feedback` over `https://ratstack.sh/mcp` and find the report in `FeedbackInbox`.

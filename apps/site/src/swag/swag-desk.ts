@@ -55,7 +55,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import * as Struct from "effect/Struct";
 
-import type { ServiceFetcher } from "../suggestions/catalog-queue.js";
+import type { AssetBinding as ServiceFetcher } from "../static-assets.js";
 import type { SwagLimits } from "./swag-limits.js";
 
 export const SWAG_SERVICE_ORIGIN = "https://swag.internal/intake";
