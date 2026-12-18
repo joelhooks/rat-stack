@@ -172,7 +172,7 @@ Use a disposable checkout of `2b7310c`. Keep mutations uncommitted, and undo eac
 
    ```sh
    pnpm --filter @rat-stack/auth build
-   pnpm --filter @rat-stack/learn-feedback exec vitest run test/cold-auth-runtime.test.ts
+   pnpm --filter @rat-stack/site exec vitest run test/cold-auth-runtime.test.ts
    ```
 
    Expect the first request assertion to fail: HTTP 500 received instead of 200. The runtime-only condition allows deploy-time initialization and migrations to complete, so this tests the first Worker event rather than a planning failure. Undo the callback replacement.
@@ -186,7 +186,7 @@ Use a disposable checkout of `2b7310c`. Keep mutations uncommitted, and undo eac
 
    Expect the report to show LearnFeedbackAuth's static startup at about 1,515,818 bytes, a jump of about 897 KB since the last run. Undo the added import and expression replacement.
 
-After removing the mutations, rebuild `@rat-stack/auth`, rerun `packages/learn-feedback/test/cold-auth-runtime.test.ts`, and rerun `startup:check` with the commands above. The cold request test must pass again, and the report must show the startup set back near 618,566 bytes.
+After removing the mutations, rebuild `@rat-stack/auth`, rerun `apps/site/test/cold-auth-runtime.test.ts`, and rerun `startup:check` with the commands above. The cold request test must pass again, and the report must show the startup set back near 618,566 bytes. On current `main`, this runtime test lives at `packages/learn-feedback/test/cold-auth-runtime.test.ts` (`pnpm --filter @rat-stack/learn-feedback exec vitest run test/cold-auth-runtime.test.ts`).
 
 No WorkerBridge replacement or minification experiment was needed. Beta.85's `getSharedBuild` installs its Node layers unconditionally, with no caller option to omit them. Its Rolldown builder already sets `minify: true`. Both remain unchanged.
 
