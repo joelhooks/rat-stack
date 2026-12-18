@@ -252,6 +252,65 @@ describe("architecture boundary rules", () => {
     }
   });
 
+  lintTest(
+    "lets only the site seam import the interest cartridge",
+    (fixture) => {
+      for (const source of [
+        'import { interestRoutes } from "@rat-stack/interest";',
+        'export * from "@rat-stack/interest/cloudflare";',
+        'const disabled = import("@rat-stack/interest/off");',
+        'export * from "../../../../packages/interest/src/cloudflare.js";',
+      ]) {
+        for (const area of [
+          "apps/site/src",
+          "apps/site/test",
+          "apps/infra/src",
+          "packages/core/test",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the interest cartridge directly."
+          );
+        }
+
+        fixture("packages/interest/test", source).passes();
+      }
+    }
+  );
+
+  lintTest(
+    "lets only the site seam import the Catalog cartridge",
+    (fixture) => {
+      for (const source of [
+        'import { catalogStack } from "@rat-stack/catalog-server/site";',
+        'export * from "@rat-stack/catalog-server/CatalogWorker";',
+        'type Adapter = typeof import("@rat-stack/catalog-server");',
+        'const adapter = require("@rat-stack/catalog-server/site");',
+        'const adapter = import("@rat-stack/catalog-server/site");',
+        'export * from "../../../../apps/catalog/src/site.js";',
+        'export * from "@rat-stack/catalog/OperatorApi.api";',
+        'export * from "../../../../packages/catalog/src/Catalog.model.js";',
+      ]) {
+        for (const area of [
+          "apps/site/src",
+          "apps/site/test",
+          "apps/infra/src",
+          "packages/core/test",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the Catalog cartridge directly."
+          );
+        }
+
+        fixture("apps/catalog/test", source).passes();
+      }
+
+      fixture(
+        "packages/catalog/test",
+        'import { Catalog } from "@rat-stack/catalog/Catalog.model";'
+      ).passes();
+    }
+  );
+
   lintTest("lets only the site seam import learn feedback", (fixture) => {
     for (const source of [
       'import { feedbackInfrastructure } from "@rat-stack/learn-feedback";',
@@ -274,6 +333,35 @@ describe("architecture boundary rules", () => {
 
       fixture("packages/learn-feedback/test", source).passes();
     }
+  });
+
+  lintTest("keeps Swag server imports behind the site seam", (fixture) => {
+    for (const source of [
+      'import { swagStack } from "@rat-stack/swag-server/site";',
+      'export * from "@rat-stack/swag-server/SwagWorker";',
+      'type Desk = typeof import("@rat-stack/swag-server/swag-desk");',
+      'const adapter = require("@rat-stack/swag-server");',
+      'const adapter = import("@rat-stack/swag-server/site");',
+      'export * from "../../../../apps/swag/src/swag-request.ts";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "apps/infra/src",
+        "packages/core/test",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the Swag cartridge directly."
+        );
+      }
+
+      fixture("apps/swag/test", source).passes();
+    }
+
+    fixture(
+      "apps/site/scripts",
+      'import { SHELF } from "@rat-stack/swag/Shelf/Shelf.id";'
+    ).passes();
   });
 
   lintTest("lets only the site seam import Workshop", (fixture) => {

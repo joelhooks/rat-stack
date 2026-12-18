@@ -1,6 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { expect, it } from "@effect/vitest";
-import { InterestDirectory } from "@rat-stack/core/interest";
 import { ConfigProvider, Effect, Layer, Option, Schema } from "effect";
 import type { ConfigError } from "effect/Config";
 import type * as Scope from "effect/Scope";
@@ -91,10 +90,7 @@ const requestThroughWorker = Effect.fnUntraced(function* requestThroughWorker(
     WEBSITE: website(mode, calls),
   };
 
-  const erasedWorkerInit: unknown = makeMischief(
-    unavailableLegacyMcp,
-    InterestDirectory.memory
-  ).pipe(
+  const erasedWorkerInit: unknown = makeMischief(unavailableLegacyMcp).pipe(
     Effect.provide(
       Layer.provideMerge(
         Cloudflare.Workers.RateLimitBinding,

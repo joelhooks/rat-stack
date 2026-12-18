@@ -37,6 +37,7 @@ import { listCafeNews, search } from "./capabilities/index.js";
 import { learnLayer } from "./capabilities/learn.js";
 import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { contentWithOrigin } from "./content-origin.js";
+import { isAgentPath } from "./content-routes.js";
 import { ContentStore } from "./content-store.js";
 import {
   linkHeaderForPage,
@@ -49,12 +50,17 @@ import { ErrorPageRenderer } from "./error-page-renderer.js";
 import { renderErrorPage } from "./error-page.js";
 import type { ErrorPage } from "./error-page.js";
 import { flagsLayer } from "./flags.js";
-import { privateHttpTracingLayer } from "./http-privacy.js";
-import { joinRequestMiddleware } from "./interest/join-request.js";
-import { withAvailablePageTicket } from "./interest/page-ticket.js";
+import {
+  privateHttpTracingLayer,
+  privateSwagRequests,
+} from "./http-privacy.js";
+import {
+  joinRequestMiddleware,
+  withAvailablePageTicket,
+  interestRoutes,
+} from "./interest.js";
+import type { InterestOptions } from "./interest.js";
 import { retiredInterestRoutes } from "./interest/retired-routes.js";
-import { interestRoutes } from "./interest/routes.js";
-import type { InterestOptions } from "./interest/routes.js";
 import { UNSUBSCRIBE_PATH, unsubscribeRoutes } from "./interest/unsubscribe.js";
 import { disabledFeedbackRequests } from "./learn-feedback-off.js";
 import { acceptedMediaTypes, acceptsHtml } from "./negotiation.js";
@@ -78,8 +84,8 @@ import {
   suggestRoutes,
 } from "./suggestions/suggest-request.js";
 import type { SuggestionOptions } from "./suggestions/suggest-request.js";
-import { swagRequestMiddleware, swagRoutes } from "./swag/swag-request.js";
-import type { SwagOptions } from "./swag/swag-request.js";
+import { swagRequestMiddleware, swagRoutes } from "./swag.js";
+import type { SwagOptions } from "./swag.js";
 
 export type { LegacyMcpRouter } from "@rat-stack/capability/legacy-mcp";
 
@@ -147,19 +153,7 @@ const searchNotFound = (request: HttpServerRequest.HttpServerRequest) => {
 };
 
 const machinePath = (pathname: string) =>
-  pathname === UNSUBSCRIBE_PATH ||
-  pathname === "/llms.txt" ||
-  pathname === "/llms-full.txt" ||
-  pathname === "/auth.md" ||
-  pathname === "/api" ||
-  pathname.startsWith("/api/") ||
-  pathname === "/mcp" ||
-  pathname.startsWith("/mcp/") ||
-  pathname === "/openapi.json" ||
-  pathname.startsWith("/openapi.json/") ||
-  pathname === "/a2a" ||
-  pathname.startsWith("/a2a/") ||
-  pathname.startsWith("/.well-known/");
+  pathname === UNSUBSCRIBE_PATH || isAgentPath(pathname);
 
 export interface StaticResponseCache {
   readonly match: (request: Request) => Promise<Response | undefined>;
@@ -313,6 +307,8 @@ const assetPageResponse = (
     { contentType: "text/markdown; charset=utf-8", headers }
   );
 };
+
+const hostedAgents = discoveryPaths.length > 0;
 
 const searchPageLimit = 10;
 
@@ -627,6 +623,7 @@ const contentRoutes = Layer.unwrap(
               originOf(request),
               query,
               found,
+              hostedAgents,
               kind
             );
 
@@ -643,7 +640,7 @@ const contentRoutes = Layer.unwrap(
                   )
                 ),
               SeveralSearchKinds: (refused) =>
-                Effect.succeed(searchRefusal(refused.message)),
+                Effect.succeed(searchRefusal(refused.guidance(hostedAgents))),
               UnknownSearchKind: (refused) =>
                 Effect.succeed(searchRefusal(refused.message)),
             })
@@ -987,7 +984,10 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           rateLimits: options.rateLimits,
           tokens: options.joinTokens,
         }),
-        suggestRoutes(options.suggestions?.queue?.available === true),
+        suggestRoutes(
+          options.suggestions?.queue?.available === true,
+          hostedAgents
+        ),
         suggestRequestMiddleware({
           ...options.suggestions,
           rateLimits: options.rateLimits,
@@ -996,20 +996,23 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           ...options.agentFeedback,
           rateLimits: options.rateLimits,
         }),
-        swagRoutes(options.swag),
+        privateSwagRequests,
+        swagRoutes(options.swag, hostedAgents),
         swagRequestMiddleware(options.swag, store),
         agentRoutes(options),
         options.feedback?.routes ?? Layer.empty,
-        options.interest === undefined
-          ? Layer.empty
-          : interestRoutes({
-              ...options.interest,
-              rateLimits: options.rateLimits,
-            }),
+        interestRoutes(
+          options.interest === undefined
+            ? undefined
+            : {
+                ...options.interest,
+                rateLimits: options.rateLimits,
+              }
+        ),
         securityHeadersMiddleware,
         errorPages,
         protectAgents(options),
-        discoveryPaths.length === 0 ? Layer.empty : linkHeaders(store),
+        hostedAgents ? linkHeaders(store) : Layer.empty,
         options.staticCache === undefined
           ? Layer.empty
           : staticCaching(options.staticCache),

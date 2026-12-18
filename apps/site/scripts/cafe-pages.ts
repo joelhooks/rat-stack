@@ -44,6 +44,7 @@ import {
   otherNewsOrder,
 } from "../../web/src/features/cafe/news-order.ts";
 import { cafeSubmissionGuide } from "../src/agent-guide.ts";
+import { publishAgentGuide } from "./agent-discovery.ts";
 
 const submissionSource = [
   "<HumanOnly>",
@@ -51,7 +52,7 @@ const submissionSource = [
   "</HumanOnly>",
   "",
   "<AgentOnly>",
-  cafeSubmissionGuide("https://ratstack.sh"),
+  cafeSubmissionGuide("https://ratstack.sh", publishAgentGuide),
   "</AgentOnly>",
 ].join("\n\n");
 
@@ -211,7 +212,9 @@ export const allStarsIndexMarkdown = (list: typeof CafePeopleList.Type) => {
     "",
     allStarsCopy.intro,
     "",
-    `${allStarsTools} Follow a profile ID with \`communityNeighbors\` for cited connections. [${allStarsCopy.feedLabel}](/community.xml).`,
+    publishAgentGuide
+      ? `${allStarsTools} Follow a profile ID with \`communityNeighbors\` for cited connections. [${allStarsCopy.feedLabel}](/community.xml).`
+      : `[${allStarsCopy.feedLabel}](/community.xml).`,
     "",
     ...section(allStarsCopy.peopleHeading, "person"),
     ...section(allStarsCopy.channelsHeading, "channel"),

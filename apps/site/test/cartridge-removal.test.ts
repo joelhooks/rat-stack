@@ -8,12 +8,29 @@ import {
   readFallback,
   readManifest,
 } from "../../../packages/core/test/fixtures/removal.js";
+import {
+  cartridgeDirectory,
+  cartridgePackage,
+  siteCartridges,
+} from "../../../scripts/cartridge-seams.ts";
 
 const readTrackedSources = Schema.decodeEffect(
   Schema.fromJsonString(
     Schema.Struct({ files: Schema.Record(Schema.String, Schema.String) })
   )
 );
+
+const workspacePackageDirectory = (name: string) => {
+  if (name === "@rat-stack/catalog-server") {
+    return "apps/catalog";
+  }
+
+  if (name === "@rat-stack/swag-server") {
+    return "apps/swag";
+  }
+
+  return `packages/${name.slice("@rat-stack/".length)}`;
+};
 
 const linkModules = Effect.fnUntraced(function* linkModules(
   workspace: string,
@@ -31,11 +48,13 @@ const linkModules = Effect.fnUntraced(function* linkModules(
 
   for (const name of retained) {
     if (name.startsWith("@rat-stack/")) {
-      expect(name).not.toBe(`@rat-stack/${removed}`);
-      const directory = name.slice("@rat-stack/".length);
+      expect(name).not.toBe(cartridgePackage(removed));
+
+      const directory = workspacePackageDirectory(name);
+
       packages.add(directory);
       yield* fs.symlink(
-        path.join(workspace, "packages", directory),
+        path.join(workspace, directory),
         path.join(target, "node_modules", name)
       );
     } else {
@@ -61,7 +80,7 @@ const copyApp = Effect.fnUntraced(function* copyApp(
     yield* fs.readFileString(path.join(source, "package.json"))
   );
 
-  const cartridge = `@rat-stack/${removed}`;
+  const cartridge = cartridgePackage(removed);
 
   const dependencies = Object.fromEntries(
     Object.entries(manifest.dependencies).filter(
@@ -113,13 +132,79 @@ const run = Effect.fnUntraced(function* run(
   return { output, status: yield* handle.exitCode };
 });
 
+const remainingSuites = (removed: string) => {
+  if (removed === "agent-front-door") {
+    return [
+      "http-privacy.test.ts",
+      "workshop-mcp-sessions.test.ts",
+      "swag-limits.test.ts",
+      "worker-events.test.ts",
+      "interest-live/intake-applications.test.ts",
+    ];
+  }
+
+  return [
+    "worker-events.test.ts",
+    "mcp-privacy.test.ts",
+    ...(removed === "catalog"
+      ? [
+          "agent-feedback.test.ts",
+          "suggest.test.ts",
+          "rate-limits.test.ts",
+          "feedback-auth.test.ts",
+          "worker-runtime-init.test.ts",
+        ]
+      : []),
+    ...(removed === "learn-feedback"
+      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
+      : []),
+    ...(removed === "interest"
+      ? [
+          "unsubscribe.test.ts",
+          "suggest.test.ts",
+          "agent-feedback.test.ts",
+          "rate-limits.test.ts",
+        ]
+      : [
+          "interest-live/join-interest.test.ts",
+          "interest-live/intake-applications.test.ts",
+        ]),
+    ...(removed === "swag"
+      ? [
+          "swag-offline.test.ts",
+          "rate-limits.test.ts",
+          "agent-feedback.test.ts",
+          "suggest.test.ts",
+        ]
+      : ["swag.test.ts", "swag-limits.test.ts", "swag-offline.test.ts"]),
+  ];
+};
+
 it.layer(NodeServices.layer)("installed application removal", (test) => {
-  for (const removed of [
-    "events",
-    "flags",
-    "agent-front-door",
-    "learn-feedback",
-  ] as const) {
+  for (const entry of siteCartridges) {
+    const removed = entry.name;
+
+    if (
+      removed !== "catalog" &&
+      removed !== "events" &&
+      removed !== "flags" &&
+      removed !== "agent-front-door" &&
+      removed !== "interest" &&
+      removed !== "learn-feedback" &&
+      removed !== "swag"
+    ) {
+      continue;
+    }
+
+    const withoutAgents = removed === "agent-front-door";
+    const withoutSwag = removed === "swag";
+
+    const plantInSite =
+      withoutAgents ||
+      withoutSwag ||
+      removed === "interest" ||
+      removed === "catalog";
+
     test.effect(
       `site and CLI work without ${removed}, including test fixtures`,
       () =>
@@ -134,8 +219,10 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             )
           );
 
+          const removedPath = cartridgeDirectory(removed);
+
           const contentDependencies = Object.keys(snapshot.files).filter(
-            (file) => file.startsWith(`packages/${removed}/`)
+            (file) => file.startsWith(`${removedPath}/`)
           );
 
           expect(
@@ -161,22 +248,22 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           yield* fs.makeDirectory(path.join(workspace, "packages"));
 
           for (const name of packages) {
-            const source = path.join(root, "packages", name);
-            const target = path.join(workspace, "packages", name);
+            const source = path.join(root, name);
+            const target = path.join(workspace, name);
             yield* fs.makeDirectory(target);
 
-            for (const entry of [
+            for (const file of [
               "src",
               "test",
               "package.json",
               "dist",
               "vectors",
             ]) {
-              const from = path.join(source, entry);
-              const to = path.join(target, entry);
+              const from = path.join(source, file);
+              const to = path.join(target, file);
 
               if (yield* fs.exists(from)) {
-                yield* entry === "src"
+                yield* file === "src"
                   ? fs.copy(from, to)
                   : fs.symlink(from, to);
               }
@@ -215,14 +302,35 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             );
           }
 
-          const seam = path.join(site, "src", `${removed}.ts`);
+          const seam = path.join(workspace, entry.seam);
+          expect(yield* fs.exists(path.join(workspace, removedPath))).toBe(
+            false
+          );
 
-          if (yield* fs.exists(path.join(root, "packages", removed))) {
+          if (yield* fs.exists(path.join(root, removedPath))) {
             const { replacement } = yield* readFallback(root, removed);
             yield* fs.writeFileString(seam, replacement);
           }
 
-          const withoutAgents = removed === "agent-front-door";
+          if (withoutSwag) {
+            for (const suite of ["swag", "swag-limits"]) {
+              yield* fs.remove(path.join(site, "test", `${suite}.test.ts`), {
+                force: true,
+              });
+            }
+          }
+
+          if (removed === "catalog") {
+            for (const directory of [
+              "apps/catalog",
+              "packages/catalog",
+              "apps/site/node_modules/@rat-stack/catalog-server",
+            ]) {
+              expect(yield* fs.exists(path.join(workspace, directory))).toBe(
+                false
+              );
+            }
+          }
 
           if (withoutAgents) {
             expect(
@@ -232,7 +340,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             for (const suite of [
               "api-refusal",
               "code-mode-caps",
-              "join-interest",
+              "interest-live/join-interest",
               "legacy-mcp-routing",
               "legacy-mcp-session",
               "mcp-privacy",
@@ -241,6 +349,13 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
                 force: true,
               });
             }
+          }
+
+          if (removed === "interest") {
+            yield* fs.remove(path.join(site, "test/interest-live"), {
+              recursive: true,
+              force: true,
+            });
           }
 
           if (removed === "learn-feedback") {
@@ -253,7 +368,20 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           }
 
           const behavior = {
+            catalog: 'import "./fixtures/catalog-removed.js";',
+            swag: `import {expect, it} from "@effect/vitest";
+            import {Effect, Option} from "effect";
+            import {siteSwag, declareSwagLimit} from "../src/swag.js";
+            import {rateLimitNamespaceIds} from "../src/rate-limits.js";
+            it.effect("removal leaves the shared IP limiter and omits intake", () =>
+              Effect.gen(function* removedSwag() {
+                yield* declareSwagLimit;
+                expect(rateLimitNamespaceIds("prod").INTEREST_PER_IP).toBe(1004);
+                expect(Option.isNone(yield* siteSwag({}, () => Effect.die("unexpected intake")))).toBe(true);
+              })
+            );`,
             "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',
+            interest: 'import "./fixtures/interest-removed.js";',
             events: `import * as adapter from "../src/events.js";
             import {verifyEventsOff} from "../../../packages/core/test/fixtures/removal-behavior.js";
             verifyEventsOff(adapter);`,
@@ -304,23 +432,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               "run",
               "--no-isolate",
               "removed.test.ts",
-              ...(withoutAgents
-                ? [
-                    "http-privacy.test.ts",
-                    "workshop-mcp-sessions.test.ts",
-                    "worker-events.test.ts",
-                    "intake-applications.test.ts",
-                  ]
-                : [
-                    ...(removed === "learn-feedback"
-                      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
-                      : []),
-                    "worker-events.test.ts",
-                    "mcp-privacy.test.ts",
-                    "join-interest.test.ts",
-                    "intake-applications.test.ts",
-                    "swag.test.ts",
-                  ]),
+              ...remainingSuites(removed),
             ]
           );
 
@@ -334,20 +446,17 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           expect(routes.status, routes.output).toBe(0);
 
-          const specifier = {
-            "agent-front-door": "@rat-stack/agent-front-door/cloudflare",
-            events: "@rat-stack/events/site",
-            flags: "@rat-stack/flags/kv",
-            "learn-feedback": "@rat-stack/learn-feedback",
-          }[removed];
+          const { specifier } = entry;
+
+          const recipient = plantInSite ? site : cli;
 
           yield* fs.writeFileString(
             withoutAgents
               ? path.join(site, "src/retained.ts")
-              : path.join(cli, "test/retained.ts"),
+              : path.join(recipient, "test/retained.ts"),
             `export * from "${specifier}";\n`
           );
-          const planted = yield* check(withoutAgents ? site : cli);
+          const planted = yield* check(recipient);
           expect(planted.status, planted.output).toBe(1);
           expect(planted.output).toContain(
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`

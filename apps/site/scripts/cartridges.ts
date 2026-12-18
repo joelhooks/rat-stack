@@ -4,6 +4,12 @@ import { parseAllDocuments } from "yaml";
 import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
 import { buildError, violation } from "./content-error.ts";
 
+const isExpectedPackageName = (base: string, slug: string, name: string) =>
+  /^[a-z][a-z0-9-]*$/u.test(slug) &&
+  (base.startsWith("packages/")
+    ? name === `@rat-stack/${slug}`
+    : name === `@rat-stack/${slug}` || name === `@rat-stack/${slug}-server`);
+
 const text = Schema.NonEmptyString;
 
 const declaration = Schema.Struct({
@@ -249,10 +255,19 @@ export const loadCartridges = Effect.fn("loadCartridges")(
       return proofs;
     });
 
-    const directories = yield* fs.readDirectory(path.join(root, "packages"));
+    const workspaces: string[] = [];
 
-    for (const directory of directories.toSorted()) {
-      const base = `packages/${directory}`;
+    for (const parent of ["packages", "apps"]) {
+      const folder = path.join(root, parent);
+
+      if (yield* fs.exists(folder)) {
+        for (const directory of yield* fs.readDirectory(folder)) {
+          workspaces.push(`${parent}/${directory}`);
+        }
+      }
+    }
+
+    for (const base of workspaces.toSorted()) {
       const sourcePath = `${base}/package.json`;
 
       if (!(yield* fs.exists(path.join(root, sourcePath)))) {
@@ -275,12 +290,9 @@ export const loadCartridges = Effect.fn("loadCartridges")(
         continue;
       }
 
-      const slug = name.replace(/^@rat-stack\//u, "");
+      const slug = path.basename(base);
 
-      if (
-        name !== `@rat-stack/${directory}` ||
-        !/^[a-z][a-z0-9-]*$/u.test(slug)
-      ) {
+      if (!isExpectedPackageName(base, slug, name)) {
         errors.push(`${sourcePath}: unexpected package name ${name}`);
       }
 
@@ -309,12 +321,14 @@ export const loadCartridges = Effect.fn("loadCartridges")(
         violation(
           errors.join("\n"),
           "The catalog needs checked evidence.",
-          "repair the cited paths and declarations in `packages/*/package.json`."
+          "repair the cited paths and workspace cartridge declarations."
         )
       );
     }
 
-    return entries;
+    return entries.toSorted((left, right) =>
+      left.slug.localeCompare(right.slug)
+    );
   }
 );
 
@@ -332,6 +346,7 @@ export const cartridgeMarkdown = (
     ...entries.flatMap(
       ({
         slug,
+        sourcePath,
         job,
         name,
         resources,
@@ -346,7 +361,7 @@ export const cartridgeMarkdown = (
         "",
         job,
         "",
-        `- **Package** [\`${name}\`](https://github.com/${repository}/tree/main/packages/${slug}) (workspace)`,
+        `- **Package** [\`${name}\`](https://github.com/${repository}/tree/main/${sourcePath.slice(0, -"/package.json".length)}) (workspace)`,
         ...(pin
           ? [
               `- **${pin.label}** [${pin.name} @ ${pin.version.slice(0, 12)}](${pin.url})`,

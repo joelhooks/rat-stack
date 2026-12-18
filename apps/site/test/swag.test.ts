@@ -50,65 +50,27 @@ import { mischiefRoutes } from "../src/app.js";
 import type { MischiefRouteOptions } from "../src/app.js";
 import { ContentStore } from "../src/content-store.js";
 import { memoryEvents } from "../src/events.js";
-import type { ServiceFetcher } from "../src/suggestions/catalog-queue.js";
-import { spotCheckFor } from "../src/swag/swag-desk.js";
+import type { AssetBinding as ServiceFetcher } from "../src/static-assets.js";
+import { spotCheckFor } from "../src/swag.js";
+import type { SwagOptions } from "../src/swag.js";
 import { swagPagesOf } from "../src/swag/swag-pages.js";
-import type { SwagOptions } from "../src/swag/swag-request.js";
+import {
+  metadata,
+  ticketFrom,
+  spotCheckFrom,
+  quoteFrom,
+  mutantProof,
+  mcpHeaders,
+  post,
+  api,
+  mcp,
+  shirt,
+} from "./fixtures/swag-inputs.js";
+import type { PageTicket } from "./fixtures/swag-inputs.js";
 import { FileAssets, contentResources } from "./generated-content.js";
 import { TestSandbox } from "./test-sandbox.js";
 
 const intakeToken = "synthetic-swag-intake-token";
-
-const metadata = {
-  "io.modelcontextprotocol/clientCapabilities": {},
-  "io.modelcontextprotocol/clientInfo": { name: "SwagTest", version: "1" },
-  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-};
-
-const ticketFrom = (page: string) =>
-  /ticket is: `(?<ticket>[^`]+)`/u.exec(page)?.groups?.ticket ?? "";
-
-const spotCheckFrom = (page: string) =>
-  /spot-check page is: (?<route>\/\S+)/u.exec(page)?.groups?.route ?? "";
-
-const quoteFrom = (route: string) => {
-  const description =
-    contentResources.find((page) => page.routePath === route)?.description ??
-    "";
-
-  return description.length <= 240
-    ? description
-    : description.slice(0, description.lastIndexOf(" ", 200));
-};
-
-const otherRoute = (spotCheck: string) =>
-  spotCheck === "/lore/the-fence" ? "/systems/fence" : "/lore/the-fence";
-
-const citationFor = (route: string, index: number, fitPrefix: string) => ({
-  route,
-  quote: quoteFrom(route),
-  fit: `${fitPrefix} has no gate for this yet, so citation ${index} would have failed the commit we just made.`,
-});
-
-const receiptFor = (spotCheck: string, fitPrefix = "This codebase") => ({
-  citations: [
-    citationFor(spotCheck, 0, fitPrefix),
-    citationFor(otherRoute(spotCheck), 1, fitPrefix),
-  ] as const,
-});
-
-const mutantProof = {
-  kind: "mutant",
-  mutantId: "3f9c0d7a1b2c3d4e5f60718a",
-  idEpoch: 1,
-  toolVersion: "0.2.3",
-  genre: "SwallowTag",
-  functionName: "applyDiscount",
-  before: "missed",
-  after: "caught",
-  function: "export const applyDiscount = (total: number) => total * 0.9;\n",
-  test: 'it("discounts ten percent", () => expect(applyDiscount(10)).toBe(9));\n',
-};
 
 const bearerOnly = Layer.succeed(IntakeToken, (effect, { headers }) =>
   headers.authorization === `Bearer ${intakeToken}`
@@ -166,7 +128,7 @@ const swagServiceHolding = Effect.fn("swagServiceHolding")(function* serveSwag(
 
   const routes = Layer.unwrap(
     Effect.gen(function* hostIntake() {
-      const api = yield* SwagIntakeApi;
+      const intake = yield* SwagIntakeApi;
 
       const tapIntake = Effect.gen(function* tapIntake() {
         const request = yield* HttpServerRequest.HttpServerRequest;
@@ -186,7 +148,7 @@ const swagServiceHolding = Effect.fn("swagServiceHolding")(function* serveSwag(
           yield* Deferred.await(allSubmitted);
         }
 
-        return yield* api.fetch.pipe(
+        return yield* intake.fetch.pipe(
           Effect.provideService(
             HttpServerRequest.HttpServerRequest,
             HttpServerRequest.fromWeb(
@@ -355,43 +317,6 @@ const serve = Effect.fnUntraced(function* serve(options: MischiefRouteOptions) {
   return { observed, recorded: captured.recorded, send, spans };
 });
 
-const mcpHeaders = (tool: string) => ({
-  accept: "application/json, text/event-stream",
-  "MCP-Protocol-Version": "2026-07-28",
-  "Mcp-Method": "tools/call",
-  "Mcp-Name": tool,
-});
-
-const post = (
-  path: string,
-  body: string,
-  headers: Record<string, string> = {}
-) =>
-  new Request(`https://ratstack.sh${path}`, {
-    body,
-    headers: {
-      "cf-connecting-ip": "203.0.113.41",
-      "content-type": "application/json",
-      ...headers,
-    },
-    method: "POST",
-  });
-
-const api = (tool: string, input: Schema.Json) =>
-  post(`/api/${tool}`, JSON.stringify(input));
-
-const mcp = (tool: string, input: Schema.Json) =>
-  post(
-    "/mcp",
-    JSON.stringify({
-      id: tool,
-      jsonrpc: "2.0",
-      method: "tools/call",
-      params: { _meta: metadata, arguments: input, name: tool },
-    }),
-    mcpHeaders(tool)
-  );
-
 const McpResult = Schema.fromJsonString(
   Schema.Struct({
     result: Schema.Struct({
@@ -404,28 +329,6 @@ const mcpText = (body: string) =>
   Schema.decodeEffect(McpResult)(body).pipe(
     Effect.map(({ result }) => result.content.map(({ text }) => text).join(""))
   );
-
-interface PageTicket {
-  readonly ticket: string;
-  readonly spotCheck: string;
-}
-
-const shirt = ({ ticket, spotCheck }: PageTicket, size = "l") => ({
-  item: "shirt",
-  size,
-  proof: mutantProof,
-  receipt: receiptFor(spotCheck),
-  wall: "show",
-  email: "Ada.Canary+swag@example.test",
-  shipTo: {
-    name: "Ada Canary",
-    line1: "1 Canary Street",
-    city: "Portland",
-    postalCode: "97201",
-    country: "US",
-  },
-  ticket,
-});
 
 const pageTicket = (
   send: (request: Request) => Effect.Effect<{ body: string; status: number }>
@@ -712,35 +615,6 @@ it.effect(
 
       expect(accepted.status).toBe(200);
     })
-);
-
-it.effect("without swag configured the page and every tool say offline", () =>
-  Effect.gen(function* offline() {
-    const { send } = yield* serve({});
-
-    const page = yield* send(new Request("https://ratstack.sh/swag"));
-    expect(page.status).toBe(200);
-    expect(ticketFrom(page.body)).toBe("");
-    expect(page.body).toContain("offline");
-
-    for (const [tool, input] of [
-      ["swagStock", {}],
-      [
-        "requestSwag",
-        shirt({ ticket: "test-ticket-1", spotCheck: "/lore/the-fence" }),
-      ],
-      [
-        "swagRequest",
-        { requestId: `swag_${"0".repeat(32)}`, secret: "0".repeat(64) },
-      ],
-    ] as const) {
-      const http = yield* send(api(tool, input));
-      expect(http.body).toContain(SWAG_OFFLINE);
-
-      const overMcp = yield* send(mcp(tool, input));
-      expect(overMcp.body).toContain(SWAG_OFFLINE.slice(0, 40));
-    }
-  })
 );
 
 const canary = "zz-canary-7Q2f";

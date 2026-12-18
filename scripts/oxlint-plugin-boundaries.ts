@@ -12,7 +12,7 @@ import type {
   Variable,
 } from "@oxlint/plugins";
 
-import { siteCartridges } from "./cartridge-seams.ts";
+import { cartridgeDirectory, siteCartridges } from "./cartridge-seams.ts";
 
 type RuleContext = Context;
 
@@ -158,6 +158,22 @@ const normalizeWorkspacePath = (
   const appPackage = path.posix.join("apps", name, suffix);
   const libraryPackage = path.posix.join("packages", name, suffix);
 
+  if (isWithin(specifier, "@rat-stack/catalog-server")) {
+    return path.posix.join("apps/catalog", suffix);
+  }
+
+  if (isWithin(specifier, "@rat-stack/catalog")) {
+    return libraryPackage;
+  }
+
+  if (isWithin(specifier, "@rat-stack/swag-server")) {
+    return path.posix.join("apps/swag", suffix);
+  }
+
+  if (isWithin(specifier, "@rat-stack/swag")) {
+    return libraryPackage;
+  }
+
   if (existsSync(path.join(repoRoot, "apps", name))) {
     return appPackage;
   }
@@ -165,13 +181,43 @@ const normalizeWorkspacePath = (
   if (
     siteCartridges.some((cartridge) =>
       isWithin(specifier, `@rat-stack/${cartridge.name}`)
-    ) ||
-    existsSync(path.join(repoRoot, "packages", name))
+    )
   ) {
+    return path.posix.join(cartridgeDirectory(name), suffix);
+  }
+
+  if (existsSync(path.join(repoRoot, "packages", name))) {
     return libraryPackage;
   }
 
+  if (existsSync(path.join(repoRoot, "apps", name))) {
+    return appPackage;
+  }
+
   return null;
+};
+
+const checkCartridgeSeams = (
+  context: RuleContext,
+  filename: string,
+  node: ESTree.Node,
+  target: string
+) => {
+  for (const { name, messageId, seam, extraSeams } of siteCartridges) {
+    const owner = cartridgeDirectory(name);
+
+    const model = name === "catalog" && isWithin(target, "packages/catalog");
+
+    if (
+      (isWithin(target, owner) ||
+        (model && !isWithin(filename, "packages/catalog"))) &&
+      !isWithin(filename, owner) &&
+      filename !== seam &&
+      !extraSeams.some((allowed) => allowed === filename)
+    ) {
+      context.report({ messageId, node });
+    }
+  }
 };
 
 const importModule = (
@@ -191,18 +237,8 @@ const importModule = (
     context.report({ messageId: "eventsBasinOwner", node });
   }
 
-  for (const { name, messageId, seam, extraSeams } of siteCartridges) {
-    const owner = `packages/${name}`;
-
-    if (
-      target !== null &&
-      isWithin(target, owner) &&
-      !isWithin(filename, owner) &&
-      filename !== seam &&
-      !extraSeams.some((allowed) => allowed === filename)
-    ) {
-      context.report({ messageId, node });
-    }
+  if (target !== null) {
+    checkCartridgeSeams(context, filename, node, target);
   }
 
   if (target !== null && isPackage(filename) && isWithin(target, "apps")) {
@@ -920,6 +956,8 @@ const noCrossLayerImports = defineRule({
         "packages/capability cannot import packages/core domain code. Core depends on capability, so this import makes a cycle. Fix: move the shared type into `packages/capability`, or pass the value in as a parameter.",
       eventsBasinOwner:
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
+      catalogSeam:
+        "This module reaches the Catalog cartridge directly. Removing the private Worker would leave this import unresolved. Fix: use the seam in `apps/site/src/catalog.ts`.",
       codeModeSeam:
         "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
       agentFrontDoorSeam:
@@ -928,10 +966,14 @@ const noCrossLayerImports = defineRule({
         "This module reaches the crash cartridge directly. Removing the archive would leave this import unresolved. Fix: wire the tail only in `apps/site/src/crash.ts`.",
       eventsSeam:
         "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
+      interestSeam:
+        "This module reaches the interest cartridge directly. Removing signup would leave this import unresolved. Fix: use the seam in `apps/site/src/interest.ts`.",
       learnFeedbackSeam:
         "This module reaches the learn feedback cartridge directly. Removing learner sign-in would leave this import unresolved. Fix: wire learner feedback only in `apps/site/src/learn-feedback.ts`.",
       observabilitySeam:
         "This module reaches the observability cartridge directly. Removing tracing would leave this import unresolved. Fix: use the local `apps/site/src/observability.ts` or `apps/web/src/observability.ts` seam.",
+      swagSeam:
+        "This module reaches the Swag cartridge directly. Removing the Worker would leave this import unresolved. Fix: use the seam in `apps/site/src/swag.ts`.",
       workshopSeam:
         "This module reaches the Workshop cartridge directly. Removing the isolated Worker would leave this import unresolved. Fix: wire Workshop only in `apps/site/src/workshop.ts`.",
       flagsSeam:

@@ -57,8 +57,8 @@ For ordinary pure functions, use [uncomplect](/skills/uncomplect). For finite mo
    - Fence: `packages/subscriber-delivery/test/intake-timeout.test.ts`
 4. **Bound work in flight**
    - Principle: `principles/bound-in-flight-work-with-keys.md`
-   - Example: `apps/site/src/interest/applications.ts`
-   - Fence: `apps/site/test/intake-applications-concurrency.test.ts`
+   - Example: `packages/interest/src/applications.ts`
+   - Fence: `packages/interest/test/intake-applications-concurrency.test.ts`
 5. **Scope waiters to the request**
    - Principle: `principles/scope-waiters-to-the-request.md`
    - Example: `rat-stack-patterns/shared-waiters`

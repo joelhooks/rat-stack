@@ -76,6 +76,8 @@ const parameterizedReadBoundaries = new Map(
     "apps/memes/scripts/manifest.ts": hashed("apps/memes/fixtures/**"),
     "apps/site/scripts/cartridges.ts": [
       ...hashed(
+        "apps/*/package.json",
+        "apps/*/README.md",
         "packages/*/package.json",
         "packages/*/README.md",
         "packages/*/src/**",
@@ -127,6 +129,7 @@ const parameterizedReadBoundaries = new Map(
       ...hashed(
         "apps/site/**/*.ts",
         "apps/cli/**/*.ts",
+        "apps/catalog/src/**",
         "apps/web/src/**",
         "apps/*/package.json",
         "apps/*/tsconfig*.json",
@@ -231,7 +234,10 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(".rat/checker-bump-test-*/**"),
     ],
     "packages/core/test/cafe-people.test.ts": hashed(".brain/data/cafe/*.json"),
-    "packages/core/test/fixtures/removal.ts": hashed("packages/*/README.md"),
+    "packages/core/test/fixtures/removal.ts": hashed(
+      "packages/*/README.md",
+      "apps/*/README.md"
+    ),
     "packages/core/test/cartridge-removal.test.ts": [
       ...sourceTree("apps/site/src/**"),
       ...hashed(
@@ -276,8 +282,8 @@ const parameterizedReadBoundaries = new Map(
       "packages/core/spec/**",
       "packages/core/src/**",
       "packages/core/test/**",
-      "apps/site/src/interest/**",
-      "apps/site/test/join-contact*.test.ts"
+      "packages/interest/src/**",
+      "packages/interest/test/join-contact*.test.ts"
     ),
     "packages/core/test/join-intake-sweep-race.test.ts": hashed(
       "packages/core/spec/JoinIntakeSweepRace.spock"
@@ -319,7 +325,7 @@ const parameterizedReadBoundaries = new Map(
         "apps/site/src/events.ts",
         "apps/site/src/flags.ts",
         "apps/site/test/cartridge-removal.test.ts",
-        "apps/site/test/join-contact-retention.model.test.ts",
+        "packages/interest/test/join-contact-retention.model.test.ts",
         "apps/web/test/production-bundle.test.ts",
         "packages/*/README.md",
         "packages/*/src/**",

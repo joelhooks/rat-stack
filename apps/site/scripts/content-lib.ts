@@ -8,6 +8,7 @@ import {
 import { Schema } from "effect";
 import { DomUtils, ElementType, parseDocument } from "htmlparser2";
 
+import { publishAgentGuide } from "./agent-discovery.ts";
 import { bibliographySourceSchema } from "./component-data.ts";
 import type { BibliographySource, CopyPromptSpec } from "./component-data.ts";
 import {
@@ -852,14 +853,16 @@ const glossaryDefinitions: readonly GlossaryEntry[] = [
   },
   {
     routePath: "/systems/agent-front-door",
-    summary:
-      "Agent2Agent protocol. This site's implementation answers documentation questions through search and read.",
+    summary: publishAgentGuide
+      ? "Agent2Agent protocol. This site's implementation answers documentation questions through search and read."
+      : "Agent2Agent protocol.",
     term: "A2A",
   },
   {
     routePath: "/systems/agent-front-door",
-    summary:
-      "The discovery documents and callable HTTP, MCP, A2A, and code-mode endpoints hosted by this site.",
+    summary: publishAgentGuide
+      ? "The discovery documents and callable HTTP, MCP, A2A, and code-mode endpoints hosted by this site."
+      : "Discovery documents and endpoints that let agents call tools.",
     term: "agent interfaces",
   },
   {

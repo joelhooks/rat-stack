@@ -1,3 +1,4 @@
+import { CONFIRM_ANSWER } from "@rat-stack/core/interest";
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
 
@@ -27,7 +28,7 @@ const page = (body: string, status: number) =>
     status,
   });
 
-export const resultPage = Effect.fnUntraced(function* resultPage(
+const resultPage = Effect.fnUntraced(function* resultPage(
   origin: string,
   result: {
     readonly heading: string;
@@ -89,3 +90,29 @@ export const confirmPage = Effect.fnUntraced(function* confirmPage(
     200
   );
 });
+
+export const refusalMessage = (reason: "expired" | "invalid") =>
+  reason === "expired"
+    ? "Confirmation links expire in 72 hours. Return to the workshop page to apply through your agent and request a new link."
+    : "Return to the workshop page to apply through your agent and request a confirmation link.";
+
+export const pageForOutcome = (
+  origin: string,
+  outcome: "confirmed" | "expired" | "invalid"
+) =>
+  outcome === "confirmed"
+    ? resultPage(origin, {
+        heading: "You're confirmed",
+        link: { href: "/", label: "Return to ratstack.sh" },
+        message: CONFIRM_ANSWER,
+        status: 200,
+      })
+    : resultPage(origin, {
+        heading:
+          outcome === "expired"
+            ? "This link has expired"
+            : "This link isn't valid",
+        link: { href: "/tokenmaxx#interested", label: "Return to signup" },
+        message: refusalMessage(outcome),
+        status: 410,
+      });

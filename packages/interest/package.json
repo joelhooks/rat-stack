@@ -1,0 +1,61 @@
+{
+  "name": "@rat-stack/interest",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/interest... run --silent build",
+    "test:runtime": "vitest run --config vitest.runtime.config.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@rat-stack/capability": "workspace:*",
+    "@rat-stack/core": "workspace:*",
+    "@rat-stack/intake-live": "workspace:*",
+    "@rat-stack/subscriber-delivery": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@alchemy.run/test": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@rat-stack/spec": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Accept approved applications, confirm subscriptions and retry pending delivery.",
+      "systems": [
+        "interest"
+      ],
+      "resources": {
+        "summary": "Interest and InterestIndex Durable Objects on Mischief and a five-minute intake sweep",
+        "sourcePath": "packages/interest/src/cloudflare.ts",
+        "exportName": "declareInterest"
+      },
+      "pullOut": "Switch apps/site/src/interest.ts to the local disabled adapter and follow the package README to remove live tests and the dependency.",
+      "retainedState": "Preserve both Durable Object namespaces, pending work and erasure records. Removing the bindings can delete stored data."
+    }
+  }
+}

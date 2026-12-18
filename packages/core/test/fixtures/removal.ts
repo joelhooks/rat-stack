@@ -1,5 +1,7 @@
 import { Effect, FileSystem, Path, Schema } from "effect";
 
+import { cartridgeDirectory } from "../../../../scripts/cartridge-seams.ts";
+
 const dependencies = Schema.Record(Schema.String, Schema.String);
 
 export const readManifest = Schema.decodeEffect(
@@ -35,7 +37,7 @@ export const readFallback = Effect.fnUntraced(function* readFallback(
   const path = yield* Path.Path;
 
   const readme = yield* fs.readFileString(
-    path.join(root, "packages", removed, "README.md")
+    path.join(root, cartridgeDirectory(removed), "README.md")
   );
 
   const [, recipe] = readme.split("## Remove the cartridge");
@@ -43,7 +45,7 @@ export const readFallback = Effect.fnUntraced(function* readFallback(
 
   if (replacement === undefined) {
     return yield* Effect.die(
-      `Missing TypeScript fallback in packages/${removed}/README.md`
+      `Missing TypeScript fallback in ${cartridgeDirectory(removed)}/README.md`
     );
   }
 

@@ -358,6 +358,7 @@ export const searchResultsMarkdown = (
   origin: string,
   query: string,
   found: typeof SearchOutput.Type,
+  hosted: boolean,
   kind?: ContentKindValue
 ) => {
   const shown = found.matches.length;
@@ -372,11 +373,15 @@ export const searchResultsMarkdown = (
       ? `# Search: ${query}`
       : `# Search: ${query === "" ? "everything" : query} in ${contentKindLabels[kind]} (\`kind=${kind}\`)`,
     "",
-    agentPointerMarkdown.trim(),
-    "",
-    `${count} Read a match with \`read({ id })\`; \`POST ${origin}/api/search\` returns the same results as JSON.`,
-    "",
-    "Explore a match with `neighbors({ slug: id, depth: 1 })` or see [how search handles invalid filters](/lore/error-model#how-do-i-handle-errors-in-effect).",
+    ...(hosted
+      ? [
+          agentPointerMarkdown.trim(),
+          "",
+          `${count} Read a match with \`read({ id })\`; \`POST ${origin}/api/search\` returns the same results as JSON.`,
+          "",
+          "Explore a match with `neighbors({ slug: id, depth: 1 })` or see [how search handles invalid filters](/lore/error-model#how-do-i-handle-errors-in-effect).",
+        ]
+      : [count]),
     "",
     ...found.matches.flatMap((match, index) => [
       `${index + 1}. [${match.title}](${match.routePath}): ${match.kind}, id \`${match.id}\``,

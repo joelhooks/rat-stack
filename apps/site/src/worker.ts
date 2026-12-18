@@ -7,25 +7,17 @@ import {
   eventsEnabled,
   eventsIdentityMode,
 } from "@rat-stack/core/flags";
-import { InterestMode, InterestTokens } from "@rat-stack/core/interest";
-import type { InterestDirectory } from "@rat-stack/core/interest";
 import type { RequestCaptureSettings } from "@rat-stack/core/request-capture";
 import { webCryptoLayer } from "@rat-stack/core/web-crypto";
-import { intakeLiveLayer, intakeInstance } from "@rat-stack/intake-live";
-import { subscriberDeliveryLayer } from "@rat-stack/subscriber-delivery";
 import { Stage } from "alchemy";
-import { Duration, Schema } from "effect";
-import * as Config from "effect/Config";
+import { Schema } from "effect";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 
-import { catalogFeedbackInbox } from "./agent-feedback/catalog-inbox.js";
 import {
   bindLegacyMcp,
   declareAgentLimits,
@@ -35,6 +27,7 @@ import { mischiefRoutes, readerResponseHeaders } from "./app.js";
 import type { MischiefRouteOptions } from "./app.js";
 import { contentAssetsForBuild } from "./asset-deployment.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
+import { catalogOptions } from "./catalog.js";
 import { declareCodeSandbox, siteSandbox } from "./code-mode.js";
 import { mischiefConfigFingerprint } from "./config-fingerprint.js";
 import { ContentStore } from "./content-store.js";
@@ -42,18 +35,7 @@ import { crashTailConsumers } from "./crash.js";
 import { ErrorPageRenderer, websiteErrorPages } from "./error-page-renderer.js";
 import { events as eventsFor } from "./events.js";
 import { flagsLayer, liveFlagsLayer } from "./flags.js";
-import { intakeApplicationsLayer } from "./interest/applications.js";
-import { interestDirectoryLayer } from "./interest/directory.js";
-import {
-  SWEEP_PENDING_INTAKE_CRON,
-  deliveryDeadlineLayer,
-  scheduleIntakeSweep,
-} from "./interest/intake-sweep.js";
-import Interest from "./interest/interest-durable-object.js";
-import InterestIndex from "./interest/interest-index-durable-object.js";
-import { agentSignupLayer } from "./interest/join-layer.js";
-import type { AgentSignupOptions } from "./interest/join-layer.js";
-import { interestOperatorOptions } from "./interest/operator-options.js";
+import { declareInterest } from "./interest.js";
 import {
   feedbackGatewayBuild,
   feedbackInfrastructure,
@@ -75,13 +57,7 @@ import {
 import type { RateLimitBindings } from "./rate-limits.js";
 import { withReaderWebsite } from "./reader-website.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
-import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
-import {
-  SWAG_SUBMIT_GLOBAL,
-  swagSubmitDeclaration,
-} from "./swag/swag-limits.js";
-import { swagOptionsFrom } from "./swag/swag-options.js";
-import { SWAG_VAULT_BINDING } from "./swag/swag-vault-d1.js";
+import { declareSwagLimit, siteSwag } from "./swag.js";
 import {
   chromeWebMcpTrialToken,
   edgeWebMcpTrialToken,
@@ -114,9 +90,8 @@ export type RequestCapture = <RB>(
 
 export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
   legacyMcp: MischiefRouteOptions["legacyMcp"],
-  interestDirectory: Layer.Layer<InterestDirectory>,
   capture?: RequestCapture,
-  agentSignup?: AgentSignupOptions,
+  signup?: Effect.Success<typeof declareInterest>,
   feedback?: MischiefRouteOptions["feedback"],
   liveFlags?: Flags["Service"]
 ) {
@@ -127,54 +102,10 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
       "INTEREST_PER_IP",
       interestDeclaration(stageRateLimits.INTEREST_PER_IP)
     );
-    yield* Cloudflare.RateLimit(
-      SWAG_SUBMIT_GLOBAL,
-      swagSubmitDeclaration(yield* Stage)
-    );
+    yield* declareSwagLimit;
   }
 
   const webBotAuth = yield* webBotSettings;
-
-  const interestMode = yield* Config.schema(
-    Schema.Literals(["capture", "doi", "drovr"]),
-    "INTEREST_MODE"
-  ).pipe(Config.withDefault("doi" as const));
-
-  const interestTokenSecret = yield* Config.option(
-    Config.Redacted("INTEREST_TOKEN_SECRET")
-  );
-
-  const interestOperatorToken = yield* Config.option(
-    Config.Redacted("INTEREST_OPERATOR_TOKEN")
-  );
-
-  const drovrIntakeUrl = yield* Config.option(
-    Config.String("DROVR_INTAKE_URL")
-  );
-
-  const drovrIntakeTimeoutSeconds = yield* Config.option(
-    Config.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 60, minimum: 1 })),
-      "DROVR_INTAKE_TIMEOUT_SECONDS"
-    )
-  );
-
-  const joinDeliveryDeadlineSeconds = yield* Config.option(
-    Config.schema(
-      Schema.Int.check(Schema.isBetween({ maximum: 28, minimum: 5 })),
-      "JOIN_DELIVERY_DEADLINE_SECONDS"
-    )
-  );
-
-  const drovrApiBase = yield* Config.option(Config.String("DROVR_API_BASE"));
-
-  const drovrAgentIntakeCredential = yield* Config.option(
-    Config.Redacted("DROVR_AGENT_INTAKE_CREDENTIAL")
-  );
-
-  const drovrIntakeCredential = yield* Config.option(
-    Config.Redacted("DROVR_INTAKE_CREDENTIAL")
-  );
 
   const identityMode = yield* Flags.use((flags) =>
     flags.get(eventsIdentityMode, {}).pipe(Effect.orDie)
@@ -187,61 +118,6 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
   const bindings = environment as RateLimitBindings;
 
   const rateLimits = rateLimitsFrom(bindings);
-
-  const interestServices = Option.isNone(interestTokenSecret)
-    ? undefined
-    : yield* Layer.build(
-        Layer.mergeAll(
-          interestDirectory,
-          InterestTokens.layer(interestTokenSecret.value),
-          InterestMode.layer(interestMode),
-          subscriberDeliveryLayer({
-            agentIntake: {
-              credential: drovrAgentIntakeCredential,
-              url: drovrIntakeUrl,
-            },
-            confirm: {
-              base: drovrApiBase,
-              credential: drovrIntakeCredential,
-            },
-            intake: {
-              credential: drovrIntakeCredential,
-              url: drovrIntakeUrl,
-            },
-            intakeTimeout: drovrIntakeTimeoutSeconds.pipe(
-              Option.map(Duration.seconds),
-              Option.getOrUndefined
-            ),
-          })
-        )
-      );
-
-  const interest =
-    interestServices === undefined
-      ? undefined
-      : {
-          operatorToken: interestOperatorToken.pipe(
-            Option.map(Redacted.value),
-            Option.getOrUndefined
-          ),
-          services: interestServices,
-        };
-
-  const joinServices =
-    agentSignup !== undefined && interestServices !== undefined
-      ? yield* Layer.build(
-          agentSignupLayer(agentSignup, interestServices).pipe(
-            Layer.provide(deliveryDeadlineLayer(joinDeliveryDeadlineSeconds))
-          )
-        )
-      : undefined;
-
-  yield* scheduleIntakeSweep(agentSignup, joinServices);
-
-  const operatorOptions = yield* interestOperatorOptions(
-    agentSignup,
-    joinServices
-  );
 
   const assetBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
     environment.ASSETS
@@ -270,37 +146,8 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     )
   );
 
-  const catalogBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
-    environment.CATALOG
-  );
-
-  const catalogToken = Schema.decodeUnknownOption(Schema.NonEmptyString)(
-    environment.CATALOG_OPERATOR_TOKEN
-  );
-
-  const suggestionQueue =
-    Option.isSome(catalogBinding) && Option.isSome(catalogToken)
-      ? catalogSuggestionQueue(
-          catalogBinding.value,
-          Redacted.make(catalogToken.value)
-        )
-      : undefined;
-
-  const feedbackInbox =
-    Option.isSome(catalogBinding) && Option.isSome(catalogToken)
-      ? catalogFeedbackInbox(
-          catalogBinding.value,
-          Redacted.make(catalogToken.value)
-        )
-      : undefined;
-
-  const swag = yield* swagOptionsFrom(
-    {
-      service: environment.SWAG,
-      vault: environment[SWAG_VAULT_BINDING],
-      submitLimit: environment[SWAG_SUBMIT_GLOBAL],
-    },
-    rateLimits
+  const swag = yield* siteSwag(environment, (key) =>
+    rateLimits.limit("INTEREST_PER_IP", key)
   );
 
   const workerRoutes = mischiefRoutes({
@@ -308,23 +155,17 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     contentStore,
     feedback,
     flags: liveFlags,
-    interest:
-      interest === undefined ? undefined : { ...interest, ...operatorOptions },
-    joinTokens: interestServices,
+    interest: signup?.interest,
+    joinTokens: signup?.joinTokens,
     legacyMcp,
     rateLimits,
     staticCache: cloudflareStaticCache,
-    suggestions: { queue: suggestionQueue },
-    agentFeedback: { inbox: feedbackInbox },
+    ...catalogOptions(environment),
     swag: Option.getOrUndefined(swag),
     webBotAuth,
   }).pipe(
     Layer.provide(siteSandbox(environment)),
-    Layer.provide(
-      joinServices === undefined
-        ? Layer.empty
-        : Layer.succeedContext(joinServices)
-    )
+    Layer.provide(signup?.layer ?? Layer.empty)
   );
 
   const website = Schema.decodeUnknownEffect(AssetBindingSchema)(
@@ -384,40 +225,7 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
   const liveFlags = yield* Flags.pipe(Effect.provide(liveFlagsLayer));
 
   const legacyMcp = yield* bindLegacyMcp;
-  const interests = yield* Interest;
-  const interestIndex = yield* InterestIndex;
-  const sweepCron = yield* Cloudflare.Workers.CronEventSource;
-
-  const tokenSecret = yield* Config.option(
-    Config.Redacted("INTEREST_TOKEN_SECRET")
-  );
-
-  const typesafeApiKey = yield* Config.option(
-    Config.Redacted("TYPESAFE_API_KEY")
-  );
-
-  const agentSignup = Option.isNone(tokenSecret)
-    ? undefined
-    : ({
-        applications: intakeApplicationsLayer(
-          () => interestIndex.getByName("index").applicationIds(),
-          (actor) => interests.getByName(intakeInstance(actor))
-        ),
-        applicationIds: () => interestIndex.getByName("index").applicationIds(),
-        contacts: (submissionId: string) =>
-          interests.getByName(`join:${submissionId}`),
-        intake: intakeLiveLayer({
-          interests: (name) => interests.getByName(name),
-          tokenSecret: tokenSecret.value,
-          typesafeApiKey,
-        }).pipe(Layer.provide(FetchHttpClient.layer)),
-        noteApplication: (submissionId) =>
-          interestIndex.getByName("index").noteApplication(submissionId),
-        sweep: {
-          ids: () => interestIndex.getByName("index").pendingIds(),
-          schedule: (run) => sweepCron(SWEEP_PENDING_INTAKE_CRON, () => run),
-        },
-      } satisfies AgentSignupOptions | undefined);
+  const signup = yield* declareInterest;
 
   const enabled = yield* Flags.use((flags) =>
     flags.get(eventsEnabled, {}).pipe(Effect.orDie)
@@ -425,23 +233,12 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
 
   const capture = yield* eventsFor({ enabled, id: "Mischief" });
 
-  return yield* makeMischief(
-    legacyMcp,
-    interestDirectoryLayer(
-      (address) => interests.getByName(address),
-      () => interestIndex.getByName("index")
-    ),
-    capture,
-    agentSignup,
-    feedback,
-    liveFlags
-  );
+  return yield* makeMischief(legacyMcp, capture, signup, feedback, liveFlags);
 }).pipe(
   Effect.provide(
     Layer.mergeAll(
       Cloudflare.Workers.RateLimitBinding,
       Cloudflare.Workers.FetchBinding,
-      Cloudflare.Workers.CronEventSourceLive,
       outerHttpPrivacyRegistration,
       privateTelemetry
     )

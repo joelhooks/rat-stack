@@ -35,14 +35,14 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
   - Role: Private monitoring Domain model. `Item` owns observations and Keep/Drop decisions per canonical URL. Its event log is authoritative; `ItemHistory` is a rebuildable summary with cursor-paged event history. `CatalogIndex` writes replay-idempotent `stream:seq` rows through `CatalogStore`; native `Rising`, `RepeatAuthors` and `Suggestions` Queries read that derived index with bounded windows and keyset pages. `RecordSuggestion` queues an outside suggestion as a sighting from source `suggestion:<kind>`; nothing is published until the desk keeps it and opens a content PR. `Feedback` owns private agent reports from `send_feedback`, keyed by a digest of the report: identical reports merge, `ResolveFeedback` and `DismissFeedback` close one with a reason, a later identical report reopens it, and the `FeedbackInbox` Query pages them by status. The memory store runs in stories. The domain package imports only `@alchemy.run/domain` and `effect`; tests also use the test harness.
 - **`@rat-stack/catalog-server`**:
   - Path: `apps/catalog`
-  - Role: Cloudflare Worker hosting Catalog on Domain Durable Objects, with operator bearer-token middleware, the D1 catalog index and its migrations. Worker props explicitly bind a configured `CATALOG_OPERATOR_TOKEN` as a redacted secret; missing or empty configuration denies every Api call. The `smoke <url>` script tests unauthenticated and authenticated reads through the native Api client without printing credentials. `apps/infra` registers the Worker and Domain providers, and binds it to Mischief as the `CATALOG` service with the token as a redacted secret so the suggest capabilities (`packages/core/src/suggest.ts`) can call `RecordSuggestion`. No catalog contents reach the public site.
+  - Role: Private Catalog cartridge. Owns `CatalogWorker`, Domain Durable Objects, D1 migrations and index, operator bearer-token middleware, and the suggestion queue and anonymous feedback adapters. Only `apps/site/src/catalog.ts` imports the integration. The main Stack calls `catalogStack` through that seam to bind `CATALOG` and the redacted `CATALOG_OPERATOR_TOKEN` to Mischief. Missing or empty credentials deny access. No catalog contents reach public pages. See `apps/catalog/README.md` for smoke checks, the package-independent fallback and production retention.
 
 - **`@rat-stack/capability`**:
   - Path: `packages/capability`
   - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections
 - **`@rat-stack/agent-front-door`**:
   - Path: `packages/agent-front-door`
-  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the interest and swag limits. Workshop shares session primitives through capability. See the package README for removal and retention.
+  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the shared interest limit. The Swag server owns its global submission limit. Workshop shares session primitives through capability. See the package README for removal and retention.
 - **`@rat-stack/code-mode`**:
   - Path: `packages/code-mode`
   - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
@@ -82,6 +82,15 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/crash`**:
   - Path: `packages/crash`
   - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
+- **`@rat-stack/interest`**:
+  - Path: `packages/interest`
+  - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
+- **`@rat-stack/swag`**:
+  - Path: `packages/swag`
+  - Role: Swag Domain model, Shelf inventory and shipment history, contact and evidence schemas, vault migrations and Lean inventory proofs. The operator scripts and specification checks use this library independently of the server.
+- **`@rat-stack/swag-server`**:
+  - Path: `apps/swag`
+  - Role: SwagWorker, the D1 vault connection and the public intake adapters. Only `apps/site/src/swag.ts` imports the server. The main Stack calls `swagStack(mischief)` through that seam. The site keeps page copy, citation lookup, privacy and `INTEREST_PER_IP` (1004). The cartridge owns `SWAG_SUBMIT_GLOBAL` (1005). See `apps/swag/README.md` before disconnecting the retained Worker, Shelf or vault.
 - **`@rat-stack/subscriber-delivery`**:
   - Path: `packages/subscriber-delivery`
   - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core

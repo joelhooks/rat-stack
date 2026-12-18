@@ -5,7 +5,10 @@ import { Flags, eventFlags } from "@rat-stack/core/flags";
 import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
+import {
+  cartridgePackage,
+  siteCartridges,
+} from "../../../scripts/cartridge-seams.ts";
 import {
   verifyEventsOff,
   verifyFlagDefaults,
@@ -115,7 +118,7 @@ const overlay = Effect.fnUntraced(function* overlay(
     yield* fs.readFileString(path.join(source, "package.json"))
   );
 
-  const cartridge = `@rat-stack/${removed}`;
+  const cartridge = cartridgePackage(removed);
 
   const retained =
     vendor === undefined
@@ -172,7 +175,16 @@ const overlay = Effect.fnUntraced(function* overlay(
     Object.hasOwn(manifest.dependencies, cartridge)
   ) {
     const { readme, replacement } = yield* readFallback(root, removed);
-    yield* fs.writeFileString(path.join(target, `${removed}.ts`), replacement);
+    const seam = siteCartridges.find((entry) => entry.name === removed);
+
+    if (seam === undefined) {
+      return yield* Effect.die(`No import seam for ${removed}`);
+    }
+
+    yield* fs.writeFileString(
+      path.join(cwd, "src", path.basename(seam.seam)),
+      replacement
+    );
 
     if (removed === "events") {
       const lines = readme.toLowerCase().split("\n");

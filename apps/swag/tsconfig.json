@@ -8,9 +8,11 @@
         "allowedUnstableApis": [
           "@effect/vitest",
           "effect/crypto/Mac",
+          "effect/crypto/SecureRandom",
           "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
           "effect/http/HttpClientRequest",
+          "effect/http/HttpRouter",
           "effect/http/HttpServerRequest",
           "effect/http/HttpServerResponse"
         ]

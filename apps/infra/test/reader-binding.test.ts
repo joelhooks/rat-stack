@@ -134,7 +134,6 @@ it.effect(
         ["EXECUTE_GLOBAL", "1002", 300],
         ["EXECUTE_PER_IP", "1003", 6],
         ["INTEREST_PER_IP", "1004", 5],
-        ["SWAG_SUBMIT_GLOBAL", "1005", 20],
       ] as const) {
         const selected = bindings.filter((binding) => binding.sid === name);
         expect(selected).toHaveLength(1);

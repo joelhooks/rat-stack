@@ -4,9 +4,11 @@ import { Effect, Layer, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { HttpRouter } from "effect/http";
 
+import site from "../package.json" with { type: "json" };
 import { mischiefRoutes } from "../src/app.js";
 import { staticAssetGeneration } from "../src/bundled-content.generated.js";
 import { linkHeaderForPage } from "../src/content.js";
+import { SIGNUP_UNAVAILABLE } from "../src/interest/unavailable.js";
 import { StaticAssets } from "../src/static-assets.js";
 import { fixtureBytes, generatedReaderPage } from "./generated-content.js";
 import { TestSandbox } from "./test-sandbox.js";
@@ -324,9 +326,16 @@ it.effect(
           handler.bind(undefined, new Request("https://ratstack.sh/tokenmaxx"))
         );
 
-        expect(yield* Effect.promise(md1.text.bind(md1))).not.toBe(
-          yield* Effect.promise(md2.text.bind(md2))
-        );
+        const firstBody = yield* Effect.promise(md1.text.bind(md1));
+        const secondBody = yield* Effect.promise(md2.text.bind(md2));
+
+        if (Object.hasOwn(site.dependencies, "@rat-stack/interest")) {
+          expect(firstBody).not.toBe(secondBody);
+        } else {
+          expect(firstBody).toContain(SIGNUP_UNAVAILABLE);
+          expect(firstBody).toBe(secondBody);
+        }
+
         expect(md1.headers.get("cache-control")).toBe("no-store");
         expect(md2.headers.get("cache-control")).toBe("no-store");
 

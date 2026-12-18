@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { expect, it } from "@effect/vitest";
 import { ExecuteError, ExecuteResult } from "@rat-stack/capability/code-mode";
-import { InterestDirectory } from "@rat-stack/core/interest";
 import { RuntimeContext } from "alchemy";
 import { ConfigProvider, Effect, Layer, Option, Schema } from "effect";
 import type { ConfigError } from "effect/Config";
@@ -209,7 +208,6 @@ const mischiefSender = Effect.fnUntraced(function* mischiefSender(
 ) {
   const erased: unknown = makeMischief(
     unavailableLegacyMcp,
-    InterestDirectory.memory,
     undefined,
     undefined,
     feedback ? feedbackOn : undefined
