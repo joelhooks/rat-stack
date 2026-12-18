@@ -11,6 +11,7 @@ import {
 import {
   cartridgeDirectory,
   cartridgePackage,
+  siteCartridges,
 } from "../../../scripts/cartridge-seams.ts";
 
 const readTrackedSources = Schema.decodeEffect(
@@ -18,6 +19,18 @@ const readTrackedSources = Schema.decodeEffect(
     Schema.Struct({ files: Schema.Record(Schema.String, Schema.String) })
   )
 );
+
+const workspacePackageDirectory = (name: string) => {
+  if (name === "@rat-stack/catalog-server") {
+    return "apps/catalog";
+  }
+
+  if (name === "@rat-stack/swag-server") {
+    return "apps/swag";
+  }
+
+  return `packages/${name.slice("@rat-stack/".length)}`;
+};
 
 const linkModules = Effect.fnUntraced(function* linkModules(
   workspace: string,
@@ -37,10 +50,7 @@ const linkModules = Effect.fnUntraced(function* linkModules(
     if (name.startsWith("@rat-stack/")) {
       expect(name).not.toBe(cartridgePackage(removed));
 
-      const directory =
-        name === "@rat-stack/catalog-server"
-          ? "apps/catalog"
-          : `packages/${name.slice("@rat-stack/".length)}`;
+      const directory = workspacePackageDirectory(name);
 
       packages.add(directory);
       yield* fs.symlink(
@@ -127,6 +137,7 @@ const remainingSuites = (removed: string) => {
     return [
       "http-privacy.test.ts",
       "workshop-mcp-sessions.test.ts",
+      "swag-limits.test.ts",
       "worker-events.test.ts",
       "interest-live/intake-applications.test.ts",
     ];
@@ -135,7 +146,6 @@ const remainingSuites = (removed: string) => {
   return [
     "worker-events.test.ts",
     "mcp-privacy.test.ts",
-    "swag.test.ts",
     ...(removed === "catalog"
       ? [
           "agent-feedback.test.ts",
@@ -159,18 +169,42 @@ const remainingSuites = (removed: string) => {
           "interest-live/join-interest.test.ts",
           "interest-live/intake-applications.test.ts",
         ]),
+    ...(removed === "swag"
+      ? [
+          "swag-offline.test.ts",
+          "rate-limits.test.ts",
+          "agent-feedback.test.ts",
+          "suggest.test.ts",
+        ]
+      : ["swag.test.ts", "swag-limits.test.ts", "swag-offline.test.ts"]),
   ];
 };
 
 it.layer(NodeServices.layer)("installed application removal", (test) => {
-  for (const removed of [
-    "catalog",
-    "events",
-    "flags",
-    "agent-front-door",
-    "interest",
-    "learn-feedback",
-  ] as const) {
+  for (const entry of siteCartridges) {
+    const removed = entry.name;
+
+    if (
+      removed !== "catalog" &&
+      removed !== "events" &&
+      removed !== "flags" &&
+      removed !== "agent-front-door" &&
+      removed !== "interest" &&
+      removed !== "learn-feedback" &&
+      removed !== "swag"
+    ) {
+      continue;
+    }
+
+    const withoutAgents = removed === "agent-front-door";
+    const withoutSwag = removed === "swag";
+
+    const plantInSite =
+      withoutAgents ||
+      withoutSwag ||
+      removed === "interest" ||
+      removed === "catalog";
+
     test.effect(
       `site and CLI work without ${removed}, including test fixtures`,
       () =>
@@ -185,8 +219,10 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             )
           );
 
+          const removedPath = cartridgeDirectory(removed);
+
           const contentDependencies = Object.keys(snapshot.files).filter(
-            (file) => file.startsWith(`${cartridgeDirectory(removed)}/`)
+            (file) => file.startsWith(`${removedPath}/`)
           );
 
           expect(
@@ -216,18 +252,18 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             const target = path.join(workspace, name);
             yield* fs.makeDirectory(target);
 
-            for (const entry of [
+            for (const file of [
               "src",
               "test",
               "package.json",
               "dist",
               "vectors",
             ]) {
-              const from = path.join(source, entry);
-              const to = path.join(target, entry);
+              const from = path.join(source, file);
+              const to = path.join(target, file);
 
               if (yield* fs.exists(from)) {
-                yield* entry === "src"
+                yield* file === "src"
                   ? fs.copy(from, to)
                   : fs.symlink(from, to);
               }
@@ -266,11 +302,22 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             );
           }
 
-          const seam = path.join(site, "src", `${removed}.ts`);
+          const seam = path.join(workspace, entry.seam);
+          expect(yield* fs.exists(path.join(workspace, removedPath))).toBe(
+            false
+          );
 
-          if (yield* fs.exists(path.join(root, cartridgeDirectory(removed)))) {
+          if (yield* fs.exists(path.join(root, removedPath))) {
             const { replacement } = yield* readFallback(root, removed);
             yield* fs.writeFileString(seam, replacement);
+          }
+
+          if (withoutSwag) {
+            for (const suite of ["swag", "swag-limits"]) {
+              yield* fs.remove(path.join(site, "test", `${suite}.test.ts`), {
+                force: true,
+              });
+            }
           }
 
           if (removed === "catalog") {
@@ -284,8 +331,6 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               );
             }
           }
-
-          const withoutAgents = removed === "agent-front-door";
 
           if (withoutAgents) {
             expect(
@@ -324,6 +369,17 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           const behavior = {
             catalog: 'import "./fixtures/catalog-removed.js";',
+            swag: `import {expect, it} from "@effect/vitest";
+            import {Effect, Option} from "effect";
+            import {siteSwag, declareSwagLimit} from "../src/swag.js";
+            import {rateLimitNamespaceIds} from "../src/rate-limits.js";
+            it.effect("removal leaves the shared IP limiter and omits intake", () =>
+              Effect.gen(function* removedSwag() {
+                yield* declareSwagLimit;
+                expect(rateLimitNamespaceIds("prod").INTEREST_PER_IP).toBe(1004);
+                expect(Option.isNone(yield* siteSwag({}, () => Effect.die("unexpected intake")))).toBe(true);
+              })
+            );`,
             "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',
             interest: 'import "./fixtures/interest-removed.js";',
             events: `import * as adapter from "../src/events.js";
@@ -390,19 +446,9 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           expect(routes.status, routes.output).toBe(0);
 
-          const specifier = {
-            catalog: "@rat-stack/catalog-server/site",
-            "agent-front-door": "@rat-stack/agent-front-door/cloudflare",
-            events: "@rat-stack/events/site",
-            flags: "@rat-stack/flags/kv",
-            interest: "@rat-stack/interest",
-            "learn-feedback": "@rat-stack/learn-feedback",
-          }[removed];
+          const { specifier } = entry;
 
-          const recipient =
-            withoutAgents || removed === "interest" || removed === "catalog"
-              ? site
-              : cli;
+          const recipient = plantInSite ? site : cli;
 
           yield* fs.writeFileString(
             withoutAgents

@@ -1,7 +1,19 @@
 import { Effect, Option, Predicate, Schema } from "effect";
 
-import { RateLimitUnavailable } from "../rate-limits.js";
-import type { NativeRateLimitBinding, RateLimits } from "../rate-limits.js";
+export type LimitAddress = (key: string) => Effect.Effect<boolean>;
+
+interface NativeRateLimitBinding {
+  readonly limit: (options: {
+    readonly key: string;
+  }) => Promise<{ readonly success: boolean }>;
+}
+
+class SwagLimitUnavailable extends Schema.TaggedError<
+  SwagLimitUnavailable,
+  { readonly brand: unique symbol }
+>()("SwagLimitUnavailable", {
+  cause: Schema.Defect(),
+}) {}
 
 export const SWAG_SUBMIT_GLOBAL = "SWAG_SUBMIT_GLOBAL";
 
@@ -39,18 +51,16 @@ export interface SwagLimits {
 }
 
 export const swagLimitsFrom = (
-  rateLimits: RateLimits,
+  limitAddress: LimitAddress,
   global: Option.Option<NativeRateLimitBinding>
 ): SwagLimits => ({
-  perAddress: (scope, ip) =>
-    rateLimits.limit("INTEREST_PER_IP", `swag-${scope}:${ip}`),
+  perAddress: (scope, ip) => limitAddress(`swag-${scope}:${ip}`),
   global: () =>
     Option.match(global, {
       onNone: () => Effect.succeed(false),
       onSome: (binding) =>
         Effect.tryPromise({
-          catch: (cause) =>
-            new RateLimitUnavailable({ cause, limiter: "swag-submit" }),
+          catch: (cause) => new SwagLimitUnavailable({ cause }),
           try: () => binding.limit({ key: "swag-submit" }),
         }).pipe(
           Effect.map(({ success }) => success),

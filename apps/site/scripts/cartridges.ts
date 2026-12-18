@@ -1,11 +1,14 @@
 import { Effect, FileSystem, Path, Result, Schema } from "effect";
 import { parseAllDocuments } from "yaml";
 
-import {
-  cartridgePackage,
-  siteCartridges,
-} from "../../../scripts/cartridge-seams.ts";
+import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
 import { buildError, violation } from "./content-error.ts";
+
+const isExpectedPackageName = (base: string, slug: string, name: string) =>
+  /^[a-z][a-z0-9-]*$/u.test(slug) &&
+  (base.startsWith("packages/")
+    ? name === `@rat-stack/${slug}`
+    : name === `@rat-stack/${slug}` || name === `@rat-stack/${slug}-server`);
 
 const text = Schema.NonEmptyString;
 
@@ -254,17 +257,17 @@ export const loadCartridges = Effect.fn("loadCartridges")(
 
     const workspaces: string[] = [];
 
-    for (const group of ["packages", "apps"]) {
-      const folder = path.join(root, group);
+    for (const parent of ["packages", "apps"]) {
+      const folder = path.join(root, parent);
 
       if (yield* fs.exists(folder)) {
         for (const directory of yield* fs.readDirectory(folder)) {
-          workspaces.push(`${group}/${directory}`);
+          workspaces.push(`${parent}/${directory}`);
         }
       }
     }
 
-    for (const base of workspaces) {
+    for (const base of workspaces.toSorted()) {
       const sourcePath = `${base}/package.json`;
 
       if (!(yield* fs.exists(path.join(root, sourcePath)))) {
@@ -289,7 +292,7 @@ export const loadCartridges = Effect.fn("loadCartridges")(
 
       const slug = path.basename(base);
 
-      if (name !== cartridgePackage(slug) || !/^[a-z][a-z0-9-]*$/u.test(slug)) {
+      if (!isExpectedPackageName(base, slug, name)) {
         errors.push(`${sourcePath}: unexpected package name ${name}`);
       }
 
@@ -323,7 +326,9 @@ export const loadCartridges = Effect.fn("loadCartridges")(
       );
     }
 
-    return entries.toSorted((a, b) => a.slug.localeCompare(b.slug));
+    return entries.toSorted((left, right) =>
+      left.slug.localeCompare(right.slug)
+    );
   }
 );
 

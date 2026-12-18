@@ -404,6 +404,7 @@
         "$TURBO_ROOT$/skills/rat-stack-mode/SKILL.md",
         "$TURBO_ROOT$/skills/rat-stack-mode/principles/**",
         "$TURBO_ROOT$/packages/*/README.md",
+        "$TURBO_ROOT$/apps/*/README.md",
         "$TURBO_ROOT$/packages/*/src/**",
         "$TURBO_ROOT$/packages/capability/vectors/**",
         "$TURBO_ROOT$/packages/capability/test/**",

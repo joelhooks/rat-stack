@@ -23,8 +23,6 @@
     "@effect/platform-node": "4.2.0",
     "@rat-stack/memes-server": "workspace:*",
     "@rat-stack/site": "workspace:*",
-    "@rat-stack/swag": "workspace:*",
-    "@rat-stack/swag-server": "workspace:*",
     "@rat-stack/turbo-cache": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"

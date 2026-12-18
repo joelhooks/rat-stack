@@ -1,12 +1,19 @@
 import { fromBase64Url } from "@rat-stack/swag/Contact/ContactEnvelope";
 import { isSealKey } from "@rat-stack/swag/Contact/ContactSeal";
-import { Config, Effect, Option, Redacted, Schema } from "effect";
+import { Config, Effect, Option, Predicate, Redacted, Schema } from "effect";
 
-import type { RateLimits } from "../rate-limits.js";
-import { AssetBindingSchema } from "../static-assets.js";
-import { NativeRateLimitSchema, swagLimitsFrom } from "./swag-limits.js";
-import type { SwagOptions } from "./swag-request.js";
-import { D1BindingSchema, swagVaultWriter } from "./swag-vault-d1.js";
+import type { ServiceFetcher } from "./swag-desk.ts";
+import type { LimitAddress } from "./swag-limits.ts";
+import { NativeRateLimitSchema, swagLimitsFrom } from "./swag-limits.ts";
+import type { SwagOptions } from "./swag-request.ts";
+import { D1BindingSchema, swagVaultWriter } from "./swag-vault-d1.ts";
+
+const ServiceBindingSchema = Schema.declare<ServiceFetcher>(
+  (value): value is ServiceFetcher =>
+    Predicate.isObject(value) &&
+    "fetch" in value &&
+    Predicate.isFunction(value.fetch)
+);
 
 export interface SwagBindings {
   readonly service: unknown;
@@ -24,7 +31,10 @@ const SealPublicKey = Schema.String.check(
 );
 
 export const swagOptionsFrom = Effect.fn("swagOptionsFrom")(
-  function* swagOptionsFrom(bindings: SwagBindings, rateLimits: RateLimits) {
+  function* swagOptionsFrom(
+    bindings: SwagBindings,
+    limitAddress: LimitAddress
+  ) {
     const intakeToken = yield* secret("SWAG_INTAKE_TOKEN");
 
     const pepper = yield* secret("SWAG_PEPPER");
@@ -41,7 +51,7 @@ export const swagOptionsFrom = Effect.fn("swagOptionsFrom")(
       Option.isSome(sealPublicKey) &&
       (yield* isSealKey(fromBase64Url(sealPublicKey.value)));
 
-    const fetcher = Schema.decodeUnknownOption(AssetBindingSchema)(
+    const fetcher = Schema.decodeUnknownOption(ServiceBindingSchema)(
       bindings.service
     );
 
@@ -73,7 +83,7 @@ export const swagOptionsFrom = Effect.fn("swagOptionsFrom")(
         sealPublicKey: sealPublicKey.value,
       },
       vault: swagVaultWriter(vault.value),
-      limits: swagLimitsFrom(rateLimits, submitLimit),
+      limits: swagLimitsFrom(limitAddress, submitLimit),
     });
   }
 );

@@ -45,68 +45,74 @@ const fixtureGraph = (entries: readonly Cartridge[]) => {
 };
 
 it.layer(NodeServices.layer)((test) => {
-  test.effect(
-    "deleting a workspace drops its entry, aliases and edges on rebuild",
-    () =>
-      Effect.gen(function* removeFixture() {
-        const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped();
-        const directory = `${root}/packages/sample`;
-        yield* fs.makeDirectory(directory, { recursive: true });
-        yield* fs.writeFileString(`${root}/pnpm-lock.yaml`, "importers: {}");
-        const sourcePath = "packages/sample/index.ts";
+  for (const [base, slug, packageName] of [
+    ["apps/sample", "sample", "@rat-stack/sample-server"],
+    ["packages/sample", "sample", "@rat-stack/sample"],
+  ] as const) {
+    test.effect(
+      `deleting ${base} drops its entry, aliases and edges on rebuild`,
+      () =>
+        Effect.gen(function* removeFixture() {
+          const fs = yield* FileSystem.FileSystem;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const directory = `${root}/${base}`;
+          yield* fs.makeDirectory(directory, { recursive: true });
+          yield* fs.writeFileString(`${root}/pnpm-lock.yaml`, "importers: {}");
+          const sourcePath = `${base}/index.ts`;
 
-        const data = {
-          job: "Trace calls.",
-          pullOut: "Detach the layer.",
-          resources: { sourcePath, summary: "Call log", exportName: "Trace" },
-        };
+          const data = {
+            job: "Trace calls.",
+            pullOut: "Detach the layer.",
+            resources: { sourcePath, summary: "Call log", exportName: "Trace" },
+          };
 
-        const write = (
-          cartridge: typeof data & { systems?: string[]; dependency?: string }
-        ) =>
-          fs.writeFileString(
-            `${directory}/package.json`,
-            JSON.stringify({
-              name: "@rat-stack/sample",
-              ratStack: { cartridge },
-            })
+          const write = (
+            cartridge: typeof data & { systems?: string[]; dependency?: string }
+          ) =>
+            fs.writeFileString(
+              `${directory}/package.json`,
+              JSON.stringify({
+                name: packageName,
+                ratStack: { cartridge },
+              })
+            );
+
+          yield* write(data);
+          yield* fs.writeFileString(
+            `${root}/${sourcePath}`,
+            "export const Trace = 1;"
           );
-
-        yield* write(data);
-        yield* fs.writeFileString(
-          `${root}/${sourcePath}`,
-          "export const Trace = 1;"
-        );
-        const load = loadCartridges(root, new Set());
-        const before = yield* load;
-        expect(cartridgeMarkdown(before)).toContain("Trace calls.");
-        expect(fixtureGraph(before).aliases["/cartridges#sample"]).toBe(
-          "cartridge:sample"
-        );
-        expect(
-          fixtureGraph(before).edges.some(
-            (edge) => edge.to === "package:@rat-stack/sample"
-          )
-        ).toBe(true);
-        yield* write({ ...data, systems: ["missing"], dependency: "absent" });
-        yield* fs.writeFileString(
-          `${root}/${sourcePath}`,
-          "export const Other = 1;"
-        );
-        const failure = yield* Effect.flip(load);
-        expect(failure.message).toContain("/systems/missing");
-        expect(failure.message).toContain("missing export Trace");
-        expect(failure.message).toContain("pin for absent");
-        yield* fs.remove(directory, { recursive: true });
-        const after = yield* load;
-        expect(cartridgeMarkdown(after)).not.toContain("Trace calls.");
-        expect(
-          fixtureGraph(after).aliases["/cartridges#sample"]
-        ).toBeUndefined();
-        expect(fixtureGraph(after).edges).toEqual([]);
-      })
-  );
+          const load = loadCartridges(root, new Set());
+          const before = yield* load;
+          expect(cartridgeMarkdown(before)).toContain("Trace calls.");
+          expect(cartridgeMarkdown(before)).toContain(`tree/main/${base})`);
+          expect(fixtureGraph(before).aliases[`/cartridges#${slug}`]).toBe(
+            `cartridge:${slug}`
+          );
+          expect(
+            fixtureGraph(before).edges.some(
+              (edge) => edge.to === `package:${packageName}`
+            )
+          ).toBe(true);
+          yield* write({ ...data, systems: ["missing"], dependency: "absent" });
+          yield* fs.writeFileString(
+            `${root}/${sourcePath}`,
+            "export const Other = 1;"
+          );
+          const failure = yield* Effect.flip(load);
+          expect(failure.message).toContain("/systems/missing");
+          expect(failure.message).toContain("missing export Trace");
+          expect(failure.message).toContain("pin for absent");
+          yield* fs.remove(directory, { recursive: true });
+          const after = yield* load;
+          expect(cartridgeMarkdown(after)).not.toContain("Trace calls.");
+          expect(
+            fixtureGraph(after).aliases[`/cartridges#${slug}`]
+          ).toBeUndefined();
+          expect(fixtureGraph(after).edges).toEqual([]);
+        })
+    );
+  }
 });
 
 const catalogLayer = Layer.mergeAll(
@@ -181,6 +187,22 @@ it.layer(catalogLayer)((test) => {
             name: "@rat-stack/catalog-server",
             sourcePath: "apps/catalog/package.json",
             wire: "apps/site/src/catalog.ts",
+          });
+        }
+
+        const swag = installed.filter(({ slug }) => slug === "swag");
+
+        const hasSwag = yield* fs.exists(
+          path.resolve(import.meta.dirname, "../../swag/package.json")
+        );
+
+        expect(swag).toHaveLength(hasSwag ? 1 : 0);
+
+        if (hasSwag) {
+          expect(swag[0]).toMatchObject({
+            name: "@rat-stack/swag-server",
+            sourcePath: "apps/swag/package.json",
+            wire: "apps/site/src/swag.ts",
           });
         }
 

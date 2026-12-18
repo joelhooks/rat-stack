@@ -29,5 +29,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Take Swag requests, seal shipping details and let an operator manage stock and shipments.",
+      "systems": [
+        "swag"
+      ],
+      "resources": {
+        "summary": "SwagWorker, Shelf Durable Objects, SwagVaultDatabase and the global submission limit on Mischief",
+        "sourcePath": "apps/swag/src/stack.ts",
+        "exportName": "swagStack"
+      },
+      "pullOut": "Switch apps/site/src/swag.ts to the local offline adapter and follow the server README to remove the integration and its live tests.",
+      "retainedState": "Keep the production Worker, Shelf history, D1 vault and drop keys until shipments, withdrawals and erasure work are settled."
+    }
   }
 }

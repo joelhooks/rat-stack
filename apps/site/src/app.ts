@@ -50,7 +50,10 @@ import { ErrorPageRenderer } from "./error-page-renderer.js";
 import { renderErrorPage } from "./error-page.js";
 import type { ErrorPage } from "./error-page.js";
 import { flagsLayer } from "./flags.js";
-import { privateHttpTracingLayer } from "./http-privacy.js";
+import {
+  privateHttpTracingLayer,
+  privateSwagRequests,
+} from "./http-privacy.js";
 import {
   joinRequestMiddleware,
   withAvailablePageTicket,
@@ -81,8 +84,8 @@ import {
   suggestRoutes,
 } from "./suggestions/suggest-request.js";
 import type { SuggestionOptions } from "./suggestions/suggest-request.js";
-import { swagRequestMiddleware, swagRoutes } from "./swag/swag-request.js";
-import type { SwagOptions } from "./swag/swag-request.js";
+import { swagRequestMiddleware, swagRoutes } from "./swag.js";
+import type { SwagOptions } from "./swag.js";
 
 export type { LegacyMcpRouter } from "@rat-stack/capability/legacy-mcp";
 
@@ -993,6 +996,7 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
           ...options.agentFeedback,
           rateLimits: options.rateLimits,
         }),
+        privateSwagRequests,
         swagRoutes(options.swag, hostedAgents),
         swagRequestMiddleware(options.swag, store),
         agentRoutes(options),

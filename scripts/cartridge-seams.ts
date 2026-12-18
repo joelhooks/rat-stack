@@ -12,6 +12,7 @@ export const siteCartridges = [
     seam: "apps/site/src/catalog.ts",
     extraSeams: [],
     specifier: "@rat-stack/catalog-server/site",
+    directory: "apps/catalog",
   },
   {
     name: "code-mode",
@@ -63,6 +64,14 @@ export const siteCartridges = [
     specifier: "@rat-stack/observability",
   },
   {
+    name: "swag",
+    messageId: "swagSeam",
+    seam: "apps/site/src/swag.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/swag-server/site",
+    directory: "apps/swag",
+  },
+  {
     name: "workshop",
     messageId: "workshopSeam",
     seam: "apps/site/src/workshop.ts",
@@ -71,8 +80,20 @@ export const siteCartridges = [
   },
 ] as const;
 
-export const cartridgeDirectory = (name: string) =>
-  name === "catalog" ? "apps/catalog" : `packages/${name}`;
+export const cartridgeDirectory = (name: string) => {
+  const entry = siteCartridges.find((item) => item.name === name);
 
-export const cartridgePackage = (name: string) =>
-  name === "catalog" ? "@rat-stack/catalog-server" : `@rat-stack/${name}`;
+  return entry && "directory" in entry ? entry.directory : `packages/${name}`;
+};
+
+export const cartridgePackage = (name: string) => {
+  if (name === "catalog") {
+    return "@rat-stack/catalog-server";
+  }
+
+  if (name === "swag") {
+    return "@rat-stack/swag-server";
+  }
+
+  return `@rat-stack/${name}`;
+};

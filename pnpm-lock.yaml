@@ -358,12 +358,6 @@ importers:
       '@rat-stack/site':
         specifier: workspace:*
         version: link:../site
-      '@rat-stack/swag':
-        specifier: workspace:*
-        version: link:../../packages/swag
-      '@rat-stack/swag-server':
-        specifier: workspace:*
-        version: link:../swag
       '@rat-stack/turbo-cache':
         specifier: workspace:*
         version: link:../../packages/turbo-cache
@@ -483,6 +477,9 @@ importers:
       '@rat-stack/swag':
         specifier: workspace:*
         version: link:../../packages/swag
+      '@rat-stack/swag-server':
+        specifier: workspace:*
+        version: link:../swag
       '@rat-stack/workshop':
         specifier: workspace:*
         version: link:../../packages/workshop

@@ -166,6 +166,14 @@ const normalizeWorkspacePath = (
     return libraryPackage;
   }
 
+  if (isWithin(specifier, "@rat-stack/swag-server")) {
+    return path.posix.join("apps/swag", suffix);
+  }
+
+  if (isWithin(specifier, "@rat-stack/swag")) {
+    return libraryPackage;
+  }
+
   if (existsSync(path.join(repoRoot, "apps", name))) {
     return appPackage;
   }
@@ -173,10 +181,17 @@ const normalizeWorkspacePath = (
   if (
     siteCartridges.some((cartridge) =>
       isWithin(specifier, `@rat-stack/${cartridge.name}`)
-    ) ||
-    existsSync(path.join(repoRoot, "packages", name))
+    )
   ) {
+    return path.posix.join(cartridgeDirectory(name), suffix);
+  }
+
+  if (existsSync(path.join(repoRoot, "packages", name))) {
     return libraryPackage;
+  }
+
+  if (existsSync(path.join(repoRoot, "apps", name))) {
+    return appPackage;
   }
 
   return null;
@@ -957,6 +972,8 @@ const noCrossLayerImports = defineRule({
         "This module reaches the learn feedback cartridge directly. Removing learner sign-in would leave this import unresolved. Fix: wire learner feedback only in `apps/site/src/learn-feedback.ts`.",
       observabilitySeam:
         "This module reaches the observability cartridge directly. Removing tracing would leave this import unresolved. Fix: use the local `apps/site/src/observability.ts` or `apps/web/src/observability.ts` seam.",
+      swagSeam:
+        "This module reaches the Swag cartridge directly. Removing the Worker would leave this import unresolved. Fix: use the seam in `apps/site/src/swag.ts`.",
       workshopSeam:
         "This module reaches the Workshop cartridge directly. Removing the isolated Worker would leave this import unresolved. Fix: wire Workshop only in `apps/site/src/workshop.ts`.",
       flagsSeam:

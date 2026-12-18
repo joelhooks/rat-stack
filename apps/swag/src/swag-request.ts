@@ -6,18 +6,14 @@ import {
   swagSourceOf,
   swagTicketSource,
 } from "@rat-stack/core/swag";
+import type { SwagWallOutputType } from "@rat-stack/core/swag";
 import type { ContactVaultWriter } from "@rat-stack/swag/Vault/ContactVaultWriter";
 import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import type { ContentStore } from "../content-store.js";
-import { SWAG_PRIVATE_PATHS } from "../http-privacy.js";
-import type { AssetBinding as ServiceFetcher } from "../static-assets.js";
-import { swagPage, swagWallPage } from "./swag-copy.js";
-import { swagDesk } from "./swag-desk.js";
-import type { SwagKeys } from "./swag-desk.js";
-import type { SwagLimits } from "./swag-limits.js";
-import { swagPagesOf } from "./swag-pages.js";
+import { swagDesk } from "./swag-desk.ts";
+import type { SwagKeys, ServiceFetcher } from "./swag-desk.ts";
+import type { SwagLimits } from "./swag-limits.ts";
 
 export interface SwagOptions {
   readonly fetcher: ServiceFetcher;
@@ -26,55 +22,42 @@ export interface SwagOptions {
   readonly limits: SwagLimits;
 }
 
-const untracedWhenPrivate = Effect.fnUntraced(function* swagTracing<A, E, R>(
-  effect: Effect.Effect<A, E, R>
-) {
-  const request = yield* HttpServerRequest.HttpServerRequest;
-  const { pathname } = new URL(request.url, "https://ratstack.sh");
-
-  return yield* SWAG_PRIVATE_PATHS.has(pathname)
-    ? effect.pipe(Effect.withTracerEnabled(false))
-    : effect;
-});
-
 const clientIp = HttpServerRequest.HttpServerRequest.pipe(
   Effect.map((request) => swagSourceOf(request.headers["cf-connecting-ip"]))
 );
 
 export const swagRequestMiddleware = (
   options: SwagOptions | undefined,
-  store: ContentStore["Service"]
+  pages: typeof SwagPages.Service
 ) =>
   HttpRouter.middleware(
     (effect) =>
-      untracedWhenPrivate(
-        options === undefined
-          ? effect
-          : Effect.gen(function* provideSwagDesk() {
-              const ip = yield* clientIp;
+      options === undefined
+        ? effect
+        : Effect.gen(function* provideSwagDesk() {
+            const ip = yield* clientIp;
 
-              return yield* effect.pipe(
-                Effect.provideService(SwagGate, {
-                  allow: (scope) =>
-                    Option.match(ip, {
-                      onNone: () => Effect.succeed("unavailable" as const),
-                      onSome: (address) =>
-                        options.limits
-                          .perAddress(scope, address)
-                          .pipe(
-                            Effect.map((allowed) =>
-                              allowed
-                                ? ("allowed" as const)
-                                : ("limited" as const)
-                            )
-                          ),
-                    }),
-                }),
-                Effect.provideService(SwagDesk, swagDesk({ ...options, ip })),
-                Effect.provideService(SwagPages, swagPagesOf(store))
-              );
-            })
-      ),
+            return yield* effect.pipe(
+              Effect.provideService(SwagGate, {
+                allow: (scope) =>
+                  Option.match(ip, {
+                    onNone: () => Effect.succeed("unavailable" as const),
+                    onSome: (address) =>
+                      options.limits
+                        .perAddress(scope, address)
+                        .pipe(
+                          Effect.map((allowed) =>
+                            allowed
+                              ? ("allowed" as const)
+                              : ("limited" as const)
+                          )
+                        ),
+                  }),
+              }),
+              Effect.provideService(SwagDesk, swagDesk({ ...options, ip })),
+              Effect.provideService(SwagPages, pages)
+            );
+          }),
     { global: true }
   );
 
@@ -84,7 +67,21 @@ const markdown = (body: string) =>
     headers: { "cache-control": "no-store" },
   });
 
-export const swagRoutes = (options: SwagOptions | undefined, hosted: boolean) =>
+export interface SwagCopy {
+  readonly swagPage: (
+    ticket: Option.Option<{
+      readonly ticket: string;
+      readonly spotCheck: string;
+    }>
+  ) => string;
+  readonly swagWallPage: (wall: Option.Option<SwagWallOutputType>) => string;
+}
+
+export const swagRoutes = (
+  options: SwagOptions | undefined,
+  { swagPage, swagWallPage }: SwagCopy,
+  hosted = true
+) =>
   Layer.unwrap(
     Effect.gen(function* buildSwagRoutes() {
       const tickets = yield* Effect.serviceOption(IntakeTicket);
