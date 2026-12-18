@@ -23,22 +23,29 @@ export interface Catalog {
   readonly capabilities: readonly CatalogEntry[];
 }
 
-export const toCatalog = (capabilities: readonly AnyCapability[]): Catalog => ({
-  capabilities: capabilities.map(({ contract }) => {
-    const entry = {
-      annotations: contract.annotations,
-      description: contract.description,
-      failure: Tool.getJsonSchemaFromSchema(failureSchemaOf(contract)),
-      input: inputJsonSchemaOf(contract.input),
-      name: contract.name,
-      needsApproval: contract.needsApproval,
-      output: Tool.getJsonSchemaFromSchema(contract.output),
-    };
+export const catalogEntryOf = (
+  contract: AnyCapability["contract"],
+  name: string
+): CatalogEntry => {
+  const entry = {
+    annotations: contract.annotations,
+    description: contract.description,
+    failure: Tool.getJsonSchemaFromSchema(failureSchemaOf(contract)),
+    input: inputJsonSchemaOf(contract.input),
+    name,
+    needsApproval: contract.needsApproval,
+    output: Tool.getJsonSchemaFromSchema(contract.output),
+  };
 
-    return contract.authorization === undefined
-      ? entry
-      : { ...entry, authorization: contract.authorization };
-  }),
+  return contract.authorization === undefined
+    ? entry
+    : { ...entry, authorization: contract.authorization };
+};
+
+export const toCatalog = (capabilities: readonly AnyCapability[]): Catalog => ({
+  capabilities: capabilities.map(({ contract }) =>
+    catalogEntryOf(contract, contract.name)
+  ),
   version: "1",
 });
 

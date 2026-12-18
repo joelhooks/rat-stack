@@ -204,9 +204,11 @@ export type FailureOf<Value> =
     ? FailureSchemaOf<Failure, NeedsApproval, Auth>
     : never;
 
-export type RequirementsOf<Value> = Value extends readonly AnyCapability[]
-  ? CapabilityRequirementsOf<Value[number]>
-  : CapabilityRequirementsOf<Value>;
+export type RequirementsOf<Value> = Value extends readonly unknown[]
+  ? RequirementsOf<Value[number]>
+  : Value extends { readonly capability: infer Cap extends AnyCapability }
+    ? CapabilityRequirementsOf<Cap>
+    : CapabilityRequirementsOf<Value>;
 
 type CapabilityRequirementsOf<Value> =
   Value extends Capability<infer ContractType, infer Requirements>

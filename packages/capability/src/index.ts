@@ -37,6 +37,12 @@ export {
   type RouteParamsCheck,
 } from "./contract.js";
 
+export {
+  cartridge,
+  composeCartridges,
+  type CartridgePlan,
+} from "./compose-cartridges.js";
+
 export { aroundHandlers, implement } from "./implement.js";
 
 export { Approval, ApprovalDenied, type ApprovalService } from "./approval.js";
