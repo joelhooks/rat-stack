@@ -10,6 +10,7 @@ import {
 } from "../../../packages/core/test/fixtures/removal.js";
 import {
   cartridgeDirectory,
+  cartridgePackage,
   siteCartridges,
 } from "../../../scripts/cartridge-seams.ts";
 
@@ -18,6 +19,18 @@ const readTrackedSources = Schema.decodeEffect(
     Schema.Struct({ files: Schema.Record(Schema.String, Schema.String) })
   )
 );
+
+const workspacePackageDirectory = (name: string) => {
+  if (name === "@rat-stack/catalog-server") {
+    return "apps/catalog";
+  }
+
+  if (name === "@rat-stack/swag-server") {
+    return "apps/swag";
+  }
+
+  return `packages/${name.slice("@rat-stack/".length)}`;
+};
 
 const linkModules = Effect.fnUntraced(function* linkModules(
   workspace: string,
@@ -35,8 +48,10 @@ const linkModules = Effect.fnUntraced(function* linkModules(
 
   for (const name of retained) {
     if (name.startsWith("@rat-stack/")) {
-      expect(name).not.toBe(`@rat-stack/${removed}`);
-      const directory = cartridgeDirectory(name.slice("@rat-stack/".length));
+      expect(name).not.toBe(cartridgePackage(removed));
+
+      const directory = workspacePackageDirectory(name);
+
       packages.add(directory);
       yield* fs.symlink(
         path.join(workspace, directory),
@@ -65,7 +80,7 @@ const copyApp = Effect.fnUntraced(function* copyApp(
     yield* fs.readFileString(path.join(source, "package.json"))
   );
 
-  const cartridge = `@rat-stack/${removed}`;
+  const cartridge = cartridgePackage(removed);
 
   const dependencies = Object.fromEntries(
     Object.entries(manifest.dependencies).filter(
@@ -117,24 +132,78 @@ const run = Effect.fnUntraced(function* run(
   return { output, status: yield* handle.exitCode };
 });
 
+const remainingSuites = (removed: string) => {
+  if (removed === "agent-front-door") {
+    return [
+      "http-privacy.test.ts",
+      "workshop-mcp-sessions.test.ts",
+      "swag-limits.test.ts",
+      "worker-events.test.ts",
+      "interest-live/intake-applications.test.ts",
+    ];
+  }
+
+  return [
+    "worker-events.test.ts",
+    "mcp-privacy.test.ts",
+    ...(removed === "catalog"
+      ? [
+          "agent-feedback.test.ts",
+          "suggest.test.ts",
+          "rate-limits.test.ts",
+          "feedback-auth.test.ts",
+          "worker-runtime-init.test.ts",
+        ]
+      : []),
+    ...(removed === "learn-feedback"
+      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
+      : []),
+    ...(removed === "interest"
+      ? [
+          "unsubscribe.test.ts",
+          "suggest.test.ts",
+          "agent-feedback.test.ts",
+          "rate-limits.test.ts",
+        ]
+      : [
+          "interest-live/join-interest.test.ts",
+          "interest-live/intake-applications.test.ts",
+        ]),
+    ...(removed === "swag"
+      ? [
+          "swag-offline.test.ts",
+          "rate-limits.test.ts",
+          "agent-feedback.test.ts",
+          "suggest.test.ts",
+        ]
+      : ["swag.test.ts", "swag-limits.test.ts", "swag-offline.test.ts"]),
+  ];
+};
+
 it.layer(NodeServices.layer)("installed application removal", (test) => {
   for (const entry of siteCartridges) {
     const removed = entry.name;
 
     if (
+      removed !== "catalog" &&
       removed !== "events" &&
       removed !== "flags" &&
       removed !== "agent-front-door" &&
       removed !== "interest" &&
       removed !== "learn-feedback" &&
-      removed !== "swag-server"
+      removed !== "swag"
     ) {
       continue;
     }
 
     const withoutAgents = removed === "agent-front-door";
-    const withoutSwag = removed === "swag-server";
-    const plantInSite = withoutAgents || withoutSwag || removed === "interest";
+    const withoutSwag = removed === "swag";
+
+    const plantInSite =
+      withoutAgents ||
+      withoutSwag ||
+      removed === "interest" ||
+      removed === "catalog";
 
     test.effect(
       `site and CLI work without ${removed}, including test fixtures`,
@@ -251,6 +320,18 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             }
           }
 
+          if (removed === "catalog") {
+            for (const directory of [
+              "apps/catalog",
+              "packages/catalog",
+              "apps/site/node_modules/@rat-stack/catalog-server",
+            ]) {
+              expect(yield* fs.exists(path.join(workspace, directory))).toBe(
+                false
+              );
+            }
+          }
+
           if (withoutAgents) {
             expect(
               yield* fs.exists(path.join(workspace, "packages", removed))
@@ -287,7 +368,8 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           }
 
           const behavior = {
-            "swag-server": `import {expect, it} from "@effect/vitest";
+            catalog: 'import "./fixtures/catalog-removed.js";',
+            swag: `import {expect, it} from "@effect/vitest";
             import {Effect, Option} from "effect";
             import {siteSwag, declareSwagLimit} from "../src/swag.js";
             import {rateLimitNamespaceIds} from "../src/rate-limits.js";
@@ -350,44 +432,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               "run",
               "--no-isolate",
               "removed.test.ts",
-              ...(withoutAgents
-                ? [
-                    "http-privacy.test.ts",
-                    "workshop-mcp-sessions.test.ts",
-                    "swag-limits.test.ts",
-                    "worker-events.test.ts",
-                    "interest-live/intake-applications.test.ts",
-                  ]
-                : [
-                    ...(removed === "learn-feedback"
-                      ? ["agent-feedback.test.ts", "learn-feedback-off.test.ts"]
-                      : []),
-                    "worker-events.test.ts",
-                    "mcp-privacy.test.ts",
-                    ...(removed === "interest"
-                      ? [
-                          "unsubscribe.test.ts",
-                          "suggest.test.ts",
-                          "agent-feedback.test.ts",
-                          "rate-limits.test.ts",
-                        ]
-                      : [
-                          "interest-live/join-interest.test.ts",
-                          "interest-live/intake-applications.test.ts",
-                        ]),
-                    ...(withoutSwag
-                      ? [
-                          "swag-offline.test.ts",
-                          "rate-limits.test.ts",
-                          "agent-feedback.test.ts",
-                          "suggest.test.ts",
-                        ]
-                      : [
-                          "swag.test.ts",
-                          "swag-limits.test.ts",
-                          "swag-offline.test.ts",
-                        ]),
-                  ]),
+              ...remainingSuites(removed),
             ]
           );
 

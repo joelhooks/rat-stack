@@ -158,6 +158,26 @@ const normalizeWorkspacePath = (
   const appPackage = path.posix.join("apps", name, suffix);
   const libraryPackage = path.posix.join("packages", name, suffix);
 
+  if (isWithin(specifier, "@rat-stack/catalog-server")) {
+    return path.posix.join("apps/catalog", suffix);
+  }
+
+  if (isWithin(specifier, "@rat-stack/catalog")) {
+    return libraryPackage;
+  }
+
+  if (isWithin(specifier, "@rat-stack/swag-server")) {
+    return path.posix.join("apps/swag", suffix);
+  }
+
+  if (isWithin(specifier, "@rat-stack/swag")) {
+    return libraryPackage;
+  }
+
+  if (existsSync(path.join(repoRoot, "apps", name))) {
+    return appPackage;
+  }
+
   if (
     siteCartridges.some((cartridge) =>
       isWithin(specifier, `@rat-stack/${cartridge.name}`)
@@ -177,6 +197,29 @@ const normalizeWorkspacePath = (
   return null;
 };
 
+const checkCartridgeSeams = (
+  context: RuleContext,
+  filename: string,
+  node: ESTree.Node,
+  target: string
+) => {
+  for (const { name, messageId, seam, extraSeams } of siteCartridges) {
+    const owner = cartridgeDirectory(name);
+
+    const model = name === "catalog" && isWithin(target, "packages/catalog");
+
+    if (
+      (isWithin(target, owner) ||
+        (model && !isWithin(filename, "packages/catalog"))) &&
+      !isWithin(filename, owner) &&
+      filename !== seam &&
+      !extraSeams.some((allowed) => allowed === filename)
+    ) {
+      context.report({ messageId, node });
+    }
+  }
+};
+
 const importModule = (
   context: RuleContext,
   filename: string,
@@ -194,18 +237,8 @@ const importModule = (
     context.report({ messageId: "eventsBasinOwner", node });
   }
 
-  for (const { name, messageId, seam, extraSeams } of siteCartridges) {
-    const owner = cartridgeDirectory(name);
-
-    if (
-      target !== null &&
-      isWithin(target, owner) &&
-      !isWithin(filename, owner) &&
-      filename !== seam &&
-      !extraSeams.some((allowed) => allowed === filename)
-    ) {
-      context.report({ messageId, node });
-    }
+  if (target !== null) {
+    checkCartridgeSeams(context, filename, node, target);
   }
 
   if (target !== null && isPackage(filename) && isWithin(target, "apps")) {
@@ -923,6 +956,8 @@ const noCrossLayerImports = defineRule({
         "packages/capability cannot import packages/core domain code. Core depends on capability, so this import makes a cycle. Fix: move the shared type into `packages/capability`, or pass the value in as a parameter.",
       eventsBasinOwner:
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
+      catalogSeam:
+        "This module reaches the Catalog cartridge directly. Removing the private Worker would leave this import unresolved. Fix: use the seam in `apps/site/src/catalog.ts`.",
       codeModeSeam:
         "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
       agentFrontDoorSeam:

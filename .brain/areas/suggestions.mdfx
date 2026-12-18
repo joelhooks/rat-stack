@@ -59,6 +59,8 @@ It gives an unseen item a provisional kind, and the first monitored sighting rep
 Run `pnpm --filter @rat-stack/core test` for the guard: offline order, rate limit, ticket binding and expiry, unreachable sources, and canonical URLs. The same run checks generated hostnames against an independent model of host classes, and generated redirect chains against the hop rules and limit.
 Run `pnpm --filter @rat-stack/catalog test` for generated suggestion histories checked against an independent model of dedupe, kinds, and Keep/Drop.
 Run `pnpm --filter @rat-stack/catalog-server test` to compare the memory and D1 `Suggestions` Query on generated rows.
-Run `pnpm --filter @rat-stack/site test` for the HTTP and MCP path from `/suggest` to the queue. It also covers the probe's `HEAD` fallback, body cancellation, and timeout, and the queue adapter against the real operator Api.
+This suite also checks the queue against the operator Api.
+
+Run `pnpm --filter @rat-stack/site test` for the HTTP and MCP path from `/suggest` to the queue. It also covers the probe's `HEAD` fallback, body cancellation and timeout.
 
 After a deploy, fetch a ticket from `https://ratstack.sh/suggest`, send one suggestion, and find it in the `Suggestions` Query.

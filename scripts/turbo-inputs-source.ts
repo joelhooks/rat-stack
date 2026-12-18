@@ -129,6 +129,7 @@ const parameterizedReadBoundaries = new Map(
       ...hashed(
         "apps/site/**/*.ts",
         "apps/cli/**/*.ts",
+        "apps/catalog/src/**",
         "apps/web/src/**",
         "apps/*/package.json",
         "apps/*/tsconfig*.json",

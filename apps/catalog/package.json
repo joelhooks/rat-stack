@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/backfill-cli.ts",
+    "./src/smoke-cli.ts"
+  ],
   "exports": {
     "./*": "./src/*.ts"
   },
@@ -32,5 +36,22 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Queue suggestions and anonymous agent feedback for private review in Catalog.",
+      "systems": [
+        "catalog",
+        "suggestions",
+        "feedback"
+      ],
+      "resources": {
+        "summary": "CatalogWorker, Domain Durable Objects, backfill workflow, CatalogIndexDatabase and the private CATALOG binding",
+        "sourcePath": "apps/catalog/src/stack.ts",
+        "exportName": "catalogStack"
+      },
+      "pullOut": "Switch apps/site/src/catalog.ts to catalog-off.js and remove @rat-stack/catalog-server. Signup, swag and learner feedback stay available.",
+      "retainedState": "Production retains the Worker and D1 index. Preserve the Durable Object event logs. Review the plan before removing resources in any stage."
+    }
   }
 }

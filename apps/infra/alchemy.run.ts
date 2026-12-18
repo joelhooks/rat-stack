@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle/Providers";
-import CatalogWorker from "@rat-stack/catalog-server/CatalogWorker";
 import MemesWorker, { MemeImages } from "@rat-stack/memes-server/memes-worker";
 import { turboCache } from "@rat-stack/turbo-cache";
 import * as Alchemy from "alchemy";
@@ -11,38 +10,17 @@ import { Stage } from "alchemy/Stage";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { dnsAid } from "../site/src/agent-front-door.js";
+import { catalogStack } from "../site/src/catalog.js";
 import { feedbackStack } from "../site/src/learn-feedback.js";
 import { swagStack } from "../site/src/swag.js";
 import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop.js";
 import { Website } from "../web/src/website.js";
 import { ratstackState } from "./src/state-store.js";
-
-const suggestionQueueBinding = Effect.fn("suggestionQueueBinding")(
-  function* suggestionQueueBinding(
-    site: Effect.Success<typeof Mischief>,
-    catalog: Effect.Success<typeof CatalogWorker>
-  ) {
-    const token = yield* Config.option(
-      Config.Redacted("CATALOG_OPERATOR_TOKEN")
-    );
-
-    yield* site.bind`${catalog}`({
-      bindings: [
-        { name: "CATALOG", service: catalog.workerName, type: "service" },
-      ],
-      env: Option.match(token, {
-        onNone: () => ({}),
-        onSome: (value) => ({ CATALOG_OPERATOR_TOKEN: value }),
-      }),
-    });
-  }
-);
 
 const gateway = Effect.gen(function* declareGateway() {
   const website = yield* Website;
@@ -187,9 +165,7 @@ export default Alchemy.Stack(
     yield* Workshop;
     yield* turboCache;
 
-    const catalog = yield* CatalogWorker.pipe(retain(stage === "prod"));
-
-    yield* suggestionQueueBinding(mischief, catalog);
+    const catalog = yield* catalogStack(mischief);
 
     const swag = yield* swagStack(mischief);
 
@@ -198,7 +174,7 @@ export default Alchemy.Stack(
 
     return {
       ...gatewayUrls,
-      catalogUrl: catalog.url,
+      ...catalog,
       ...swag,
       memesUrl: memes.url,
       memeImageBucket: memeImages.bucketName,

@@ -45,9 +45,9 @@ const fixtureGraph = (entries: readonly Cartridge[]) => {
 };
 
 it.layer(NodeServices.layer)((test) => {
-  for (const [base, slug] of [
-    ["apps/sample", "sample-server"],
-    ["packages/sample", "sample"],
+  for (const [base, slug, packageName] of [
+    ["apps/sample", "sample", "@rat-stack/sample-server"],
+    ["packages/sample", "sample", "@rat-stack/sample"],
   ] as const) {
     test.effect(
       `deleting ${base} drops its entry, aliases and edges on rebuild`,
@@ -72,7 +72,7 @@ it.layer(NodeServices.layer)((test) => {
             fs.writeFileString(
               `${directory}/package.json`,
               JSON.stringify({
-                name: `@rat-stack/${slug}`,
+                name: packageName,
                 ratStack: { cartridge },
               })
             );
@@ -91,7 +91,7 @@ it.layer(NodeServices.layer)((test) => {
           );
           expect(
             fixtureGraph(before).edges.some(
-              (edge) => edge.to === `package:@rat-stack/${slug}`
+              (edge) => edge.to === `package:${packageName}`
             )
           ).toBe(true);
           yield* write({ ...data, systems: ["missing"], dependency: "absent" });
@@ -172,6 +172,40 @@ it.layer(catalogLayer)((test) => {
         const installed = yield* installedCartridges;
         expect(installed.length).toBeGreaterThan(0);
 
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const catalog = installed.filter(({ slug }) => slug === "catalog");
+
+        const hasCatalog = yield* fs.exists(
+          path.resolve(import.meta.dirname, "../../catalog/package.json")
+        );
+
+        expect(catalog).toHaveLength(hasCatalog ? 1 : 0);
+
+        if (hasCatalog) {
+          expect(catalog[0]).toMatchObject({
+            name: "@rat-stack/catalog-server",
+            sourcePath: "apps/catalog/package.json",
+            wire: "apps/site/src/catalog.ts",
+          });
+        }
+
+        const swag = installed.filter(({ slug }) => slug === "swag");
+
+        const hasSwag = yield* fs.exists(
+          path.resolve(import.meta.dirname, "../../swag/package.json")
+        );
+
+        expect(swag).toHaveLength(hasSwag ? 1 : 0);
+
+        if (hasSwag) {
+          expect(swag[0]).toMatchObject({
+            name: "@rat-stack/swag-server",
+            sourcePath: "apps/swag/package.json",
+            wire: "apps/site/src/swag.ts",
+          });
+        }
+
         const html = generatedReaderPage("/cartridges");
         const md = fixtureBytes("/cartridges.md").toString("utf-8");
         const fullText = llmsFullText(origin);
@@ -185,6 +219,7 @@ it.layer(catalogLayer)((test) => {
 
           const facts = [
             nodeId,
+            `tree/main/${path.dirname(cartridge.sourcePath)}`,
             ...cartridge.proofs.map(({ label }) => label),
             ...(hasAutomatedRemoval ? [] : ["Removal unverified"]),
             ...(cartridge.pin ? [cartridge.pin.name] : []),

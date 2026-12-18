@@ -17,9 +17,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 
-import { catalogFeedbackInbox } from "./agent-feedback/catalog-inbox.js";
 import {
   bindLegacyMcp,
   declareAgentLimits,
@@ -29,6 +27,7 @@ import { mischiefRoutes, readerResponseHeaders } from "./app.js";
 import type { MischiefRouteOptions } from "./app.js";
 import { contentAssetsForBuild } from "./asset-deployment.js";
 import { staticAssetGeneration } from "./bundled-content.generated.js";
+import { catalogOptions } from "./catalog.js";
 import { declareCodeSandbox, siteSandbox } from "./code-mode.js";
 import { mischiefConfigFingerprint } from "./config-fingerprint.js";
 import { ContentStore } from "./content-store.js";
@@ -58,7 +57,6 @@ import {
 import type { RateLimitBindings } from "./rate-limits.js";
 import { withReaderWebsite } from "./reader-website.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
-import { catalogSuggestionQueue } from "./suggestions/catalog-queue.js";
 import { declareSwagLimit, siteSwag } from "./swag.js";
 import {
   chromeWebMcpTrialToken,
@@ -148,30 +146,6 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     )
   );
 
-  const catalogBinding = Schema.decodeUnknownOption(AssetBindingSchema)(
-    environment.CATALOG
-  );
-
-  const catalogToken = Schema.decodeUnknownOption(Schema.NonEmptyString)(
-    environment.CATALOG_OPERATOR_TOKEN
-  );
-
-  const suggestionQueue =
-    Option.isSome(catalogBinding) && Option.isSome(catalogToken)
-      ? catalogSuggestionQueue(
-          catalogBinding.value,
-          Redacted.make(catalogToken.value)
-        )
-      : undefined;
-
-  const feedbackInbox =
-    Option.isSome(catalogBinding) && Option.isSome(catalogToken)
-      ? catalogFeedbackInbox(
-          catalogBinding.value,
-          Redacted.make(catalogToken.value)
-        )
-      : undefined;
-
   const swag = yield* siteSwag(environment, (key) =>
     rateLimits.limit("INTEREST_PER_IP", key)
   );
@@ -186,8 +160,7 @@ export const makeMischief = Effect.fn("makeMischief")(function* makeMischief(
     legacyMcp,
     rateLimits,
     staticCache: cloudflareStaticCache,
-    suggestions: { queue: suggestionQueue },
-    agentFeedback: { inbox: feedbackInbox },
+    ...catalogOptions(environment),
     swag: Option.getOrUndefined(swag),
     webBotAuth,
   }).pipe(

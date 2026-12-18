@@ -4,6 +4,12 @@ import { parseAllDocuments } from "yaml";
 import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
 import { buildError, violation } from "./content-error.ts";
 
+const isExpectedPackageName = (base: string, slug: string, name: string) =>
+  /^[a-z][a-z0-9-]*$/u.test(slug) &&
+  (base.startsWith("packages/")
+    ? name === `@rat-stack/${slug}`
+    : name === `@rat-stack/${slug}` || name === `@rat-stack/${slug}-server`);
+
 const text = Schema.NonEmptyString;
 
 const declaration = Schema.Struct({
@@ -284,13 +290,9 @@ export const loadCartridges = Effect.fn("loadCartridges")(
         continue;
       }
 
-      const slug = name.replace(/^@rat-stack\//u, "");
+      const slug = path.basename(base);
 
-      if (
-        !name.startsWith("@rat-stack/") ||
-        (base.startsWith("packages/") && base !== `packages/${slug}`) ||
-        !/^[a-z][a-z0-9-]*$/u.test(slug)
-      ) {
+      if (!isExpectedPackageName(base, slug, name)) {
         errors.push(`${sourcePath}: unexpected package name ${name}`);
       }
 
@@ -319,7 +321,7 @@ export const loadCartridges = Effect.fn("loadCartridges")(
         violation(
           errors.join("\n"),
           "The catalog needs checked evidence.",
-          "repair the cited paths and cartridge declarations in workspace manifests."
+          "repair the cited paths and workspace cartridge declarations."
         )
       );
     }
