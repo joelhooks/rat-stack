@@ -7,6 +7,7 @@ import { Effect, Predicate, Schema } from "effect";
 
 import type { SearchResource } from "../src/content-data.ts";
 import { agentSkillPath } from "../src/content-routes.ts";
+import { publishAgentGuide, publishedRoute } from "./agent-discovery.ts";
 import type { Cartridge } from "./cartridges.ts";
 import { buildError } from "./content-error.ts";
 import { reviews } from "./garden.ts";
@@ -112,13 +113,16 @@ const collectPages = (graph: Builder, input: Inputs) => {
     );
 
     if (item.kind === "skill") {
-      graph.alias(agentSkillPath(item.name), `page:${routePath}`);
+      if (publishAgentGuide) {
+        graph.alias(agentSkillPath(item.name), `page:${routePath}`);
+      }
+
       graph.alias(`${routePath}/SKILL.md`, `page:${routePath}`);
     }
   }
 
   for (const routePath of new Set(input.routes)) {
-    if (graph.resolve(routePath) === undefined) {
+    if (publishedRoute(routePath) && graph.resolve(routePath) === undefined) {
       graph.add({
         id: `page:${routePath}`,
         kind: "page",
@@ -182,7 +186,12 @@ const external = (graph: Builder, url: string, label = url) =>
   graph.resolve(url)?.id ??
   graph.add({ id: `source:${url}`, kind: "source", url, label }, [url]);
 
-const destination = (graph: Builder, href: string, route: string) => {
+const destination = (
+  graph: Builder,
+  href: string,
+  route: string,
+  fallback?: string
+) => {
   const target = new URL(
     href.replace("__RATSTACK_ORIGIN__", origin),
     route.startsWith("/skills/") && !route.endsWith(".md")
@@ -193,14 +202,14 @@ const destination = (graph: Builder, href: string, route: string) => {
   if (target.origin === origin) {
     const path = target.pathname.replace(/\/$/u, "") || "/";
 
-    return (
-      graph.resolve(path + target.hash)?.id ?? graph.resolve(path)?.id ?? path
-    );
+    return publishedRoute(path)
+      ? (graph.resolve(path + target.hash)?.id ??
+          graph.resolve(path)?.id ??
+          path)
+      : undefined;
   }
 
-  return target.protocol === "https:"
-    ? external(graph, target.href)
-    : undefined;
+  return target.protocol === "https:" ? external(graph, target.href) : fallback;
 };
 
 const metadata = Schema.Struct({
@@ -299,8 +308,13 @@ const collectMetadata = (
   }
 
   const cite = (href: string, locator: string) => {
-    const to = destination(graph, href, routePath);
-    graph.connect(routePath, to ?? href, "citation", {
+    const to = destination(graph, href, routePath, href);
+
+    if (to === undefined) {
+      return;
+    }
+
+    graph.connect(routePath, to, "citation", {
       ...evidence,
       url: href.startsWith("https://") ? href : url,
       basis: "Frontmatter citation",

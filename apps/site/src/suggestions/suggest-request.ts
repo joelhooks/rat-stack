@@ -157,7 +157,7 @@ export const suggestPage = (ticket: Option.Option<string>) =>
     "",
   ].join("\n");
 
-export const suggestRoutes = (available: boolean) =>
+export const suggestRoutes = (available: boolean, hosted: boolean) =>
   Layer.unwrap(
     Effect.gen(function* buildSuggestRoutes() {
       const tickets = yield* Effect.serviceOption(IntakeTicket);
@@ -166,6 +166,16 @@ export const suggestRoutes = (available: boolean) =>
         "GET",
         "/suggest",
         Effect.gen(function* suggestTicketPage() {
+          if (!hosted) {
+            return HttpServerResponse.text(
+              "# Suggest content for ratstack.sh\n\nUse the issue forms at https://github.com/joelhooks/rat-stack/issues/new/choose.\n",
+              {
+                contentType: "text/markdown; charset=utf-8",
+                headers: { "cache-control": "no-store" },
+              }
+            );
+          }
+
           const ticket =
             !available || Option.isNone(tickets)
               ? Option.none<string>()

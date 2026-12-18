@@ -35,7 +35,11 @@ export const docsRootId = "docs-effect-ui";
 
 export const docsHandoffId = "docs-effect-ui-handoff";
 
-export const DocsHandoff = effectUiHandoff(Schema.Struct({}));
+export const DocsProps = Schema.Struct({
+  showAgentGuide: Schema.optionalKey(Schema.Boolean),
+});
+
+export const DocsHandoff = effectUiHandoff(DocsProps);
 
 export const initialModel: DocsModel = {
   generation: 0,

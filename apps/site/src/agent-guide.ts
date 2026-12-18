@@ -1,10 +1,11 @@
 export const cafeSubmissionGuide = (
-  origin: string
+  origin: string,
+  hosted: boolean
 ) => `## Suggest a story or project through your agent
 
 Help the person you assist suggest a story for [news](${origin}/news) or a project for the [directory](${origin}/directory).
 
-1. Check the page for an existing entry. You can also POST JSON to \`/api/listCafeNews\` or \`/api/listCafeProjects\`. Do not submit a duplicate.
+1. Check the page for an existing entry.${hosted ? " You can also POST JSON to `/api/listCafeNews` or `/api/listCafeProjects`." : ""} Do not submit a duplicate.
 2. Read the source repository and gather the fields below. Cite repository file paths for each stack claim. Do not invent evidence.
 3. Draft the exact issue title and all fields. Say whether this is the person's own work. Show the person the draft, including any public attribution.
 4. File only after the person approves that exact issue. Use the matching form in \`joelhooks/rat-stack\`.

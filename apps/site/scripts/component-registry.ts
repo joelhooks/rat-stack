@@ -7,7 +7,11 @@ import { Predicate, Schema } from "effect";
 import type { Nodes, Root, RootContent } from "mdast";
 
 import { publishAgentGuide } from "./agent-discovery.ts";
-import { bibliographySourceSchema, copyPrompts } from "./component-data.ts";
+import {
+  bibliographySourceSchema,
+  copyPrompts,
+  publishCopyPrompt,
+} from "./component-data.ts";
 import type { BibliographySource, CopyPromptSpec } from "./component-data.ts";
 import { buildError, violation } from "./content-error.ts";
 import {
@@ -174,6 +178,10 @@ const coreComponents = {
         })
       )(input.attributes);
 
+      if (!publishCopyPrompt(id)) {
+        return [];
+      }
+
       const prompt = Object.entries(copyPrompts).find(
         ([key]) => key === id
       )?.[1];
@@ -220,6 +228,10 @@ const coreComponents = {
           variant: Schema.optional(Schema.Literals(["primary", "text"])),
         })
       )(input.attributes);
+
+      if (!publishCopyPrompt(id)) {
+        return [];
+      }
 
       const prompt = Object.entries(copyPrompts).find(
         ([key]) => key === id

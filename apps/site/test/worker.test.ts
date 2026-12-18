@@ -1588,6 +1588,12 @@ it.effect(
         );
 
         expect(empty).not.toContain("(/lore/cartridges)");
+        expect(empty).toContain("[MCP server](/mcp)");
+        expect(empty).toContain(
+          "`/api/search` and `/api/read` in the [HTTP API](/openapi.json)"
+        );
+        expect(empty).toContain("[agent guide](/llms.txt)");
+        expect(body).toContain("POST https://ratstack.sh/api/search");
 
         for (const [route, alternate] of [
           ["/lore/cartridges", true],

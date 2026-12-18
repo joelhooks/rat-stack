@@ -84,6 +84,7 @@ import {
 import {
   markdownDiscoveryLinks,
   publishAgentGuide,
+  publishedRoute,
 } from "./agent-discovery.ts";
 import { buildBacklinkIndex } from "./backlink-lib.ts";
 import {
@@ -181,6 +182,7 @@ import { validateOgRoutes } from "./og-route-gate.ts";
 import { peerPins, PeerRows, renderPeers, stackPins } from "./peers.ts";
 import { portableSkills } from "./portable-skills.ts";
 import { validatePromptSources } from "./prompt-source.ts";
+import { errorActionsMarkdown, searchPageText } from "./reader-instructions.ts";
 import {
   groupUnlinkedMentions,
   unlinkedMentionsComponent,
@@ -224,6 +226,8 @@ import {
 import type { UnlinkedProse } from "./unlinked-mentions.ts";
 import { wikiProseWarnings, wikiProseWarningText } from "./wiki-prose.ts";
 import { writeFileAtomically } from "./write-file-atomically.ts";
+
+const agentGuidance = (text: string) => (publishAgentGuide ? text : "");
 
 const originToken = "__RATSTACK_ORIGIN__";
 
@@ -1177,23 +1181,6 @@ const program = Effect.gen(function* generateContent() {
 
   const tubeText = renderAgentPage(tubeSource, tubeRoutePath, tubeCopy.heading);
 
-  const searchPageText = [
-    `# ${searchCopy.heading}`,
-    "",
-    `${searchCopy.intro} Add a query to the URL to open its matches, for example \`/search?q=cartridge\`.`,
-    "",
-    "[How this works](/lore/a-browser-send-follows-one-path) follows the request from the browser. See [how search handles invalid filters](/lore/error-model#how-do-i-handle-errors-in-effect).",
-    "",
-    'Pass a result id to `neighbors` to explore related resources. Try `path({ from: "skills/effect-style", to: "code/search-kinds" })` to find the implementation.',
-    "",
-    "In a browser, search runs on the page. Requested as Markdown, `/search?q=` returns the matches from the same `search` capability. Agents and scripts can also call it directly:",
-    "",
-    "- the `search` and `read` tools on the [MCP server](/mcp)",
-    "- `/api/search` and `/api/read` in the [HTTP API](/openapi.json)",
-    "- the [agent guide](/llms.txt) for everything else",
-    "",
-  ].join("\n");
-
   const lawTexts: readonly PublicSpec[] = yield* Effect.forEach(
     lawSpecs,
     Effect.fnUntraced(function* readLawSpec(spec) {
@@ -1781,10 +1768,16 @@ const program = Effect.gen(function* generateContent() {
   const linkTargetsBySource = new Map<string, Set<string>>();
 
   const recordLoreRoutes = (from: string, routes: Iterable<string>) => {
+    if (!publishedRoute(from)) {
+      return;
+    }
+
     const targets = linkTargetsBySource.get(from) ?? new Set<string>();
 
     for (const route of routes) {
-      targets.add(route);
+      if (publishedRoute(route)) {
+        targets.add(route);
+      }
     }
 
     linkTargetsBySource.set(from, targets);
@@ -2020,7 +2013,7 @@ const program = Effect.gen(function* generateContent() {
     "",
     entryList(systemTexts),
     "",
-    "The [interest signup](/systems/interest) page separates submission, confirmation, and delivery. [Devtools](/systems/devtools) stays development-only. The [agent front door cartridge](/systems/agent-front-door) handles discovery, HTTP, MCP and A2A. The site selects the tools and supplies the code mode sandbox.",
+    `The [interest signup](/systems/interest) page separates submission, confirmation, and delivery. [Devtools](/systems/devtools) stays development-only.${agentGuidance(" The [agent front door cartridge](/systems/agent-front-door) handles discovery, HTTP, MCP and A2A. The site selects the tools and supplies the code mode sandbox.")}`,
     "",
   ].join("\n");
 
@@ -2057,7 +2050,7 @@ Check out ratstack.sh and explain how it would be useful for my current project,
 
 <CopyPrompt id="connect" />
 
-<AgentOnly>
+${agentGuidance(`<AgentOnly>
 
 ## For agents
 
@@ -2075,7 +2068,7 @@ For signup, read the [interest rules](${originToken}/systems/interest) and the [
 
 </AgentOnly>
 
-## Highlights
+`)}## Highlights
 
 ### One typed program
 
@@ -2420,7 +2413,10 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   const cartridgesIndexMarkdown = renderAgentPage(
-    withNewsCallout(cartridgeMarkdown(catalogEntries, true), "/cartridges"),
+    withNewsCallout(
+      cartridgeMarkdown(catalogEntries, publishAgentGuide),
+      "/cartridges"
+    ),
     "/cartridges",
     "Cartridges"
   );
@@ -2856,7 +2852,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       title: titles.get("/llms-full.txt") ?? "Full agent guide",
       url: "https://ratstack.sh/llms-full.txt",
     },
-  ];
+  ].filter((page) => publishedRoute(page.routePath));
 
   const loreGraphSnapshot = yield* Schema.decodeEffect(LoreGraphSnapshotSchema)(
     buildLoreGraph({
@@ -3036,7 +3032,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   const backlinkIndex = buildBacklinkIndex(
-    backlinkPages,
+    backlinkPages.filter((page) => publishedRoute(page.route)),
     loreGraphSnapshot.edges
       .filter((edge) => edge.kind === "link")
       .map((edge) => ({
@@ -3587,9 +3583,6 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   );
 
   const errorPageMarkdown = yield* readText("apps/site/content/error-page.md");
-
-  const errorActionsMarkdown =
-    "- [Home](/)\n- [Glossary](/glossary)\n- [Lore](/lore)\n- [Systems](/systems)\n- [Change log](/log)\n- [Agent guide](/llms.txt)\n";
 
   const errorSuggestionMarkdown =
     "1. [ERROR_LINK_TITLE](ERROR_LINK_PATH) — ERROR_LINK_DESCRIPTION\n";

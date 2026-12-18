@@ -254,11 +254,27 @@ it.effect(
       const hydrated = yield* ssr(DocsPage, {});
 
       expect(hydrated.adopted).toEqual(["/DocsPage"]);
+      expect(
+        hydrated.container.querySelector('a[href="/llms.txt"]')
+      ).not.toBeNull();
       expect(hydrated.model).toEqual(initialModel);
       expect(hydrated.commands).toEqual([]);
       expect(
         hydrated.container.querySelector("#docs-query")?.getAttribute("value")
       ).toBe("");
+    }).pipe(Effect.provide([TestHost.layer(), docsCommands]))
+);
+
+it.effect(
+  "search hydrates without guide links or noscript guidance when discovery is absent",
+  () =>
+    Effect.gen(function* withoutGuide() {
+      const hydrated = yield* ssr(DocsPage, { showAgentGuide: false });
+      expect(hydrated.adopted).toEqual(["/DocsPage"]);
+      expect(hydrated.container.querySelector("#docs-query")).not.toBeNull();
+      expect(hydrated.container.innerHTML).not.toMatch(
+        /llms\.txt|agent guide/iu
+      );
     }).pipe(Effect.provide([TestHost.layer(), docsCommands]))
 );
 

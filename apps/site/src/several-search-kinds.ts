@@ -8,6 +8,10 @@ export class SeveralSearchKinds extends Schema.TaggedError<
   kinds: Schema.NonEmptyArray(ContentKind),
 }) {
   override get message() {
-    return `Search takes one kind, not ${this.kinds.length}. The search capability filters by a single kind, like \`POST /api/search\`. Fix: send one request per kind, such as \`/search?q=<words>&kind=${this.kinds[0]}\`.`;
+    return this.guidance(true);
+  }
+
+  guidance(hosted: boolean) {
+    return `Search takes one kind, not ${this.kinds.length}. The search capability filters by a single kind${hosted ? ", like `POST /api/search`" : ""}. Fix: send one request per kind, such as \`/search?q=<words>&kind=${this.kinds[0]}\`.`;
   }
 }
