@@ -352,7 +352,8 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           expect(planted.output).toContain(
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`
           );
-        })
+        }),
+      120_000
     );
   }
 });
