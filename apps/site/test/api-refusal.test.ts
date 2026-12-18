@@ -6,8 +6,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import type * as SchemaAST from "effect/SchemaAST";
 
 import { fenceMessage } from "../../../packages/core/test/fixtures/fence-message.ts";
-import { apiRefusalMessage } from "../src/api-refusal.js";
-import { apiProjection } from "../src/app.js";
+import { apiRefusalMessage, apiProjection } from "../src/agent-front-door.js";
 
 const refusalFor = (
   schema: Schema.Decoder<unknown>,

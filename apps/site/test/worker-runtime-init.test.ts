@@ -26,7 +26,7 @@ const rateLimit = {
   limit: () => Promise.resolve({ success: true }),
 };
 
-const rateLimitBindings: RateLimitBindings = {
+const rateLimitBindings = {
   API_PER_IP: rateLimit,
   EXECUTE_GLOBAL: rateLimit,
   EXECUTE_PER_IP: rateLimit,
@@ -34,7 +34,7 @@ const rateLimitBindings: RateLimitBindings = {
 };
 
 const workerEnvironment = {
-  ...rateLimitBindings,
+  ...(rateLimitBindings satisfies RateLimitBindings),
   ASSETS: { fetch: fetchFixtureAsset },
   CODE_SANDBOX: {
     load: () => {

@@ -77,13 +77,16 @@ const issueDetail = (issue: SchemaIssue.Issue) => {
     : detail;
 };
 
-export const apiRefusalMessage = (refusal: HttpApiError.HttpApiSchemaError) => {
+export const apiRefusalMessage = (
+  refusal: HttpApiError.HttpApiSchemaError,
+  origin: string
+) => {
   const detail = issueDetail(refusal.cause.issue);
 
   const failed =
     detail.length === 0 ? "It did not match the input schema" : detail;
 
-  return `Request refused: the ${partNames[refusal.kind]} does not match the tool's input. ${failed}. Fix: correct that field and resend; every tool's input schema is in \`https://ratstack.sh/openapi.json\`.`;
+  return `Request refused: the ${partNames[refusal.kind]} does not match the tool's input. ${failed}. Fix: correct that field and resend; every tool's input schema is in \`${origin}/openapi.json\`.`;
 };
 
 const ApiRefusalText = Schema.String.annotate({
@@ -93,13 +96,13 @@ const ApiRefusalText = Schema.String.annotate({
   identifier: "InputRefused",
 }).pipe(HttpApiSchema.asText({ contentType: "text/plain" }));
 
-export const apiDecodeRefusal = {
+export const apiDecodeRefusal = (origin: string) => ({
   body: ApiRefusalText,
   render: (refusal: HttpApiError.HttpApiSchemaError) =>
     Effect.succeed(
-      HttpServerResponse.text(apiRefusalMessage(refusal), {
+      HttpServerResponse.text(apiRefusalMessage(refusal, origin), {
         contentType: "text/plain; charset=utf-8",
         status: 400,
       })
     ),
-};
+});

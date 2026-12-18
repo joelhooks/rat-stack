@@ -53,9 +53,9 @@ export const view = (
   slot: ReaderSlot | undefined
 ) =>
   h.div.class(readerStyles.shell).children(
-    siteHeader(h),
+    siteHeader(h, props.showAgentGuide),
     h.main.attr("data-path", props.page.path).children(
-      agentPointer(h, props.origin),
+      props.showAgentGuide ? agentPointer(h, props.origin) : undefined,
       ...Option.match(props.newsTitle, {
         onNone: () => [],
         onSome: (title) => [newsCallout(h, title)],

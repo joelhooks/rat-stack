@@ -1,5 +1,7 @@
 import { Effect, Schema } from "effect";
 
+import { agentLimitIds } from "./agent-front-door.js";
+
 export class RateLimitUnavailable extends Schema.TaggedError<
   RateLimitUnavailable,
   { readonly brand: unique symbol }
@@ -23,49 +25,21 @@ const stageHash = (stage: string) => {
 };
 
 export const rateLimitNamespaceIds = (stage: string) => {
-  if (stage === "prod") {
-    return {
-      API_PER_IP: 1001,
-      EXECUTE_GLOBAL: 1002,
-      EXECUTE_PER_IP: 1003,
-      INTEREST_PER_IP: 1004,
-    } as const;
-  }
-
   const blockStart = 1_000_000 + stageHash(stage) * 4;
 
   return {
-    API_PER_IP: blockStart + 1,
-    EXECUTE_GLOBAL: blockStart + 2,
-    EXECUTE_PER_IP: blockStart + 3,
-    INTEREST_PER_IP: blockStart,
+    ...agentLimitIds(stage, blockStart),
+    INTEREST_PER_IP: stage === "prod" ? 1004 : blockStart,
   };
 };
 
-export const rateLimitDeclarations = (stage: string) => {
-  const namespaceIds = rateLimitNamespaceIds(stage);
+export const interestDeclaration = (namespaceId: number) =>
+  ({
+    namespaceId,
+    simple: { limit: 5, period: 60 },
+  }) as const;
 
-  return {
-    API_PER_IP: {
-      namespaceId: namespaceIds.API_PER_IP,
-      simple: { limit: 120, period: 60 },
-    },
-    EXECUTE_GLOBAL: {
-      namespaceId: namespaceIds.EXECUTE_GLOBAL,
-      simple: { limit: 300, period: 60 },
-    },
-    EXECUTE_PER_IP: {
-      namespaceId: namespaceIds.EXECUTE_PER_IP,
-      simple: { limit: 6, period: 60 },
-    },
-    INTEREST_PER_IP: {
-      namespaceId: namespaceIds.INTEREST_PER_IP,
-      simple: { limit: 5, period: 60 },
-    },
-  } as const;
-};
-
-export type RateLimitName = keyof ReturnType<typeof rateLimitDeclarations>;
+export type RateLimitName = keyof ReturnType<typeof rateLimitNamespaceIds>;
 
 export interface NativeRateLimitBinding {
   readonly limit: (options: {
@@ -73,12 +47,9 @@ export interface NativeRateLimitBinding {
   }) => Promise<{ readonly success: boolean }>;
 }
 
-export interface RateLimitBindings {
-  readonly API_PER_IP: NativeRateLimitBinding;
-  readonly EXECUTE_GLOBAL: NativeRateLimitBinding;
-  readonly EXECUTE_PER_IP: NativeRateLimitBinding;
-  readonly INTEREST_PER_IP: NativeRateLimitBinding;
-}
+export type RateLimitBindings = Readonly<
+  Record<RateLimitName, NativeRateLimitBinding>
+>;
 
 export interface RateLimits {
   readonly limit: (name: RateLimitName, key: string) => Effect.Effect<boolean>;

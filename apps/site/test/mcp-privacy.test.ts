@@ -9,17 +9,13 @@ import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { TestConsole } from "effect/testing";
 
+import { mcpLayer } from "../src/agent-front-door.js";
 import { mischiefRoutes } from "../src/app.js";
 import {
   contentCapabilities,
   executeProjection,
 } from "../src/capabilities/index.js";
 import { memoryEvents } from "../src/events.js";
-import {
-  legacyMcpProtocols,
-  mcpLayer,
-  modernMcpProtocols,
-} from "../src/mcp-surface.js";
 import { nodeContentLayer as contentLayer } from "../src/node-content.js";
 import { TestSandbox } from "./test-sandbox.js";
 
@@ -185,7 +181,7 @@ it.effect(
         expect(observed).not.toContain("synthetic-private");
       }
 
-      for (const protocols of [modernMcpProtocols, legacyMcpProtocols]) {
+      for (const protocols of ["modern", "legacy"] as const) {
         const spans: Tracer.NativeSpan[] = [];
         const logs: unknown[] = [];
 
@@ -222,7 +218,7 @@ it.effect(
         });
 
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
-        const modern = protocols === modernMcpProtocols;
+        const modern = protocols === "modern";
         const version = modern ? "2026-07-28" : "2025-06-18";
 
         const headers = new Headers({

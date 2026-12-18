@@ -89,28 +89,28 @@
     },
     {
       "resource": "DnsAidIndexSvcb",
-      "file": "apps/infra/alchemy.run.ts",
+      "file": "packages/agent-front-door/src/cloudflare.ts",
       "before": "always retain",
       "after": "always retain with reasoned lint directive",
       "why": "Fixed production discovery record shared across main-Stack stages."
     },
     {
       "resource": "DnsAidA2aSvcb",
-      "file": "apps/infra/alchemy.run.ts",
+      "file": "packages/agent-front-door/src/cloudflare.ts",
       "before": "always retain",
       "after": "always retain with reasoned lint directive",
       "why": "Fixed production discovery record shared across main-Stack stages."
     },
     {
       "resource": "DnsAidMcpSvcb",
-      "file": "apps/infra/alchemy.run.ts",
+      "file": "packages/agent-front-door/src/cloudflare.ts",
       "before": "always retain",
       "after": "always retain with reasoned lint directive",
       "why": "Fixed production discovery record shared across main-Stack stages."
     },
     {
       "resource": "DnsAidIndexTxt",
-      "file": "apps/infra/alchemy.run.ts",
+      "file": "packages/agent-front-door/src/cloudflare.ts",
       "before": "always retain",
       "after": "always retain with reasoned lint directive",
       "why": "Fixed production discovery record shared across main-Stack stages."

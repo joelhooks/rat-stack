@@ -17,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
+import { dnsAid } from "../site/src/agent-front-door.js";
 import privateAuth from "../site/src/auth/private-worker.js";
 import { SWAG_VAULT_BINDING } from "../site/src/swag/swag-vault-d1.js";
 import Mischief from "../site/src/worker.js";
@@ -118,41 +119,7 @@ export default Alchemy.Stack(
         retain()
       );
 
-      const dnsAidService = (
-        id: string,
-        name:
-          | `_a2a._agents.${string}`
-          | `_index._agents.${string}`
-          | `_mcp._agents.${string}`
-      ) =>
-        Cloudflare.DNS.Record(id, {
-          content: {
-            priority: 1,
-            target: "ratstack.sh.",
-            value: 'mandatory="alpn,port" alpn="h2" port="443"',
-          },
-          name,
-          ttl: 3600,
-          type: "SVCB",
-          zoneId: zone.zoneId,
-        }).pipe(
-          // oxlint-disable-next-line rat-stack-patterns/retain-needs-stage-policy -- This fixed ratstack.sh discovery record is shared with production in every main Stack stage.
-          retain()
-        );
-
-      yield* dnsAidService("DnsAidIndexSvcb", "_index._agents.ratstack.sh");
-      yield* dnsAidService("DnsAidA2aSvcb", "_a2a._agents.ratstack.sh");
-      yield* dnsAidService("DnsAidMcpSvcb", "_mcp._agents.ratstack.sh");
-      yield* Cloudflare.DNS.Record("DnsAidIndexTxt", {
-        content: '"agents=rat-stack:mcp,rat-stack:a2a"',
-        name: "_index._agents.ratstack.sh",
-        ttl: 3600,
-        type: "TXT",
-        zoneId: zone.zoneId,
-      }).pipe(
-        // oxlint-disable-next-line rat-stack-patterns/retain-needs-stage-policy -- This fixed ratstack.sh discovery record is shared with production in every main Stack stage.
-        retain()
-      );
+      yield* dnsAid(zone);
 
       yield* Cloudflare.DNS.Record("PostShibaDkimCname", {
         content: "174.customers.postshiba.com",

@@ -111,7 +111,7 @@ const run = Effect.fnUntraced(function* run(
 });
 
 it.layer(NodeServices.layer)("installed application removal", (test) => {
-  for (const removed of ["events", "flags"] as const) {
+  for (const removed of ["events", "flags", "agent-front-door"] as const) {
     test.effect(
       `site and CLI work without ${removed}, including test fixtures`,
       () =>
@@ -214,15 +214,37 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             yield* fs.writeFileString(seam, replacement);
           }
 
-          const behavior =
-            removed === "events"
-              ? `import * as adapter from "../src/events.js";
+          const withoutAgents = removed === "agent-front-door";
+
+          if (withoutAgents) {
+            expect(
+              yield* fs.exists(path.join(workspace, "packages", removed))
+            ).toBe(false);
+
+            for (const suite of [
+              "api-refusal",
+              "code-mode-caps",
+              "join-interest",
+              "legacy-mcp-routing",
+              "legacy-mcp-session",
+              "mcp-privacy",
+            ]) {
+              yield* fs.remove(path.join(site, "test", `${suite}.test.ts`), {
+                force: true,
+              });
+            }
+          }
+
+          const behavior = {
+            "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',
+            events: `import * as adapter from "../src/events.js";
             import {verifyEventsOff} from "../../../packages/core/test/fixtures/removal-behavior.js";
-            verifyEventsOff(adapter);`
-              : `import {flagsLayer,liveFlagsLayer} from "../src/flags.js";
+            verifyEventsOff(adapter);`,
+            flags: `import {flagsLayer,liveFlagsLayer} from "../src/flags.js";
             import {verifyFlagDefaults} from "../../../packages/core/test/fixtures/removal-behavior.js";
             verifyFlagDefaults("config fallback", flagsLayer);
-            verifyFlagDefaults("live fallback", liveFlagsLayer);`;
+            verifyFlagDefaults("live fallback", liveFlagsLayer);`,
+          }[removed];
 
           yield* fs.writeFileString(
             path.join(site, "test/removed.test.ts"),
@@ -256,11 +278,20 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
               "run",
               "--no-isolate",
               "removed.test.ts",
-              "worker-events.test.ts",
-              "mcp-privacy.test.ts",
-              "join-interest.test.ts",
-              "intake-applications.test.ts",
-              "swag.test.ts",
+              ...(withoutAgents
+                ? [
+                    "http-privacy.test.ts",
+                    "workshop-mcp-sessions.test.ts",
+                    "worker-events.test.ts",
+                    "intake-applications.test.ts",
+                  ]
+                : [
+                    "worker-events.test.ts",
+                    "mcp-privacy.test.ts",
+                    "join-interest.test.ts",
+                    "intake-applications.test.ts",
+                    "swag.test.ts",
+                  ]),
             ]
           );
 
@@ -274,16 +305,19 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
 
           expect(routes.status, routes.output).toBe(0);
 
-          const specifier =
-            removed === "events"
-              ? "@rat-stack/events/site"
-              : "@rat-stack/flags/kv";
+          const specifier = {
+            "agent-front-door": "@rat-stack/agent-front-door/cloudflare",
+            events: "@rat-stack/events/site",
+            flags: "@rat-stack/flags/kv",
+          }[removed];
 
           yield* fs.writeFileString(
-            path.join(cli, "test/retained.ts"),
+            withoutAgents
+              ? path.join(site, "src/retained.ts")
+              : path.join(cli, "test/retained.ts"),
             `export * from "${specifier}";\n`
           );
-          const planted = yield* check(cli);
+          const planted = yield* check(withoutAgents ? site : cli);
           expect(planted.status, planted.output).toBe(1);
           expect(planted.output).toContain(
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`
