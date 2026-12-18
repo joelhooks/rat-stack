@@ -79,7 +79,8 @@ export interface SwagCopy {
 
 export const swagRoutes = (
   options: SwagOptions | undefined,
-  { swagPage, swagWallPage }: SwagCopy
+  { swagPage, swagWallPage }: SwagCopy,
+  hosted = true
 ) =>
   Layer.unwrap(
     Effect.gen(function* buildSwagRoutes() {
@@ -111,6 +112,12 @@ export const swagRoutes = (
         "GET",
         "/swag",
         Effect.gen(function* swagTicketPage() {
+          if (!hosted) {
+            return markdown(
+              "# Swag from ratstack.sh\n\nSwag requests are offline. [View the wall](/swag/wall).\n"
+            );
+          }
+
           const ip = yield* clientIp;
 
           const allowed =

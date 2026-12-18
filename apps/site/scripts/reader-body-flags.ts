@@ -4,19 +4,21 @@ import {
   isReaderBodyRoutePath,
   readerBodyRoutePaths,
 } from "../../web/src/reader-routes.js";
-import { copyPrompts } from "./component-data.ts";
+import { copyPrompts, publishCopyPrompt } from "./component-data.ts";
 import { compileReaderBody } from "./reader-body-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 import type { ReaderSiteInputs } from "./reader-site-inputs.ts";
 import { isSystemsSkillsRoute } from "./reader-systems-skills-routes.ts";
 
 export const readerCopyPrompts = (origin: string) =>
-  Object.entries(copyPrompts).map(([id, prompt]) => ({
-    id,
-    label: prompt.label,
-    showText: prompt.showText,
-    text: prompt.text.replaceAll("__RATSTACK_ORIGIN__", origin),
-  }));
+  Object.entries(copyPrompts)
+    .filter(([id]) => publishCopyPrompt(id))
+    .map(([id, prompt]) => ({
+      id,
+      label: prompt.label,
+      showText: prompt.showText,
+      text: prompt.text.replaceAll("__RATSTACK_ORIGIN__", origin),
+    }));
 
 const projectPages = (
   pages: ReaderSiteInputs["pages"],

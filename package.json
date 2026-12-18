@@ -37,7 +37,7 @@
     "infra:plan": "pnpm --filter @rat-stack/infra plan",
     "prepare": "effect-tsgo patch && if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install; fi",
     "turbo-cache:token": "pnpm --filter @rat-stack/turbo-cache exec alchemy-turbo-cache-token --stack RatStack --state-store alchemy-state-store-ratstack-state-store --prefix TurboCache --teams rat-stack",
-    "git-snapshot": "node apps/site/scripts/generate-content.ts --git-snapshot && oxfmt .brain/data/git-snapshot.json",
+    "git-snapshot": "turbo run build --filter=./apps/site^... --summarize --output-logs=errors-only && node apps/site/scripts/generate-content.ts --git-snapshot && oxfmt .brain/data/git-snapshot.json",
     "sources:fetch": "node apps/site/scripts/fetch-code-sources.ts",
     "test": "pnpm test:security-audit && turbo run test",
     "test:security-audit": "node --test skills/security-audit/*.test.cjs",

@@ -6,12 +6,19 @@ import { AppRoute, docsSearchUrl, parseRoute } from "../../features/route.js";
 import { ReadDoc, ReplaceUrl, SearchDocs } from "./command.js";
 import { locationChanges } from "./location.js";
 import { Message } from "./message.js";
-import { initialModel, Model, ReadState, SearchState } from "./model.js";
+import {
+  DocsProps,
+  initialModel,
+  Model,
+  ReadState,
+  SearchState,
+} from "./model.js";
 
 const sameRoute = Schema.toEquivalence(AppRoute);
 
 export const DocsPage = Html.component({
   name: "DocsPage",
+  props: DocsProps,
   model: Model,
   message: Message,
 }).make({
@@ -107,5 +114,5 @@ export const DocsPage = Html.component({
         : $.model,
     UpdatedQuery: ($, { value }) => $.evolve({ query: value }),
   },
-  view,
+  view: (h, model) => view(h, model, h.props.showAgentGuide ?? true),
 });

@@ -1,5 +1,6 @@
 import { approximateTokens, formatBytes, utf8Bytes } from "../src/byte-size.ts";
 import { canonicalMarkdownLinks } from "../src/markdown-links.ts";
+import { publishAgentGuide } from "./agent-discovery.ts";
 
 export interface LlmsFullPage {
   readonly bodyMarkdown: string;
@@ -51,6 +52,10 @@ ${source.agentPointer.trim()}
 `;
 
 export const llmsFullText = (source: LlmsFullSource) => {
+  if (!publishAgentGuide) {
+    return "";
+  }
+
   const text = body(source);
   const estimate = utf8Bytes(text) + utf8Bytes(header(source, 0)) + 8;
 

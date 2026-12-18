@@ -24,8 +24,8 @@ export {
   swagSubmitNamespaceId,
 } from "@rat-stack/swag-server/swag-limits";
 
-export const swagRoutes = (options: SwagOptions | undefined) =>
-  routes(options, { swagPage, swagWallPage });
+export const swagRoutes = (options: SwagOptions | undefined, hosted = true) =>
+  routes(options, { swagPage, swagWallPage }, hosted);
 
 export const swagRequestMiddleware = (
   options: SwagOptions | undefined,

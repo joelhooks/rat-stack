@@ -27,8 +27,16 @@ const offline = (body: string) =>
     headers: { "cache-control": "no-store" },
   });
 
-export const swagRoutes = (_options: undefined) =>
+export const swagRoutes = (_options: undefined, hosted = true) =>
   Layer.mergeAll(
-    HttpRouter.add("GET", "/swag", offline(swagPage(Option.none()))),
+    HttpRouter.add(
+      "GET",
+      "/swag",
+      offline(
+        hosted
+          ? swagPage(Option.none())
+          : "# Swag from ratstack.sh\n\nSwag requests are offline. [View the wall](/swag/wall).\n"
+      )
+    ),
     HttpRouter.add("GET", "/swag/wall", offline(swagWallPage(Option.none())))
   );

@@ -1,5 +1,19 @@
 import type { ContentCatalogData } from "./content-data.js";
 
+export const isAgentPath = (pathname: string) =>
+  pathname === "/llms.txt" ||
+  pathname === "/llms-full.txt" ||
+  pathname === "/auth.md" ||
+  pathname === "/api" ||
+  pathname.startsWith("/api/") ||
+  pathname === "/mcp" ||
+  pathname.startsWith("/mcp/") ||
+  pathname === "/openapi.json" ||
+  pathname.startsWith("/openapi.json/") ||
+  pathname === "/a2a" ||
+  pathname.startsWith("/a2a/") ||
+  pathname.startsWith("/.well-known/");
+
 export const agentSkillPath = (name: string) =>
   `/.well-known/agent-skills/${name}/SKILL.md` as const;
 

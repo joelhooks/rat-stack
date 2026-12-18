@@ -11,6 +11,7 @@ import {
 import type { ReaderPageFlags } from "../client/reader/model.js";
 import { withReaderHead } from "./reader-document.js";
 import type { EffectUiAssets } from "./reader-document.js";
+import { readerProps } from "./reader-effect-ui-props.js";
 import { renderEffectUiCafe } from "./reader-effect-ui.js";
 
 export const renderDocsPage = Effect.fn("reader.renderDocsPage")(
@@ -18,7 +19,9 @@ export const renderDocsPage = Effect.fn("reader.renderDocsPage")(
     page: ReaderPageFlags,
     assets: typeof EffectUiAssets.Type
   ) {
-    const props = {};
+    const props = readerProps(page).showAgentGuide
+      ? {}
+      : { showAgentGuide: false };
 
     const rendered = yield* HtmlServer.renderToHtml(DocsPage, props).pipe(
       Effect.provide(docsCommands)
