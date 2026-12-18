@@ -1,6 +1,4 @@
-import type { RequirementsOf } from "@rat-stack/capability/contract";
-import { measureGuide, toGuide } from "@rat-stack/capability/guide";
-import { toHttpApi } from "@rat-stack/capability/http-api";
+import type { LegacyMcpRouter } from "@rat-stack/capability/legacy-mcp";
 import { CafeDirectory } from "@rat-stack/core/cafe-directory";
 import { personProfile } from "@rat-stack/core/cafe-people";
 import { AssetReadError } from "@rat-stack/core/contracts";
@@ -10,57 +8,38 @@ import { IntakeTicket } from "@rat-stack/core/intake";
 import type { InterestTokens } from "@rat-stack/core/interest";
 import { webCryptoLayer } from "@rat-stack/core/web-crypto";
 import { Learner } from "@rat-stack/learn/learner";
-import * as AlchemyHttp from "alchemy/Http";
-import {
-  Cause,
-  Context,
-  Effect,
-  Layer,
-  Option,
-  Predicate,
-  Schema,
-} from "effect";
-import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
+import type * as AlchemyHttp from "alchemy/Http";
+import type { Context } from "effect";
+import { Cause, Effect, Layer, Option, Predicate, Schema } from "effect";
 import * as HttpHeaders from "effect/http/Headers";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { a2aError, decodeA2aRequest, handleA2aRequest } from "./a2a.js";
 import { feedbackRequestMiddleware } from "./agent-feedback/feedback-request.js";
 import type { AgentFeedbackOptions } from "./agent-feedback/feedback-request.js";
 import {
-  llmsText,
+  agentRoutes,
+  protectAgents,
+  discoveryPaths,
+  executorSkillsIndexPath,
+} from "./agent-front-door.js";
+import type { WebBotAuthOptions } from "./agent-front-door.js";
+import {
   resourcesIndexMarkdown,
   searchResultsMarkdown,
   sitemapMarkdown,
 } from "./agent-router.js";
-import { apiDecodeRefusal } from "./api-refusal.js";
 import { cafeDirectoryLayer } from "./cafe-directory.js";
 import { cafeAtomFeed } from "./cafe-feed.js";
-import {
-  authenticatedCapabilities,
-  capabilities,
-  contentCapabilities,
-  listCafeNews,
-  search,
-} from "./capabilities/index.js";
+import { listCafeNews, search } from "./capabilities/index.js";
 import { learnLayer } from "./capabilities/learn.js";
 import type { ContentCatalogData as ContentCatalog } from "./content-data.js";
 import { contentWithOrigin } from "./content-origin.js";
-import { cacheCompletedWhen, ContentStore } from "./content-store.js";
+import { ContentStore } from "./content-store.js";
 import {
-  a2aAgentCard,
-  agentSkillPath,
-  agentSkillsIndex,
-  apiCatalog,
-  ardManifest,
-  authMarkdown,
   linkHeaderForPage,
-  mcpServerCard,
-  mcpVersionText,
   robotsText,
   sitemapXml,
   staticContentVersion,
@@ -69,10 +48,6 @@ import {
 import { ErrorPageRenderer } from "./error-page-renderer.js";
 import { renderErrorPage } from "./error-page.js";
 import type { ErrorPage } from "./error-page.js";
-import {
-  executorSkillRoutes,
-  executorSkillsIndexPath,
-} from "./executor-skills.js";
 import { flagsLayer } from "./flags.js";
 import { privateHttpTracingLayer } from "./http-privacy.js";
 import { joinRequestMiddleware } from "./interest/join-request.js";
@@ -82,18 +57,10 @@ import { interestRoutes } from "./interest/routes.js";
 import type { InterestOptions } from "./interest/routes.js";
 import { UNSUBSCRIBE_PATH, unsubscribeRoutes } from "./interest/unsubscribe.js";
 import { disabledFeedbackRequests } from "./learn-feedback-off.js";
-import {
-  inspectMcpRequest,
-  legacySessionOf,
-  MODERN_MCP_VERSION,
-  routeLegacyMcp,
-} from "./legacy-mcp/routing.js";
-import type { LegacyMcpRouter, JsonRpcEnvelope } from "./legacy-mcp/routing.js";
-import type { modernMcpLayer } from "./mcp-surface.js";
 import { acceptedMediaTypes, acceptsHtml } from "./negotiation.js";
 import { logRequestIncident } from "./observability.js";
 import { promptLibraryLayer } from "./prompt-library.js";
-import type { RateLimitName, RateLimits } from "./rate-limits.js";
+import type { RateLimits } from "./rate-limits.js";
 import { IncidentDetails, NoVerifyDetails } from "./reader-error-page.js";
 import {
   hasSearchInput,
@@ -113,9 +80,8 @@ import {
 import type { SuggestionOptions } from "./suggestions/suggest-request.js";
 import { swagRequestMiddleware, swagRoutes } from "./swag/swag-request.js";
 import type { SwagOptions } from "./swag/swag-request.js";
-import { decodeEd25519PrivateJwk, publicKeyDirectory } from "./web-bot-auth.js";
 
-export type { LegacyMcpRouter } from "./legacy-mcp/routing.js";
+export type { LegacyMcpRouter } from "@rat-stack/capability/legacy-mcp";
 
 class EdgeCacheFailed extends Schema.TaggedError<
   EdgeCacheFailed,
@@ -128,12 +94,6 @@ class EdgeCacheFailed extends Schema.TaggedError<
 const markdown = (body: string) =>
   HttpServerResponse.text(body, {
     contentType: "text/markdown; charset=utf-8",
-  });
-
-const json = (body: Schema.Json, contentType = "application/json") =>
-  HttpServerResponse.jsonUnsafe(body, {
-    contentType,
-    headers: { "access-control-allow-origin": "*" },
   });
 
 const originOf = (request: HttpServerRequest.HttpServerRequest) =>
@@ -188,6 +148,9 @@ const searchNotFound = (request: HttpServerRequest.HttpServerRequest) => {
 
 const machinePath = (pathname: string) =>
   pathname === UNSUBSCRIBE_PATH ||
+  pathname === "/llms.txt" ||
+  pathname === "/llms-full.txt" ||
+  pathname === "/auth.md" ||
   pathname === "/api" ||
   pathname.startsWith("/api/") ||
   pathname === "/mcp" ||
@@ -203,24 +166,15 @@ export interface StaticResponseCache {
   readonly put: (request: Request, response: Response) => Promise<void>;
 }
 
-const staticPaths = new Set([
-  "/auth.md",
+const staticPaths = new Set<string>([
+  ...discoveryPaths,
   "/news.xml",
   "/community.xml",
-  "/llms.txt",
-  "/llms-full.txt",
-  "/openapi.json",
   "/resources",
   "/resources.md",
   "/robots.txt",
   "/sitemap.md",
   "/sitemap.xml",
-  "/.well-known/agent-card.json",
-  "/.well-known/agent.json",
-  "/.well-known/agent-skills/index.json",
-  "/.well-known/ai-catalog.json",
-  "/.well-known/api-catalog",
-  "/.well-known/mcp.json",
 ]);
 
 const staticCacheControl =
@@ -576,87 +530,6 @@ const staticCaching = (cache: StaticResponseCache) =>
     { global: true }
   );
 
-const RateLimited = Schema.String.annotate({
-  description:
-    "Rate limit exceeded for this IP or for execute globally. Retry after the number of seconds in Retry-After.",
-  httpApiStatus: 429,
-  identifier: "RateLimited",
-}).pipe(HttpApiSchema.asText({ contentType: "text/plain" }));
-
-export const apiProjection = toHttpApi("ratstack.sh", capabilities, {
-  decodeRefusal: apiDecodeRefusal,
-  errors: [RateLimited],
-  prefix: "/api",
-});
-
-const authenticatedApiProjection = toHttpApi(
-  "ratstack.sh",
-  authenticatedCapabilities,
-  {
-    decodeRefusal: apiDecodeRefusal,
-    errors: [RateLimited],
-    prefix: "/api",
-  }
-);
-
-const apiRoutes = HttpApiBuilder.layer(apiProjection.api, {
-  openapiPath: "/openapi.json",
-}).pipe(
-  Layer.provide(apiProjection.layer),
-  Layer.provide(AlchemyHttp.Platform)
-);
-
-const authenticatedApiRoutes = HttpApiBuilder.layer(
-  authenticatedApiProjection.api,
-  {
-    openapiPath: "/openapi.json",
-  }
-).pipe(
-  Layer.provide(authenticatedApiProjection.layer),
-  Layer.provide(AlchemyHttp.Platform)
-);
-
-const loadMcpSurface = Effect.promise(() => import("./mcp-surface.js"));
-
-const lazyMcpRoutes = (feedback: boolean) =>
-  HttpRouter.use(
-    Effect.fnUntraced(function* registerLazyMcp(router) {
-      const services =
-        yield* Effect.context<
-          Layer.Services<ReturnType<typeof modernMcpLayer>>
-        >();
-
-      const scope = yield* Effect.scope;
-      const memoMap = yield* Layer.makeMemoMap;
-
-      // oxlint-disable-next-line rat-stack-patterns/no-shared-pending-cache -- The Mischief router's layer scope owns this cache: one dynamic import and one MCP sub-router build over services captured at router construction, with no request-bound I/O.
-      const mcp = yield* Effect.cached(
-        loadMcpSurface.pipe(
-          Effect.flatMap((surface) =>
-            Layer.buildWithMemoMap(
-              Layer.provideMerge(
-                surface.modernMcpLayer(feedback),
-                HttpRouter.layer
-              ),
-              memoMap,
-              scope
-            )
-          ),
-          Effect.map((context) =>
-            // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- HttpRouter declares asHttpEffect's error as unknown upstream; the MCP transport answers every request itself, so a failure here is a defect.
-            Context.get(context, HttpRouter.HttpRouter)
-              .asHttpEffect()
-              .pipe(Effect.orDie)
-          ),
-          Effect.provideContext(services),
-          Effect.orDie
-        )
-      );
-
-      yield* router.add("*", "/mcp", Effect.flatten(mcp));
-    })
-  );
-
 const noVerifyResponse = (request: HttpServerRequest.HttpServerRequest) =>
   errorResponse(request, {
     code: 403,
@@ -708,40 +581,8 @@ const contentRoutes = Layer.unwrap(
     const store = yield* ContentStore;
     const cafe = yield* CafeDirectory;
 
-    const capabilityServices =
-      yield* Effect.context<RequirementsOf<typeof contentCapabilities>>();
-
-    const tools = toGuide(capabilities, { prefix: "/api" });
-
-    const codeModeTools = new Set<string>(
-      contentCapabilities.map((capability) => capability.contract.name)
-    );
-
-    const measuredTools = toGuide(contentCapabilities).filter(
-      (entry) => entry.measurable && entry.example !== undefined
-    ).length;
-
-    const toolBytes = yield* cacheCompletedWhen(
-      measureGuide(contentCapabilities).pipe(
-        Effect.provideContext(capabilityServices)
-      ),
-      (sizes) => sizes.size === measuredTools
-    );
-
     return Layer.mergeAll(
-      HttpRouter.add("GET", "/llms.txt", (request) =>
-        Effect.gen(function* renderAgentGuide() {
-          const catalog = yield* store.catalog;
-
-          return markdown(
-            llmsText(originOf(request), catalog, {
-              codeModeTools,
-              toolBytes: yield* toolBytes,
-              tools,
-            })
-          );
-        })
-      ),
+      sitemapRoutes(store),
       ...(["/tokenmaxx", "/tokenmaxx.md"] as const).map((path) =>
         HttpRouter.add("GET", path, () =>
           Option.isSome(tickets)
@@ -749,13 +590,6 @@ const contentRoutes = Layer.unwrap(
                 Effect.provideService(IntakeTicket, tickets.value)
               )
             : tokenmaxxResponse
-        )
-      ),
-      HttpRouter.add("GET", "/llms-full.txt", (request) =>
-        store.llmsFull.pipe(
-          Effect.map((text) =>
-            markdown(contentWithOrigin(text, originOf(request)))
-          )
         )
       ),
       ...(["/sitemap.md"] as const).map((path) =>
@@ -855,70 +689,6 @@ const contentRoutes = Layer.unwrap(
           )
         )
       ),
-      HttpRouter.add("GET", "/auth.md", markdown(authMarkdown)),
-      sitemapRoutes(store),
-      HttpRouter.add(
-        "GET",
-        "/.well-known/agent-skills/index.json",
-        store.catalog.pipe(
-          Effect.map((catalog) => json(agentSkillsIndex(catalog)))
-        )
-      ),
-      executorSkillRoutes(store),
-      HttpRouter.add("GET", "/.well-known/ai-catalog.json", (request) =>
-        Effect.succeed(json(ardManifest(originOf(request))))
-      ),
-      ...(
-        ["/.well-known/agent-card.json", "/.well-known/agent.json"] as const
-      ).map((path) =>
-        HttpRouter.add("GET", path, (request) =>
-          Effect.succeed(
-            json(a2aAgentCard(originOf(request)), "application/a2a+json")
-          )
-        )
-      ),
-      HttpRouter.add("POST", "/a2a", (request) =>
-        request.json.pipe(
-          Effect.flatMap(decodeA2aRequest),
-          Effect.flatMap(handleA2aRequest),
-          Effect.map((response) => json(response, "application/a2a+json")),
-          Effect.orElseSucceed(() =>
-            json(a2aError(-32_600, "Invalid Request"), "application/a2a+json")
-          )
-        )
-      ),
-      HttpRouter.add("GET", "/.well-known/api-catalog", (request) =>
-        Effect.succeed(
-          json(apiCatalog(originOf(request)), "application/linkset+json")
-        )
-      ),
-      HttpRouter.add("GET", "/.well-known/mcp.json", (request) =>
-        Effect.succeed(json(mcpServerCard(originOf(request))))
-      ),
-      HttpRouter.add(
-        "GET",
-        "/.well-known/agent-skills/:name/SKILL.md",
-        (request) =>
-          store.catalog.pipe(
-            Effect.flatMap((catalog) => {
-              const { pathname } = new URL(request.url, "https://ratstack.sh");
-
-              const skill = catalog.resources.find(
-                (resource) =>
-                  resource.kind === "skill" &&
-                  agentSkillPath(resource.name) === pathname
-              );
-
-              return skill === undefined
-                ? Effect.succeed(
-                    HttpServerResponse.text("Not found.\\n", { status: 404 })
-                  )
-                : store
-                    .read(skill.id)
-                    .pipe(Effect.map((resource) => markdown(resource.text)));
-            })
-          )
-      ),
       ...(["/--no-verify", "/no-verify"] as const).map((path) =>
         HttpRouter.add("GET", path, (request) => noVerifyResponse(request))
       ),
@@ -948,191 +718,6 @@ const contentRoutes = Layer.unwrap(
     );
   })
 );
-
-const exceededMessage = (name: RateLimitName) =>
-  `${name} rate limit exceeded; retry after 60 seconds.`;
-
-export const rateLimitResponse = (
-  request: HttpServerRequest.HttpServerRequest,
-  name: RateLimitName,
-  mcpToolCall: boolean
-) => {
-  const message = exceededMessage(name);
-
-  const surface = request.url.startsWith("/mcp") ? "mcp" : "http";
-
-  const refused = Effect.logWarning("rate limit refused", {
-    limit: name,
-    surface,
-  });
-
-  if (surface === "http") {
-    return refused.pipe(
-      Effect.as(
-        HttpServerResponse.text(message, {
-          headers: { "retry-after": "60" },
-          status: 429,
-        })
-      )
-    );
-  }
-
-  return refused.pipe(
-    Effect.andThen(inspectMcpRequest(request)),
-    Effect.map((envelope) =>
-      HttpServerResponse.jsonUnsafe(
-        mcpToolCall
-          ? {
-              id: envelope?.id ?? null,
-              jsonrpc: "2.0",
-              result: {
-                content: [{ text: message, type: "text" }],
-                isError: true,
-              },
-            }
-          : {
-              error: { code: -32_000, message },
-              id: envelope?.id ?? null,
-              jsonrpc: "2.0",
-            },
-        { headers: { "retry-after": "60" } }
-      )
-    )
-  );
-};
-
-interface McpRequestRouting {
-  readonly envelope: typeof JsonRpcEnvelope.Type | null;
-  readonly isApi: boolean;
-  readonly isExecute: boolean;
-  readonly isMcp: boolean;
-  readonly mcpToolCall: boolean;
-  readonly modernMcp: boolean;
-}
-
-const routingOf = Effect.fnUntraced(function* routingOf(
-  request: HttpServerRequest.HttpServerRequest
-) {
-  const path = new URL(request.url, "https://ratstack.sh").pathname;
-  const isMcp = path === "/mcp";
-
-  const modernMcp =
-    request.headers["mcp-protocol-version"] === MODERN_MCP_VERSION;
-
-  const envelope =
-    isMcp && !modernMcp && request.method === "POST"
-      ? yield* inspectMcpRequest(request)
-      : null;
-
-  const mcpMethod = request.headers["mcp-method"] ?? envelope?.method;
-  const mcpToolName = request.headers["mcp-name"] ?? envelope?.params?.name;
-  const mcpToolCall = isMcp && mcpMethod === "tools/call";
-
-  return {
-    envelope,
-    isApi: path === "/api" || path.startsWith("/api/"),
-    isExecute:
-      path === "/api/execute" || (mcpToolCall && mcpToolName === "execute"),
-    isMcp,
-    mcpToolCall,
-    modernMcp,
-  } satisfies McpRequestRouting;
-});
-
-const firstExceededLimit = Effect.fn("firstExceededLimit")(
-  function* firstExceededLimit(
-    rateLimits: RateLimits,
-    request: HttpServerRequest.HttpServerRequest,
-    routing: McpRequestRouting
-  ) {
-    const clientIp = request.headers["cf-connecting-ip"] ?? "unknown";
-
-    const checks: readonly (readonly [RateLimitName, string])[] = [
-      ["API_PER_IP", clientIp],
-      ...(routing.isExecute
-        ? ([
-            ["EXECUTE_PER_IP", clientIp],
-            ["EXECUTE_GLOBAL", "global"],
-          ] as const)
-        : []),
-    ];
-
-    for (const [name, key] of checks) {
-      if (!(yield* rateLimits.limit(name, key))) {
-        return name;
-      }
-    }
-
-    return null;
-  }
-);
-
-const needsVersionHelp = (
-  request: HttpServerRequest.HttpServerRequest,
-  routing: McpRequestRouting
-) =>
-  routing.isMcp &&
-  (request.method === "GET" ||
-    (request.method === "POST" &&
-      request.headers["mcp-protocol-version"] === undefined &&
-      routing.envelope?.method === "initialize"));
-
-const requestProtection = (options: {
-  readonly legacyMcp?: LegacyMcpRouter;
-  readonly rateLimits?: RateLimits;
-}) =>
-  HttpRouter.middleware(
-    (httpEffect) =>
-      Effect.gen(function* protectRequest() {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const routing = yield* routingOf(request);
-
-        if (
-          (routing.isMcp || routing.isApi) &&
-          options.rateLimits !== undefined
-        ) {
-          const exceeded = yield* firstExceededLimit(
-            options.rateLimits,
-            request,
-            routing
-          );
-
-          if (exceeded !== null) {
-            return yield* rateLimitResponse(
-              request,
-              exceeded,
-              routing.mcpToolCall
-            );
-          }
-        }
-
-        const session =
-          options.legacyMcp === undefined
-            ? null
-            : yield* legacySessionOf(request, routing).pipe(
-                Effect.provide(webCryptoLayer)
-              );
-
-        if (session !== null && options.legacyMcp !== undefined) {
-          return yield* routeLegacyMcp(
-            options.legacyMcp,
-            request,
-            session,
-            routing
-          );
-        }
-
-        if (needsVersionHelp(request, routing)) {
-          return HttpServerResponse.text(mcpVersionText(originOf(request)), {
-            contentType: "text/plain; charset=utf-8",
-            status: request.method === "POST" ? 400 : 200,
-          });
-        }
-
-        return yield* httpEffect;
-      }),
-    { global: true }
-  );
 
 const discoveryPath = (pagePath: string, catalog: ContentCatalog) => {
   const page = staticAssetPagePath(pagePath, catalog);
@@ -1200,17 +785,19 @@ export const readerResponseHeaders =
     response: HttpServerResponse.HttpServerResponse,
     origin: string
   ) =>
-    discoveryLink(store, pagePath, response.status, origin).pipe(
-      Effect.catchTag("AssetReadError", () =>
-        Effect.succeed(linkHeaderForPage(undefined, origin))
-      ),
-      Effect.map((link) =>
-        secureResponse(
-          HttpServerResponse.setHeader(response, "Link", link),
-          readerPagePolicy(pagePath)
-        )
-      )
-    );
+    discoveryPaths.length === 0
+      ? Effect.succeed(secureResponse(response, readerPagePolicy(pagePath)))
+      : discoveryLink(store, pagePath, response.status, origin).pipe(
+          Effect.catchTag("AssetReadError", () =>
+            Effect.succeed(linkHeaderForPage(undefined, origin))
+          ),
+          Effect.map((link) =>
+            secureResponse(
+              HttpServerResponse.setHeader(response, "Link", link),
+              readerPagePolicy(pagePath)
+            )
+          )
+        );
 
 const errorTitles = new Map([
   [400, "Bad request"],
@@ -1312,11 +899,6 @@ const securityHeadersMiddleware = HttpRouter.middleware(
   { global: true }
 );
 
-export interface WebBotAuthOptions {
-  readonly enabled: boolean;
-  readonly privateJwk?: string | undefined;
-}
-
 export interface MischiefRouteOptions {
   readonly flags?: Flags["Service"] | undefined;
   readonly feedback?:
@@ -1337,47 +919,14 @@ export interface MischiefRouteOptions {
   readonly assets?: StaticAssets["Service"] | undefined;
   readonly interest?: Omit<InterestOptions, "rateLimits"> | undefined;
   readonly joinTokens?: Context.Context<InterestTokens> | undefined;
-  readonly legacyMcp?: LegacyMcpRouter;
+  readonly legacyMcp?: LegacyMcpRouter | undefined;
   readonly rateLimits?: RateLimits;
   readonly staticCache?: StaticResponseCache | undefined;
   readonly suggestions?: Omit<SuggestionOptions, "rateLimits"> | undefined;
   readonly agentFeedback?: Omit<AgentFeedbackOptions, "rateLimits"> | undefined;
   readonly swag?: SwagOptions | undefined;
-  readonly webBotAuth?: WebBotAuthOptions;
+  readonly webBotAuth?: WebBotAuthOptions | undefined;
 }
-
-const webBotAuthResponse = (options: WebBotAuthOptions) => {
-  if (!options.enabled) {
-    return HttpServerResponse.text("Not found.\n", {
-      contentType: "text/plain; charset=utf-8",
-      status: 404,
-    });
-  }
-
-  if (options.privateJwk === undefined) {
-    return HttpServerResponse.text("Web Bot Auth key is not configured.\n", {
-      contentType: "text/plain; charset=utf-8",
-      status: 503,
-    });
-  }
-
-  return decodeEd25519PrivateJwk(options.privateJwk).pipe(
-    Effect.map((key) => json(publicKeyDirectory(key))),
-    Effect.orElseSucceed(() =>
-      HttpServerResponse.text("Web Bot Auth key is invalid.\n", {
-        contentType: "text/plain; charset=utf-8",
-        status: 503,
-      })
-    )
-  );
-};
-
-const webBotAuthRoutes = (options: WebBotAuthOptions) =>
-  HttpRouter.add(
-    "GET",
-    "/.well-known/http-message-signatures-directory",
-    webBotAuthResponse(options)
-  );
 
 const contentRequests = (
   store: ContentStore["Service"],
@@ -1449,7 +998,7 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
         }),
         swagRoutes(options.swag),
         swagRequestMiddleware(options.swag, store),
-        options.feedback === undefined ? apiRoutes : authenticatedApiRoutes,
+        agentRoutes(options),
         options.feedback?.routes ?? Layer.empty,
         options.interest === undefined
           ? Layer.empty
@@ -1457,17 +1006,13 @@ export const mischiefRoutes = (options: MischiefRouteOptions = {}) =>
               ...options.interest,
               rateLimits: options.rateLimits,
             }),
-        lazyMcpRoutes(options.feedback !== undefined),
         securityHeadersMiddleware,
         errorPages,
-        options.rateLimits === undefined && options.legacyMcp === undefined
-          ? Layer.empty
-          : requestProtection(options),
-        linkHeaders(store),
+        protectAgents(options),
+        discoveryPaths.length === 0 ? Layer.empty : linkHeaders(store),
         options.staticCache === undefined
           ? Layer.empty
           : staticCaching(options.staticCache),
-        webBotAuthRoutes(options.webBotAuth ?? { enabled: false }),
         assetRoutes(assets, store)
       ).pipe(
         Layer.provideMerge(

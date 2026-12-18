@@ -1,5 +1,12 @@
 export const siteCartridges = [
   {
+    name: "agent-front-door",
+    messageId: "agentFrontDoorSeam",
+    seam: "apps/site/src/agent-front-door.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/agent-front-door",
+  },
+  {
     name: "code-mode",
     messageId: "codeModeSeam",
     seam: "apps/site/src/code-mode.ts",

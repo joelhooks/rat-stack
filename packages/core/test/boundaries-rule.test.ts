@@ -230,6 +230,28 @@ describe("architecture boundary rules", () => {
     }
   });
 
+  lintTest("lets only the site seam import the agent front door", (fixture) => {
+    for (const source of [
+      'import { agentRoutes } from "@rat-stack/agent-front-door";',
+      'export * from "@rat-stack/agent-front-door/cloudflare";',
+      'const disabled = import("@rat-stack/agent-front-door/mcp");',
+      'export * from "../../../../packages/agent-front-door/src/cloudflare.js";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "apps/infra/src",
+        "packages/core/test",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the agent front door cartridge directly."
+        );
+      }
+
+      fixture("packages/agent-front-door/test", source).passes();
+    }
+  });
+
   lintTest("lets only the site seam import learn feedback", (fixture) => {
     for (const source of [
       'import { feedbackInfrastructure } from "@rat-stack/learn-feedback";',

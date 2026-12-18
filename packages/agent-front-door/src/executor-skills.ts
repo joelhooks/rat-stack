@@ -3,8 +3,6 @@ import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import type { ContentStore } from "./content-store.js";
-
 const root = "/.well-known/agent-skills/executor";
 
 export const executorSkillsIndexPath = `${root}/index.json`;
@@ -20,19 +18,21 @@ const index = (skills: typeof SkillBundle.Type) => ({
 const fileUrl = (name: string, path: string) =>
   `${root}/${name}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-export const executorSkillRoutes = (store: ContentStore["Service"]) =>
+export const executorSkillRoutes = <E>(
+  skillsSource: Effect.Effect<typeof SkillBundle.Type, E>
+) =>
   Layer.merge(
     HttpRouter.add(
       "GET",
       executorSkillsIndexPath,
-      store.skills.pipe(
+      skillsSource.pipe(
         Effect.map((skills) => HttpServerResponse.jsonUnsafe(index(skills)))
       )
     ),
     HttpRouter.add("GET", `${root}/*`, (request) =>
-      store.skills.pipe(
+      skillsSource.pipe(
         Effect.map((skills) => {
-          const { pathname } = new URL(request.url, "https://ratstack.sh");
+          const { pathname } = new URL(request.url, "https://localhost");
 
           for (const skill of skills) {
             const file = skill.files.find(

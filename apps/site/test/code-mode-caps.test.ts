@@ -7,6 +7,7 @@ import { ConfigProvider, Effect, Layer, Option, Schema } from "effect";
 import type { ConfigError } from "effect/Config";
 import type * as Scope from "effect/Scope";
 
+import { legacyMcpSandbox, legacyMcpRuntime } from "../src/agent-front-door.js";
 import type { MischiefRouteOptions } from "../src/app.js";
 import { sandboxLimits, WorkerRpcRuntime } from "../src/code-mode.js";
 import type {
@@ -14,8 +15,6 @@ import type {
   WorkerLoaderBinding,
 } from "../src/code-mode.js";
 import { disabledFeedbackRequests } from "../src/learn-feedback-off.js";
-import { legacyMcpSandbox } from "../src/legacy-mcp/durable-object.js";
-import { legacyMcpRuntime } from "../src/legacy-mcp/runtime.js";
 import type { RateLimitBindings } from "../src/rate-limits.js";
 import { makeMischief } from "../src/worker.js";
 import {

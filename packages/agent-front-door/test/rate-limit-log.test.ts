@@ -3,13 +3,12 @@ import { Effect, Logger, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
-import { rateLimitResponse } from "../src/app.js";
+import { rateLimitResponse } from "../src/protection.js";
 
 const Name = Schema.Literals([
   "API_PER_IP",
   "EXECUTE_GLOBAL",
   "EXECUTE_PER_IP",
-  "INTEREST_PER_IP",
 ]);
 
 const Surface = Schema.Literals(["http", "mcp-tool", "mcp-other"]);

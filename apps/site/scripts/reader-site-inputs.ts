@@ -12,7 +12,7 @@ import {
   tubeRoutes,
 } from "../src/bundled-content.generated.ts";
 import { ContentCatalog } from "../src/content-data.ts";
-import { markdownDiscoveryLinks } from "../src/content-links.ts";
+import { markdownDiscoveryLinks } from "./agent-discovery.ts";
 import { compileReaderNodes } from "./reader-body-document.ts";
 import { ReaderInputError } from "./reader-input-error.ts";
 

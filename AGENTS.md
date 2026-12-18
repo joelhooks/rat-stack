@@ -40,6 +40,9 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/capability`**:
   - Path: `packages/capability`
   - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections
+- **`@rat-stack/agent-front-door`**:
+  - Path: `packages/agent-front-door`
+  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the interest and swag limits. Workshop shares session primitives through capability. See the package README for removal and retention.
 - **`@rat-stack/code-mode`**:
   - Path: `packages/code-mode`
   - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.

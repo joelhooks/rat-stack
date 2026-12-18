@@ -45,6 +45,9 @@ export const readerProps = (flags: ReaderPageFlags): ReaderPageProps => {
   const { path, sourcePath, status } = flags.page;
 
   return {
+    showAgentGuide: flags.page.metadata.discoveryLinks.some(
+      (link) => link.rel === "describedby" && link.href === "/llms.txt"
+    ),
     bibliography: flags.bibliography,
     breadcrumb: flags.breadcrumb,
     copyPrompts: flags.copyPrompts,

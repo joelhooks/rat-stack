@@ -1,10 +1,10 @@
 import { expect, it } from "@effect/vitest";
+import { openLegacySession } from "@rat-stack/capability/legacy-mcp";
+import type { StoredSession } from "@rat-stack/capability/legacy-mcp";
 import { SWAG_OFFLINE } from "@rat-stack/core/swag";
 import { Effect, Option, Ref, Schema } from "effect";
 
-import { legacyMcpRuntime } from "../src/legacy-mcp/runtime.js";
-import { openLegacySession } from "../src/legacy-mcp/session.js";
-import type { StoredSession } from "../src/legacy-mcp/session.js";
+import { legacyMcpRuntime } from "../src/agent-front-door.js";
 import { TestSandbox } from "./test-sandbox.js";
 
 type Forward = (request: Request) => Effect.Effect<Response>;

@@ -922,6 +922,8 @@ const noCrossLayerImports = defineRule({
         "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
       codeModeSeam:
         "This module reaches the code mode cartridge directly. Removing the sandbox would leave this import unresolved. Fix: wire the adapter only in `apps/site/src/code-mode.ts`.",
+      agentFrontDoorSeam:
+        "This module reaches the agent front door cartridge directly. Removal would leave this import unresolved. Fix: wire the transports only in `apps/site/src/agent-front-door.ts`.",
       crashSeam:
         "This module reaches the crash cartridge directly. Removing the archive would leave this import unresolved. Fix: wire the tail only in `apps/site/src/crash.ts`.",
       eventsSeam:

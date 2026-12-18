@@ -9,6 +9,7 @@ import { ReaderBreadcrumb, ReaderNodeSchema } from "../reader-node.js";
 import { TubeProps } from "../tube/effect-ui-model.js";
 
 export const ReaderProps = Schema.Struct({
+  showAgentGuide: Schema.Boolean,
   bibliography: Schema.Array(bibliographySourceSchema),
   breadcrumb: Schema.OptionFromOptional(ReaderBreadcrumb),
   copyPrompts: Schema.Array(CopyPrompt),
