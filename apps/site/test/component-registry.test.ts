@@ -103,12 +103,33 @@ const pages = [
   ...loreSources,
 ];
 
+const corpusSectionBreak = "\n---\n";
+
+const corpusHead = (corpus: string) => {
+  const end = corpus.indexOf(corpusSectionBreak);
+
+  return end === -1 ? corpus : corpus.slice(0, end);
+};
+
+const pointerMentions = (text: string) => text.split("For agents:").length - 1;
+
+const llmsFull = llmsFullText("https://ratstack.sh");
+
 const markdownPages = [
   ...pages,
   { routePath: "/auth.md", text: authMarkdown },
-  { routePath: "/llms-full.txt", text: llmsFullText("https://ratstack.sh") },
+  { routePath: "/llms-full.txt", text: corpusHead(llmsFull) },
   { routePath: "/llms.txt", text: llmsText("https://ratstack.sh") },
 ];
+
+it.effect(
+  "/llms-full.txt mentions the agent pointer only in its head, before the first page section",
+  () =>
+    Effect.sync(() => {
+      expect(pointerMentions(llmsFull)).toBe(1);
+      expect(pointerMentions(corpusHead(llmsFull))).toBe(1);
+    })
+);
 
 it.effect.each(markdownPages)(
   "$routePath has exactly one registry pointer under its H1",
