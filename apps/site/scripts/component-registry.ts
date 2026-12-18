@@ -6,6 +6,7 @@ import {
 import { Predicate, Schema } from "effect";
 import type { Nodes, Root, RootContent } from "mdast";
 
+import { publishAgentGuide } from "./agent-discovery.ts";
 import { bibliographySourceSchema, copyPrompts } from "./component-data.ts";
 import type { BibliographySource, CopyPromptSpec } from "./component-data.ts";
 import { buildError, violation } from "./content-error.ts";
@@ -153,12 +154,15 @@ const coreComponents = {
     human: () => [],
   },
   AgentPointer: {
-    agent: pointerAgent,
-    human: () => [
-      html(
-        `<p class="agent-pointer visually-hidden" aria-hidden="true">${agentPointerHtml}</p>`
-      ),
-    ],
+    agent: () => (publishAgentGuide ? pointerAgent() : []),
+    human: () =>
+      publishAgentGuide
+        ? [
+            html(
+              `<p class="agent-pointer visually-hidden" aria-hidden="true">${agentPointerHtml}</p>`
+            ),
+          ]
+        : [],
   },
   CopyPrompt: {
     agent(input) {
@@ -961,7 +965,9 @@ export const assertAgentPointerLayout = (
   });
 
   const expected =
-    pagePath === "/llms.txt" || pagePath === "/tokenmaxx" ? 0 : 1;
+    !publishAgentGuide || pagePath === "/llms.txt" || pagePath === "/tokenmaxx"
+      ? 0
+      : 1;
 
   const heading = root.children.findIndex(
     (node) => node.type === "heading" && node.depth === 1

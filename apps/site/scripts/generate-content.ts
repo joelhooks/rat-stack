@@ -74,7 +74,6 @@ import {
   contentPagePath,
   indexedEntriesPath,
 } from "../src/content-data.ts";
-import { markdownDiscoveryLinks } from "../src/content-links.ts";
 import { contentWithOrigin } from "../src/content-origin.ts";
 import { publicPaths, sitemapPaths } from "../src/content-routes.ts";
 import { tokenmaxxTitle } from "../src/house-ad-copy.ts";
@@ -82,6 +81,10 @@ import {
   readText as agentTextOf,
   withoutPagePointers,
 } from "../src/page-chrome.ts";
+import {
+  markdownDiscoveryLinks,
+  publishAgentGuide,
+} from "./agent-discovery.ts";
 import { buildBacklinkIndex } from "./backlink-lib.ts";
 import {
   allStarsIndexMarkdown,
@@ -560,7 +563,7 @@ const renderDocument = Effect.fn("renderDocument")(function* renderDocument(
   const document = `<!doctype html>
 <html lang="en">
 <head>${rendered.head}${props.noindex === true ? "" : structuredData({ dates: props.contentDates ?? {}, description: props.description, origin: props.origin, path: props.path, title: props.breadcrumbName ?? props.title })}</head>
-<body>${props.path === "/tokenmaxx" ? "" : `<!-- ${agentPointerHtml} -->`}${rendered.body}</body>
+<body>${!publishAgentGuide || props.path === "/tokenmaxx" ? "" : `<!-- ${agentPointerHtml} -->`}${rendered.body}</body>
 </html>`;
 
   if (
@@ -2017,7 +2020,7 @@ const program = Effect.gen(function* generateContent() {
     "",
     entryList(systemTexts),
     "",
-    "The [interest signup](/systems/interest) page separates submission, confirmation, and delivery. [Devtools](/systems/devtools) stays development-only. The [hosted agent front door](/systems/agent-front-door) records discovery, MCP versions, API, A2A, and sandbox limits; extracting it into a generic cartridge remains future work.",
+    "The [interest signup](/systems/interest) page separates submission, confirmation, and delivery. [Devtools](/systems/devtools) stays development-only. The [agent front door cartridge](/systems/agent-front-door) handles discovery, HTTP, MCP and A2A. The site selects the tools and supplies the code mode sandbox.",
     "",
   ].join("\n");
 

@@ -35,7 +35,7 @@ const inSection = (section: string, path: string) =>
 const link = (h: ReaderHtml, href: string, label: string) =>
   h.a.attr("href", href).children(label);
 
-export const siteHeader = (h: ReaderHtml) =>
+export const siteHeader = (h: ReaderHtml, showAgentGuide: boolean) =>
   h.header
     .class(`${readerStyles.bounded} ${readerStyles.header}`)
     .children(
@@ -53,7 +53,9 @@ export const siteHeader = (h: ReaderHtml) =>
                   h.li.key(href).children(link(h, href, label))
                 )
               ),
-              h.ul(h.li(link(h, "/llms.txt", "agent guide")))
+              showAgentGuide
+                ? h.ul(h.li(link(h, "/llms.txt", "agent guide")))
+                : undefined
             )
         )
     );

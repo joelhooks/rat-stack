@@ -8,8 +8,8 @@
         "allowedUnstableApis": [
           "@effect/platform-node/NodeHttpClient",
           "@effect/platform-node/NodeHttpServer",
-          "@effect/platform-node/NodeServices",
           "@effect/platform-node/NodeRuntime",
+          "@effect/platform-node/NodeServices",
           "@effect/vitest",
           "effect/Arbitrary",
           "effect/FileSystem",
@@ -24,6 +24,7 @@
           "effect/cli/CliOutput",
           "effect/cli/Command",
           "effect/cli/Flag",
+          "effect/crypto/SecureRandom",
           "effect/http-api/HttpApi",
           "effect/http-api/HttpApiBuilder",
           "effect/http-api/HttpApiEndpoint",

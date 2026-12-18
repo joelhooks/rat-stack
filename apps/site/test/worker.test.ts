@@ -40,7 +40,7 @@ import { readText } from "../src/page-chrome.js";
 import { rateLimitsFrom } from "../src/rate-limits.js";
 import type {
   NativeRateLimitBinding,
-  RateLimitBindings,
+  RateLimitBindings as SiteBindings,
 } from "../src/rate-limits.js";
 import { AssetReadError } from "../src/static-assets-error.js";
 import {
@@ -145,6 +145,12 @@ class FakeRateLimitBinding implements NativeRateLimitBinding {
     return Promise.resolve({ success: this.#results.shift() ?? true });
   }
 }
+
+type RateLimitBindings = SiteBindings &
+  Record<
+    "API_PER_IP" | "EXECUTE_GLOBAL" | "EXECUTE_PER_IP",
+    NativeRateLimitBinding
+  >;
 
 const fakeRateLimitBindings = (
   overrides: Partial<RateLimitBindings> = {}

@@ -19,7 +19,8 @@ import { Clock, Effect, Layer, Logger, Redacted, Schema, Tracer } from "effect";
 import { HttpRouter } from "effect/http";
 
 import { scriptedIntakeLayer } from "../../../packages/core/test/fixtures/scripted-intake.js";
-import { apiProjection, mischiefRoutes } from "../src/app.js";
+import { apiProjection } from "../src/agent-front-door.js";
+import { mischiefRoutes } from "../src/app.js";
 import { memoryEvents } from "../src/events.js";
 import { toolkitProjection } from "../src/mcp-surface.js";
 import { TestSandbox } from "./test-sandbox.js";

@@ -5,7 +5,7 @@ Workshop serves the published Tokenmaxx directory and setup help. The site build
 ## Wire the cartridge
 
 1. Add `"@rat-stack/workshop": "workspace:*"` to the site's dependencies.
-2. In `apps/site/src/workshop.ts`, call `defineWorkshop` from `@rat-stack/workshop/cloudflare` with the entry URL, private observability, generated content version, scoped asset upload, asset reader Layer and the site's legacy MCP routing and session helpers. The root export provides `workshopAssets`, the reader service and the HTTP, RPC and MCP composition.
+2. In `apps/site/src/workshop.ts`, call `defineWorkshop` from `@rat-stack/workshop/cloudflare` with the entry URL, private observability, generated content version, scoped asset upload, asset reader Layer and the shared routing and session helpers from `@rat-stack/capability/legacy-mcp`. The root export provides `workshopAssets`, the reader service and the HTTP, RPC and MCP composition.
 3. Export the resulting `Workshop` as default and `yield* Workshop` in `apps/infra/alchemy.run.ts`. The same entry is measured by `pnpm --filter @rat-stack/site startup:check`. Keep it outside Mischief.
 
 Cloudflare routes on ratstack.sh cover `/tokenmaxx/mcp*`, `/tokenmaxx/rpc*`, `/tokenmaxx/api/*` and `/tokenmaxx/openapi.json`. MCP and RPC expose the directory and attendee help. Only the HTTP API includes operator actions. The existing help settings read `TOKENMAXX_ATTENDEE_HASHES`, `TOKENMAXX_TEST_HASHES`, `TOKENMAXX_WORKSHOP_CODE` and `TOKENMAXX_HELP_OPERATOR_TOKEN`. Keep their values private.

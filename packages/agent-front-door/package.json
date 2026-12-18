@@ -1,0 +1,65 @@
+{
+  "name": "@rat-stack/agent-front-door",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./cloudflare": {
+      "types": "./src/cloudflare.ts",
+      "import": "./dist/cloudflare.js",
+      "default": "./dist/cloudflare.js"
+    },
+    "./mcp": {
+      "types": "./src/mcp.ts",
+      "import": "./dist/mcp.js",
+      "default": "./dist/mcp.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/agent-front-door... run --silent build"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@rat-stack/capability": "workspace:*",
+    "@rat-stack/core": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Serve capability contracts over HTTP and MCP, answer A2A requests and publish discovery documents.",
+      "systems": [
+        "agent-front-door"
+      ],
+      "resources": {
+        "summary": "LegacyMcp sessions, three native rate limits and four optional DNS-AID records",
+        "sourcePath": "packages/agent-front-door/src/cloudflare.ts",
+        "exportName": "defineLegacyMcp"
+      },
+      "pullOut": "Re-export ./agent-front-door-off.js from apps/site/src/agent-front-door.ts and remove the site dependency and package. Follow the README for tests and DNS.",
+      "retainedState": "DNS-AID records retain on removal. Preserve or explicitly retire LegacyMcp session storage before applying a plan."
+    }
+  }
+}

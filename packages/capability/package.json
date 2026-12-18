@@ -146,6 +146,11 @@
       "types": "./src/code-mode.ts",
       "import": "./dist/code-mode.js",
       "default": "./dist/code-mode.js"
+    },
+    "./legacy-mcp": {
+      "types": "./src/legacy-mcp.ts",
+      "import": "./dist/legacy-mcp.js",
+      "default": "./dist/legacy-mcp.js"
     }
   },
   "scripts": {

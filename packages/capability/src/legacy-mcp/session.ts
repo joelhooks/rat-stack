@@ -56,7 +56,7 @@ const withSessionId = (
   });
 };
 
-const presentAs = (response: Response, externalId: string) => {
+const presentAs = (response: Response, externalId: string): Response => {
   if (!response.headers.has(SESSION_HEADER)) {
     return response;
   }
@@ -71,7 +71,9 @@ const presentAs = (response: Response, externalId: string) => {
   });
 };
 
-export const legacySessionNotFound = (id: string | number | null | undefined) =>
+export const legacySessionNotFound = (
+  id: string | number | null | undefined
+): Response =>
   Response.json(
     {
       error: { code: -32_001, message: "Session not found" },
@@ -87,7 +89,14 @@ const initializedNotification = JSON.stringify({
 });
 
 export const openLegacySession = Effect.fn("openLegacySession")(
-  function* openLegacySession<R = never>(options: LegacySessionOptions<R>) {
+  function* openLegacySession<R = never>(
+    options: LegacySessionOptions<R>
+  ): Effect.fn.Return<{
+    readonly handle: (
+      request: Request,
+      externalId: string
+    ) => Effect.Effect<Response, never, R>;
+  }> {
     const { forward, storage } = options;
     const runtimeId = yield* Ref.make(Option.none<string>());
 

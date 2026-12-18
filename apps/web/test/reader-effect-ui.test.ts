@@ -412,4 +412,32 @@ it.layer(TestHost.layer())((test) => {
         ).toBe("prompts");
       }).pipe(Effect.provide(NodeServices.layer))
   );
+
+  test.effect(
+    "reader navigation and agent pointers follow the published guide",
+    () =>
+      Effect.gen(function* guideLinks() {
+        const { page } = readerFlagsFixture;
+
+        for (const enabled of [false, true]) {
+          const discoveryLinks = enabled ? page.metadata.discoveryLinks : [];
+
+          const props = readerProps({
+            ...readerFlagsFixture,
+            page: { ...page, metadata: { ...page.metadata, discoveryLinks } },
+          });
+
+          const { container } = yield* ssr(ReaderPage, props);
+          expect(
+            container.querySelector('nav a[href="/llms.txt"]') !== null
+          ).toBe(enabled);
+          expect(container.querySelector(".agent-pointer") !== null).toBe(
+            enabled
+          );
+          expect(
+            container.querySelector('nav a[href="/search"]')
+          ).not.toBeNull();
+        }
+      })
+  );
 });
