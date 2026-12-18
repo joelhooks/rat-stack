@@ -1077,5 +1077,19 @@
       ],
       "reason": "Local CLI cafe directory, also behind the local serve and mcp commands; it re-reads per call on the operator's machine, never in a Worker."
     }
+  ],
+  "apps/site/test/cartridge-removal.test.ts": [
+    {
+      "budget": [
+        "test",
+        [
+          "installed application removal",
+          "`site and CLI work without ${ removed }, including test fixtures`"
+        ],
+        "timeout",
+        "120000"
+      ],
+      "reason": "Copies the site and CLI into a scratch workspace, then runs a strict type check, two Vitest suites and a planted-import type check; about 10 s idle, past 30 s on a loaded CI runner."
+    }
   ]
 }
