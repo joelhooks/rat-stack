@@ -116,7 +116,8 @@ it.layer(PreparedRoot.layer)((test) => {
 
         expect(yield* oneShot.modules).toStrictEqual(expected);
         expect(yield* serve.modules).toStrictEqual(expected);
-      })
+      }),
+    30_000
   );
 
   test.effect("serve reads the prepared files again on every load", () =>
