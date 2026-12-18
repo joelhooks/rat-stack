@@ -341,7 +341,8 @@ const discover = (
 
 export const projectDiscovery = (
   catalog: Catalog,
-  purposes: ReadonlyMap<string, string> = new Map()
+  purposes: ReadonlyMap<string, string> = new Map(),
+  readCatalog = Effect.succeed(catalog)
 ) => {
   const discoveryContract = defineContract("codemode.search", {
     annotations,
@@ -400,15 +401,17 @@ export const projectDiscovery = (
         loaded.finally.bind(loaded, undefined)
       );
 
-      return discover(runtime.rankCatalog, catalog, purposes, input);
+      return discover(runtime.rankCatalog, yield* readCatalog, purposes, input);
     })
   );
 
   const details = implement(
     describeContract,
     Effect.fn("CodeMode.describe")(function* details({ paths }) {
+      const { capabilities } = yield* readCatalog;
+
       const tools = paths.map((path) => {
-        const entry = catalog.capabilities.find((item) => item.name === path);
+        const entry = capabilities.find((item) => item.name === path);
 
         return entry === undefined
           ? { path, error: "unknown_tool" as const }
@@ -422,7 +425,7 @@ export const projectDiscovery = (
   const types = implement(
     typesContract,
     Effect.fn("CodeMode.types")(function* types({ namespace: id }) {
-      const declarations = declarationsOf(inNamespace(catalog, id));
+      const declarations = declarationsOf(inNamespace(yield* readCatalog, id));
       const bytes = new TextEncoder().encode(declarations);
 
       const hash = yield* Effect.promise(() =>

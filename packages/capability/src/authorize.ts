@@ -23,6 +23,25 @@ export interface AuthorizeService {
   ) => Effect.Effect<void, AuthorizationDenied>;
 }
 
+export const authorizeInput = Effect.fnUntraced(function* authorizeInput(
+  policy: AuthorizeService,
+  request: AuthorizationRequest
+) {
+  const { capabilityName, surface, surfaces } = request;
+
+  if (surfaces !== undefined && !surfaces.includes(surface)) {
+    return yield* AuthorizationDenied.refusal(capabilityName, "forbidden");
+  }
+
+  return yield* policy
+    .authorize(request)
+    .pipe(
+      Effect.mapError(({ verdict }) =>
+        AuthorizationDenied.refusal(capabilityName, verdict)
+      )
+    );
+});
+
 export const InvocationGrant = Context.Reference<
   | (AuthorizeService & {
       readonly capabilityName: string;

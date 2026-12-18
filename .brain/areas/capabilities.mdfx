@@ -163,9 +163,19 @@ The default HTTP path is `/api/inventory__entry`. A custom owner route keeps its
 
 Each mounted address uses the original contract, authorization, approval, and Effect requirements. Only surfaces permitted by both the host and the owner appear. Composition rejects ambiguous names, paths, and same-method routes before registration. The flat name stops working once the capability is mounted.
 
-Caller authorization still runs on invocation. The adapter does not filter discovery per caller. Remove a pick to remove its addresses. The public site does not use this adapter.
+Composition alone does not filter by caller. Remove a pick to remove its addresses. The public site does not use this adapter.
 
 Run `pnpm --filter @rat-stack/capability exec vitest run test/compose-cartridges.test.ts` to check the mounted calls, policy identity, and rejected compositions.
+
+## Filter a private capability view
+
+Import `toCallerMcp`, `callerCodeMode`, and `callerHttpSurface` from `@rat-stack/capability/caller-surfaces`. They accept composed entries or a plain capability list. Authenticate each request. A session ID does not prove identity or preserve a grant.
+
+A discovery witness is a concrete, schema-valid input for an eligible resource. The host supplies candidates from current facts, and the same `Authorize` policy checks each candidate. A capability without an authorization spec or an allowed witness stays hidden and cannot be called through that door. A visible capability can still refuse different input, require approval, or fail at a dependency.
+
+Set `openapiPath` only on the private HTTP surface. Without an authenticated view, the route returns no catalog. Keep private declarations out of public guides and caches. Each invocation checks the decoded input and live authority again.
+
+Run `pnpm --filter @rat-stack/capability exec vitest run test/caller-views.test.ts` after building the package. The tests drive MCP requests, private HTTP, and the subprocess guest.
 
 ## Removing an interface
 

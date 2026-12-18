@@ -1,9 +1,9 @@
 // @effect-diagnostics anyUnknownInErrorContext:off unsafeEffectTypeAssertion:off missingEffectContext:off -- A projection over a heterogeneous list of capabilities erases each one's error and requirement types at the boundary and recovers them for callers through `ToolsOf` / `RequirementsOf`. The three diagnostics above cannot distinguish that boundary from a leak, so they are off for this file only.
 import type { Layer } from "effect";
-import { Effect, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { CurrentSurface } from "./authorize.js";
+import { Authorize, CurrentSurface } from "./authorize.js";
 import { failureSchemaOf } from "./contract.js";
 import type {
   AnyCapability,
@@ -104,8 +104,9 @@ const toTool = (entry: Projectable<"mcp">) => {
     .annotate(Tool.OpenWorld, contract.annotations.openWorld);
 };
 
-export const toToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
-  capabilities: Caps
+const projectToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
+  capabilities: Caps,
+  requestPolicy: boolean
 ): ToolkitProjection<Caps> => {
   const entries = [...capabilities];
 
@@ -121,6 +122,13 @@ export const toToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
   const layer = toolkit.toLayer(
     Effect.gen(function* buildHandlers() {
       const context = yield* Effect.context<RequirementsOf<Caps>>();
+
+      const provide = <A, E>(run: Effect.Effect<A, E, RequirementsOf<Caps>>) =>
+        requestPolicy
+          ? Effect.updateContext(run, (active: Context.Context<never>) =>
+              Context.mergeAll(active, context, Context.pick(Authorize)(active))
+            )
+          : Effect.provideContext(run, context);
 
       const handlers: Record<
         string,
@@ -148,12 +156,12 @@ export const toToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
                 Effect.orDie,
                 Effect.flatMap(run),
                 Effect.provideService(CurrentSurface, "mcp"),
-                Effect.provideContext(context)
+                provide
               )
           : (parameters) =>
               run(parameters).pipe(
                 Effect.provideService(CurrentSurface, "mcp"),
-                Effect.provideContext(context)
+                provide
               );
       }
 
@@ -165,3 +173,13 @@ export const toToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
 
   return { layer, toolkit };
 };
+
+export const toToolkit = <const Caps extends readonly Projectable<"mcp">[]>(
+  capabilities: Caps
+): ToolkitProjection<Caps> => projectToolkit(capabilities, false);
+
+export const toRequestToolkit = <
+  const Caps extends readonly Projectable<"mcp">[],
+>(
+  capabilities: Caps
+): ToolkitProjection<Caps> => projectToolkit(capabilities, true);
