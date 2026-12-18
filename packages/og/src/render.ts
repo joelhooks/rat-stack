@@ -129,6 +129,10 @@ export const renderOgSvg = (
           image(artwork, 402)
         );
 
+  const words = title.trim().split(/\s+/u).length;
+  const artworkLines = artwork !== undefined && words <= 2 ? words : undefined;
+  const lineLimit = short ? 1 : artworkLines;
+
   const draw = (size: number): Promise<string> => {
     let height = 0;
 
@@ -210,14 +214,22 @@ export const renderOgSvg = (
         }
       },
     }).then((svg) =>
-      height > (short ? size * 1.2 : 427) && size > 12
+      height >
+        (lineLimit === undefined
+          ? 427
+          : Math.min(427, size * lineLimit * 1.2)) && size > 12
         ? draw(Math.floor(size * 0.9))
         : svg
     );
   };
 
+  const longestWord = Math.max(
+    ...title.split(/\s+/u).map((word) => word.length)
+  );
+
   return draw(
     Math.min(
+      artwork === undefined ? 192 : Math.floor(width / (longestWord * 0.55)),
       short ? 192 : 174,
       Math.floor(Math.sqrt((width * 790) / title.length))
     )

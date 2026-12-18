@@ -5,7 +5,6 @@ import { expect, it } from "@effect/vitest";
 import { Resvg } from "@resvg/resvg-js";
 import { Effect, FileSystem } from "effect";
 
-import { hasOgPngDimensions } from "../src/coverage.ts";
 import {
   approvedOgArtworks,
   cardDigest,
@@ -13,82 +12,87 @@ import {
   ogAssets,
   renderMarks,
   renderOgSvg,
-  surfaceFor,
 } from "../src/render.ts";
 
 it.layer(NodeServices.layer)((test) => {
-  for (const plate of approvedOgArtworks) {
-    test.effect(`${plate.file} prints on light and dark cards`, () =>
-      Effect.gen(function* printPlate() {
-        const fs = yield* FileSystem.FileSystem;
+  test.effect("registers every approved artwork under a unique route", () =>
+    Effect.sync(() => {
+      expect(ogArtworkByRoute.size).toBe(approvedOgArtworks.length);
+    })
+  );
 
-        const read = (url: URL) =>
-          fs
-            .readFile(fileURLToPath(url))
-            .pipe(Effect.map((bytes) => Buffer.from(bytes)));
+  for (const approval of approvedOgArtworks) {
+    test.effect(
+      `composites ${approval.assetId} RGBA plate on both card surfaces`,
+      () =>
+        Effect.gen(function* composite() {
+          const fs = yield* FileSystem.FileSystem;
 
-        const bytes = yield* read(plate.url);
-        expect(ogArtworkByRoute.get(plate.routePath)).toEqual(plate);
-        expect(cardDigest(bytes)).toBe(plate.sha256);
-        expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
-        expect(bytes.readUInt32BE(16)).toBe(720);
-        expect(bytes.readUInt32BE(20)).toBe(480);
-        expect([...bytes.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0]);
+          const read = (url: URL) =>
+            fs
+              .readFile(fileURLToPath(url))
+              .pipe(Effect.map((bytes) => Buffer.from(bytes)));
 
-        const display = yield* read(ogAssets.display);
-        const regular = yield* read(ogAssets.regular);
-        const bold = yield* read(ogAssets.bold);
-        const rat = yield* read(ogAssets.rat);
-        const marks = renderMarks(rat.toString());
+          const display = yield* read(ogAssets.display);
+          const regular = yield* read(ogAssets.regular);
+          const bold = yield* read(ogAssets.bold);
+          const marks = renderMarks((yield* read(ogAssets.rat)).toString());
+          const png = yield* read(approval.url);
 
-        for (const routePath of ["/", "/lore/the-fence"] as const) {
-          const page = {
-            routePath,
-            title: plate.assetId,
-            description: plate.caption,
-            artwork: bytes.toString("base64"),
-          };
+          expect(cardDigest(png), approval.file).toBe(approval.sha256);
+          expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+          expect(png.readUInt32BE(16)).toBe(720);
+          expect(png.readUInt32BE(20)).toBe(480);
+          expect([...png.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0]);
 
-          const svg = yield* Effect.promise(() =>
-            renderOgSvg(page, display, regular, bold, marks)
-          );
-
-          const card = new Resvg(svg).render();
-          expect(hasOgPngDimensions(card.asPng())).toBe(true);
-          const { pixels } = card;
-
-          const paper =
-            surfaceFor(routePath) === "light" ? [244, 241, 234] : [24, 24, 37];
-
-          const contrast = (x: number, y: number) => {
-            const offset = (y * card.width + x) * 4;
-
-            return Math.max(
-              ...paper.map((channel, index) =>
-                Math.abs(pixels.readUInt8(offset + index) - channel)
+          for (const [routePath, paper] of [
+            ["/", "f4f1eaff"],
+            ["/lore/the-fence", "181825ff"],
+          ] as const) {
+            const svg = yield* Effect.promise(() =>
+              renderOgSvg(
+                {
+                  routePath,
+                  title: approval.assetId,
+                  description: approval.caption,
+                  artwork: png.toString("base64"),
+                },
+                display,
+                regular,
+                bold,
+                marks
               )
             );
-          };
 
-          for (const x of [744, 1134]) {
-            for (const y of [183, 439]) {
-              expect(contrast(x, y)).toBeLessThanOrEqual(2);
-            }
-          }
+            const card = new Resvg(svg).render();
+            expect([card.width, card.height]).toEqual([1200, 630]);
+            const { pixels } = card;
 
-          let visible = 0;
+            const pixel = (x: number, y: number) => {
+              const start = (y * card.width + x) * 4;
 
-          for (let y = 190; y < 430; y += 10) {
-            for (let x = 750; x < 1130; x += 10) {
-              if (contrast(x, y) > 20) {
-                visible += 1;
+              return pixels.toString("hex", start, start + 4);
+            };
+
+            for (const x of [744, 1134]) {
+              for (const y of [184, 438]) {
+                expect(pixel(x, y), approval.file).toBe(paper);
               }
             }
-          }
 
-          expect(visible).toBeGreaterThan(100);
-        }
-      })
+            let visible = 0;
+
+            for (let y = 190; y < 430; y += 10) {
+              for (let x = 750; x < 1130; x += 10) {
+                if (pixel(x, y) !== paper) {
+                  visible += 1;
+                }
+              }
+            }
+
+            expect(visible, approval.file).toBeGreaterThan(100);
+          }
+        })
     );
   }
 });

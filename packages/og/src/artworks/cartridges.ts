@@ -1,6 +1,6 @@
 import type { ApprovedOgArtwork } from "./types.ts";
 
-export const cartridges: ApprovedOgArtwork = {
+export const cartridgeArtwork: ApprovedOgArtwork = {
   routePath: "/lore/cartridges",
   assetId: "cartridges",
   file: "cartridges.png",

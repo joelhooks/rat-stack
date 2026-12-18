@@ -158,7 +158,6 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("apps/site/dist/content/**"),
       ...temporary(),
     ],
-    "packages/og/test/artworks.test.ts": hashed("packages/og/assets/**"),
     "packages/spec/test/fixtures/local-storage.ts": temporary(),
     "apps/site/test/generated-content.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/og-route-gate.test.ts": hashed("apps/site/dist/content/**"),
@@ -350,6 +349,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/learn/src/local-preferences.ts": unbounded(
       "Preferences read a caller-selected local persistence file"
     ),
+    "packages/og/test/artworks.test.ts": hashed("packages/og/assets/**"),
     "packages/private-wiki/src/node.ts": temporary(),
     "packages/private-wiki/test/node-and-removal.test.ts": [
       ...hashed("packages/private-wiki/README.md"),
