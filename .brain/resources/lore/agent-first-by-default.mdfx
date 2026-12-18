@@ -1,0 +1,35 @@
+---
+title: "Agent first by default"
+description: "Give an agent a usable next step in the same result a person can open."
+plain: "A search result can give a person a link and an agent an ID to read."
+diagram: |-
+  search for cartridges
+    ├ person → open the link
+    └ agent  → read by ID
+group: idea
+terms:
+  - "agent first by default"
+prerequisites:
+  - "lore.one-capability-every-surface"
+sources:
+  - url: https://github.com/joelhooks/rat-stack/blob/ff35f5fa4ac12e20aaf22eb50f9f2266eb683ecf/VISION.md#L88
+    title: "Rat Stack vision"
+    publisher: "Rat Stack"
+    note: "Agent-facing pages should offer a useful next action."
+    accessed: "2026-12-17"
+  - url: https://github.com/joelhooks/rat-stack/blob/ff35f5fa4ac12e20aaf22eb50f9f2266eb683ecf/packages/core/src/contracts.ts#L517-L544
+    title: "Search and read contracts"
+    publisher: "Rat Stack"
+    note: "Search returns stable resource IDs that read accepts."
+    accessed: "2026-12-17"
+---
+
+A person can recognize a page by its title. An agent that gets only the title has to guess the address.
+
+Try [searching for cartridges](/search). A person can open [the cartridges page](/lore/cartridges) from the results. An agent can pass the result’s ID, `ratstack://lore/cartridges`, straight to `read`.
+
+## Check the handoff
+
+Take one result from `search`. Can you build the next call from that result alone? Change the page title and try again.
+
+If the agent has to turn the title into a URL, give it the ID that `read` accepts. Put that ID in the [shared contract](/lore/one-capability-every-surface) so every interface can use it.

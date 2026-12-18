@@ -80,7 +80,17 @@ it.layer(NodeServices.layer)((test) => {
               }
             }
 
-            expect(pixel(939, 311), approval.file).not.toBe(paper);
+            let visible = 0;
+
+            for (let y = 190; y < 430; y += 10) {
+              for (let x = 750; x < 1130; x += 10) {
+                if (pixel(x, y) !== paper) {
+                  visible += 1;
+                }
+              }
+            }
+
+            expect(visible, approval.file).toBeGreaterThan(100);
           }
         })
     );
