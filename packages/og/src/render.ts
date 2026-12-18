@@ -5,6 +5,10 @@ import { svgProblems } from "./brief.ts";
 import { pageKind } from "./page.ts";
 import type { OgPage } from "./page.ts";
 
+export { approvedOgArtworks, ogArtworkByRoute } from "./artworks/index.ts";
+
+export type { ApprovedOgArtwork } from "./artworks/index.ts";
+
 export { ogImagePath } from "./coverage.ts";
 
 export {
@@ -125,6 +129,10 @@ export const renderOgSvg = (
           image(artwork, 402)
         );
 
+  const words = title.trim().split(/\s+/u).length;
+  const artworkLines = artwork !== undefined && words <= 2 ? words : undefined;
+  const lineLimit = short ? 1 : artworkLines;
+
   const draw = (size: number): Promise<string> => {
     let height = 0;
 
@@ -206,7 +214,10 @@ export const renderOgSvg = (
         }
       },
     }).then((svg) =>
-      height > (short ? size * 1.2 : 427) && size > 12
+      height >
+        (lineLimit === undefined
+          ? 427
+          : Math.min(427, size * lineLimit * 1.2)) && size > 12
         ? draw(Math.floor(size * 0.9))
         : svg
     );
