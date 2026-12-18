@@ -223,8 +223,13 @@ export const renderOgSvg = (
     );
   };
 
+  const longestWord = Math.max(
+    ...title.split(/\s+/u).map((word) => word.length)
+  );
+
   return draw(
     Math.min(
+      artwork === undefined ? 192 : Math.floor(width / (longestWord * 0.55)),
       short ? 192 : 174,
       Math.floor(Math.sqrt((width * 790) / title.length))
     )
