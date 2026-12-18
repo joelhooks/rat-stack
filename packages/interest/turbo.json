@@ -9,7 +9,7 @@
         "$TURBO_ROOT$/packages/core/test/fixtures/**",
         "$TURBO_ROOT$/packages/spec/test/fixtures/**",
         "$TURBO_ROOT$/packages/core/spec/**",
-        "!test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts"
+        "!test/{delivery-replay.runtime,join-contact-runtime,join-intake-outbox.runtime,join-retention-runtime}.test.ts"
       ],
       "outputs": []
     },
@@ -24,7 +24,8 @@
         "!src/**/*.generated.*",
         "test/fixtures/**",
         "$TURBO_ROOT$/packages/spec/test/fixtures/**",
-        "test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts",
+        "$TURBO_ROOT$/packages/core/spec/**",
+        "test/{delivery-replay.runtime,join-contact-runtime,join-intake-outbox.runtime,join-retention-runtime}.test.ts",
         ".env.schema",
         "$TURBO_ROOT$/.env.schema",
         "$TURBO_ROOT$/package.json",

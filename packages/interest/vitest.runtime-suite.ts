@@ -1,2 +1,2 @@
 export const runtimeTestPattern =
-  "test/{join-contact-runtime,join-intake-outbox.runtime}.test.ts";
+  "test/{delivery-replay.runtime,join-contact-runtime,join-intake-outbox.runtime,join-retention-runtime}.test.ts";
