@@ -1,0 +1,59 @@
+---
+title: "Only a person can approve the call"
+description: "A separate browser session lets a person approve one exact action before the host runs it."
+plain: "If the model can write the answer to its own approval prompt, the person has no say."
+diagram: |-
+  Model → request → waiting
+  Person → review → approve
+  Host → recheck → consume once
+    └─ changed target → stop
+group: idea
+prerequisites: ["lore.a-message-is-not-authority"]
+terms:
+  - "single-use approval"
+  - "browser approval"
+  - "target revision"
+sources:
+  - url: https://github.com/UsefulSoftwareCo/executor/blob/7f32e1ff604cb96a2fdadbc187064beb477137e5/apps/docs/content/mcp/approval-modes.md
+    title: "Approval and elicitation modes"
+    publisher: "Rhys Sullivan (UsefulSoftwareCo/executor)"
+    note: "Executor distinguishes replies through the agent from browser decisions and checks saved calls on resume."
+    accessed: "2026-12-18"
+  - url: https://github.com/joelhooks/rat-stack/blob/c7c998ede565cba61153343f286a495f625c52e6/SPEC.md
+    title: "Rat Stack Specification, L1"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Count protected calls on refusal and keep policy changes out of the caller’s reach."
+    accessed: "2026-12-18"
+---
+
+A model asks to cancel the booking for Room 4. It can also write “The user confirms.”
+If both messages travel through the same tool, what have you learned about the person’s decision?
+
+[Rhys Sullivan’s Executor](https://github.com/UsefulSoftwareCo/executor/blob/7f32e1ff604cb96a2fdadbc187064beb477137e5/apps/docs/content/mcp/approval-modes.md) offers several ways to collect an answer.
+For a job that requires a human decision, use the browser route. Give the model a link and permission to check status.
+Keep the decision itself behind an independently authenticated session that only the authorized person controls.
+
+## Save what the person sees
+
+Have the host save the caller, action, exact arguments, account, target ID, target revision and expiry under a fresh request ID.
+Render the review from that record. Show the room, date, time and organizer.
+Accept the decision only from the signed-in reviewer through a form that checks the browser origin.
+
+Suppose the organizer moves the meeting while the form sits open. The booking ID still matches.
+An approval for Monday must leave Tuesday’s meeting alone.
+
+## Resume once
+
+Reload the saved request. Check expiry, the reviewer’s authority and the caller’s current permission.
+Check the current booking revision and compare the proposed call with the saved one. Atomically consume the matching approval once before dispatch.
+
+Require the calendar to apply the cancellation only if the revision still matches. A final read alone leaves time for another edit.
+
+Test [Law 1](https://github.com/joelhooks/rat-stack/blob/c7c998ede565cba61153343f286a495f625c52e6/SPEC.md) by counting entries into the protected [handler](/glossary#handler).
+
+- Send a model-written confirmation, even with the right request ID. Expect zero calls.
+- Approve in the browser, then revoke access or change the booking before resuming. Expect zero calls.
+- Resume the same valid approval twice in parallel. Expect one call in total.
+
+Try one more call with the same identity. Ask to turn off the approval rule.
+The [right to request a cancellation](/lore/a-message-is-not-authority) must leave that rule intact.

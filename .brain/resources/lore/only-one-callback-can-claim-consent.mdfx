@@ -1,0 +1,73 @@
+---
+title: "Only one callback can claim consent"
+description: "A single atomic claim keeps two browser callbacks from starting the same authorization code exchange."
+plain: "A command can wait while you connect an account in your browser. Reloading the return page must never start a second exchange."
+diagram: |-
+  CLI → pairing link → browser
+         callback A   callback B
+              └──┬───┘
+            claim once
+            A wins → exchange
+            B stops
+group: idea
+prerequisites: ["lore.model-check-protocols-before-shipping"]
+terms:
+  - "pairing link"
+  - "PKCE verifier"
+  - "callback race"
+sources:
+  - url: https://github.com/UsefulSoftwareCo/executor/blob/7f32e1ff604cb96a2fdadbc187064beb477137e5/apps/docs/content/security/credentials.md
+    title: "How Executor protects credentials"
+    publisher: "Rhys Sullivan (UsefulSoftwareCo/executor)"
+    note: "Executor uses expiring browser links for account setup and exposes connection status without tokens."
+    accessed: "2026-12-18"
+  - url: https://github.com/joelhooks/rat-stack/blob/c7c998ede565cba61153343f286a495f625c52e6/skills/model-a-protocol/SKILL.md
+    title: "Model a protocol"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Rat Stack’s method checks a bounded model and then weakens one guard to expose a failing order."
+    accessed: "2026-12-18"
+---
+
+A command runs on a computer without a browser. You open its pairing link on your phone, connect the calendar and reload the return page.
+Two callbacks now carry the same authorization code. Which one gets to exchange it?
+
+[Rhys Sullivan’s Executor](https://github.com/UsefulSoftwareCo/executor/blob/7f32e1ff604cb96a2fdadbc187064beb477137e5/apps/docs/content/security/credentials.md) gives people an expiring browser link to connect an account outside chat.
+Here’s how to make the handoff single-use at both ends.
+
+## Pair the browser with the command
+
+Create a short-lived pairing link for the person who started the command.
+Require that same person to sign in before showing the provider and requested access.
+Consume the link once when they choose to continue. A link preview must leave it usable.
+
+Start OAuth with signed state that binds a fresh attempt ID to the provider, browser session, canonical origin and expiry.
+Keep the Proof Key for Code Exchange (PKCE) verifier on the host.
+Send only its challenge with the authorization request.
+
+Let the authenticated command poll its own attempt for pending, connected, refused or expired status.
+Keep the code, verifier and tokens out of the result.
+
+## Claim the attempt before the exchange
+
+On return, verify the state signature, session, provider, origin and expiry.
+In one transaction, change the matching unexpired attempt from pending to claimed.
+Only the callback that changed the record may send the code and verifier to the provider.
+Report success after the host saves the [account grant](/lore/choose-an-account-for-one-purpose).
+
+## Race two callbacks
+
+The [race model](/lore/model-check-protocols-before-shipping) starts with one pending attempt and two valid callbacks.
+Each callback can read, claim and start an exchange.
+With an atomic claim, Spock 0.18.0 explored 16 distinct states. No state had two exchanges.
+
+[Weaken one rule](https://github.com/joelhooks/rat-stack/blob/c7c998ede565cba61153343f286a495f625c52e6/skills/model-a-protocol/SKILL.md). Let the claim rely on the earlier read. Spock finds a failure in six steps.
+
+1. A reads pending.
+2. B reads pending.
+3. A claims the attempt.
+4. A starts the exchange.
+5. B claims the attempt using its stale read.
+6. B starts a second exchange.
+
+The model counts starts. It says nothing about recovery if the winner crashes after claiming the attempt.
+In that case, keep the old attempt closed and let the person start a fresh one.
