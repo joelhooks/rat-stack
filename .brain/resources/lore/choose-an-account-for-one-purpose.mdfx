@@ -1,0 +1,72 @@
+---
+title: "Choose an account for one purpose"
+description: "An explicit account binding tells the host which grant it can use for a job."
+plain: "Two accounts can read the same calendar. Pick the one the owner chose for this job, or stop."
+diagram: |-
+  Room 4 · check availability
+    └─ read → facilities
+  Room 4 · book a meeting
+    └─ no match → refuse
+group: idea
+prerequisites: ["lore.cartridges"]
+terms:
+  - "account binding"
+  - "outbound consent"
+  - "Client ID Metadata Document"
+sources:
+  - url: https://github.com/UsefulSoftwareCo/executor/blob/7f32e1ff604cb96a2fdadbc187064beb477137e5/apps/docs/content/authoring/accounts.md
+    title: "Accounts and providers"
+    publisher: "Rhys Sullivan (UsefulSoftwareCo/executor)"
+    note: "Executor separates provider declarations from the accounts people connect."
+    accessed: "2026-12-18"
+  - url: https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/docs/contributing/architecture/mcp-client-servers.md
+    title: "MCP client servers"
+    publisher: "Kent C. Dodds (kody-hq/kody)"
+    note: "Kody uses its canonical origin for OAuth callbacks and supports client metadata documents."
+    accessed: "2026-12-18"
+  - url: https://github.com/joelhooks/rat-stack/blob/c7c998ede565cba61153343f286a495f625c52e6/SPEC.md
+    title: "Rat Stack Specification, L6"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "Removal must preserve unrelated work and stop the retired component’s actions."
+    accessed: "2026-12-18"
+---
+
+Two accounts can read the calendar for Room 4. One belongs to facilities. The other belongs to the person asking when the room is free.
+Which account should the scheduler use?
+
+Start with [Rhys Sullivan’s account model in Executor](https://github.com/UsefulSoftwareCo/executor/blob/7f32e1ff604cb96a2fdadbc187064beb477137e5/apps/docs/content/authoring/accounts.md). Give the choice of account its own record.
+
+- **`Provider`** describes the calendar API. Its static definition lists the hosts, operations and authentication methods it supports.
+- **`Account`** records a grant from that provider. It names the owner and points to the [encrypted credentials](/lore/rotate-the-wrapping-key).
+- **`Binding`** selects an account for a tenant, purpose and resource. Its access mode limits the job to reads or permits writes.
+
+For the current tenant, look up “check availability” and “Room 4”. Require exactly one match.
+
+Check that the caller, the selected account and the access mode all permit the read.
+If the choice is missing or ambiguous, stop before any network request. Never substitute a default account.
+
+An [infrastructure binding](/lore/bindings) can give the scheduler access to a store. The account choice lives inside that store.
+
+## Follow the call in both directions
+
+An agent can ask the scheduler a question over [MCP](/lore/mcp-is-another-surface).
+That inbound grant ends at the scheduler. To ask a remote calendar server, the scheduler needs separate [outbound consent](/lore/only-one-callback-can-claim-consent).
+
+[Kent C. Dodds’s Kody](https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/docs/contributing/architecture/mcp-client-servers.md) shows how to identify the calling application.
+If the authorization server supports a [Client ID Metadata Document](https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/docs/contributing/architecture/mcp-client-servers.md) (CIMD), use its canonical HTTPS URL as the OAuth identifier.
+
+Build the redirect URI from the configured origin. Publish it in the document and require that exact URI at authorization and code exchange.
+
+At the call site, fix the remote server, tool and purpose together.
+Refuse a booking or a tool with the same name on another server.
+Keep the destination [under host control](/lore/the-host-keeps-the-credentials).
+
+## Remove the calendar
+
+Put the provider in one [cartridge](/lore/cartridges). Give the application one place to replace it with an unavailable result.
+Run both [L6 removal checks](https://github.com/joelhooks/rat-stack/blob/c7c998ede565cba61153343f286a495f625c52e6/SPEC.md) without the package.
+
+- Read a saved room directory. It should still work.
+- Search for the retired tool, call it directly and replay a queued lookup. The tool must disappear and the calendar must receive zero requests.
+
+Stop scheduled lookups too. Assign an owner to any retained grants and settle outstanding work. Removing the package leaves those decisions open.

@@ -1,0 +1,66 @@
+---
+title: "Rotate the wrapping key without losing a grant"
+description: "A versioned key ring lets the host read older grants while it moves each data key to a new wrapping key."
+plain: "Encrypt each grant with a fresh data key. During rotation, replace the encrypted copy of that key and leave the grant alone."
+diagram: |-
+  Root v8 + tenant + resource
+    └─ HKDF → wrapping key
+                ↓ protects
+              data key
+                ↓ protects
+              credential
+group: idea
+prerequisites: ["lore.choose-an-account-for-one-purpose"]
+terms:
+  - "wrapping key"
+  - "key ring"
+  - "HKDF-SHA-256"
+  - "authenticated data"
+sources:
+  - url: https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/packages/worker/src/secrets/crypto.ts
+    title: "Secret encryption in Kody"
+    publisher: "Kent C. Dodds (kody-hq/kody)"
+    note: "Kody binds encrypted values to their purpose and identity with AES-GCM."
+    accessed: "2026-12-18"
+  - url: https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/docs/contributing/secret-rotation.md
+    title: "Secret rotation"
+    publisher: "Kent C. Dodds (kody-hq/kody)"
+    note: "Kody describes re-encrypting secrets, checking recovery and keeping the old key through verification."
+    accessed: "2026-12-18"
+  - url: https://www.rfc-editor.org/rfc/rfc5869
+    title: "RFC 5869"
+    publisher: "RFC Editor"
+    note: "The extract and expand steps derive key material with application-specific information."
+    accessed: "2026-12-18"
+---
+
+The host saved a calendar grant under key 7. You’ve switched new writes to key 8.
+Can the scheduler still read yesterday’s grant?
+
+[Kent C. Dodds’s Kody](https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/packages/worker/src/secrets/crypto.ts) authenticates the purpose and owner of a secret when it encrypts the value.
+Its [rotation procedure](https://github.com/kody-hq/kody/blob/0279f5b0b0fa4d701966ab7f25bdb356ce62e07e/docs/contributing/secret-rotation.md) re-encrypts the secrets themselves.
+If you want to rotate a root key without rewriting each credential, add a second key.
+
+## Encrypt the data key too
+
+Keep a versioned ring of random root keys outside the credential store. Use only the active version for new writes.
+For each saved grant, generate a separate random 256-bit data key.
+
+1. Encrypt the credential with the data key. Include the tenant, resource, grant ID and field name as additional authenticated data.
+2. Derive a 256-bit wrapping key from the active root key with [HKDF-SHA-256](https://www.rfc-editor.org/rfc/rfc5869). Encode the wrapping purpose, tenant, resource and version as distinct, length-prefixed fields in `info`.
+3. Encrypt the data key with the wrapping key. Authenticate the same record identity plus the wrapping purpose and key version.
+
+Use AES-256-GCM for both encryptions. Generate a fresh random 96-bit nonce for each encryption, including every rewrap.
+Store both ciphertexts with their nonces and authentication tags. Store the wrapping key version alongside them.
+
+When reading a grant, reconstruct the expected identity from the [authorized account](/lore/choose-an-account-for-one-purpose).
+Copying an encrypted grant into another tenant’s row must fail authentication.
+
+## Retire key 7 last
+
+Make version 8 active and keep version 7 available for reads.
+For each old row, unwrap the data key with version 7 and wrap it under version 8.
+Replace the wrapper only if the row still has the revision you read. Otherwise you could overwrite a refreshed grant.
+
+Read the new row back and verify that it opens the credential. Track failures and count remaining version 7 rows.
+Retire key 7 only after every rewrap passes and you’ve checked how to restore older backups.
