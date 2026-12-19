@@ -16,6 +16,7 @@ export const shrinkFailingPrefix = Effect.fnUntraced(
     let matched = 0;
     let failed = lines.length;
     let divergence = original;
+    let incompleteReason: string | undefined;
 
     while (failed - matched > 1) {
       const length = Math.floor((matched + failed) / 2);
@@ -23,7 +24,8 @@ export const shrinkFailingPrefix = Effect.fnUntraced(
       const result = yield* checker.trace({ ...run, trace });
 
       if (result.kind === "notChecked") {
-        return result;
+        incompleteReason = result.reason;
+        break;
       }
 
       if (result.kind === "diverged") {
@@ -36,6 +38,7 @@ export const shrinkFailingPrefix = Effect.fnUntraced(
 
     return {
       ...divergence,
+      incompleteReason,
       originalLength: lines.length,
       shrunkLength: failed,
       trace: lines.slice(0, failed).join("\n"),

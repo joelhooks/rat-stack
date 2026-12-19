@@ -77,8 +77,12 @@ const recipientClient = Effect.fnUntraced(function* recipientClient(
       )
     );
 
-  const close = (attempts: number, key = id) =>
-    call(`close=${attempts}&key=${key}`).pipe(
+  const close = (
+    attempts: number,
+    key = id,
+    remoteEffect: "unknown" | "not-applied" = "unknown"
+  ) =>
+    call(`close=${attempts}&key=${key}&remoteEffect=${remoteEffect}`).pipe(
       Effect.flatMap(
         Schema.decodeEffect(Schema.fromJsonString(DeliveryDeadLetter))
       )
@@ -322,6 +326,8 @@ const replay = Effect.fnUntraced(function* replay(
   let generation = 0;
   let online = true;
   let external = 0;
+  let uncertain = false;
+  let pendingClose = false;
 
   const step = Effect.fnUntraced(function* step(
     { action, args }: GeneratedTrace["events"][number],
@@ -342,7 +348,12 @@ const replay = Effect.fnUntraced(function* replay(
 
     if (action === "State::unconfirmed") {
       yield* call(`attempt=${attempts}&key=${id}&loseAck`, 504, remote);
+      uncertain = true;
       external = (yield* inspect(id, remote)).effects;
+    }
+
+    if (attempts === 5 && failures.has(action)) {
+      pendingClose = true;
     }
 
     if (!online) {
@@ -364,8 +375,9 @@ const replay = Effect.fnUntraced(function* replay(
         : apply(attempt);
     }
 
-    if (attempts === 5 && failures.has(action)) {
-      yield* close(attempts);
+    if (pendingClose) {
+      yield* close(attempts, id, uncertain ? "unknown" : "not-applied");
+      pendingClose = false;
     }
 
     const observed = yield* inspect();
@@ -410,6 +422,40 @@ test.provider(
 
       const generator = yield* TraceGenerator;
       const checker = yield* TraceChecker;
+
+      for (const firstFailure of ["drop_packet", "unconfirmed"]) {
+        const send = { action: "State::send", state: {} };
+        const drop = { action: "State::drop_packet", state: {} };
+
+        const observations = yield* replay(url, {
+          events: [
+            { action: "State::init", state: {} },
+            send,
+            { action: `State::${firstFailure}`, state: {} },
+            send,
+            drop,
+            send,
+            drop,
+            send,
+            drop,
+            { action: "State::crash_recipient", state: {} },
+            send,
+            drop,
+            { action: "State::recover_recipient", state: {} },
+          ],
+        });
+
+        expect(observations.at(-1)?.state).toMatchObject({
+          remote_effect:
+            firstFailure === "unconfirmed" ? "Unknown" : "NotApplied",
+        });
+        expect(
+          yield* checker.trace({ ...run, trace: ndjson(observations) })
+        ).toMatchObject({
+          kind: "matched",
+        });
+      }
+
       const actions = new Set<string>();
       let planted = false;
 

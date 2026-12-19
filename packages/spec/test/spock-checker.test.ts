@@ -139,6 +139,39 @@ it.layer(spockLayer, { excludeTestServices: true })("Spock", (test) => {
       })
   );
 
+  test.effect(
+    "keeps the last confirmed divergence when a shorter probe times out",
+    () =>
+      Effect.gen(function* incompleteShrink() {
+        const checker = yield* TraceChecker;
+        const prefix = `${initial}\n{"action":"flip","state":{"flag":false}}`;
+
+        const failure = yield* shrinkFailingPrefix({
+          ...toggle,
+          trace: `${prefix}\n${trace}`,
+        }).pipe(
+          Effect.provideService(TraceChecker, {
+            trace: (run) =>
+              run.trace === initial
+                ? Effect.succeed({
+                    kind: "notChecked",
+                    reason: "budget exhausted",
+                  } as const)
+                : checker.trace(run),
+          })
+        );
+
+        expect(failure).toMatchObject({
+          kind: "diverged",
+          line: 2,
+          originalLength: 4,
+          shrunkLength: 2,
+          trace: prefix,
+          incompleteReason: "budget exhausted",
+        });
+      })
+  );
+
   test.effect("shrinks recorded observations to the first incorrect flip", () =>
     Effect.gen(function* shrink() {
       const prefix = `${trace}\n{"action":"flip","state":{"flag":true}}`;
