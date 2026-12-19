@@ -84,18 +84,29 @@ it.effect(
       expect(yield* httpNames(handler, { authorization: "invalid" })).toEqual(
         []
       );
-      expect(
-        yield* code.describe(alice, {
-          paths: ["stock.main", "stock.aux", "owner_main", "stock.unproven"],
-        })
-      ).toMatchObject({
-        tools: [
-          { path: "stock.main" },
-          { error: "unknown_tool" },
-          { error: "unknown_tool" },
-          { error: "unknown_tool" },
-        ],
+      const excluded = ["stock.aux", "owner_main", "stock.unproven"];
+
+      const details = yield* code.describe(alice, {
+        paths: ["stock.main", ...excluded],
       });
+
+      expect(details?.tools[0]).toHaveProperty(
+        "guide.summary",
+        "Read a synthetic record"
+      );
+      expect(details?.tools.slice(1)).toEqual(
+        excluded.map((path) => ({ path, error: "unknown_tool" }))
+      );
+      const page = yield* code.search(alice, { query: "stock.main" });
+      expect(page).toHaveProperty("inline", details?.tools[0]);
+      expect(JSON.stringify(page)).not.toMatch(/owner_main|unproven|aux/u);
+
+      for (const query of excluded) {
+        const result = yield* code.search(alice, { query });
+        expect(result).not.toHaveProperty("inline");
+        expect(JSON.stringify(result)).not.toContain(query);
+      }
+
       const declarations = yield* code.declarations(alice);
       expect(declarations).toContain("main:");
       expect(declarations).not.toMatch(/owner_main|unproven|aux/u);
@@ -188,16 +199,26 @@ it.effect(
         input: witness,
         code: `
       const before = await tools.$codemode.search({query: 'read'});
+      const visible = await tools.$codemode.search({query: 'stock.main'});
       await tools.stock.aux(input);
       const after = await tools.$codemode.search({query: 'read'});
+      const revoked = await tools.$codemode.search({query: 'stock.main'});
       let denied = false;
       try { await tools.stock.main(input); } catch { denied = true; }
-      return {before: before.hits.map(({path}) => path).sort(), after: after.hits.map(({path}) => path).sort(), denied};`,
+      return {
+        before: before.hits.map(({path}) => path).sort(),
+        after: after.hits.map(({path}) => path).sort(),
+        summary: visible.inline.guide.summary,
+        stillDescribed: 'inline' in revoked,
+        denied
+      };`,
       });
 
       expect(result.result).toEqual({
         before: ["stock.aux", "stock.main"],
         after: ["stock.aux"],
+        summary: "Read a synthetic record",
+        stillDescribed: false,
         denied: true,
       });
       expect(starts).toEqual(["aux"]);

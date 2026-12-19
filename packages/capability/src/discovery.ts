@@ -10,6 +10,7 @@ import {
 import type { Catalog, CatalogEntry } from "./catalog-model.js";
 import type { rankCatalog } from "./catalog-search.js";
 import { defineContract } from "./contract.js";
+import { GuideMetadata } from "./guide-metadata.js";
 import { implement } from "./implement.js";
 
 const flags = Schema.Struct({
@@ -30,6 +31,7 @@ const detail = Schema.Struct({
   ...summary,
   declaration: Schema.String,
   example: Schema.String,
+  guide: Schema.optionalKey(GuideMetadata),
   failures: Schema.Array(
     Schema.Struct({ tag: Schema.String, meaning: Schema.String })
   ),
@@ -143,7 +145,7 @@ const describe = (entry: CatalogEntry) => {
     }
   );
 
-  return {
+  const result = {
     ...summarize(entry),
     declaration: declarationsOf([entry]),
     example: `return await tools${entry.name
@@ -156,6 +158,8 @@ const describe = (entry: CatalogEntry) => {
       .join("")}(input);`,
     failures,
   };
+
+  return entry.guide === undefined ? result : { ...result, guide: entry.guide };
 };
 
 const pageOf = (total: number, start: number, count: number) => {

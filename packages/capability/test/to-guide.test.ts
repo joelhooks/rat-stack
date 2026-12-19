@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
 
+import { toCatalog } from "../src/catalog-model.js";
+import { projectDiscovery } from "../src/discovery.js";
 import { Approval, defineContract, implement } from "../src/index.js";
 import { toExecuteCapability } from "../src/to-code-mode.js";
 import {
@@ -102,6 +104,47 @@ describe("guideEntry", () => {
     expect(contract.guide.job).toBe("Do something");
   });
 });
+
+const discovery = projectDiscovery(toCatalog([shout, checkedWithBadExample]));
+
+const encodeDetails = Schema.encodeSync(discovery.details.contract.output);
+
+const encodePage = Schema.encodeSync(discovery.search.contract.output);
+
+it.effect(
+  "shares validated guide fields between describe and exact search",
+  () =>
+    Effect.gen(function* discoveryGuides() {
+      const { tools } = encodeDetails(
+        yield* discovery.details.handler({
+          paths: ["shout", "checkedWithBadExample"],
+        })
+      );
+
+      expect(tools[0]).toMatchObject({
+        path: "shout",
+        summary: "Shout text back. Uppercases every letter.",
+        example: "return await tools.shout(input);",
+        guide: {
+          inputs: [
+            { name: "text", required: true },
+            { name: "loud", required: false },
+          ],
+          example: { text: "hi" },
+          job: "Make text loud",
+          summary: "Shout text back",
+        },
+      });
+      expect(tools[1]).toHaveProperty("guide.job", "Count some values");
+      expect(tools[1]).not.toHaveProperty("guide.example");
+
+      const page = encodePage(
+        yield* discovery.search.handler({ query: "shout" })
+      );
+
+      expect(page).toHaveProperty("inline", tools[0]);
+    })
+);
 
 describe("measureGuide", () => {
   it.effect(

@@ -14,6 +14,7 @@ const task = (name: string, readOnly: boolean) =>
   implement(
     defineContract(name, {
       description: "Fixture.",
+      guide: { job: `Run ${name}`, example: { id: name } },
       input: Schema.Struct({ id: Schema.String }),
       output: Schema.String,
       failure: Schema.Never,
@@ -40,6 +41,25 @@ it.effect(
       };
 
       const tools = [task("read", true), task("privateWrite", false)] as const;
+      const { discovery } = toExecuteCapability(tools, { host });
+      const page = yield* discovery.search.handler({ query: "read" });
+      const hidden = yield* discovery.search.handler({ query: "privateWrite" });
+
+      const details = yield* discovery.details.handler({
+        paths: ["read", "privateWrite"],
+      });
+
+      const types = yield* discovery.types.handler({});
+      expect(page).toHaveProperty("inline.guide.job", "Run read");
+      expect(hidden).toMatchObject({ hits: [], total: 0 });
+      expect(details.tools[0]).toHaveProperty("guide.example", { id: "read" });
+      expect(details.tools[1]).toEqual({
+        path: "privateWrite",
+        error: "unknown_tool",
+      });
+      expect(
+        JSON.stringify([page, hidden, details.tools[0], types])
+      ).not.toContain("privateWrite");
       const invoke = yield* invokerFor(tools, new Map(), host);
 
       for (const name of ["privateWrite", "absent"]) {
