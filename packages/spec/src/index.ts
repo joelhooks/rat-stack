@@ -56,3 +56,18 @@ export {
 } from "./trace-checker.js";
 
 export type { TraceCoverage, TraceOutcome, TraceRun } from "./trace-checker.js";
+
+export {
+  TraceGenerator,
+  TraceGenerated,
+  TraceGenOutcomeSchema,
+  GeneratedTraceSchema,
+} from "./trace-generator.js";
+
+export type {
+  GeneratedTrace,
+  TraceGenOutcome,
+  TraceGenRun,
+} from "./trace-generator.js";
+
+export { shrinkFailingPrefix } from "./shrink-failing-prefix.js";

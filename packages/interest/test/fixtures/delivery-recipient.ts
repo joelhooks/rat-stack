@@ -31,8 +31,18 @@ export class DeliveryRecipient extends Cloudflare.DurableObject<DeliveryRecipien
         return {
           apply: (key: string, attempt: number) =>
             ledger.applyOnce({ key, attempt, maxAttempts: 5, effect }),
-          close: (key: string, attempts: number) =>
-            ledger.recordDeadLetter({ key, attempts, reason: "unconfirmed" }),
+          close: (
+            key: string,
+            attempts: number,
+            remoteEffect: "unknown" | "not-applied"
+          ) =>
+            ledger.recordDeadLetter({
+              key,
+              attempts,
+              remoteEffect,
+              reason:
+                remoteEffect === "unknown" ? "unconfirmed" : "attempt-limit",
+            }),
           inspect: Effect.fnUntraced(function* inspect(key: string) {
             return {
               generation,

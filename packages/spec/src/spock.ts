@@ -17,9 +17,16 @@ import { checkerProcess } from "./checker-process.js";
 import { ProofChecker } from "./proof-checker.js";
 import type { ProofRun, SpecRun } from "./schema.js";
 import { SpecChecker } from "./service.js";
-import { checkReport, proofReport, traceReport } from "./spock-report.js";
+import {
+  checkReport,
+  generationReport,
+  proofReport,
+  traceReport,
+} from "./spock-report.js";
 import { TraceChecker } from "./trace-checker.js";
 import type { TraceRun } from "./trace-checker.js";
+import { TraceGenerator } from "./trace-generator.js";
+import type { TraceGenRun } from "./trace-generator.js";
 
 const isResolver = (value: unknown): value is () => string =>
   Predicate.isFunction(value);
@@ -43,7 +50,7 @@ export const spockLayer = Layer.effectContext(
 
     const command = Effect.fnUntraced(function* command(
       run: ProofRun,
-      operation: "check" | "prove" | "trace",
+      operation: "check" | "prove" | "trace" | "generate",
       flags: readonly string[],
       input?: string
     ) {
@@ -55,7 +62,7 @@ export const spockLayer = Layer.effectContext(
       return ChildProcess.make(
         bin,
         [
-          operation,
+          ...(operation === "generate" ? ["trace", "gen"] : [operation]),
           file,
           ...(operation === "trace" ? ["-"] : []),
           ...(run.model === undefined ? [] : ["--model", run.model]),
@@ -110,9 +117,27 @@ export const spockLayer = Layer.effectContext(
       )
     );
 
+    const generate = Effect.fn("TraceGenerator.generate")((run: TraceGenRun) =>
+      execute(
+        run,
+        command(run, "generate", [
+          "--strategy",
+          run.strategy,
+          "--count",
+          String(run.count),
+          "--steps",
+          String(run.steps),
+          "--seed",
+          String(run.seed),
+        ]),
+        generationReport
+      )
+    );
+
     return Context.make(SpecChecker, { check }).pipe(
       Context.add(ProofChecker, { prove }),
-      Context.add(TraceChecker, { trace })
+      Context.add(TraceChecker, { trace }),
+      Context.add(TraceGenerator, { generate })
     );
   })
 ).pipe(Layer.provide(NodeServices.layer));

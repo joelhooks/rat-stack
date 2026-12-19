@@ -31,7 +31,13 @@ export default class DeliveryReplayWorker extends Cloudflare.Worker<DeliveryRepl
 
         if (query.has("close")) {
           return HttpServerResponse.jsonUnsafe(
-            yield* recipient.close(key, Number(query.get("close")))
+            yield* recipient.close(
+              key,
+              Number(query.get("close")),
+              query.get("remoteEffect") === "not-applied"
+                ? "not-applied"
+                : "unknown"
+            )
           );
         }
 
