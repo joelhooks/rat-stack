@@ -28,6 +28,17 @@ The server exposes the local learn tools only.
 
 ## Check conformance
 
+`ratstack verify` runs all 970 portable vectors offline. It also checks the format and model expectations of every `.spock` file under `./spec` and `./specs`. Use `--specs` to choose another directory.
+
+```sh
+ratstack verify --json
+ratstack verify --specs ./protocols --prove --require-spock
+```
+
+Install `spock-cli` alongside the CLI or put `spock` on your path. A mutant passes only when Spock observes its expected violation. With `--prove`, Z3 must discharge every safety obligation for a proof. A counterexample to induction fails the run.
+
+Missing tools appear under `notChecked`. Add `--require-spock` in CI to fail when the requested checks cannot run or no specs were found. A passing score covers the checks that ran. Your application still needs its own evidence for the remaining laws.
+
 Install `ratstack` and import the checks separately from the 970 portable vectors. These include 858 authority cases and 112 verdict and gate cases. The checks have no runtime dependencies and load no Effect code.
 
 ```js

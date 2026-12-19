@@ -155,12 +155,24 @@ const packageAssetsPlugin = (): Plugin => ({
   name: "ratstack-package-assets",
 });
 
+const packagedModules = {
+  "@rat-stack/capability/conformance": "./conformance.js",
+  "@rat-stack/capability/vectors/authority-boundary.v1.json":
+    "./vectors/authority-boundary.v1.json",
+  "@rat-stack/capability/vectors/verdict-lattice.v1.json":
+    "./vectors/verdict-lattice.v1.json",
+};
+
 export default defineConfig({
   build: {
     emptyOutDir: true,
     minify: false,
     outDir: "dist/npm",
-    rolldownOptions: { output: { entryFileNames: "ratstack.js" } },
+    rolldownOptions: {
+      external: Object.keys(packagedModules),
+      experimental: { importAttributes: true },
+      output: { entryFileNames: "ratstack.js", paths: packagedModules },
+    },
     ssr: "src/ratstack.ts",
     target: "node24",
   },

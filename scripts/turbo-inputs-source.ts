@@ -68,6 +68,9 @@ const parameterizedReadBoundaries = new Map(
   Object.entries<readonly ReadBoundary[]>({
     "apps/catalog/test/SqliteCatalog.ts": hashed("apps/catalog/migrations/**"),
     "apps/cli/src/mcp-skills.ts": hashed("apps/site/dist/content/**"),
+    "apps/cli/src/verify-spock.ts": unbounded(
+      "The local verify command reads caller-selected protocol directories"
+    ),
     "apps/infra/test/preview-content.test.ts": hashed("apps/web/dist/**"),
     "apps/infra/test/website-build.test.ts": hashed("apps/web/dist/**"),
     "apps/infra/test/website-manifest.test.ts": hashed(
@@ -161,7 +164,11 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("apps/site/dist/content/**"),
       ...temporary(),
     ],
+    "packages/spec/src/guard-mutator.ts": unbounded(
+      "The mutation runner reads a caller-selected target file"
+    ),
     "packages/spec/test/fixtures/local-storage.ts": temporary(),
+    "packages/spec/test/guard-mutator.test.ts": temporary(),
     "apps/site/test/generated-content.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/og-route-gate.test.ts": hashed("apps/site/dist/content/**"),
     "apps/site/test/reader-asset-headers.test.ts": temporary(

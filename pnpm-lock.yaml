@@ -328,6 +328,9 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      spock-cli:
+        specifier: 0.18.0
+        version: 0.18.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
