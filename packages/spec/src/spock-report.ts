@@ -1,9 +1,11 @@
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Struct } from "effect";
 
 import { notChecked } from "./schema.js";
 import type { ProofOutcome, SpecOutcome } from "./schema.js";
 import { TraceCoverageSchema } from "./trace-checker.js";
 import type { TraceOutcome } from "./trace-checker.js";
+import { TraceGenerated } from "./trace-generator.js";
+import type { TraceGenOutcome } from "./trace-generator.js";
 
 const outcome = {
   kind: Schema.String,
@@ -245,4 +247,28 @@ export const traceReport = Effect.fnUntraced(function* traceReport(
   return notChecked(
     message ?? errors?.join("; ") ?? `Spock trace: ${kind} (exit ${exit})`
   );
+});
+
+const decodeGeneration = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct(Struct.omit(TraceGenerated.fields, ["kind"])).pipe(
+      Schema.encodeKeys({
+        coveredActions: "covered_actions",
+        totalLeafActions: "total_leaf_actions",
+      })
+    )
+  )
+);
+
+export const generationReport = Effect.fnUntraced(function* generationReport(
+  output: string,
+  exit: number
+): Effect.fn.Return<TraceGenOutcome, Schema.SchemaError> {
+  if (exit !== 0) {
+    return notChecked(`Spock trace gen exited ${exit}: ${output}`);
+  }
+
+  const report = yield* decodeGeneration(output);
+
+  return { kind: "generated", ...report };
 });

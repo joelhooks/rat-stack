@@ -6,7 +6,13 @@ import {
   DeliveryOutcome,
   DeliveryState,
 } from "@rat-stack/core/delivery-ledger";
-import { spockLayer, TraceChecker } from "@rat-stack/spec";
+import {
+  shrinkFailingPrefix,
+  spockLayer,
+  TraceChecker,
+  TraceGenerator,
+} from "@rat-stack/spec";
+import type { GeneratedTrace } from "@rat-stack/spec";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpClient } from "effect/http";
@@ -40,20 +46,69 @@ const observe = ({ effects, state }: typeof Snapshot.Type, key: string) => ({
   ledger: state.receipt === null ? [] : [state.receipt.key === key ? 1 : 2],
 });
 
-const traceRecipient = Effect.fnUntraced(function* traceRecipient(
-  lines: readonly object[]
+const recipientClient = Effect.fnUntraced(function* recipientClient(
+  url: string
 ) {
+  const random = yield* SecureRandom.SecureRandom;
+  const id = yield* random.uuidV4();
+
+  const call = Effect.fnUntraced(function* call(
+    query: string,
+    status = 200,
+    owner = id
+  ) {
+    const response = yield* HttpClient.get(new URL(`/${owner}?${query}`, url));
+
+    const text = yield* response.text;
+    expect(response.status, query).toBe(status);
+
+    return text;
+  });
+
+  const inspect = (key = id, owner = id) =>
+    call(`key=${key}`, 200, owner).pipe(
+      Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Snapshot)))
+    );
+
+  const apply = (attempt: number, key = id) =>
+    call(`attempt=${attempt}&key=${key}`).pipe(
+      Effect.flatMap(
+        Schema.decodeEffect(Schema.fromJsonString(DeliveryOutcome))
+      )
+    );
+
+  const close = (attempts: number, key = id) =>
+    call(`close=${attempts}&key=${key}`).pipe(
+      Effect.flatMap(
+        Schema.decodeEffect(Schema.fromJsonString(DeliveryDeadLetter))
+      )
+    );
+
+  const remote = yield* random.uuidV4();
+
+  return { apply, call, close, id, inspect, remote };
+});
+
+const specification = Effect.gen(function* specification() {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const spec = yield* files.readFileString(
+  return yield* files.readFileString(
     path.resolve(
       import.meta.dirname,
       "../../../packages/core/spec/DeliveryReplay.spock"
     )
   );
+});
 
-  const trace = lines.map((line) => JSON.stringify(line)).join("\n");
+const ndjson = (events: readonly object[]) =>
+  events.map((event) => JSON.stringify(event)).join("\n");
+
+const traceRecipient = Effect.fnUntraced(function* traceRecipient(
+  lines: readonly object[]
+) {
+  const spec = yield* specification;
+  const trace = ndjson(lines);
 
   return yield* TraceChecker.use((checker) =>
     checker.trace({
@@ -72,42 +127,9 @@ test.provider(
     Effect.gen(function* proof() {
       const worker = yield* deployScratch(stack, DeliveryReplayWorker);
       const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
-      const random = yield* SecureRandom.SecureRandom;
-      const id = yield* random.uuidV4();
 
-      const call = Effect.fnUntraced(function* call(
-        query: string,
-        status = 200,
-        owner = id
-      ) {
-        const response = yield* HttpClient.get(
-          new URL(`/${owner}?${query}`, url)
-        );
-
-        const text = yield* response.text;
-        expect(response.status, query).toBe(status);
-
-        return text;
-      });
-
-      const inspect = (key = id, owner = id) =>
-        call(`key=${key}`, 200, owner).pipe(
-          Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Snapshot)))
-        );
-
-      const apply = (attempt: number, key = id) =>
-        call(`attempt=${attempt}&key=${key}`).pipe(
-          Effect.flatMap(
-            Schema.decodeEffect(Schema.fromJsonString(DeliveryOutcome))
-          )
-        );
-
-      const close = (attempts: number, key = id) =>
-        call(`close=${attempts}&key=${key}`).pipe(
-          Effect.flatMap(
-            Schema.decodeEffect(Schema.fromJsonString(DeliveryDeadLetter))
-          )
-        );
+      const { apply, call, close, id, inspect, remote } =
+        yield* recipientClient(url);
 
       const initial = yield* inspect();
       yield* call("attempt=1&loseAck", 504);
@@ -190,7 +212,7 @@ test.provider(
           remoteEffect: "not-applied",
         },
       });
-      const remote = yield* random.uuidV4();
+
       const open = yield* inspect("unconfirmed");
       yield* call("attempt=5&key=unconfirmed&loseAck", 504, remote);
       const recipient = yield* inspect("unconfirmed", remote);
@@ -276,6 +298,212 @@ test.provider(
       const bypass = yield* apply(2, "new-key-on-retry");
       expect(bypass._tag).toBe("Applied");
       expect((yield* inspect()).effects).toBe(3);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(localServices, spockLayer))
+    )
+);
+
+const failures = new Set([
+  "State::lose_ack",
+  "State::timeout",
+  "State::drop_packet",
+  "State::unconfirmed",
+]);
+
+const replay = Effect.fnUntraced(function* replay(
+  url: string,
+  { events }: GeneratedTrace
+) {
+  const { apply, call, close, id, inspect, remote } =
+    yield* recipientClient(url);
+
+  let attempts = 0;
+  let generation = 0;
+  let online = true;
+  let external = 0;
+
+  const step = Effect.fnUntraced(function* step(
+    { action, args }: GeneratedTrace["events"][number],
+    index: number
+  ) {
+    if (action === "State::send") {
+      attempts += 1;
+    }
+
+    if (action === "State::crash_recipient") {
+      yield* call("restart", 503);
+      online = false;
+    }
+
+    if (action === "State::recover_recipient") {
+      online = true;
+    }
+
+    if (action === "State::unconfirmed") {
+      yield* call(`attempt=${attempts}&key=${id}&loseAck`, 504, remote);
+      external = (yield* inspect(id, remote)).effects;
+    }
+
+    if (!online) {
+      return {
+        action,
+        args,
+        state: { recipient_up: false, external_effects: external },
+      };
+    }
+
+    if (action === "State::apply" || action === "State::apply_copy") {
+      const attempt =
+        action === "State::apply"
+          ? attempts
+          : yield* Schema.decodeUnknownEffect(Schema.Natural)(args?.[0]);
+
+      yield* events[index + 1]?.action === "State::lose_ack"
+        ? call(`attempt=${attempt}&key=${id}&loseAck`, 504)
+        : apply(attempt);
+    }
+
+    if (attempts === 5 && failures.has(action)) {
+      yield* close(attempts);
+    }
+
+    const observed = yield* inspect();
+
+    if (action === "State::recover_recipient") {
+      expect(observed.generation).toBeGreaterThan(generation);
+    }
+
+    ({ generation } = observed);
+    const { deadLetter } = observed.state;
+
+    return {
+      action,
+      args,
+      state: {
+        recipient_up: true,
+        ...observe(observed, id),
+        external_effects: external,
+        remote_effect:
+          deadLetter === null ? "Open" : remoteEffects[deadLetter.remoteEffect],
+      },
+    };
+  });
+
+  return yield* Effect.forEach(events, step, { concurrency: 1 });
+});
+
+test.provider(
+  "workerd keeps receipts through generated delivery schedules and detects a forgotten receipt on recovery",
+  (stack) =>
+    Effect.gen(function* fuzz() {
+      const worker = yield* deployScratch(stack, DeliveryReplayWorker);
+      const url = yield* Effect.fromNullishOr(worker.url).pipe(Effect.orDie);
+      const spec = yield* specification;
+
+      const run = {
+        module: "DeliveryReplay",
+        model: "safe",
+        budget: "20 seconds",
+        spec,
+      } as const;
+
+      const generator = yield* TraceGenerator;
+      const checker = yield* TraceChecker;
+      const actions = new Set<string>();
+      let planted = false;
+
+      for (const options of [
+        { strategy: "coverage", seed: 1 },
+        { strategy: "random", seed: 22 },
+      ] as const) {
+        const generated = yield* generator.generate({
+          ...run,
+          ...options,
+          count: 3,
+          steps: 24,
+        });
+
+        if (generated.kind === "notChecked") {
+          expect.fail(generated.reason);
+        }
+
+        expect(generated.traces).toHaveLength(3);
+
+        for (const schedule of generated.traces) {
+          const observations = yield* replay(url, schedule);
+
+          for (const event of observations) {
+            actions.add(event.action);
+          }
+
+          const recorded = { ...run, trace: ndjson(observations) };
+          const result = yield* checker.trace(recorded);
+
+          if (result.kind === "diverged") {
+            const minimal = yield* shrinkFailingPrefix(recorded);
+            expect.fail(JSON.stringify({ ...options, minimal }));
+          }
+
+          expect(result, JSON.stringify(options)).toMatchObject({
+            kind: "matched",
+            matched: observations.length,
+          });
+
+          const recovery = observations.findIndex(
+            ({ action, state }) =>
+              action === "State::recover_recipient" &&
+              "ledger" in state &&
+              state.ledger.length === 1
+          );
+
+          if (
+            !planted &&
+            recovery !== -1 &&
+            recovery < observations.length - 1
+          ) {
+            const faulty = observations.map((event, index) =>
+              index === recovery
+                ? { ...event, state: { ...event.state, ledger: [] } }
+                : event
+            );
+
+            const broken = { ...run, trace: ndjson(faulty) };
+
+            const divergence = {
+              kind: "diverged",
+              line: recovery + 1,
+              summary: "ledger: observed [], expected [1]",
+            };
+
+            expect(yield* checker.trace(broken)).toMatchObject(divergence);
+            expect(yield* shrinkFailingPrefix(broken)).toMatchObject({
+              ...divergence,
+              originalLength: observations.length,
+              shrunkLength: recovery + 1,
+              trace: ndjson(faulty.slice(0, recovery + 1)),
+            });
+            planted = true;
+          }
+        }
+      }
+
+      expect(planted).toBe(true);
+      expect(actions).toEqual(
+        new Set([
+          ...failures,
+          "State::init",
+          "State::send",
+          "State::duplicate",
+          "State::apply",
+          "State::apply_copy",
+          "State::ack",
+          "State::crash_recipient",
+          "State::recover_recipient",
+          "State::crash_sender",
+          "State::recover_sender",
+        ])
+      );
     }).pipe(
       Effect.scoped,
       Effect.provide(Layer.merge(localServices, spockLayer))
