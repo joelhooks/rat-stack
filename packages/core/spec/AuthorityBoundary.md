@@ -2,7 +2,7 @@
 
 A request reads a grant. The owner revokes it before the handler runs. Can the request still write?
 
-[AuthorityBoundary.spock](AuthorityBoundary.spock) checks that race and a second one where a token refresh overlaps a role downgrade. It also checks refusal, policy changes, missing evidence and decisions across three surfaces. [AuthorityBoundaryApproval.spock](AuthorityBoundaryApproval.spock) checks whether authority still permits a write after a person approves it. These are bounded safety checks for [laws 1 through 3](../../../SPEC.md#3-conditional-conformance-laws-v01).
+[AuthorityBoundary.spock](AuthorityBoundary.spock) checks that race and a second one where a token refresh overlaps a role downgrade. It also checks refusal, policy changes, missing evidence and decisions across three surfaces. [AuthorityBoundaryApproval.spock](AuthorityBoundaryApproval.spock) checks whether authority still permits a write after a person approves it. Both models check safety for [laws 1 through 3](../../../SPEC.md#3-conditional-conformance-laws-v01).
 
 ## Run it
 
@@ -16,6 +16,8 @@ packages/spec/node_modules/.bin/spock check packages/core/spec/AuthorityBoundary
 Spock 0.18.0 generated 23,336 states for `AuthorityBoundary` and reached 12,968 distinct states at depth 9. All six invariants held. `AuthorityBoundaryApproval` generated 44 states and reached 32 distinct states at depth 6. All three invariants held.
 
 The [suite](../test/authority-boundary-spec.test.ts) requires both searches to finish with exactly 12,968 and 32 distinct states respectively. A smaller search can mean that a transition became unreachable. A `notChecked` result from the [Node checker](../../spec/README.md) fails the test.
+
+The [induction suite](../test/protocol-proofs-spec.test.ts) proves both sets of invariants for every step of one request. The baseline tracks execution phase and revision order. The approval proof checks the terminal write count against current permission. Neither proof expands the roles, operations or surfaces in the model.
 
 ## Approval wait
 

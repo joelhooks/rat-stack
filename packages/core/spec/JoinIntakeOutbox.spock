@@ -284,6 +284,22 @@ impl State {
     fn Retention(self) -> Bool {
         self.payload ==> (self.wake > 0 && self.wake <= DEADLINE)
     }
+
+    fn positive_limit() -> Bool {
+        MAX_SEQ >= 1
+    }
+
+    fn AppliedRevision(self) -> Bool {
+        self.watermark == self.highest
+        && (self.watermark == self.seq ==> self.indexed == self.owed())
+    }
+
+    fn MessagesConsistent(self) -> Bool {
+        all i: Slot {
+            self.reply[i] <= self.watermark
+            && (self.packet[i].seq == self.seq ==> self.packet[i].wanted == self.owed())
+        }
+    }
 }
 
 model safe {
@@ -293,6 +309,32 @@ model safe {
     next = State::next;
     deadlock = false;
     invariants = [
+        State::TypeOK,
+        State::NoResurrect,
+        State::OwedIsFindable,
+        State::CleanAgrees,
+        State::DirtyArmed,
+        State::Retention,
+    ];
+}
+
+model unbounded_proof {
+    const BUG = None;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::TypeOK,
+        State::NoResurrect,
+        State::OwedIsFindable,
+        State::CleanAgrees,
+        State::DirtyArmed,
+        State::Retention,
+    ];
+    assumptions = [State::positive_limit];
+    inductive = [
+        State::AppliedRevision,
+        State::MessagesConsistent,
         State::TypeOK,
         State::NoResurrect,
         State::OwedIsFindable,

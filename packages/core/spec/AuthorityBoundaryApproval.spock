@@ -104,6 +104,11 @@ impl State {
     fn unknown_fails_closed(self) -> Bool {
         self.phase == Executed ==> self.lookup == Known
     }
+
+    fn terminal_write_count(self) -> Bool {
+        let writes = if self.phase == Executed { 1 } else { 0 };
+        self.phase in {Executed, Denied} ==> writes == (if self.can_post() { 1 } else { 0 })
+    }
 }
 
 model safe {
@@ -116,6 +121,12 @@ model safe {
         State::no_execution_after_downgrade,
         State::unknown_fails_closed,
     ];
+}
+
+model unbounded_proof {
+    ..safe;
+    assumptions = [];
+    inductive = [State::terminal_write_count];
 }
 
 model NoExecutionAfterDowngrade {
