@@ -23,8 +23,30 @@ export default class DeliveryReplayWorker extends Cloudflare.Worker<DeliveryRepl
         const key = query.get("key") ?? id;
         const recipient = recipients.getByName(id);
 
+        const seq = Number(query.get("seq"));
+
+        if (query.has("begin")) {
+          return HttpServerResponse.jsonUnsafe(
+            yield* recipient.begin(key, seq)
+          );
+        }
+
+        if (query.has("trace")) {
+          return HttpServerResponse.text(yield* recipient.exportTrace());
+        }
+
+        if (query.has("dropped")) {
+          return HttpServerResponse.jsonUnsafe(yield* recipient.dropped());
+        }
+
+        if (query.has("clear")) {
+          yield* recipient.clearTrace();
+
+          return HttpServerResponse.empty();
+        }
+
         if (query.has("restart")) {
-          yield* recipient.restart();
+          yield* recipient.restart(query.has("seq") ? seq : undefined);
 
           return HttpServerResponse.empty();
         }
@@ -42,10 +64,16 @@ export default class DeliveryReplayWorker extends Cloudflare.Worker<DeliveryRepl
         }
 
         if (query.has("attempt")) {
-          const outcome = yield* recipient.apply(
-            key,
-            Number(query.get("attempt"))
-          );
+          const attempt = Number(query.get("attempt"));
+
+          const outcome = yield* query.has("shadow")
+            ? recipient.shadowApply(key, attempt, seq, {
+                enabled: query.get("shadow") === "on",
+                duplicate: query.has("duplicate"),
+                reject: query.has("reject"),
+                loseAck: query.has("loseAck"),
+              })
+            : recipient.apply(key, attempt);
 
           return query.has("loseAck")
             ? HttpServerResponse.empty({ status: 504 })
