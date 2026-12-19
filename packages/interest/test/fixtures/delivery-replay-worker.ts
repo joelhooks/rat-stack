@@ -23,9 +23,17 @@ export default class DeliveryReplayWorker extends Cloudflare.Worker<DeliveryRepl
         const key = query.get("key") ?? id;
         const recipient = recipients.getByName(id);
 
-        const seq = Number(query.get("seq"));
+        const seqParam = query.get("seq");
+        const seq = Number(seqParam);
+
+        const validSeq =
+          seqParam !== null && Number.isSafeInteger(seq) && seq >= 0;
 
         if (query.has("begin")) {
+          if (!validSeq) {
+            return HttpServerResponse.empty({ status: 400 });
+          }
+
           return HttpServerResponse.jsonUnsafe(
             yield* recipient.begin(key, seq)
           );
@@ -64,9 +72,15 @@ export default class DeliveryReplayWorker extends Cloudflare.Worker<DeliveryRepl
         }
 
         if (query.has("attempt")) {
+          const shadow = query.has("shadow");
+
+          if (shadow && !validSeq) {
+            return HttpServerResponse.empty({ status: 400 });
+          }
+
           const attempt = Number(query.get("attempt"));
 
-          const outcome = yield* query.has("shadow")
+          const outcome = yield* shadow
             ? recipient.shadowApply(key, attempt, seq, {
                 enabled: query.get("shadow") === "on",
                 duplicate: query.has("duplicate"),

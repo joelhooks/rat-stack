@@ -132,7 +132,8 @@ export class DeliveryRecipient extends Cloudflare.DurableObject<DeliveryRecipien
             return outcome;
           }),
           exportTrace: () => trace.exportNdjson(),
-          dropped: () => rejecting.dropped,
+          dropped: () =>
+            Effect.zipWith(trace.dropped, rejecting.dropped, (a, b) => a + b),
           clearTrace: () => trace.clear(),
           close: (
             key: string,
