@@ -5,6 +5,8 @@ import { Tool } from "effect/ai";
 import type { AuthorizationSpec } from "./authorize.js";
 import { failureSchemaOf } from "./contract.js";
 import type { Annotations, AnyCapability } from "./contract.js";
+import { guideMetadata } from "./guide-metadata.js";
+import type { GuideMetadata } from "./guide-metadata.js";
 import { inputJsonSchemaOf } from "./input-json-schema.js";
 
 export interface CatalogEntry {
@@ -16,6 +18,7 @@ export interface CatalogEntry {
   readonly input: JsonSchema.JsonSchema;
   readonly output: JsonSchema.JsonSchema;
   readonly failure: JsonSchema.JsonSchema;
+  readonly guide?: typeof GuideMetadata.Type;
 }
 
 export interface Catalog {
@@ -27,11 +30,14 @@ export const catalogEntryOf = (
   contract: AnyCapability["contract"],
   name: string
 ): CatalogEntry => {
+  const input = inputJsonSchemaOf(contract.input);
+
   const entry = {
     annotations: contract.annotations,
     description: contract.description,
     failure: Tool.getJsonSchemaFromSchema(failureSchemaOf(contract)),
-    input: inputJsonSchemaOf(contract.input),
+    guide: guideMetadata(contract, input),
+    input,
     name,
     needsApproval: contract.needsApproval,
     output: Tool.getJsonSchemaFromSchema(contract.output),

@@ -1,9 +1,12 @@
-import { Effect, Option, Predicate, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import type { AnyCapability, AnyContract } from "./contract.js";
+import { guideMetadata } from "./guide-metadata.js";
 import { inputJsonSchemaOf } from "./input-json-schema.js";
 import { invokerFor } from "./to-code-mode.js";
 import type { RequirementsOf } from "./to-toolkit.js";
+
+export { firstClause } from "./guide-metadata.js";
 
 export interface GuideInput {
   readonly name: string;
@@ -25,46 +28,19 @@ export interface GuideOptions {
   readonly prefix?: `/${string}` | undefined;
 }
 
-export const firstClause = (description: string) => {
-  const line = description.split("\n")[0] ?? "";
-  const end = line.search(/[.:;](?:\s|$)/u);
-
-  return (end === -1 ? line : line.slice(0, end)).trim();
-};
-
-const requiredNames = (contract: AnyContract) => {
-  const { required } = inputJsonSchemaOf(contract.input);
-
-  return Array.isArray(required)
-    ? required.filter((name) => Predicate.isString(name))
-    : [];
-};
-
-const exampleOf = (contract: AnyContract): Schema.Json | undefined => {
-  const declared = contract.guide.example ?? {};
-
-  return Schema.decodeUnknownOption(contract.input)(declared).pipe(
-    Option.flatMap(() => Schema.encodeUnknownOption(Schema.Json)(declared)),
-    Option.getOrUndefined
-  );
-};
-
 export const guideEntry = (
   contract: AnyContract,
   options: GuideOptions = {}
 ): GuideEntry => {
-  const required = new Set(requiredNames(contract));
+  const { example, inputs, job, summary } = guideMetadata(
+    contract,
+    inputJsonSchemaOf(contract.input)
+  );
 
   return {
-    example: exampleOf(contract),
-    inputs: Object.keys(contract.input.fields)
-      .toSorted(
-        (left, right) =>
-          Number(required.has(right)) - Number(required.has(left)) ||
-          left.localeCompare(right)
-      )
-      .map((name) => ({ name, required: required.has(name) })),
-    job: contract.guide.job,
+    example,
+    inputs,
+    job,
     measurable:
       contract.guide.measure !== false &&
       contract.annotations.readOnly &&
@@ -74,7 +50,7 @@ export const guideEntry = (
     method: contract.http?.method ?? "POST",
     name: contract.name,
     path: `${options.prefix ?? ""}${contract.http?.path ?? `/${contract.name}`}`,
-    summary: firstClause(contract.description),
+    summary,
   };
 };
 
@@ -83,6 +59,8 @@ export const toGuide = (
   options: GuideOptions = {}
 ): readonly GuideEntry[] =>
   capabilities.map((capability) => guideEntry(capability.contract, options));
+
+const decodeJson = Schema.decodeUnknownOption(Schema.Json);
 
 const utf8Bytes = (value: Schema.Json) =>
   new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -101,13 +79,10 @@ export const measureGuide = <const Caps extends readonly AnyCapability[]>(
         invoke(name, example).pipe(
           Effect.map((outcome) =>
             outcome.ok
-              ? Option.match(
-                  Schema.decodeUnknownOption(Schema.Json)(outcome.value),
-                  {
-                    onNone: () => [],
-                    onSome: (value) => [[name, utf8Bytes(value)] as const],
-                  }
-                )
+              ? Option.match(decodeJson(outcome.value), {
+                  onNone: () => [],
+                  onSome: (value) => [[name, utf8Bytes(value)] as const],
+                })
               : []
           )
         ),
