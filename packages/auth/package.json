@@ -15,6 +15,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./cimd": {
+      "types": "./src/cimd.ts",
+      "import": "./dist/cimd.js",
+      "default": "./dist/cimd.js"
+    },
     "./service": {
       "types": "./src/auth-service.ts",
       "import": "./dist/auth-service.js",
