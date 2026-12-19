@@ -1,6 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off asyncFunction:off newPromise:off globalTimers:off -- Black-box tests of the published ratstack package: they spawn dist/npm/ratstack as npm would install it and assert on its files, stdout, and an MCP stdio conversation. Node built-ins and a Promise-based stdio conversation are the right tools at that boundary.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -8,11 +14,53 @@ import { describe, expect, it } from "@effect/vitest";
 import { localLearnCapabilities } from "@rat-stack/learn/local";
 import { Schema } from "effect";
 
+import { ConformanceScorecard } from "../src/verify.js";
 import { VERSION } from "../src/version.js";
 
 const packageDir = path.resolve(import.meta.dirname, "..", "dist", "npm");
 
 const binPath = path.join(packageDir, "ratstack");
+
+const scorecard = Schema.decodeUnknownSync(
+  Schema.fromJsonString(ConformanceScorecard)
+);
+
+const counter = `struct State {
+    count: Int,
+}
+
+impl State {
+    action init() -> State {
+        State { count: 0 }
+    }
+
+    action step(self) -> State {
+        require self.count == 0;
+        Self { count: 1 }
+    }
+
+    fn bounded(self) -> Bool {
+        self.count <= 1
+    }
+
+    fn empty(self) -> Bool {
+        self.count == 0
+    }
+}
+
+model safe {
+    init = State::init;
+    next = State::step;
+    deadlock = false;
+    invariants = [State::bounded];
+}
+
+model bug {
+    ..safe;
+    invariants = [State::empty];
+    expect = invariant(State::empty);
+}
+`;
 
 const learnNames = localLearnCapabilities.map(
   (capability) => capability.contract.name
@@ -247,7 +295,7 @@ const listTools = async (
   });
 
 describe("published ratstack package", () => {
-  it("lists exactly the local learn commands and mcp", () => {
+  it("lists the local learn commands, verify and mcp", () => {
     const help = runRatstack(["--help"]).stdout;
 
     const subcommands = help
@@ -261,8 +309,98 @@ describe("published ratstack package", () => {
       });
 
     expect(subcommands.toSorted()).toStrictEqual(
-      [...learnNames, "mcp"].toSorted()
+      [...learnNames, "mcp", "verify"].toSorted()
     );
+  });
+
+  it("checks both portable vector suites without a protocol directory", () => {
+    const result = runRatstack(["verify", "--json"]);
+    expect(result.status).toBe(0);
+    expect(scorecard(result.stdout)).toMatchObject({
+      schemaVersion: 1,
+      version: VERSION,
+      passed: true,
+      vectors: { authority: 858, verdict: 112, total: 970, passed: true },
+      spock: { status: "skipped", files: 0 },
+    });
+  });
+
+  it("grades the safe model and its expected counterexample, then catches a surviving mutant", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "ratstack-spock-"));
+
+    try {
+      const nested = path.join(directory, "spec", "nested");
+      mkdirSync(nested, { recursive: true });
+      const file = path.join(nested, "Counter.spock");
+      writeFileSync(file, counter);
+
+      const result = runRatstack([
+        "verify",
+        "--specs",
+        directory,
+        "--json",
+        "--require-spock",
+      ]);
+
+      expect(result.status).toBe(0);
+      expect(scorecard(result.stdout).spock).toEqual({
+        status: "checked",
+        files: 1,
+        modelsPassed: 2,
+        modelsFailed: 0,
+        obligationsProved: 0,
+      });
+
+      const proof = spawnSync(binPath, ["verify", "--prove", "--json"], {
+        cwd: directory,
+        encoding: "utf-8",
+      });
+
+      const hasSolver = spawnSync("z3", ["-version"]).status === 0;
+      expect(proof.status).toBe(0);
+      expect(scorecard(proof.stdout).spock).toMatchObject({
+        status: hasSolver ? "proved" : "not-checked",
+        obligationsProved: hasSolver ? 3 : 0,
+      });
+
+      if (hasSolver) {
+        writeFileSync(
+          file,
+          counter
+            .replace("require self.count == 0", "require self.count < 1")
+            .replace("Self { count: 1 }", "Self { count: self.count + 1 }")
+            .replace("self.count <= 1", "self.count != -1")
+        );
+
+        const cti = runRatstack([
+          "verify",
+          "--specs",
+          directory,
+          "--prove",
+          "--json",
+        ]);
+
+        expect(cti.status).toBe(1);
+        expect(scorecard(cti.stdout)).toMatchObject({
+          passed: false,
+          spock: { status: "failed", modelsPassed: 2, obligationsProved: 2 },
+          failures: [expect.stringContaining("unproved")],
+        });
+      }
+
+      writeFileSync(
+        file,
+        counter.replace("self.count == 0\n", "self.count <= 1\n")
+      );
+      const failed = runRatstack(["verify", "--specs", directory, "--json"]);
+      expect(failed.status).toBe(1);
+      expect(scorecard(failed.stdout)).toMatchObject({
+        passed: false,
+        spock: { status: "failed", modelsPassed: 1, modelsFailed: 1 },
+      });
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
   });
 
   it("reads and changes local preferences without a checkout or the network", () => {
@@ -325,6 +463,33 @@ describe("published ratstack package", () => {
       );
 
       const launcher = path.join(directory, "node_modules", ".bin", "ratstack");
+      writeFileSync(path.join(directory, "Counter.spock"), counter);
+
+      for (const required of [false, true]) {
+        const result = spawnSync(
+          process.execPath,
+          [
+            launcher,
+            "verify",
+            "--specs",
+            directory,
+            "--json",
+            ...(required ? ["--require-spock"] : []),
+          ],
+          {
+            cwd: directory,
+            encoding: "utf-8",
+            env: { ...process.env, PATH: directory },
+          }
+        );
+
+        expect(result.status).toBe(required ? 1 : 0);
+        expect(scorecard(result.stdout)).toMatchObject({
+          passed: !required,
+          spock: { status: "not-checked", files: 1 },
+        });
+      }
+
       expect(
         execFileSync(launcher, ["--version"], {
           cwd: directory,

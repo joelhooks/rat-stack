@@ -1,5 +1,13 @@
 export { EmptyTrace } from "./empty-trace.js";
 
+export {
+  checkGuardMutations,
+  MutationNotApplied,
+  MutationReportSchema,
+} from "./guard-mutator.js";
+
+export type { GuardMutation, MutationReport } from "./guard-mutator.js";
+
 export { UnmappedAction } from "./unmapped-action.js";
 
 export { TraceDivergence } from "./trace-divergence.js";

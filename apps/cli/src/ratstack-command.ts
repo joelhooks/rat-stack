@@ -4,6 +4,7 @@ import { Effect, Layer } from "effect";
 import { Command } from "effect/cli";
 
 import { learnMcpServer } from "./learn-surfaces.js";
+import { verifyCommand } from "./verify.js";
 import { VERSION } from "./version.js";
 
 const mcpCommand = Command.make("mcp", {}, () =>
@@ -16,11 +17,12 @@ const mcpCommand = Command.make("mcp", {}, () =>
 
 export const ratstackCommand = Command.make("ratstack").pipe(
   Command.withDescription(
-    "Learn rat-stack one concept at a time: local learn commands and an MCP server"
+    "Verify conformance, learn rat-stack locally or serve the learn tools over MCP"
   ),
   Command.withSubcommands([
     ...localLearnCapabilities.map((capability) => toCommand(capability)),
     mcpCommand,
+    verifyCommand,
   ])
 );
 
