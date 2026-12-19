@@ -204,22 +204,48 @@ const listTools = async (
     });
 
     let buffer = "";
+    let output = "";
+    let stderr = "";
+    let listed = false;
 
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`ratstack mcp timed out with stdout: ${buffer}`));
+      reject(
+        new Error(
+          `ratstack mcp timed out with stdout: ${output} stderr: ${stderr}`
+        )
+      );
     }, 15_000);
+
+    child.stderr.setEncoding("utf-8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("exit", (code) => {
+      if (!listed) {
+        clearTimeout(timer);
+        reject(
+          new Error(
+            `ratstack mcp exited with code ${code} before listing tools. stdout: ${output} stderr: ${stderr} Fix: build the package first with \`pnpm turbo run build --filter=@rat-stack/cli...\`.`
+          )
+        );
+      }
+    });
 
     child.stdout.setEncoding("utf-8");
     child.stdout.on("data", (chunk: string) => {
       buffer += chunk;
+      output += chunk;
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        const message = line.trim() === "" ? null : decodeJsonRpcResponse(line);
+        const message = line.trimStart().startsWith("{")
+          ? decodeJsonRpcResponse(line)
+          : null;
 
         if (message?.id === 2) {
+          listed = true;
           clearTimeout(timer);
           child.kill();
           resolve(decodeToolsList(message.result).tools);

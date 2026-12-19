@@ -96,20 +96,40 @@ const mcpConversation = async (
     const responses: (typeof JsonRpcResponse.Type)[] = [];
     const wanted = messages.filter((message) => "id" in message).length;
     let buffer = "";
+    let output = "";
+    let stderr = "";
 
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`mcp timed out with stdout: ${buffer}`));
+      reject(
+        new Error(`mcp timed out with stdout: ${output} stderr: ${stderr}`)
+      );
     }, 15_000);
+
+    child.stderr.setEncoding("utf-8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("exit", (code) => {
+      if (responses.length < wanted) {
+        clearTimeout(timer);
+        reject(
+          new Error(
+            `mcp exited with code ${code} after ${responses.length} of ${wanted} responses. stdout: ${output} stderr: ${stderr} Fix: build the CLI and its workspace dependencies first with \`pnpm turbo run build --filter=@rat-stack/cli...\`.`
+          )
+        );
+      }
+    });
 
     child.stdout.setEncoding("utf-8");
     child.stdout.on("data", (chunk: string) => {
       buffer += chunk;
+      output += chunk;
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        if (line.trim() === "") {
+        if (!line.trimStart().startsWith("{")) {
           continue;
         }
 
