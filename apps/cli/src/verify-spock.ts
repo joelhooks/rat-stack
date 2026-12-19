@@ -17,6 +17,7 @@ export const SpockScore = Schema.Struct({
 
 const model = {
   version: Schema.Literal(1),
+  spec: Schema.NonEmptyString,
   model: Schema.NonEmptyString,
   expected: Schema.String,
   expectation_matched: Schema.Boolean,
@@ -44,7 +45,7 @@ const decodeModel = Schema.decodeEffect(
   )
 );
 
-const discover = Effect.fnUntraced(function* discover(
+const snapshot = Effect.fnUntraced(function* snapshot(
   specs: Option.Option<string>
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -54,17 +55,24 @@ const discover = Effect.fnUntraced(function* discover(
     ? [specs.value]
     : yield* Effect.filter(["spec", "specs"], (dir) => fs.exists(dir));
 
-  const files: string[] = [];
+  const directory = yield* fs.makeTempDirectoryScoped();
+  const sources = new Map<string, string>();
 
   for (const root of roots) {
+    const base = path.resolve(root);
+
     for (const name of yield* fs.readDirectory(root, { recursive: true })) {
       if (name.endsWith(".spock")) {
-        files.push(path.resolve(root, name));
+        const source = path.join(base, name);
+        const copy = path.join(directory, path.basename(base), name);
+        yield* fs.makeDirectory(path.dirname(copy), { recursive: true });
+        yield* fs.copyFile(source, copy);
+        sources.set(copy, source);
       }
     }
   }
 
-  return files.toSorted();
+  return { directory, sources };
 });
 
 const run = Effect.fnUntraced(function* run(command: ChildProcess.Command) {
@@ -127,8 +135,8 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
   });
 
   const check = Effect.gen(function* check() {
-    const paths = yield* discover(specs);
-    files = paths.length;
+    const { directory, sources } = yield* snapshot(specs);
+    files = sources.size;
 
     if (files === 0) {
       notChecked.push("No .spock files found");
@@ -150,7 +158,7 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
         { stdin: "ignore" }
       );
 
-    const fmt = yield* optionalBinary(command("fmt", "--check", ...paths));
+    const fmt = yield* optionalBinary(command("fmt", "--check", directory));
 
     if (Option.isNone(fmt)) {
       notChecked.push("Install spock-cli or put spock on PATH");
@@ -164,11 +172,11 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
       );
     }
 
-    const targets: { file: string; model: string }[] = [];
+    const targets: { file: string; model: string; label: string }[] = [];
 
-    const checkFile = Effect.fnUntraced(function* checkFile(file: string) {
+    const checkDirectory = Effect.gen(function* checkDirectory() {
       const { stdout, stderr, exit } = yield* run(
-        command("check", "--no-cache", "--json", file)
+        command("check", "--no-cache", "--json", directory)
       );
 
       const lines = stdout.split("\n").filter((line) => line.trim() !== "");
@@ -176,7 +184,14 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
 
       for (const line of lines) {
         const row = yield* decodeModel(line);
-        const label = `${file} ${row.model}`;
+        const source = sources.get(row.spec);
+
+        if (source === undefined) {
+          failures.push(`Unexpected Spock result for ${row.spec}`);
+          continue;
+        }
+
+        const label = `${source} ${row.model}`;
 
         if (row.outcome.message?.includes("`z3` not found") === true) {
           missingSolver = true;
@@ -185,14 +200,20 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
           row.passed &&
           row.expectation_matched &&
           row.unchecked.length === 0 &&
-          ("distinct" in row ? row.distinct > 0 : complete(row))
+          ("distinct" in row
+            ? row.distinct > 0
+            : row.expected !== "ok" || complete(row))
         ) {
           modelsPassed += 1;
 
+          if (row.expected !== "ok") {
+            continue;
+          }
+
           if ("proved" in row) {
             obligationsProved += row.proved;
-          } else if (row.expected === "ok") {
-            targets.push({ file, model: row.model });
+          } else {
+            targets.push({ file: row.spec, model: row.model, label });
           }
         } else {
           modelsFailed += 1;
@@ -203,11 +224,11 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
       }
 
       if (lines.length === 0 || (exit !== 0 && !missingSolver)) {
-        failures.push(`spock check ${file} exited ${exit}. ${stderr.trim()}`);
+        failures.push(`spock check exited ${exit}. ${stderr.trim()}`);
       }
     });
 
-    yield* Effect.forEach(paths, checkFile, { discard: true });
+    yield* checkDirectory;
 
     if (prove && targets.length > 0) {
       const solver = yield* optionalBinary(
@@ -232,7 +253,7 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
           );
 
           const row = yield* decodeProof(stdout);
-          const label = `${target.file} ${target.model}`;
+          const { label } = target;
           obligationsProved += row.proved;
 
           if (row.unchecked.length > 0) {
@@ -249,6 +270,8 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
             notChecked.push(`${label} has unknown proof obligations`);
           } else if (
             exit !== 0 ||
+            row.spec !== target.file ||
+            row.expected !== "ok" ||
             row.model !== target.model ||
             !row.passed ||
             !row.expectation_matched ||
@@ -286,6 +309,7 @@ export const verifySpock = Effect.fn("verifySpock")(function* verifySpock(
   });
 
   return yield* check.pipe(
+    Effect.scoped,
     Effect.catch((error) => {
       failures.push(error.message);
 

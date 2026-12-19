@@ -25,7 +25,7 @@ const scorecard = Schema.decodeUnknownSync(
   Schema.fromJsonString(ConformanceScorecard)
 );
 
-const counter = `struct State {
+const declarations = `struct State {
     count: Int,
 }
 
@@ -47,8 +47,9 @@ impl State {
         self.count == 0
     }
 }
+`;
 
-model safe {
+const models = `model safe {
     init = State::init;
     next = State::step;
     deadlock = false;
@@ -61,6 +62,8 @@ model bug {
     expect = invariant(State::empty);
 }
 `;
+
+const counter = `${declarations}\n${models}`;
 
 const learnNames = localLearnCapabilities.map(
   (capability) => capability.contract.name
@@ -323,6 +326,38 @@ describe("published ratstack package", () => {
       vectors: { authority: 858, verdict: 112, total: 970, passed: true },
       spock: { status: "skipped", files: 0 },
     });
+  });
+
+  it("checks models that import a shared module without its own model", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "ratstack-import-"));
+
+    try {
+      const common = path.join(directory, "common.spock");
+      writeFileSync(common, declarations);
+      writeFileSync(
+        path.join(directory, "main.spock"),
+        `use common::*;\n\n${models}`
+      );
+
+      const verify = () =>
+        runRatstack(["verify", "--specs", directory, "--json"]);
+
+      const result = verify();
+      expect(result.status).toBe(0);
+      expect(scorecard(result.stdout).spock).toMatchObject({
+        status: "checked",
+        files: 2,
+        modelsPassed: 2,
+        modelsFailed: 0,
+      });
+
+      writeFileSync(common, "struct State {");
+      const broken = verify();
+      expect(broken.status).toBe(1);
+      expect(scorecard(broken.stdout).spock.status).toBe("failed");
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
   });
 
   it("grades the safe model and its expected counterexample, then catches a surviving mutant", () => {
