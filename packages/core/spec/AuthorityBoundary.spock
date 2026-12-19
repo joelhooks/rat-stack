@@ -288,6 +288,17 @@ impl State {
             self.allow_on(s) == executed
         }
     }
+
+    fn execution_phase(self) -> Bool {
+        self.phase != Executed ==> self.executions == 0
+    }
+
+    fn revision_order(self) -> Bool {
+        (self.grant_active ==> self.grant_revision == 0)
+        && self.token_epoch <= self.revocation_epoch
+        && (self.role == Member ==> self.revocation_epoch == 0)
+        && (self.role == Collaborator ==> self.revocation_epoch <= 1)
+    }
 }
 
 model safe {
@@ -296,6 +307,21 @@ model safe {
     next = State::next;
     deadlock = false;
     invariants = [
+        State::deny_zero_executions,
+        State::no_stale_revocation_execution,
+        State::role_downgrade_never_widens,
+        State::unknown_fails_closed,
+        State::no_invoke_policy_escalation,
+        State::surface_equivalence,
+    ];
+}
+
+model unbounded_proof {
+    ..safe;
+    assumptions = [];
+    inductive = [
+        State::execution_phase,
+        State::revision_order,
         State::deny_zero_executions,
         State::no_stale_revocation_execution,
         State::role_downgrade_never_widens,

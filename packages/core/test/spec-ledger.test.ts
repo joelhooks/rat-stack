@@ -31,8 +31,8 @@ it.effect(
         total: 970,
       });
       expect(report.evidenceCounts).toEqual({
-        proved: 4,
-        "bounded-checked": 12,
+        proved: 13,
+        "bounded-checked": 4,
         "property-tested": 7,
         "lint-fenced": 3,
         "review-only": 1,

@@ -533,6 +533,41 @@ impl State {
     fn Settles() -> Temporal {
         leads_to(fn(s: State) { s.owed() }, fn(s: State) { !s.owed() })
     }
+
+    fn nonnegative_limits() -> Bool {
+        MAX_CRASHES >= 0 && MAX_RETRIES >= 0 && MAX_OUTAGES >= 0
+    }
+
+    fn RequestOrdering(self) -> Bool {
+        (self.answered ==> self.req == Answered)
+        && (!(self.req in {Answered, Dead}) ==> self.epc == Idle && !self.marked && !self.erasedKey)
+        && (self.req in {RequestPhase::Held, RequestPhase::Recorded} ==> self.contact.rec != Absent)
+        && (
+            self.req == RequestPhase::Committing
+            ==> self.contact.rec in {Ready, Record::Accepted, Record::Refused}
+        )
+    }
+
+    fn EraseOrdering(self) -> Bool {
+        (self.epc == Removing ==> self.tombstoned)
+        && (self.erasedKey ==> self.contact.rec == Absent)
+        && (
+            self.epc == Marking && self.answered && !self.removed
+            ==> self.eseen.rec in {Ready, Record::Accepted, Record::Refused}
+        )
+    }
+
+    fn SendGuard(self) -> Bool {
+        all d: Deliverer {
+            self.dpc[d] == Sending ==> !self.sawErase[d]
+        }
+    }
+
+    fn AtomicIndex(self) -> Bool {
+        all w: Writer {
+            self.idx[w] == None
+        }
+    }
 }
 
 model safe {
@@ -548,6 +583,38 @@ model safe {
     next = State::next;
     deadlock = false;
     invariants = [
+        State::AnswerAtCommit,
+        State::SameKey,
+        State::NoSendAfterErase,
+        State::TombstoneBeforeRemove,
+        State::EraseWins,
+        State::OwedIsFindable,
+    ];
+}
+
+model unbounded_proof {
+    const ERASE_DURING_REQUEST = false;
+    const INDEX_AFTER_RECORD = false;
+    const SET_STATE_READS_THEN_WRITES = false;
+    const MARK_BEFORE_SAVE = false;
+    const ERASE_STICKY = false;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::AnswerAtCommit,
+        State::SameKey,
+        State::NoSendAfterErase,
+        State::TombstoneBeforeRemove,
+        State::EraseWins,
+        State::OwedIsFindable,
+    ];
+    assumptions = [State::nonnegative_limits];
+    inductive = [
+        State::RequestOrdering,
+        State::EraseOrdering,
+        State::SendGuard,
+        State::AtomicIndex,
         State::AnswerAtCommit,
         State::SameKey,
         State::NoSendAfterErase,
