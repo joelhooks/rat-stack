@@ -1,14 +1,15 @@
 {
   "name": "ratstack",
-  "version": "0.2.0",
-  "description": "Rat Stack conformance checks with portable test vectors, a local learn CLI and an MCP server.",
+  "version": "0.3.0",
+  "description": "Rat Stack conformance CLI (`ratstack verify`), portable test vectors, local learn commands and an MCP server.",
   "keywords": [
     "conformance",
     "conformance-testing",
     "effect",
     "learn",
     "mcp",
-    "rat-stack"
+    "rat-stack",
+    "spock"
   ],
   "homepage": "https://ratstack.sh/learn",
   "bugs": "https://github.com/joelhooks/rat-stack/issues",
