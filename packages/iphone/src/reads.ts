@@ -8,8 +8,10 @@ import {
   Exit,
   Match,
   Option,
+  Result,
   Schema,
 } from "effect";
+import { Base64 } from "effect/encoding";
 
 import {
   App,
@@ -31,9 +33,15 @@ import type {
   ScreenshotInput,
   Visibility,
 } from "./driver.js";
+import { iphoneReadAuditSpan } from "./tracing.js";
 
 export const ShitRatSession = Schema.Struct({
   principalClass: Schema.Literal("shitrat-session"),
+  person: PersonId,
+});
+
+export const IphoneSession = Schema.Struct({
+  principalClass: Schema.String,
   person: PersonId,
 });
 
@@ -42,7 +50,7 @@ export class IphoneSessions extends Context.Service<
   {
     readonly find: (
       caller: string
-    ) => Effect.Effect<Option.Option<typeof ShitRatSession.Type>>;
+    ) => Effect.Effect<Option.Option<typeof IphoneSession.Type>>;
   }
 >()("@rat-stack/iphone/reads/IphoneSessions") {}
 
@@ -150,7 +158,7 @@ const checkLock = Effect.fnUntraced(function* checkLock(
   return yield* Effect.void;
 });
 
-const auditSpan = Effect.fn("Iphone.read.audit")(function* auditSpan(
+const auditSpan = Effect.fn(iphoneReadAuditSpan)(function* auditSpan(
   outcome: typeof AuditOutcome.Type
 ) {
   yield* Effect.annotateCurrentSpan("outcome", outcome);
@@ -192,7 +200,21 @@ export const readIphone = <A, I extends typeof ReadInput.Type>(
       const driver = yield* IphoneDriver;
       yield* checkLock(driver, input);
 
-      return yield* read(driver, input, identity.value.person);
+      const result = yield* Effect.result(
+        read(driver, input, identity.value.person)
+      );
+
+      const active = yield* sessions.find(caller);
+
+      if (
+        Option.isNone(active) ||
+        !decodeSession(active.value) ||
+        active.value.person !== identity.value.person
+      ) {
+        return yield* new PrivateContent();
+      }
+
+      return yield* Effect.fromResult(result);
     });
 
     return yield* operation.pipe(
@@ -228,10 +250,24 @@ export const screenshot = readIphone(
     return yield* Match.valueTags(screen, {
       SensitiveSheet: () => Effect.fail(new SensitiveSheet()),
       Unverified: () => Effect.fail(new PrivateContent()),
-      Verified: ({ visibility, image }) =>
-        visibleTo(person, visibility)
-          ? Effect.succeed(image)
-          : Effect.fail(new PrivateContent()),
+      Verified: ({ visibility, image }) => {
+        if (!visibleTo(person, visibility)) {
+          return Effect.fail(new PrivateContent());
+        }
+
+        const decoded = Base64.decode(image.base64);
+
+        if (
+          Result.isFailure(decoded) ||
+          decoded.success[0] !== 0xff ||
+          decoded.success[1] !== 0xd8 ||
+          decoded.success[2] !== 0xff
+        ) {
+          return Effect.fail(new Unavailable());
+        }
+
+        return Effect.succeed(image);
+      },
     });
   })
 );

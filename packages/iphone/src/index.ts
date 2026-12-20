@@ -23,10 +23,12 @@ import {
   screenshot,
   ShitRatSession,
 } from "./reads.js";
+import { iphoneReadTracing } from "./tracing.js";
 
 export {
   IphoneAudit,
   IphoneAuditRecord,
+  IphoneSession,
   IphoneSessions,
   ShitRatSession,
 } from "./reads.js";
@@ -105,10 +107,12 @@ const callerAuthority = (authenticate: AuthenticateIphoneCaller) =>
 type McpReads = ReturnType<typeof toCallerMcp<typeof entries, never>>;
 
 export interface IphoneReadSurfaces {
-  readonly mcp: Layer.Layer<
+  readonly mcp: <A, E, R>(
+    server: Layer.Layer<A, E, R>
+  ) => Layer.Layer<
     Layer.Success<McpReads>,
-    Layer.Error<McpReads>,
-    Layer.Services<McpReads> | IphoneSessions
+    E,
+    Exclude<Layer.Services<McpReads> | IphoneSessions, A> | R
   >;
   readonly codeMode: ReturnType<
     typeof callerCodeMode<typeof entries, IphoneSessions>
@@ -119,17 +123,29 @@ export const iphoneReadSurfaces = (
   authenticate: AuthenticateIphoneCaller
 ): IphoneReadSurfaces => {
   const authority = callerAuthority(authenticate);
+  const codeMode = callerCodeMode(entries, authority);
 
   return {
-    mcp: Layer.unwrap(
-      Effect.gen(function* buildIphoneMcp() {
-        const sessions = yield* IphoneSessions;
+    mcp: (server) =>
+      Layer.unwrap(
+        Effect.gen(function* buildIphoneMcp() {
+          const sessions = yield* IphoneSessions;
 
-        return toCallerMcp(entries, (headers) =>
-          Effect.provideService(authority(headers), IphoneSessions, sessions)
-        );
-      })
-    ),
-    codeMode: callerCodeMode(entries, authority),
+          return toCallerMcp(entries, (headers) =>
+            Effect.provideService(authority(headers), IphoneSessions, sessions)
+          );
+        })
+      ).pipe(Layer.provide(server), Layer.provide(iphoneReadTracing)),
+    codeMode: {
+      ...codeMode,
+      execute: Effect.fnUntraced(function* executeIphone(
+        headers: CallerHeaders,
+        input: Parameters<typeof codeMode.execute>[1]
+      ) {
+        return yield* codeMode
+          .execute(headers, input)
+          .pipe(Effect.provide(iphoneReadTracing));
+      }),
+    },
   };
 };

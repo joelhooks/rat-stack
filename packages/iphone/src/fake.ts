@@ -76,5 +76,12 @@ export const makeFakePhone = (phone: FakePhone) => {
     batch: disabled("batch"),
   });
 
-  return { driver, calls, layer: Layer.succeed(IphoneDriver, driver) };
+  return {
+    driver,
+    calls,
+    lock: Effect.sync(() => {
+      locked = true;
+    }),
+    layer: Layer.succeed(IphoneDriver, driver),
+  };
 };

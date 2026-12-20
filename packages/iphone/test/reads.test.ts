@@ -30,6 +30,7 @@ import {
   screenshot,
 } from "../src/reads.js";
 import type { IphoneAuditRecord } from "../src/reads.js";
+import { jpeg as image } from "./fixtures/jpeg.js";
 
 const element = (label: string) => ({
   type: "StaticText",
@@ -42,8 +43,6 @@ const element = (label: string) => ({
 });
 
 const publicView = NonPersonal.make({});
-
-const image = { mediaType: "image/jpeg", base64: "c3ludGhldGlj" } as const;
 
 const phone = (visibility: typeof Visibility.Type = publicView): FakePhone => ({
   locked: false,
@@ -200,6 +199,33 @@ it.effect(
       );
       expect(calls).toEqual(["status", "status", "status"]);
     })
+);
+
+it.effect("refuses malformed, non-JPEG and oversized camera payloads", () =>
+  Effect.gen(function* checkImage() {
+    const state = phone();
+    const valid = VerifiedScreen.make({ visibility: publicView, image });
+
+    for (const base64 of [
+      "****",
+      "aGVsbG8=",
+      `/9j/${"AAAA".repeat(349_525)}`,
+    ]) {
+      const { layer } = setup(
+        { ...state, screenshot: { ...valid, image: { ...image, base64 } } },
+        "owner"
+      );
+
+      const error = yield* Effect.flip(
+        screenshot({}).pipe(
+          Effect.provide(layer),
+          Effect.provideService(CurrentCaller, "synthetic-session")
+        )
+      );
+
+      expect(error).toHaveProperty("_tag", "Unavailable");
+    }
+  })
 );
 
 it.effect(

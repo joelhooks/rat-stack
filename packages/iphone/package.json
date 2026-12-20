@@ -23,6 +23,10 @@
       "types": "./src/fake.ts",
       "default": "./dist/fake.js"
     },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "default": "./dist/conformance.js"
+    },
     "./vectors/read.v1.json": "./vectors/read.v1.json"
   },
   "scripts": {

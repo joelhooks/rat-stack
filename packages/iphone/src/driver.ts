@@ -114,7 +114,11 @@ export const Status = Schema.Struct({ locked: Schema.Boolean });
 
 export const Jpeg = Schema.Struct({
   mediaType: Schema.Literal("image/jpeg"),
-  base64: Schema.String.check(Schema.isNonEmpty()),
+  base64: Schema.String.check(
+    Schema.isMinLength(4),
+    Schema.isMaxLength(1_398_100),
+    Schema.isBase64()
+  ),
 });
 
 export const SensitiveScreen = Schema.TaggedStruct("SensitiveSheet", {});
