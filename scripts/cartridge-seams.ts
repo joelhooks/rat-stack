@@ -80,6 +80,10 @@ export const siteCartridges = [
   },
 ] as const;
 
+export const unmountedCartridges = [
+  { name: "loops", specifier: "@rat-stack/loops" },
+] as const;
+
 export const cartridgeDirectory = (name: string) => {
   const entry = siteCartridges.find((item) => item.name === name);
 

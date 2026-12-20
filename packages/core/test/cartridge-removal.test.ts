@@ -8,6 +8,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   cartridgePackage,
   siteCartridges,
+  unmountedCartridges,
 } from "../../../scripts/cartridge-seams.ts";
 import {
   verifyEventsOff,
@@ -99,7 +100,7 @@ const installVendor = Effect.fnUntraced(function* installVendor(
 });
 
 const overlay = Effect.fnUntraced(function* overlay(
-  removed: (typeof siteCartridges)[number]["name"] | "database",
+  removed: RemovalEntry["name"] | "database",
   vendor?: Vendor
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -289,8 +290,13 @@ const expectMissing = (output: string, file: string, specifier: string) => {
   );
 };
 
+type RemovalEntry = (
+  | typeof siteCartridges
+  | typeof unmountedCartridges
+)[number];
+
 it.layer(NodeServices.layer)("cartridge removal", (test) => {
-  for (const { name, specifier } of siteCartridges) {
+  const verifyRemoval = ({ name, specifier }: RemovalEntry) => {
     test.effect(
       `the site typechecks without ${name} and rejects a retained import`,
       () =>
@@ -313,6 +319,14 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
           expectMissing(planted.output, "worker.ts", specifier);
         })
     );
+  };
+
+  for (const entry of siteCartridges) {
+    verifyRemoval(entry);
+  }
+
+  for (const entry of unmountedCartridges) {
+    verifyRemoval(entry);
   }
 
   for (const [vendor, excluded] of [
