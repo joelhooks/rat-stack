@@ -95,6 +95,11 @@ export const unmountedCartridges = [
     specifier: "@rat-stack/iphone",
     consumers: ["site", "cli"],
   },
+  {
+    name: "loops",
+    specifier: "@rat-stack/loops",
+    consumers: ["site", "cli"],
+  },
 ] as const;
 
 export const cartridgeDirectory = (name: string) => {
