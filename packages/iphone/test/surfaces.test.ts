@@ -8,7 +8,9 @@ import {
   serverLayer,
 } from "../../capability/test/mcp-harness.js";
 import {
+  ActReceipt,
   ClassifiedPersonLocation,
+  ForegroundCommand,
   IphoneDriver,
   LocationFreshness,
   NonPersonal,
@@ -47,6 +49,15 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
   let sensitive = false;
   const records: (typeof IphoneAuditRecord.Type)[] = [];
 
+  const observedLocation = {
+    city: "Sampleton",
+    region: "Test Region",
+    freshness: LocationFreshness.cases.Now.make({}),
+    features: [{ label: "Fixture Library", distancePx: 20 }],
+    streets: ["Example District"],
+    observedAt: 5000,
+  };
+
   const fake = makeFakePhone({
     locked: false,
     screenshot: VerifiedScreen.make({
@@ -72,13 +83,14 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
     },
     location: ClassifiedPersonLocation.cases.Owned.make({
       owner: "owner",
+      location: observedLocation,
+    }),
+    selectedLocation: ClassifiedPersonLocation.cases.Owned.make({
+      owner: "owner",
       location: {
-        city: "Sampleton",
-        region: "Test Region",
+        ...observedLocation,
         freshness: LocationFreshness.cases.Live.make({}),
-        features: [{ label: "Fixture Library", distancePx: 20 }],
         streets: ["Example Avenue"],
-        observedAt: 5000,
       },
     }),
     currentApp: {
@@ -92,6 +104,18 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
       IphoneDriver,
       IphoneDriver.of({
         ...fake.driver,
+        commitAct: Effect.fn("TestDriver.commitAct")(
+          function* commitAct(input) {
+            const receipt = yield* fake.driver.commitAct(input);
+
+            return ForegroundCommand.guards.TapElement(input.command)
+              ? ActReceipt.make({
+                  accepted: true,
+                  verification: "PostMismatch",
+                })
+              : receipt;
+          }
+        ),
         currentApp: Effect.fn("TestDriver.currentApp")(
           function* readApp(input) {
             const result = yield* fake.driver.currentApp(input);
@@ -416,11 +440,11 @@ it.effect(
         arguments: { app: "test.secret-app" },
       }).pipe(Effect.withTracerEnabled(false));
 
-      expect(JSON.stringify(mcpLaunch)).toContain("accepted");
+      expect(JSON.stringify(mcpLaunch)).toContain("Atomic");
 
       const mcpLocation = yield* mcp["tools/call"]({
         name: loc,
-        arguments: { personId: "owner" },
+        arguments: { personId: "owner", select: true },
       }).pipe(Effect.withTracerEnabled(false));
 
       expect(JSON.stringify(mcpLocation)).toContain("Example Avenue");
@@ -435,10 +459,13 @@ it.effect(
         (yield* code(
           `return await tools.${tap}({kind:'StaticText',label:${JSON.stringify(label)}});`
         )).result
-      ).toEqual({ accepted: true });
+      ).toEqual({ accepted: true, verification: "PostMismatch" });
       expect(
         (yield* code(`return await tools.${loc}({personId:'owner'});`)).result
-      ).toMatchObject({ streets: ["Example Avenue"] });
+      ).toMatchObject({
+        streets: ["Example District"],
+        freshness: LocationFreshness.cases.Now.make({}),
+      });
       expect(
         JSON.stringify(
           yield* Effect.result(
@@ -459,7 +486,7 @@ it.effect(
       ).toEqual([
         ["session", "launchApp", "ok"],
         ["session", "personLocation", "ok"],
-        ["session", "tapElement", "ok"],
+        ["session", "tapElement", "PostMismatch"],
         ["session", "personLocation", "ok"],
         ["session", "tapElement", "RefusedLabel"],
         ["session", "personLocation", "PrivateContent"],
@@ -489,7 +516,7 @@ it.effect(
       expect(observed).toEqual([
         ["Iphone.act.audit", [["outcome", "ok"]], true],
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
-        ["Iphone.act.audit", [["outcome", "ok"]], true],
+        ["Iphone.act.audit", [["outcome", "PostMismatch"]], false],
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.act.audit", [["outcome", "RefusedLabel"]], false],
         ["Iphone.personLocation.audit", [["outcome", "PrivateContent"]], false],

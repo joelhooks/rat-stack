@@ -206,7 +206,16 @@ export const Batch = Schema.Struct({
   ),
 });
 
-export const ActReceipt = Schema.Struct({ accepted: Schema.Literal(true) });
+export const ActVerification = Schema.Literals([
+  "Atomic",
+  "PostVerified",
+  "PostMismatch",
+]);
+
+export const ActReceipt = Schema.Struct({
+  accepted: Schema.Literal(true),
+  verification: ActVerification,
+});
 
 export const AlertKind = Schema.Literals(["LocationPermission", "Unknown"]);
 
@@ -320,6 +329,7 @@ export const ActCommit = Schema.Struct({
 export const PersonLocationInput = Schema.Struct({
   ...ReadInput.fields,
   personId: PersonId,
+  select: Schema.optionalKey(Schema.Boolean),
 });
 
 export const LocationFreshness = Schema.TaggedUnion({

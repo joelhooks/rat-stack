@@ -1,7 +1,10 @@
-import { Effect, Layer, Match } from "effect";
+import { Effect, Layer, Match, Schema } from "effect";
 
 import {
   ActObservation,
+  ActReceipt,
+  DismissAlert,
+  ForegroundCommand,
   ClassifiedPersonLocation,
   IphoneDriver,
   Locked,
@@ -30,7 +33,14 @@ export interface FakePhone {
     "revision" | "_tag"
   >[];
   readonly location?: typeof ClassifiedPersonLocation.Type;
+  readonly selectedLocation?: typeof ClassifiedPersonLocation.Type;
+  readonly transport?: {
+    readonly atomic: false;
+    readonly confirmsEffect: boolean;
+  };
 }
+
+const isDismissAlert = Schema.is(DismissAlert);
 
 export const makeFakePhone = (phone: FakePhone) => {
   const calls: (keyof IphoneDriverService)[] = [];
@@ -84,15 +94,11 @@ export const makeFakePhone = (phone: FakePhone) => {
     const [alert] = alerts;
     const prior = foreground;
 
-    const saveForeground = Effect.fnUntraced(function* saveForeground(
+    const requireUnblocked = Effect.fnUntraced(function* requireUnblocked(
       result: typeof ClassifiedApp.Type
     ) {
       if (alert !== undefined) {
         return yield* new SystemAlert({ kind: alert.kind });
-      }
-
-      if (!restorePoints.has(caller)) {
-        restorePoints.set(caller, prior);
       }
 
       return result;
@@ -119,21 +125,37 @@ export const makeFakePhone = (phone: FakePhone) => {
           return Effect.fail(new Unavailable());
         }
 
-        restorePoints.delete(caller);
-
         return Effect.succeed(saved);
       },
-      Home: () => saveForeground({ ...prior, app: { bundleId: "test.home" } }),
+      Home: () =>
+        requireUnblocked({ ...prior, app: { bundleId: "test.home" } }),
       LaunchApp: ({ app }) =>
-        saveForeground({ ...prior, app: { bundleId: app } }),
-      TapElement: () => saveForeground(prior),
+        requireUnblocked({ ...prior, app: { bundleId: app } }),
+      TapElement: () => requireUnblocked(prior),
     });
 
     revision += 1;
     foreground = changed;
     actCommands.push(command);
 
-    return { accepted: true } as const;
+    const { transport } = phone;
+
+    if (transport?.confirmsEffect === false) {
+      foreground = prior;
+
+      return ActReceipt.make({ accepted: true, verification: "PostMismatch" });
+    }
+
+    if (ForegroundCommand.guards.RestoreForeground(command)) {
+      restorePoints.delete(caller);
+    } else if (!isDismissAlert(command) && !restorePoints.has(caller)) {
+      restorePoints.set(caller, prior);
+    }
+
+    return ActReceipt.make({
+      accepted: true,
+      verification: transport?.atomic === false ? "PostVerified" : "Atomic",
+    });
   });
 
   const driver = IphoneDriver.of({
@@ -187,9 +209,12 @@ export const makeFakePhone = (phone: FakePhone) => {
     ) {
       const [alert] = alerts;
 
+      const location =
+        input.select === true ? phone.selectedLocation : phone.location;
+
       const result = yield* read<typeof ClassifiedPersonLocation.Type>(
         "personLocation",
-        phone.location ?? ClassifiedPersonLocation.cases.Unknown.make({})
+        location ?? ClassifiedPersonLocation.cases.Unknown.make({})
       )(input);
 
       if (alert !== undefined) {

@@ -130,7 +130,11 @@ const dismissAndObserve = Effect.fnUntraced(function* dismissAndObserve(
     command,
   });
 
-  yield* decodeReceipt(receipt);
+  const verified = yield* decodeReceipt(receipt);
+
+  if (verified.verification === "PostMismatch") {
+    return verified;
+  }
 
   const next = yield* observe(driver, wake, target);
 
@@ -161,6 +165,10 @@ const performAct = Effect.fnUntraced(function* performAct(
       dismissAndObserve(driver, input, access, wake, target, alert),
   });
 
+  if ("accepted" in foreground) {
+    return foreground;
+  }
+
   if (target !== null) {
     yield* verifyTarget(foreground, target, access.person);
   }
@@ -181,8 +189,12 @@ const runAct = <I extends typeof ActOptions.Type>(
   action: typeof ActAction.Type,
   commandFor: (input: I) => typeof ForegroundCommand.Type
 ) =>
-  useIphone(action, (driver, input: I, access) =>
-    performAct(driver, input, commandFor(input), access)
+  useIphone(
+    action,
+    (driver, input: I, access) =>
+      performAct(driver, input, commandFor(input), access),
+    ({ verification }) =>
+      verification === "PostMismatch" ? verification : "ok"
   );
 
 export const launchApp = runAct(

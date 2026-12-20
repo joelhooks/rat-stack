@@ -27,7 +27,8 @@
             }
           },
           "expect": {
-            "outcome": "ok"
+            "outcome": "ok",
+            "verification": "Atomic"
           }
         }
       ],
@@ -127,7 +128,8 @@
             }
           },
           "expect": {
-            "outcome": "ok"
+            "outcome": "ok",
+            "verification": "Atomic"
           }
         }
       ],
@@ -168,7 +170,8 @@
             }
           },
           "expect": {
-            "outcome": "ok"
+            "outcome": "ok",
+            "verification": "Atomic"
           }
         },
         {
@@ -179,7 +182,8 @@
             }
           },
           "expect": {
-            "outcome": "ok"
+            "outcome": "ok",
+            "verification": "Atomic"
           }
         },
         {
@@ -188,7 +192,8 @@
             "input": {}
           },
           "expect": {
-            "outcome": "ok"
+            "outcome": "ok",
+            "verification": "Atomic"
           }
         },
         {
@@ -231,6 +236,105 @@
       ]
     },
     {
+      "id": "act-post-verified-launch",
+      "fixture": "post-verified-launch",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "verification": "PostVerified"
+          }
+        }
+      ],
+      "commands": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ],
+      "foreground": "test.target",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
+    },
+    {
+      "id": "act-post-mismatch-launch",
+      "fixture": "post-mismatch-launch",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "verification": "PostMismatch"
+          }
+        }
+      ],
+      "commands": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ],
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
+    },
+    {
+      "id": "act-post-mismatch-alert-dismissal",
+      "fixture": "post-mismatch-alert-dismissal",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target",
+              "dismissAlerts": ["LocationPermission"]
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "verification": "PostMismatch"
+          }
+        }
+      ],
+      "commands": [
+        {
+          "_tag": "DismissAlert",
+          "kind": "LocationPermission",
+          "button": "Don't Allow"
+        }
+      ],
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "DismissAlert",
+          "kind": "LocationPermission",
+          "button": "Don't Allow"
+        }
+      ]
+    },
+    {
       "id": "location-live",
       "fixture": "owned-live-location-with-ocr",
       "servedPerson": "person-a",
@@ -239,7 +343,36 @@
           "step": {
             "_tag": "personLocation",
             "input": {
-              "personId": "person-a"
+              "personId": "person-a",
+              "select": false
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Test Region",
+              "freshness": {
+                "_tag": "MinutesAgo",
+                "minutes": 4
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example District", "[redacted]"],
+              "observedAt": 5000
+            }
+          }
+        },
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
             }
           },
           "expect": {
@@ -257,6 +390,33 @@
                 }
               ],
               "streets": ["Example Avenue", "[redacted]"],
+              "observedAt": 5000
+            }
+          }
+        },
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Test Region",
+              "freshness": {
+                "_tag": "MinutesAgo",
+                "minutes": 4
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example District", "[redacted]"],
               "observedAt": 5000
             }
           }
