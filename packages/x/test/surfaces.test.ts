@@ -217,6 +217,32 @@ it.effect(
     }).pipe(Effect.provide(sandbox))
 );
 
+it.effect(
+  "a session reassigned during discovery does not inherit the previous principal's tools",
+  () =>
+    Effect.gen(function* reassigned() {
+      const { surfaces } = setup(yield* Clock.Clock);
+      let lookups = 0;
+
+      const sessions = XSessions.of({
+        find: Effect.fnUntraced(function* find() {
+          lookups += 1;
+
+          return yield* Effect.succeedSome({
+            principalClass: "shitrat-session",
+            principal: lookups === 1 ? "first-principal" : "second-principal",
+          });
+        }),
+      });
+
+      const view = yield* surfaces.codeMode
+        .declarations(allowed)
+        .pipe(Effect.provideService(XSessions, sessions));
+
+      expect(view).toBeUndefined();
+    })
+);
+
 const recorded = (span: Tracer.NativeSpan) => ({
   name: span.name,
   attributes: [...span.attributes],

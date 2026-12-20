@@ -1,13 +1,21 @@
 import { expect, it } from "@effect/vitest";
 import { CurrentCaller } from "@rat-stack/capability/caller-surfaces";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Predicate, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { XAudit } from "../src/audit.js";
 import { runXReadVectors, XReadVectors } from "../src/conformance.js";
-import { OutsideWindow } from "../src/failures.js";
+import {
+  InvalidRegex,
+  NotFound,
+  OutsideWindow,
+  RateLimited,
+  Unauthorized,
+  Unavailable,
+} from "../src/failures.js";
+import type { ProviderFailure } from "../src/failures.js";
 import { fakeNow, fakePost, makeFakeX } from "../src/fake.js";
-import { XReader } from "../src/ports.js";
+import { XReader, XSearch } from "../src/ports.js";
 import {
   RecentSpanMillis,
   xPost,
@@ -58,12 +66,173 @@ it.effect(
   "runs the published host conformance suite against the deterministic fake",
   () =>
     Effect.gen(function* conformance() {
-      const result = yield* runXReadVectors(decode(vectors), () =>
+      const suite = decode(vectors);
+
+      const result = yield* runXReadVectors(suite, () =>
         Effect.succeed(makeFakeX())
       );
 
+      expect(result.map(({ id }) => id)).toEqual(
+        suite.cases.map(({ id }) => id)
+      );
       expect(result.filter(({ passed }) => !passed)).toEqual([]);
     })
+);
+
+const rejectingProviders = (failure: typeof ProviderFailure.Type) => {
+  const reject = Effect.fnUntraced(function* reject() {
+    return yield* failure;
+  });
+
+  return {
+    reader: XReader.of({
+      user: reject,
+      post: reject,
+      posts: reject,
+      reception: reject,
+      search: reject,
+    }),
+    search: XSearch.of({ search: reject, thread: reject }),
+  };
+};
+
+it.effect(
+  "conformance never mistakes a provider refusal or invalid regex for a successful empty result",
+  () =>
+    Effect.gen(function* refused() {
+      const { cases } = decode(vectors);
+
+      const failures = [
+        Object.assign(new Unauthorized(), {
+          detail: "Bearer syntheticCanary01234",
+        }),
+        new NotFound(),
+        new RateLimited({ resetAt: fakeNow + 12_000 }),
+        new OutsideWindow({ earliest: since + 1000, until: fakeNow }),
+        new Unavailable(),
+      ];
+
+      for (const failure of failures) {
+        const [first, ...rest] = cases;
+
+        const checks = yield* runXReadVectors(
+          {
+            version: 1,
+            cases: [
+              { ...first, expect: failure },
+              ...rest.map((vector) => ({ ...vector, expect: failure })),
+            ],
+          },
+          () => Effect.succeed(rejectingProviders(failure))
+        );
+
+        const admitted = checks.filter(
+          ({ id }) => id !== "before-earliest-is-not-zero-results"
+        );
+
+        expect(admitted).toHaveLength(cases.length - 1);
+        expect(admitted.filter(({ passed }) => !passed)).toEqual([]);
+        expect(JSON.stringify(admitted)).not.toContain("syntheticCanary01234");
+      }
+
+      const unsafeFailure = Object.assign(new Unauthorized(), {
+        detail: "Bearer syntheticCanary01234",
+      });
+
+      const raw = yield* Effect.flip(xPost({ id: "101" })).pipe(
+        Effect.provideService(CurrentCaller, caller),
+        Effect.provideService(
+          XReader,
+          rejectingProviders(unsafeFailure).reader
+        ),
+        Effect.provide(runtime())
+      );
+
+      expect(raw).toEqual(new Unauthorized());
+      expect(JSON.stringify(raw)).not.toContain("syntheticCanary01234");
+
+      const timeline = cases.find((vector) =>
+        Predicate.isTagged(vector, "x_posts")
+      );
+
+      if (timeline === undefined) {
+        return yield* Effect.die("The reference suite needs a timeline case");
+      }
+
+      const rejected = yield* runXReadVectors(
+        {
+          version: 1,
+          cases: [
+            {
+              ...timeline,
+              id: "invalid-regex",
+              input: { userId: "11", since, regex: "(?<=x)y" },
+              expect: new InvalidRegex(),
+            },
+            {
+              ...timeline,
+              id: "future-timeline",
+              input: { userId: "11", since: fakeNow },
+              expect: new OutsideWindow({ earliest: 0, until: fakeNow }),
+            },
+          ],
+        },
+        () => Effect.succeed(makeFakeX())
+      );
+
+      expect(rejected).toMatchObject([{ passed: true }, { passed: true }]);
+
+      return yield* Effect.void;
+    })
+);
+
+it.effect("checks the provider clock window again on candidate rows", () =>
+  Effect.gen(function* coverage() {
+    yield* TestClock.setTime(fakeNow);
+
+    const candidates = [
+      fakePost,
+      { ...fakePost, id: "201", created_at: "2024-12-24T23:59:59Z" },
+      { ...fakePost, id: "202", created_at: "2025-01-01T00:00:00Z" },
+      { ...fakePost, id: "203", created_at: "2024-99-30T00:00:00Z" },
+    ];
+
+    const fake = makeFakeX({ posts: candidates });
+
+    const reader = XReader.of({
+      ...fake.reader,
+      search: Effect.fnUntraced(function* batch() {
+        yield* Effect.void;
+
+        return { data: candidates, hasMore: false };
+      }),
+    });
+
+    const shielded = yield* xSearch({ query: "synthetic", since }).pipe(
+      Effect.provideService(CurrentCaller, caller),
+      Effect.provideService(XReader, reader),
+      Effect.provide(runtime())
+    );
+
+    const fromFake = yield* fake.reader.search({
+      query: "synthetic",
+      scanLimit: 100,
+      window: { since, until: fakeNow },
+    });
+
+    expect(shielded.posts.map(({ id }) => id)).toEqual([fakePost.id]);
+    expect(shielded.scanned).toBe(4);
+    expect(fromFake.data.map(({ id }) => id)).toEqual([fakePost.id]);
+    expect(
+      yield* Effect.flip(
+        fake.search.thread({
+          id: "999",
+          scanLimit: 100,
+          window: { since, until: fakeNow },
+        })
+      )
+    ).toEqual(new NotFound());
+  })
 );
 
 it.effect.prop(
