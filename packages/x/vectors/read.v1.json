@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "handle-profile",
+      "_tag": "x_user",
+      "now": 1735689600000,
+      "input": { "handle": "SYNTHETIC" },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 1,
+        "truncated": false,
+        "window": null,
+        "ids": ["11"]
+      }
+    },
+    {
+      "id": "handle-not-display-name",
+      "_tag": "x_user",
+      "now": 1735689600000,
+      "input": { "handle": "Fixture" },
+      "expect": { "_tag": "NotFound" }
+    },
+    {
+      "id": "post-metrics",
+      "_tag": "x_post",
+      "now": 1735689600000,
+      "input": { "id": "101" },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 1,
+        "truncated": false,
+        "window": null,
+        "ids": ["101"]
+      }
+    },
+    {
+      "id": "regex-matches-expanded-url",
+      "_tag": "x_posts",
+      "now": 1735689600000,
+      "input": {
+        "userId": "11",
+        "since": 1735084800000,
+        "regex": "/bulletin$"
+      },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 1,
+        "truncated": false,
+        "window": { "since": 1735084800000, "until": 1735689600000 },
+        "ids": ["101"]
+      }
+    },
+    {
+      "id": "truncated-at-limit",
+      "_tag": "x_search",
+      "now": 1735689600000,
+      "input": { "query": "synthetic", "since": 1735084800000, "limit": 2 },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 3,
+        "truncated": true,
+        "window": { "since": 1735084800000, "until": 1735689600000 },
+        "ids": ["101", "102"]
+      }
+    },
+    {
+      "id": "inclusive-earliest-and-uncapped-exact-fit",
+      "_tag": "x_search",
+      "now": 1735689600000,
+      "input": { "query": "synthetic", "since": 1735084800000, "limit": 3 },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 3,
+        "truncated": false,
+        "window": { "since": 1735084800000, "until": 1735689600000 },
+        "ids": ["101", "102", "103"]
+      }
+    },
+    {
+      "id": "before-earliest-is-not-zero-results",
+      "_tag": "x_search",
+      "now": 1735689600000,
+      "input": { "query": "synthetic", "since": 1735084799999 },
+      "expect": {
+        "_tag": "OutsideWindow",
+        "earliest": 1735084800000,
+        "until": 1735689600000
+      }
+    },
+    {
+      "id": "429-with-reset",
+      "_tag": "x_search",
+      "now": 1735689600000,
+      "input": { "query": "synthetic-rate-limit", "since": 1735084800000 },
+      "expect": { "_tag": "RateLimited", "resetAt": 1735689660000 }
+    },
+    {
+      "id": "missing-post",
+      "_tag": "x_post",
+      "now": 1735689600000,
+      "input": { "id": "999" },
+      "expect": { "_tag": "NotFound" }
+    },
+    {
+      "id": "quote-link-overlap-is-one-post",
+      "_tag": "x_reception",
+      "now": 1735689600000,
+      "input": {
+        "id": "101",
+        "domain": "example.test",
+        "since": 1735084800000
+      },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 3,
+        "truncated": false,
+        "window": { "since": 1735084800000, "until": 1735689600000 },
+        "ids": ["102", "103"],
+        "kinds": [["quote", "domainLink"], ["reply"]]
+      }
+    },
+    {
+      "id": "thread-with-sources",
+      "_tag": "x_thread",
+      "now": 1735689600000,
+      "input": { "id": "101", "since": 1735084800000 },
+      "expect": {
+        "_tag": "ok",
+        "scanned": 3,
+        "truncated": false,
+        "window": { "since": 1735084800000, "until": 1735689600000 },
+        "ids": ["101", "102", "103"],
+        "summary": "A synthetic bulletin and its direct responses."
+      }
+    }
+  ]
+}
