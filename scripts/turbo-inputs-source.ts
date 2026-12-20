@@ -306,6 +306,9 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/patterns-rule.test.ts": hashed(
       ".brain/data/learn-cards/*.ts"
     ),
+    "packages/core/test/precommit-retention.test.ts": temporary(
+      "<test-created precommit-retention directory>/**"
+    ),
     "scripts/spec-sources.ts": [
       formalTree("packages/swag/formal/**"),
       formalTree("packages/capability/formal/**"),

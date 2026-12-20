@@ -12,6 +12,16 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+const { spawn } = process.getBuiltinModule("node:child_process");
+
+const { closeSync, openSync } = process.getBuiltinModule("node:fs");
+
+const warnRetention = (reason: string) => {
+  process.stderr.write(
+    `pre-commit: could not start retention. ${reason}. Fix: check \`scripts/precommit-retention.ts\` and rerun the hook when convenient; validation is unchanged.\n`
+  );
+};
+
 type Signal = "SIGINT" | "SIGTERM";
 
 class PrecommitError extends Schema.TaggedError<
@@ -157,19 +167,65 @@ const validate = Effect.fnUntraced(function* validate(
   const pnpm = (args: readonly string[]) =>
     execute("pnpm", args, { ...isolated, stdout: "inherit" });
 
+  const makeReceipt = fs.makeTempDirectory({
+    directory: hookHome,
+    prefix: "run-",
+  });
+
   const saveSummaries = Effect.gen(function* saveSummaries() {
     const summaries = path.join(staged, ".turbo/runs");
 
-    if (yield* fs.exists(summaries)) {
-      const receipt = yield* fs.makeTempDirectory({
-        directory: hookHome,
-        prefix: "run-",
+    if (!(yield* fs.exists(summaries))) {
+      return Option.none<string>();
+    }
+
+    const receipt = yield* makeReceipt;
+    yield* fs.copy(summaries, receipt);
+    process.stdout.write(`pre-commit: Turbo summaries at ${receipt}\n`);
+
+    return Option.some(receipt);
+  });
+
+  const startRetention = Effect.fnUntraced(
+    function* startRetention(saved: Option.Option<string>) {
+      const source = yield* fs.readFileString(
+        path.join(staged, "scripts/precommit-retention.ts")
+      );
+
+      const receipt = yield* Option.match(saved, {
+        onNone: () => makeReceipt,
+        onSome: Effect.succeed,
       });
 
-      yield* fs.copy(summaries, receipt);
-      process.stdout.write(`pre-commit: Turbo summaries at ${receipt}\n`);
-    }
-  });
+      yield* Effect.sync(() => {
+        const log = path.join(receipt, "retention.log");
+        const fd = openSync(log, "wx", 0o600);
+
+        try {
+          const worker = spawn(
+            process.execPath,
+            ["--input-type=module-typescript", "-e", source, "--", cacheHome],
+            { detached: true, env, stdio: ["ignore", "ignore", fd] }
+          );
+
+          worker.on("error", (error) => {
+            warnRetention(error.message);
+          });
+          worker.unref();
+          process.stdout.write(
+            `pre-commit: retention warnings, if any, at ${log}\n`
+          );
+        } finally {
+          closeSync(fd);
+        }
+      });
+    },
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        warnRetention(Cause.pretty(cause));
+      })
+    )
+  );
 
   yield* Effect.gen(function* validateStagedTree() {
     const objectFormat = yield* git(["rev-parse", "--show-object-format"]);
@@ -259,32 +315,38 @@ const validate = Effect.fnUntraced(function* validate(
         ? path.join(hookHome, "cache")
         : path.resolve(root, env.TURBO_CACHE_DIR);
 
-    yield* pnpm([
-      "turbo",
-      "run",
-      "check",
-      "test",
-      "lint",
-      "--summarize",
-      `--cache-dir=${cacheDir}`,
-      ...(full ? [] : filters),
-    ]);
+    yield* Effect.gen(function* runGate() {
+      yield* pnpm([
+        "turbo",
+        "run",
+        "check",
+        "test",
+        "lint",
+        "--summarize",
+        `--cache-dir=${cacheDir}`,
+        ...(full ? [] : filters),
+      ]);
 
-    const currentIndex = yield* fs.readFile(indexPath);
+      const currentIndex = yield* fs.readFile(indexPath);
 
-    if (
-      currentIndex.length !== sourceIndex.length ||
-      !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
-      (yield* git(["rev-parse", "HEAD"])) !== base
-    ) {
-      return yield* new PrecommitError({
-        message:
-          "HEAD or the index changed during validation; retry the commit",
-      });
-    }
+      if (
+        currentIndex.length !== sourceIndex.length ||
+        !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
+        (yield* git(["rev-parse", "HEAD"])) !== base
+      ) {
+        return yield* new PrecommitError({
+          message:
+            "HEAD or the index changed during validation; retry the commit",
+        });
+      }
 
-    return yield* Effect.void;
-  }).pipe(Effect.ensuring(Effect.orDie(saveSummaries)));
+      return yield* Effect.void;
+    }).pipe(
+      Effect.ensuring(
+        Effect.orDie(saveSummaries).pipe(Effect.flatMap(startRetention))
+      )
+    );
+  });
 }, Effect.scoped);
 
 const main = Effect.gen(function* main() {
