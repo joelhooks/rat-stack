@@ -3,9 +3,12 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { spockLayer, TraceChecker } from "@rat-stack/spec";
 import {
+  Deferred,
   Effect,
   Exit,
+  Fiber,
   Option,
+  Predicate,
   FileSystem,
   Layer,
   Match,
@@ -26,7 +29,12 @@ import {
   Watches,
   roster,
 } from "../src/mailwatch-model.ts";
-import { DeliveryUnconfirmed } from "../src/ports.ts";
+import {
+  DeliveryUnconfirmed,
+  LiveCursor,
+  MailboxSource,
+  SourceUnavailable,
+} from "../src/ports.ts";
 import type {
   DeliveryReceipt,
   DeliveryRequest,
@@ -646,6 +654,344 @@ it.effect(
       }).pipe(withMemory, Effect.provide([sources, delivery]));
     })
 );
+
+it.effect(
+  "refuses a missing watch instead of reporting a successful tick",
+  () =>
+    Effect.gen(function* missingWatch() {
+      const { sources, delivery, requests } = yield* setup();
+
+      const failure = yield* Effect.flip(tickWatch(watch.id, account)).pipe(
+        withMemory,
+        Effect.provide([sources, delivery])
+      );
+
+      expect(failure.reason).toBe("watch-changed");
+      expect(requests).toEqual([]);
+    })
+);
+
+it.effect(
+  "preserves source errors in the fake and sends a stale alarm on a failed live read",
+  () =>
+    Effect.gen(function* failedLive() {
+      const { delivery, requests } = yield* setup();
+      const outage = new SourceUnavailable({ operation: "listSince" });
+      const failed = fakeMailbox(Effect.fail(outage), 2);
+      expect(
+        yield* Effect.flip(
+          failed.listSince(
+            LiveCursor.make({ after: String(now), overlapMs: 1000 })
+          )
+        )
+      ).toBe(outage);
+      expect(yield* Effect.flip(failed.repliesIn("same-thread", now))).toBe(
+        outage
+      );
+
+      const healthy = fakeMailbox(
+        Effect.succeed({ messages: [], syncedAt: now }),
+        2
+      );
+
+      const sources = fakeMailboxes(
+        new Map([
+          [
+            account,
+            MailboxSource.of({
+              listSince: Effect.fn("TestMailbox.listSince")((cursor) =>
+                Predicate.isTagged(cursor, "Live")
+                  ? failed.listSince(cursor)
+                  : healthy.listSince(cursor)
+              ),
+              repliesIn: healthy.repliesIn,
+            }),
+          ],
+        ])
+      );
+
+      yield* Effect.gen(function* runLiveFailure() {
+        yield* arm(watch);
+        const failure = yield* Effect.flip(tickWatch(watch.id, account));
+        expect(failure.reason).toBe("source-unavailable");
+        expect(requests).toHaveLength(1);
+        expect(requests[0]?.summary).toContain("stale");
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+it.effect(
+  "refuses to arm over a competing revision and disarms only the selected watch",
+  () =>
+    Effect.gen(function* competingRevision() {
+      const { sources, delivery, requests } = yield* setup();
+      const other = { ...watch, id: "other", owner: "other/desk" };
+      yield* Effect.gen(function* raceRearm() {
+        const watches = yield* Watches;
+        yield* arm(watch);
+        yield* arm(other);
+        const disarm = watches.send(roster, new DisarmWatch({ id: watch.id }));
+
+        const healthy = fakeMailbox(
+          Effect.succeed({ messages: [], syncedAt: now }),
+          2
+        );
+
+        const raced = fakeMailboxes(
+          new Map([
+            [
+              account,
+              MailboxSource.of({
+                listSince: Effect.fn("TestMailbox.listSince")((cursor) =>
+                  disarm.pipe(
+                    Effect.orDie,
+                    Effect.andThen(healthy.listSince(cursor))
+                  )
+                ),
+                repliesIn: healthy.repliesIn,
+              }),
+            ],
+          ])
+        );
+
+        const failure = yield* Effect.flip(
+          arm({ ...watch, owner: "changed/desk" })
+        ).pipe(Effect.provide(raced));
+
+        expect(failure._tag).toBe("WatchChanged");
+        const state = yield* watches.get(roster);
+        expect(
+          state.watches.map(({ watch: definition, active }) => [
+            definition.id,
+            definition.owner,
+            active,
+          ])
+        ).toEqual([
+          [watch.id, owner, false],
+          [other.id, other.owner, true],
+        ]);
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+it.effect(
+  "returns a typed failure if rearm races the live read or disarm races the pending read",
+  () =>
+    Effect.gen(function* concurrentRevision() {
+      const { sources, delivery, requests } = yield* setup();
+      yield* Effect.gen(function* raceReads() {
+        const watches = yield* Watches;
+        yield* arm(watch);
+        const disarm = watches.send(roster, new DisarmWatch({ id: watch.id }));
+
+        const healthy = fakeMailbox(
+          Effect.succeed({ messages: [], syncedAt: now }),
+          2
+        );
+
+        const raced = fakeMailboxes(
+          new Map([
+            [
+              account,
+              MailboxSource.of({
+                listSince: Effect.fn("TestMailbox.listSince")((cursor) =>
+                  arm({ ...watch, owner: "replacement/desk" }).pipe(
+                    Effect.provideService(Watches, watches),
+                    Effect.provide(sources),
+                    Effect.orDie,
+                    Effect.andThen(healthy.listSince(cursor))
+                  )
+                ),
+                repliesIn: healthy.repliesIn,
+              }),
+            ],
+          ])
+        );
+
+        const duringStage = yield* Effect.flip(
+          tickWatch(watch.id, account)
+        ).pipe(Effect.provide(raced));
+
+        expect(duringStage.reason).toBe("watch-changed");
+        expect((yield* watches.get(roster)).watches[0]?.active).toBe(true);
+        const reads = yield* Ref.make(0);
+
+        const racingGet: typeof watches.get = Effect.fn("TestWatch.get")(
+          function* get(id) {
+            const read = yield* Ref.updateAndGet(reads, (count) => count + 1);
+
+            if (read === 3) {
+              yield* disarm.pipe(Effect.orDie);
+            }
+
+            return yield* watches.get(id);
+          }
+        );
+
+        const duringPending = yield* Effect.flip(
+          tickWatch(watch.id, account)
+        ).pipe(Effect.provideService(Watches, { ...watches, get: racingGet }));
+
+        expect(duringPending.reason).toBe("watch-changed");
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+it.effect(
+  "returns a typed failure if the reply lookup races a newer revision",
+  () =>
+    Effect.gen(function* concurrentBackstop() {
+      const { messages, synced, sources, delivery, requests } = yield* setup();
+      const definition = { ...watch, replyWithinMs: 2 };
+      yield* Effect.gen(function* raceLookup() {
+        const watches = yield* Watches;
+        yield* Ref.set(messages, [mail("candidate", now)]);
+        yield* arm(definition);
+        yield* TestClock.setTime(now + 2);
+
+        const healthy = fakeMailbox(
+          Effect.succeed({ messages: [], syncedAt: now + 2 }),
+          2
+        );
+
+        const raced = fakeMailboxes(
+          new Map([
+            [
+              account,
+              MailboxSource.of({
+                listSince: Effect.fn("TestMailbox.listSince")((cursor) =>
+                  healthy.listSince(cursor).pipe(
+                    Effect.map((page) => ({
+                      ...page,
+                      nextCursor: String(now),
+                    }))
+                  )
+                ),
+                repliesIn: Effect.fn("TestMailbox.repliesIn")(() =>
+                  arm({ ...definition, owner: "replacement/desk" }).pipe(
+                    Effect.provideService(Watches, watches),
+                    Effect.provide(sources),
+                    Effect.orDie,
+                    Effect.as([])
+                  )
+                ),
+              }),
+            ],
+          ])
+        );
+
+        yield* Ref.set(synced, now + 2);
+
+        const duringBackstop = yield* Effect.flip(
+          tickWatch(watch.id, account)
+        ).pipe(Effect.provide(raced));
+
+        expect(duringBackstop.reason).toBe("watch-changed");
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+it.effect(
+  "keeps an unanswered candidate when reply lookup fails and checks it again after recovery",
+  () =>
+    Effect.gen(function* failedReplies() {
+      const { messages, synced, sources, delivery, requests } = yield* setup();
+      yield* Effect.gen(function* retryLookup() {
+        yield* Ref.set(messages, [mail("retry-candidate", now)]);
+        yield* arm({ ...watch, replyWithinMs: 2 });
+        yield* TestClock.setTime(now + 2);
+        yield* Ref.set(synced, now + 2);
+
+        const healthy = fakeMailbox(
+          Effect.succeed({ messages: [], syncedAt: now + 2 }),
+          2
+        );
+
+        const failed = fakeMailbox(
+          Effect.fail(new SourceUnavailable({ operation: "repliesIn" })),
+          2
+        );
+
+        const outage = fakeMailboxes(
+          new Map([
+            [
+              account,
+              MailboxSource.of({
+                listSince: healthy.listSince,
+                repliesIn: failed.repliesIn,
+              }),
+            ],
+          ])
+        );
+
+        const failure = yield* Effect.flip(tickWatch(watch.id, account)).pipe(
+          Effect.provide(outage)
+        );
+
+        expect(failure.reason).toBe("reply-lookup-unavailable");
+        expect(requests).toEqual([]);
+        yield* tickWatch(watch.id, account);
+        yield* tickWatch(watch.id, account);
+        expect(requests).toHaveLength(1);
+        expect(requests[0]?.summary).toContain("reply deadline");
+        expect(requests[0]?.refs[0]).toBe("retry-candidate");
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+it.layer(NodeServices.layer)("SQLite invocation custody", (test) => {
+  test.effect(
+    "reports a missing parent as a typed open error and refuses an overlapping tick",
+    () =>
+      Effect.gen(function* lockCustody() {
+        const fs = yield* FileSystem.FileSystem;
+        const folder = yield* fs.makeTempDirectoryScoped();
+        const { sources, delivery, requests } = yield* setup();
+        const missing = sqliteMailwatch(`${folder}/missing/watch.sqlite`);
+
+        const openFailure = yield* Effect.flip(
+          arm(watch).pipe(Effect.provide([missing, sources]))
+        );
+
+        expect(openFailure).toMatchObject({ operation: "open" });
+        const path = `${folder}/watch.sqlite`;
+        const ready = yield* Deferred.make<boolean>();
+        const release = yield* Deferred.make<boolean>();
+
+        const first = yield* Effect.gen(function* holdInvocation() {
+          yield* arm(watch);
+          yield* Deferred.succeed(ready, true);
+          yield* Deferred.await(release);
+          yield* tickAll();
+        }).pipe(
+          Effect.provide([sqliteMailwatch(path), sources, delivery]),
+          Effect.forkScoped
+        );
+
+        yield* Deferred.await(ready);
+
+        const concurrent = yield* Effect.flip(
+          tickAll().pipe(
+            Effect.provide([sqliteMailwatch(path), sources, delivery])
+          )
+        );
+
+        expect(concurrent).toMatchObject({ operation: "lock" });
+        expect(requests).toEqual([]);
+        yield* Deferred.succeed(release, true);
+        yield* Fiber.join(first);
+
+        const after = yield* tickAll().pipe(
+          Effect.provide([sqliteMailwatch(path), sources, delivery])
+        );
+
+        expect(after).toHaveLength(1);
+      })
+  );
+});
 
 const done = (
   state: keyof typeof tickMachine.states,
