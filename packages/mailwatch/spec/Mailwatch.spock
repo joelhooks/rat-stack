@@ -3,6 +3,8 @@ type Bug =
     | EarlyAdvance
     | ForgetPending
     | NewFireId
+    | DateOrdered
+    | IncludeBaseline
 
 const BUG: Bug;
 
@@ -35,25 +37,42 @@ impl State {
 
     action stage(self) -> State {
         require self.online && !self.staged;
-        Self { ..self, staged: true, pending: true }
+        Self {
+            ..self,
+            staged: true,
+            pending: true,
+        }
     }
 
     action deliver(self) -> State {
         require self.online && self.pending && !self.received;
         let count = self.deliveries + 1;
         let key = if BUG == NewFireId { count } else { 1 };
-        Self { ..self, deliveries: count, received: true, keys: self.keys | {key} }
+        Self {
+            ..self,
+            deliveries: count,
+            received: true,
+            keys: self.keys | {key},
+        }
     }
 
     action confirm(self) -> State {
         require self.online && self.pending && self.received;
-        Self { ..self, received: false, pending: false, confirmed: true }
+        Self {
+            ..self,
+            received: false,
+            pending: false,
+            confirmed: true,
+        }
     }
 
     action advance(self) -> State {
         require self.online && self.cursor == 0;
         require self.confirmed || (BUG == EarlyAdvance && self.staged);
-        Self { ..self, cursor: 1 }
+        Self {
+            ..self,
+            cursor: 1,
+        }
     }
 
     action crash(self) -> State {
@@ -69,11 +88,21 @@ impl State {
 
     action restart(self) -> State {
         require !self.online;
-        Self { ..self, online: true }
+        Self {
+            ..self,
+            online: true,
+        }
     }
 
     action next(self) -> State {
-        any { self.stage(), self.deliver(), self.confirm(), self.advance(), self.crash(), self.restart() }
+        any {
+            self.stage(),
+            self.deliver(),
+            self.confirm(),
+            self.advance(),
+            self.crash(),
+            self.restart(),
+        }
     }
 
     fn conservation(self) -> Bool {
@@ -87,7 +116,8 @@ impl State {
     }
 
     fn stable_retry(self) -> Bool {
-        self.interrupted >= 0 && self.keys <= {1}
+        self.interrupted >= 0
+        && self.keys <= {1}
         && self.deliveries == self.interrupted + if self.received || self.confirmed { 1 } else { 0 }
     }
 }
@@ -97,8 +127,16 @@ model safe {
     init = State::init;
     next = State::next;
     deadlock = false;
-    invariants = [State::conservation, State::valid_receipt, State::stable_retry];
-    inductive = [State::conservation, State::valid_receipt, State::stable_retry];
+    invariants = [
+        State::conservation,
+        State::valid_receipt,
+        State::stable_retry,
+    ];
+    inductive = [
+        State::conservation,
+        State::valid_receipt,
+        State::stable_retry,
+    ];
 }
 
 model EarlyAdvance {
@@ -117,4 +155,76 @@ model NewFireId {
     ..safe;
     const BUG = NewFireId;
     expect = invariant(State::stable_retry);
+}
+
+struct Selection {
+    scanned: Bool,
+    fired: Set<Int>,
+}
+
+impl Selection {
+    action init() -> Selection {
+        Self { scanned: false, fired: {} }
+    }
+
+    action scan(self) -> Selection {
+        require !self.scanned;
+        let baseline = 1;
+        let historical_arrival = 1;
+        let delayed_arrival = 2;
+        let delayed_date = 0;
+        let replay_floor = 5;
+        let historical = historical_arrival > baseline || BUG == IncludeBaseline;
+        let delayed = if BUG == DateOrdered {
+            delayed_date >= replay_floor
+        } else {
+            delayed_arrival > baseline
+        };
+        Self {
+            scanned: true,
+            fired:
+                (if historical { {historical_arrival} } else { {} }) | (
+                    if delayed {
+                        {delayed_arrival}
+                    } else {
+                        {}
+                    }
+                ),
+        }
+    }
+
+    fn quiet_baseline(self) -> Bool {
+        self.fired <= {2}
+    }
+
+    fn delayed_mail_fires(self) -> Bool {
+        self.scanned ==> self.fired == {2}
+    }
+}
+
+model arrival_order {
+    const BUG = Safe;
+    init = Selection::init;
+    next = Selection::scan;
+    deadlock = false;
+    invariants = [
+        Selection::quiet_baseline,
+        Selection::delayed_mail_fires,
+    ];
+    inductive = [
+        Selection::quiet_baseline,
+        Selection::delayed_mail_fires,
+    ];
+}
+
+model DateOrdered {
+    ..arrival_order;
+    const BUG = DateOrdered;
+    expect = invariant(Selection::delayed_mail_fires);
+}
+
+model IncludeBaseline {
+    ..arrival_order;
+    const BUG = IncludeBaseline;
+    expect = invariant(Selection::quiet_baseline);
 }

@@ -4,12 +4,13 @@ namespace Mailwatch
 
 structure Message where
   id : String
-  receivedAt : Nat
+  arrival : Nat
+  messageDate : Nat
   inbound : Bool
   watchedSender : Bool
 
 def eligible (floor : Nat) (message : Message) : Prop :=
-  floor ≤ message.receivedAt ∧ message.inbound = true ∧ message.watchedSender = true
+  floor < message.arrival ∧ message.inbound = true ∧ message.watchedSender = true
 
 instance (floor : Nat) (message : Message) : Decidable (eligible floor message) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _))
@@ -63,15 +64,21 @@ theorem selectedIds (floor : Nat) (batch : List Message) (seen : List String) (i
       · simp [stage, picked, ih (head.id :: seen), same, Ne.symm same]
       · simp [stage, picked, ih seen, Ne.symm same]
 
-theorem lateInsideOverlapFiresOnce (floor cursor : Nat) (message : Message)
+theorem preBaselineDoesNotFire (baseline : Nat) (message : Message) (seen : List String)
+    (beforeBaseline : message.arrival ≤ baseline) :
+    (stage baseline seen [message]).1 = [] := by
+  have tooEarly : ¬ eligible baseline message := fun h => Nat.not_lt_of_ge beforeBaseline h.1
+  simp [stage, tooEarly]
+
+theorem oldDateAfterCursorFiresOnce (floor : Nat) (message : Message)
     (rest : List Message) (seen : List String)
-    (inOverlap : floor ≤ message.receivedAt ∧ message.receivedAt < cursor)
+    (afterCursor : floor < message.arrival)
     (inbound : message.inbound = true) (watched : message.watchedSender = true)
     (fresh : message.id ∉ seen) :
     (stage floor seen (message :: rest)).1.head? = some message.id ∧
     message.id ∉ (stage floor seen (message :: rest)).1.tail ∧
     message.id ∉ (stage floor (stage floor seen (message :: rest)).2 (message :: rest)).1 := by
-  have selected : eligible floor message ∧ message.id ∉ seen := ⟨⟨inOverlap.1, inbound, watched⟩, fresh⟩
+  have selected : eligible floor message ∧ message.id ∉ seen := ⟨⟨afterCursor, inbound, watched⟩, fresh⟩
   have known : message.id ∈ message.id :: seen := by simp
   simp only [stage, ite_eq_left selected, List.head?_cons, List.tail_cons, true_and]
   constructor

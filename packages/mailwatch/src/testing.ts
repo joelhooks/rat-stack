@@ -27,9 +27,18 @@ const ReplayToken = Schema.fromJsonString(
   })
 );
 
+const ArrivalToken = Schema.fromJsonString(
+  Schema.Struct({ arrival: Schema.Natural })
+);
+
+const decodeArrival = Schema.decodeEffect(ArrivalToken);
+
+const decodeWatermark = Schema.decodeEffect(Schema.FiniteFromString);
+
 export const fakeMailbox = (
   snapshot: Effect.Effect<MailboxSnapshot, SourceUnavailable>,
-  pageSize: number
+  pageSize: number,
+  order: "arrival" | "timestamp" = "timestamp"
 ) =>
   MailboxSource.of({
     listSince: Effect.fn("FakeMailbox.listSince")(function* listSince(
@@ -38,8 +47,12 @@ export const fakeMailbox = (
       const { messages, syncedAt } = yield* snapshot;
 
       if (Predicate.isTagged(cursor, "Live")) {
-        const watermark = yield* Schema.decodeEffect(Schema.FiniteFromString)(
-          cursor.after
+        const watermark = yield* (
+          order === "arrival"
+            ? decodeArrival(cursor.after).pipe(
+                Effect.map(({ arrival }) => arrival)
+              )
+            : decodeWatermark(cursor.after)
         ).pipe(
           Effect.catch(
             (error) =>
@@ -48,10 +61,16 @@ export const fakeMailbox = (
         );
 
         return {
-          messages: messages.filter(
-            ({ date }) => date >= watermark - cursor.overlapMs
-          ),
-          nextCursor: String(Math.max(watermark, syncedAt ?? 0)),
+          messages:
+            order === "arrival"
+              ? messages.slice(watermark)
+              : messages.filter(
+                  ({ date }) => date >= watermark - (cursor.overlapMs ?? 0)
+                ),
+          nextCursor:
+            order === "arrival"
+              ? JSON.stringify({ arrival: messages.length })
+              : String(Math.max(watermark, syncedAt ?? 0)),
           continuation: null,
           syncedAt,
         };
@@ -77,7 +96,10 @@ export const fakeMailbox = (
         messages: messages
           .slice(offset, next)
           .filter(({ date }) => date >= cursor.since),
-        nextCursor: String(watermark),
+        nextCursor:
+          order === "arrival"
+            ? JSON.stringify({ arrival: end })
+            : String(watermark),
         continuation:
           next < end ? JSON.stringify({ offset: next, end, watermark }) : null,
         syncedAt,
