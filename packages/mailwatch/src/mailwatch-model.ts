@@ -434,29 +434,17 @@ export const Watches = Domain.Aggregate("Watches", {
 
       const stale = sourceIsStale(now, syncedAt, staleThreshold(entry.watch));
 
-      if (stale) {
-        const fire = fireFor(
-          entry.watch,
-          account,
-          new SourceStale({ syncedAt, account }),
-          revision
-        );
-
-        return [new FreshnessObserved({ id, account, stale, fire })];
+      if (stale === source.stale) {
+        return [];
       }
 
-      if (source.stale) {
-        const fire = fireFor(
-          entry.watch,
-          account,
-          RecoveredNotice.make({}),
-          revision
-        );
+      const notice = stale
+        ? new SourceStale({ syncedAt, account })
+        : RecoveredNotice.make({});
 
-        return [new FreshnessObserved({ id, account, stale, fire })];
-      }
+      const fire = fireFor(entry.watch, account, notice, revision);
 
-      return [];
+      return [new FreshnessObserved({ id, account, stale, fire })];
     },
     StagePage: (
       state,
