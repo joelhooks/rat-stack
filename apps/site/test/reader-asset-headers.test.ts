@@ -119,6 +119,13 @@ const assertProductionPayloads = (pages: readonly ReaderPageFlags[]) => {
 };
 
 it.layer(PreparedReaderPages.layer)((test) => {
+  test.effect("prepared reader pages carry only production origins", () =>
+    Effect.gen(function* preparedProductionPayloads() {
+      const { pages } = yield* PreparedReaderPages;
+      assertProductionPayloads(pages);
+    })
+  );
+
   test.effect.prop(
     "preview output cannot leave indexing headers or preview canonicals in a later production build",
     { preview: previewStage },
@@ -132,7 +139,6 @@ it.layer(PreparedReaderPages.layer)((test) => {
         const encodedPages = Schema.fromJsonString(Schema.Array(ReaderFlags));
 
         const { pages: prepared } = yield* PreparedReaderPages;
-        assertProductionPayloads(prepared);
 
         const pages = prepared.filter(
           (page, index) =>

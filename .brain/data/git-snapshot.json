@@ -205,7 +205,7 @@
     "packages/capability/src/sandbox-limits-schema.ts": "7ac925477621cc22a50a049ca8e2aadeb68317f8b9237ffa0380a0546298c9e6",
     "packages/capability/src/sandbox-program.ts": "82646fddc146571fea6302cfb06cac2173155d388cc52c92c8cfeefcc87175a3",
     "packages/capability/src/sandbox-subprocess.ts": "f36d1b4c7cf90a885a6cc9c4b6a0eb74b72fe53f20eb5f445edc85da52283559",
-    "packages/capability/src/to-code-mode.ts": "39d1fb07a71801d2900e4fa057b06449f60ac174b48f80c619c7010ef33896a7",
+    "packages/capability/src/to-code-mode.ts": "bcef0b045a1745c63bba4949d6c785d166cda39beffe90801d612082341b718a",
     "packages/capability/src/to-rpc.ts": "9f7b7d3516246a3178c6fdf77a528c139bcbd98e93a13fa74717768a1eac86f2",
     "packages/capability/test/concurrency-ownership.test.ts": "31d46d6b0625c1799c01e3195f992af41512d044bf04140613880c5090b83cf9",
     "packages/capability/test/fixtures/sandbox-conformance.ts": "f0bf021fa31592cd547485d5f860f43934cbec3101dff244701104f6781558c0",

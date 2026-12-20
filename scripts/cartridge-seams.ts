@@ -80,8 +80,26 @@ export const siteCartridges = [
   },
 ] as const;
 
+export const hostCartridges = [
+  {
+    name: "mailwatch",
+    seam: "packages/mailwatch/src/cli.ts",
+    fallback: "packages/mailwatch/src/off.ts",
+    specifier: "@rat-stack/mailwatch/cli",
+  },
+] as const;
+
 export const unmountedCartridges = [
-  { name: "loops", specifier: "@rat-stack/loops" },
+  {
+    name: "iphone",
+    specifier: "@rat-stack/iphone",
+    consumers: ["site", "cli"],
+  },
+  {
+    name: "loops",
+    specifier: "@rat-stack/loops",
+    consumers: ["site", "cli"],
+  },
 ] as const;
 
 export const cartridgeDirectory = (name: string) => {

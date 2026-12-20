@@ -1,0 +1,63 @@
+{
+  "name": "@rat-stack/iphone",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src",
+    "vectors"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./driver": {
+      "types": "./src/driver.ts",
+      "default": "./dist/driver.js"
+    },
+    "./fake": {
+      "types": "./src/fake.ts",
+      "default": "./dist/fake.js"
+    },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "default": "./dist/conformance.js"
+    },
+    "./vectors/read.v1.json": "./vectors/read.v1.json"
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/iphone... run --silent build"
+  },
+  "dependencies": {
+    "@rat-stack/capability": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Project private phone reads through caller-scoped MCP and Code Mode.",
+      "resources": {
+        "summary": "IphoneDriver service port; no provisioned resources",
+        "sourcePath": "packages/iphone/src/driver.ts",
+        "exportName": "IphoneDriver"
+      },
+      "pullOut": "Omit the read surfaces and driver layer, remove the dependency, and delete the package. The site and CLI have no mount."
+    }
+  }
+}

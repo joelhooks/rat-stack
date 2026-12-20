@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "locked-default",
+      "fixture": "Phone locked",
+      "method": "screenshot",
+      "input": {},
+      "expect": { "failure": "Locked", "captureCount": 0, "unlockCount": 0 }
+    },
+    {
+      "id": "locked-no-wake",
+      "fixture": "Phone locked",
+      "method": "elements",
+      "input": { "wake": false },
+      "expect": { "failure": "Locked", "captureCount": 0, "unlockCount": 0 }
+    },
+    {
+      "id": "lock-race",
+      "fixture": "Lock the phone after a successful status probe, before reading",
+      "method": "currentApp",
+      "input": { "wake": false },
+      "expect": { "failure": "Locked", "unlockCount": 0 }
+    },
+    {
+      "id": "status-locked",
+      "fixture": "Phone locked",
+      "method": "status",
+      "expect": { "value": { "locked": true }, "unlockCount": 0 }
+    },
+    {
+      "id": "disconnected",
+      "fixture": "Transport disconnected",
+      "method": "status",
+      "expect": { "failure": "Disconnected" }
+    },
+    {
+      "id": "developer-mode",
+      "fixture": "Phone connected with Developer Mode disabled",
+      "method": "elements",
+      "input": { "wake": false },
+      "expect": { "failure": "DeveloperModeOff" }
+    },
+    {
+      "id": "provider-fault",
+      "fixture": "Tool returns an unrecognized result or error text",
+      "method": "currentApp",
+      "input": { "wake": false },
+      "expect": { "failure": "Unavailable" }
+    },
+    {
+      "id": "secure-field",
+      "fixture": "Frontmost sheet contains a SecureTextField outside the requested crop",
+      "method": "screenshot",
+      "input": { "region": { "x": 0, "y": 0, "width": 12, "height": 12 } },
+      "expect": { "value": { "_tag": "SensitiveSheet" }, "imageCount": 0 }
+    },
+    {
+      "id": "two-factor-alert",
+      "fixture": "Frontmost verified two-factor system alert",
+      "method": "screenshot",
+      "input": {},
+      "expect": { "value": { "_tag": "SensitiveSheet" }, "imageCount": 0 }
+    },
+    {
+      "id": "screen-race",
+      "fixture": "Change the foreground between safety observation and capture, with no same-frame evidence",
+      "method": "screenshot",
+      "input": {},
+      "expect": { "value": { "_tag": "Unverified" }, "imageCount": 0 }
+    },
+    {
+      "id": "public-screenshot",
+      "fixture": "Known nonpersonal screen with same-frame safety evidence and no overlays",
+      "method": "screenshot",
+      "input": {},
+      "expect": {
+        "tag": "Verified",
+        "visibility": "NonPersonal",
+        "imageCount": 1
+      }
+    },
+    {
+      "id": "ambiguous-element",
+      "fixture": "A synthetic personal notification with no trusted ownership evidence",
+      "method": "elements",
+      "input": {},
+      "expect": { "elementVisibility": "Unknown" }
+    },
+    {
+      "id": "owned-element",
+      "fixture": "A synthetic personal element with trusted ownership evidence for person-a",
+      "method": "elements",
+      "input": {},
+      "expect": { "elementVisibility": "Owned", "owner": "person-a" }
+    }
+  ]
+}
