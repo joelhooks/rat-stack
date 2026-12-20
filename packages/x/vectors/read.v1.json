@@ -94,6 +94,13 @@
       }
     },
     {
+      "id": "unknown-trend-location-is-not-an-empty-ranking",
+      "_tag": "x_trends",
+      "now": 1735689600000,
+      "input": { "location": 999 },
+      "expect": { "_tag": "NotFound" }
+    },
+    {
       "id": "regex-matches-expanded-url",
       "_tag": "x_posts",
       "now": 1735689600000,
