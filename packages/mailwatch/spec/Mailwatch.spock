@@ -1,0 +1,120 @@
+type Bug =
+    | Safe
+    | EarlyAdvance
+    | ForgetPending
+    | NewFireId
+
+const BUG: Bug;
+
+struct State {
+    online: Bool,
+    staged: Bool,
+    pending: Bool,
+    received: Bool,
+    confirmed: Bool,
+    cursor: Int,
+    deliveries: Int,
+    interrupted: Int,
+    keys: Set<Int>,
+}
+
+impl State {
+    action init() -> State {
+        Self {
+            online: true,
+            staged: false,
+            pending: false,
+            received: false,
+            confirmed: false,
+            cursor: 0,
+            deliveries: 0,
+            interrupted: 0,
+            keys: {},
+        }
+    }
+
+    action stage(self) -> State {
+        require self.online && !self.staged;
+        Self { ..self, staged: true, pending: true }
+    }
+
+    action deliver(self) -> State {
+        require self.online && self.pending && !self.received;
+        let count = self.deliveries + 1;
+        let key = if BUG == NewFireId { count } else { 1 };
+        Self { ..self, deliveries: count, received: true, keys: self.keys | {key} }
+    }
+
+    action confirm(self) -> State {
+        require self.online && self.pending && self.received;
+        Self { ..self, received: false, pending: false, confirmed: true }
+    }
+
+    action advance(self) -> State {
+        require self.online && self.cursor == 0;
+        require self.confirmed || (BUG == EarlyAdvance && self.staged);
+        Self { ..self, cursor: 1 }
+    }
+
+    action crash(self) -> State {
+        require self.online;
+        Self {
+            ..self,
+            online: false,
+            pending: self.pending && BUG != ForgetPending,
+            interrupted: self.interrupted + if self.received { 1 } else { 0 },
+            received: false,
+        }
+    }
+
+    action restart(self) -> State {
+        require !self.online;
+        Self { ..self, online: true }
+    }
+
+    action next(self) -> State {
+        any { self.stage(), self.deliver(), self.confirm(), self.advance(), self.crash(), self.restart() }
+    }
+
+    fn conservation(self) -> Bool {
+        self.staged == (self.pending || self.confirmed)
+        && !(self.pending && self.confirmed)
+        && (self.cursor > 0 ==> self.confirmed)
+    }
+
+    fn valid_receipt(self) -> Bool {
+        self.received ==> self.online && self.pending && self.deliveries > 0
+    }
+
+    fn stable_retry(self) -> Bool {
+        self.interrupted >= 0 && self.keys <= {1}
+        && self.deliveries == self.interrupted + if self.received || self.confirmed { 1 } else { 0 }
+    }
+}
+
+model safe {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [State::conservation, State::valid_receipt, State::stable_retry];
+    inductive = [State::conservation, State::valid_receipt, State::stable_retry];
+}
+
+model EarlyAdvance {
+    ..safe;
+    const BUG = EarlyAdvance;
+    expect = invariant(State::conservation);
+}
+
+model ForgetPending {
+    ..safe;
+    const BUG = ForgetPending;
+    expect = invariant(State::conservation);
+}
+
+model NewFireId {
+    ..safe;
+    const BUG = NewFireId;
+    expect = invariant(State::stable_retry);
+}

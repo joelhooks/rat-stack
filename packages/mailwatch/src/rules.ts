@@ -1,0 +1,38 @@
+import type { Message, Reply } from "./ports.ts";
+
+export const day = 86_400_000;
+
+export const selectsInbound = (
+  message: Pick<typeof Message.Type, "direction" | "from">,
+  senders: ReadonlySet<string>
+) => message.direction === "inbound" && senders.has(message.from.toLowerCase());
+
+export const dedupeKey = (
+  message: Pick<typeof Message.Type, "messageId" | "threadId">
+) => message.messageId;
+
+export const sourceIsStale = (
+  now: number,
+  syncedAt: number | null,
+  maxAge: number
+) => syncedAt === null || now - syncedAt > maxAge;
+
+export const inReplayWindow = (date: number, since: number, until: number) =>
+  date >= since && date <= until;
+
+export const replyOnTime = (
+  reply: typeof Reply.Type,
+  inbound: { readonly threadId: string; readonly date: number },
+  window: number
+) =>
+  reply.direction === "outbound" &&
+  reply.threadId === inbound.threadId &&
+  reply.date > inbound.date &&
+  reply.date <= inbound.date + window;
+
+export const dueForBackstop = (
+  inboundAt: number,
+  syncedAt: number,
+  now: number,
+  window: number
+) => Math.min(syncedAt, now) >= inboundAt + window;

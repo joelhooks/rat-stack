@@ -177,6 +177,13 @@ const check = Effect.gen(function* check() {
   process.stdout.write(output);
   yield* checkNegativeControl(lake);
   yield* runChild(
+    ChildProcess.make(lean, ["Mailwatch.lean"], {
+      cwd: `${formal}/../../mailwatch/formal`,
+      stdout: "inherit",
+      stderr: "inherit",
+    })
+  );
+  yield* runChild(
     ChildProcess.make("vitest", ["run", "--config", "vitest.lean.config.ts"], {
       cwd: `${import.meta.dirname}/..`,
       stdout: "inherit",
