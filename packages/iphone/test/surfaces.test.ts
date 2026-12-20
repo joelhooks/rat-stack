@@ -1,14 +1,16 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { layerSubprocess } from "@rat-stack/capability/sandbox-node";
-import { Effect, Layer, Option, Predicate, Tracer } from "effect";
+import { Effect, Exit, Layer, Option, Predicate, Tracer } from "effect";
 
 import {
   makeMcpClient,
   serverLayer,
 } from "../../capability/test/mcp-harness.js";
 import {
+  ClassifiedPersonLocation,
   IphoneDriver,
+  LocationFreshness,
   NonPersonal,
   Owned,
   SensitiveScreen,
@@ -19,6 +21,7 @@ import {
   IphoneAudit,
   IphoneSessions,
   iphoneReadSurfaces,
+  iphoneSurfaces,
 } from "../src/index.js";
 import type { IphoneAuditRecord } from "../src/index.js";
 import { jpeg } from "./fixtures/jpeg.js";
@@ -39,7 +42,7 @@ const guest = (tool: string) => ({ code: `return await tools.${tool}({});` });
 
 const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 
-const setup = (revokeDuringRead = false) => {
+const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
   let live = true;
   let sensitive = false;
   const records: (typeof IphoneAuditRecord.Type)[] = [];
@@ -67,6 +70,17 @@ const setup = (revokeDuringRead = false) => {
       ],
       truncated: false,
     },
+    location: ClassifiedPersonLocation.cases.Owned.make({
+      owner: "owner",
+      location: {
+        city: "Sampleton",
+        region: "Test Region",
+        freshness: LocationFreshness.cases.Live.make({}),
+        features: [{ label: "Fixture Library", distancePx: 20 }],
+        streets: ["Example Avenue"],
+        observedAt: 5000,
+      },
+    }),
     currentApp: {
       app: { bundleId: "test.settings" },
       visibility: Owned.make({ owner: "owner" }),
@@ -116,12 +130,18 @@ const setup = (revokeDuringRead = false) => {
             });
           }
 
-          return caller === "session" && live
-            ? Option.some({
-                principalClass: "shitrat-session",
-                person: "owner",
-              })
-            : Option.none();
+          if (caller === "session" && live) {
+            if (revokeAfterIdentify) {
+              live = false;
+            }
+
+            return Option.some({
+              principalClass: "shitrat-session",
+              person: "owner",
+            });
+          }
+
+          return Option.none();
         })
       ),
     })
@@ -133,7 +153,14 @@ const setup = (revokeDuringRead = false) => {
 
   const app = surfaces.mcp(serverLayer).pipe(Layer.provide(runtime));
 
+  const full = iphoneSurfaces(
+    Effect.fn("Fixture.authenticate")(({ authorization }) =>
+      Effect.succeed(authorization)
+    )
+  );
+
   return {
+    full,
     calls: fake.calls,
     records,
     surfaces,
@@ -201,6 +228,18 @@ it.effect(
       revoke();
       yield* deny(allowed, client);
     }).pipe(Effect.provide(sandbox))
+);
+
+it.effect(
+  "revocation between identification and listing removes every eligible tool",
+  () =>
+    Effect.gen(function* revokedDiscovery() {
+      const { app, calls, records } = setup(false, true);
+      const client = yield* makeMcpClient(app, () => allowed);
+      expect((yield* client["tools/list"]({})).tools).toEqual([]);
+      expect(calls).toEqual([]);
+      expect(records).toEqual([]);
+    })
 );
 
 it.effect(
@@ -306,5 +345,154 @@ it.effect(
         expect(observed, span.name).not.toContain(text);
         expect(observed, span.name).not.toContain(jpeg.base64);
       }
+    }).pipe(Effect.provide(sandbox))
+);
+
+it.effect(
+  "the full mount admits session acts and location on both projections without leaking into spans",
+  () =>
+    Effect.gen(function* projectActs() {
+      const { full, records, runtime, calls } = setup();
+      const launch = "iphone_launch_app";
+      const tap = "iphone_tap_element";
+      const loc = "iphone_person_location";
+      const spans: Tracer.NativeSpan[] = [];
+
+      const tracer = Tracer.make({
+        span(options) {
+          const span = new Tracer.NativeSpan(options);
+          spans.push(span);
+
+          return span;
+        },
+      });
+
+      const mount = full
+        .mcp(serverLayer)
+        .pipe(
+          Layer.provide(runtime),
+          Layer.provide(Layer.succeed(Tracer.Tracer, tracer))
+        );
+
+      const guestHeaders = { authorization: "other-session" };
+      const guestMcp = yield* makeMcpClient(mount, () => guestHeaders);
+      expect((yield* guestMcp["tools/list"]({})).tools).toEqual([]);
+      yield* Effect.result(
+        guestMcp["tools/call"]({
+          name: launch,
+          arguments: { app: "test.secret-app" },
+        })
+      );
+      expect(
+        yield* full.codeMode
+          .declarations(guestHeaders)
+          .pipe(Effect.provide(runtime))
+      ).toBeUndefined();
+      yield* Effect.result(
+        full.codeMode
+          .execute(guestHeaders, {
+            code: `return await tools.${loc}({personId: 'owner'});`,
+          })
+          .pipe(Effect.provide(runtime))
+      );
+      expect(calls).toEqual([]);
+      expect(records).toEqual([]);
+
+      const mcp = yield* makeMcpClient(mount, () => allowed);
+      expect(
+        (yield* mcp["tools/list"]({})).tools.map(({ name }) => name)
+      ).toEqual(
+        expect.arrayContaining([
+          launch,
+          tap,
+          loc,
+          "iphone_press_button",
+          "iphone_restore_foreground",
+        ])
+      );
+
+      const mcpLaunch = yield* mcp["tools/call"]({
+        name: launch,
+        arguments: { app: "test.secret-app" },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      expect(JSON.stringify(mcpLaunch)).toContain("accepted");
+
+      const mcpLocation = yield* mcp["tools/call"]({
+        name: loc,
+        arguments: { personId: "owner" },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      expect(JSON.stringify(mcpLocation)).toContain("Example Avenue");
+
+      const code = Effect.fnUntraced(function* execute(source: string) {
+        return yield* full.codeMode
+          .execute(allowed, { code: source })
+          .pipe(Effect.provide(runtime), Effect.withTracer(tracer));
+      });
+
+      expect(
+        (yield* code(
+          `return await tools.${tap}({kind:'StaticText',label:${JSON.stringify(label)}});`
+        )).result
+      ).toEqual({ accepted: true });
+      expect(
+        (yield* code(`return await tools.${loc}({personId:'owner'});`)).result
+      ).toMatchObject({ streets: ["Example Avenue"] });
+      expect(
+        JSON.stringify(
+          yield* Effect.result(
+            code(`return await tools.${tap}({kind:'Button',label:'Pay now'});`)
+          )
+        )
+      ).toContain("RefusedLabel");
+      expect(
+        JSON.stringify(
+          yield* Effect.result(
+            code(`return await tools.${loc}({personId:'other-person'});`)
+          )
+        )
+      ).toContain("PrivateContent");
+
+      expect(
+        records.map(({ caller, action, outcome }) => [caller, action, outcome])
+      ).toEqual([
+        ["session", "launchApp", "ok"],
+        ["session", "personLocation", "ok"],
+        ["session", "tapElement", "ok"],
+        ["session", "personLocation", "ok"],
+        ["session", "tapElement", "RefusedLabel"],
+        ["session", "personLocation", "PrivateContent"],
+      ]);
+
+      const observed = spans.flatMap(
+        ({ name, attributes, status, parent, links }) => {
+          if (!name.startsWith("Iphone.")) {
+            return [];
+          }
+
+          expect(Option.isNone(parent)).toBe(true);
+          expect(links).toEqual([]);
+          expect(Predicate.isTagged(status, "Ended")).toBe(true);
+
+          return [
+            [
+              name,
+              [...attributes],
+              Predicate.isTagged(status, "Ended") &&
+                Exit.isSuccess(status.exit),
+            ],
+          ];
+        }
+      );
+
+      expect(observed).toEqual([
+        ["Iphone.act.audit", [["outcome", "ok"]], true],
+        ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
+        ["Iphone.act.audit", [["outcome", "ok"]], true],
+        ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
+        ["Iphone.act.audit", [["outcome", "RefusedLabel"]], false],
+        ["Iphone.personLocation.audit", [["outcome", "PrivateContent"]], false],
+      ]);
     }).pipe(Effect.provide(sandbox))
 );
