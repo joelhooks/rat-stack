@@ -1,0 +1,72 @@
+{
+  "name": "@rat-stack/x",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src",
+    "vectors"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./fake": {
+      "types": "./src/fake.ts",
+      "default": "./dist/fake.js"
+    },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "default": "./dist/conformance.js"
+    },
+    "./vectors/read.v1.json": "./vectors/read.v1.json",
+    "./ports": {
+      "types": "./src/ports.ts",
+      "default": "./dist/ports.js"
+    },
+    "./schemas": {
+      "types": "./src/schemas.ts",
+      "default": "./dist/schemas.js"
+    },
+    "./failures": {
+      "types": "./src/failures.ts",
+      "default": "./dist/failures.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/x... run --silent build"
+  },
+  "dependencies": {
+    "@rat-stack/capability": "workspace:*",
+    "effect": "4.2.0",
+    "re2-wasm": "1.0.2"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Project read-only X lookups through caller-scoped MCP and Code Mode.",
+      "resources": {
+        "summary": "Host-supplied XReader, XSearch, session and audit ports; no provisioned resources",
+        "sourcePath": "packages/x/src/ports.ts",
+        "exportName": "XReader"
+      },
+      "pullOut": "Omit the caller surfaces and host layers, remove the dependency, and delete the package. The site and CLI have no mount."
+    }
+  }
+}
