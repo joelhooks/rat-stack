@@ -3,7 +3,6 @@ import { Clock, Effect, Schema } from "effect";
 import {
   ArmWatch,
   Watches,
-  findAccount,
   fireFor,
   InboundNotice,
   UnansweredNotice,
@@ -155,9 +154,11 @@ const preview = Effect.fn("Mailwatch.preview")(function* preview(
 ) {
   const now = yield* Clock.currentTimeMillis;
 
-  const since =
-    requested?.since ??
-    Math.max(0, now - Math.max(14 * day, armWindow ? overlapWindow(watch) : 0));
+  const history = armWindow
+    ? Math.max(14 * day, overlapWindow(watch) + staleThreshold(watch))
+    : 14 * day;
+
+  const since = requested?.since ?? Math.max(0, now - history);
 
   if (
     requested !== undefined &&
@@ -196,12 +197,7 @@ export const arm = Effect.fn("Mailwatch.arm")(function* arm(
   const existing = before.watches.find((entry) => entry.watch.id === watch.id);
   const accounts = yield* preview(watch, undefined, true);
 
-  const baselines = accounts
-    .map(({ baseline }) => baseline)
-    .filter(
-      ({ account }) =>
-        existing === undefined || findAccount(existing, account) === undefined
-    );
+  const baselines = accounts.map(({ baseline }) => baseline);
 
   yield* watches.send(
     roster,

@@ -522,12 +522,10 @@ export const Watches = Domain.Aggregate("Watches", {
             ...entry,
             watch,
             active: true,
-            accounts: [
-              ...entry.accounts,
-              ...accounts.filter(
-                ({ account }) => findAccount(entry, account) === undefined
-              ),
-            ],
+            accounts: accounts.map((source) => ({
+              ...source,
+              stale: findAccount(entry, source.account)?.stale ?? false,
+            })),
             seen: [...new Set([...entry.seen, ...started.seen])],
             candidates: [
               ...entry.candidates,

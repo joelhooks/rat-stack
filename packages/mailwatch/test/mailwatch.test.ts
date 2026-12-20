@@ -993,6 +993,235 @@ it.layer(NodeServices.layer)("SQLite invocation custody", (test) => {
   );
 });
 
+const rosterState = Watches.use((watches) => watches.get(roster));
+
+it.effect.prop(
+  "a changed sender baselines matching history without forgetting seen ids",
+  [untilBoundary],
+  ([offset]) =>
+    Effect.gen(function* changedSender() {
+      const { messages, synced, sources, delivery, requests } = yield* setup();
+      const nextSender = "alternate@example.test";
+      yield* Effect.gen(function* changeDefinition() {
+        yield* arm(watch);
+        const known = mail("seen-id", now + offset);
+
+        const oldMatch = mail("new-query-old-mail", now + offset, {
+          from: nextSender,
+        });
+
+        yield* Ref.set(messages, [known, oldMatch]);
+        yield* TestClock.setTime(now + offset);
+        yield* Ref.set(synced, now + offset);
+        yield* tickWatch(watch.id, account);
+        yield* arm({ ...watch, senders: [nextSender] });
+
+        const fresh = mail("new-query-new-mail", now + offset + 1, {
+          from: nextSender,
+        });
+
+        yield* Ref.set(messages, [
+          { ...known, from: nextSender },
+          oldMatch,
+          fresh,
+        ]);
+        yield* TestClock.setTime(now + offset + 1);
+        yield* Ref.set(synced, now + offset + 1);
+        yield* tickWatch(watch.id, account);
+        expect(requests.map(({ refs }) => refs[0])).toEqual([
+          known.messageId,
+          fresh.messageId,
+        ]);
+        expect((yield* rosterState).watches[0]?.seen).toEqual([
+          known.messageId,
+          oldMatch.messageId,
+          fresh.messageId,
+        ]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 12 } }
+);
+
+it.effect.prop(
+  "the baseline covers live overlap even when the mirror watermark lags the clock",
+  [untilBoundary],
+  ([lag]) =>
+    Effect.gen(function* quietBaseline() {
+      const { messages, synced, sources, delivery, requests } = yield* setup();
+      const overlapMs = 15 * day;
+      const watermark = now - lag;
+      const oldMatch = mail("overlap-edge-history", watermark - overlapMs);
+      yield* Ref.set(messages, [oldMatch]);
+      yield* Ref.set(synced, watermark);
+      yield* Effect.gen(function* quietFirstTick() {
+        yield* arm({ ...watch, overlapMs, replyWithinMs: overlapMs + day });
+        yield* tickWatch(watch.id, account);
+        expect((yield* rosterState).watches[0]?.seen).toContain(
+          oldMatch.messageId
+        );
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 12 } }
+);
+
+it.effect(
+  "re-arm seeds a fresh token even when the previous cursor predates the replay window",
+  () =>
+    Effect.gen(function* rebaseDormantCursor() {
+      const { messages, synced, sources, delivery, requests } = yield* setup();
+      yield* Effect.gen(function* rebase() {
+        yield* arm(watch);
+        const historical = mail("before-replay-window", now + 1);
+        yield* Ref.set(messages, [historical]);
+        yield* Ref.set(synced, now + 16 * day);
+        yield* TestClock.setTime(now + 16 * day);
+        yield* arm(watch);
+        yield* tickWatch(watch.id, account);
+        expect(requests).toEqual([]);
+        expect((yield* rosterState).watches[0]?.accounts[0]?.cursor).toBe(
+          String(now + 16 * day)
+        );
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+const operation = Schema.Literals([
+  "arm",
+  "rearm",
+  "disarm",
+  "tick",
+  "replay",
+  "restart",
+]);
+
+const operationHistory = Arbitrary.schema(
+  Schema.Array(operation).check(Schema.isMinLength(1), Schema.isMaxLength(12))
+);
+
+it.layer(NodeServices.layer)("baseline persistence", (test) => {
+  test.effect.prop(
+    "seen IDs only grow across generated operations and reopened SQLite invocations",
+    [operationHistory],
+    ([steps]) =>
+      Effect.gen(function* monotoneSeen() {
+        const fs = yield* FileSystem.FileSystem;
+        const path = `${yield* fs.makeTempDirectoryScoped()}/history.sqlite`;
+        const { messages, synced, sources, delivery } = yield* setup();
+        const alternate = { ...watch, senders: ["alternate@example.test"] };
+        const store = () => sqliteMailwatch(path);
+        const seeded = mail("seed", now);
+        yield* Ref.set(messages, [seeded]);
+        yield* arm(watch).pipe(Effect.provide([store(), sources]));
+        const seen = new Set([seeded.messageId]);
+
+        for (const [index, action] of steps.entries()) {
+          const timestamp = now + index + 1;
+          yield* TestClock.setTime(timestamp);
+          yield* Ref.set(synced, timestamp);
+
+          const entry = mail(`next-${index}`, timestamp, {
+            from: index % 2 === 0 ? sender : "alternate@example.test",
+          });
+
+          yield* Ref.update(messages, (prior) => [...prior, entry]);
+          yield* Match.value(action).pipe(
+            Match.when("arm", () =>
+              arm(watch).pipe(Effect.provide([store(), sources]), Effect.asVoid)
+            ),
+            Match.when("rearm", () =>
+              arm(alternate).pipe(
+                Effect.provide([store(), sources]),
+                Effect.asVoid
+              )
+            ),
+            Match.when("disarm", () =>
+              Watches.use((watches) =>
+                watches.send(roster, new DisarmWatch({ id: watch.id }))
+              ).pipe(Effect.provide(store()), Effect.asVoid)
+            ),
+            Match.when("tick", () =>
+              tickAll().pipe(
+                Effect.provide([store(), sources, delivery]),
+                Effect.asVoid
+              )
+            ),
+            Match.when("replay", () =>
+              replay(alternate).pipe(Effect.provide(sources), Effect.asVoid)
+            ),
+            Match.when("restart", () =>
+              rosterState.pipe(Effect.provide(store()), Effect.asVoid)
+            ),
+            Match.exhaustive
+          );
+          const state = yield* rosterState.pipe(Effect.provide(store()));
+          const [current] = state.watches;
+          expect(current?.seen).toEqual(expect.arrayContaining([...seen]));
+
+          for (const id of current?.seen ?? []) {
+            seen.add(id);
+          }
+        }
+      }),
+    { arbitrary: { runs: 30 } }
+  );
+
+  test.effect.prop(
+    "replay does not change any stored cursor, seen ID, or pending fire",
+    [
+      untilBoundary,
+      Arbitrary.schema(Schema.Boolean),
+      Arbitrary.schema(Schema.Boolean),
+    ],
+    ([offset, related, custom]) =>
+      Effect.gen(function* dryReplay() {
+        const fs = yield* FileSystem.FileSystem;
+        const path = `${yield* fs.makeTempDirectoryScoped()}/replay.sqlite`;
+        const { messages, synced, sources, requests } = yield* setup();
+        const other = { ...watch, id: "other-watch" };
+        const store = () => sqliteMailwatch(path);
+        yield* arm(watch).pipe(Effect.provide([store(), sources]));
+        yield* arm(other).pipe(Effect.provide([store(), sources]));
+        const inbound = mail("pending-dry-replay", now + offset);
+        yield* Ref.set(messages, [inbound]);
+        yield* TestClock.setTime(now + offset);
+        yield* Ref.set(synced, now + offset);
+
+        const refusal = fakeDelivery(
+          Effect.fn("TestDelivery.notSent")(function* notSent() {
+            return yield* new DeliveryUnconfirmed({ disposition: "not-sent" });
+          })
+        );
+
+        const failed = yield* Effect.flip(tickWatch(watch.id, account)).pipe(
+          Effect.provide([store(), sources, refusal])
+        );
+
+        expect(failed.reason).toBe("delivery-unconfirmed");
+        const before = yield* rosterState.pipe(Effect.provide(store()));
+        expect(before.watches).toHaveLength(2);
+        expect(before.watches[0]?.pending).toHaveLength(1);
+
+        const candidate = related
+          ? watch
+          : { ...watch, id: "unrelated", sources: [second] };
+
+        const window = custom ? { since: now, until: now + offset } : undefined;
+
+        const previewResult = yield* replay(candidate, window).pipe(
+          Effect.provide([store(), sources, refusal]),
+          Effect.result
+        );
+
+        expect(Result.isFailure(previewResult)).toBe(!related && custom);
+        const after = yield* rosterState.pipe(Effect.provide(store()));
+        expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+        expect(requests).toEqual([]);
+      }),
+    { arbitrary: { runs: 12 } }
+  );
+});
+
 const done = (
   state: keyof typeof tickMachine.states,
   output?: typeof Fire.Type | typeof DeliveryReceipt.Type | Option.Option<never>
