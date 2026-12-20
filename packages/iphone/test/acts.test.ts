@@ -2,18 +2,31 @@ import { expect, it } from "@effect/vitest";
 import { CurrentCaller } from "@rat-stack/capability/caller-surfaces";
 import { Effect, Layer, Result, Schema } from "effect";
 
-import { launchApp, restoreForeground, tapElement } from "../src/acts.js";
+import {
+  launchApp,
+  pressButton,
+  restoreForeground,
+  tapElement,
+} from "../src/acts.js";
 import {
   IphoneActionVectors,
   runIphoneActionVectors,
 } from "../src/conformance.js";
 import {
+  ActCommit,
   ClassifiedPersonLocation,
+  DeveloperModeOff,
+  Disconnected,
   DismissAlert,
+  ForegroundCommand,
   IphoneDriver,
   LocationFreshness,
+  Locked,
   NonPersonal,
+  Owned,
   PrivateContent,
+  SystemAlert,
+  Unavailable,
   UnverifiedScreen,
 } from "../src/driver.js";
 import { makeFakePhone } from "../src/fake.js";
@@ -374,7 +387,9 @@ it.effect(
   () =>
     Effect.gen(function* secondAlert() {
       const fake = setup(
-        fixture([], { alerts: [locationAlert, locationAlert] })
+        fixture([], {
+          alerts: [locationAlert, { ...locationAlert, kind: "Unknown" }],
+        })
       );
 
       const failure = yield* Effect.flip(
@@ -388,12 +403,126 @@ it.effect(
       );
 
       expect(failure).toHaveProperty("_tag", "SystemAlert");
-      expect(failure).toHaveProperty("kind", "LocationPermission");
+      expect(failure).toHaveProperty("kind", "Unknown");
       expect(fake.actCommands).toEqual([
         DismissAlert.make({
           kind: "LocationPermission",
           button: "Don't Allow",
         }),
       ]);
+    })
+);
+
+it.effect("incomplete and other-owned targets never reach guarded commit", () =>
+  Effect.gen(function* targetProof() {
+    const label = "Synthetic details";
+    const regular = element(label);
+
+    const scenarios = [
+      {
+        phone: fixture([element(label, "Button", true)]),
+        refusal: "Unavailable",
+      },
+      {
+        phone: fixture([], {
+          elements: { elements: [regular], truncated: true },
+        }),
+        refusal: "Unavailable",
+      },
+      {
+        phone: fixture([], {
+          elements: {
+            elements: [
+              { ...regular, visibility: Owned.make({ owner: "other-person" }) },
+            ],
+            truncated: false,
+          },
+        }),
+        refusal: "PrivateContent",
+      },
+    ];
+
+    for (const { phone, refusal } of scenarios) {
+      const fake = setup(phone);
+
+      const result = yield* Effect.result(
+        tapElement({ kind: "Button", label }).pipe(
+          Effect.provide(fake.host),
+          Effect.provideService(CurrentCaller, "synthetic-session")
+        )
+      );
+
+      expect(fake.calls).not.toContain("commitAct");
+      expect(Result.isFailure(result) ? result.failure : null).toHaveProperty(
+        "_tag",
+        refusal
+      );
+    }
+  })
+);
+
+it.effect(
+  "driver read and act failures stay failures, including when wake bypasses the lock preflight",
+  () =>
+    Effect.gen(function* adapterFailures() {
+      for (const failure of [
+        new Locked(),
+        new Disconnected(),
+        new DeveloperModeOff(),
+        new Unavailable(),
+      ]) {
+        const fake = setup(fixture([], { failure }));
+        const launch = launchApp({ app: "test.target", wake: true });
+        const locate = personLocation({ personId: "person-a", wake: true });
+
+        const attempt = Effect.gen(function* attemptBoth() {
+          expect(yield* Effect.flip(launch)).toBe(failure);
+          expect(yield* Effect.flip(locate)).toBe(failure);
+        });
+
+        yield* attempt.pipe(
+          Effect.provide(fake.host),
+          Effect.provideService(CurrentCaller, "synthetic-session")
+        );
+        expect(fake.actCommands).toEqual([]);
+      }
+
+      const fake = setup(fixture([], { alerts: [locationAlert] }));
+
+      const refused = yield* Effect.flip(
+        personLocation({ personId: "person-a" }).pipe(
+          Effect.provide(fake.host),
+          Effect.provideService(CurrentCaller, "synthetic-session")
+        )
+      );
+
+      expect(refused).toBeInstanceOf(SystemAlert);
+      expect(fake.actCommands).toEqual([]);
+    })
+);
+
+it.effect(
+  "Home and a new revision invalidate an older foreground observation",
+  () =>
+    Effect.gen(function* staleCommit() {
+      const fake = setup(fixture([]));
+      const prior = yield* fake.driver.inspectAct({});
+      yield* pressButton({ button: "home" }).pipe(
+        Effect.provide(fake.host),
+        Effect.provideService(CurrentCaller, "synthetic-session")
+      );
+
+      const stale = ActCommit.make({
+        caller: "synthetic-session",
+        revision: prior.revision,
+        command: ForegroundCommand.cases.LaunchApp.make({ app: "test.stale" }),
+      });
+
+      expect(yield* Effect.flip(fake.driver.commitAct(stale))).toBeInstanceOf(
+        Unavailable
+      );
+      expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+        "test.home"
+      );
     })
 );

@@ -42,7 +42,7 @@ const guest = (tool: string) => ({ code: `return await tools.${tool}({});` });
 
 const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 
-const setup = (revokeDuringRead = false) => {
+const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
   let live = true;
   let sensitive = false;
   const records: (typeof IphoneAuditRecord.Type)[] = [];
@@ -130,12 +130,18 @@ const setup = (revokeDuringRead = false) => {
             });
           }
 
-          return caller === "session" && live
-            ? Option.some({
-                principalClass: "shitrat-session",
-                person: "owner",
-              })
-            : Option.none();
+          if (caller === "session" && live) {
+            if (revokeAfterIdentify) {
+              live = false;
+            }
+
+            return Option.some({
+              principalClass: "shitrat-session",
+              person: "owner",
+            });
+          }
+
+          return Option.none();
         })
       ),
     })
@@ -222,6 +228,18 @@ it.effect(
       revoke();
       yield* deny(allowed, client);
     }).pipe(Effect.provide(sandbox))
+);
+
+it.effect(
+  "revocation between identification and listing removes every eligible tool",
+  () =>
+    Effect.gen(function* revokedDiscovery() {
+      const { app, calls, records } = setup(false, true);
+      const client = yield* makeMcpClient(app, () => allowed);
+      expect((yield* client["tools/list"]({})).tools).toEqual([]);
+      expect(calls).toEqual([]);
+      expect(records).toEqual([]);
+    })
 );
 
 it.effect(
