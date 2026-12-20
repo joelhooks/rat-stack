@@ -636,7 +636,7 @@ it.effect(
 );
 
 it.effect(
-  "revocation during dismissal verification preserves PrivateContent and makes no commit",
+  "a failed dismissal authorization survives a healthy final session check",
   () =>
     Effect.gen(function* revokedDismissal() {
       const fake = setup(
@@ -651,12 +651,12 @@ it.effect(
           find: Effect.fn("Fixture.dismissalSession")(() => {
             lookups += 1;
 
-            return lookups === 1
-              ? Effect.succeedSome({
+            return lookups === 2
+              ? Effect.succeedNone
+              : Effect.succeedSome({
                   principalClass: "shitrat-session",
                   person: "person-a",
-                })
-              : Effect.succeedNone;
+                });
           }),
         }),
         Effect.provide(fake.host),
@@ -664,6 +664,7 @@ it.effect(
       );
 
       expect(failure).toBeInstanceOf(PrivateContent);
+      expect(lookups).toBe(3);
       expect(fake.calls).toContain("inspectAct");
       expect(fake.calls).not.toContain("commitAct");
       expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
