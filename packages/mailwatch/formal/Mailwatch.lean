@@ -8,12 +8,14 @@ structure Message where
   messageDate : Nat
   inbound : Bool
   watchedSender : Bool
+  subjectPasses : Bool
 
 def eligible (floor : Nat) (message : Message) : Prop :=
-  floor < message.arrival ∧ message.inbound = true ∧ message.watchedSender = true
+  floor < message.arrival ∧ message.inbound = true ∧ message.watchedSender = true ∧
+    message.subjectPasses = true
 
 instance (floor : Nat) (message : Message) : Decidable (eligible floor message) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
 def stage (floor : Nat) (seen : List String) (batch : List Message) : List String × List String :=
   match batch with
@@ -74,11 +76,12 @@ theorem oldDateAfterCursorFiresOnce (floor : Nat) (message : Message)
     (rest : List Message) (seen : List String)
     (afterCursor : floor < message.arrival)
     (inbound : message.inbound = true) (watched : message.watchedSender = true)
-    (fresh : message.id ∉ seen) :
+    (subject : message.subjectPasses = true) (fresh : message.id ∉ seen) :
     (stage floor seen (message :: rest)).1.head? = some message.id ∧
     message.id ∉ (stage floor seen (message :: rest)).1.tail ∧
     message.id ∉ (stage floor (stage floor seen (message :: rest)).2 (message :: rest)).1 := by
-  have selected : eligible floor message ∧ message.id ∉ seen := ⟨⟨afterCursor, inbound, watched⟩, fresh⟩
+  have selected : eligible floor message ∧ message.id ∉ seen :=
+    ⟨⟨afterCursor, inbound, watched, subject⟩, fresh⟩
   have known : message.id ∈ message.id :: seen := by simp
   simp only [stage, ite_eq_left selected, List.head?_cons, List.tail_cons, true_and]
   constructor
@@ -88,6 +91,19 @@ theorem oldDateAfterCursorFiresOnce (floor : Nat) (message : Message)
       fun freshAgain => freshAgain.2 nextKnown
     rw [ite_eq_right alreadySeen]
     exact seenCannotFire floor rest _ message.id nextKnown
+
+theorem subjectMismatchDoesNotFire (floor : Nat) (message : Message) (seen : List String)
+    (mismatch : message.subjectPasses = false) :
+    (stage floor seen [message]).1 = [] := by
+  simp [stage, eligible, mismatch]
+
+def unanswered (window : Option Nat) (inboundAt syncedAt now : Nat) (answered : Bool) : Bool :=
+  match window with
+  | none => false
+  | some ms => decide (inboundAt + ms ≤ min syncedAt now) && !answered
+
+theorem noDeadlineNoUnanswered (inboundAt syncedAt now : Nat) (answered : Bool) :
+    unanswered none inboundAt syncedAt now answered = false := rfl
 
 def commitWatermark (confirmed : Bool) (cursor staged : Nat) : Nat :=
   if confirmed then max cursor staged else cursor

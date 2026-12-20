@@ -7,7 +7,6 @@ import {
   InboundNotice,
   UnansweredNotice,
   overlapWindow,
-  replyWindow,
   roster,
   selectInbound,
   staleThreshold,
@@ -116,13 +115,19 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
       }
 
       if (evidence.continuation === null) {
-        for (const { date, messageId, threadId } of candidates) {
-          if (dueForBackstop(date, syncedAt, until, replyWindow(watch))) {
+        const window = watch.replyWithinMs;
+
+        if (window !== undefined) {
+          for (const { date, messageId, threadId } of candidates) {
+            if (!dueForBackstop(date, syncedAt, until, window)) {
+              continue;
+            }
+
             const replies = yield* source.repliesIn(threadId, date);
 
             if (
               !replies.some((reply) =>
-                replyOnTime(reply, { date, threadId }, replyWindow(watch))
+                replyOnTime(reply, { date, threadId }, window)
               )
             ) {
               fires.push(

@@ -37,7 +37,7 @@ import {
   SourceUnavailable,
 } from "../src/ports.ts";
 import type { DeliveryReceipt, DeliveryRequest } from "../src/ports.ts";
-import { arm, replay } from "../src/replay.ts";
+import { arm, decodeWatch, replay } from "../src/replay.ts";
 import { day } from "../src/rules.ts";
 import { sqliteMailwatch } from "../src/sqlite.ts";
 import { fakeDelivery, fakeMailbox, fakeMailboxes } from "../src/testing.ts";
@@ -407,6 +407,75 @@ it.effect.prop(
       }).pipe(withMemory, Effect.provide([sources, delivery]));
     }),
   { arbitrary: { runs: 10 } }
+);
+
+it.effect.prop(
+  "subject selection requires both the sender and any literal term at any position and in any case",
+  [sampleCount, Arbitrary.schema(Schema.Boolean)],
+  ([length, reversed]) =>
+    Effect.gen(function* subjectSelection() {
+      const { messages, synced, requests, sources, delivery } = yield* setup();
+      const term = `a[${length}].b`;
+      const noise = "x".repeat(length);
+      const terms = ["absent", term.toUpperCase()];
+
+      const definition = {
+        ...watch,
+        subjectTerms: reversed ? terms.toReversed() : terms,
+      };
+
+      const at = now + 1;
+
+      const matching = [
+        term + noise,
+        noise + term.toUpperCase() + noise,
+        noise + term,
+      ].map((subject, index) => mail(`match-${index}`, at, { subject }));
+
+      const expected = matching.map(({ messageId }) => messageId);
+      yield* Effect.gen(function* checkSurfaces() {
+        yield* arm(definition);
+        yield* Ref.set(messages, [
+          ...matching,
+          mail("wrong-term", at, { subject: `a${length}xb` }),
+          mail("wrong-sender", at, {
+            from: "other@example.test",
+            subject: term,
+          }),
+        ]);
+        yield* TestClock.setTime(at);
+        yield* Ref.set(synced, at);
+        const history = yield* replay(definition);
+        expect(
+          history.flatMap(({ fires }) =>
+            fires.map(({ request }) => request.refs[0])
+          )
+        ).toEqual(expected);
+        yield* tickWatch(watch.id, account);
+        expect(requests.map(({ refs }) => refs[0])).toEqual(expected);
+        const preview = yield* arm(definition);
+        expect(preview).toEqual(history);
+        const [empty] = yield* replay({ ...definition, subjectTerms: [] });
+        expect(empty?.fires).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 12 } }
+);
+
+it.effect.prop(
+  "an empty subject term cannot cross the watch decode boundary",
+  [sampleCount, Arbitrary.schema(Schema.Boolean)],
+  ([length, first]) =>
+    Effect.gen(function* emptyTerm() {
+      const terms = Array.from({ length }, (_, index) => `term-${index}`);
+      const subjectTerms = first ? ["", ...terms] : [...terms, ""];
+
+      const decoded = yield* Effect.result(
+        decodeWatch({ ...watch, subjectTerms })
+      );
+
+      expect(Result.isFailure(decoded)).toBe(true);
+    })
 );
 
 it.effect.prop(
@@ -1280,24 +1349,45 @@ const operationHistory = Arbitrary.schema(
   Schema.Array(operation).check(Schema.isMinLength(1), Schema.isMaxLength(12))
 );
 
+const expectNoBackstop = (
+  accounts: readonly { readonly fires: readonly (typeof Fire.Type)[] }[]
+) =>
+  Effect.sync(() => {
+    expect(
+      accounts.flatMap(({ fires }) => fires.map(({ notice }) => notice._tag))
+    ).not.toContain("Unanswered");
+  });
+
 it.layer(NodeServices.layer)("baseline persistence", (test) => {
   test.effect.prop(
-    "seen IDs only grow across generated operations and reopened SQLite invocations",
-    [operationHistory],
-    ([steps]) =>
+    "no-deadline histories never produce Unanswered and preserve seen IDs across SQLite restarts",
+    [operationHistory, untilBoundary],
+    ([steps, age]) =>
       Effect.gen(function* monotoneSeen() {
         const fs = yield* FileSystem.FileSystem;
         const path = `${yield* fs.makeTempDirectoryScoped()}/history.sqlite`;
-        const { messages, synced, sources, delivery } = yield* setup();
+
+        const { messages, synced, sources, delivery, requests } =
+          yield* setup();
+
         const alternate = { ...watch, senders: ["alternate@example.test"] };
         const store = () => sqliteMailwatch(path);
-        const seeded = mail("seed", now);
-        yield* Ref.set(messages, [seeded]);
-        yield* arm(watch).pipe(Effect.provide([store(), sources]));
-        const seen = new Set([seeded.messageId]);
+        const seeded = mail("seed", now - day - age);
 
-        for (const [index, action] of steps.entries()) {
-          const timestamp = now + index + 1;
+        yield* Ref.set(messages, [seeded]);
+        yield* replay(watch).pipe(
+          Effect.provide(sources),
+          Effect.tap(expectNoBackstop)
+        );
+        yield* arm(watch).pipe(
+          Effect.provide([store(), sources]),
+          Effect.tap(expectNoBackstop)
+        );
+        const seen = new Set([seeded.messageId]);
+        const history: readonly (typeof operation.Type)[] = ["tick", ...steps];
+
+        for (const [index, action] of history.entries()) {
+          const timestamp = now + (index + 1) * day;
           yield* TestClock.setTime(timestamp);
           yield* Ref.set(synced, timestamp);
 
@@ -1308,11 +1398,16 @@ it.layer(NodeServices.layer)("baseline persistence", (test) => {
           yield* Ref.update(messages, (prior) => [...prior, entry]);
           yield* Match.value(action).pipe(
             Match.when("arm", () =>
-              arm(watch).pipe(Effect.provide([store(), sources]), Effect.asVoid)
+              arm(watch).pipe(
+                Effect.provide([store(), sources]),
+                Effect.tap(expectNoBackstop),
+                Effect.asVoid
+              )
             ),
             Match.when("rearm", () =>
               arm(alternate).pipe(
                 Effect.provide([store(), sources]),
+                Effect.tap(expectNoBackstop),
                 Effect.asVoid
               )
             ),
@@ -1328,7 +1423,11 @@ it.layer(NodeServices.layer)("baseline persistence", (test) => {
               )
             ),
             Match.when("replay", () =>
-              replay(alternate).pipe(Effect.provide(sources), Effect.asVoid)
+              replay(alternate).pipe(
+                Effect.provide(sources),
+                Effect.tap(expectNoBackstop),
+                Effect.asVoid
+              )
             ),
             Match.when("restart", () =>
               rosterState.pipe(Effect.provide(store()), Effect.asVoid)
@@ -1338,6 +1437,10 @@ it.layer(NodeServices.layer)("baseline persistence", (test) => {
           const state = yield* rosterState.pipe(Effect.provide(store()));
           const [current] = state.watches;
           expect(current?.seen).toEqual(expect.arrayContaining([...seen]));
+          expect(current?.candidates).toEqual([]);
+          expect(
+            requests.some(({ summary }) => summary.includes("reply deadline"))
+          ).toBe(false);
 
           for (const id of current?.seen ?? []) {
             seen.add(id);

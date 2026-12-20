@@ -18,7 +18,6 @@ import {
   Watches,
   findAccount,
   overlapWindow,
-  replyWindow,
   roster,
   staleThreshold,
 } from "./mailwatch-model.ts";
@@ -155,12 +154,13 @@ const stage = Effect.fn("Mailwatch.stage")(function* stage(
         revision: before.revision + freshness.events.length,
         next: nextCursor,
         messages: messages.map(
-          ({ messageId, threadId, date, from, direction }) => ({
+          ({ messageId, threadId, date, from, direction, subject }) => ({
             messageId,
             threadId,
             date,
             from,
             direction,
+            subject,
           })
         ),
       })
@@ -184,7 +184,12 @@ const checkBackstop = Effect.fn("Mailwatch.checkBackstop")(
     const sources = yield* MailboxSources;
     const watches = yield* Watches;
     const { entry } = yield* readWatch(target);
-    const window = replyWindow(entry.watch);
+    const window = entry.watch.replyWithinMs;
+
+    if (window === undefined) {
+      return Option.none<TickFailed>();
+    }
+
     const findings: (typeof BackstopFinding.Type)[] = [];
 
     const due = entry.candidates.filter(

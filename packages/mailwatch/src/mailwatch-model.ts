@@ -11,7 +11,7 @@ import {
   Timestamp,
   Token,
 } from "./ports.ts";
-import { day, dedupeKey, selectsInbound, sourceIsStale } from "./rules.ts";
+import { dedupeKey, selectsInbound, sourceIsStale } from "./rules.ts";
 
 const StreamId = Schema.Literal("mailwatch").pipe(
   Schema.brand("Mailwatch/Roster")
@@ -25,6 +25,7 @@ export const Watch = Schema.Struct({
   id: WatchId,
   owner: Desk,
   senders: Schema.Array(Identifier).check(Schema.isMinLength(1)),
+  subjectTerms: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
   sources: Schema.Array(Identifier).check(
     Schema.isMinLength(1),
     Schema.isUnique()
@@ -89,6 +90,7 @@ const InboundMetadata = Schema.Struct({
   date: Message.fields.date,
   from: Message.fields.from,
   direction: Message.fields.direction,
+  subject: Message.fields.subject,
 });
 
 const AccountState = Schema.Struct({
@@ -158,13 +160,14 @@ export const selectInbound = (
   seen: ReadonlySet<string>
 ) => {
   const senders = new Set(watch.senders.map((sender) => sender.toLowerCase()));
+  const terms = watch.subjectTerms?.map((term) => term.toLowerCase());
   const selected = new Map<string, typeof InboundMetadata.Type>();
 
   for (const message of messages) {
     const key = dedupeKey(message);
 
     if (
-      selectsInbound(message, senders) &&
+      selectsInbound(message, senders, terms) &&
       !seen.has(key) &&
       !selected.has(key)
     ) {
@@ -221,9 +224,6 @@ export const staleThreshold = (watch: typeof Watch.Type) =>
 
 export const overlapWindow = (watch: typeof Watch.Type) =>
   watch.overlapMs ?? staleThreshold(watch) * 2;
-
-export const replyWindow = (watch: typeof Watch.Type) =>
-  watch.replyWithinMs ?? day;
 
 export const WatchBusy = Domain.Rejection("WatchBusy", {});
 
@@ -470,6 +470,10 @@ export const Watches = Domain.Aggregate("Watches", {
         return new WatchChanged();
       }
 
+      if (entry.watch.replyWithinMs === undefined) {
+        return [];
+      }
+
       const checked = new Map(
         findings.map(({ messageId, answered }) => [messageId, answered])
       );
@@ -545,7 +549,7 @@ export const Watches = Domain.Aggregate("Watches", {
             ...baselines.flatMap(({ senderlessIds }) => senderlessIds ?? []),
           ]),
         ],
-        candidates: newCandidates,
+        candidates: watch.replyWithinMs === undefined ? [] : newCandidates,
       };
 
       return archived === undefined
@@ -559,12 +563,15 @@ export const Watches = Domain.Aggregate("Watches", {
               stale: findAccount(entry, source.account)?.stale ?? false,
             })),
             seen: [...new Set([...entry.seen, ...started.seen])],
-            candidates: [
-              ...entry.candidates,
-              ...newCandidates.filter(
-                ({ messageId }) => !entry.seen.includes(messageId)
-              ),
-            ],
+            candidates:
+              watch.replyWithinMs === undefined
+                ? []
+                : [
+                    ...entry.candidates,
+                    ...newCandidates.filter(
+                      ({ messageId }) => !entry.seen.includes(messageId)
+                    ),
+                  ],
           }));
     },
     WatchDisarmed: (state, { id }) =>
@@ -589,7 +596,10 @@ export const Watches = Domain.Aggregate("Watches", {
           ...(senderlessIds ?? []),
         ],
         pending: [...entry.pending, ...fires],
-        candidates: [...entry.candidates, ...candidates],
+        candidates:
+          entry.watch.replyWithinMs === undefined
+            ? entry.candidates
+            : [...entry.candidates, ...candidates],
       })),
     BackstopChecked: (state, { id, closed, fires }) =>
       replace(state, id, (entry) => ({
