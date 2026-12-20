@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { Action, Identity, Probability } from "./classifier.ts";
+import { Action, Identity, LoopTitle, Probability } from "./classifier.ts";
 import type { CandidateLoop, Classification, LoopEvent } from "./classifier.ts";
 
 export const ThresholdsSchema = Schema.Struct({
@@ -33,8 +33,16 @@ const UpdateAction = Schema.Literals(["advance", "waiting", "close"]);
 export const DecisionSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("Noise") }),
   Schema.Struct({ kind: Schema.Literal("Ignore"), action: Action }),
-  Schema.Struct({ kind: Schema.Literal("Escalate"), action: Action }),
-  Schema.Struct({ kind: Schema.Literal("Open"), loopId: Identity }),
+  Schema.Struct({
+    kind: Schema.Literal("Escalate"),
+    action: Action,
+    candidateIds: Schema.Array(Identity).check(Schema.isMaxLength(20)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("Open"),
+    loopId: Identity,
+    title: LoopTitle,
+  }),
   Schema.Struct({
     kind: Schema.Literal("Update"),
     loopId: Identity,
@@ -46,6 +54,25 @@ export type Decision = typeof DecisionSchema.Type;
 
 export const eventLoopId = (eventId: string) =>
   JSON.stringify(["event", eventId]);
+
+const openingTitle = (event: LoopEvent, proposed: string | undefined) => {
+  if (proposed !== undefined) {
+    return proposed;
+  }
+
+  const [link] = event.links;
+  const url = link === undefined ? null : URL.parse(link);
+
+  const label =
+    url !== null && url.hostname !== ""
+      ? `${url.host}${url.pathname}`
+      : event.text;
+
+  return (
+    label.trim().replaceAll(/\s+/gu, " ").slice(0, 60).trimEnd() ||
+    "Untitled loop"
+  );
+};
 
 export const decide = (
   event: LoopEvent,
@@ -75,11 +102,19 @@ export const decide = (
       : chosen !== "new" && candidates.some(({ loopId }) => loopId === chosen);
 
   if (!validTarget || confidence < thresholds[action]) {
-    return { kind: "Escalate", action };
+    return {
+      kind: "Escalate",
+      action,
+      candidateIds: candidates.map(({ loopId }) => loopId),
+    };
   }
 
   return action === "open"
-    ? { kind: "Open", loopId: eventLoopId(event.eventId) }
+    ? {
+        kind: "Open",
+        loopId: eventLoopId(event.eventId),
+        title: openingTitle(event, score.title),
+      }
     : { kind: "Update", loopId: chosen, action };
 };
 

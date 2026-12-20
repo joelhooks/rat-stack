@@ -5,6 +5,8 @@ import { RequireLoopsOperator, validateLoopsOperator } from "./access.ts";
 import {
   CandidateLoopSchema,
   Identity,
+  LoopSummary,
+  LoopTitle,
   Scope,
   Timestamp,
 } from "./classifier.ts";
@@ -18,6 +20,7 @@ const Ownership = { person: Identity, scope: Scope };
 const Opening = {
   ...Ownership,
   title: Identity,
+  summary: Schema.optional(LoopSummary),
   opened: Timestamp,
   projectId: Schema.optional(Identity),
 };
@@ -69,6 +72,14 @@ export const LoopNotFound = Domain.Rejection(
   }
 );
 
+export const StaleLoopUpdate = Domain.Rejection(
+  "StaleLoopUpdate",
+  {},
+  {
+    description: "The loop is already closed or has a later update.",
+  }
+);
+
 export const ImportLoop = Domain.Command("ImportLoop", {
   target: Identity,
   middleware: [RequireLoopsOperator],
@@ -79,7 +90,7 @@ export const ImportLoop = Domain.Command("ImportLoop", {
 
 export const OpenLoop = Domain.Command("OpenLoop", {
   target: Identity,
-  input: { ...Ownership, eventId: Identity, at: Timestamp },
+  input: { ...Ownership, eventId: Identity, at: Timestamp, title: LoopTitle },
   events: [LoopOpened],
   rejects: [WrongLoopTarget, LoopOwnershipConflict],
 });
@@ -88,7 +99,7 @@ export const UpdateLoop = Domain.Command("UpdateLoop", {
   target: Identity,
   input: Changing,
   events: [LoopChanged],
-  rejects: [LoopNotFound, LoopOwnershipConflict],
+  rejects: [LoopNotFound, LoopOwnershipConflict, StaleLoopUpdate],
 });
 
 const Summary = CandidateLoopSchema.mapFields(
@@ -111,12 +122,14 @@ const openedSummary = ({
   person,
   scope,
   title,
+  summary,
   opened,
   projectId,
 }: typeof LoopOpened.Type): typeof Summary.Type => ({
   person,
   scope,
   title,
+  summary,
   opened,
   updated: opened,
   state: "open",
@@ -146,7 +159,7 @@ export const Loop = Domain.Aggregate("Loop", {
   decide: {
     ImportLoop: (
       state,
-      { source, externalId, person, scope, title, opened, projectId },
+      { source, externalId, person, scope, title, summary, opened, projectId },
       { id }
     ) => {
       if (id !== importedLoopId(source, externalId)) {
@@ -164,13 +177,14 @@ export const Loop = Domain.Aggregate("Loop", {
           person,
           scope,
           title,
+          summary,
           opened,
           projectId,
           evidence: { source, externalId },
         }),
       ];
     },
-    OpenLoop: (state, { eventId, person, scope, at }, { id }) => {
+    OpenLoop: (state, { eventId, person, scope, at, title }, { id }) => {
       if (id !== eventLoopId(eventId)) {
         return new WrongLoopTarget();
       }
@@ -185,7 +199,7 @@ export const Loop = Domain.Aggregate("Loop", {
         new LoopOpened({
           person,
           scope,
-          title: "Untitled loop",
+          title,
           opened: at,
           evidence: { eventId },
         }),
@@ -203,11 +217,15 @@ export const Loop = Domain.Aggregate("Loop", {
         return new LoopOwnershipConflict();
       }
 
-      return summary.state === "closed" ||
-        eventIds.includes(eventId) ||
-        at < summary.updated
-        ? []
-        : [new LoopChanged({ person, scope, eventId, at, action })];
+      if (eventIds.includes(eventId)) {
+        return [];
+      }
+
+      if (summary.state === "closed" || at < summary.updated) {
+        return new StaleLoopUpdate();
+      }
+
+      return [new LoopChanged({ person, scope, eventId, at, action })];
     },
   },
   evolve: {
@@ -265,9 +283,9 @@ export const RecentLoops = Domain.View("RecentLoops", {
   initial: [],
   evolve: {
     LoopOpened: (state, event, { source }) =>
-      [...state, { ...openedSummary(event), loopId: source.id }]
-        .toSorted(recentFirst)
-        .slice(0, 128),
+      [...state, { ...openedSummary(event), loopId: source.id }].toSorted(
+        recentFirst
+      ),
     LoopChanged: (state, event, { source }) =>
       state
         .flatMap((loop) => {

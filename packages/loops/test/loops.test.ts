@@ -206,7 +206,12 @@ it.effect.prop(
       const history = yield* LoopHistory;
       const initial = event(0);
       const id = eventLoopId(initial.eventId);
-      yield* loops.send(id, new OpenLoop(initial));
+
+      let receipt = yield* loops.send(
+        id,
+        new OpenLoop({ ...initial, title: "Fixture loop" })
+      );
+
       const expectedIds = [initial.eventId];
       let expectedState: CandidateLoop["state"] = "open";
       let updated = 0;
@@ -214,10 +219,13 @@ it.effect.prop(
       for (const [index, action] of actions.entries()) {
         const { at, eventId, person, scope } = event(index + 1);
         const command = new UpdateLoop({ at, eventId, person, scope, action });
-        const receipt = yield* loops.send(id, command);
-        yield* loops.send(id, command);
 
-        if (expectedState !== "closed") {
+        if (expectedState === "closed") {
+          const failure = yield* Effect.flip(loops.send(id, command));
+          expect(failure._tag).toBe("StaleLoopUpdate");
+        } else {
+          receipt = yield* loops.send(id, command);
+          yield* loops.send(id, command);
           expectedIds.push(eventId);
           updated = at;
 
@@ -237,7 +245,7 @@ it.effect.prop(
           opened: 0,
           person,
           scope,
-          title: "Untitled loop",
+          title: "Fixture loop",
         });
         const { entries } = yield* history.list(Loop.ref(id), { take: 25 });
         expect(
@@ -386,7 +394,9 @@ it.effect.prop(
       const repeated = yield* replayPage("shadow", null);
       expect(repeated).toEqual(first);
       expect(calls).toBe(1);
-      expect(first.decisions).toEqual([{ kind: "Open", loopId: id }]);
+      expect(first.decisions).toEqual([
+        { kind: "Open", loopId: id, title: "example.test/fixture" },
+      ]);
       expect((yield* loops.get(id)).summary).toBeNull();
 
       const record = yield* records.get(
@@ -426,26 +436,26 @@ it.effect(
     return Effect.gen(function* refine() {
       const runner = yield* LoopRunner;
       const loops = yield* Loop;
-      expect(yield* runner.process("apply", input)).toEqual({
-        kind: "Escalate",
-        action: "open",
-      });
-      expect(yield* runner.process("apply", input)).toEqual({
-        kind: "Escalate",
-        action: "open",
-      });
+
+      const escalation = {
+        decision: { kind: "Escalate", action: "open", candidateIds: [] },
+        application: "not-requested",
+      };
+
+      expect(yield* runner.process("apply", input)).toEqual(escalation);
+      expect(yield* runner.process("apply", input)).toEqual(escalation);
       expect(calls).toBe(1);
 
       const id = eventLoopId(input.eventId);
       expect((yield* loops.get(id)).summary).toBeNull();
-      expect(yield* runner.process("apply", input, "refine")).toEqual({
-        kind: "Open",
-        loopId: id,
-      });
-      expect(yield* runner.process("apply", input, "refine")).toEqual({
-        kind: "Open",
-        loopId: id,
-      });
+
+      const applied = {
+        decision: { kind: "Open", loopId: id, title: "example.test/fixture" },
+        application: "applied",
+      };
+
+      expect(yield* runner.process("apply", input, "refine")).toEqual(applied);
+      expect(yield* runner.process("apply", input, "refine")).toEqual(applied);
       expect(calls).toBe(2);
       expect((yield* loops.get(id)).summary?.state).toBe("open");
     }).pipe(
@@ -544,7 +554,14 @@ it.effect(
           Predicate.isTagged(span.status, "Ended") && span.status.exit._tag,
         ])
       ).toEqual([
-        ["LoopRunner.process", [["loops.outcome", "Noise"]], "Success"],
+        [
+          "LoopRunner.process",
+          [
+            ["loops.outcome", "Noise"],
+            ["loops.application", "not-requested"],
+          ],
+          "Success",
+        ],
         ["LoopRunner.process", [], "Failure"],
         ["LoopRunner.process", [], "Failure"],
       ]);

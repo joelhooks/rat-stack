@@ -27,11 +27,16 @@ export type LoopEvent = typeof LoopEventSchema.Type;
 
 export const LoopState = Schema.Literals(["open", "waiting", "closed"]);
 
+export const LoopTitle = Identity.check(Schema.isMaxLength(60));
+
+export const LoopSummary = Identity.check(Schema.isMaxLength(280));
+
 export const CandidateLoopSchema = Schema.Struct({
   loopId: Identity,
   person: Identity,
   scope: Scope,
   title: Identity,
+  summary: Schema.optional(LoopSummary),
   state: LoopState,
   opened: Timestamp,
   updated: Timestamp,
@@ -59,6 +64,7 @@ export const ClassificationSchema = Schema.Struct({
   action: Action,
   pAction: Probability,
   model: Identity,
+  title: Schema.optional(LoopTitle),
   latencyMs: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 

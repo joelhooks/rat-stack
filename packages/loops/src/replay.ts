@@ -8,9 +8,10 @@ import {
   Schema,
 } from "effect";
 
-import type { LoopEvent } from "./classifier.ts";
+import type { CandidateLoop, LoopEvent } from "./classifier.ts";
 import {
   ClassificationSchema,
+  ClassifierUnavailable,
   LoopClassifier,
   LoopEventSchema,
 } from "./classifier.ts";
@@ -22,11 +23,13 @@ import {
 } from "./decision.ts";
 import type { Thresholds } from "./decision.ts";
 import { EventIdentityConflict } from "./event-identity-conflict.ts";
+import { EventSourceUnavailable } from "./event-source-unavailable.ts";
 import { InvalidClassification } from "./invalid-classification.ts";
 import { InvalidEventPage } from "./invalid-event-page.ts";
 import { InvalidLoopEvent } from "./invalid-loop-event.ts";
 import { InvalidReplayMode } from "./invalid-replay-mode.ts";
 import { InvalidThresholds } from "./invalid-thresholds.ts";
+import { LoopStorageUnavailable } from "./loop-storage-unavailable.ts";
 import {
   Loop,
   OpenLoop,
@@ -42,6 +45,7 @@ import {
   ReplayModeSchema,
 } from "./model.ts";
 import { NoDecisionToRefine } from "./no-decision-to-refine.ts";
+import { privateSpan } from "./private-span.ts";
 import type { ReplayCursor } from "./source.ts";
 import {
   compareCursors,
@@ -57,6 +61,19 @@ const decodeClassification = Schema.decodeUnknownEffect(ClassificationSchema);
 const decodeMode = Schema.decodeUnknownEffect(ReplayModeSchema);
 
 const decodeThresholds = Schema.decodeUnknownEffect(ThresholdsSchema);
+
+const storage =
+  (operation: LoopStorageUnavailable["operation"]) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.mapError(
+        (cause) =>
+          new LoopStorageUnavailable({ operation, cause: Redacted.make(cause) })
+      ),
+      Effect.catchDefect(() =>
+        Effect.fail(new LoopStorageUnavailable({ operation }))
+      )
+    );
 
 export class LoopRunner extends Context.Service<LoopRunner>()(
   "@rat-stack/loops/replay/LoopRunner",
@@ -76,16 +93,14 @@ export class LoopRunner extends Context.Service<LoopRunner>()(
       const classifier = yield* LoopClassifier;
 
       const classify = Effect.fn("LoopRunner.classify")(function* classify(
-        event: LoopEvent
+        event: LoopEvent,
+        candidates: readonly CandidateLoop[]
       ) {
-        const partition = yield* recent.get(partitionKey(event));
-
-        const candidates = selectCandidates(
-          event,
-          Option.getOrElse(partition, () => [])
-        );
-
-        const result = yield* classifier.classify({ event, candidates });
+        const result = yield* classifier
+          .classify({ event, candidates })
+          .pipe(
+            Effect.catchDefect(() => Effect.fail(new ClassifierUnavailable()))
+          );
 
         const score = yield* decodeClassification(result).pipe(
           Effect.mapError(
@@ -116,7 +131,7 @@ export class LoopRunner extends Context.Service<LoopRunner>()(
         const { person, scope, at, eventId } = event;
 
         const id = JSON.stringify([mode, eventId]);
-        const previous = yield* records.get(id);
+        const previous = yield* records.get(id).pipe(storage("read"));
         let record = previous;
 
         if (record === null) {
@@ -124,12 +139,23 @@ export class LoopRunner extends Context.Service<LoopRunner>()(
             return yield* new NoDecisionToRefine();
           }
 
-          const decision = yield* classify(event);
+          const partition = yield* recent
+            .get(partitionKey(event))
+            .pipe(storage("read"));
 
-          const receipt = yield* records.send(
-            id,
-            new RecordDecision({ person, scope, at, eventId, decision })
+          const candidates = selectCandidates(
+            event,
+            Option.getOrElse(partition, () => [])
           );
+
+          const decision = yield* classify(event, candidates);
+
+          const receipt = yield* records
+            .send(
+              id,
+              new RecordDecision({ person, scope, at, eventId, decision })
+            )
+            .pipe(storage("write"));
 
           ({ record } = receipt.reply);
         }
@@ -145,28 +171,45 @@ export class LoopRunner extends Context.Service<LoopRunner>()(
         let { decision } = record;
 
         if (attempt === "refine" && decision.kind === "Escalate") {
-          const refined = yield* classify(event);
+          const candidates = yield* Effect.forEach((loopId: string) =>
+            loops.get(loopId).pipe(
+              storage("read"),
+              Effect.map(({ summary }) =>
+                summary !== null &&
+                partitionKey(summary) === partitionKey(event)
+                  ? [{ ...summary, loopId }]
+                  : []
+              )
+            )
+          )(decision.candidateIds);
 
-          const receipt = yield* records.send(
-            id,
-            new RefineDecision({
-              person,
-              scope,
-              at,
-              eventId,
-              decision: refined,
-            })
-          );
+          const refined = yield* classify(event, candidates.flat());
+
+          const receipt = yield* records
+            .send(
+              id,
+              new RefineDecision({
+                person,
+                scope,
+                at,
+                eventId,
+                decision: refined,
+              })
+            )
+            .pipe(storage("write"));
 
           decision = receipt.reply.record?.decision ?? decision;
         }
 
         if (mode === "apply") {
           const receipt = yield* Match.value(decision).pipe(
-            Match.when({ kind: "Open" }, ({ loopId }) =>
+            Match.when({ kind: "Open" }, ({ loopId, title }) =>
               loops
-                .send(loopId, new OpenLoop({ person, scope, at, eventId }))
-                .pipe(Effect.asSome)
+                .send(
+                  loopId,
+                  new OpenLoop({ person, scope, at, eventId, title })
+                )
+                .pipe(Effect.asSome, storage("write"))
             ),
             Match.when({ kind: "Update" }, ({ loopId, action }) =>
               loops
@@ -174,22 +217,36 @@ export class LoopRunner extends Context.Service<LoopRunner>()(
                   loopId,
                   new UpdateLoop({ person, scope, at, eventId, action })
                 )
-                .pipe(Effect.asSome)
+                .pipe(
+                  Effect.asSome,
+                  Effect.catchTag("StaleLoopUpdate", () =>
+                    Effect.succeed("stale" as const)
+                  ),
+                  storage("write")
+                )
             ),
             Match.orElse(() => Effect.succeedNone)
           );
 
+          if (receipt === "stale") {
+            return { decision, application: "stale" } as const;
+          }
+
           if (Option.isSome(receipt)) {
-            yield* recent.get(partitionKey({ person, scope }), {
-              atLeast: receipt.value,
-            });
+            yield* recent
+              .get(partitionKey({ person, scope }), {
+                atLeast: receipt.value,
+              })
+              .pipe(storage("catch-up"));
+
+            return { decision, application: "applied" } as const;
           }
         }
 
-        return decision;
+        return { decision, application: "not-requested" } as const;
       }, Effect.withTracerEnabled(false));
 
-      const process = Effect.fn("LoopRunner.process")(function* process(
+      const process = Effect.fnUntraced(function* process(
         mode: ReplayMode,
         // oxlint-disable-next-line anti-slop/no-unknown-parameters -- this ingestion boundary decodes unknown input before using it
         input: unknown,
@@ -207,11 +264,14 @@ export class LoopRunner extends Context.Service<LoopRunner>()(
           )
         );
 
-        const decision = yield* processPrivately(validMode, event, attempt);
-        yield* Effect.annotateCurrentSpan("loops.outcome", decision.kind);
+        const result = yield* processPrivately(validMode, event, attempt);
+        yield* Effect.annotateCurrentSpan({
+          "loops.outcome": result.decision.kind,
+          "loops.application": result.application,
+        });
 
-        return decision;
-      });
+        return result;
+      }, privateSpan("LoopRunner.process"));
 
       return { process };
     }),
@@ -230,7 +290,7 @@ const decodeCursor = Schema.decodeUnknownEffect(
   Schema.NullOr(ReplayCursorSchema)
 );
 
-export const replayPage = Effect.fn("Loops.replayPage")(function* replayPage(
+export const replayPage = Effect.fnUntraced(function* replayPage(
   mode: ReplayMode,
   cursor: ReplayCursor | null
 ) {
@@ -243,9 +303,10 @@ export const replayPage = Effect.fn("Loops.replayPage")(function* replayPage(
     )
   );
 
-  const input = yield* source
-    .page(after, replayPageSize)
-    .pipe(Effect.withTracerEnabled(false));
+  const input = yield* source.page(after, replayPageSize).pipe(
+    Effect.catchDefect(() => Effect.fail(new EventSourceUnavailable())),
+    Effect.withTracerEnabled(false)
+  );
 
   const events = yield* decodePage(input).pipe(
     Effect.mapError(
@@ -254,6 +315,7 @@ export const replayPage = Effect.fn("Loops.replayPage")(function* replayPage(
   );
 
   let next = after;
+  const eventIds = new Set(after === null ? [] : [after.eventId]);
 
   for (const { at, eventId } of events) {
     const current = { at, eventId };
@@ -262,12 +324,22 @@ export const replayPage = Effect.fn("Loops.replayPage")(function* replayPage(
       return yield* new InvalidEventPage();
     }
 
+    if (eventIds.has(eventId)) {
+      return yield* new InvalidEventPage();
+    }
+
+    eventIds.add(eventId);
     next = current;
   }
 
-  const decisions = yield* Effect.forEach((event: LoopEvent) =>
+  const outcomes = yield* Effect.forEach((event: LoopEvent) =>
     runner.process(mode, event)
   )(events);
 
-  return { cursor: next, done: events.length === 0, decisions };
-});
+  return {
+    cursor: next,
+    done: events.length === 0,
+    decisions: outcomes.map(({ decision }) => decision),
+    outcomes,
+  };
+}, privateSpan("Loops.replayPage"));
