@@ -153,9 +153,32 @@ it.effect("the fake passes the published act and location vectors", () =>
       ],
       ["origin-app", fixture([])],
       [
+        "post-verified-launch",
+        fixture([], { transport: { atomic: false, confirmsEffect: true } }),
+      ],
+      [
+        "post-mismatch-launch",
+        fixture([], { transport: { atomic: false, confirmsEffect: false } }),
+      ],
+      [
+        "post-mismatch-alert-dismissal",
+        fixture([], {
+          alerts: [locationAlert],
+          transport: { atomic: false, confirmsEffect: false },
+        }),
+      ],
+      [
         "owned-live-location-with-ocr",
         fixture([], {
-          location: location("person-a", LocationFreshness.cases.Live.make({})),
+          selectedLocation: location(
+            "person-a",
+            LocationFreshness.cases.Live.make({})
+          ),
+          location: location(
+            "person-a",
+            LocationFreshness.cases.MinutesAgo.make({ minutes: 4 }),
+            "Example District"
+          ),
         }),
       ],
       [
@@ -240,6 +263,46 @@ it.effect("the fake passes the published act and location vectors", () =>
       suite.cases.map(({ id }) => ({ id, failures: [] }))
     );
   })
+);
+
+it.effect.prop(
+  "non-atomic commits report only the observed post-verification result",
+  {
+    confirmsEffect: Schema.Boolean,
+    originSuffix: Schema.Int,
+    targetSuffix: Schema.Int,
+  },
+  ({ confirmsEffect, originSuffix, targetSuffix }) =>
+    Effect.gen(function* nonAtomicCommit() {
+      const original = `test.origin.${originSuffix}`;
+      const target = `test.target.${targetSuffix}`;
+
+      const fake = setup(
+        fixture([], {
+          currentApp: {
+            app: { bundleId: original },
+            visibility: NonPersonal.make({}),
+          },
+          transport: { atomic: false, confirmsEffect },
+        })
+      );
+
+      const receipt = yield* launchApp({ app: target }).pipe(
+        Effect.provide(fake.host),
+        Effect.provideService(CurrentCaller, "synthetic-session")
+      );
+
+      expect(receipt).toEqual({
+        accepted: true,
+        verification: confirmsEffect ? "PostVerified" : "PostMismatch",
+      });
+      expect(fake.actCommands).toEqual([
+        ForegroundCommand.cases.LaunchApp.make({ app: target }),
+      ]);
+      expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+        confirmsEffect ? target : original
+      );
+    })
 );
 
 it.effect.prop(
@@ -367,7 +430,9 @@ it.effect.prop(
       );
 
       if (includeCurrent && kind === "LocationPermission") {
-        expect(result).toEqual(Result.succeed({ accepted: true }));
+        expect(result).toEqual(
+          Result.succeed({ accepted: true, verification: "Atomic" })
+        );
         expect(fake.actAttempts).toEqual([
           DismissAlert.make({ kind, button: "Don't Allow" }),
           ForegroundCommand.cases.LaunchApp.make({ app: targetApp }),
@@ -859,7 +924,7 @@ it.effect(
       );
 
       expect(active).toBe(false);
-      expect(receipt).toEqual({ accepted: true });
+      expect(receipt).toEqual({ accepted: true, verification: "Atomic" });
       expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
         "test.target"
       );

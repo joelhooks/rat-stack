@@ -9,6 +9,7 @@ import {
 } from "./acts.js";
 import {
   ActOptions,
+  ActVerification,
   AlertKind,
   DismissAlert,
   ForegroundCommand,
@@ -40,6 +41,7 @@ const Expectation = Schema.Struct({
   outcome: AuditOutcome,
   alert: Schema.optionalKey(AlertKind),
   location: Schema.optionalKey(PersonLocation),
+  verification: Schema.optionalKey(ActVerification),
 });
 
 const CommandTrace = Schema.Array(
@@ -101,7 +103,8 @@ const checkStep = Effect.fnUntraced(function* checkStep([
 
     return error._tag === expect.outcome &&
       alert === (expect.alert ?? null) &&
-      expect.location === undefined
+      expect.location === undefined &&
+      expect.verification === undefined
       ? []
       : [`step ${index} failure`];
   }
@@ -114,8 +117,11 @@ const checkStep = Effect.fnUntraced(function* checkStep([
 
   const matches =
     "accepted" in value
-      ? expect.location === undefined
-      : expect.location !== undefined && sameLocation(value, expect.location);
+      ? expect.location === undefined &&
+        value.verification === expect.verification
+      : expect.verification === undefined &&
+        expect.location !== undefined &&
+        sameLocation(value, expect.location);
 
   return matches ? [] : [`step ${index} output`];
 });

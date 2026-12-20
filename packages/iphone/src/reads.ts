@@ -85,6 +85,7 @@ const PhoneAction = Schema.Union([
 
 export const AuditOutcome = Schema.Literals([
   "ok",
+  "PostMismatch",
   "Locked",
   "Disconnected",
   "DeveloperModeOff",
@@ -232,7 +233,8 @@ export const useIphone = <A, I, E extends PhoneError>(
     driver: IphoneDriverService,
     input: I,
     access: PhoneAccess
-  ) => Effect.Effect<A, E>
+  ) => Effect.Effect<A, E>,
+  successOutcome: (value: A) => "ok" | "PostMismatch" = () => "ok"
 ) =>
   Effect.fnUntraced(function* runRead(input: I) {
     const caller = yield* CurrentCaller;
@@ -285,7 +287,7 @@ export const useIphone = <A, I, E extends PhoneError>(
       Effect.onExit(
         Effect.fnUntraced(function* record(exit) {
           const outcome = Exit.isSuccess(exit)
-            ? "ok"
+            ? successOutcome(exit.value)
             : Option.match(Cause.findErrorOption(exit.cause), {
                 onNone: () => "aborted" as const,
                 onSome: (error) => error._tag,
@@ -337,7 +339,11 @@ export const personLocation = readIphone(
       return yield* new PrivateContent();
     }
 
-    const result = yield* driver.personLocation(input);
+    const result = yield* driver.personLocation({
+      ...input,
+      select: input.select ?? false,
+    });
+
     const classified = yield* decodeLocation(result);
 
     return yield* Match.valueTags(classified, {

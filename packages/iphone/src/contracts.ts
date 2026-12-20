@@ -108,6 +108,6 @@ export const iphonePersonLocationContract = defineContract(
     input: PersonLocationInput,
     output: PersonLocation,
     description:
-      "Read the served person's verified map location and restore the previous foreground.",
+      "Read the served person's verified map location and restore the previous foreground. Set select to true for live freshness and a street-level map; defaults to false.",
   }
 );
