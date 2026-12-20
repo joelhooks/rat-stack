@@ -2,34 +2,40 @@ import type { Message, Reply } from "./ports.ts";
 
 export const day = 86_400_000;
 
-export const selectsInbound = (
-  message: Pick<typeof Message.Type, "direction" | "from" | "subject">,
-  senders: ReadonlySet<string>,
-  terms: readonly string[] | undefined
+export const matchesSelector = (
+  address: string,
+  selectors: ReadonlySet<string>
 ) => {
-  const address = message.from.toLowerCase();
   const separator = address.lastIndexOf("@");
 
-  if (message.direction !== "inbound" || separator <= 0) {
+  if (separator <= 0) {
     return false;
   }
 
   const domain = address.slice(separator + 1);
 
-  const senderMatches =
-    senders.has(address) ||
-    senders.has(`@${domain}`) ||
-    [...senders].some(
-      (sender) => sender.startsWith("@*.") && domain.endsWith(sender.slice(2))
-    );
+  return (
+    selectors.has(address) ||
+    selectors.has(`@${domain}`) ||
+    [...selectors].some(
+      (selector) =>
+        selector.startsWith("@*.") && domain.endsWith(selector.slice(2))
+    )
+  );
+};
 
-  if (!senderMatches || terms === undefined) {
-    return senderMatches;
-  }
+export const matchesSender = (
+  message: Pick<typeof Message.Type, "direction" | "from">,
+  senders: ReadonlySet<string>,
+  excluded: ReadonlySet<string>
+) => {
+  const address = message.from.toLowerCase();
 
-  const subject = message.subject.toLowerCase();
-
-  return terms.some((term) => subject.includes(term));
+  return (
+    message.direction === "inbound" &&
+    matchesSelector(address, senders) &&
+    !matchesSelector(address, excluded)
+  );
 };
 
 export const dedupeKey = (
@@ -45,15 +51,15 @@ export const sourceIsStale = (
 export const inReplayWindow = (date: number, since: number, until: number) =>
   date >= since && date <= until;
 
-export const replyOnTime = (
+export const replyByCheck = (
   reply: typeof Reply.Type,
   inbound: { readonly threadId: string; readonly date: number },
-  window: number
+  checkedThrough: number
 ) =>
   reply.direction === "outbound" &&
   reply.threadId === inbound.threadId &&
   reply.date > inbound.date &&
-  reply.date <= inbound.date + window;
+  reply.date <= checkedThrough;
 
 export const dueForBackstop = (
   inboundAt: number,

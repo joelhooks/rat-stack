@@ -104,6 +104,96 @@ const drainReplay = Effect.fnUntraced(function* drain(
 });
 
 it.effect(
+  "matches literal body substrings without exposing bodies or reading outside the requested ids",
+  () =>
+    withMirror((mirror) =>
+      Effect.gen(function* literalBody() {
+        const literal = 'a"b* OR NEAR(c d)';
+
+        for (const [id, body] of [
+          ["literal", `private-canary ${literal.toLowerCase()}`],
+          ["other-id", literal],
+          ["token-neighbor", "a b OR NEAR c d"],
+          ["accent-neighbor", "cafe"],
+          ["unicode", "préCAFÉZ"],
+          ["substring", "banking"],
+        ] as const) {
+          mirror.add(account, { id, date: now, body });
+        }
+
+        mirror.add(account, {
+          id: "hidden",
+          date: now,
+          labels: "TRASH",
+          body: literal,
+        });
+        const mailbox = yield* source;
+        const lookup = mailbox.bodyContains;
+
+        if (!lookup) {
+          throw new Error("Fixture mirror did not provide body matching");
+        }
+
+        const page = yield* live("0");
+
+        const requested = [
+          ...ids(page.messages).filter((id) => id !== "other-id"),
+          "hidden",
+          "missing",
+        ];
+
+        expect(yield* lookup(requested, [literal])).toEqual(["literal"]);
+        expect(yield* lookup(requested, ["CAFÉ"])).toEqual(["unicode"]);
+        expect(yield* lookup(requested, ["ank"])).toEqual(["substring"]);
+        expect(yield* lookup(requested, ["never", "*"])).toEqual(["literal"]);
+        expect(JSON.stringify(page)).not.toContain("private-canary");
+
+        mirror.exec(account, "DROP TABLE messages_fts");
+        const failure = yield* Effect.flip(lookup(requested, [literal]));
+        expect(failure.operation).toBe("bodyContains");
+        expect(JSON.stringify(failure)).not.toContain("private-canary");
+      })
+    )
+);
+
+it.effect(
+  "marks calendar MIME parts and .ics attachments but not ordinary filenames",
+  () =>
+    withMirror((mirror) =>
+      Effect.gen(function* detectInvites() {
+        mirror.add(account, {
+          id: "mime",
+          date: now,
+          parts: [{ mimeType: "Text/Calendar; method=REQUEST" }],
+        });
+        mirror.add(account, {
+          id: "extension",
+          date: now,
+          parts: [{ filename: "Meeting.ICS" }],
+        });
+        mirror.add(account, {
+          id: "ordinary",
+          date: now,
+          parts: [{ filename: "backup.ics.txt", mimeType: "text/plain" }],
+        });
+        mirror.add(account, { id: "no-parts", date: now });
+        const page = yield* live("0");
+        expect(
+          page.messages.map(({ messageId, invite }) => [
+            messageId,
+            invite === true,
+          ])
+        ).toEqual([
+          ["mime", true],
+          ["extension", true],
+          ["ordinary", false],
+          ["no-parts", false],
+        ]);
+      })
+    )
+);
+
+it.effect(
   "Live returns visible mail in arrival order and advances past hidden mail",
   () =>
     withMirror((mirror) =>

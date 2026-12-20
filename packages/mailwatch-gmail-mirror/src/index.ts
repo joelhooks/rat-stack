@@ -6,7 +6,7 @@ import {
   SourceUnavailable,
 } from "@rat-stack/mailwatch";
 import type { Cursor, MailboxPage, Message, Reply } from "@rat-stack/mailwatch";
-import { Effect, Layer, Predicate, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Schema } from "effect";
 
 export interface GmailMirrorConfig {
   readonly root: string;
@@ -21,7 +21,7 @@ const visible = `deleted = 0
   AND ' ' || coalesce(labels, '') || ' ' NOT LIKE '% DRAFT %'`;
 
 const columns =
-  "id, thread_id, internal_date, labels, from_addr, to_addr, subject, arrival_seq";
+  "id, thread_id, internal_date, labels, from_addr, to_addr, subject, attachments, arrival_seq";
 
 const Row = Schema.Struct({
   id: Schema.String,
@@ -31,6 +31,7 @@ const Row = Schema.Struct({
   from_addr: Schema.NullOr(Schema.String),
   to_addr: Schema.NullOr(Schema.String),
   subject: Schema.NullOr(Schema.String),
+  attachments: Schema.NullOr(Schema.String),
   arrival_seq: Schema.Int,
 });
 
@@ -114,17 +115,45 @@ export const addressList = (header: string | null): string[] =>
 const hasLabel = (labels: string | null, label: string) =>
   ` ${labels ?? ""} `.includes(` ${label} `);
 
-const toMessage = (row: typeof Row.Type): typeof Message.Type => ({
-  messageId: row.id,
-  threadId: row.thread_id ?? row.id,
-  from: bareAddress(row.from_addr ?? ""),
-  to: addressList(row.to_addr),
-  date: Math.max(0, Math.trunc(row.internal_date ?? 0)),
-  direction: hasLabel(row.labels, "SENT") ? "outbound" : "inbound",
-  subject: row.subject ?? "",
-});
+const decodeParts = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        mimeType: Schema.optionalKey(Schema.String),
+        filename: Schema.optionalKey(Schema.String),
+      })
+    )
+  )
+);
 
-type Operation = "listSince" | "repliesIn";
+const hasInvite = (parts: string | null) =>
+  Option.getOrElse(decodeParts(parts), () => []).some(
+    ({ mimeType, filename }) =>
+      mimeType?.split(";", 1)[0]?.trim().toLowerCase() === "text/calendar" ||
+      filename?.toLowerCase().endsWith(".ics") === true
+  );
+
+const toMessage = (row: typeof Row.Type): typeof Message.Type => {
+  const message: typeof Message.Type = {
+    messageId: row.id,
+    threadId: row.thread_id ?? row.id,
+    from: bareAddress(row.from_addr ?? ""),
+    to: addressList(row.to_addr),
+    date: Math.max(0, Math.trunc(row.internal_date ?? 0)),
+    direction: hasLabel(row.labels, "SENT") ? "outbound" : "inbound",
+    subject: row.subject ?? "",
+  };
+
+  return hasInvite(row.attachments) ? { ...message, invite: true } : message;
+};
+
+type Operation = SourceUnavailable["operation"];
+
+const isBodyText = Schema.is(Schema.String);
+
+const decodeMatchingIds = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ id: Schema.NonEmptyString }))
+);
 
 export const openIndex = (file: string) =>
   new DatabaseSync(file, { readOnly: true });
@@ -284,6 +313,39 @@ export const gmailMirrorSource = (
         }
       );
     }),
+
+    bodyContains: Effect.fn("GmailMirror.bodyContains")(
+      function* bodyContains(messageIds, terms) {
+        return yield* withIndex(file, "bodyContains", (database) => {
+          const folded = terms.map((term) => term.toLowerCase());
+
+          database.function(
+            "body_contains_literal",
+            { deterministic: true },
+            (body) => {
+              if (!isBodyText(body)) {
+                return 0;
+              }
+
+              const text = body.toLowerCase();
+
+              return folded.some((term) => text.includes(term)) ? 1 : 0;
+            }
+          );
+
+          const rows = database
+            .prepare(
+              `SELECT DISTINCT m.id FROM json_each(?) AS wanted
+           CROSS JOIN messages AS m ON m.id = wanted.value
+           CROSS JOIN messages_fts AS f ON f.rowid = m.rowid
+           WHERE ${visible} AND body_contains_literal(f.body)`
+            )
+            .all(JSON.stringify(messageIds));
+
+          return decodeMatchingIds(rows).map(({ id }) => id);
+        });
+      }
+    ),
 
     repliesIn: Effect.fn("GmailMirror.repliesIn")(function* repliesIn(
       threadId: string,

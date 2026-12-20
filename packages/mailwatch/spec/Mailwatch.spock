@@ -6,6 +6,11 @@ type Bug =
     | DateOrdered
     | IncludeBaseline
     | IgnoreTerms
+    | RequireBothTerms
+    | IgnoreExclusion
+    | IncludeInvites
+    | IgnoreLateReply
+    | CountFutureReply
     | ImplicitDeadline
 
 const BUG: Bug;
@@ -233,9 +238,14 @@ model IncludeBaseline {
 
 struct WatchOptions {
     watched_sender: Bool,
+    excluded: Bool,
+    no_terms: Bool,
     subject_passes: Bool,
+    body_passes: Bool,
     has_deadline: Bool,
-    due_without_reply: Bool,
+    due: Bool,
+    invite: Bool,
+    reply_at: Int,
     inbound: Bool,
     unanswered: Bool,
 }
@@ -244,9 +254,14 @@ impl WatchOptions {
     action init() -> WatchOptions {
         Self {
             watched_sender: false,
+            excluded: false,
+            no_terms: true,
             subject_passes: false,
+            body_passes: false,
             has_deadline: false,
-            due_without_reply: false,
+            due: false,
+            invite: false,
+            reply_at: 0,
             inbound: false,
             unanswered: false,
         }
@@ -254,26 +269,54 @@ impl WatchOptions {
 
     action evaluate(self) -> WatchOptions {
         let sender = one_of({false, true});
-        let subject = one_of({false, true});
+        let excluded = one_of({false, true});
+        let none = one_of({false, true});
+        let subject_match = one_of({false, true});
+        let body_match = one_of({false, true});
+        let subject = !none && subject_match;
+        let body = !none && body_match;
         let deadline = one_of({false, true});
         let due = one_of({false, true});
-        let inbound = sender && (subject || BUG == IgnoreTerms);
+        let invite = one_of({false, true});
+        let reply = one_of({0, 1, 2, 3, 4});
+        let text = if BUG == RequireBothTerms { subject && body } else { subject || body };
+        let inbound = sender
+        && (!excluded || BUG == IgnoreExclusion)
+        && (none || text || BUG == IgnoreTerms);
+        let answered = reply > 0
+        && (reply <= 2 || (reply == 3 && BUG != IgnoreLateReply) || BUG == CountFutureReply);
         Self {
             watched_sender: sender,
+            excluded: excluded,
+            no_terms: none,
             subject_passes: subject,
+            body_passes: body,
             has_deadline: deadline,
-            due_without_reply: due,
+            due: due,
+            invite: invite,
+            reply_at: reply,
             inbound: inbound,
-            unanswered: inbound && (deadline || BUG == ImplicitDeadline) && due,
+            unanswered:
+                inbound
+                && (deadline || BUG == ImplicitDeadline)
+                && due
+                && (!invite || BUG == IncludeInvites)
+                && !answered,
         }
     }
 
     fn selection(self) -> Bool {
-        self.inbound == (self.watched_sender && self.subject_passes)
+        self.inbound == (
+            self.watched_sender && !self.excluded
+            && (self.no_terms || self.subject_passes || self.body_passes)
+        )
     }
 
     fn explicit_deadline(self) -> Bool {
-        self.unanswered == (self.inbound && self.has_deadline && self.due_without_reply)
+        self.unanswered == (
+            self.inbound && self.has_deadline && self.due && !self.invite
+            && !(self.reply_at > 0 && self.reply_at <= 3)
+        )
     }
 }
 
@@ -296,6 +339,36 @@ model IgnoreTerms {
     ..watch_options;
     const BUG = IgnoreTerms;
     expect = invariant(WatchOptions::selection);
+}
+
+model RequireBothTerms {
+    ..watch_options;
+    const BUG = RequireBothTerms;
+    expect = invariant(WatchOptions::selection);
+}
+
+model IgnoreExclusion {
+    ..watch_options;
+    const BUG = IgnoreExclusion;
+    expect = invariant(WatchOptions::selection);
+}
+
+model IncludeInvites {
+    ..watch_options;
+    const BUG = IncludeInvites;
+    expect = invariant(WatchOptions::explicit_deadline);
+}
+
+model IgnoreLateReply {
+    ..watch_options;
+    const BUG = IgnoreLateReply;
+    expect = invariant(WatchOptions::explicit_deadline);
+}
+
+model CountFutureReply {
+    ..watch_options;
+    const BUG = CountFutureReply;
+    expect = invariant(WatchOptions::explicit_deadline);
 }
 
 model ImplicitDeadline {

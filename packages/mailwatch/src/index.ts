@@ -23,6 +23,8 @@ export {
   DeliveryUnconfirmed,
 } from "./ports.ts";
 
+export { BodySearchUnsupported } from "./body-matches.ts";
+
 export { arm, replay, ReplayUnavailable } from "./replay.ts";
 
 export { tickAll, tickWatch, TickFailed } from "./tick.ts";

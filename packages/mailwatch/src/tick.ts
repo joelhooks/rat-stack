@@ -5,9 +5,18 @@ import {
   setupEffect,
   waitFor,
 } from "@xstate/effect";
-import { Cause, Clock, Effect, Option, Result, Schema } from "effect";
+import {
+  Cause,
+  Clock,
+  Effect,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 import { types } from "xstate";
 
+import { bodyLookupFor } from "./body-matches.ts";
 import {
   AdvanceCursor,
   ConfirmFire,
@@ -30,12 +39,13 @@ import {
   MailboxSources,
   LiveCursor,
 } from "./ports.ts";
-import { dueForBackstop, replyOnTime, sourceIsStale } from "./rules.ts";
+import { dueForBackstop, replyByCheck, sourceIsStale } from "./rules.ts";
 
 const Tick = Schema.Struct({ id: WatchId, account: Identifier });
 
 const Reason = Schema.Literals([
   "source-unavailable",
+  "body-search-unsupported",
   "reply-lookup-unavailable",
   "watch-changed",
   "actor-failed",
@@ -99,19 +109,36 @@ const stage = Effect.fn("Mailwatch.stage")(function* stage(
   const { entry: before, source } = yield* readWatch(target);
 
   const result = yield* sources.forAccount(account).pipe(
-    Effect.flatMap((mailbox) =>
-      mailbox.listSince(
-        LiveCursor.make({
-          after: source.cursor,
-          overlapMs: overlapWindow(before.watch),
-        })
-      )
+    Effect.flatMap(
+      Effect.fnUntraced(function* readPage(mailbox) {
+        const bodyLookup = yield* bodyLookupFor(before.watch, mailbox);
+
+        const page = yield* mailbox.listSince(
+          LiveCursor.make({
+            after: source.cursor,
+            overlapMs: overlapWindow(before.watch),
+          })
+        );
+
+        return { page, bodyLookup };
+      })
     ),
     Effect.result
   );
 
+  if (
+    Result.isFailure(result) &&
+    Predicate.isTagged(result.failure, "BodySearchUnsupported")
+  ) {
+    return Option.some(new TickFailed({ reason: "body-search-unsupported" }));
+  }
+
   const now = yield* Clock.currentTimeMillis;
-  const syncedAt = Result.isSuccess(result) ? result.success.syncedAt : null;
+
+  const syncedAt = Result.isSuccess(result)
+    ? result.success.page.syncedAt
+    : null;
+
   const stale = sourceIsStale(now, syncedAt, staleThreshold(before.watch));
 
   const freshness = yield* watches
@@ -144,7 +171,23 @@ const stage = Effect.fn("Mailwatch.stage")(function* stage(
     return Option.none<TickFailed>();
   }
 
-  const { messages, nextCursor } = result.success;
+  if (source.stagedCursor !== null) {
+    return yield* checkBackstop(target, now, syncedAt);
+  }
+
+  const {
+    page: { messages, nextCursor },
+    bodyLookup,
+  } = result.success;
+
+  const bodyResult = bodyLookup
+    ? yield* bodyLookup(messages, new Set(before.seen)).pipe(Effect.result)
+    : Result.succeed([]);
+
+  if (Result.isFailure(bodyResult)) {
+    return Option.some(new TickFailed({ reason: "source-unavailable" }));
+  }
+
   yield* watches
     .send(
       roster,
@@ -153,14 +196,24 @@ const stage = Effect.fn("Mailwatch.stage")(function* stage(
         account,
         revision: before.revision + freshness.events.length,
         next: nextCursor,
+        bodyMatches: bodyResult.success,
         messages: messages.map(
-          ({ messageId, threadId, date, from, direction, subject }) => ({
+          ({
             messageId,
             threadId,
             date,
             from,
             direction,
             subject,
+            invite,
+          }) => ({
+            messageId,
+            threadId,
+            date,
+            from,
+            direction,
+            subject,
+            invite: invite ?? false,
           })
         ),
       })
@@ -210,7 +263,7 @@ const checkBackstop = Effect.fn("Mailwatch.checkBackstop")(
         findings.push({
           messageId: candidate.messageId,
           answered: replies.value.some((reply) =>
-            replyOnTime(reply, candidate, window)
+            replyByCheck(reply, candidate, now)
           ),
         });
       }

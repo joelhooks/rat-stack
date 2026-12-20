@@ -16,10 +16,12 @@ The host passes the root and account list in from its own configuration. Any acc
 ## What the index must provide
 
 - `messages` with `id`, `thread_id`, `internal_date` (ms), `labels` (space-separated Gmail label ids), `from_addr` and `to_addr` (raw headers), `subject`, `deleted`, and `arrival_seq`.
+- `messages.attachments` is nullable JSON. The mirror includes MIME part metadata as objects with `mimeType` and/or `filename`, including calendar parts with no filename. The adapter marks `text/calendar` parts and filenames ending in `.ics` as invites, regardless of case. It does not read attachment bytes.
+- Body watches need a content-bearing FTS5 table `messages_fts` with a `body` column and the same rowid as `messages`. The mirror must publish that row with the message. The adapter reads only requested, visible message rows, checks the stored text with case-insensitive substring matching, and returns only matching IDs. It does not use the FTS query parser, so operators, punctuation and partial words stay literal.
 - `arrival_seq` is strictly increasing and unique. The mirror assigns it when a message becomes visible: on first fetch, and again when it leaves SPAM, TRASH or DRAFT or is undeleted. A refetch or relabel keeps it.
 - `meta` row `fresh_at`: unix seconds of the last complete sync.
 
-An index without `arrival_seq` is `SourceUnavailable` until the mirror migrates it.
+An index without `arrival_seq` is `SourceUnavailable` until the mirror migrates it. An index missing the FTS schema refuses body lookups with `SourceUnavailable`; watches without body terms do not query it.
 
 ## Cursor contract
 

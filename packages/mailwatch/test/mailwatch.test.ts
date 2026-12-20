@@ -72,6 +72,8 @@ const mail = (
 
 type Request = typeof DeliveryRequest.Type;
 
+type BodyLookup = NonNullable<MailboxSource["Service"]["bodyContains"]>;
+
 const setup = Effect.fnUntraced(function* setup(
   order: "arrival" | "timestamp" = "timestamp"
 ) {
@@ -463,6 +465,244 @@ it.effect.prop(
 );
 
 it.effect.prop(
+  "replay, arm and tick select the same sender AND (subject OR body) rows",
+  {
+    subjectEnabled: Schema.Boolean,
+    bodyEnabled: Schema.Boolean,
+    upper: Schema.Boolean,
+    suffix: untilBoundary,
+  },
+  ({ subjectEnabled, bodyEnabled, upper, suffix }) =>
+    Effect.gen(function* bodySelection() {
+      const { delivery, requests } = yield* setup();
+      const term = `x${suffix}-Y`;
+      const folded = upper ? term.toUpperCase() : term.toLowerCase();
+      const text = `private-canary:${folded}:end`;
+
+      const subjectWatch = subjectEnabled
+        ? { ...watch, subjectTerms: [`miss-${suffix}`, term] }
+        : watch;
+
+      const definition = bodyEnabled
+        ? { ...subjectWatch, bodyTerms: [`miss-${suffix}`, term] as const }
+        : subjectWatch;
+
+      const rows = (prefix: string) => [
+        mail(`${prefix}-neither`, now),
+        mail(`${prefix}-subject`, now, { subject: `prefix ${folded}` }),
+        mail(`${prefix}-body`, now),
+        mail(`${prefix}-both`, now, { subject: term.toLowerCase() }),
+        mail(`${prefix}-stranger`, now, {
+          from: "stranger@example.test",
+          subject: term,
+        }),
+        mail(`${prefix}-sent`, now, { direction: "outbound", subject: term }),
+      ];
+
+      const messages = yield* Ref.make(rows("history"));
+      const batches: (readonly string[])[] = [];
+
+      const bodyFor = (id: string) =>
+        id.endsWith("-neither") || id.endsWith("-subject") ? "nothing" : text;
+
+      const bodyContains: BodyLookup = Effect.fnUntraced(
+        function* lookup(ids, terms) {
+          batches.push(ids);
+          yield* Effect.void;
+
+          return ids.filter((id) =>
+            terms.some((search) =>
+              bodyFor(id).toLowerCase().includes(search.toLowerCase())
+            )
+          );
+        }
+      );
+
+      const mailbox = fakeMailbox(
+        Effect.all({
+          messages: Ref.get(messages),
+          syncedAt: Effect.succeed(now),
+        }),
+        2,
+        "arrival"
+      );
+
+      const sources = fakeMailboxes(
+        new Map([[account, { ...mailbox, bodyContains }]])
+      );
+
+      const expected = (prefix: string) => {
+        if (subjectEnabled && bodyEnabled) {
+          return [`${prefix}-subject`, `${prefix}-body`, `${prefix}-both`];
+        }
+
+        if (subjectEnabled) {
+          return [`${prefix}-subject`, `${prefix}-both`];
+        }
+
+        if (bodyEnabled) {
+          return [`${prefix}-body`, `${prefix}-both`];
+        }
+
+        return [
+          `${prefix}-neither`,
+          `${prefix}-subject`,
+          `${prefix}-body`,
+          `${prefix}-both`,
+        ];
+      };
+
+      const historicalBatches = [
+        ["history-neither", "history-subject"],
+        ["history-body", "history-both"],
+      ];
+
+      yield* Effect.gen(function* checkSelection() {
+        const preview = yield* replay(definition);
+        expect(
+          preview.flatMap(({ fires }) =>
+            fires.flatMap(({ request }) => request.refs.slice(0, 1))
+          )
+        ).toEqual(expected("history"));
+        expect(batches).toEqual(bodyEnabled ? historicalBatches : []);
+        const armed = yield* arm(definition);
+        expect(armed).toEqual(preview);
+        expect(requests).toEqual([]);
+        yield* Ref.update(messages, (history) => [...history, ...rows("live")]);
+        yield* tickWatch(watch.id, account);
+        expect(requests.map(({ refs }) => refs[0])).toEqual(expected("live"));
+        expect(batches).toEqual(
+          bodyEnabled
+            ? [
+                ...historicalBatches,
+                ...historicalBatches,
+                ["live-neither", "live-subject", "live-body", "live-both"],
+              ]
+            : []
+        );
+        expect(JSON.stringify({ preview, armed, requests })).not.toContain(
+          "private-canary"
+        );
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 24 } }
+);
+
+it.effect.prop(
+  "a failed body lookup leaves the live cursor and fires untouched until a successful retry",
+  { count: sampleCount, failures: sampleCount },
+  ({ count, failures }) =>
+    Effect.gen(function* retryBodyPage() {
+      const { delivery, requests } = yield* setup();
+      const messages = yield* Ref.make<readonly (typeof Message.Type)[]>([]);
+      const remaining = yield* Ref.make(failures);
+
+      const mailbox = fakeMailbox(
+        Effect.all({
+          messages: Ref.get(messages),
+          syncedAt: Effect.succeed(now),
+        }),
+        2,
+        "arrival"
+      );
+
+      const bodyContains: BodyLookup = Effect.fnUntraced(function* lookup(ids) {
+        const attempts = yield* Ref.getAndUpdate(
+          remaining,
+          (value) => value - 1
+        );
+
+        if (attempts > 0) {
+          return yield* new SourceUnavailable({ operation: "bodyContains" });
+        }
+
+        return ids;
+      });
+
+      const sources = fakeMailboxes(
+        new Map([[account, { ...mailbox, bodyContains }]])
+      );
+
+      const incoming = Array.from({ length: count }, (_, index) =>
+        mail(`new-${index}`, now)
+      );
+
+      yield* Effect.gen(function* checkRecovery() {
+        yield* arm({ ...watch, bodyTerms: ["Fictional match"] });
+        const watches = yield* Watches;
+        const baseline = yield* watches.get(roster);
+        yield* Ref.set(messages, incoming);
+
+        for (let attempt = 0; attempt < failures; attempt += 1) {
+          const failed = yield* Effect.flip(tickWatch(watch.id, account));
+          expect(failed.reason).toBe("source-unavailable");
+          expect(yield* watches.get(roster)).toEqual(baseline);
+          expect(requests).toEqual([]);
+        }
+
+        yield* tickWatch(watch.id, account);
+        yield* tickWatch(watch.id, account);
+        expect(requests.map(({ refs }) => refs[0])).toEqual(
+          incoming.map(({ messageId }) => messageId)
+        );
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 20 } }
+);
+
+it.effect(
+  "refuses arm, replay and tick when a body watch loses source support",
+  () =>
+    Effect.gen(function* unsupportedBody() {
+      const { sources, delivery, requests } = yield* setup();
+      const input = { ...watch, bodyTerms: ["Fictional match"] as const };
+
+      const capable = fakeMailboxes(
+        new Map([
+          [
+            account,
+            {
+              ...fakeMailbox(
+                Effect.succeed({ messages: [], syncedAt: now }),
+                2
+              ),
+              bodyContains: () => Effect.succeed([]),
+            },
+          ],
+        ])
+      );
+
+      yield* Effect.gen(function* checkRefusals() {
+        const watches = yield* Watches;
+        const initial = yield* watches.get(roster);
+        expect((yield* Effect.flip(arm(input)))._tag).toBe(
+          "BodySearchUnsupported"
+        );
+        expect((yield* Effect.flip(replay(input)))._tag).toBe(
+          "BodySearchUnsupported"
+        );
+        expect(yield* watches.get(roster)).toEqual(initial);
+        yield* arm(input).pipe(Effect.provide(capable));
+        const armed = yield* watches.get(roster);
+        expect((yield* Effect.flip(tickWatch(watch.id, account))).reason).toBe(
+          "body-search-unsupported"
+        );
+        expect(yield* watches.get(roster)).toEqual(armed);
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
+);
+
+it.effect("body terms require a nonempty list of nonempty strings", () =>
+  Effect.gen(function* invalidBodyTerms() {
+    for (const bodyTerms of [[], [""]]) {
+      const result = yield* Effect.result(decodeWatch({ ...watch, bodyTerms }));
+      expect(Result.isFailure(result)).toBe(true);
+    }
+  })
+);
+
+it.effect.prop(
   "an empty subject term cannot cross the watch decode boundary",
   [sampleCount, Arbitrary.schema(Schema.Boolean)],
   ([length, first]) =>
@@ -479,38 +719,60 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "backstop uses the same source and thread, outbound direction and the inclusive reply deadline",
+  "backstop counts any later outbound reply in the same account and thread up through the check",
   [
+    untilBoundary,
     untilBoundary,
     Arbitrary.schema(
       Schema.Literals([
         "at-deadline",
-        "later",
+        "before-deadline",
+        "after-deadline",
+        "at-check",
+        "future",
+        "same-time",
         "earlier",
         "other-thread",
         "inbound",
       ])
     ),
   ],
-  ([window, mode]) =>
+  ([window, lag, mode]) =>
     Effect.gen(function* checkBackstop() {
-      const { messages, synced, secondMessages, requests, sources, delivery } =
-        yield* setup();
+      const {
+        messages,
+        synced,
+        secondMessages,
+        secondSync,
+        requests,
+        sources,
+        delivery,
+      } = yield* setup();
 
       yield* Effect.gen(function* runTicks() {
-        yield* arm({
+        const definition = {
           ...watch,
           sources: [account, second],
           replyWithinMs: window,
-        });
+        };
+
+        yield* arm(definition);
         const inboundAt = now + 10_000;
         const deadline = inboundAt + window;
+        const checkedAt = deadline + lag;
 
         const response = mail(
           "reply",
           Match.value(mode).pipe(
             Match.when("earlier", () => inboundAt - 1),
-            Match.when("later", () => deadline + 1),
+            Match.when("same-time", () => inboundAt),
+            Match.when(
+              "before-deadline",
+              () => inboundAt + Math.min(window, lag)
+            ),
+            Match.when("after-deadline", () => deadline + Math.ceil(lag / 2)),
+            Match.when("at-check", () => checkedAt),
+            Match.when("future", () => checkedAt + 1),
             Match.orElse(() => deadline)
           ),
           {
@@ -528,20 +790,117 @@ it.effect.prop(
         yield* Ref.set(synced, deadline - 1);
         yield* tickWatch(watch.id, account);
         expect(requests).toHaveLength(1);
-        yield* TestClock.setTime(deadline + 1);
+        yield* TestClock.setTime(checkedAt);
         yield* tickWatch(watch.id, account);
         expect(requests).toHaveLength(1);
-        yield* Ref.set(synced, deadline);
+        yield* Ref.set(synced, checkedAt);
+        yield* Ref.set(secondSync, checkedAt);
         yield* tickWatch(watch.id, account);
         yield* tickWatch(watch.id, account);
-        expect(requests).toHaveLength(mode === "at-deadline" ? 1 : 2);
 
-        if (mode !== "at-deadline") {
+        const answered = [
+          "before-deadline",
+          "at-deadline",
+          "after-deadline",
+          "at-check",
+        ].includes(mode);
+
+        expect(requests).toHaveLength(answered ? 1 : 2);
+
+        if (!answered) {
           expect(requests.at(1)?.summary).toContain("reply deadline");
         }
+
+        const preview = yield* replay(definition);
+        expect(
+          preview.flatMap(({ fires }) => fires.map(({ notice }) => notice._tag))
+        ).toEqual(answered ? ["Inbound"] : ["Inbound", "Unanswered"]);
+        expect(yield* arm(definition)).toEqual(preview);
       }).pipe(withMemory, Effect.provide([sources, delivery]));
     }),
   { arbitrary: { runs: 22 } }
+);
+
+it.effect.prop(
+  "excluded senders never fire and calendar invites only fire inbound",
+  {
+    offset: untilBoundary,
+    exclusion: Schema.Literals(["exact", "domain", "subdomain"]),
+  },
+  ({ offset, exclusion }) =>
+    Effect.gen(function* checkExclusionsAndInvites() {
+      const { messages, requests, sources, delivery } = yield* setup();
+      const excluded = `billing${offset}@child.example.test`;
+
+      const deny = Match.value(exclusion).pipe(
+        Match.when("exact", () => excluded.toUpperCase()),
+        Match.when("domain", () => "@CHILD.EXAMPLE.TEST"),
+        Match.when("subdomain", () => "@*.EXAMPLE.TEST"),
+        Match.exhaustive
+      );
+
+      const definition = {
+        ...watch,
+        senders: [sender, excluded],
+        excludeSenders: ["unrelated@example.test", deny],
+        replyWithinMs: offset,
+      };
+
+      const rows = (prefix: string) => [
+        mail(`${prefix}-excluded`, now - offset, { from: excluded }),
+        mail(`${prefix}-invite`, now - offset, { invite: true }),
+        mail(`${prefix}-normal`, now - offset, { invite: false }),
+      ];
+
+      yield* Ref.set(messages, rows("baseline"));
+
+      yield* Effect.gen(function* checkWatches() {
+        const preview = yield* replay(definition);
+        expect(
+          preview.flatMap(({ fires }) =>
+            fires.map(({ request, notice }) => [request.refs[0], notice._tag])
+          )
+        ).toEqual([
+          ["baseline-invite", "Inbound"],
+          ["baseline-normal", "Inbound"],
+          ["baseline-normal", "Unanswered"],
+        ]);
+        expect(yield* arm(definition)).toEqual(preview);
+        yield* Ref.update(messages, (history) => [...history, ...rows("live")]);
+        yield* tickWatch(watch.id, account);
+        expect(
+          requests.map(({ refs, summary }) => [
+            refs[0],
+            summary.includes("reply deadline"),
+          ])
+        ).toEqual([
+          ["live-invite", false],
+          ["live-normal", false],
+          ["baseline-normal", true],
+          ["live-normal", true],
+        ]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 20 } }
+);
+
+it.effect(
+  "re-arming with an exclusion drops an already tracked backstop candidate",
+  () =>
+    Effect.gen(function* excludePreviouslyTracked() {
+      const { messages, synced, requests, sources, delivery } = yield* setup();
+      const definition = { ...watch, replyWithinMs: 10 };
+      yield* Ref.set(messages, [mail("tracked", now)]);
+
+      yield* Effect.gen(function* rearmWithExclusion() {
+        yield* arm(definition);
+        yield* arm({ ...definition, excludeSenders: [sender] });
+        yield* TestClock.setTime(now + 10);
+        yield* Ref.set(synced, now + 10);
+        yield* tickWatch(watch.id, account);
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    })
 );
 
 it.effect.prop(
