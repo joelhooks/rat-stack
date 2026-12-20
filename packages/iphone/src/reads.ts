@@ -17,6 +17,7 @@ import {
   App,
   ClassifiedApp,
   ClassifiedElements,
+  ClassifiedPersonLocation,
   IphoneDriver,
   Locked,
   PersonId,
@@ -27,13 +28,20 @@ import {
 } from "./driver.js";
 import type {
   Element,
+  ActFailure,
   IphoneDriverService,
+  PersonLocationInput,
   ReadInput,
   ReadFailure,
   ScreenshotInput,
+  SystemAlert,
   Visibility,
 } from "./driver.js";
-import { iphoneReadAuditSpan } from "./tracing.js";
+import {
+  iphoneActAuditSpan,
+  iphoneLocationAuditSpan,
+  iphoneReadAuditSpan,
+} from "./tracing.js";
 
 export const ShitRatSession = Schema.Struct({
   principalClass: Schema.Literal("shitrat-session"),
@@ -60,6 +68,19 @@ export const ReadAction = Schema.Literals([
   "currentApp",
 ]);
 
+export const ActAction = Schema.Literals([
+  "launchApp",
+  "tapElement",
+  "pressButton",
+  "restoreForeground",
+]);
+
+const PhoneAction = Schema.Union([
+  ReadAction,
+  ActAction,
+  Schema.Literal("personLocation"),
+]);
+
 export const AuditOutcome = Schema.Literals([
   "ok",
   "Locked",
@@ -68,12 +89,16 @@ export const AuditOutcome = Schema.Literals([
   "Unavailable",
   "SensitiveSheet",
   "PrivateContent",
+  "SystemAlert",
+  "RefusedLabel",
+  "ElementNotFound",
+  "AmbiguousElement",
   "aborted",
 ]);
 
 export const IphoneAuditRecord = Schema.Struct({
   caller: Schema.String,
-  action: ReadAction,
+  action: PhoneAction,
   time: Schema.Finite,
   outcome: AuditOutcome,
 });
@@ -118,14 +143,16 @@ const scrubElement = (element: typeof Element.Type): typeof Element.Type => {
   };
 };
 
-const visibleTo = (person: string, visibility: typeof Visibility.Type) =>
+export const visibleTo = (person: string, visibility: typeof Visibility.Type) =>
   Match.valueTags(visibility, {
     NonPersonal: () => true,
     Owned: ({ owner }) => owner === person,
     Unknown: () => false,
   });
 
-const decode = <S extends Schema.Decoder<unknown>>(schema: S) => {
+export const decodePhoneOutput = <S extends Schema.Decoder<unknown>>(
+  schema: S
+) => {
   const parse = Schema.decodeUnknownEffect(schema);
 
   return Effect.fnUntraced(function* decodePrivateOutput(raw: S["Encoded"]) {
@@ -135,15 +162,17 @@ const decode = <S extends Schema.Decoder<unknown>>(schema: S) => {
   });
 };
 
-const decodeScreen = decode(Screenshot);
+const decodeScreen = decodePhoneOutput(Screenshot);
 
-const decodeElements = decode(ClassifiedElements);
+const decodeElements = decodePhoneOutput(ClassifiedElements);
 
-const decodeApp = decode(ClassifiedApp);
+const decodeApp = decodePhoneOutput(ClassifiedApp);
+
+const decodeLocation = decodePhoneOutput(ClassifiedPersonLocation);
 
 const decodeSession = Schema.is(ShitRatSession);
 
-const checkLock = Effect.fnUntraced(function* checkLock(
+export const checkLock = Effect.fnUntraced(function* checkLock(
   driver: IphoneDriverService,
   input: typeof ReadInput.Type
 ) {
@@ -158,27 +187,50 @@ const checkLock = Effect.fnUntraced(function* checkLock(
   return yield* Effect.void;
 });
 
-const auditSpan = Effect.fn(iphoneReadAuditSpan)(function* auditSpan(
-  outcome: typeof AuditOutcome.Type
-) {
-  yield* Effect.annotateCurrentSpan("outcome", outcome);
+const auditSpan = (template: string) =>
+  Effect.fn(template)(function* recordOutcome(
+    outcome: typeof AuditOutcome.Type
+  ) {
+    yield* Effect.annotateCurrentSpan("outcome", outcome);
 
-  if (outcome !== "ok") {
-    return yield* Effect.fail(outcome);
+    if (outcome !== "ok") {
+      return yield* Effect.fail(outcome);
+    }
+
+    return yield* Effect.void;
+  });
+
+const readAudit = auditSpan(iphoneReadAuditSpan);
+
+const actAudit = auditSpan(iphoneActAuditSpan);
+
+const locationAudit = auditSpan(iphoneLocationAuditSpan);
+
+const isAct = Schema.is(ActAction);
+
+const traceFor = (action: typeof PhoneAction.Type) => {
+  if (isAct(action)) {
+    return actAudit;
   }
 
-  return yield* Effect.void;
-});
+  return action === "personLocation" ? locationAudit : readAudit;
+};
 
-type ReadError = typeof ReadFailure.Type;
+type PhoneError = typeof ReadFailure.Type | typeof ActFailure.Type;
 
-export const readIphone = <A, I extends typeof ReadInput.Type>(
-  action: typeof ReadAction.Type,
-  read: (
+export interface PhoneAccess {
+  readonly caller: string;
+  readonly person: string;
+  readonly verifyActive: Effect.Effect<void, PrivateContent>;
+}
+
+export const useIphone = <A, I, E extends PhoneError>(
+  action: typeof PhoneAction.Type,
+  use: (
     driver: IphoneDriverService,
     input: I,
-    person: string
-  ) => Effect.Effect<A, ReadError>
+    access: PhoneAccess
+  ) => Effect.Effect<A, E>
 ) =>
   Effect.fnUntraced(function* runRead(input: I) {
     const caller = yield* CurrentCaller;
@@ -197,22 +249,29 @@ export const readIphone = <A, I extends typeof ReadInput.Type>(
         return yield* new PrivateContent();
       }
 
+      const { person } = identity.value;
+
+      const verifyActive = Effect.gen(function* verifyActiveSession() {
+        const active = yield* sessions.find(caller);
+
+        if (
+          Option.isNone(active) ||
+          !decodeSession(active.value) ||
+          active.value.person !== person
+        ) {
+          return yield* new PrivateContent();
+        }
+
+        return yield* Effect.void;
+      });
+
       const driver = yield* IphoneDriver;
-      yield* checkLock(driver, input);
 
       const result = yield* Effect.result(
-        read(driver, input, identity.value.person)
+        use(driver, input, { caller, person, verifyActive })
       );
 
-      const active = yield* sessions.find(caller);
-
-      if (
-        Option.isNone(active) ||
-        !decodeSession(active.value) ||
-        active.value.person !== identity.value.person
-      ) {
-        return yield* new PrivateContent();
-      }
+      yield* verifyActive;
 
       return yield* Effect.fromResult(result);
     });
@@ -231,11 +290,71 @@ export const readIphone = <A, I extends typeof ReadInput.Type>(
           yield* audit
             .record({ caller: caller ?? "unidentified", action, time, outcome })
             .pipe(Effect.withTracerEnabled(false));
-          yield* auditSpan(outcome).pipe(Effect.ignore);
+          const trace = traceFor(action);
+          yield* trace(outcome).pipe(Effect.ignore);
         })
       )
     );
   });
+
+const readIphone = <
+  A,
+  I extends typeof ReadInput.Type,
+  E extends typeof ReadFailure.Type | SystemAlert,
+>(
+  action: typeof ReadAction.Type | "personLocation",
+  read: (
+    driver: IphoneDriverService,
+    input: I,
+    person: string
+  ) => Effect.Effect<A, E>
+) =>
+  useIphone(
+    action,
+    Effect.fnUntraced(function* readWithLock(
+      driver: IphoneDriverService,
+      input: I,
+      { person }: PhoneAccess
+    ) {
+      yield* checkLock(driver, input);
+
+      return yield* read(driver, input, person);
+    })
+  );
+
+export const personLocation = readIphone(
+  "personLocation",
+  Effect.fnUntraced(function* readPersonLocation(
+    driver: IphoneDriverService,
+    input: typeof PersonLocationInput.Type,
+    person: string
+  ) {
+    if (input.personId !== person) {
+      return yield* new PrivateContent();
+    }
+
+    const result = yield* driver.personLocation(input);
+    const classified = yield* decodeLocation(result);
+
+    return yield* Match.valueTags(classified, {
+      Unknown: () => Effect.fail(new PrivateContent()),
+      Owned: ({ owner, location }) =>
+        owner === person
+          ? Effect.succeed({
+              freshness: location.freshness,
+              observedAt: location.observedAt,
+              city: scrub(location.city),
+              region: scrub(location.region),
+              features: location.features.map(({ label, distancePx }) => ({
+                label: scrub(label),
+                distancePx,
+              })),
+              streets: location.streets.map(scrub),
+            })
+          : Effect.fail(new PrivateContent()),
+    });
+  })
+);
 
 export const screenshot = readIphone(
   "screenshot",

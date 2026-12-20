@@ -3,6 +3,16 @@ import { Effect, Match, Result, Schema } from "effect";
 import { ReadInput, ScreenshotInput } from "./driver.js";
 import type { IphoneDriverService } from "./driver.js";
 
+export {
+  IphoneActionVectors,
+  runIphoneActionVectors,
+} from "./action-conformance.js";
+
+export type {
+  IphoneActionVector,
+  IphoneActionVectorFixture,
+} from "./action-conformance.js";
+
 const ObservationSchema = Schema.Struct({
   failure: Schema.optionalKey(
     Schema.Literals([

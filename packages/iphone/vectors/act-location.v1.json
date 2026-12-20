@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "act-exact",
+      "fixture": "exact-button-with-partial-label-and-other-kind-distractors",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": { "kind": "Button", "label": "Det" }
+          },
+          "expect": { "outcome": "ElementNotFound" }
+        },
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": { "kind": "Button", "label": "Details" }
+          },
+          "expect": { "outcome": "ok" }
+        }
+      ],
+      "commands": ["TapElement"],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-ambiguous",
+      "fixture": "two-exact-buttons",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": { "kind": "Button", "label": "Details" }
+          },
+          "expect": { "outcome": "AmbiguousElement" }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-refused",
+      "fixture": "blocked-share-button",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": { "kind": "Button", "label": "Don't Share" }
+          },
+          "expect": { "outcome": "RefusedLabel" }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-alert-not-allowlisted",
+      "fixture": "location-permission-alert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": { "_tag": "launchApp", "input": { "app": "test.target" } },
+          "expect": { "outcome": "SystemAlert", "alert": "LocationPermission" }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-alert-allowlisted",
+      "fixture": "location-permission-alert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target",
+              "dismissAlerts": ["LocationPermission"]
+            }
+          },
+          "expect": { "outcome": "ok" }
+        }
+      ],
+      "commands": ["DismissAlert", "LaunchApp"],
+      "foreground": "test.target"
+    },
+    {
+      "id": "act-restore-foreground",
+      "fixture": "origin-app",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": { "_tag": "launchApp", "input": { "app": "test.target" } },
+          "expect": { "outcome": "ok" }
+        },
+        {
+          "step": { "_tag": "pressButton", "input": { "button": "home" } },
+          "expect": { "outcome": "ok" }
+        },
+        {
+          "step": { "_tag": "restoreForeground", "input": {} },
+          "expect": { "outcome": "ok" }
+        },
+        {
+          "step": { "_tag": "restoreForeground", "input": {} },
+          "expect": { "outcome": "Unavailable" }
+        }
+      ],
+      "commands": ["LaunchApp", "Home", "RestoreForeground"],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "location-live",
+      "fixture": "owned-live-location-with-ocr",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": { "personId": "person-a" }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Test Region",
+              "freshness": { "_tag": "Live" },
+              "features": [{ "label": "Fixture Library", "distancePx": 24 }],
+              "streets": ["Example Avenue", "[redacted]"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "location-minutes-ago",
+      "fixture": "owned-minutes-ago-location-with-ocr",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": { "personId": "person-a" }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Test Region",
+              "freshness": { "_tag": "MinutesAgo", "minutes": 4 },
+              "features": [{ "label": "Fixture Library", "distancePx": 24 }],
+              "streets": ["Example Avenue", "[redacted]"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "location-unknown-owner",
+      "fixture": "unmapped-person-row",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": { "personId": "person-a" }
+          },
+          "expect": { "outcome": "PrivateContent" }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "location-different-served-person",
+      "fixture": "owned-live-location-with-ocr",
+      "servedPerson": "person-b",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": { "personId": "person-a" }
+          },
+          "expect": { "outcome": "PrivateContent" }
+        },
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": { "personId": "person-b" }
+          },
+          "expect": { "outcome": "PrivateContent" }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    }
+  ]
+}
