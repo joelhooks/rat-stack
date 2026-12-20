@@ -3,10 +3,18 @@ import { constVoid } from "effect/Function";
 
 export const iphoneReadAuditSpan = "Iphone.read.audit";
 
+export const iphoneActAuditSpan = "Iphone.act.audit";
+
+export const iphoneLocationAuditSpan = "Iphone.personLocation.audit";
+
 const contentFree = (tracer: Tracer.Tracer) =>
   Tracer.make({
     span(options) {
-      if (options.name === iphoneReadAuditSpan) {
+      if (
+        options.name === iphoneReadAuditSpan ||
+        options.name === iphoneActAuditSpan ||
+        options.name === iphoneLocationAuditSpan
+      ) {
         return tracer.span({ ...options, parent: Option.none(), links: [] });
       }
 

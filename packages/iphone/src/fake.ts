@@ -1,9 +1,21 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Match, Schema } from "effect";
 
-import { IphoneDriver, Locked, Unavailable } from "./driver.js";
+import {
+  ActObservation,
+  ActReceipt,
+  DismissAlert,
+  ForegroundCommand,
+  ClassifiedPersonLocation,
+  IphoneDriver,
+  Locked,
+  SystemAlert,
+  Unavailable,
+} from "./driver.js";
 import type {
+  ActCommit,
   ClassifiedApp,
   ClassifiedElements,
+  PersonLocationInput,
   DriverFailure,
   IphoneDriverService,
   ReadInput,
@@ -16,11 +28,29 @@ export interface FakePhone {
   readonly elements: typeof ClassifiedElements.Type;
   readonly currentApp: typeof ClassifiedApp.Type;
   readonly failure?: DriverFailure;
+  readonly alerts?: readonly Omit<
+    typeof ActObservation.cases.Alert.Type,
+    "revision" | "_tag"
+  >[];
+  readonly location?: typeof ClassifiedPersonLocation.Type;
+  readonly selectedLocation?: typeof ClassifiedPersonLocation.Type;
+  readonly transport?: {
+    readonly atomic: false;
+    readonly confirmsEffect: boolean;
+  };
 }
+
+const isDismissAlert = Schema.is(DismissAlert);
 
 export const makeFakePhone = (phone: FakePhone) => {
   const calls: (keyof IphoneDriverService)[] = [];
   let { locked } = phone;
+  let foreground = phone.currentApp;
+  let revision = 0;
+  const alerts = [...(phone.alerts ?? [])];
+  const actAttempts: (typeof ActCommit.Type.command)[] = [];
+  const actCommands: (typeof ActCommit.Type.command)[] = [];
+  const restorePoints = new Map<string, typeof ClassifiedApp.Type>();
 
   const read = <A>(action: keyof IphoneDriverService, value: A) =>
     Effect.fnUntraced(function* readFixture(input: typeof ReadInput.Type) {
@@ -49,6 +79,85 @@ export const makeFakePhone = (phone: FakePhone) => {
       return yield* new Unavailable();
     });
 
+  const commitAct = Effect.fnUntraced(function* commitAct(
+    input: typeof ActCommit.Type
+  ) {
+    actAttempts.push(input.command);
+
+    yield* read("commitAct", null)(input);
+
+    if (input.revision !== String(revision)) {
+      return yield* new Unavailable();
+    }
+
+    const { caller, command } = input;
+    const [alert] = alerts;
+    const prior = foreground;
+
+    const requireUnblocked = Effect.fnUntraced(function* requireUnblocked(
+      result: typeof ClassifiedApp.Type
+    ) {
+      if (alert !== undefined) {
+        return yield* new SystemAlert({ kind: alert.kind });
+      }
+
+      return result;
+    });
+
+    const changed = yield* Match.valueTags(command, {
+      DismissAlert: ({ kind, button }) => {
+        if (alert?.kind !== kind || !alert.buttons.includes(button)) {
+          return Effect.fail(new Unavailable());
+        }
+
+        alerts.shift();
+
+        return Effect.succeed(prior);
+      },
+      RestoreForeground: () => {
+        if (alert !== undefined) {
+          return Effect.fail(new SystemAlert({ kind: alert.kind }));
+        }
+
+        const saved = restorePoints.get(caller);
+
+        if (saved === undefined) {
+          return Effect.fail(new Unavailable());
+        }
+
+        return Effect.succeed(saved);
+      },
+      Home: () =>
+        requireUnblocked({ ...prior, app: { bundleId: "test.home" } }),
+      LaunchApp: ({ app }) =>
+        requireUnblocked({ ...prior, app: { bundleId: app } }),
+      TapElement: () => requireUnblocked(prior),
+    });
+
+    revision += 1;
+    foreground = changed;
+    actCommands.push(command);
+
+    const { transport } = phone;
+
+    if (transport?.confirmsEffect === false) {
+      foreground = prior;
+
+      return ActReceipt.make({ accepted: true, verification: "PostMismatch" });
+    }
+
+    if (ForegroundCommand.guards.RestoreForeground(command)) {
+      restorePoints.delete(caller);
+    } else if (!isDismissAlert(command) && !restorePoints.has(caller)) {
+      restorePoints.set(caller, prior);
+    }
+
+    return ActReceipt.make({
+      accepted: true,
+      verification: transport?.atomic === false ? "PostVerified" : "Atomic",
+    });
+  });
+
   const driver = IphoneDriver.of({
     status: Effect.fnUntraced(function* status() {
       calls.push("status");
@@ -61,7 +170,11 @@ export const makeFakePhone = (phone: FakePhone) => {
     }),
     screenshot: read("screenshot", phone.screenshot),
     elements: read("elements", phone.elements),
-    currentApp: read("currentApp", phone.currentApp),
+    currentApp: Effect.fnUntraced(function* currentApp(
+      input: typeof ReadInput.Type
+    ) {
+      return yield* read("currentApp", foreground)(input);
+    }),
     listApps: read("listApps", [phone.currentApp]),
     tap: disabled("tap"),
     tapElement: disabled("tapElement"),
@@ -74,11 +187,49 @@ export const makeFakePhone = (phone: FakePhone) => {
     openUrl: disabled("openUrl"),
     unlock: disabled("unlock"),
     batch: disabled("batch"),
+    inspectAct: Effect.fnUntraced(function* inspectAct(input) {
+      const [alert] = alerts;
+
+      const state =
+        alert === undefined
+          ? ActObservation.cases.Foreground.make({
+              revision: String(revision),
+              candidates: phone.elements,
+            })
+          : ActObservation.cases.Alert.make({
+              revision: String(revision),
+              ...alert,
+            });
+
+      return yield* read("inspectAct", state)(input);
+    }),
+    commitAct,
+    personLocation: Effect.fnUntraced(function* personLocation(
+      input: typeof PersonLocationInput.Type
+    ) {
+      const [alert] = alerts;
+
+      const location =
+        input.select === true ? phone.selectedLocation : phone.location;
+
+      const result = yield* read<typeof ClassifiedPersonLocation.Type>(
+        "personLocation",
+        location ?? ClassifiedPersonLocation.cases.Unknown.make({})
+      )(input);
+
+      if (alert !== undefined) {
+        return yield* new SystemAlert({ kind: alert.kind });
+      }
+
+      return result;
+    }),
   });
 
   return {
     driver,
     calls,
+    actAttempts,
+    actCommands,
     lock: Effect.sync(() => {
       locked = true;
     }),
