@@ -7,6 +7,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   cartridgePackage,
+  hostCartridges,
   siteCartridges,
 } from "../../../scripts/cartridge-seams.ts";
 import {
@@ -312,6 +313,69 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
           expect(planted.status, planted.output).toBe(1);
           expectMissing(planted.output, "worker.ts", specifier);
         })
+    );
+  }
+
+  for (const { name, fallback, specifier } of hostCartridges) {
+    test.effect(`a host can keep its tick command without ${name}`, () =>
+      Effect.gen(function* checkHostFallback() {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const root = path.resolve(import.meta.dirname, "../../..");
+
+        const cwd = yield* fs.makeTempDirectoryScoped({
+          prefix: "host-cartridge-removal-",
+        });
+
+        yield* linkDependency(path.join(root, "packages/core"), cwd, "effect");
+        yield* fs.writeFileString(
+          path.join(cwd, "package.json"),
+          JSON.stringify({ type: "module" })
+        );
+        yield* fs.copyFile(
+          path.join(root, fallback),
+          path.join(cwd, "mailwatch.ts")
+        );
+        const timer = path.join(cwd, "timer.ts");
+        yield* fs.writeFileString(
+          timer,
+          'import { runMailwatch } from "./mailwatch.js";\nexport const tick = runMailwatch(["tick"]);\n'
+        );
+
+        const checkHost = Effect.fnUntraced(function* checkHost() {
+          const handle = yield* spawner.spawn(
+            ChildProcess.make(
+              path.join(root, "node_modules/.bin/tsrs"),
+              [
+                "--noEmit",
+                "--strict",
+                "--module",
+                "NodeNext",
+                "--target",
+                "ES2024",
+                "--skipLibCheck",
+                "timer.ts",
+              ],
+              { cwd }
+            )
+          );
+
+          const output = yield* Stream.mkString(Stream.decodeText(handle.all));
+
+          return { output, status: yield* handle.exitCode };
+        });
+
+        const clean = yield* checkHost();
+        expect(clean.status, clean.output).toBe(0);
+        yield* fs.writeFileString(
+          timer,
+          `export { runMailwatch } from "${specifier}";\n`
+        );
+        const planted = yield* checkHost();
+        expect(planted.status, planted.output).not.toBe(0);
+        expectMissing(planted.output, "timer.ts", specifier);
+      })
     );
   }
 

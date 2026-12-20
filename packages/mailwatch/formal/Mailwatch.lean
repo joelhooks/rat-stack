@@ -1,0 +1,95 @@
+import Std
+
+namespace Mailwatch
+
+structure Message where
+  id : String
+  receivedAt : Nat
+  inbound : Bool
+  watchedSender : Bool
+
+def eligible (floor : Nat) (message : Message) : Prop :=
+  floor ≤ message.receivedAt ∧ message.inbound = true ∧ message.watchedSender = true
+
+instance (floor : Nat) (message : Message) : Decidable (eligible floor message) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+
+def stage (floor : Nat) (seen : List String) (batch : List Message) : List String × List String :=
+  match batch with
+  | [] => ([], seen)
+  | message :: rest =>
+    if eligible floor message ∧ message.id ∉ seen then
+      let (fires, next) := stage floor (message.id :: seen) rest
+      (message.id :: fires, next)
+    else stage floor seen rest
+
+theorem stagePreservesSeen (floor : Nat) (batch : List Message) (seen : List String) (id : String)
+    (known : id ∈ seen) : id ∈ (stage floor seen batch).2 := by
+  induction batch generalizing seen with
+  | nil => simpa [stage]
+  | cons message tail ih =>
+    simp only [stage]
+    split
+    · exact ih (message.id :: seen) (List.mem_cons_of_mem _ known)
+    · exact ih seen known
+
+theorem seenCannotFire (floor : Nat) (batch : List Message) (seen : List String) (id : String)
+    (known : id ∈ seen) : id ∉ (stage floor seen batch).1 := by
+  induction batch generalizing seen with
+  | nil => simp [stage]
+  | cons message tail ih =>
+    simp only [stage]
+    split
+    next fresh =>
+      have different : id ≠ message.id := by
+        intro eq
+        exact fresh.2 (eq ▸ known)
+      simpa [List.mem_cons, different] using ih (message.id :: seen) (List.mem_cons_of_mem _ known)
+    next _ => exact ih seen known
+
+theorem selectedIds (floor : Nat) (batch : List Message) (seen : List String) (id : String) :
+    id ∈ (stage floor seen batch).1 ↔ id ∉ seen ∧ ∃ message ∈ batch, message.id = id ∧ eligible floor message := by
+  induction batch generalizing seen with
+  | nil => simp [stage]
+  | cons head tail ih =>
+    by_cases same : id = head.id
+    · subst id
+      by_cases visited : head.id ∈ seen
+      · simp [stage, visited, seenCannotFire floor tail seen head.id visited]
+      · by_cases allowed : eligible floor head
+        · simp [stage, visited, allowed]
+        · simp [stage, visited, allowed, ih seen]
+    · by_cases picked : eligible floor head ∧ head.id ∉ seen
+      · simp [stage, picked, ih (head.id :: seen), same, Ne.symm same]
+      · simp [stage, picked, ih seen, Ne.symm same]
+
+theorem lateInsideOverlapFiresOnce (floor cursor : Nat) (message : Message)
+    (rest : List Message) (seen : List String)
+    (inOverlap : floor ≤ message.receivedAt ∧ message.receivedAt < cursor)
+    (inbound : message.inbound = true) (watched : message.watchedSender = true)
+    (fresh : message.id ∉ seen) :
+    (stage floor seen (message :: rest)).1.head? = some message.id ∧
+    message.id ∉ (stage floor seen (message :: rest)).1.tail ∧
+    message.id ∉ (stage floor (stage floor seen (message :: rest)).2 (message :: rest)).1 := by
+  have selected : eligible floor message ∧ message.id ∉ seen := ⟨⟨inOverlap.1, inbound, watched⟩, fresh⟩
+  have known : message.id ∈ message.id :: seen := by simp
+  simp only [stage, ite_eq_left selected, List.head?_cons, List.tail_cons, true_and]
+  constructor
+  · exact seenCannotFire floor rest (message.id :: seen) message.id known
+  · have nextKnown := stagePreservesSeen floor rest (message.id :: seen) message.id known
+    have alreadySeen : ¬ (eligible floor message ∧ message.id ∉ (stage floor (message.id :: seen) rest).2) :=
+      fun freshAgain => freshAgain.2 nextKnown
+    rw [ite_eq_right alreadySeen]
+    exact seenCannotFire floor rest _ message.id nextKnown
+
+def commitWatermark (confirmed : Bool) (cursor staged : Nat) : Nat :=
+  if confirmed then max cursor staged else cursor
+
+theorem commitNeverRewinds (confirmed : Bool) (cursor staged : Nat) :
+    cursor ≤ commitWatermark confirmed cursor staged := by
+  simp only [commitWatermark]
+  split
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_refl _
+
+end Mailwatch
