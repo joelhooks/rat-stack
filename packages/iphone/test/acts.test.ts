@@ -1,6 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import { CurrentCaller } from "@rat-stack/capability/caller-surfaces";
-import vectors from "@rat-stack/iphone/vectors/act-location.v1.json" with { type: "json" };
 import { Effect, Layer, Result, Schema } from "effect";
 
 import {
@@ -36,6 +35,7 @@ import { makeFakePhone } from "../src/fake.js";
 import type { FakePhone } from "../src/fake.js";
 import { IphoneAudit, IphoneSessions, personLocation } from "../src/reads.js";
 import type { IphoneAuditRecord } from "../src/reads.js";
+import vectors from "../vectors/act-location.v1.json" with { type: "json" };
 
 const element = (label: string, type = "Button", truncated = false) =>
   ({
