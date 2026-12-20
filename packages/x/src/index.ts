@@ -18,15 +18,26 @@ import {
   xReceptionContract,
   xSearchContract,
   xThreadContract,
+  xTrendsContract,
   xUserContract,
 } from "./contracts.js";
 import { contentSafe, quiet, xReadTracing } from "./privacy.js";
-import { xPost, xPosts, xReception, xSearch, xThread, xUser } from "./reads.js";
+import {
+  xPost,
+  xPosts,
+  xReception,
+  xSearch,
+  xThread,
+  xTrends,
+  xUser,
+} from "./reads.js";
 import { CallerId, fleetSession, XSessions } from "./session.js";
 
-export { XAudit, XAuditRecord } from "./audit.js";
+export { PacingEvent, XAudit, XAuditRecord } from "./audit.js";
 
 export { FleetSession, XSessions } from "./session.js";
+
+export { PacingBudget, xPacingLayer } from "./pacing.js";
 
 export {
   xPostContract,
@@ -34,6 +45,7 @@ export {
   xReceptionContract,
   xSearchContract,
   xThreadContract,
+  xTrendsContract,
   xUserContract,
 } from "./contracts.js";
 
@@ -45,6 +57,7 @@ const entries = aroundHandlers(
     implement(xReceptionContract, xReception),
     implement(xSearchContract, xSearch),
     implement(xThreadContract, xThread),
+    implement(xTrendsContract, xTrends),
   ] as const,
   (_contract, _input, run) =>
     Effect.provideService(run, CallWatch, CallWatch.defaultValue())
@@ -57,6 +70,7 @@ const witnesses = new Map<string, Schema.Json>([
   [xReceptionContract.name, { id: "1", domain: "example.test", since: 0 }],
   [xSearchContract.name, { query: "synthetic", since: 0 }],
   [xThreadContract.name, { id: "1", since: 0 }],
+  [xTrendsContract.name, { location: "worldwide" }],
 ]);
 
 export type AuthenticateXCaller = (

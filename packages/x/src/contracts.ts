@@ -12,6 +12,8 @@ import {
   SearchInput,
   ThreadInput,
   ThreadRead,
+  TrendsInput,
+  TrendsRead,
   UserInput,
   UserRead,
 } from "./schemas.js";
@@ -46,7 +48,8 @@ export const xPostsContract = defineContract("x_posts", {
 
 export const xPostContract = defineContract("x_post", {
   ...shared,
-  description: "Read a single X post by ID with the available public metrics.",
+  description:
+    "Read a single X post by ID with available public metrics. When textComplete is false, text is only the available opening.",
   input: PostInput,
   output: PostRead,
 });
@@ -73,4 +76,12 @@ export const xThreadContract = defineContract("x_thread", {
     "Summarize a thread with provider-supplied source posts since a Unix time in milliseconds within the recent search window.",
   input: ThreadInput,
   output: ThreadRead,
+});
+
+export const xTrendsContract = defineContract("x_trends", {
+  ...shared,
+  description:
+    "Read current X trending topics in provider rank order for a numeric location ID or worldwide. Post counts may be unavailable.",
+  input: TrendsInput,
+  output: TrendsRead,
 });

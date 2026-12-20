@@ -35,6 +35,72 @@
       }
     },
     {
+      "id": "full-long-post-keeps-the-tail",
+      "_tag": "x_post",
+      "now": 1735689600000,
+      "input": { "id": "104" },
+      "observeText": true,
+      "expect": {
+        "_tag": "ok",
+        "scanned": 1,
+        "truncated": false,
+        "window": null,
+        "ids": ["104"],
+        "postText": {
+          "text": "The synthetic trail crew walked the ridge at daybreak, counted the blue markers, and wrote down where the path bent. At the bridge they stopped to compare the field notes with the map, then checked the crossing from both banks. These are sample observations for a fictional park trail. Past the bridge, the trail rejoins the old road at the third marker.",
+          "textComplete": true
+        }
+      }
+    },
+    {
+      "id": "long-post-opening-is-not-complete",
+      "_tag": "x_post",
+      "now": 1735689600000,
+      "input": { "id": "105" },
+      "observeText": true,
+      "expect": {
+        "_tag": "ok",
+        "scanned": 1,
+        "truncated": false,
+        "window": null,
+        "ids": ["105"],
+        "postText": {
+          "text": "The synthetic trail crew walked the ridge at daybreak, counted the blue markers, and wrote down where the path bent. At the bridge they stopped to compare the field notes with the map, then checked the crossing from both banks. These are sample observations for a fictional park trail.",
+          "textComplete": false
+        }
+      }
+    },
+    {
+      "id": "worldwide-trends-keep-rank-and-missing-counts",
+      "_tag": "x_trends",
+      "now": 1735689600000,
+      "input": { "location": "worldwide" },
+      "expect": {
+        "_tag": "trends",
+        "topics": [
+          { "topic": "World trail day", "postCount": 42 },
+          { "topic": "#SampleSky" }
+        ]
+      }
+    },
+    {
+      "id": "local-trends-keep-zero-count",
+      "_tag": "x_trends",
+      "now": 1735689600000,
+      "input": { "location": 123 },
+      "expect": {
+        "_tag": "trends",
+        "topics": [{ "topic": "Model trains", "postCount": 0 }]
+      }
+    },
+    {
+      "id": "unknown-trend-location-is-not-an-empty-ranking",
+      "_tag": "x_trends",
+      "now": 1735689600000,
+      "input": { "location": 999 },
+      "expect": { "_tag": "NotFound" }
+    },
+    {
       "id": "regex-matches-expanded-url",
       "_tag": "x_posts",
       "now": 1735689600000,

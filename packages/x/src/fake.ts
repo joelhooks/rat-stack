@@ -2,7 +2,7 @@ import { DateTime, Effect, Layer, Option } from "effect";
 
 import { NotFound, RateLimited, Unauthorized } from "./failures.js";
 import { XReader, XSearch, XWriter } from "./ports.js";
-import type { Post, ThreadBatch, User, Window } from "./schemas.js";
+import type { Post, ThreadBatch, TrendsRead, User, Window } from "./schemas.js";
 
 export const fakeNow = 1_735_689_600_000;
 
@@ -17,6 +17,7 @@ export const fakePost: typeof Post.Type = {
   id: "101",
   author_id: "11",
   text: "Synthetic bulletin",
+  textComplete: true,
   created_at: "2024-12-31T00:00:00Z",
   public_metrics: {
     retweet_count: 2,
@@ -39,6 +40,7 @@ const reply: typeof Post.Type = {
   id: "103",
   author_id: "22",
   text: "Synthetic reply",
+  textComplete: true,
   created_at: "2024-12-25T00:00:00Z",
   public_metrics: {
     retweet_count: 0,
@@ -47,6 +49,34 @@ const reply: typeof Post.Type = {
     quote_count: 0,
   },
   referenced_tweets: [{ type: "replied_to", id: "101" }],
+};
+
+const longPostOpening =
+  "The synthetic trail crew walked the ridge at daybreak, counted the blue markers, and wrote down where the path bent. At the bridge they stopped to compare the field notes with the map, then checked the crossing from both banks. These are sample observations for a fictional park trail.";
+
+const longPost: typeof Post.Type = {
+  ...fakePost,
+  id: "104",
+  text: `${longPostOpening} Past the bridge, the trail rejoins the old road at the third marker.`,
+  created_at: "2024-12-01T00:00:00Z",
+};
+
+const openingOnly: typeof Post.Type = {
+  ...longPost,
+  id: "105",
+  text: longPostOpening,
+  textComplete: false,
+};
+
+const worldwideTrends: typeof TrendsRead.Type = {
+  topics: [
+    { topic: "World trail day", postCount: 42 },
+    { topic: "#SampleSky" },
+  ],
+};
+
+const localTrends: typeof TrendsRead.Type = {
+  topics: [{ topic: "Model trains", postCount: 0 }],
 };
 
 interface FakeOptions {
@@ -74,7 +104,7 @@ const postedWithin = (
 
 export const makeFakeX = ({
   users = [fakeUser],
-  posts = [fakePost, quote, reply],
+  posts = [fakePost, quote, reply, longPost, openingOnly],
   summary = "A synthetic bulletin and its direct responses.",
 }: FakeOptions = {}) => {
   const batch = (
@@ -125,6 +155,13 @@ export const makeFakeX = ({
       return batch(window, scanLimit, ({ text }) =>
         text.toLowerCase().includes(query.toLowerCase())
       );
+    }),
+    trends: Effect.fnUntraced(function* trends({ location }) {
+      if (location === "worldwide") {
+        return worldwideTrends;
+      }
+
+      return location === 123 ? localTrends : yield* new NotFound();
     }),
   });
 

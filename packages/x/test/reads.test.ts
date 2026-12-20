@@ -91,6 +91,7 @@ const rejectingProviders = (failure: typeof ProviderFailure.Type) => {
       posts: reject,
       reception: reject,
       search: reject,
+      trends: reject,
     }),
     search: XSearch.of({ search: reject, thread: reject }),
   };
