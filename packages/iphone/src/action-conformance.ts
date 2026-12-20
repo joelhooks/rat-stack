@@ -10,6 +10,8 @@ import {
 import {
   ActOptions,
   AlertKind,
+  DismissAlert,
+  ForegroundCommand,
   HomeInput,
   IphoneDriver,
   LaunchAppInput,
@@ -40,6 +42,12 @@ const Expectation = Schema.Struct({
   location: Schema.optionalKey(PersonLocation),
 });
 
+const CommandTrace = Schema.Array(
+  Schema.Union([ForegroundCommand, DismissAlert])
+);
+
+const sameTrace = Schema.toEquivalence(CommandTrace);
+
 const Vector = Schema.Struct({
   id: Schema.String,
   fixture: Schema.String,
@@ -47,15 +55,8 @@ const Vector = Schema.Struct({
   steps: Schema.NonEmptyArray(
     Schema.Struct({ step: Step, expect: Expectation })
   ),
-  commands: Schema.Array(
-    Schema.Literals([
-      "LaunchApp",
-      "TapElement",
-      "Home",
-      "RestoreForeground",
-      "DismissAlert",
-    ])
-  ),
+  attempts: CommandTrace,
+  commands: CommandTrace,
   foreground: Schema.String,
 });
 
@@ -68,7 +69,8 @@ export const IphoneActionVectors = Schema.Struct({
 
 export interface IphoneActionVectorFixture<R = never> {
   readonly driver: IphoneDriverService;
-  readonly commands: Effect.Effect<typeof Vector.Type.commands, never, R>;
+  readonly attempts: Effect.Effect<typeof CommandTrace.Type, never, R>;
+  readonly commands: Effect.Effect<typeof CommandTrace.Type, never, R>;
 }
 
 const runStep = Match.type<typeof Step.Type>().pipe(
@@ -132,7 +134,7 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
       Effect.fnUntraced(function* checkVector(vector) {
         const duplicate = ids.has(vector.id);
         ids.add(vector.id);
-        const { driver, commands } = yield* open(vector);
+        const { driver, attempts, commands } = yield* open(vector);
 
         const fixtures = Layer.mergeAll(
           Layer.succeed(IphoneDriver, driver),
@@ -157,6 +159,7 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           Effect.provideService(CurrentCaller, "synthetic-conformance-session")
         );
 
+        const actualAttempts = yield* attempts;
         const actualCommands = yield* commands;
 
         const foreground = yield* Effect.option(
@@ -169,9 +172,11 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           failures.push("duplicate id");
         }
 
-        if (
-          JSON.stringify(actualCommands) !== JSON.stringify(vector.commands)
-        ) {
+        if (!sameTrace(actualAttempts, vector.attempts)) {
+          failures.push("attempts");
+        }
+
+        if (!sameTrace(actualCommands, vector.commands)) {
           failures.push("commands");
         }
 

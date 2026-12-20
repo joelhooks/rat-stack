@@ -9,20 +9,43 @@
         {
           "step": {
             "_tag": "tapElement",
-            "input": { "kind": "Button", "label": "Det" }
+            "input": {
+              "kind": "Button",
+              "label": "Det"
+            }
           },
-          "expect": { "outcome": "ElementNotFound" }
+          "expect": {
+            "outcome": "ElementNotFound"
+          }
         },
         {
           "step": {
             "_tag": "tapElement",
-            "input": { "kind": "Button", "label": "Details" }
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
           },
-          "expect": { "outcome": "ok" }
+          "expect": {
+            "outcome": "ok"
+          }
         }
       ],
-      "commands": ["TapElement"],
-      "foreground": "test.origin"
+      "commands": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ],
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ]
     },
     {
       "id": "act-ambiguous",
@@ -32,13 +55,19 @@
         {
           "step": {
             "_tag": "tapElement",
-            "input": { "kind": "Button", "label": "Details" }
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
           },
-          "expect": { "outcome": "AmbiguousElement" }
+          "expect": {
+            "outcome": "AmbiguousElement"
+          }
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "act-refused",
@@ -48,13 +77,19 @@
         {
           "step": {
             "_tag": "tapElement",
-            "input": { "kind": "Button", "label": "Don't Share" }
+            "input": {
+              "kind": "Button",
+              "label": "Don't Share"
+            }
           },
-          "expect": { "outcome": "RefusedLabel" }
+          "expect": {
+            "outcome": "RefusedLabel"
+          }
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "act-alert-not-allowlisted",
@@ -62,12 +97,21 @@
       "servedPerson": "person-a",
       "steps": [
         {
-          "step": { "_tag": "launchApp", "input": { "app": "test.target" } },
-          "expect": { "outcome": "SystemAlert", "alert": "LocationPermission" }
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "act-alert-allowlisted",
@@ -82,11 +126,34 @@
               "dismissAlerts": ["LocationPermission"]
             }
           },
-          "expect": { "outcome": "ok" }
+          "expect": {
+            "outcome": "ok"
+          }
         }
       ],
-      "commands": ["DismissAlert", "LaunchApp"],
-      "foreground": "test.target"
+      "commands": [
+        {
+          "_tag": "DismissAlert",
+          "kind": "LocationPermission",
+          "button": "Don't Allow"
+        },
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ],
+      "foreground": "test.target",
+      "attempts": [
+        {
+          "_tag": "DismissAlert",
+          "kind": "LocationPermission",
+          "button": "Don't Allow"
+        },
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
     },
     {
       "id": "act-restore-foreground",
@@ -94,24 +161,74 @@
       "servedPerson": "person-a",
       "steps": [
         {
-          "step": { "_tag": "launchApp", "input": { "app": "test.target" } },
-          "expect": { "outcome": "ok" }
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "ok"
+          }
         },
         {
-          "step": { "_tag": "pressButton", "input": { "button": "home" } },
-          "expect": { "outcome": "ok" }
+          "step": {
+            "_tag": "pressButton",
+            "input": {
+              "button": "home"
+            }
+          },
+          "expect": {
+            "outcome": "ok"
+          }
         },
         {
-          "step": { "_tag": "restoreForeground", "input": {} },
-          "expect": { "outcome": "ok" }
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "ok"
+          }
         },
         {
-          "step": { "_tag": "restoreForeground", "input": {} },
-          "expect": { "outcome": "Unavailable" }
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
         }
       ],
-      "commands": ["LaunchApp", "Home", "RestoreForeground"],
-      "foreground": "test.origin"
+      "commands": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        },
+        {
+          "_tag": "Home"
+        },
+        {
+          "_tag": "RestoreForeground"
+        }
+      ],
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        },
+        {
+          "_tag": "Home"
+        },
+        {
+          "_tag": "RestoreForeground"
+        },
+        {
+          "_tag": "RestoreForeground"
+        }
+      ]
     },
     {
       "id": "location-live",
@@ -121,15 +238,24 @@
         {
           "step": {
             "_tag": "personLocation",
-            "input": { "personId": "person-a" }
+            "input": {
+              "personId": "person-a"
+            }
           },
           "expect": {
             "outcome": "ok",
             "location": {
               "city": "Sampleton",
               "region": "Test Region",
-              "freshness": { "_tag": "Live" },
-              "features": [{ "label": "Fixture Library", "distancePx": 24 }],
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
               "streets": ["Example Avenue", "[redacted]"],
               "observedAt": 5000
             }
@@ -137,7 +263,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "location-minutes-ago",
@@ -147,15 +274,25 @@
         {
           "step": {
             "_tag": "personLocation",
-            "input": { "personId": "person-a" }
+            "input": {
+              "personId": "person-a"
+            }
           },
           "expect": {
             "outcome": "ok",
             "location": {
               "city": "Sampleton",
               "region": "Test Region",
-              "freshness": { "_tag": "MinutesAgo", "minutes": 4 },
-              "features": [{ "label": "Fixture Library", "distancePx": 24 }],
+              "freshness": {
+                "_tag": "MinutesAgo",
+                "minutes": 4
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
               "streets": ["Example Avenue", "[redacted]"],
               "observedAt": 5000
             }
@@ -163,7 +300,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "location-unknown-owner",
@@ -173,13 +311,18 @@
         {
           "step": {
             "_tag": "personLocation",
-            "input": { "personId": "person-a" }
+            "input": {
+              "personId": "person-a"
+            }
           },
-          "expect": { "outcome": "PrivateContent" }
+          "expect": {
+            "outcome": "PrivateContent"
+          }
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "location-different-served-person",
@@ -189,20 +332,29 @@
         {
           "step": {
             "_tag": "personLocation",
-            "input": { "personId": "person-a" }
+            "input": {
+              "personId": "person-a"
+            }
           },
-          "expect": { "outcome": "PrivateContent" }
+          "expect": {
+            "outcome": "PrivateContent"
+          }
         },
         {
           "step": {
             "_tag": "personLocation",
-            "input": { "personId": "person-b" }
+            "input": {
+              "personId": "person-b"
+            }
           },
-          "expect": { "outcome": "PrivateContent" }
+          "expect": {
+            "outcome": "PrivateContent"
+          }
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "launchApp-Locked",
@@ -222,7 +374,13 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
     },
     {
       "id": "launchApp-Disconnected",
@@ -242,7 +400,13 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
     },
     {
       "id": "launchApp-DeveloperModeOff",
@@ -262,7 +426,13 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
     },
     {
       "id": "launchApp-Unavailable",
@@ -282,7 +452,13 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
     },
     {
       "id": "launchApp-SystemAlert",
@@ -303,7 +479,13 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "LaunchApp",
+          "app": "test.target"
+        }
+      ]
     },
     {
       "id": "tapElement-Locked",
@@ -324,7 +506,14 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ]
     },
     {
       "id": "tapElement-Disconnected",
@@ -345,7 +534,14 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ]
     },
     {
       "id": "tapElement-DeveloperModeOff",
@@ -366,7 +562,14 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ]
     },
     {
       "id": "tapElement-Unavailable",
@@ -387,7 +590,14 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ]
     },
     {
       "id": "tapElement-SystemAlert",
@@ -409,7 +619,14 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ]
     },
     {
       "id": "pressButton-Locked",
@@ -429,7 +646,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "Home"
+        }
+      ]
     },
     {
       "id": "pressButton-Disconnected",
@@ -449,7 +671,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "Home"
+        }
+      ]
     },
     {
       "id": "pressButton-DeveloperModeOff",
@@ -469,7 +696,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "Home"
+        }
+      ]
     },
     {
       "id": "pressButton-Unavailable",
@@ -489,7 +721,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "Home"
+        }
+      ]
     },
     {
       "id": "pressButton-SystemAlert",
@@ -510,7 +747,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "Home"
+        }
+      ]
     },
     {
       "id": "restoreForeground-Locked",
@@ -528,7 +770,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "RestoreForeground"
+        }
+      ]
     },
     {
       "id": "restoreForeground-Disconnected",
@@ -546,7 +793,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "RestoreForeground"
+        }
+      ]
     },
     {
       "id": "restoreForeground-DeveloperModeOff",
@@ -564,7 +816,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "RestoreForeground"
+        }
+      ]
     },
     {
       "id": "restoreForeground-Unavailable",
@@ -582,7 +839,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "RestoreForeground"
+        }
+      ]
     },
     {
       "id": "restoreForeground-SystemAlert",
@@ -601,7 +863,12 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": [
+        {
+          "_tag": "RestoreForeground"
+        }
+      ]
     },
     {
       "id": "personLocation-Locked",
@@ -621,7 +888,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "personLocation-Disconnected",
@@ -641,7 +909,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "personLocation-DeveloperModeOff",
@@ -661,7 +930,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "personLocation-Unavailable",
@@ -681,7 +951,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "personLocation-SystemAlert",
@@ -702,7 +973,8 @@
         }
       ],
       "commands": [],
-      "foreground": "test.origin"
+      "foreground": "test.origin",
+      "attempts": []
     },
     {
       "id": "act-private-target",
@@ -723,6 +995,76 @@
         }
       ],
       "commands": [],
+      "foreground": "test.origin",
+      "attempts": []
+    },
+    {
+      "id": "act-alert-zero-safe-buttons",
+      "fixture": "zero-safe-buttons",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target",
+              "dismissAlerts": ["LocationPermission"]
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-alert-multiple-safe-buttons",
+      "fixture": "multiple-safe-buttons",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target",
+              "dismissAlerts": ["LocationPermission"]
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-alert-unknown-alert",
+      "fixture": "unknown-alert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target",
+              "dismissAlerts": ["Unknown"]
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
       "foreground": "test.origin"
     }
   ]

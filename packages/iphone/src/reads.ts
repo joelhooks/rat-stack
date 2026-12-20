@@ -75,6 +75,8 @@ export const ActAction = Schema.Literals([
   "restoreForeground",
 ]);
 
+const isActAction = Schema.is(ActAction);
+
 const PhoneAction = Schema.Union([
   ReadAction,
   ActAction,
@@ -271,7 +273,9 @@ export const useIphone = <A, I, E extends PhoneError>(
         use(driver, input, { caller, person, verifyActive })
       );
 
-      yield* verifyActive;
+      if (!isActAction(action)) {
+        yield* verifyActive;
+      }
 
       return yield* Effect.fromResult(result);
     });

@@ -38,6 +38,7 @@ export const makeFakePhone = (phone: FakePhone) => {
   let foreground = phone.currentApp;
   let revision = 0;
   const alerts = [...(phone.alerts ?? [])];
+  const actAttempts: (typeof ActCommit.Type.command)[] = [];
   const actCommands: (typeof ActCommit.Type.command)[] = [];
   const restorePoints = new Map<string, typeof ClassifiedApp.Type>();
 
@@ -71,6 +72,8 @@ export const makeFakePhone = (phone: FakePhone) => {
   const commitAct = Effect.fnUntraced(function* commitAct(
     input: typeof ActCommit.Type
   ) {
+    actAttempts.push(input.command);
+
     yield* read("commitAct", null)(input);
 
     if (input.revision !== String(revision)) {
@@ -200,6 +203,7 @@ export const makeFakePhone = (phone: FakePhone) => {
   return {
     driver,
     calls,
+    actAttempts,
     actCommands,
     lock: Effect.sync(() => {
       locked = true;

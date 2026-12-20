@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { CurrentCaller } from "@rat-stack/capability/caller-surfaces";
+import vectors from "@rat-stack/iphone/vectors/act-location.v1.json" with { type: "json" };
 import { Effect, Layer, Result, Schema } from "effect";
 
 import {
@@ -12,8 +13,10 @@ import {
   IphoneActionVectors,
   runIphoneActionVectors,
 } from "../src/conformance.js";
+import type { AlertKind, PersonLocationInput } from "../src/driver.js";
 import {
   ActCommit,
+  ActObservation,
   ClassifiedPersonLocation,
   DeveloperModeOff,
   Disconnected,
@@ -32,7 +35,7 @@ import {
 import { makeFakePhone } from "../src/fake.js";
 import type { FakePhone } from "../src/fake.js";
 import { IphoneAudit, IphoneSessions, personLocation } from "../src/reads.js";
-import vectors from "../vectors/act-location.v1.json" with { type: "json" };
+import type { IphoneAuditRecord } from "../src/reads.js";
 
 const element = (label: string, type = "Button", truncated = false) =>
   ({
@@ -114,6 +117,8 @@ const setup = (phone: FakePhone, person = "person-a") => {
 
 const decodeVectors = Schema.decodeUnknownEffect(IphoneActionVectors);
 
+const isDismissAlert = Schema.is(DismissAlert);
+
 it.effect("the fake passes the published act and location vectors", () =>
   Effect.gen(function* conformance() {
     const suite = yield* decodeVectors(vectors);
@@ -130,6 +135,22 @@ it.effect("the fake passes the published act and location vectors", () =>
       ["two-exact-buttons", fixture([element("Details"), element("Details")])],
       ["blocked-share-button", fixture([element("Don't Share")])],
       ["location-permission-alert", fixture([], { alerts: [locationAlert] })],
+      [
+        "zero-safe-buttons",
+        fixture([], {
+          alerts: [{ ...locationAlert, buttons: ["Allow Once"] }],
+        }),
+      ],
+      [
+        "multiple-safe-buttons",
+        fixture([], {
+          alerts: [{ ...locationAlert, buttons: ["Cancel", "Don't Allow"] }],
+        }),
+      ],
+      [
+        "unknown-alert",
+        fixture([], { alerts: [{ ...locationAlert, kind: "Unknown" }] }),
+      ],
       ["origin-app", fixture([])],
       [
         "owned-live-location-with-ocr",
@@ -187,22 +208,30 @@ it.effect("the fake passes the published act and location vectors", () =>
 
         const fake = makeFakePhone(phone);
 
+        const injectedAttempts: (typeof ActCommit.Type.command)[] = [];
+
         return {
           driver:
             fault === undefined
               ? fake.driver
               : {
                   ...fake.driver,
-                  commitAct: Effect.fn("Fixture.commitFault")(() =>
-                    Effect.fail(fault)
+                  commitAct: Effect.fn("Fixture.commitFault")(
+                    function* commitFault(input: typeof ActCommit.Type) {
+                      injectedAttempts.push(input.command);
+
+                      return yield* fault;
+                    }
                   ),
                   personLocation: Effect.fn("Fixture.locationFault")(() =>
                     Effect.fail(fault)
                   ),
                 },
-          commands: Effect.sync(() =>
-            fake.actCommands.map((command) => command._tag)
-          ),
+          attempts: Effect.sync(() => [
+            ...fake.actAttempts,
+            ...injectedAttempts,
+          ]),
+          commands: Effect.sync(() => fake.actCommands),
         };
       })
     );
@@ -305,38 +334,151 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "an unallowlisted alert is never dismissed",
+  "only a known current alert explicitly in the allowlist can be dismissed",
   {
     app: Schema.Int,
     kind: Schema.Literals(["LocationPermission", "Unknown"]),
     includeOther: Schema.Boolean,
+    includeCurrent: Schema.Boolean,
   },
-  ({ app, kind, includeOther }) =>
+  ({ app, kind, includeOther, includeCurrent }) =>
     Effect.gen(function* alertRefusal() {
       const fake = setup(fixture([], { alerts: [{ ...locationAlert, kind }] }));
 
-      const base = { app: `test.app${app}` };
+      const targetApp = `test.app${app}`;
 
-      const input = includeOther
-        ? {
-            ...base,
-            dismissAlerts: [
-              kind === "Unknown" ? "LocationPermission" : "Unknown",
-            ] as const,
-          }
-        : base;
+      const otherKind = kind === "Unknown" ? "LocationPermission" : "Unknown";
+
+      const dismissAlerts: (typeof AlertKind.Type)[] = [];
+
+      if (includeOther) {
+        dismissAlerts.push(otherKind);
+      }
+
+      if (includeCurrent) {
+        dismissAlerts.push(kind);
+      }
 
       const result = yield* Effect.result(
-        launchApp(input).pipe(
+        launchApp({ app: targetApp, dismissAlerts }).pipe(
           Effect.provide(fake.host),
           Effect.provideService(CurrentCaller, "session-a")
         )
       );
 
+      if (includeCurrent && kind === "LocationPermission") {
+        expect(result).toEqual(Result.succeed({ accepted: true }));
+        expect(fake.actAttempts).toEqual([
+          DismissAlert.make({ kind, button: "Don't Allow" }),
+          ForegroundCommand.cases.LaunchApp.make({ app: targetApp }),
+        ]);
+
+        return;
+      }
+
+      expect(fake.actAttempts).toEqual([]);
       expect(fake.actCommands).toEqual([]);
+
       const failure = Result.isFailure(result) ? result.failure : null;
+
       expect(failure).toHaveProperty("_tag", "SystemAlert");
       expect(failure).toHaveProperty("kind", kind);
+    })
+);
+
+it.effect(
+  "the runner detects a wrong target, a wrong dismissal button, and an omitted refused attempt",
+  () =>
+    Effect.gen(function* badTraces() {
+      const suite = yield* decodeVectors(vectors);
+
+      const ids = new Set([
+        "act-exact",
+        "act-alert-allowlisted",
+        "act-restore-foreground",
+      ]);
+
+      const selected = yield* decodeVectors({
+        version: 1,
+        cases: suite.cases.filter(({ id }) => ids.has(id)),
+      });
+
+      const results = yield* runIphoneActionVectors(
+        selected,
+        Effect.fn("Fixture.wrongTrace")((vector) => {
+          const fake = makeFakePhone(
+            fixture(
+              [element("Details"), element("Other details", "Link")],
+              vector.id === "act-alert-allowlisted"
+                ? {
+                    alerts: [
+                      { ...locationAlert, buttons: ["Don't Allow", "Cancel"] },
+                    ],
+                  }
+                : {}
+            )
+          );
+
+          const driver = {
+            ...fake.driver,
+            inspectAct: Effect.fn("Fixture.hideSecondButton")(
+              (input: Parameters<typeof fake.driver.inspectAct>[0]) =>
+                fake.driver
+                  .inspectAct(input)
+                  .pipe(
+                    Effect.map((observation) =>
+                      ActObservation.guards.Alert(observation)
+                        ? { ...observation, buttons: ["Don't Allow"] }
+                        : observation
+                    )
+                  )
+            ),
+            commitAct: Effect.fn("Fixture.wrongCommand")(
+              (input: typeof ActCommit.Type) => {
+                const { command } = input;
+
+                if (ForegroundCommand.guards.TapElement(command)) {
+                  return fake.driver.commitAct({
+                    ...input,
+                    command: ForegroundCommand.cases.TapElement.make({
+                      kind: "Link",
+                      label: "Other details",
+                    }),
+                  });
+                }
+
+                if (isDismissAlert(command)) {
+                  return fake.driver.commitAct({
+                    ...input,
+                    command: DismissAlert.make({
+                      kind: command.kind,
+                      button: "Cancel",
+                    }),
+                  });
+                }
+
+                return fake.driver.commitAct(input);
+              }
+            ),
+          };
+
+          return Effect.succeed({
+            driver,
+            attempts: Effect.sync(() =>
+              vector.id === "act-restore-foreground"
+                ? fake.actCommands
+                : fake.actAttempts
+            ),
+            commands: Effect.sync(() => fake.actCommands),
+          });
+        })
+      );
+
+      expect(results).toEqual([
+        { id: "act-exact", failures: ["attempts", "commands"] },
+        { id: "act-alert-allowlisted", failures: ["attempts", "commands"] },
+        { id: "act-restore-foreground", failures: ["attempts"] },
+      ]);
     })
 );
 
@@ -635,28 +777,167 @@ it.effect(
     })
 );
 
+it.effect("a failed dismissal authorization refuses before commit", () =>
+  Effect.gen(function* revokedDismissal() {
+    const fake = setup(
+      fixture([element("Details")], { alerts: [locationAlert] })
+    );
+
+    let lookups = 0;
+
+    const failure = yield* dismissThenTap.pipe(
+      Effect.flip,
+      Effect.provideService(IphoneSessions, {
+        find: Effect.fn("Fixture.dismissalSession")(() => {
+          lookups += 1;
+
+          return lookups === 2
+            ? Effect.succeedNone
+            : Effect.succeedSome({
+                principalClass: "shitrat-session",
+                person: "person-a",
+              });
+        }),
+      }),
+      Effect.provide(fake.host),
+      Effect.provideService(CurrentCaller, "synthetic-session")
+    );
+
+    expect(failure).toBeInstanceOf(PrivateContent);
+    expect(lookups).toBe(2);
+    expect(fake.calls).toContain("inspectAct");
+    expect(fake.calls).not.toContain("commitAct");
+    expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+      "test.origin"
+    );
+  })
+);
+
 it.effect(
-  "a failed dismissal authorization survives a healthy final session check",
+  "a committed act still returns its receipt and audits success after revocation",
   () =>
-    Effect.gen(function* revokedDismissal() {
-      const fake = setup(
-        fixture([element("Details")], { alerts: [locationAlert] })
-      );
+    Effect.gen(function* committedReceipt() {
+      const fake = setup(fixture([]));
 
-      let lookups = 0;
+      let active = true;
 
-      const failure = yield* dismissThenTap.pipe(
-        Effect.flip,
+      const records: (typeof IphoneAuditRecord.Type)[] = [];
+
+      const receipt = yield* launchApp({ app: "test.target" }).pipe(
+        Effect.provideService(IphoneDriver, {
+          ...fake.driver,
+          commitAct: Effect.fn("Fixture.commitAndRevoke")(
+            function* commitAndRevoke(input: typeof ActCommit.Type) {
+              const accepted = yield* fake.driver.commitAct(input);
+
+              active = false;
+
+              return accepted;
+            }
+          ),
+        }),
         Effect.provideService(IphoneSessions, {
-          find: Effect.fn("Fixture.dismissalSession")(() => {
-            lookups += 1;
-
-            return lookups === 2
-              ? Effect.succeedNone
-              : Effect.succeedSome({
+          find: Effect.fn("Fixture.find")(() =>
+            active
+              ? Effect.succeedSome({
                   principalClass: "shitrat-session",
                   person: "person-a",
-                });
+                })
+              : Effect.succeedNone
+          ),
+        }),
+        Effect.provideService(IphoneAudit, {
+          record: Effect.fn("Fixture.audit")(
+            (record: typeof IphoneAuditRecord.Type) =>
+              Effect.sync(() => {
+                records.push(record);
+              })
+          ),
+        }),
+        Effect.provide(fake.host),
+        Effect.provideService(CurrentCaller, "synthetic-session")
+      );
+
+      expect(active).toBe(false);
+      expect(receipt).toEqual({ accepted: true });
+      expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+        "test.target"
+      );
+      expect(
+        records.map(({ caller, action, outcome }) => [caller, action, outcome])
+      ).toEqual([["synthetic-session", "launchApp", "ok"]]);
+    })
+);
+
+it.effect(
+  "a revoked location read drops the payload after the adapter restores foreground",
+  () =>
+    Effect.gen(function* refusedLocation() {
+      const fake = setup(
+        fixture([], {
+          location: location("person-a", LocationFreshness.cases.Live.make({})),
+        })
+      );
+
+      let active = true;
+
+      const transition = Effect.fn("Fixture.locationForeground")(
+        function* transition(command: typeof ForegroundCommand.Type) {
+          const { revision } = yield* fake.driver.inspectAct({});
+
+          return yield* fake.driver.commitAct({
+            caller: "fixture-location",
+            revision,
+            command,
+          });
+        }
+      );
+
+      const foregroundAtRefusal: string[] = [];
+
+      const failure = yield* personLocation({ personId: "person-a" }).pipe(
+        Effect.flip,
+        Effect.provideService(IphoneDriver, {
+          ...fake.driver,
+          personLocation: Effect.fn("Fixture.locationReadAndRestore")(
+            (input: typeof PersonLocationInput.Type) =>
+              Effect.acquireUseRelease(
+                transition(
+                  ForegroundCommand.cases.LaunchApp.make({ app: "test.people" })
+                ),
+                Effect.fn("Fixture.readAndRevoke")(function* readAndRevoke() {
+                  expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+                    "test.people"
+                  );
+                  const classified = yield* fake.driver.personLocation(input);
+
+                  active = false;
+
+                  return classified;
+                }),
+                () =>
+                  transition(
+                    ForegroundCommand.cases.RestoreForeground.make({})
+                  ).pipe(Effect.orDie)
+              )
+          ),
+        }),
+        Effect.provideService(IphoneSessions, {
+          find: Effect.fn("Fixture.checkLocationAccess")(function* find() {
+            if (active) {
+              return yield* Effect.succeedSome({
+                principalClass: "shitrat-session",
+                person: "person-a",
+              });
+            }
+
+            const current = yield* fake.driver
+              .currentApp({})
+              .pipe(Effect.orDie);
+
+            foregroundAtRefusal.push(current.app.bundleId);
+
+            return yield* Effect.succeedNone;
           }),
         }),
         Effect.provide(fake.host),
@@ -664,11 +945,10 @@ it.effect(
       );
 
       expect(failure).toBeInstanceOf(PrivateContent);
-      expect(lookups).toBe(3);
-      expect(fake.calls).toContain("inspectAct");
-      expect(fake.calls).not.toContain("commitAct");
-      expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
-        "test.origin"
-      );
+      expect(foregroundAtRefusal).toEqual(["test.origin"]);
+      expect(fake.actCommands.map((command) => command._tag)).toEqual([
+        "LaunchApp",
+        "RestoreForeground",
+      ]);
     })
 );
