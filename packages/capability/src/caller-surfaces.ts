@@ -4,6 +4,7 @@ export { toCallerMcp } from "./caller-mcp.js";
 
 export {
   callerView,
+  CurrentCaller,
   type AuthenticateCaller,
   type CallerAuthority,
   type CallerHeaders,

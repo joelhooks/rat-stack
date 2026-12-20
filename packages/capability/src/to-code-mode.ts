@@ -10,7 +10,7 @@ import {
   InvocationGrant,
 } from "./authorize.js";
 import type { AuthorizationRequest } from "./authorize.js";
-import { callerView } from "./caller-view.js";
+import { callerView, CurrentCaller } from "./caller-view.js";
 import type {
   AuthenticateCaller,
   CallerAuthority,
@@ -797,7 +797,10 @@ export const callerCodeMode = <const Caps extends readonly GuestEntry[], R>(
 
     return yield* selected.projection.capability
       .handler(input)
-      .pipe(Effect.provideService(Authorize, selected.caller.policy));
+      .pipe(
+        Effect.provideService(Authorize, selected.caller.policy),
+        Effect.provideService(CurrentCaller, selected.caller.caller)
+      );
   });
 
   const searchView = Effect.fn("CallerCodeMode.search")(function* searchView(
