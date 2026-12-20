@@ -87,6 +87,12 @@ export const hostCartridges = [
     fallback: "packages/mailwatch/src/off.ts",
     specifier: "@rat-stack/mailwatch/cli",
   },
+  {
+    name: "mailwatch-gmail-mirror",
+    seam: "packages/mailwatch-gmail-mirror/src/index.ts",
+    fallback: "packages/mailwatch/src/off.ts",
+    specifier: "@rat-stack/mailwatch-gmail-mirror",
+  },
 ] as const;
 
 export const unmountedCartridges = [
