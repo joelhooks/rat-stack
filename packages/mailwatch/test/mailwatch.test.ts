@@ -33,13 +33,10 @@ import {
   DeliveryUnconfirmed,
   LiveCursor,
   MailboxSource,
+  Message,
   SourceUnavailable,
 } from "../src/ports.ts";
-import type {
-  DeliveryReceipt,
-  DeliveryRequest,
-  Message,
-} from "../src/ports.ts";
+import type { DeliveryReceipt, DeliveryRequest } from "../src/ports.ts";
 import { arm, replay } from "../src/replay.ts";
 import { day } from "../src/rules.ts";
 import { sqliteMailwatch } from "../src/sqlite.ts";
@@ -75,9 +72,12 @@ const mail = (
 
 type Request = typeof DeliveryRequest.Type;
 
-const setup = Effect.fnUntraced(function* setup() {
+const setup = Effect.fnUntraced(function* setup(
+  order: "arrival" | "timestamp" = "timestamp"
+) {
   yield* TestClock.setTime(now);
   const messages = yield* Ref.make<readonly (typeof Message.Type)[]>([]);
+  const secondMessages = yield* Ref.make<readonly (typeof Message.Type)[]>([]);
   const synced = yield* Ref.make<number | null>(now);
   const secondSync = yield* Ref.make<number | null>(now);
   const requests: Request[] = [];
@@ -89,14 +89,16 @@ const setup = Effect.fnUntraced(function* setup() {
 
   const sources = fakeMailboxes(
     new Map([
-      [account, fakeMailbox(snapshot, 2)],
+      [account, fakeMailbox(snapshot, 2, order)],
       [
         second,
         fakeMailbox(
-          Ref.get(secondSync).pipe(
-            Effect.map((syncedAt) => ({ messages: [], syncedAt }))
-          ),
-          2
+          Effect.all({
+            messages: Ref.get(secondMessages),
+            syncedAt: Ref.get(secondSync),
+          }),
+          2,
+          order
         ),
       ],
     ])
@@ -111,7 +113,15 @@ const setup = Effect.fnUntraced(function* setup() {
     })
   );
 
-  return { messages, synced, secondSync, requests, sources, delivery };
+  return {
+    messages,
+    synced,
+    secondMessages,
+    secondSync,
+    requests,
+    sources,
+    delivery,
+  };
 });
 
 const withMemory = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -120,6 +130,8 @@ const withMemory = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       mailwatchModel.pipe(Layer.provide(make({ manual: true }).layer))
     )
   );
+
+const decodeLiveJson = Schema.decodeSync(Schema.fromJsonString(LiveCursor));
 
 const sampleCount = Arbitrary.schema(
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 6 }))
@@ -166,6 +178,166 @@ it.effect.prop(
       }).pipe(withMemory, Effect.provide([sources, delivery]));
     }),
   { arbitrary: { runs: 16 } }
+);
+
+it.effect.prop(
+  "matches exact addresses, apex domains and explicit subdomains without folding them together",
+  [untilBoundary],
+  ([suffix]) =>
+    Effect.gen(function* matchSenders() {
+      const { messages, requests, sources, delivery } = yield* setup();
+
+      const definition = {
+        ...watch,
+        senders: [
+          `Reader${suffix}@Exact.Test`,
+          `@Domain${suffix}.Test`,
+          `@*.Tree${suffix}.Test`,
+        ],
+      };
+
+      const target = now + suffix;
+      yield* Effect.gen(function* matchLivePage() {
+        yield* arm(definition);
+        yield* Ref.set(messages, [
+          mail("exact", target, { from: `reader${suffix}@EXACT.TEST` }),
+          mail("different-local", target, {
+            from: `other${suffix}@exact.test`,
+          }),
+          mail("domain", target, { from: `any@domain${suffix}.test` }),
+          mail("no-local-part", target, { from: `@domain${suffix}.test` }),
+          mail("no-at-sign", target, { from: `domain${suffix}.test` }),
+          mail("not-subdomain", target, {
+            from: `any@sub.domain${suffix}.test`,
+          }),
+          mail("wildcard", target, { from: `any@deep.sub.tree${suffix}.test` }),
+          mail("not-apex", target, { from: `any@tree${suffix}.test` }),
+          mail("not-suffix", target, { from: `any@nottree${suffix}.test` }),
+          mail("not-lookalike", target, {
+            from: `any@sub.tree${suffix}.test.evil.test`,
+          }),
+          mail("not-inbound", target, {
+            from: `any@domain${suffix}.test`,
+            direction: "outbound",
+          }),
+        ]);
+        yield* tickWatch(watch.id, account);
+        expect(requests.map(({ refs }) => refs[0])).toEqual([
+          "exact",
+          "domain",
+          "wildcard",
+        ]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 10 } }
+);
+
+it.effect.prop(
+  "sees senderless mail in the baseline and on a fresh tick without creating a fire or candidate",
+  [untilBoundary, Arbitrary.schema(Schema.Boolean)],
+  ([offset, withReplyKey]) =>
+    Effect.gen(function* senderless() {
+      const { messages, synced, requests, sources, delivery } =
+        yield* setup("arrival");
+
+      const definition = { ...watch, overlapMs: 0, staleAfterMs: offset };
+      const baseline = mail("senderless-baseline", now, { from: "" });
+
+      const senderlessMail = mail("senderless-live", now + offset, {
+        from: "",
+      });
+
+      const later = yield* Schema.decodeEffect(Message)(
+        withReplyKey
+          ? { ...senderlessMail, replyKey: `<message-${offset}@example.test>` }
+          : senderlessMail
+      );
+
+      expect(later.replyKey).toBe(
+        withReplyKey ? `<message-${offset}@example.test>` : undefined
+      );
+      yield* Ref.set(messages, [baseline]);
+      yield* Effect.gen(function* seeWithoutAlert() {
+        yield* arm(definition);
+        yield* Ref.set(messages, [baseline, later]);
+        yield* TestClock.setTime(now + offset * 2);
+        yield* Ref.set(synced, now + offset);
+        yield* tickWatch(watch.id, account);
+        const [entry] = (yield* rosterState).watches;
+        expect(entry?.seen).toEqual([baseline.messageId, later.messageId]);
+        expect(entry?.accounts[0]).toMatchObject({
+          cursor: '{"arrival":2}',
+          stale: false,
+        });
+        expect(entry?.candidates).toEqual([]);
+        expect(requests).toEqual([]);
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 12 } }
+);
+
+it.effect.prop(
+  "a seeded exact cursor ignores pre-baseline mail and fires post-cursor mail in arrival order regardless of date",
+  [untilBoundary],
+  ([offset]) =>
+    Effect.gen(function* checkArrivalOrder() {
+      const { messages, synced, requests, sources, delivery } =
+        yield* setup("arrival");
+
+      const definition = { ...watch, overlapMs: 0, replyWithinMs: 40 * day };
+
+      const history = [
+        mail("historical", now - 18 * day),
+        mail("future-dated-history", now + offset),
+        mail("included-in-baseline", now - offset),
+      ];
+
+      yield* Ref.set(messages, history);
+      yield* Effect.gen(function* runExactTicks() {
+        const baseline = yield* arm(definition);
+        expect(
+          baseline.flatMap(({ fires }) =>
+            fires.map(({ request }) => request.refs[0])
+          )
+        ).toEqual(["included-in-baseline"]);
+        yield* TestClock.setTime(now + offset);
+        yield* Ref.set(synced, now + offset);
+        yield* tickWatch(watch.id, account);
+        expect(requests).toEqual([]);
+
+        const arrivals = [
+          mail("recent", now + offset),
+          mail("delayed", now - 17 * day - offset),
+        ];
+
+        yield* Ref.set(messages, [...history, ...arrivals]);
+        yield* tickWatch(watch.id, account);
+        yield* tickWatch(watch.id, account);
+        expect(requests.map(({ refs }) => refs[0])).toEqual([
+          "recent",
+          "delayed",
+        ]);
+        expect((yield* rosterState).watches[0]?.accounts[0]?.cursor).toBe(
+          '{"arrival":5}'
+        );
+      }).pipe(withMemory, Effect.provide([sources, delivery]));
+    }),
+  { arbitrary: { runs: 12 } }
+);
+
+it.prop(
+  "live accepts an opaque token both without overlap and with explicit zero overlap",
+  [untilBoundary, Arbitrary.schema(Schema.Boolean)],
+  ([suffix, explicit]) => {
+    const cursor = decodeLiveJson(
+      explicit
+        ? `{"_tag":"Live","after":"opaque-${suffix}","overlapMs":0}`
+        : `{"_tag":"Live","after":"opaque-${suffix}"}`
+    );
+
+    expect(cursor.after).toBe(`opaque-${suffix}`);
+    expect(cursor.overlapMs).toBe(explicit ? 0 : undefined);
+  }
 );
 
 it.effect.prop(
@@ -238,7 +410,7 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "backstop uses the same thread, outbound direction and the inclusive reply deadline",
+  "backstop uses the same source and thread, outbound direction and the inclusive reply deadline",
   [
     untilBoundary,
     Arbitrary.schema(
@@ -253,9 +425,15 @@ it.effect.prop(
   ],
   ([window, mode]) =>
     Effect.gen(function* checkBackstop() {
-      const { messages, synced, requests, sources, delivery } = yield* setup();
+      const { messages, synced, secondMessages, requests, sources, delivery } =
+        yield* setup();
+
       yield* Effect.gen(function* runTicks() {
-        yield* arm({ ...watch, replyWithinMs: window });
+        yield* arm({
+          ...watch,
+          sources: [account, second],
+          replyWithinMs: window,
+        });
         const inboundAt = now + 10_000;
         const deadline = inboundAt + window;
 
@@ -273,6 +451,9 @@ it.effect.prop(
           }
         );
 
+        yield* Ref.set(secondMessages, [
+          mail("cross-account-reply", deadline, { direction: "outbound" }),
+        ]);
         yield* Ref.set(messages, [mail("needs-reply", inboundAt), response]);
         yield* TestClock.setTime(deadline - 1);
         yield* Ref.set(synced, deadline - 1);

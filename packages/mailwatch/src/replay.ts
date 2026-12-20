@@ -11,6 +11,7 @@ import {
   roster,
   selectInbound,
   staleThreshold,
+  unseenSenderlessIds,
   Watch,
 } from "./mailwatch-model.ts";
 import type { AccountBaseline, Fire } from "./mailwatch-model.ts";
@@ -62,6 +63,7 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
     const source = yield* registry.forAccount(account);
     const fires: (typeof Fire.Type)[] = [];
     const candidates: (typeof AccountBaseline.Type.candidates)[number][] = [];
+    const senderlessIds: string[] = [];
     const positions = new Set<string>();
     let continuation: string | null = null;
     let horizon = requestedUntil;
@@ -87,11 +89,13 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
         return yield* new ReplayUnavailable({ reason: "source-stale" });
       }
 
+      const inWindow = messages.filter(({ date }) =>
+        inReplayWindow(date, since, until)
+      );
+
       for (const { date, messageId, threadId } of selectInbound(
         watch,
-        messages.filter((message) =>
-          inReplayWindow(message.date, since, until)
-        ),
+        inWindow,
         seen
       )) {
         seen.add(messageId);
@@ -104,6 +108,11 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
             0
           )
         );
+      }
+
+      for (const id of unseenSenderlessIds(inWindow, seen)) {
+        seen.add(id);
+        senderlessIds.push(id);
       }
 
       if (evidence.continuation === null) {
@@ -131,7 +140,7 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
         return {
           window: { since, until },
           fires,
-          baseline: { account, cursor: nextCursor, candidates },
+          baseline: { account, cursor: nextCursor, candidates, senderlessIds },
         };
       }
 

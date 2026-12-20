@@ -3,7 +3,9 @@ import type { Effect } from "effect";
 
 import type { SourceUnavailable } from "./source-unavailable.ts";
 
-export const Timestamp = Schema.Natural;
+export const Timestamp = Schema.Natural.annotate({
+  description: "Milliseconds since the Unix epoch",
+});
 
 export const Token = Schema.NonEmptyString;
 
@@ -18,7 +20,7 @@ export const Desk = Schema.NonEmptyString.check(
 
 export const LiveCursor = Schema.TaggedStruct("Live", {
   after: Token,
-  overlapMs: Duration,
+  overlapMs: Schema.optionalKey(Schema.Natural),
 });
 
 export const ReplayCursor = Schema.TaggedStruct("Replay", {
@@ -31,11 +33,17 @@ export const Cursor = Schema.Union([LiveCursor, ReplayCursor]);
 export const Message = Schema.Struct({
   messageId: Identifier,
   threadId: Identifier,
-  from: Identifier,
+  from: Schema.String.annotate({
+    description: "Bare lowercase sender address, or empty if unavailable",
+  }),
   to: Schema.Array(Identifier),
   date: Timestamp,
   direction: Schema.Literals(["inbound", "outbound"]),
   subject: Schema.String,
+  replyKey: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description:
+      "Message-ID or References evidence for future cross-source matching",
+  }),
 });
 
 export const MailboxPage = Schema.Struct({

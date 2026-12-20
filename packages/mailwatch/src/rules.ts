@@ -5,7 +5,24 @@ export const day = 86_400_000;
 export const selectsInbound = (
   message: Pick<typeof Message.Type, "direction" | "from">,
   senders: ReadonlySet<string>
-) => message.direction === "inbound" && senders.has(message.from.toLowerCase());
+) => {
+  const address = message.from.toLowerCase();
+  const separator = address.lastIndexOf("@");
+
+  if (message.direction !== "inbound" || separator <= 0) {
+    return false;
+  }
+
+  const domain = address.slice(separator + 1);
+
+  return (
+    senders.has(address) ||
+    senders.has(`@${domain}`) ||
+    [...senders].some(
+      (sender) => sender.startsWith("@*.") && domain.endsWith(sender.slice(2))
+    )
+  );
+};
 
 export const dedupeKey = (
   message: Pick<typeof Message.Type, "messageId" | "threadId">

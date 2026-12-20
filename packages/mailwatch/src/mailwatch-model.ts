@@ -30,7 +30,7 @@ export const Watch = Schema.Struct({
     Schema.isUnique()
   ),
   staleAfterMs: Schema.optionalKey(Duration),
-  overlapMs: Schema.optionalKey(Duration),
+  overlapMs: Schema.optionalKey(Schema.Natural),
   replyWithinMs: Schema.optionalKey(Duration),
 });
 
@@ -98,10 +98,13 @@ const AccountState = Schema.Struct({
   stale: Schema.Boolean,
 });
 
+const SenderlessIds = Schema.optionalKey(Schema.Array(Identifier));
+
 export const AccountBaseline = Schema.Struct({
   account: Identifier,
   cursor: Token,
   candidates: Schema.Array(Candidate),
+  senderlessIds: SenderlessIds,
 });
 
 export const WatchState = Schema.Struct({
@@ -172,6 +175,17 @@ export const selectInbound = (
   return [...selected.values()];
 };
 
+export const unseenSenderlessIds = (
+  messages: readonly (typeof InboundMetadata.Type)[],
+  seen: ReadonlySet<string>
+) => [
+  ...new Set(
+    messages.flatMap(({ from, messageId }) =>
+      from === "" && !seen.has(messageId) ? [messageId] : []
+    )
+  ),
+];
+
 const summaries = {
   Inbound: "New inbound message from a watched sender",
   SourceStale: "Mailbox source stale; check mirror sync",
@@ -235,6 +249,7 @@ const PageStaged = Domain.Event("PageStaged", {
   next: Token,
   fires: Schema.Array(Fire),
   candidates: Schema.Array(Candidate),
+  senderlessIds: SenderlessIds,
 });
 
 const BackstopChecked = Domain.Event("BackstopChecked", {
@@ -408,9 +423,20 @@ export const Watches = Domain.Aggregate("Watches", {
         return [];
       }
 
-      const inbound = selectInbound(entry.watch, messages, new Set(entry.seen));
+      const seen = new Set(entry.seen);
+      const inbound = selectInbound(entry.watch, messages, seen);
 
-      if (inbound.length === 0 && next === source.cursor) {
+      for (const { messageId } of inbound) {
+        seen.add(messageId);
+      }
+
+      const senderlessIds = unseenSenderlessIds(messages, seen);
+
+      if (
+        inbound.length === 0 &&
+        senderlessIds.length === 0 &&
+        next === source.cursor
+      ) {
         return [];
       }
 
@@ -419,6 +445,7 @@ export const Watches = Domain.Aggregate("Watches", {
           id,
           account,
           next,
+          senderlessIds,
           candidates: inbound.map(({ messageId, threadId, date }) => ({
             account,
             messageId,
@@ -512,7 +539,12 @@ export const Watches = Domain.Aggregate("Watches", {
         accounts,
         revision: 0,
         pending: [],
-        seen: [...new Set(newCandidates.map(({ messageId }) => messageId))],
+        seen: [
+          ...new Set([
+            ...newCandidates.map(({ messageId }) => messageId),
+            ...baselines.flatMap(({ senderlessIds }) => senderlessIds ?? []),
+          ]),
+        ],
         candidates: newCandidates,
       };
 
@@ -542,13 +574,20 @@ export const Watches = Domain.Aggregate("Watches", {
         ...replaceAccount(entry, account, (source) => ({ ...source, stale })),
         pending: [...entry.pending, fire],
       })),
-    PageStaged: (state, { id, account, next, fires, candidates }) =>
+    PageStaged: (
+      state,
+      { id, account, next, fires, candidates, senderlessIds }
+    ) =>
       replace(state, id, (entry) => ({
         ...replaceAccount(entry, account, (source) => ({
           ...source,
           stagedCursor: next,
         })),
-        seen: [...entry.seen, ...candidates.map(({ messageId }) => messageId)],
+        seen: [
+          ...entry.seen,
+          ...candidates.map(({ messageId }) => messageId),
+          ...(senderlessIds ?? []),
+        ],
         pending: [...entry.pending, ...fires],
         candidates: [...entry.candidates, ...candidates],
       })),
