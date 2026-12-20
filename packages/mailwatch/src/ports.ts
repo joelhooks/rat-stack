@@ -40,6 +40,7 @@ export const Message = Schema.Struct({
   date: Timestamp,
   direction: Schema.Literals(["inbound", "outbound"]),
   subject: Schema.String,
+  invite: Schema.optionalKey(Schema.Boolean),
   replyKey: Schema.optionalKey(Schema.NonEmptyString).annotate({
     description:
       "Message-ID or References evidence for future cross-source matching",
@@ -67,6 +68,10 @@ export class MailboxSource extends Context.Service<
     readonly listSince: (
       cursor: typeof Cursor.Type
     ) => Effect.Effect<typeof MailboxPage.Type, SourceUnavailable>;
+    readonly bodyContains?: (
+      messageIds: readonly (typeof Identifier.Type)[],
+      terms: readonly [string, ...string[]]
+    ) => Effect.Effect<readonly (typeof Identifier.Type)[], SourceUnavailable>;
     readonly repliesIn: (
       threadId: string,
       since: number

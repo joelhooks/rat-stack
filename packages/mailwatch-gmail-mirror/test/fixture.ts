@@ -20,6 +20,7 @@ const schema = `
     arrival_seq INTEGER
   );
   CREATE UNIQUE INDEX messages_arrival ON messages(arrival_seq);
+  CREATE VIRTUAL TABLE messages_fts USING fts5(body);
   CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
 `;
 
@@ -31,6 +32,11 @@ export interface Row {
   readonly from?: string | null;
   readonly to?: string | null;
   readonly subject?: string | null;
+  readonly body?: string;
+  readonly parts?: readonly {
+    readonly mimeType?: string;
+    readonly filename?: string;
+  }[];
   readonly deleted?: boolean;
 }
 
@@ -85,10 +91,11 @@ export const makeMirror = Effect.fnUntraced(function* makeMirror(
     file,
     add: (account: string, row: Row) => {
       const seq = nextSeq(account);
-      handle(account)
+
+      const inserted = handle(account)
         .prepare(
-          `INSERT INTO messages (id, thread_id, internal_date, labels, from_addr, to_addr, subject, deleted, arrival_seq)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO messages (id, thread_id, internal_date, labels, from_addr, to_addr, subject, attachments, deleted, arrival_seq)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           row.id,
@@ -98,9 +105,14 @@ export const makeMirror = Effect.fnUntraced(function* makeMirror(
           row.from === undefined ? "Sender <sender@example.test>" : row.from,
           row.to === undefined ? "reader@example.test" : row.to,
           row.subject === undefined ? "Synthetic" : row.subject,
+          row.parts === undefined ? null : JSON.stringify(row.parts),
           row.deleted === true ? 1 : 0,
           seq
         );
+
+      handle(account)
+        .prepare("INSERT INTO messages_fts (rowid, body) VALUES (?, ?)")
+        .run(inserted.lastInsertRowid, row.body ?? "");
 
       return seq;
     },

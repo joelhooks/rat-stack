@@ -11,7 +11,12 @@ import {
   Timestamp,
   Token,
 } from "./ports.ts";
-import { dedupeKey, selectsInbound, sourceIsStale } from "./rules.ts";
+import {
+  dedupeKey,
+  matchesSelector,
+  matchesSender,
+  sourceIsStale,
+} from "./rules.ts";
 
 const StreamId = Schema.Literal("mailwatch").pipe(
   Schema.brand("Mailwatch/Roster")
@@ -25,7 +30,9 @@ export const Watch = Schema.Struct({
   id: WatchId,
   owner: Desk,
   senders: Schema.Array(Identifier).check(Schema.isMinLength(1)),
+  excludeSenders: Schema.optionalKey(Schema.Array(Identifier)),
   subjectTerms: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  bodyTerms: Schema.optionalKey(Schema.NonEmptyArray(Schema.NonEmptyString)),
   sources: Schema.Array(Identifier).check(
     Schema.isMinLength(1),
     Schema.isUnique()
@@ -77,6 +84,8 @@ export const Candidate = Schema.Struct({
   messageId: Identifier,
   threadId: Identifier,
   date: Timestamp,
+  from: Schema.optionalKey(Schema.String),
+  invite: Schema.optionalKey(Schema.Boolean),
 });
 
 export const BackstopFinding = Schema.Struct({
@@ -91,7 +100,23 @@ const InboundMetadata = Schema.Struct({
   from: Message.fields.from,
   direction: Message.fields.direction,
   subject: Message.fields.subject,
+  invite: Message.fields.invite,
 });
+
+export const candidateFor = (
+  account: string,
+  { date, messageId, threadId, from, invite }: typeof InboundMetadata.Type
+): typeof Candidate.Type => ({
+  account,
+  date,
+  messageId,
+  threadId,
+  from,
+  invite: invite ?? false,
+});
+
+export const isBackstopCandidate = ({ invite }: typeof Candidate.Type) =>
+  invite !== true;
 
 const AccountState = Schema.Struct({
   account: Identifier,
@@ -154,22 +179,43 @@ const replace = (
   ),
 });
 
-export const selectInbound = (
+export const unseenInbound = (
   watch: typeof Watch.Type,
   messages: readonly (typeof InboundMetadata.Type)[],
   seen: ReadonlySet<string>
 ) => {
   const senders = new Set(watch.senders.map((sender) => sender.toLowerCase()));
+
+  const excluded = new Set(
+    watch.excludeSenders?.map((sender) => sender.toLowerCase())
+  );
+
+  return messages.filter(
+    (message) =>
+      !seen.has(dedupeKey(message)) && matchesSender(message, senders, excluded)
+  );
+};
+
+export const selectInbound = (
+  watch: typeof Watch.Type,
+  messages: readonly (typeof InboundMetadata.Type)[],
+  seen: ReadonlySet<string>,
+  bodyMatches: readonly string[]
+) => {
   const terms = watch.subjectTerms?.map((term) => term.toLowerCase());
+  const matchingBodies = new Set(bodyMatches);
   const selected = new Map<string, typeof InboundMetadata.Type>();
 
-  for (const message of messages) {
+  for (const message of unseenInbound(watch, messages, seen)) {
     const key = dedupeKey(message);
+    const noTerms = terms === undefined && watch.bodyTerms === undefined;
+    const subject = message.subject.toLowerCase();
 
     if (
-      selectsInbound(message, senders, terms) &&
-      !seen.has(key) &&
-      !selected.has(key)
+      !selected.has(key) &&
+      (noTerms ||
+        terms?.some((term) => subject.includes(term)) === true ||
+        (watch.bodyTerms !== undefined && matchingBodies.has(key)))
     ) {
       selected.set(key, message);
     }
@@ -311,6 +357,7 @@ export const StagePage = Domain.Command("StagePage", {
     ...WatchVersion,
     next: Token,
     messages: Schema.Array(InboundMetadata),
+    bodyMatches: Schema.Array(Identifier),
   },
   events: [PageStaged],
   rejects: [WatchChanged],
@@ -411,7 +458,10 @@ export const Watches = Domain.Aggregate("Watches", {
 
       return [];
     },
-    StagePage: (state, { id, account, revision, next, messages }) => {
+    StagePage: (
+      state,
+      { id, account, revision, next, messages, bodyMatches }
+    ) => {
       const entry = findWatch(state, id);
       const source = entry && findAccount(entry, account);
 
@@ -424,7 +474,7 @@ export const Watches = Domain.Aggregate("Watches", {
       }
 
       const seen = new Set(entry.seen);
-      const inbound = selectInbound(entry.watch, messages, seen);
+      const inbound = selectInbound(entry.watch, messages, seen, bodyMatches);
 
       for (const { messageId } of inbound) {
         seen.add(messageId);
@@ -446,12 +496,7 @@ export const Watches = Domain.Aggregate("Watches", {
           account,
           next,
           senderlessIds,
-          candidates: inbound.map(({ messageId, threadId, date }) => ({
-            account,
-            messageId,
-            threadId,
-            date,
-          })),
+          candidates: inbound.map((message) => candidateFor(account, message)),
           fires: inbound.map(({ messageId, threadId }) =>
             fireFor(
               entry.watch,
@@ -535,7 +580,16 @@ export const Watches = Domain.Aggregate("Watches", {
         stale: false,
       }));
 
-      const newCandidates = baselines.flatMap(({ candidates }) => candidates);
+      const selected = baselines.flatMap(({ candidates }) => candidates);
+      const newCandidates = selected.filter(isBackstopCandidate);
+
+      const refreshed = new Map(
+        selected.map((candidate) => [candidate.messageId, candidate])
+      );
+
+      const excluded = new Set(
+        watch.excludeSenders?.map((sender) => sender.toLowerCase())
+      );
 
       const started = {
         watch,
@@ -545,7 +599,7 @@ export const Watches = Domain.Aggregate("Watches", {
         pending: [],
         seen: [
           ...new Set([
-            ...newCandidates.map(({ messageId }) => messageId),
+            ...selected.map(({ messageId }) => messageId),
             ...baselines.flatMap(({ senderlessIds }) => senderlessIds ?? []),
           ]),
         ],
@@ -567,7 +621,23 @@ export const Watches = Domain.Aggregate("Watches", {
               watch.replyWithinMs === undefined
                 ? []
                 : [
-                    ...entry.candidates,
+                    ...entry.candidates.flatMap((candidate) => {
+                      const evidence = refreshed.get(candidate.messageId);
+
+                      const known =
+                        evidence?.account === candidate.account
+                          ? evidence
+                          : candidate;
+
+                      const senderAllowed =
+                        excluded.size === 0 ||
+                        (known.from !== undefined &&
+                          !matchesSelector(known.from.toLowerCase(), excluded));
+
+                      return isBackstopCandidate(known) && senderAllowed
+                        ? [known]
+                        : [];
+                    }),
                     ...newCandidates.filter(
                       ({ messageId }) => !entry.seen.includes(messageId)
                     ),
@@ -599,7 +669,7 @@ export const Watches = Domain.Aggregate("Watches", {
         candidates:
           entry.watch.replyWithinMs === undefined
             ? entry.candidates
-            : [...entry.candidates, ...candidates],
+            : [...entry.candidates, ...candidates.filter(isBackstopCandidate)],
       })),
     BackstopChecked: (state, { id, closed, fires }) =>
       replace(state, id, (entry) => ({

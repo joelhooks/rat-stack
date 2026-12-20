@@ -12,8 +12,19 @@ To disable, stop the timer, or replace its CLI seam with `@rat-stack/mailwatch/o
 
 ## Watch options
 
-- `subjectTerms` is optional. If present, an inbound message must match a sender selector **and** contain at least one term anywhere in its subject. Matching ignores case and treats terms as literal substrings, not regular expressions. Empty terms are invalid. An empty list matches nothing; omit the field to match any subject.
-- `replyWithinMs` enables the `Unanswered` backstop and sets the deadline in milliseconds after the inbound message. Omit it to turn the backstop off in replay, arm preview and live ticks.
+A message must be inbound, match a `senders` selector, and match no `excludeSenders` selector. Exclusions use the same address and domain selectors as inclusions, and always win.
+
+| Subject terms | Body terms | Text needed after sender selection |
+| ------------- | ---------- | ---------------------------------- |
+| Omitted       | Omitted    | None                               |
+| Set           | Omitted    | A subject match                    |
+| Omitted       | Set        | A body match                       |
+| Set           | Set        | A subject **or** a body match      |
+
+Each match is a literal, case-insensitive substring, anywhere in that field. Empty terms are invalid. `bodyTerms`, when present, must contain at least one term. An explicit empty `subjectTerms` list matches no subject but can still take the body branch if configured.
+
+- `replyWithinMs` enables the `Unanswered` backstop and sets when a message first becomes eligible to be checked, in milliseconds after the inbound message. Omit it to turn off the backstop in replay, arm preview and live ticks. Invites can fire inbound but never start a backstop when the source marks them.
+- Re-arming applies exclusions to previously tracked backstop candidates. When exclusions are set, pre-upgrade candidates without sender evidence are dropped unless the current replay supplies that evidence.
 - **Breaking default change:** existing stored definitions still decode without rewriting the database. Watches that already specify a deadline keep that deadline. Watches with no deadline stop creating `Unanswered` notices; to keep the old one-day deadline, re-arm with `replyWithinMs: 86400000`. Re-arming without a deadline clears tracked reply candidates. Already committed notices still follow the normal delivery and retry rules.
 
 ## Mirror contract
@@ -23,7 +34,8 @@ To disable, stop the timer, or replace its CLI seam with `@rat-stack/mailwatch/o
 - All timestamps (`Message.date`, `Reply.date`, `ReplayCursor.since`, `MailboxPage.syncedAt`, replay windows and the reply lookup's `since`) are epoch milliseconds. Durations are milliseconds. `syncedAt` is the account's upstream successful-pass time (`fresh_at`), not query time. The mirror syncs every 15 minutes; stale means more than two hours behind by default. A fresh tick clears a previously stale account once.
 - Cursors are opaque and scoped to one account. The cartridge checks token equality but does not parse or order tokens. For `Live`, return messages in source order. With an exact cursor, return every arrival strictly after the committed cursor, even if its message date is old. Set the watch's `overlapMs` to `0` for an exact source; omitted or zero overlap on the port requests no overlap. For a source without an exact cursor, re-read the requested overlap behind the committed cursor in one snapshot. The watch defaults to twice its stale threshold for those sources. A late message outside that source's overlap is not guaranteed to appear. Returned matching messages fire once per watch by message ID, including in a known thread.
 - For `Replay`, return one stable snapshot through every continuation and its matching live cursor, including arrivals excluded by the date window. Pre-baseline means at or before that cursor, not older than a date. Replay and baseline can bound selection by message date; live ticks do not. Do not advance a cursor just because a read happened.
-- Backstop lookups use the same source and thread as the inbound message. A reply sent from another account can read as unanswered. Only strictly later outbound mail at or before the deadline counts. Do not declare a message unanswered until mirror freshness covers the deadline. `Message.replyKey` can carry Message-ID or References evidence for future cross-source matching; the cartridge does not use it today.
+- `bodyContains(messageIds, terms)` is optional and scoped to the account already resolved by `MailboxSources`. It returns only matching IDs, once per page of eligible IDs. Never return body text or include it in error diagnostics. A body watch cannot arm or replay against an unsupported source. A failed body lookup leaves that page unstaged for retry.
+- Backstop lookups use the same source and thread as the inbound message. A reply sent from another account can read as unanswered. Any strictly later outbound reply at or before the check time counts, even after the deadline. Replay and arm check through their replay horizon. Live ticks check through the tick time and wait until mirror freshness covers the deadline before declaring the message unanswered. `Message.invite: true` reports a calendar invite. `Message.replyKey` can carry Message-ID or References evidence for future cross-source matching; the cartridge does not use it today.
 - Delivery is at least once. A receipt means the recipient accepted the fire. If delivery or receipt is uncertain, the host can see the same `fireId` again after restart. A consumer that needs exactly-once effects must dedupe by that ID.
 
 `src/ports.ts`, `src/mailbox-sources.ts` and `src/delivery.ts` are the contract for adapter implementers. Test with the fake layers first; do not copy a production inbox into a fixture.

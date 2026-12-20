@@ -1,9 +1,12 @@
 import { Clock, Effect, Schema } from "effect";
 
+import { bodyLookupFor } from "./body-matches.ts";
 import {
   ArmWatch,
   Watches,
+  candidateFor,
   fireFor,
+  isBackstopCandidate,
   InboundNotice,
   UnansweredNotice,
   overlapWindow,
@@ -20,7 +23,7 @@ import {
   day,
   dueForBackstop,
   inReplayWindow,
-  replyOnTime,
+  replyByCheck,
   sourceIsStale,
 } from "./rules.ts";
 
@@ -60,6 +63,7 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
   ) {
     const registry = yield* MailboxSources;
     const source = yield* registry.forAccount(account);
+    const bodyLookup = yield* bodyLookupFor(watch, source);
     const fires: (typeof Fire.Type)[] = [];
     const candidates: (typeof AccountBaseline.Type.candidates)[number][] = [];
     const senderlessIds: string[] = [];
@@ -92,13 +96,12 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
         inReplayWindow(date, since, until)
       );
 
-      for (const { date, messageId, threadId } of selectInbound(
-        watch,
-        inWindow,
-        seen
-      )) {
+      const bodyMatches = bodyLookup ? yield* bodyLookup(inWindow, seen) : [];
+
+      for (const message of selectInbound(watch, inWindow, seen, bodyMatches)) {
+        const { messageId, threadId } = message;
         seen.add(messageId);
-        candidates.push({ account, messageId, threadId, date });
+        candidates.push(candidateFor(account, message));
         fires.push(
           fireFor(
             watch,
@@ -118,7 +121,9 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
         const window = watch.replyWithinMs;
 
         if (window !== undefined) {
-          for (const { date, messageId, threadId } of candidates) {
+          for (const { date, messageId, threadId } of candidates.filter(
+            isBackstopCandidate
+          )) {
             if (!dueForBackstop(date, syncedAt, until, window)) {
               continue;
             }
@@ -127,7 +132,7 @@ const replayAccount = Effect.fn("Mailwatch.replayAccount")(
 
             if (
               !replies.some((reply) =>
-                replyOnTime(reply, { date, threadId }, window)
+                replyByCheck(reply, { date, threadId }, until)
               )
             ) {
               fires.push(
