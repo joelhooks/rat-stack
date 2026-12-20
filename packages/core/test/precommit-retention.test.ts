@@ -1,11 +1,12 @@
 import { it } from "@effect/vitest";
 import { Arbitrary, Effect, Schema } from "effect";
-import { expect } from "vitest";
+import { describe, expect } from "vitest";
 
-const { execFileSync, spawnSync } =
+const { execFileSync, spawn, spawnSync } =
   process.getBuiltinModule("node:child_process");
 
 const {
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -25,6 +26,8 @@ const events = process.getBuiltinModule("node:events");
 const path = process.getBuiltinModule("node:path");
 
 const url = process.getBuiltinModule("node:url");
+
+const { createInterface } = process.getBuiltinModule("node:readline");
 
 const join = (...parts: string[]) => path.join(...parts);
 
@@ -214,6 +217,140 @@ it("keeps a count floor for quiet repos and a seven-day floor for busy repos, ev
   });
 });
 
+describe.skipIf(process.platform !== "linux")("Linux tree holders", () => {
+  it.prop(
+    "prunes only old unheld private trees and does not follow symlinks",
+    {
+      entries: Arbitrary.array(
+        Arbitrary.schema(
+          Schema.Struct({
+            age: Schema.Int.check(
+              Schema.isBetween({ minimum: 1, maximum: 48 })
+            ),
+            held: Schema.Boolean,
+          })
+        ),
+        { minLength: 1, maxLength: 12 }
+      ),
+      customAge: Schema.Boolean,
+    },
+    ({ entries, customAge }) => {
+      inFixture((root, home) => {
+        const cutoff = customAge ? 12 : 24;
+        const outside = join(root, "outside");
+        mkdirSync(outside);
+        writeFileSync(join(outside, "keep"), "outside tree");
+        symlinkSync(outside, join(home, "tree-linked"), "dir");
+
+        const trees = [
+          { name: "tree-cwd", age: 48, held: true },
+          { name: "tree-arg", age: 48, held: true },
+          { name: "tree-arg-suffix", age: 48, held: false },
+          { name: "tree-between-cutoffs", age: 18, held: false },
+          ...entries.map((entry, index) => ({
+            ...entry,
+            name: `tree-${index}`,
+          })),
+        ];
+
+        for (const tree of trees) {
+          const directory = join(home, tree.name);
+          mkdirSync(directory, { mode: 0o700 });
+          symlinkSync(outside, join(directory, "linked"), "dir");
+          const timestamp = now - tree.age * 3600 + 1800;
+          utimesSync(directory, timestamp, timestamp);
+        }
+
+        const proc = join(root, "proc");
+        const holder = join(proc, "321");
+        mkdirSync(holder, { recursive: true });
+        symlinkSync(holder, join(proc, "self"), "dir");
+        symlinkSync(join(home, "tree-cwd"), join(holder, "cwd"), "dir");
+        writeFileSync(
+          join(holder, "cmdline"),
+          trees
+            .slice(1)
+            .flatMap(({ name, held }) =>
+              held ? [`--path=${join(home, name, "workspace")}`] : []
+            )
+            .join("\0")
+        );
+
+        const env: NodeJS.ProcessEnv = fixtureEnv(root, 0);
+
+        if (customAge) {
+          env.RAT_PRECOMMIT_TREE_MAX_AGE_HOURS = "12";
+        }
+
+        const run = (procRoot: string) =>
+          evaluate(
+            `${retention}\nprunePrecommit(${JSON.stringify(root)}, ${JSON.stringify(procRoot)});`,
+            [],
+            home,
+            env
+          );
+
+        const unavailable = run(join(root, "absent-proc"));
+        expect(unavailable.status).toBe(0);
+        expect(unavailable.stderr).toContain("could not prune private trees");
+        expect(readdirSync(home).toSorted()).toEqual(
+          ["tree-linked", ...trees.map(({ name }) => name)].toSorted()
+        );
+
+        const result = run(proc);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(readdirSync(home).toSorted()).toEqual(
+          [
+            "tree-linked",
+            ...trees.flatMap(({ age, held, name }) =>
+              held || age <= cutoff ? [name] : []
+            ),
+          ].toSorted()
+        );
+        expect(readFileSync(join(outside, "keep"), "utf-8")).toBe(
+          "outside tree"
+        );
+      });
+    },
+    { arbitrary: { runs: 20 } }
+  );
+});
+
+const makeHookRepo = (root: string, gate: string) => {
+  const repo = join(root, "repo");
+  const bin = join(root, "bin");
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  mkdirSync(bin);
+  writeFileSync(join(bin, "pnpm"), gate, { mode: 0o755 });
+
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        ...args,
+      ],
+      { cwd: repo }
+    );
+
+  git("init", "-q", "--template=");
+  git("commit", "-q", "--allow-empty", "-m", "fixture");
+  writeFileSync(join(repo, "scripts/path-fence.ts"), "export {};\n");
+  writeFileSync(join(repo, "scripts/precommit-retention.ts"), retention);
+  git("add", "scripts");
+  symlinkSync(
+    url.fileURLToPath(new URL("../../../node_modules", import.meta.url)),
+    join(repo, "node_modules"),
+    "dir"
+  );
+
+  return { repo, bin, git };
+};
+
 const readWarning = Effect.fnUntraced(function* readWarning(log: string) {
   const watcher = yield* Effect.acquireRelease(
     Effect.sync(() => watch(log)),
@@ -243,45 +380,17 @@ it.live(
         (fixture) => Effect.sync(fixture.cleanup)
       );
 
-      const repo = join(root, "repo");
-      const bin = join(root, "bin");
+      const { repo, bin } = makeHookRepo(
+        root,
+        '#!/bin/sh\nif [ "$1" = turbo ]; then\n  echo gate-ran >&2\n  exit "$GATE_STATUS"\nfi\n'
+      );
+
       const outside = join(root, "outside");
-      mkdirSync(join(repo, "scripts"), { recursive: true });
-      mkdirSync(bin);
       mkdirSync(outside);
       const sentinel = join(outside, "0000000000000000.tar.zst");
       writeFileSync(sentinel, "external archive");
       utimesSync(sentinel, now - 99 * day, now - 99 * day);
       symlinkSync(outside, join(home, "cache"), "dir");
-      writeFileSync(
-        join(bin, "pnpm"),
-        '#!/bin/sh\nif [ "$1" = turbo ]; then\n  echo gate-ran >&2\n  exit "$GATE_STATUS"\nfi\n',
-        { mode: 0o755 }
-      );
-
-      const git = (...args: string[]) =>
-        execFileSync(
-          "git",
-          [
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.test",
-            ...args,
-          ],
-          { cwd: repo }
-        );
-
-      git("init", "-q", "--template=");
-      git("commit", "-q", "--allow-empty", "-m", "fixture");
-      writeFileSync(join(repo, "scripts/path-fence.ts"), "export {};\n");
-      writeFileSync(join(repo, "scripts/precommit-retention.ts"), retention);
-      git("add", "scripts");
-      symlinkSync(
-        url.fileURLToPath(new URL("../../../node_modules", import.meta.url)),
-        join(repo, "node_modules"),
-        "dir"
-      );
 
       const assertGate = Effect.fnUntraced(function* assertGate(
         gateStatus: number
@@ -296,6 +405,9 @@ it.live(
 
         expect(result.stderr).toContain("gate-ran");
         expect(result.status).toBe(gateStatus === 0 ? 0 : 1);
+        expect(readdirSync(home).some((name) => name.startsWith("tree-"))).toBe(
+          false
+        );
 
         const log = /retention warnings, if any, at (?<log>[^\n]+)\n/u.exec(
           result.stdout
@@ -317,5 +429,117 @@ it.live(
 
       yield* assertGate(0);
       yield* assertGate(9);
+    }).pipe(Effect.scoped)
+);
+
+const isLive = (pid: number) => {
+  const stat = `/proc/${pid}/stat`;
+
+  if (!existsSync(stat)) {
+    return false;
+  }
+
+  const fields = readFileSync(stat, "utf-8");
+
+  return (
+    fields.slice(fields.lastIndexOf(")") + 2, fields.lastIndexOf(")") + 3) !==
+    "Z"
+  );
+};
+
+it.live.skipIf(process.platform !== "linux")(
+  "on TERM the hook kills a stubborn grandchild in its validation group and removes its tree",
+  () =>
+    Effect.gen(function* interruptValidation() {
+      const { root, home } = yield* Effect.acquireRelease(
+        Effect.sync(makeFixture),
+        (fixture) => Effect.sync(fixture.cleanup)
+      );
+
+      const { repo, bin, git } = makeHookRepo(
+        root,
+        '#!/bin/sh\nif [ "$1" = turbo ]; then\n  exec "$NODE" scripts/gate.cjs\nfi\n'
+      );
+
+      writeFileSync(
+        join(repo, "scripts/gate.cjs"),
+        `
+      require("node:child_process").spawn(process.execPath, ["-e", \`
+        process.on("SIGTERM", () => {});
+        console.error("ready %d %d", process.pid, process.ppid);
+        setInterval(() => {}, 60_000);
+      \`], { stdio: ["pipe", "ignore", "inherit"] });
+    `
+      );
+      git("add", "scripts/gate.cjs");
+
+      const env = fixtureEnv(root, 0);
+
+      const child = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          spawn(
+            process.execPath,
+            ["--input-type=module-typescript", "-e", hook],
+            {
+              cwd: repo,
+              env: {
+                ...env,
+                NODE: process.execPath,
+                PATH: [bin, env.PATH].join(path.delimiter),
+              },
+              stdio: ["ignore", "ignore", "pipe"],
+            }
+          )
+        ),
+        (handle) =>
+          Effect.sync(() => {
+            handle.kill("SIGTERM");
+          })
+      );
+
+      const lines = yield* Effect.acquireRelease(
+        Effect.sync(() => createInterface({ input: child.stderr })),
+        (reader) =>
+          Effect.sync(() => {
+            reader.close();
+          })
+      );
+
+      const ready = yield* Effect.promise<readonly unknown[]>((signal) =>
+        events.once(lines, "line", { signal })
+      );
+
+      const [line] = ready;
+
+      const readiness = /^ready (?<pid>\d+) (?<parent>\d+)$/u.exec(
+        String(line)
+      )?.groups;
+
+      if (readiness === undefined) {
+        throw new Error(`Validation did not start: ${String(line)}`);
+      }
+
+      const pids = [Number(readiness.pid), Number(readiness.parent)];
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const pid of pids) {
+            if (isLive(pid)) {
+              process.kill(pid, "SIGKILL");
+            }
+          }
+        })
+      );
+      expect(pids.every((pid) => isLive(pid))).toBe(true);
+      expect(readdirSync(home).some((name) => name.startsWith("tree-"))).toBe(
+        true
+      );
+
+      const exited = events.once(child, "exit");
+      child.kill("SIGTERM");
+      expect(yield* Effect.promise(() => exited)).toEqual([143, null]);
+      expect(pids.filter((pid) => isLive(pid))).toEqual([]);
+      expect(readdirSync(home).some((name) => name.startsWith("tree-"))).toBe(
+        false
+      );
     }).pipe(Effect.scoped)
 );
