@@ -20,7 +20,11 @@ const schema = `
     arrival_seq INTEGER
   );
   CREATE UNIQUE INDEX messages_arrival ON messages(arrival_seq);
-  CREATE VIRTUAL TABLE messages_fts USING fts5(body);
+  CREATE VIRTUAL TABLE fts USING fts5(
+    id UNINDEXED, subject, from_addr, to_addr, body, attachments,
+    tokenize='unicode61 remove_diacritics 2'
+  );
+  CREATE TABLE fts_map (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL);
   CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
 `;
 
@@ -34,8 +38,9 @@ export interface Row {
   readonly subject?: string | null;
   readonly body?: string;
   readonly parts?: readonly {
-    readonly mimeType?: string;
-    readonly filename?: string;
+    readonly name?: string;
+    readonly type?: string;
+    readonly size?: number;
   }[];
   readonly deleted?: boolean;
 }
@@ -92,7 +97,7 @@ export const makeMirror = Effect.fnUntraced(function* makeMirror(
     add: (account: string, row: Row) => {
       const seq = nextSeq(account);
 
-      const inserted = handle(account)
+      handle(account)
         .prepare(
           `INSERT INTO messages (id, thread_id, internal_date, labels, from_addr, to_addr, subject, attachments, deleted, arrival_seq)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -110,9 +115,13 @@ export const makeMirror = Effect.fnUntraced(function* makeMirror(
           seq
         );
 
+      const ftsRow = handle(account)
+        .prepare("INSERT INTO fts (id, body) VALUES (?, ?)")
+        .run(row.id, row.body ?? "");
+
       handle(account)
-        .prepare("INSERT INTO messages_fts (rowid, body) VALUES (?, ?)")
-        .run(inserted.lastInsertRowid, row.body ?? "");
+        .prepare("INSERT INTO fts_map (id, fts_rowid) VALUES (?, ?)")
+        .run(row.id, ftsRow.lastInsertRowid);
 
       return seq;
     },
