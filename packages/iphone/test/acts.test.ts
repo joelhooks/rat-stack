@@ -86,6 +86,14 @@ const locationAlert = {
   buttons: ["Don't Allow", "Allow Once", "Allow While Using App"],
 } as const;
 
+const operationFaults = [
+  new Locked(),
+  new Disconnected(),
+  new DeveloperModeOff(),
+  new Unavailable(),
+  new SystemAlert({ kind: "LocationPermission" }),
+];
+
 const setup = (phone: FakePhone, person = "person-a") => {
   const fake = makeFakePhone(phone);
 
@@ -146,10 +154,32 @@ it.effect("the fake passes the published act and location vectors", () =>
       ],
     ]);
 
+    const faults = new Map(
+      operationFaults.map((failure) => [
+        `operation-fault-${failure._tag}`,
+        failure,
+      ])
+    );
+
+    const ready = fixture([element("Details")]);
+
+    const privateTarget = {
+      ...element("Details"),
+      visibility: Owned.make({ owner: "person-b" }),
+    };
+
+    fixtures.set(
+      "other-owned-details-button",
+      fixture([], { elements: { elements: [privateTarget], truncated: false } })
+    );
+
     const results = yield* runIphoneActionVectors(
       suite,
       Effect.fnUntraced(function* open(vector) {
-        const phone = fixtures.get(vector.fixture);
+        const fault = faults.get(vector.fixture);
+
+        const phone =
+          fault === undefined ? fixtures.get(vector.fixture) : ready;
 
         if (phone === undefined) {
           return yield* Effect.fail("Missing synthetic fixture");
@@ -158,7 +188,18 @@ it.effect("the fake passes the published act and location vectors", () =>
         const fake = makeFakePhone(phone);
 
         return {
-          driver: fake.driver,
+          driver:
+            fault === undefined
+              ? fake.driver
+              : {
+                  ...fake.driver,
+                  commitAct: Effect.fn("Fixture.commitFault")(() =>
+                    Effect.fail(fault)
+                  ),
+                  personLocation: Effect.fn("Fixture.locationFault")(() =>
+                    Effect.fail(fault)
+                  ),
+                },
           commands: Effect.sync(() =>
             fake.actCommands.map((command) => command._tag)
           ),
@@ -523,6 +564,110 @@ it.effect(
       );
       expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
         "test.home"
+      );
+    })
+);
+
+const isSystemAlert = Schema.is(SystemAlert);
+
+const dismissThenTap = tapElement({
+  kind: "Button",
+  label: "Details",
+  dismissAlerts: ["LocationPermission"],
+});
+
+it.effect(
+  "an allowed dismissal preserves typed failures at commit and reinspection without tapping",
+  () =>
+    Effect.gen(function* dismissalFaults() {
+      for (const fault of operationFaults) {
+        for (const phase of ["commit", "reinspect"] as const) {
+          if (phase === "reinspect" && isSystemAlert(fault)) {
+            continue;
+          }
+
+          const fake = setup(
+            fixture([element("Details")], { alerts: [locationAlert] })
+          );
+
+          const attempted: string[] = [];
+
+          const driver = {
+            ...fake.driver,
+            commitAct: Effect.fn("Fixture.dismissalCommit")(function* commitAct(
+              input: typeof ActCommit.Type
+            ) {
+              attempted.push(input.command._tag);
+
+              if (phase === "commit") {
+                return yield* fault;
+              }
+
+              return yield* fake.driver.commitAct(input);
+            }),
+            inspectAct: Effect.fn("Fixture.dismissalInspect")(
+              (input: Parameters<typeof fake.driver.inspectAct>[0]) =>
+                phase === "reinspect" &&
+                fake.actCommands.length > 0 &&
+                !isSystemAlert(fault)
+                  ? Effect.fail(fault)
+                  : fake.driver.inspectAct(input)
+            ),
+          };
+
+          const failure = yield* dismissThenTap.pipe(
+            Effect.flip,
+            Effect.provideService(IphoneDriver, driver),
+            Effect.provide(fake.host),
+            Effect.provideService(CurrentCaller, "synthetic-session")
+          );
+
+          expect(failure).toBe(fault);
+          expect(attempted).toEqual(["DismissAlert"]);
+          expect(fake.actCommands.map((command) => command._tag)).toEqual(
+            phase === "commit" ? [] : ["DismissAlert"]
+          );
+          expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+            "test.origin"
+          );
+        }
+      }
+    })
+);
+
+it.effect(
+  "revocation during dismissal verification preserves PrivateContent and makes no commit",
+  () =>
+    Effect.gen(function* revokedDismissal() {
+      const fake = setup(
+        fixture([element("Details")], { alerts: [locationAlert] })
+      );
+
+      let lookups = 0;
+
+      const failure = yield* dismissThenTap.pipe(
+        Effect.flip,
+        Effect.provideService(IphoneSessions, {
+          find: Effect.fn("Fixture.dismissalSession")(() => {
+            lookups += 1;
+
+            return lookups === 1
+              ? Effect.succeedSome({
+                  principalClass: "shitrat-session",
+                  person: "person-a",
+                })
+              : Effect.succeedNone;
+          }),
+        }),
+        Effect.provide(fake.host),
+        Effect.provideService(CurrentCaller, "synthetic-session")
+      );
+
+      expect(failure).toBeInstanceOf(PrivateContent);
+      expect(fake.calls).toContain("inspectAct");
+      expect(fake.calls).not.toContain("commitAct");
+      expect((yield* fake.driver.currentApp({})).app.bundleId).toBe(
+        "test.origin"
       );
     })
 );

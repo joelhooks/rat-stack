@@ -203,6 +203,527 @@
       ],
       "commands": [],
       "foreground": "test.origin"
+    },
+    {
+      "id": "launchApp-Locked",
+      "fixture": "operation-fault-Locked",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "Locked"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "launchApp-Disconnected",
+      "fixture": "operation-fault-Disconnected",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "Disconnected"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "launchApp-DeveloperModeOff",
+      "fixture": "operation-fault-DeveloperModeOff",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "DeveloperModeOff"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "launchApp-Unavailable",
+      "fixture": "operation-fault-Unavailable",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "launchApp-SystemAlert",
+      "fixture": "operation-fault-SystemAlert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "launchApp",
+            "input": {
+              "app": "test.target"
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "tapElement-Locked",
+      "fixture": "operation-fault-Locked",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "Locked"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "tapElement-Disconnected",
+      "fixture": "operation-fault-Disconnected",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "Disconnected"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "tapElement-DeveloperModeOff",
+      "fixture": "operation-fault-DeveloperModeOff",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "DeveloperModeOff"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "tapElement-Unavailable",
+      "fixture": "operation-fault-Unavailable",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "tapElement-SystemAlert",
+      "fixture": "operation-fault-SystemAlert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "pressButton-Locked",
+      "fixture": "operation-fault-Locked",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "pressButton",
+            "input": {
+              "button": "home"
+            }
+          },
+          "expect": {
+            "outcome": "Locked"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "pressButton-Disconnected",
+      "fixture": "operation-fault-Disconnected",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "pressButton",
+            "input": {
+              "button": "home"
+            }
+          },
+          "expect": {
+            "outcome": "Disconnected"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "pressButton-DeveloperModeOff",
+      "fixture": "operation-fault-DeveloperModeOff",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "pressButton",
+            "input": {
+              "button": "home"
+            }
+          },
+          "expect": {
+            "outcome": "DeveloperModeOff"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "pressButton-Unavailable",
+      "fixture": "operation-fault-Unavailable",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "pressButton",
+            "input": {
+              "button": "home"
+            }
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "pressButton-SystemAlert",
+      "fixture": "operation-fault-SystemAlert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "pressButton",
+            "input": {
+              "button": "home"
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "restoreForeground-Locked",
+      "fixture": "operation-fault-Locked",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "Locked"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "restoreForeground-Disconnected",
+      "fixture": "operation-fault-Disconnected",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "Disconnected"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "restoreForeground-DeveloperModeOff",
+      "fixture": "operation-fault-DeveloperModeOff",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "DeveloperModeOff"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "restoreForeground-Unavailable",
+      "fixture": "operation-fault-Unavailable",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "restoreForeground-SystemAlert",
+      "fixture": "operation-fault-SystemAlert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "restoreForeground",
+            "input": {}
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "personLocation-Locked",
+      "fixture": "operation-fault-Locked",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "Locked"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "personLocation-Disconnected",
+      "fixture": "operation-fault-Disconnected",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "Disconnected"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "personLocation-DeveloperModeOff",
+      "fixture": "operation-fault-DeveloperModeOff",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "DeveloperModeOff"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "personLocation-Unavailable",
+      "fixture": "operation-fault-Unavailable",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "personLocation-SystemAlert",
+      "fixture": "operation-fault-SystemAlert",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "SystemAlert",
+            "alert": "LocationPermission"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
+    },
+    {
+      "id": "act-private-target",
+      "fixture": "other-owned-details-button",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent"
+          }
+        }
+      ],
+      "commands": [],
+      "foreground": "test.origin"
     }
   ]
 }
