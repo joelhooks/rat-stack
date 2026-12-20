@@ -148,7 +148,7 @@ it.effect(
         expect(yield* lookup(requested, ["never", "*"])).toEqual(["literal"]);
         expect(JSON.stringify(page)).not.toContain("private-canary");
 
-        mirror.exec(account, "DROP TABLE messages_fts");
+        mirror.exec(account, "DROP TABLE fts");
         const failure = yield* Effect.flip(lookup(requested, [literal]));
         expect(failure.operation).toBe("bodyContains");
         expect(JSON.stringify(failure)).not.toContain("private-canary");
@@ -164,17 +164,19 @@ it.effect(
         mirror.add(account, {
           id: "mime",
           date: now,
-          parts: [{ mimeType: "Text/Calendar; method=REQUEST" }],
+          parts: [
+            { name: "invite.ics", type: "Text/Calendar; method=REQUEST" },
+          ],
         });
         mirror.add(account, {
           id: "extension",
           date: now,
-          parts: [{ filename: "Meeting.ICS" }],
+          parts: [{ name: "Meeting.ICS", type: "application/ics" }],
         });
         mirror.add(account, {
           id: "ordinary",
           date: now,
-          parts: [{ filename: "backup.ics.txt", mimeType: "text/plain" }],
+          parts: [{ name: "backup.ics.txt", type: "text/plain" }],
         });
         mirror.add(account, { id: "no-parts", date: now });
         const page = yield* live("0");

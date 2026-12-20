@@ -119,8 +119,8 @@ const decodeParts = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Array(
       Schema.Struct({
-        mimeType: Schema.optionalKey(Schema.String),
-        filename: Schema.optionalKey(Schema.String),
+        type: Schema.optionalKey(Schema.String),
+        name: Schema.optionalKey(Schema.String),
       })
     )
   )
@@ -128,9 +128,9 @@ const decodeParts = Schema.decodeUnknownOption(
 
 const hasInvite = (parts: string | null) =>
   Option.getOrElse(decodeParts(parts), () => []).some(
-    ({ mimeType, filename }) =>
-      mimeType?.split(";", 1)[0]?.trim().toLowerCase() === "text/calendar" ||
-      filename?.toLowerCase().endsWith(".ics") === true
+    ({ type, name }) =>
+      type?.split(";", 1)[0]?.trim().toLowerCase() === "text/calendar" ||
+      name?.toLowerCase().endsWith(".ics") === true
   );
 
 const toMessage = (row: typeof Row.Type): typeof Message.Type => {
@@ -337,7 +337,8 @@ export const gmailMirrorSource = (
             .prepare(
               `SELECT DISTINCT m.id FROM json_each(?) AS wanted
            CROSS JOIN messages AS m ON m.id = wanted.value
-           CROSS JOIN messages_fts AS f ON f.rowid = m.rowid
+           CROSS JOIN fts_map AS fm ON fm.id = m.id
+           CROSS JOIN fts AS f ON f.rowid = fm.fts_rowid
            WHERE ${visible} AND body_contains_literal(f.body)`
             )
             .all(JSON.stringify(messageIds));
