@@ -5,16 +5,27 @@ import { XAudit } from "./audit.js";
 import { ReadFailure } from "./failures.js";
 import { XReader, XSearch } from "./ports.js";
 import type { XReaderService, XSearchService } from "./ports.js";
-import { xPost, xPosts, xReception, xSearch, xThread, xUser } from "./reads.js";
+import {
+  xPost,
+  xPosts,
+  xReception,
+  xSearch,
+  xThread,
+  xTrends,
+  xUser,
+} from "./reads.js";
 import {
   Count,
   EpochMillis,
   PostInput,
   PostsInput,
+  Post,
   ReceptionInput,
   ReceptionKind,
   SearchInput,
   ThreadInput,
+  TrendsInput,
+  TrendsRead,
   UserInput,
   Window,
   XId,
@@ -28,19 +39,32 @@ const ExpectedRead = Schema.TaggedStruct("ok", {
   ids: Schema.Array(XId),
   kinds: Schema.optionalKey(Schema.Array(Schema.Array(ReceptionKind))),
   summary: Schema.optionalKey(Schema.String),
+  postText: Schema.optionalKey(
+    Schema.Struct({
+      text: Post.fields.text,
+      textComplete: Post.fields.textComplete,
+    })
+  ),
 });
 
-const Observation = Schema.Union([ExpectedRead, ReadFailure]);
+const ExpectedTrends = Schema.TaggedStruct("trends", TrendsRead.fields);
+
+const Observation = Schema.Union([ExpectedRead, ExpectedTrends, ReadFailure]);
 
 const shared = { id: Schema.String, now: EpochMillis, expect: Observation };
 
 export const XReadVector = Schema.Union([
   Schema.TaggedStruct("x_user", { ...shared, input: UserInput }),
   Schema.TaggedStruct("x_posts", { ...shared, input: PostsInput }),
-  Schema.TaggedStruct("x_post", { ...shared, input: PostInput }),
+  Schema.TaggedStruct("x_post", {
+    ...shared,
+    input: PostInput,
+    observeText: Schema.optionalKey(Schema.Literal(true)),
+  }),
   Schema.TaggedStruct("x_reception", { ...shared, input: ReceptionInput }),
   Schema.TaggedStruct("x_search", { ...shared, input: SearchInput }),
   Schema.TaggedStruct("x_thread", { ...shared, input: ThreadInput }),
+  Schema.TaggedStruct("x_trends", { ...shared, input: TrendsInput }),
 ]);
 
 export const XReadVectors = Schema.Struct({
@@ -60,8 +84,20 @@ const success = (
 const observe = Match.typeTags<typeof XReadVector.Type>()({
   x_user: ({ input }) =>
     xUser(input).pipe(Effect.map((value) => success(value, [value.user.id]))),
-  x_post: ({ input }) =>
-    xPost(input).pipe(Effect.map((value) => success(value, [value.post.id]))),
+  x_post: ({ input, observeText }) =>
+    xPost(input).pipe(
+      Effect.map((value) => ({
+        ...success(value, [value.post.id]),
+        ...(observeText && {
+          postText: {
+            text: value.post.text,
+            textComplete: value.post.textComplete,
+          },
+        }),
+      }))
+    ),
+  x_trends: ({ input }) =>
+    xTrends(input).pipe(Effect.map((value) => ExpectedTrends.make(value))),
   x_posts: ({ input }) =>
     xPosts(input).pipe(
       Effect.map((value) =>

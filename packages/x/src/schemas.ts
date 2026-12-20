@@ -49,7 +49,8 @@ export const User = Schema.Struct({
 export const Post = Schema.Struct({
   id: XId,
   author_id: XId,
-  text: Text,
+  text: Schema.String.check(Schema.isMaxLength(50_000)),
+  textComplete: Schema.Boolean,
   created_at: Schema.String.check(
     Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/u)
   ),
@@ -91,6 +92,22 @@ export const ThreadBatch = Schema.Struct({
 const take = Schema.optionalKey(
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: ScanLimit }))
 );
+
+export const TrendLocation = Schema.Union([
+  Schema.Literal("worldwide"),
+  Schema.Int.check(Schema.isGreaterThan(0)),
+]);
+
+export const TrendsInput = Schema.Struct({ location: TrendLocation });
+
+export const Trend = Schema.Struct({
+  topic: Text,
+  postCount: Schema.optionalKey(Count),
+});
+
+export const TrendsRead = Schema.Struct({
+  topics: Schema.Array(Trend).check(Schema.isMaxLength(ScanLimit)),
+});
 
 export const UserInput = Schema.Struct({ handle: Handle });
 

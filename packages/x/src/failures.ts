@@ -8,7 +8,7 @@ export class RateLimited extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RateLimited", { resetAt: EpochMillis }) {
   override get message() {
-    return `X rate limited the read. Retry after resetAt=${this.resetAt} (Unix milliseconds).`;
+    return `The X read was rate limited. Retry after resetAt=${this.resetAt} (Unix milliseconds).`;
   }
 }
 

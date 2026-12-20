@@ -17,7 +17,12 @@ import {
   serverLayer,
 } from "../../capability/test/mcp-harness.js";
 import { fakeNow, fakePost, makeFakeX } from "../src/fake.js";
-import { XAudit, XSessions, xReadSurfaces } from "../src/index.js";
+import {
+  XAudit,
+  XSessions,
+  xPacingLayer,
+  xReadSurfaces,
+} from "../src/index.js";
 import type { XAuditRecord } from "../src/index.js";
 import { XReader } from "../src/ports.js";
 import { RecentSpanMillis } from "../src/reads.js";
@@ -32,6 +37,7 @@ const surfaceNames = [
   "x_reception",
   "x_search",
   "x_thread",
+  "x_trends",
   "x_user",
 ];
 
@@ -158,7 +164,7 @@ it.effect.prop(
 );
 
 it.effect(
-  "fleet members get the six reads, and code mode cannot reuse a revoked MCP session",
+  "fleet members get the seven reads, and code mode cannot reuse a revoked MCP session",
   () =>
     Effect.gen(function* fleet() {
       const { app, surfaces, services, records } = setup(
@@ -241,6 +247,46 @@ it.effect(
 
       expect(view).toBeUndefined();
     })
+);
+
+it.effect(
+  "MCP and Code Mode reach the same trends lookup and share the caller budget",
+  () =>
+    Effect.gen(function* pacedTrends() {
+      yield* TestClock.setTime(fakeNow);
+
+      const { app, records, services, surfaces } = setup(yield* Clock.Clock);
+
+      const pacing = yield* Layer.build(
+        xPacingLayer({ perMinute: 1, perDay: 1, maxWaitMs: 0 })
+      );
+
+      const mcp = yield* makeMcpClient(
+        app.pipe(Layer.provide(Layer.succeedContext(pacing))),
+        () => allowed
+      );
+
+      const trends = yield* mcp["tools/call"]({
+        name: "x_trends",
+        arguments: { location: 123 },
+      });
+
+      expect(JSON.stringify(trends)).toContain('"Model trains"');
+
+      const code = 'return await tools.x_trends({ location: "worldwide" });';
+
+      const execution = yield* Effect.result(
+        surfaces.codeMode
+          .execute(allowed, { code })
+          .pipe(Effect.provide(services), Effect.provideContext(pacing))
+      );
+
+      expect(JSON.stringify(execution)).toContain("RateLimited");
+      expect(records.map(({ action, outcome }) => [action, outcome])).toEqual([
+        ["x_trends", "ok"],
+        ["x_trends", "RateLimited"],
+      ]);
+    }).pipe(Effect.provide(sandbox))
 );
 
 const recorded = (span: Tracer.NativeSpan) => ({

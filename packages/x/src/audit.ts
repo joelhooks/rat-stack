@@ -11,6 +11,7 @@ export const ReadAction = Schema.Literals([
   "x_reception",
   "x_search",
   "x_thread",
+  "x_trends",
 ]);
 
 export const AuditOutcome = Schema.Literals([
@@ -24,12 +25,21 @@ export const AuditOutcome = Schema.Literals([
   "aborted",
 ]);
 
+export const PacedCall = Schema.TaggedStruct("paced", { waitedMs: Count });
+
+export const BudgetRefusal = Schema.TaggedStruct("budget-refused", {
+  resetAt: EpochMillis,
+});
+
+export const PacingEvent = Schema.Union([PacedCall, BudgetRefusal]);
+
 export const XAuditRecord = Schema.Struct({
   caller: Schema.NullOr(CallerId),
   action: ReadAction,
   time: EpochMillis,
   outcome: AuditOutcome,
   resultCount: Count,
+  pacing: Schema.optionalKey(Schema.Array(PacingEvent)),
 });
 
 export class XAudit extends Context.Service<

@@ -4,7 +4,15 @@ import type { Effect } from "effect";
 
 import type { ProviderFailure } from "./failures.js";
 import { Domain, Query, ScanLimit, Text, Window, XId } from "./schemas.js";
-import type { Handle, Post, PostBatch, ThreadBatch, User } from "./schemas.js";
+import type {
+  Handle,
+  Post,
+  PostBatch,
+  ThreadBatch,
+  TrendsInput,
+  TrendsRead,
+  User,
+} from "./schemas.js";
 
 const bounds = { window: Window, scanLimit: Schema.Literal(ScanLimit) };
 
@@ -35,6 +43,9 @@ export interface XReaderService {
   readonly search: (
     input: typeof ReadSearchRequest.Type
   ) => ProviderRead<typeof PostBatch.Type>;
+  readonly trends: (
+    input: typeof TrendsInput.Type
+  ) => ProviderRead<typeof TrendsRead.Type>;
 }
 
 export class XReader extends Context.Service<XReader, XReaderService>()(

@@ -14,7 +14,7 @@ import {
 import { RE2 } from "re2-wasm";
 
 import { XAudit, auditSpan } from "./audit.js";
-import type { ReadAction } from "./audit.js";
+import type { PacingEvent, ReadAction, XAuditRecord } from "./audit.js";
 import {
   InvalidRegex,
   NotFound,
@@ -24,9 +24,18 @@ import {
   Unavailable,
 } from "./failures.js";
 import type { ReadFailure } from "./failures.js";
+import { providerCaller } from "./pacing.js";
+import type { CallProvider } from "./pacing.js";
 import { XReader, XSearch } from "./ports.js";
 import { contentSafe, quiet } from "./privacy.js";
-import { Post, PostBatch, ScanLimit, ThreadBatch, User } from "./schemas.js";
+import {
+  Post,
+  PostBatch,
+  ScanLimit,
+  ThreadBatch,
+  TrendsRead,
+  User,
+} from "./schemas.js";
 import type {
   PostInput,
   PostsInput,
@@ -34,6 +43,7 @@ import type {
   ReceptionKind,
   SearchInput,
   ThreadInput,
+  TrendsInput,
   UserInput,
   Window,
 } from "./schemas.js";
@@ -63,6 +73,8 @@ const decodeBatch = decodeRead(PostBatch);
 
 const decodeThread = decodeRead(ThreadBatch);
 
+const decodeTrends = decodeRead(TrendsRead);
+
 const canonicalFailure = (failure: typeof ReadFailure.Type) =>
   Match.valueTags(failure, {
     RateLimited: ({ resetAt }) => new RateLimited({ resetAt }),
@@ -78,7 +90,8 @@ const readX = <A, I, R>(
   action: typeof ReadAction.Type,
   read: (
     input: I,
-    now: number
+    now: number,
+    call: CallProvider
   ) => Effect.Effect<
     { readonly value: A; readonly resultCount: number },
     typeof ReadFailure.Type,
@@ -90,6 +103,7 @@ const readX = <A, I, R>(
     const sessions = yield* XSessions;
     const audit = yield* XAudit;
     const time = yield* Clock.currentTimeMillis;
+    const pacing: (typeof PacingEvent.Type)[] = [];
 
     const safeCaller =
       caller !== null && validCaller(caller) && contentSafe(caller)
@@ -107,12 +121,22 @@ const readX = <A, I, R>(
         return yield* new Unauthorized();
       }
 
-      const result = yield* Effect.result(read(input, time));
-      const end = fleetSession(yield* sessions.find(safeCaller));
+      const confirmSession = Effect.gen(function* confirmSession() {
+        const end = fleetSession(yield* sessions.find(safeCaller));
 
-      if (Option.isNone(end) || start.value.principal !== end.value.principal) {
-        return yield* new Unauthorized();
-      }
+        if (
+          Option.isNone(end) ||
+          start.value.principal !== end.value.principal
+        ) {
+          return yield* new Unauthorized();
+        }
+
+        return yield* Effect.void;
+      });
+
+      const call = yield* providerCaller(safeCaller, confirmSession, pacing);
+      const result = yield* Effect.result(read(input, time, call));
+      yield* confirmSession;
 
       return yield* Effect.fromResult(result);
     }).pipe(
@@ -131,14 +155,16 @@ const readX = <A, I, R>(
                 onSome: ({ _tag }) => _tag,
               });
 
+          const receipt: typeof XAuditRecord.Type = {
+            caller: safeCaller,
+            action,
+            time,
+            outcome,
+            resultCount: Exit.isSuccess(exit) ? exit.value.resultCount : 0,
+          };
+
           yield* audit
-            .record({
-              caller: safeCaller,
-              action,
-              time,
-              outcome,
-              resultCount: Exit.isSuccess(exit) ? exit.value.resultCount : 0,
-            })
+            .record(pacing.length === 0 ? receipt : { ...receipt, pacing })
             .pipe(quiet);
           yield* auditSpan(outcome).pipe(
             Effect.provideService(References.TracerSpanAnnotations, {}),
@@ -263,18 +289,28 @@ const classifyReception = (
   return Arr.isArrayNonEmpty(kinds) ? [{ post, kinds }] : [];
 };
 
-const getPost = Effect.fnUntraced(function* getPost(id: string) {
+const getPost = Effect.fnUntraced(function* getPost(
+  id: string,
+  call: CallProvider
+) {
   const reader = yield* XReader;
-  const post = yield* decodePost(yield* reader.post(id));
+  const post = yield* decodePost(yield* call(() => reader.post(id)));
 
   return post.id === id ? post : yield* new Unavailable();
 });
 
 export const xUser = readX(
   "x_user",
-  Effect.fnUntraced(function* readUser({ handle }: typeof UserInput.Type) {
+  Effect.fnUntraced(function* readUser(
+    { handle }: typeof UserInput.Type,
+    _now: number,
+    call: CallProvider
+  ) {
     const reader = yield* XReader;
-    const user = yield* decodeUser(yield* reader.user(handle.toLowerCase()));
+
+    const user = yield* decodeUser(
+      yield* call(() => reader.user(handle.toLowerCase()))
+    );
 
     if (user.username.toLowerCase() !== handle.toLowerCase()) {
       return yield* new NotFound();
@@ -286,8 +322,12 @@ export const xUser = readX(
 
 export const xPost = readX(
   "x_post",
-  Effect.fnUntraced(function* readPost({ id }: typeof PostInput.Type) {
-    const post = yield* getPost(id);
+  Effect.fnUntraced(function* readPost(
+    { id }: typeof PostInput.Type,
+    _now: number,
+    call: CallProvider
+  ) {
+    const post = yield* getPost(id, call);
 
     return result({ ...single, post }, 1);
   })
@@ -297,14 +337,15 @@ export const xPosts = readX(
   "x_posts",
   Effect.fnUntraced(function* readPosts(
     { userId, since, limit, regex }: typeof PostsInput.Type,
-    now: number
+    now: number,
+    call: CallProvider
   ) {
     const window = yield* getWindow(since, now, 0);
     const matches = yield* regexFilter(regex);
     const reader = yield* XReader;
 
     const batch = yield* decodeBatch(
-      yield* reader.posts({ userId, window, scanLimit: ScanLimit })
+      yield* call(() => reader.posts({ userId, window, scanLimit: ScanLimit }))
     );
 
     const posts = windowPosts(batch, window).filter(
@@ -319,21 +360,24 @@ export const xReception = readX(
   "x_reception",
   Effect.fnUntraced(function* readReception(
     { id, domain, since, limit }: typeof ReceptionInput.Type,
-    now: number
+    now: number,
+    call: CallProvider
   ) {
     const window = yield* recentWindow(since, now);
-    const { author_id: authorId } = yield* getPost(id);
+    const { author_id: authorId } = yield* getPost(id, call);
     const reader = yield* XReader;
     const normalized = domain.toLowerCase();
 
     const batch = yield* decodeBatch(
-      yield* reader.reception({
-        id,
-        authorId,
-        domain: normalized,
-        window,
-        scanLimit: ScanLimit,
-      })
+      yield* call(() =>
+        reader.reception({
+          id,
+          authorId,
+          domain: normalized,
+          window,
+          scanLimit: ScanLimit,
+        })
+      )
     );
 
     const posts = windowPosts(batch, window).flatMap((post) =>
@@ -348,13 +392,14 @@ export const xSearch = readX(
   "x_search",
   Effect.fnUntraced(function* readSearch(
     { query, since, limit }: typeof SearchInput.Type,
-    now: number
+    now: number,
+    call: CallProvider
   ) {
     const window = yield* recentWindow(since, now);
     const reader = yield* XReader;
 
     const batch = yield* decodeBatch(
-      yield* reader.search({ query, window, scanLimit: ScanLimit })
+      yield* call(() => reader.search({ query, window, scanLimit: ScanLimit }))
     );
 
     return page(batch, window, windowPosts(batch, window), limit);
@@ -365,13 +410,14 @@ export const xThread = readX(
   "x_thread",
   Effect.fnUntraced(function* readThread(
     { id, since, limit }: typeof ThreadInput.Type,
-    now: number
+    now: number,
+    call: CallProvider
   ) {
     const window = yield* recentWindow(since, now);
     const search = yield* XSearch;
 
     const batch = yield* decodeThread(
-      yield* search.thread({ id, window, scanLimit: ScanLimit })
+      yield* call(() => search.thread({ id, window, scanLimit: ScanLimit }))
     );
 
     const { value, resultCount } = page(
@@ -382,5 +428,19 @@ export const xThread = readX(
     );
 
     return result({ ...value, summary: batch.summary }, resultCount);
+  })
+);
+
+export const xTrends = readX(
+  "x_trends",
+  Effect.fnUntraced(function* readTrends(
+    input: typeof TrendsInput.Type,
+    _now: number,
+    call: CallProvider
+  ) {
+    const reader = yield* XReader;
+    const trends = yield* decodeTrends(yield* call(() => reader.trends(input)));
+
+    return result(trends, trends.topics.length);
   })
 );
