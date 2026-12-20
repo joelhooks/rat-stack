@@ -5,6 +5,8 @@ type Bug =
     | NewFireId
     | DateOrdered
     | IncludeBaseline
+    | IgnoreTerms
+    | ImplicitDeadline
 
 const BUG: Bug;
 
@@ -227,4 +229,77 @@ model IncludeBaseline {
     ..arrival_order;
     const BUG = IncludeBaseline;
     expect = invariant(Selection::quiet_baseline);
+}
+
+struct WatchOptions {
+    watched_sender: Bool,
+    subject_passes: Bool,
+    has_deadline: Bool,
+    due_without_reply: Bool,
+    inbound: Bool,
+    unanswered: Bool,
+}
+
+impl WatchOptions {
+    action init() -> WatchOptions {
+        Self {
+            watched_sender: false,
+            subject_passes: false,
+            has_deadline: false,
+            due_without_reply: false,
+            inbound: false,
+            unanswered: false,
+        }
+    }
+
+    action evaluate(self) -> WatchOptions {
+        let sender = one_of({false, true});
+        let subject = one_of({false, true});
+        let deadline = one_of({false, true});
+        let due = one_of({false, true});
+        let inbound = sender && (subject || BUG == IgnoreTerms);
+        Self {
+            watched_sender: sender,
+            subject_passes: subject,
+            has_deadline: deadline,
+            due_without_reply: due,
+            inbound: inbound,
+            unanswered: inbound && (deadline || BUG == ImplicitDeadline) && due,
+        }
+    }
+
+    fn selection(self) -> Bool {
+        self.inbound == (self.watched_sender && self.subject_passes)
+    }
+
+    fn explicit_deadline(self) -> Bool {
+        self.unanswered == (self.inbound && self.has_deadline && self.due_without_reply)
+    }
+}
+
+model watch_options {
+    const BUG = Safe;
+    init = WatchOptions::init;
+    next = WatchOptions::evaluate;
+    deadlock = false;
+    invariants = [
+        WatchOptions::selection,
+        WatchOptions::explicit_deadline,
+    ];
+    inductive = [
+        WatchOptions::selection,
+        WatchOptions::explicit_deadline,
+    ];
+}
+
+model IgnoreTerms {
+    ..watch_options;
+    const BUG = IgnoreTerms;
+    expect = invariant(WatchOptions::selection);
+}
+
+model ImplicitDeadline {
+    ..watch_options;
+    const BUG = ImplicitDeadline;
+    expect = invariant(WatchOptions::explicit_deadline);
 }

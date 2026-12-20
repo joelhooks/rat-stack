@@ -14,14 +14,15 @@ const account = "inbox@example.test";
 
 const sender = "billing@example.test";
 
+const day = 86_400_000;
+
 const watch = {
   id: "billing",
   owner: "sample/desk",
   senders: [sender, "@vendor.test"],
   sources: [account],
+  replyWithinMs: day,
 };
-
-const day = 86_400_000;
 
 const now = 20_000 * day;
 

@@ -3,8 +3,9 @@ import type { Message, Reply } from "./ports.ts";
 export const day = 86_400_000;
 
 export const selectsInbound = (
-  message: Pick<typeof Message.Type, "direction" | "from">,
-  senders: ReadonlySet<string>
+  message: Pick<typeof Message.Type, "direction" | "from" | "subject">,
+  senders: ReadonlySet<string>,
+  terms: readonly string[] | undefined
 ) => {
   const address = message.from.toLowerCase();
   const separator = address.lastIndexOf("@");
@@ -15,13 +16,20 @@ export const selectsInbound = (
 
   const domain = address.slice(separator + 1);
 
-  return (
+  const senderMatches =
     senders.has(address) ||
     senders.has(`@${domain}`) ||
     [...senders].some(
       (sender) => sender.startsWith("@*.") && domain.endsWith(sender.slice(2))
-    )
-  );
+    );
+
+  if (!senderMatches || terms === undefined) {
+    return senderMatches;
+  }
+
+  const subject = message.subject.toLowerCase();
+
+  return terms.some((term) => subject.includes(term));
 };
 
 export const dedupeKey = (
