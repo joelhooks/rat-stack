@@ -370,9 +370,13 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "a stale source sends on every tick and clears once, without silencing another account",
-  [sampleCount],
-  ([count]) =>
+  "live freshness pages once per transition and stays quiet between transitions",
+  [
+    Arbitrary.schema(
+      Schema.Array(Schema.Boolean).check(Schema.isMaxLength(20))
+    ),
+  ],
+  ([observations]) =>
     Effect.gen(function* staleSequence() {
       const { requests, synced, secondSync, sources, delivery } =
         yield* setup();
@@ -383,32 +387,42 @@ it.effect.prop(
           sources: [account, second],
           staleAfterMs: 1000,
         });
-        yield* TestClock.setTime(now + 1000);
-        yield* tickAll();
-        expect(requests).toEqual([]);
-        yield* TestClock.setTime(now + 1001);
-        yield* Ref.set(synced, now + 1001);
 
-        for (let tick = 0; tick < count; tick += 1) {
+        const history = [false, ...observations];
+
+        for (const [index, stale] of observations.entries()) {
+          const time = now + 1001 + index;
+          const before = requests.length;
+          yield* TestClock.setTime(time);
+          yield* Ref.set(synced, time - (stale ? 1001 : 1000));
+          yield* Ref.set(secondSync, time);
           yield* tickAll();
+
+          const expected =
+            history[index] === stale
+              ? []
+              : [
+                  {
+                    refs: [account],
+                    summary: stale
+                      ? "Mailbox source stale; check mirror sync"
+                      : "Mailbox source recovered",
+                  },
+                ];
+
+          expect(
+            requests
+              .slice(before)
+              .map(({ refs, summary }) => ({ refs, summary }))
+          ).toEqual(expected);
         }
 
-        yield* TestClock.setTime(now + 1002);
-        yield* Ref.set(synced, now + 1002);
-        yield* Ref.set(secondSync, now + 1002);
-        yield* tickAll();
-        yield* tickAll();
-        expect(requests).toHaveLength(count + 1);
-        expect(requests.slice(0, count).map(({ refs }) => refs)).toEqual(
-          Array.from({ length: count }, () => [second])
-        );
-        expect(requests.at(-1)?.summary).toContain("recovered");
         expect(new Set(requests.map(({ fireId }) => fireId)).size).toBe(
-          count + 1
+          requests.length
         );
       }).pipe(withMemory, Effect.provide([sources, delivery]));
     }),
-  { arbitrary: { runs: 10 } }
+  { arbitrary: { runs: 50 } }
 );
 
 it.effect.prop(
@@ -945,6 +959,61 @@ it.effect.prop(
 );
 
 it.layer(NodeServices.layer)("SQLite restart", (test) => {
+  test.effect("keeps a confirmed stale episode across reopen and re-arm", () =>
+    Effect.gen(function* restartFreshness() {
+      const fs = yield* FileSystem.FileSystem;
+      const path = `${yield* fs.makeTempDirectoryScoped()}/state.sqlite`;
+      const { synced, sources, delivery, requests } = yield* setup();
+      const definition = { ...watch, staleAfterMs: 1000 };
+
+      const liveTick = tickWatch(watch.id, account).pipe(
+        Effect.provide([sqliteMailwatch(path), sources, delivery])
+      );
+
+      const armWatch = arm(definition).pipe(
+        Effect.provide([sqliteMailwatch(path), sources])
+      );
+
+      const preview = replay(definition).pipe(Effect.provide(sources));
+
+      yield* armWatch;
+      yield* TestClock.setTime(now + 1001);
+      yield* liveTick;
+      expect(requests.map(({ summary }) => summary)).toEqual([
+        "Mailbox source stale; check mirror sync",
+      ]);
+
+      expect(yield* Effect.flip(preview)).toMatchObject({
+        reason: "source-stale",
+      });
+      expect(yield* Effect.flip(armWatch)).toMatchObject({
+        reason: "source-stale",
+      });
+      yield* liveTick;
+      expect(requests).toHaveLength(1);
+
+      yield* Ref.set(synced, now + 1);
+      expect((yield* preview).flatMap(({ fires }) => fires)).toEqual([]);
+      expect((yield* armWatch).flatMap(({ fires }) => fires)).toEqual([]);
+      expect(requests).toHaveLength(1);
+      yield* liveTick;
+      yield* liveTick;
+      expect(requests.map(({ summary }) => summary)).toEqual([
+        "Mailbox source stale; check mirror sync",
+        "Mailbox source recovered",
+      ]);
+
+      yield* TestClock.setTime(now + 1002);
+      yield* liveTick;
+      expect(requests.map(({ summary }) => summary)).toEqual([
+        "Mailbox source stale; check mirror sync",
+        "Mailbox source recovered",
+        "Mailbox source stale; check mirror sync",
+      ]);
+      expect(new Set(requests.map(({ fireId }) => fireId)).size).toBe(3);
+    })
+  );
+
   test.effect.prop(
     "redelivers the same fire after an ambiguous crash, then advances once and never resends after confirmation",
     [Arbitrary.schema(Schema.Boolean), sampleCount],
