@@ -1,7 +1,17 @@
 const { env } = process;
 
-const { lstatSync, readdirSync, rmdirSync, statSync, unlinkSync } =
-  process.getBuiltinModule("node:fs");
+const {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+} = process.getBuiltinModule("node:fs");
+
+const path = process.getBuiltinModule("node:path");
 
 const dayMs = 86_400_000;
 
@@ -12,6 +22,12 @@ const receiptMaxAgeMs = 7 * dayMs;
 const maxAgeKey = "RAT_PRECOMMIT_CACHE_MAX_AGE_DAYS";
 
 const maxBytesKey = "RAT_PRECOMMIT_CACHE_MAX_BYTES";
+
+const treeMaxAgeKey = "RAT_PRECOMMIT_TREE_MAX_AGE_HOURS";
+
+const treeName = /^tree-[^/]+$/u;
+
+const pidName = /^[1-9]\d*$/u;
 
 const artifactName =
   /^(?<hash>[a-f0-9]{16})(?:\.tar\.zst|-(?:manifest|meta)\.json)$/u;
@@ -219,14 +235,154 @@ const pruneReceipts = (now: number) => {
   }
 };
 
-const prunePrecommit = (cacheHome: string) => {
+const readProcessPath = (
+  processPath: string,
+  read: () => string,
+  owner: number
+) => {
+  try {
+    return read();
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : null;
+
+    if (code === "ENOENT" || code === "ESRCH") {
+      return "";
+    }
+
+    if (code === "EACCES" || code === "EPERM") {
+      const info = lstatSync(processPath, { throwIfNoEntry: false });
+
+      if (info === undefined || info.uid !== owner) {
+        return "";
+      }
+    }
+
+    throw error;
+  }
+};
+
+const findHeldTrees = (
+  roots: ReadonlySet<string>,
+  owner: number,
+  procRoot: string
+) => {
+  if (process.platform !== "linux") {
+    throw new Error("tree holder checks require Linux /proc");
+  }
+
+  readlinkSync(path.join(procRoot, "self/cwd"));
+  readFileSync(path.join(procRoot, "self/cmdline"));
+  const names = new Set<string>();
+
+  for (const pid of readdirSync(procRoot).filter((name) =>
+    pidName.test(name)
+  )) {
+    const proc = path.join(procRoot, pid);
+
+    const cwd = readProcessPath(proc, () => readlinkSync(`${proc}/cwd`), owner);
+
+    const args = readProcessPath(
+      proc,
+      () => readFileSync(`${proc}/cmdline`, "utf-8"),
+      owner
+    );
+
+    for (const root of roots) {
+      const prefix = `${root}/`;
+
+      if (cwd.startsWith(prefix)) {
+        const [name] = cwd.slice(prefix.length).split("/", 1);
+
+        if (name !== undefined) {
+          names.add(name);
+        }
+      }
+
+      for (const suffix of args.split(prefix).slice(1)) {
+        const [arg] = suffix.split("\0", 1);
+        const [name] = arg?.split(/[/\s"']/u, 1) ?? [];
+
+        if (name !== undefined) {
+          names.add(name);
+        }
+      }
+    }
+  }
+
+  return names;
+};
+
+const pruneTrees = (now: number, namedRoot: string, procRoot: string) => {
+  const cutoff = now - setting(treeMaxAgeKey, 24, dayMs / 24);
+  const owner = process.getuid?.();
+
+  const candidates = readdirSync(".").flatMap((name) => {
+    if (!treeName.test(name)) {
+      return [];
+    }
+
+    const info = lstatSync(name, { throwIfNoEntry: false });
+
+    return info?.isDirectory() === true && info.mtimeMs < cutoff
+      ? [{ name, info }]
+      : [];
+  });
+
+  if (candidates.length === 0) {
+    return;
+  }
+
+  if (owner === undefined) {
+    throw new Error("tree holder checks require a process owner");
+  }
+
+  const held = findHeldTrees(
+    new Set([process.cwd(), namedRoot]),
+    owner,
+    procRoot
+  );
+
+  for (const { name, info } of candidates) {
+    const current = lstatSync(name, { throwIfNoEntry: false });
+
+    if (
+      !held.has(name) &&
+      current?.isDirectory() === true &&
+      current.uid === owner &&
+      current.mode.toString(8).endsWith("00") &&
+      sameInode(info, current) &&
+      info.ctimeMs === current.ctimeMs
+    ) {
+      rmSync(name, { force: true, recursive: true });
+    }
+  }
+};
+
+const warnPrune = (target: string, reason: string) => {
+  process.stderr.write(
+    `pre-commit: could not prune ${target}. ${reason}. Fix: check the hook cache directory and retention settings; validation is unchanged.\n`
+  );
+};
+
+const prunePrecommit = (cacheHome: string, procRoot = "/proc") => {
   const now = performance.timeOrigin + performance.now();
   let target = "retention root";
 
   try {
+    const namedRoot = path.resolve(cacheHome, "rat-stack", "precommit");
     process.chdir(cacheHome);
     enter("rat-stack", lstatSync("rat-stack"));
     enter("precommit", lstatSync("precommit"));
+
+    try {
+      pruneTrees(now, namedRoot, procRoot);
+    } catch (error) {
+      warnPrune(
+        "private trees",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+
     target = "run receipts";
     pruneReceipts(now);
 
@@ -235,9 +391,7 @@ const prunePrecommit = (cacheHome: string) => {
       pruneCache(now);
     }
   } catch (error) {
-    process.stderr.write(
-      `pre-commit: could not prune ${target}. ${error instanceof Error ? error.message : String(error)}. Fix: check the hook cache directory and retention settings; validation is unchanged.\n`
-    );
+    warnPrune(target, error instanceof Error ? error.message : String(error));
   }
 };
 
