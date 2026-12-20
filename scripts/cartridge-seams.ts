@@ -89,6 +89,14 @@ export const hostCartridges = [
   },
 ] as const;
 
+export const unmountedCartridges = [
+  {
+    name: "iphone",
+    specifier: "@rat-stack/iphone",
+    consumers: ["site", "cli"],
+  },
+] as const;
+
 export const cartridgeDirectory = (name: string) => {
   const entry = siteCartridges.find((item) => item.name === name);
 

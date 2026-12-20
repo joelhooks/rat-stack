@@ -9,6 +9,7 @@ import {
   cartridgePackage,
   hostCartridges,
   siteCartridges,
+  unmountedCartridges,
 } from "../../../scripts/cartridge-seams.ts";
 import {
   verifyEventsOff,
@@ -100,8 +101,11 @@ const installVendor = Effect.fnUntraced(function* installVendor(
 });
 
 const overlay = Effect.fnUntraced(function* overlay(
-  removed: (typeof siteCartridges)[number]["name"] | "database",
-  vendor?: Vendor
+  removed:
+    | (typeof siteCartridges | typeof unmountedCartridges)[number]["name"]
+    | "database",
+  vendor?: Vendor,
+  consumer: "site" | "cli" = "site"
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -109,7 +113,11 @@ const overlay = Effect.fnUntraced(function* overlay(
   const root = path.resolve(import.meta.dirname, "../../..");
 
   const authOnly = removed === "database" && vendor === undefined;
-  const source = path.join(root, authOnly ? "packages/auth" : "apps/site");
+
+  const source = path.join(
+    root,
+    authOnly ? "packages/auth" : `apps/${consumer}`
+  );
 
   const cwd = yield* fs.makeTempDirectoryScoped({
     prefix: "cartridge-removal-",
@@ -225,7 +233,7 @@ const overlay = Effect.fnUntraced(function* overlay(
     );
   }
 
-  if (!authOnly) {
+  if (!authOnly && consumer === "site") {
     for (const [name, types] of Object.entries(generatedAssets)) {
       yield* fs.writeFileString(
         path.join(cwd, "src", `${name}.generated.d.ts`),
@@ -377,6 +385,32 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
         expectMissing(planted.output, "timer.ts", specifier);
       })
     );
+  }
+
+  for (const { name, specifier, consumers } of unmountedCartridges) {
+    for (const consumer of consumers) {
+      test.effect(`the ${consumer} works without unmounted ${name}`, () =>
+        Effect.gen(function* checkUnmounted() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { check, target } = yield* overlay(name, undefined, consumer);
+          const clean = yield* check();
+          expect(clean.imports).toEqual([]);
+          expect(clean.status, clean.output).toBe(0);
+
+          const probe = consumer === "site" ? "worker.ts" : "command.ts";
+          yield* fs.writeFileString(
+            path.join(target, probe),
+            `\nimport * as retainedAdapter from "${specifier}";\nexport { retainedAdapter };\n`,
+            { flag: "a" }
+          );
+          const planted = yield* check();
+          expect(planted.imports).toEqual([probe]);
+          expect(planted.status, planted.output).toBe(1);
+          expectMissing(planted.output, probe, specifier);
+        })
+      );
+    }
   }
 
   for (const [vendor, excluded] of [
