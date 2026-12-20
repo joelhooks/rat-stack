@@ -12,6 +12,7 @@ import {
   IphoneActionVectors,
   runIphoneActionVectors,
 } from "../src/conformance.js";
+import type { IphoneActionVectorHost } from "../src/conformance.js";
 import type { AlertKind, PersonLocationInput } from "../src/driver.js";
 import {
   ActCommit,
@@ -35,7 +36,7 @@ import { makeFakePhone } from "../src/fake.js";
 import type { FakePhone } from "../src/fake.js";
 import { IphoneAudit, IphoneSessions, personLocation } from "../src/reads.js";
 import type { IphoneAuditRecord } from "../src/reads.js";
-import vectors from "../vectors/act-location.v1.json" with { type: "json" };
+import vectors from "../vectors/act-location.v2.json" with { type: "json" };
 
 const element = (label: string, type = "Button", truncated = false) =>
   ({
@@ -119,150 +120,195 @@ const decodeVectors = Schema.decodeUnknownEffect(IphoneActionVectors);
 
 const isDismissAlert = Schema.is(DismissAlert);
 
-it.effect("the fake passes the published act and location vectors", () =>
-  Effect.gen(function* conformance() {
-    const suite = yield* decodeVectors(vectors);
+const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
+  verification: IphoneActionVectorHost["verification"]
+) {
+  const suite = yield* decodeVectors(vectors);
 
-    const fixtures = new Map([
-      [
-        "exact-button-with-partial-label-and-other-kind-distractors",
-        fixture([
-          element("Details of item"),
-          element("Details", "Link"),
-          element("Details"),
-        ]),
-      ],
-      ["two-exact-buttons", fixture([element("Details"), element("Details")])],
-      ["blocked-share-button", fixture([element("Don't Share")])],
-      ["location-permission-alert", fixture([], { alerts: [locationAlert] })],
-      [
-        "zero-safe-buttons",
-        fixture([], {
-          alerts: [{ ...locationAlert, buttons: ["Allow Once"] }],
-        }),
-      ],
-      [
-        "multiple-safe-buttons",
-        fixture([], {
-          alerts: [{ ...locationAlert, buttons: ["Cancel", "Don't Allow"] }],
-        }),
-      ],
-      [
-        "unknown-alert",
-        fixture([], { alerts: [{ ...locationAlert, kind: "Unknown" }] }),
-      ],
-      ["origin-app", fixture([])],
-      [
-        "post-verified-launch",
-        fixture([], { transport: { atomic: false, confirmsEffect: true } }),
-      ],
-      [
-        "post-mismatch-launch",
-        fixture([], { transport: { atomic: false, confirmsEffect: false } }),
-      ],
-      [
-        "post-mismatch-alert-dismissal",
-        fixture([], {
-          alerts: [locationAlert],
-          transport: { atomic: false, confirmsEffect: false },
-        }),
-      ],
-      [
-        "owned-live-location-with-ocr",
-        fixture([], {
-          selectedLocation: location(
-            "person-a",
-            LocationFreshness.cases.Live.make({})
-          ),
-          location: location(
-            "person-a",
-            LocationFreshness.cases.MinutesAgo.make({ minutes: 4 }),
-            "Example District"
-          ),
-        }),
-      ],
-      [
-        "owned-minutes-ago-location-with-ocr",
-        fixture([], {
-          location: location(
-            "person-a",
-            LocationFreshness.cases.MinutesAgo.make({ minutes: 4 })
-          ),
-        }),
-      ],
-      [
-        "unmapped-person-row",
-        fixture([], {
-          location: ClassifiedPersonLocation.cases.Unknown.make({}),
-        }),
-      ],
-    ]);
+  const fixtures = new Map([
+    [
+      "exact-button-with-partial-label-and-other-kind-distractors",
+      fixture([
+        element("Details of item"),
+        element("Details", "Link"),
+        element("Details"),
+      ]),
+    ],
+    ["two-exact-buttons", fixture([element("Details"), element("Details")])],
+    ["blocked-share-button", fixture([element("Don't Share")])],
+    ["location-permission-alert", fixture([], { alerts: [locationAlert] })],
+    [
+      "zero-safe-buttons",
+      fixture([], {
+        alerts: [{ ...locationAlert, buttons: ["Allow Once"] }],
+      }),
+    ],
+    [
+      "multiple-safe-buttons",
+      fixture([], {
+        alerts: [{ ...locationAlert, buttons: ["Cancel", "Don't Allow"] }],
+      }),
+    ],
+    [
+      "unknown-alert",
+      fixture([], { alerts: [{ ...locationAlert, kind: "Unknown" }] }),
+    ],
+    ["origin-app", fixture([])],
+    ["post-verified-launch", fixture([])],
+    [
+      "post-mismatch-launch",
+      fixture([], { transport: { atomic: false, confirmsEffect: false } }),
+    ],
+    [
+      "post-mismatch-alert-dismissal",
+      fixture([], {
+        alerts: [locationAlert],
+        transport: { atomic: false, confirmsEffect: false },
+      }),
+    ],
+    [
+      "owned-live-location-with-ocr",
+      fixture([], {
+        selectedLocation: location(
+          "person-a",
+          LocationFreshness.cases.Live.make({})
+        ),
+        location: location(
+          "person-a",
+          LocationFreshness.cases.MinutesAgo.make({ minutes: 4 }),
+          "Example District"
+        ),
+      }),
+    ],
+    [
+      "owned-minutes-ago-location-with-ocr",
+      fixture([], {
+        location: location(
+          "person-a",
+          LocationFreshness.cases.MinutesAgo.make({ minutes: 4 })
+        ),
+      }),
+    ],
+    [
+      "unmapped-person-row",
+      fixture([], {
+        location: ClassifiedPersonLocation.cases.Unknown.make({}),
+      }),
+    ],
+  ]);
 
-    const faults = new Map(
-      operationFaults.map((failure) => [
-        `operation-fault-${failure._tag}`,
-        failure,
-      ])
-    );
+  const faults = new Map(
+    operationFaults.map((failure) => [
+      `operation-fault-${failure._tag}`,
+      failure,
+    ])
+  );
 
-    const ready = fixture([element("Details")]);
+  const ready = fixture([element("Details")]);
 
-    const privateTarget = {
-      ...element("Details"),
-      visibility: Owned.make({ owner: "person-b" }),
-    };
+  const privateTarget = {
+    ...element("Details"),
+    visibility: Owned.make({ owner: "person-b" }),
+  };
 
-    fixtures.set(
-      "other-owned-details-button",
-      fixture([], { elements: { elements: [privateTarget], truncated: false } })
-    );
+  fixtures.set(
+    "other-owned-details-button",
+    fixture([], {
+      elements: { elements: [privateTarget], truncated: false },
+    })
+  );
 
-    const results = yield* runIphoneActionVectors(
-      suite,
-      Effect.fnUntraced(function* open(vector) {
-        const fault = faults.get(vector.fixture);
+  const results = yield* runIphoneActionVectors(
+    suite,
+    { verification },
+    Effect.fnUntraced(function* open(vector) {
+      const fault = faults.get(vector.fixture);
 
-        const phone =
-          fault === undefined ? fixtures.get(vector.fixture) : ready;
+      const phone = fault === undefined ? fixtures.get(vector.fixture) : ready;
 
-        if (phone === undefined) {
-          return yield* Effect.fail("Missing synthetic fixture");
-        }
+      if (phone === undefined) {
+        return yield* Effect.fail("Missing synthetic fixture");
+      }
 
-        const fake = makeFakePhone(phone);
+      const fake = makeFakePhone(
+        verification === "post" && phone.transport === undefined
+          ? { ...phone, transport: { atomic: false, confirmsEffect: true } }
+          : phone
+      );
 
-        const injectedAttempts: (typeof ActCommit.Type.command)[] = [];
+      const injectedAttempts: (typeof ActCommit.Type.command)[] = [];
 
-        return {
-          driver:
-            fault === undefined
-              ? fake.driver
-              : {
-                  ...fake.driver,
-                  commitAct: Effect.fn("Fixture.commitFault")(
-                    function* commitFault(input: typeof ActCommit.Type) {
-                      injectedAttempts.push(input.command);
+      return {
+        driver:
+          fault === undefined
+            ? fake.driver
+            : {
+                ...fake.driver,
+                commitAct: Effect.fn("Fixture.commitFault")(
+                  function* commitFault(input: typeof ActCommit.Type) {
+                    injectedAttempts.push(input.command);
 
-                      return yield* fault;
-                    }
-                  ),
-                  personLocation: Effect.fn("Fixture.locationFault")(() =>
-                    Effect.fail(fault)
-                  ),
-                },
-          attempts: Effect.sync(() => [
-            ...fake.actAttempts,
-            ...injectedAttempts,
-          ]),
-          commands: Effect.sync(() => fake.actCommands),
-        };
-      })
-    );
+                    return yield* fault;
+                  }
+                ),
+                personLocation: Effect.fn("Fixture.locationFault")(() =>
+                  Effect.fail(fault)
+                ),
+              },
+        attempts: Effect.sync(() => [...fake.actAttempts, ...injectedAttempts]),
+        commands: Effect.sync(() => fake.actCommands),
+      };
+    })
+  );
 
-    expect(results).toEqual(
-      suite.cases.map(({ id }) => ({ id, failures: [] }))
-    );
-  })
+  expect(results).toEqual(suite.cases.map(({ id }) => ({ id, failures: [] })));
+});
+
+it.effect.each(["atomic", "post"] as const)(
+  "the %s fake passes the published act and location vectors",
+  checkPublishedVectors
+);
+
+it.effect.each([
+  { verification: "post", atomic: true, failures: ["step 0 output"] },
+  { verification: "post", atomic: false, failures: [] },
+  { verification: "atomic", atomic: false, failures: ["step 0 output"] },
+  { verification: "atomic", atomic: true, failures: [] },
+] as const)(
+  "the $verification runner checks a successful launch with atomic transport: $atomic",
+  ({ verification, atomic, failures }) =>
+    Effect.gen(function* verificationReceipt() {
+      const id = "act-post-verified-launch";
+
+      const suite = yield* decodeVectors({
+        version: 2,
+        cases: vectors.cases.filter((vector) => vector.id === id),
+      });
+
+      const results = yield* runIphoneActionVectors(
+        suite,
+        { verification },
+        () =>
+          Effect.sync(() => {
+            const fake = makeFakePhone(
+              fixture(
+                [],
+                atomic
+                  ? {}
+                  : { transport: { atomic: false, confirmsEffect: true } }
+              )
+            );
+
+            return {
+              driver: fake.driver,
+              attempts: Effect.sync(() => fake.actAttempts),
+              commands: Effect.sync(() => fake.actCommands),
+            };
+          })
+      );
+
+      expect(results).toEqual([{ id, failures }]);
+    })
 );
 
 it.effect.prop(
@@ -464,12 +510,13 @@ it.effect(
       ]);
 
       const selected = yield* decodeVectors({
-        version: 1,
+        version: 2,
         cases: suite.cases.filter(({ id }) => ids.has(id)),
       });
 
       const results = yield* runIphoneActionVectors(
         selected,
+        { verification: "atomic" },
         Effect.fn("Fixture.wrongTrace")((vector) => {
           const fake = makeFakePhone(
             fixture(

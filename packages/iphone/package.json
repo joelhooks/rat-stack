@@ -28,7 +28,8 @@
       "default": "./dist/conformance.js"
     },
     "./vectors/read.v1.json": "./vectors/read.v1.json",
-    "./vectors/act-location.v1.json": "./vectors/act-location.v1.json"
+    "./vectors/act-location.v1.json": "./vectors/act-location.v1.json",
+    "./vectors/act-location.v2.json": "./vectors/act-location.v2.json"
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",

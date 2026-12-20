@@ -9,7 +9,6 @@ import {
 } from "./acts.js";
 import {
   ActOptions,
-  ActVerification,
   AlertKind,
   DismissAlert,
   ForegroundCommand,
@@ -41,7 +40,9 @@ const Expectation = Schema.Struct({
   outcome: AuditOutcome,
   alert: Schema.optionalKey(AlertKind),
   location: Schema.optionalKey(PersonLocation),
-  verification: Schema.optionalKey(ActVerification),
+  verification: Schema.optionalKey(
+    Schema.Literals(["Verified", "PostMismatch"])
+  ),
 });
 
 const CommandTrace = Schema.Array(
@@ -65,9 +66,13 @@ const Vector = Schema.Struct({
 export type IphoneActionVector = typeof Vector.Type;
 
 export const IphoneActionVectors = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literal(2),
   cases: Schema.NonEmptyArray(Vector),
 });
+
+export interface IphoneActionVectorHost {
+  readonly verification: "atomic" | "post";
+}
 
 export interface IphoneActionVectorFixture<R = never> {
   readonly driver: IphoneDriverService;
@@ -87,10 +92,13 @@ const runStep = Match.type<typeof Step.Type>().pipe(
 
 const sameLocation = Schema.toEquivalence(PersonLocation);
 
-const checkStep = Effect.fnUntraced(function* checkStep([
-  index,
-  { step, expect },
-]: readonly [number, (typeof Vector.Type.steps)[number]]) {
+const checkStep = Effect.fnUntraced(function* checkStep(
+  [index, { step, expect }]: readonly [
+    number,
+    (typeof Vector.Type.steps)[number],
+  ],
+  verified: "Atomic" | "PostVerified"
+) {
   const result = yield* Effect.result(runStep(step));
 
   if (Result.isFailure(result)) {
@@ -115,10 +123,12 @@ const checkStep = Effect.fnUntraced(function* checkStep([
 
   const value = result.success;
 
+  const verification =
+    expect.verification === "Verified" ? verified : expect.verification;
+
   const matches =
     "accepted" in value
-      ? expect.location === undefined &&
-        value.verification === expect.verification
+      ? expect.location === undefined && value.verification === verification
       : expect.verification === undefined &&
         expect.location !== undefined &&
         sameLocation(value, expect.location);
@@ -129,11 +139,13 @@ const checkStep = Effect.fnUntraced(function* checkStep([
 export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
   function* runIphoneActionVectors<E, R, R2>(
     vectors: typeof IphoneActionVectors.Type,
+    host: IphoneActionVectorHost,
     open: (
       vector: IphoneActionVector
     ) => Effect.Effect<IphoneActionVectorFixture<R2>, E, R>
   ) {
     const ids = new Set<string>();
+    const verified = host.verification === "atomic" ? "Atomic" : "PostVerified";
 
     return yield* Effect.forEach(
       vectors.cases,
@@ -157,9 +169,8 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           })
         );
 
-        const steps = yield* Effect.forEach(
-          vector.steps.entries(),
-          checkStep
+        const steps = yield* Effect.forEach(vector.steps.entries(), (step) =>
+          checkStep(step, verified)
         ).pipe(
           Effect.provide(fixtures),
           Effect.provideService(CurrentCaller, "synthetic-conformance-session")

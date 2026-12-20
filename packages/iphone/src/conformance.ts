@@ -11,6 +11,7 @@ export {
 export type {
   IphoneActionVector,
   IphoneActionVectorFixture,
+  IphoneActionVectorHost,
 } from "./action-conformance.js";
 
 const ObservationSchema = Schema.Struct({
