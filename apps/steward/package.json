@@ -13,7 +13,9 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "plan": "alchemy plan",
+    "deploy": "alchemy deploy"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",

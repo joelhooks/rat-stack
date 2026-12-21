@@ -6,6 +6,7 @@ import { Operator as StandardsOperator } from "@rat-stack/standards/operator.con
 import { RecordDrillResult } from "@rat-stack/standards/record-drill-result.command";
 import { StandardsStore } from "@rat-stack/standards/standards-store";
 import { DrillId } from "@rat-stack/standards/values";
+import { Stage } from "alchemy/Stage";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
@@ -62,11 +63,21 @@ const resolveHost = Config.option(Config.String("STEWARD_HOST")).pipe(
 export default class StewardWorker extends Cloudflare.Worker<StewardWorker>()(
   "StewardWorker",
   Effect.gen(function* stewardWorkerProps() {
-    return {
+    const stage = yield* Stage;
+
+    const props = {
       env: yield* stewardEnvironment,
       main: import.meta.url,
       observability: privateObservability,
+      workersDev: { enabled: false, previewsEnabled: false },
     };
+
+    return stage === "prod"
+      ? {
+          ...props,
+          domain: { name: "steward.ratstack.sh", zoneName: "ratstack.sh" },
+        }
+      : props;
   }),
   Effect.gen(function* hostSteward() {
     const api = yield* StewardApi;
