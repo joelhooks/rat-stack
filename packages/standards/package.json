@@ -1,0 +1,39 @@
+{
+  "name": "@rat-stack/standards",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "check": "pnpm run typecheck",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "2.0.0-beta.87",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Track repository stack parity, operational limit expiry, stale PRs, and chaos-recovery RTO drills as event-sourced Domain aggregates.",
+      "resources": {
+        "summary": "Pure @alchemy.run/domain model (RepoStandard, ChaosDrill, StandardsIndex, FleetDrift, ChaosHealth) portable across celld and Cloudflare Workers",
+        "sourcePath": "packages/standards/src/standards.model.ts",
+        "exportName": "Standards"
+      },
+      "pullOut": "Remove @rat-stack/standards from the host Worker stack and delete packages/standards. No other package depends on it."
+    }
+  }
+}

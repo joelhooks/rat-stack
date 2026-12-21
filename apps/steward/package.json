@@ -1,0 +1,50 @@
+{
+  "name": "@rat-stack/steward-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "check": "pnpm run typecheck",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/domain": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.0",
+    "@rat-stack/core": "workspace:*",
+    "@rat-stack/standards": "workspace:*",
+    "@rat-stack/vendor-watch": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@alchemy.run/test": "2.0.0-beta.87",
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Portable Cloudflare and celld Worker hosting @rat-stack/standards and @rat-stack/vendor-watch with replayable D1 indexes and Rung 1-3 chaos RTO drills.",
+      "systems": [
+        "steward"
+      ],
+      "resources": {
+        "summary": "StewardWorker, Domain Durable Objects, StewardIndexDatabase, and scheduled Rung 3 chaos cron trigger",
+        "sourcePath": "apps/steward/src/stack.ts",
+        "exportName": "stewardStack"
+      },
+      "pullOut": "Remove stewardStack from your Stack and delete apps/steward. No other app depends on it.",
+      "retainedState": "Production retains StewardWorker and StewardIndexDatabase. Durable Object event logs remain authoritative and can rebuild D1 from scratch."
+    }
+  }
+}
