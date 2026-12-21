@@ -146,6 +146,20 @@ impl State {
     fn CrashOrReturnFindable(self) -> Bool {
         self.eraser in {Stopped, Pending} ==> (self.marker && self.indexed)
     }
+
+    fn MarkVersions(self) -> Bool {
+        (self.eraser == Start ==> self.version == 0)
+        && (self.eraser == Stored ==> self.marker)
+        && (self.eraser in {Armed, Stored} ==> self.version == 1)
+        && self.selectedVersion <= self.version
+    }
+
+    fn PostMarkProtected(self) -> Bool {
+        self.eraser in {Marked, Failed, Pending}
+        ==> self.marker
+        && self.indexed
+        && (self.sweep == Empty ==> self.selectedVersion < self.version)
+    }
 }
 
 model safe {
@@ -154,6 +168,16 @@ model safe {
     next = State::next;
     deadlock = false;
     invariants = [State::ReturnedPendingFindable];
+}
+
+model unbounded_proof {
+    ..safe;
+    assumptions = [];
+    inductive = [
+        State::MarkVersions,
+        State::PostMarkProtected,
+        State::ReturnedPendingFindable,
+    ];
 }
 
 model CrashWindow {

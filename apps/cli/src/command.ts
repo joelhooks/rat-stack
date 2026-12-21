@@ -15,6 +15,7 @@ import {
   mcpServer,
   webServer,
 } from "./surfaces.js";
+import { verifyCommand } from "./verify.js";
 import { VERSION } from "./version.js";
 
 export { VERSION } from "./version.js";
@@ -126,6 +127,7 @@ export const rootCommand = Command.make("rat-stack").pipe(
     openapiCommand,
     serveCommand,
     mcpCommand,
+    verifyCommand,
   ])
 );
 

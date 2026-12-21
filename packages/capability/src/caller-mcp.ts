@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import { McpServer } from "effect/ai";
 
 import { Authorize } from "./authorize.js";
-import { callerView } from "./caller-view.js";
+import { callerView, CurrentCaller } from "./caller-view.js";
 import type { AuthenticateCaller, CallerAuthority } from "./caller-view.js";
 import { addressOf } from "./mount-address.js";
 import type { Projectable } from "./mount-address.js";
@@ -27,7 +27,10 @@ export const toCallerMcp = <
     (effect, { headers }) =>
       authenticate(headers).pipe(
         Effect.flatMap((caller) => {
-          const identified = Effect.provideService(effect, McpCaller, caller);
+          const identified = effect.pipe(
+            Effect.provideService(McpCaller, caller),
+            Effect.provideService(CurrentCaller, caller?.caller ?? null)
+          );
 
           return caller === undefined
             ? identified

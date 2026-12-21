@@ -5,9 +5,11 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   ProofChecker,
+  shrinkFailingPrefix,
   SpecChecker,
   spockLayer,
   TraceChecker,
+  TraceGenerator,
 } from "../src/index.js";
 
 const toggle = {
@@ -52,6 +54,22 @@ model ledger {
 
 const initial = '{"state":{"flag":false}}';
 
+const walks = {
+  budget: "20 seconds",
+  module: "Walk",
+  spec: `struct State { position: Int }
+impl State {
+    action init() -> State { State { position: 0 } }
+    action left(self) -> State { Self { position: self.position - 1 } }
+    action right(self) -> State { Self { position: self.position + 1 } }
+    action next(self) -> State { any { self.left(), self.right(), } }
+}
+model walk { init = State::init; next = State::next; }`,
+  count: 2,
+  steps: 5,
+  seed: 31,
+} as const;
+
 const trace = `${initial}\n{"action":"flip","state":{"flag":true}}`;
 
 const hasSolver = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
@@ -59,6 +77,124 @@ const hasSolver = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
 ).pipe(Effect.isSuccess, Effect.provide(NodeServices.layer));
 
 it.layer(spockLayer, { excludeTestServices: true })("Spock", (test) => {
+  test.effect(
+    "generates replayable coverage and repeatable seeded random walks",
+    () =>
+      Effect.gen(function* generate() {
+        const generator = yield* TraceGenerator;
+        const checker = yield* TraceChecker;
+
+        for (const strategy of ["coverage", "random"] as const) {
+          const run = { ...walks, strategy };
+          const result = yield* generator.generate(run);
+          expect(result).toMatchObject({
+            kind: "generated",
+            strategy,
+            seed: walks.seed,
+          });
+
+          if (result.kind === "notChecked") {
+            return;
+          }
+
+          expect(result.traces).toHaveLength(walks.count);
+
+          if (strategy === "coverage") {
+            expect(result.coveredActions.toSorted()).toEqual([
+              "State::left",
+              "State::right",
+            ]);
+            expect(result.totalLeafActions).toBe(3);
+          } else {
+            expect(yield* generator.generate(run)).toEqual(result);
+          }
+
+          for (const { events } of result.traces) {
+            expect(events).toHaveLength(walks.steps + 1);
+            expect(
+              yield* checker.trace({
+                ...walks,
+                trace: events.map((event) => JSON.stringify(event)).join("\n"),
+              })
+            ).toMatchObject({ kind: "matched", matched: events.length });
+          }
+        }
+      })
+  );
+
+  test.effect(
+    "keeps generation failures and timeouts out of the schedule set",
+    () =>
+      Effect.gen(function* incompleteGeneration() {
+        const generator = yield* TraceGenerator;
+        const run = { ...walks, strategy: "random" } as const;
+        const invalid = yield* generator.generate({ ...run, spec: "invalid" });
+        const stopped = yield* generator.generate({ ...run, budget: 0 });
+        expect(invalid.kind === "notChecked" && invalid.reason).toContain(
+          "invalid"
+        );
+        expect(stopped.kind === "notChecked" && stopped.reason).toContain(
+          "budget"
+        );
+      })
+  );
+
+  test.effect(
+    "keeps the last confirmed divergence when a shorter probe times out",
+    () =>
+      Effect.gen(function* incompleteShrink() {
+        const checker = yield* TraceChecker;
+        const prefix = `${initial}\n{"action":"flip","state":{"flag":false}}`;
+
+        const failure = yield* shrinkFailingPrefix({
+          ...toggle,
+          trace: `${prefix}\n${trace}`,
+        }).pipe(
+          Effect.provideService(TraceChecker, {
+            trace: (run) =>
+              run.trace === initial
+                ? Effect.succeed({
+                    kind: "notChecked",
+                    reason: "budget exhausted",
+                  } as const)
+                : checker.trace(run),
+          })
+        );
+
+        expect(failure).toMatchObject({
+          kind: "diverged",
+          line: 2,
+          originalLength: 4,
+          shrunkLength: 2,
+          trace: prefix,
+          incompleteReason: "budget exhausted",
+        });
+      })
+  );
+
+  test.effect("shrinks recorded observations to the first incorrect flip", () =>
+    Effect.gen(function* shrink() {
+      const prefix = `${trace}\n{"action":"flip","state":{"flag":true}}`;
+
+      const failure = yield* shrinkFailingPrefix({
+        ...toggle,
+        trace: `${prefix}\n${trace}\n`,
+      });
+
+      expect(failure).toMatchObject({
+        kind: "diverged",
+        originalLength: 5,
+        shrunkLength: 3,
+        line: 3,
+        summary: "flag: observed true, expected false",
+        trace: prefix,
+      });
+      expect(yield* shrinkFailingPrefix({ ...toggle, trace })).toMatchObject({
+        kind: "matched",
+      });
+    })
+  );
+
   test.effect(
     "counts exact states including the return to the initial state",
     () =>

@@ -1,4 +1,4 @@
-import { Effect, Result, Schema } from "effect";
+import { Context, Effect, Result, Schema } from "effect";
 
 import { AuthorizationDenied, authorizeInput } from "./authorize.js";
 import type { AuthorizationSpec, AuthorizeService } from "./authorize.js";
@@ -17,6 +17,11 @@ export interface CallerAuthority {
     }
   ) => Effect.Effect<readonly Schema.Json[]>;
 }
+
+export const CurrentCaller = Context.Reference<string | null>(
+  "@rat-stack/capability/caller-view/CurrentCaller",
+  { defaultValue: () => null }
+);
 
 export type CallerHeaders = Readonly<Record<string, string | undefined>>;
 

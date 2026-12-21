@@ -35,4 +35,4 @@ pnpm --filter @rat-stack/spec build
 pnpm --filter @rat-stack/core test test/shared-alarm-spec.test.ts
 ```
 
-This is a bounded safety check of an atomic writer protocol and a pure calculation. It assumes a storage transaction that can commit the alarm and obligations together. It does not test a deployed Durable Object, alarm firing, eventual completion, fairness or wall-clock precision.
+The [induction suite](../test/protocol-proofs-spec.test.ts) proves the same three invariants for every positive integer `MAX_DEADLINE`. Retry, retention and cleanup still share one alarm. The proof assumes a storage transaction that can commit the alarm and obligations together. It does not test a deployed Durable Object, alarm firing, eventual completion, fairness or wall-clock precision.

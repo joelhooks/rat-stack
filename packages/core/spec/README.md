@@ -4,7 +4,7 @@
 
 [JoinIntake.spock](JoinIntake.spock) models one agent application from the commit that answers it to a delivered or erased contact. The model covers background delivery, the five-minute intake sweep, operator erase, crashes, provider retries, and an outage of the event store (Basin). `packages/core/test/join-intake-spec.test.ts` checks it through the [Node checker](../../spec/README.md). The same package pins Spock 0.18.0 for CLI use. The skill is [model a protocol](../../../skills/model-a-protocol/SKILL.md).
 
-Results hold at these bounds only. They are checked results, not a proof.
+The [induction suite](../test/protocol-proofs-spec.test.ts) checks `unbounded_proof` with Spock and Z3. For one submission, all six safety invariants hold for any nonnegative crash, retry and outage limits. The proof assumes atomic contact and index writes, atomic settlement and no erase during the request. It tracks request and erase ordering, checks that a sender saw no erase marker and rules out deferred index writes. Eventual settlement still depends on the bounded run and its fairness assumptions.
 
 Since 2026-11-15, the work-record abstraction covers the separate event-erasure marker, not the sealed contact. `TombstoneBeforeRemove` means the marker completes only after the event tombstone. The sealed payload goes earlier, on acceptance, final refusal, an unusable retry, or its 24-hour deadline. The model does not check payload retention, the metadata writes, or the alarm implementation.
 
@@ -18,7 +18,7 @@ pnpm --filter @rat-stack/core exec vitest run test/join-intake-spec.test.ts
 packages/spec/node_modules/.bin/spock check packages/core/spec/JoinIntake.spock --model safe --exact
 ```
 
-The [suite](../test/join-intake-spec.test.ts) selects named models from one file. Each variant inherits `..safe;` and declares its expected outcome.
+The [suite](../test/join-intake-spec.test.ts) selects named models from one file. The bounded variants inherit `..safe;` and declare their expected outcomes.
 
 | Model | Kind | Required result |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ The [suite](../test/join-intake-spec.test.ts) selects named models from one file
 | `IndexAfterRecord`, `MarkBeforeSave` | weaker | `OwedIsFindable` fails |
 | `SetStateRace`, `EarlyErase` | weaker | `EraseWins` fails |
 
-Bounds: one submission, at most one crash, one provider retry, and one Basin outage.
+The bounded runs allow one submission, at most one crash, one provider retry and one Basin outage.
 
 ## Covers
 

@@ -80,6 +80,39 @@ export const siteCartridges = [
   },
 ] as const;
 
+export const hostCartridges = [
+  {
+    name: "mailwatch",
+    seam: "packages/mailwatch/src/cli.ts",
+    fallback: "packages/mailwatch/src/off.ts",
+    specifier: "@rat-stack/mailwatch/cli",
+  },
+  {
+    name: "mailwatch-gmail-mirror",
+    seam: "packages/mailwatch-gmail-mirror/src/index.ts",
+    fallback: "packages/mailwatch/src/off.ts",
+    specifier: "@rat-stack/mailwatch-gmail-mirror",
+  },
+] as const;
+
+export const unmountedCartridges = [
+  {
+    name: "iphone",
+    specifier: "@rat-stack/iphone",
+    consumers: ["site", "cli"],
+  },
+  {
+    name: "loops",
+    specifier: "@rat-stack/loops",
+    consumers: ["site", "cli"],
+  },
+  {
+    name: "x",
+    specifier: "@rat-stack/x",
+    consumers: ["site", "cli"],
+  },
+] as const;
+
 export const cartridgeDirectory = (name: string) => {
   const entry = siteCartridges.find((item) => item.name === name);
 

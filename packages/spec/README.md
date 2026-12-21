@@ -10,6 +10,12 @@ Give `SpecChecker.check` a module name, source text, model name and Effect durat
 - `counterexample` carries the violation and trace. Each step has a zero-based index and JSON-encoded field values. A boolean reads as `true` or `false`. The action identifies the transition into the state. A temporal cycle can return to index zero through `loopStart`.
 - `notChecked` carries the reason for an invalid, interrupted or incomplete run. The [process scope](src/checker-process.ts) kills the child on budget expiry. Both safety and settlement tests require a completed check.
 
+## Check a single guard at a time
+
+`checkGuardMutations(target, mutations, verify)` runs the suite against an unchanged temporary copy first. Each named mutation receives the original source and returns `Option.some(changedSource)`. A missing match or unchanged source stops the run with `MutationNotApplied`.
+
+Point `verify(copy)` at the supplied file. A typed test failure kills the mutation. A successful check leaves it alive. Keep infrastructure errors out of the test failure channel. Defects and interruptions abort the run and release the temporary directory. The [guard tests](test/guard-mutator.test.ts) show how to find an untested rule by name.
+
 ## Replay a race
 
 A `TraceDriver` maps action names to Effects and supplies an observation and a projection of each model step. `replayTrace` compares the initial observation, then dispatches one action at a time and compares again. It fails on an empty trace, an unmapped transition or the first divergent observation. It walks the recorded prefix and cycle once.

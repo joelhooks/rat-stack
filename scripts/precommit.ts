@@ -8,11 +8,71 @@ import {
   Option,
   Path,
   Schema,
+  Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-type Signal = "SIGINT" | "SIGTERM";
+const { spawn } = process.getBuiltinModule("node:child_process");
+
+const { closeSync, openSync, readdirSync, readFileSync } =
+  process.getBuiltinModule("node:fs");
+
+const warnRetention = (reason: string) => {
+  process.stderr.write(
+    `pre-commit: could not start retention. ${reason}. Fix: check \`scripts/precommit-retention.ts\` and rerun the hook when convenient; validation is unchanged.\n`
+  );
+};
+
+const signalExitCodes = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+
+type Signal = keyof typeof signalExitCodes;
+
+const isGone = (error: Error) =>
+  "code" in error && (error.code === "ENOENT" || error.code === "ESRCH");
+
+const reapNestedProcessGroups = (session: number) => {
+  const groups = new Set<number>();
+
+  for (const pid of readdirSync("/proc")) {
+    if (!/^[1-9]\d*$/u.test(pid)) {
+      continue;
+    }
+
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
+
+      const [state, , group, sid] = stat
+        .slice(stat.lastIndexOf(")") + 2)
+        .split(" ");
+
+      const pgid = Number(group);
+
+      if (
+        Number(sid) === session &&
+        pgid > 0 &&
+        pgid !== session &&
+        state !== "Z"
+      ) {
+        groups.add(pgid);
+      }
+    } catch (error) {
+      if (!(error instanceof Error && isGone(error))) {
+        throw error;
+      }
+    }
+  }
+
+  for (const group of groups) {
+    try {
+      process.kill(-group, "SIGKILL");
+    } catch (error) {
+      if (!(error instanceof Error && isGone(error))) {
+        throw error;
+      }
+    }
+  }
+};
 
 class PrecommitError extends Schema.TaggedError<
   PrecommitError,
@@ -25,23 +85,26 @@ const rootInput =
 const listenForInterrupt = Effect.fnUntraced(function* listenForInterrupt() {
   const signal = yield* Deferred.make<Signal>();
 
-  const onInterrupt = () => {
-    Deferred.doneUnsafe(signal, Effect.succeed("SIGINT"));
-  };
-
-  const onTerminate = () => {
-    Deferred.doneUnsafe(signal, Effect.succeed("SIGTERM"));
-  };
+  const listeners = (["SIGHUP", "SIGINT", "SIGTERM"] satisfies Signal[]).map(
+    (name) => ({
+      name,
+      receive: () => {
+        Deferred.doneUnsafe(signal, Effect.succeed(name));
+      },
+    })
+  );
 
   yield* Effect.acquireRelease(
     Effect.sync(() => {
-      process.on("SIGINT", onInterrupt);
-      process.on("SIGTERM", onTerminate);
+      for (const { name, receive } of listeners) {
+        process.on(name, receive);
+      }
     }),
     () =>
       Effect.sync(() => {
-        process.off("SIGINT", onInterrupt);
-        process.off("SIGTERM", onTerminate);
+        for (const { name, receive } of listeners) {
+          process.off(name, receive);
+        }
       })
   );
 
@@ -69,39 +132,71 @@ const validate = Effect.fnUntraced(function* validate(
   const execute = Effect.fnUntraced(function* execute(
     program: string,
     args: readonly string[],
-    options: ChildProcess.CommandOptions = {}
+    options: ChildProcess.CommandOptions = {},
+    outputMode: "capture" | "forward" | "inherit" = "capture"
   ) {
     yield* checkInterrupt;
 
-    const capture = options.stdout !== "inherit";
+    const cleanupScope = yield* Effect.scope;
+    const capture = outputMode === "capture";
+    const forwardStdout = outputMode === "forward";
 
-    const child = yield* spawner.spawn(
-      ChildProcess.make(program, args, {
-        stdin: capture ? "ignore" : "inherit",
-        stdout: capture ? "pipe" : "inherit",
-        stderr: "inherit",
-        ...options,
-        detached: true,
-      })
-    );
+    const output = yield* Effect.gen(function* runCommand() {
+      const child = yield* spawner.spawn(
+        ChildProcess.make(program, args, {
+          stdin: capture || forwardStdout ? "ignore" : "inherit",
+          stderr: "inherit",
+          ...options,
+          stdout: capture || forwardStdout ? "pipe" : "inherit",
+          detached: true,
+          forceKillAfter: "2 seconds",
+        })
+      );
 
-    const output = yield* Effect.raceFirst(
-      Effect.all(
-        {
-          status: child.exitCode,
-          text: capture
-            ? Stream.mkString(Stream.decodeText(child.stdout))
-            : Effect.succeed(""),
-        },
-        { concurrency: "unbounded" }
-      ),
-      Deferred.await(signal).pipe(
-        Effect.flatMap((received) =>
-          child.kill({ killSignal: received }).pipe(Effect.ignore)
-        ),
-        Effect.andThen(interrupted)
-      )
-    );
+      const reapNested =
+        process.platform === "linux" && program === "pnpm"
+          ? Effect.sync(() => {
+              reapNestedProcessGroups(child.pid);
+            })
+          : Effect.void;
+
+      yield* Scope.addFinalizer(cleanupScope, reapNested);
+
+      const stdout = Effect.suspend(() => {
+        if (forwardStdout) {
+          return Stream.runForEach(child.stdout, (chunk) =>
+            Effect.callback<string, PrecommitError>((resume) => {
+              process.stdout.write(chunk, (error) => {
+                resume(
+                  error
+                    ? new PrecommitError({ message: error.message })
+                    : Effect.succeed("")
+                );
+              });
+            })
+          ).pipe(Effect.as(""));
+        }
+
+        return capture
+          ? Stream.mkString(Stream.decodeText(child.stdout))
+          : Effect.succeed("");
+      });
+
+      const status = child.exitCode.pipe(
+        Effect.tap(
+          forwardStdout
+            ? child
+                .kill({ killSignal: "SIGKILL" })
+                .pipe(Effect.ignore, Effect.andThen(reapNested))
+            : Effect.void
+        )
+      );
+
+      return yield* Effect.raceFirst(
+        Effect.all({ status, text: stdout }, { concurrency: "unbounded" }),
+        interrupted
+      );
+    }).pipe(Effect.scoped);
 
     yield* checkInterrupt;
 
@@ -154,22 +249,70 @@ const validate = Effect.fnUntraced(function* validate(
 
   const isolated = { cwd: staged, env };
 
-  const pnpm = (args: readonly string[]) =>
-    execute("pnpm", args, { ...isolated, stdout: "inherit" });
+  const pnpm = (
+    args: readonly string[],
+    outputMode: "forward" | "inherit" = "inherit"
+  ) => execute("pnpm", args, isolated, outputMode);
+
+  const makeReceipt = fs.makeTempDirectory({
+    directory: hookHome,
+    prefix: "run-",
+  });
 
   const saveSummaries = Effect.gen(function* saveSummaries() {
     const summaries = path.join(staged, ".turbo/runs");
 
-    if (yield* fs.exists(summaries)) {
-      const receipt = yield* fs.makeTempDirectory({
-        directory: hookHome,
-        prefix: "run-",
+    if (!(yield* fs.exists(summaries))) {
+      return Option.none<string>();
+    }
+
+    const receipt = yield* makeReceipt;
+    yield* fs.copy(summaries, receipt);
+    process.stdout.write(`pre-commit: Turbo summaries at ${receipt}\n`);
+
+    return Option.some(receipt);
+  });
+
+  const startRetention = Effect.fnUntraced(
+    function* startRetention(saved: Option.Option<string>) {
+      const source = yield* fs.readFileString(
+        path.join(staged, "scripts/precommit-retention.ts")
+      );
+
+      const receipt = yield* Option.match(saved, {
+        onNone: () => makeReceipt,
+        onSome: Effect.succeed,
       });
 
-      yield* fs.copy(summaries, receipt);
-      process.stdout.write(`pre-commit: Turbo summaries at ${receipt}\n`);
-    }
-  });
+      yield* Effect.sync(() => {
+        const log = path.join(receipt, "retention.log");
+        const fd = openSync(log, "wx", 0o600);
+
+        try {
+          const worker = spawn(
+            process.execPath,
+            ["--input-type=module-typescript", "-e", source, "--", cacheHome],
+            { detached: true, env, stdio: ["ignore", "ignore", fd] }
+          );
+
+          worker.on("error", (error) => {
+            warnRetention(error.message);
+          });
+          worker.unref();
+          process.stdout.write(
+            `pre-commit: retention warnings, if any, at ${log}\n`
+          );
+        } finally {
+          closeSync(fd);
+        }
+      });
+    },
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        warnRetention(Cause.pretty(cause));
+      })
+    )
+  );
 
   yield* Effect.gen(function* validateStagedTree() {
     const objectFormat = yield* git(["rev-parse", "--show-object-format"]);
@@ -207,10 +350,12 @@ const validate = Effect.fnUntraced(function* validate(
     const tree = yield* git(["write-tree"], isolated);
     yield* git(["read-tree", tree], isolated);
     yield* git(["checkout-index", "--all", "--force"], isolated);
-    yield* execute(process.execPath, ["scripts/path-fence.ts", "--staged"], {
-      ...isolated,
-      stdout: "inherit",
-    });
+    yield* execute(
+      process.execPath,
+      ["scripts/path-fence.ts", "--staged"],
+      isolated,
+      "inherit"
+    );
 
     const paths = yield* git(
       ["diff", "--cached", "--name-only", "--no-renames", "-z", base, "--"],
@@ -259,32 +404,41 @@ const validate = Effect.fnUntraced(function* validate(
         ? path.join(hookHome, "cache")
         : path.resolve(root, env.TURBO_CACHE_DIR);
 
-    yield* pnpm([
-      "turbo",
-      "run",
-      "check",
-      "test",
-      "lint",
-      "--summarize",
-      `--cache-dir=${cacheDir}`,
-      ...(full ? [] : filters),
-    ]);
+    yield* Effect.gen(function* runGate() {
+      yield* pnpm(
+        [
+          "turbo",
+          "run",
+          "check",
+          "test",
+          "lint",
+          "--summarize",
+          `--cache-dir=${cacheDir}`,
+          ...(full ? [] : filters),
+        ],
+        "forward"
+      );
 
-    const currentIndex = yield* fs.readFile(indexPath);
+      const currentIndex = yield* fs.readFile(indexPath);
 
-    if (
-      currentIndex.length !== sourceIndex.length ||
-      !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
-      (yield* git(["rev-parse", "HEAD"])) !== base
-    ) {
-      return yield* new PrecommitError({
-        message:
-          "HEAD or the index changed during validation; retry the commit",
-      });
-    }
+      if (
+        currentIndex.length !== sourceIndex.length ||
+        !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
+        (yield* git(["rev-parse", "HEAD"])) !== base
+      ) {
+        return yield* new PrecommitError({
+          message:
+            "HEAD or the index changed during validation; retry the commit",
+        });
+      }
 
-    return yield* Effect.void;
-  }).pipe(Effect.ensuring(Effect.orDie(saveSummaries)));
+      return yield* Effect.void;
+    }).pipe(
+      Effect.ensuring(
+        Effect.orDie(saveSummaries).pipe(Effect.flatMap(startRetention))
+      )
+    );
+  });
 }, Effect.scoped);
 
 const main = Effect.gen(function* main() {
@@ -303,7 +457,7 @@ const main = Effect.gen(function* main() {
   const pending = yield* Deferred.poll(signal);
 
   if (Option.isSome(pending)) {
-    process.exitCode = (yield* pending.value) === "SIGINT" ? 130 : 143;
+    process.exitCode = signalExitCodes[yield* pending.value];
   }
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
