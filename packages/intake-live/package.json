@@ -33,6 +33,7 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@rat-stack/basin": "workspace:*",
     "@rat-stack/core": "workspace:*",
+    "@rat-stack/judge-router": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"
   },
