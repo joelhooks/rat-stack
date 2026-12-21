@@ -357,6 +357,16 @@
       "reason": "Suite test allowance for workerd startup and batched Worker and Durable Object requests."
     }
   ],
+  "apps/steward/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "hookTimeout", "30000"],
+      "reason": "Suite hook allowance for booting the bundled StewardWorker in local workerd."
+    },
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for the StewardWorker cold boot, D1 migration, and Rung 2 chaos drill round trips."
+    }
+  ],
   "apps/swag/vitest.config.ts": [
     {
       "budget": ["config", ["test"], "hookTimeout", "30000"],

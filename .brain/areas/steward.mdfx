@@ -1,0 +1,68 @@
+---
+title: "Portable steward"
+description: "Two pure Alchemy Domain models track repository standards drift, vendor API surface diffs, and chaos-recovery RTO drills across celld and Cloudflare Workers."
+group: system
+terms:
+  - "chaos drill"
+  - "vendor watch"
+sources:
+  - url: https://alchemy.run/domain/cloudflare
+    title: "Domain on Cloudflare"
+    publisher: "Alchemy"
+    note: "Durable Object hosting and atomic aggregate commits."
+    accessed: "2026-12-21"
+  - url: https://alchemy.run/domain/query
+    title: "Domain queries"
+    publisher: "Alchemy"
+    note: "Projection-backed reads, pagination, authorization, and receipt consistency."
+    accessed: "2026-12-21"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/standards/src/standards.model.ts
+    title: "Standards model"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "RepoStandard and ChaosDrill aggregates, projections, and queries."
+    accessed: "2026-12-21"
+  - url: https://github.com/joelhooks/rat-stack/blob/main/packages/vendor-watch/src/vendor-watch.model.ts
+    title: "VendorWatch model"
+    publisher: "GitHub joelhooks/rat-stack"
+    note: "VendorSurface aggregate, diff computation, and VendorChanges query."
+    accessed: "2026-12-21"
+---
+
+## What it does
+
+Steward models fleet standards parity, vendor-surface diffing, and chaos-recovery drills as event-sourced Domain [aggregates](/systems/catalog). It replaces ad-hoc cron scripts with durable event logs.
+
+Two pure domain packages hold zero runtime or vendor lock-in:
+
+- **`@rat-stack/standards`** owns `RepoStandard` and `ChaosDrill`. `RepoStandard` records idempotent observations of package pin drifts, limit expiry, stale pull requests, orphaned worktrees, and inline diagnostics. Operators record `AcknowledgeDrift`, `CharterMigration`, and `ResolveDrift` decisions. `ChaosDrill` tracks recovery-time (RTO) drills across all three rungs and alarms on any lost event or budget regression.
+- **`@rat-stack/vendor-watch`** owns `VendorSurface`. Polls submit normalized snapshots of an external vendor's OpenAPI schema, MCP catalog, docs, or `llms.txt` index. Identical content digests emit zero events. Real changes emit `SurfaceChanged` with an `added`, `removed`, and `modified` diff for `DecideChange` triage (`keep`, `snooze`, or `route-to-desk`).
+
+`apps/steward` (`@rat-stack/steward-server`) composes both packages into one portable Worker (`StewardWorker`). It runs on Cloudflare Workers or a self-hosted `celld` node without changing any domain logic.
+
+## The standard
+
+- **Pure domain packages stay portable.** `@rat-stack/standards` and `@rat-stack/vendor-watch` import only `@alchemy.run/domain` and `effect`. Neither knows whether it runs in memory, on `celld`, or on Cloudflare Workers.
+- **Flag, do not force-migrate.** `RepoStandard` alarms on drift and tracks explicit operator acknowledgements or migration charters. It never silently rewrites downstream repositories.
+- **No-change polls emit zero noise.** `RepoStandard` deduplicates by `(source, UTC day)`. `VendorSurface` deduplicates by `contentSha256`.
+- **Fail-closed operator boundary.** Every command and Query requires a constant-time verified bearer token (`STEWARD_OPERATOR_TOKEN`). Missing or empty configuration refuses all traffic. Only `GET /healthz` is unauthenticated, returning liveness status and zero domain data.
+- **Replaceable D1 index with divergent-replay protection.** `StewardIndexDatabase` keys every row by `stream:seq`. SQLite `BEFORE INSERT` triggers abort divergent payloads at an existing position.
+- **Three chaos engineering and RTO rungs ship together:**
+  1. **Rung 1 (CI on every PR):** Wipe the SQLite/D1 read index and replay all authoritative events. Assert 100% query parity, zero lost events, and record the RTO in `ChaosDrill` (`replay-d1`).
+  2. **Rung 2 (Host failover and portability):** Cold-boot the bundled `StewardWorker` and verify unauthenticated refusal plus authenticated projection parity over HTTP. Record the measured RTO (`host-failover`).
+  3. **Rung 3 (Scheduled recurring chaos):** `StewardWorker` attaches a Cron Trigger (`0 */6 * * *`) via `Cloudflare.Workers.cron`. Each tick checks index health and records `ChaosDrill` (`scheduled-chaos`), alarming on any regression or lost event.
+
+## How to check
+
+Run the pure domain suites and Rung 1 chaos replay tests:
+
+- `pnpm --filter @rat-stack/standards test`
+- `pnpm --filter @rat-stack/vendor-watch test`
+
+Run the SQLite migration, divergent-replay trigger, Rung 1 wipe-and-replay, and bundled `StewardWorker` cold-boot Rung 2 drill:
+
+- `pnpm --filter @rat-stack/steward-server test`
+
+Run the full repository fence before shipping:
+
+- `pnpm check:landmines`
+- `TURBO_RUN_SUMMARY=true pnpm turbo run check test build --summarize`
