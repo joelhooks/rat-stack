@@ -13,7 +13,11 @@ import {
   runIphoneActionVectors,
 } from "../src/conformance.js";
 import type { IphoneActionVectorHost } from "../src/conformance.js";
-import type { AlertKind, PersonLocationInput } from "../src/driver.js";
+import type {
+  AlertKind,
+  PersonLocationInput,
+  ActInspection,
+} from "../src/driver.js";
 import {
   ActCommit,
   ActObservation,
@@ -124,6 +128,41 @@ const isDismissAlert = Schema.is(DismissAlert);
 const longLabel =
   "Show the full details for this synthetic item in the accessibility tree";
 
+class PrototypeDriver {
+  readonly #driver: ReturnType<typeof makeFakePhone>["driver"];
+
+  constructor(driver: ReturnType<typeof makeFakePhone>["driver"]) {
+    this.#driver = driver;
+  }
+
+  status() {
+    return this.#driver.status();
+  }
+
+  inspectAct(input: typeof ActInspection.Type) {
+    return this.#driver.inspectAct(input);
+  }
+
+  commitAct(input: typeof ActCommit.Type) {
+    return this.#driver.commitAct(input);
+  }
+}
+
+const prototypeDriver = (
+  driver: ReturnType<typeof makeFakePhone>["driver"]
+) => {
+  const { status, inspectAct, commitAct, ...other } = driver;
+
+  const prototype = new PrototypeDriver({
+    ...other,
+    status,
+    inspectAct,
+    commitAct,
+  });
+
+  return Object.assign(prototype, other);
+};
+
 const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
   verification: IphoneActionVectorHost["verification"]
 ) {
@@ -228,11 +267,10 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
     { verification },
     Effect.fnUntraced(function* open(vector) {
       const fault = faults.get(vector.fixture);
-      const scene = peopleScenes.get(vector.fixture);
-      const people = scene === undefined ? undefined : openPeopleScene(scene);
+      const scenes = peopleScenes.get(vector.fixture);
 
       const phone =
-        fault === undefined && people === undefined
+        fault === undefined && scenes === undefined
           ? fixtures.get(vector.fixture)
           : ready;
 
@@ -259,22 +297,18 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
         ]);
 
         return {
-          driver: {
+          driver: prototypeDriver({
             ...fake.driver,
             elements: Effect.fn("Fixture.shortTextView")(() =>
               Effect.succeed(textView.elements)
             ),
-          },
+          }),
           ...trace,
         };
       }
 
-      if (people !== undefined) {
-        return {
-          driver: { ...fake.driver, personLocation: people.personLocation },
-          ...trace,
-          selectedRows: people.selectedRows,
-        };
+      if (scenes !== undefined) {
+        return { ...openPeopleScene(scenes, fake.driver), ...trace };
       }
 
       return {

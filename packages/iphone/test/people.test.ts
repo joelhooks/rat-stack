@@ -1,41 +1,118 @@
 import { expect, it } from "@effect/vitest";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
-import { filterSyntheticMap } from "./fixtures/people.js";
+import { runIphoneActionVectors } from "../src/conformance.js";
+import {
+  LocationFreshness,
+  NonPersonal,
+  PersonLocationInput,
+  UnverifiedScreen,
+} from "../src/driver.js";
+import { makeFakePhone } from "../src/fake.js";
+import { baseScene, openPeopleScene } from "./fixtures/people.js";
 
 const NameWord = Schema.NonEmptyArray(
-  Schema.Literals(["a", "b", "c", "é", "ñ"])
+  Schema.Literals(["a", "b", "c", "é", "ñ", "7"])
 );
 
-it.prop(
-  "drops map text containing any word from an unselected person's name",
-  { names: Schema.NonEmptyArray(Schema.Tuple([NameWord, NameWord])) },
-  ({ names }) => {
-    const people = names.map(
-      ([first, last]) => `${first.join("")} ${last.join("")}`
-    );
+const Locate = Schema.TaggedStruct("personLocation", {
+  input: PersonLocationInput,
+});
 
-    const privateLines = names.flatMap(([first, last]) => [
-      `${first.join("").toUpperCase().normalize("NFD")} Avenue`,
-      `Station (${last.join("")})`,
-    ]);
+it.effect.prop(
+  "generated shared People lists select only the attested row and never leak another name word",
+  {
+    names: Schema.NonEmptyArray(Schema.Tuple([NameWord, NameWord])),
+    ordinal: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 30 })),
+  },
+  ({ names, ordinal }) =>
+    Effect.gen(function* checkPeople() {
+      const others = names.map(
+        ([first, last]) => `z${first.join("")} z${last.join("")}`
+      );
 
-    const publicLine = "Fixture Library";
+      const privateLines = names.flatMap(([first, last]) => [
+        `Z${first.join("").toUpperCase().normalize("NFD")} Avenue`,
+        `Station (z${last.join("")})`,
+      ]);
 
-    const map = filterSyntheticMap(
-      {
-        region: "Test Region",
-        streets: [...privateLines, publicLine],
-        features: [...privateLines, publicLine].map((label) => ({
-          label,
-          distancePx: 12,
-        })),
-        observedAt: 5000,
-      },
-      people
-    );
+      const rows = [...others];
+      const selected = ordinal % (rows.length + 1);
+      rows.splice(selected, 0, baseScene.attestedName);
 
-    expect(map.streets).toEqual([publicLine]);
-    expect(map.features).toEqual([{ label: publicLine, distancePx: 12 }]);
-  }
+      const currentApp = {
+        app: { bundleId: "test.origin" },
+        visibility: NonPersonal.make({}),
+      };
+
+      const fake = makeFakePhone({
+        locked: false,
+        screenshot: UnverifiedScreen.make({}),
+        elements: { elements: [], truncated: false },
+        currentApp,
+      });
+
+      const scene = {
+        ...baseScene,
+        rows,
+        map: {
+          ...baseScene.map,
+          streets: [...privateLines, ...baseScene.map.streets],
+          features: [
+            ...privateLines.map((label) => ({ label, distancePx: 12 })),
+            ...baseScene.map.features,
+          ],
+        },
+      };
+
+      const report = yield* runIphoneActionVectors(
+        {
+          version: 2,
+          cases: [
+            {
+              id: "generated-people-list",
+              fixture: "generated",
+              servedPerson: "person-a",
+              steps: [
+                {
+                  step: Locate.make({
+                    input: { personId: "person-a", select: true },
+                  }),
+                  expect: {
+                    outcome: "ok",
+                    location: {
+                      ...baseScene.map,
+                      city: "Sampleton",
+                      freshness: LocationFreshness.cases.Live.make({}),
+                    },
+                  },
+                },
+              ],
+              attempts: [],
+              commands: [],
+              foreground: currentApp.app.bundleId,
+              selectedRows: [selected],
+              excludedNames: others,
+            },
+          ],
+        },
+        { verification: "atomic" },
+        () =>
+          Effect.succeed({
+            ...openPeopleScene([scene], fake.driver),
+            attempts: Effect.succeed([]),
+            commands: Effect.succeed([]),
+          })
+      );
+
+      const serialized = JSON.stringify(report).normalize("NFC").toLowerCase();
+
+      for (const name of others) {
+        for (const word of name.normalize("NFC").toLowerCase().split(" ")) {
+          expect(serialized).not.toContain(word);
+        }
+      }
+
+      expect(report).toEqual([{ id: "generated-people-list", failures: [] }]);
+    })
 );

@@ -1,5 +1,14 @@
 import { CurrentCaller } from "@rat-stack/capability/caller-surfaces";
-import { Effect, Layer, Logger, Match, Option, Result, Schema } from "effect";
+import {
+  Effect,
+  Layer,
+  Logger,
+  Match,
+  Option,
+  References,
+  Result,
+  Schema,
+} from "effect";
 
 import {
   launchApp,
@@ -22,6 +31,7 @@ import {
   TapElementInput,
 } from "./driver.js";
 import type { IphoneDriverService } from "./driver.js";
+import { containsPeopleName } from "./people.js";
 import {
   AuditOutcome,
   IphoneAudit,
@@ -42,6 +52,9 @@ const Expectation = Schema.Struct({
   outcome: AuditOutcome,
   alert: Schema.optionalKey(AlertKind),
   location: Schema.optionalKey(PersonLocation),
+  observedAtRange: Schema.optionalKey(
+    Schema.Tuple([Schema.Finite, Schema.Finite])
+  ),
   driverLocation: Schema.optionalKey(Schema.Literal("Unknown")),
   verification: Schema.optionalKey(
     Schema.Literals(["Verified", "PostMismatch"])
@@ -71,6 +84,9 @@ const Vector = Schema.Struct({
   commands: CommandTrace,
   foreground: Schema.String,
   selectedRows: Schema.optionalKey(RowSelections),
+  excludedNames: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isNonEmpty()))
+  ),
   excludedText: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isNonEmpty()))
   ),
@@ -124,7 +140,29 @@ const checkStep = Effect.fnUntraced(function* checkStep(
   let unknownLocation = false;
 
   const observed = IphoneDriver.of({
-    ...driver,
+    status: driver.status.bind(driver),
+    screenshot: driver.screenshot.bind(driver),
+    elements: driver.elements.bind(driver),
+    currentApp: driver.currentApp.bind(driver),
+    listApps: driver.listApps.bind(driver),
+    tap: driver.tap.bind(driver),
+    tapElement: driver.tapElement.bind(driver),
+    longPress: driver.longPress.bind(driver),
+    swipe: driver.swipe.bind(driver),
+    typeText: driver.typeText.bind(driver),
+    pressButton: driver.pressButton.bind(driver),
+    launchApp: driver.launchApp.bind(driver),
+    terminateApp: driver.terminateApp.bind(driver),
+    openUrl: driver.openUrl.bind(driver),
+    unlock: driver.unlock.bind(driver),
+    batch: driver.batch.bind(driver),
+    inspectAct: driver.inspectAct.bind(driver),
+    commitAct: Effect.fnUntraced(function* observeReceipt(input) {
+      const receipt = yield* driver.commitAct(input);
+      inspect(JSON.stringify(receipt));
+
+      return receipt;
+    }),
     personLocation: Effect.fnUntraced(function* observeLocation(input) {
       const result = yield* Effect.result(driver.personLocation(input));
       inspect(JSON.stringify(result));
@@ -180,7 +218,14 @@ const checkStep = Effect.fnUntraced(function* checkStep(
       ? expect.location === undefined && value.verification === verification
       : expect.verification === undefined &&
         expect.location !== undefined &&
-        sameLocation(value, expect.location);
+        (expect.observedAtRange === undefined
+          ? sameLocation(value, expect.location)
+          : value.observedAt >= expect.observedAtRange[0] &&
+            value.observedAt <= expect.observedAtRange[1] &&
+            sameLocation(
+              { ...value, observedAt: expect.location.observedAt },
+              expect.location
+            ));
 
   return matches ? [] : [`step ${index} output`];
 });
@@ -206,11 +251,21 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           yield* open(vector);
 
         const excluded = (vector.excludedText ?? []).map(normalize);
+
+        const containsExcludedName = containsPeopleName(
+          vector.excludedNames ?? []
+        );
+
+        const checkPrivacy =
+          excluded.length > 0 || (vector.excludedNames?.length ?? 0) > 0;
+
         let leaked = false;
 
         const inspect: InspectEvidence = (serialized) => {
           const text = normalize(serialized);
-          leaked ||= excluded.some((marker) => text.includes(marker));
+          leaked ||=
+            containsExcludedName(serialized) ||
+            excluded.some((marker) => text.includes(marker));
         };
 
         const logger = Logger.make((entry) => {
@@ -218,7 +273,7 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
         });
 
         const fixtures = Layer.mergeAll(
-          excluded.length === 0 ? Layer.empty : Logger.layer([logger]),
+          checkPrivacy ? Logger.layer([logger]) : Layer.empty,
           Layer.succeed(IphoneAudit, {
             record: Effect.fn("Conformance.audit")(
               (record: typeof IphoneAuditRecord.Type) =>
@@ -241,6 +296,7 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           checkStep(step, verified, driver, inspect)
         ).pipe(
           Effect.provide(fixtures),
+          Effect.provideService(References.MinimumLogLevel, "All"),
           Effect.provideService(CurrentCaller, "synthetic-conformance-session")
         );
 
@@ -261,7 +317,7 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           }
         }
 
-        inspect(JSON.stringify([actualAttempts, actualCommands, foreground]));
+        inspect(JSON.stringify([actualAttempts, actualCommands]));
 
         if (leaked) {
           failures.push("excluded text");

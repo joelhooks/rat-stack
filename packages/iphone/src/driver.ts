@@ -244,7 +244,8 @@ export class AmbiguousElement extends Schema.TaggedError<
   AmbiguousElement,
   { readonly brand: unique symbol }
 >()("AmbiguousElement", {}) {
-  override readonly message = "More than one element matches.";
+  override readonly message =
+    "Several elements have that exact kind and label.";
 }
 
 export const ActFailure = Schema.Union([
