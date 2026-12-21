@@ -244,8 +244,7 @@ export class AmbiguousElement extends Schema.TaggedError<
   AmbiguousElement,
   { readonly brand: unique symbol }
 >()("AmbiguousElement", {}) {
-  override readonly message =
-    "Several elements have that exact kind and label.";
+  override readonly message = "More than one element matches.";
 }
 
 export const ActFailure = Schema.Union([
@@ -326,6 +325,12 @@ export const ActCommit = Schema.Struct({
   command: Schema.Union([ForegroundCommand, DismissAlert]),
 });
 
+export const PersonLocationFailure = Schema.Union([
+  ReadFailure,
+  SystemAlert,
+  AmbiguousElement,
+]);
+
 export const PersonLocationInput = Schema.Struct({
   ...ReadInput.fields,
   personId: PersonId,
@@ -392,7 +397,7 @@ export interface IphoneDriverService {
     input: typeof PersonLocationInput.Type
   ) => Effect.Effect<
     typeof ClassifiedPersonLocation.Type,
-    DriverFailure | SystemAlert
+    DriverFailure | SystemAlert | AmbiguousElement
   >;
 }
 

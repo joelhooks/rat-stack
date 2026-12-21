@@ -1,5 +1,5 @@
 import { CurrentCaller } from "@rat-stack/capability/caller-surfaces";
-import { Effect, Layer, Match, Option, Result, Schema } from "effect";
+import { Effect, Layer, Logger, Match, Option, Result, Schema } from "effect";
 
 import {
   launchApp,
@@ -10,6 +10,7 @@ import {
 import {
   ActOptions,
   AlertKind,
+  ClassifiedPersonLocation,
   DismissAlert,
   ForegroundCommand,
   HomeInput,
@@ -27,6 +28,7 @@ import {
   IphoneSessions,
   personLocation,
 } from "./reads.js";
+import type { IphoneAuditRecord } from "./reads.js";
 
 const Step = Schema.Union([
   Schema.TaggedStruct("launchApp", { input: LaunchAppInput }),
@@ -40,6 +42,7 @@ const Expectation = Schema.Struct({
   outcome: AuditOutcome,
   alert: Schema.optionalKey(AlertKind),
   location: Schema.optionalKey(PersonLocation),
+  driverLocation: Schema.optionalKey(Schema.Literal("Unknown")),
   verification: Schema.optionalKey(
     Schema.Literals(["Verified", "PostMismatch"])
   ),
@@ -51,6 +54,12 @@ const CommandTrace = Schema.Array(
 
 const sameTrace = Schema.toEquivalence(CommandTrace);
 
+const RowSelections = Schema.Array(
+  Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+);
+
+const sameSelections = Schema.toEquivalence(RowSelections);
+
 const Vector = Schema.Struct({
   id: Schema.String,
   fixture: Schema.String,
@@ -61,6 +70,10 @@ const Vector = Schema.Struct({
   attempts: CommandTrace,
   commands: CommandTrace,
   foreground: Schema.String,
+  selectedRows: Schema.optionalKey(RowSelections),
+  excludedText: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isNonEmpty()))
+  ),
 });
 
 export type IphoneActionVector = typeof Vector.Type;
@@ -78,6 +91,7 @@ export interface IphoneActionVectorFixture<R = never> {
   readonly driver: IphoneDriverService;
   readonly attempts: Effect.Effect<typeof CommandTrace.Type, never, R>;
   readonly commands: Effect.Effect<typeof CommandTrace.Type, never, R>;
+  readonly selectedRows?: Effect.Effect<typeof RowSelections.Type, never, R>;
 }
 
 const runStep = Match.type<typeof Step.Type>().pipe(
@@ -92,17 +106,52 @@ const runStep = Match.type<typeof Step.Type>().pipe(
 
 const sameLocation = Schema.toEquivalence(PersonLocation);
 
+const isUnknownLocation = Schema.is(ClassifiedPersonLocation.cases.Unknown);
+
+const normalize = (text: string) => text.normalize("NFC").toLowerCase();
+
+type InspectEvidence = (serialized: string) => void;
+
 const checkStep = Effect.fnUntraced(function* checkStep(
   [index, { step, expect }]: readonly [
     number,
     (typeof Vector.Type.steps)[number],
   ],
-  verified: "Atomic" | "PostVerified"
+  verified: "Atomic" | "PostVerified",
+  driver: IphoneDriverService,
+  inspect: InspectEvidence
 ) {
-  const result = yield* Effect.result(runStep(step));
+  let unknownLocation = false;
+
+  const observed = IphoneDriver.of({
+    ...driver,
+    personLocation: Effect.fnUntraced(function* observeLocation(input) {
+      const result = yield* Effect.result(driver.personLocation(input));
+      inspect(JSON.stringify(result));
+
+      if (Result.isFailure(result)) {
+        inspect(String(result.failure));
+      } else {
+        unknownLocation = isUnknownLocation(result.success);
+      }
+
+      return yield* Effect.fromResult(result);
+    }),
+  });
+
+  const result = yield* Effect.result(runStep(step)).pipe(
+    Effect.provideService(IphoneDriver, observed)
+  );
+
+  inspect(JSON.stringify(result));
+
+  if (expect.driverLocation === "Unknown" && !unknownLocation) {
+    return [`step ${index} driver location`];
+  }
 
   if (Result.isFailure(result)) {
     const error = result.failure;
+    inspect(String(error));
 
     const alert = Match.value(error).pipe(
       Match.tag("SystemAlert", ({ kind }) => kind),
@@ -152,12 +201,31 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
       Effect.fnUntraced(function* checkVector(vector) {
         const duplicate = ids.has(vector.id);
         ids.add(vector.id);
-        const { driver, attempts, commands } = yield* open(vector);
+
+        const { driver, attempts, commands, selectedRows } =
+          yield* open(vector);
+
+        const excluded = (vector.excludedText ?? []).map(normalize);
+        let leaked = false;
+
+        const inspect: InspectEvidence = (serialized) => {
+          const text = normalize(serialized);
+          leaked ||= excluded.some((marker) => text.includes(marker));
+        };
+
+        const logger = Logger.make((entry) => {
+          inspect(Logger.formatJson.log(entry));
+        });
 
         const fixtures = Layer.mergeAll(
-          Layer.succeed(IphoneDriver, driver),
+          excluded.length === 0 ? Layer.empty : Logger.layer([logger]),
           Layer.succeed(IphoneAudit, {
-            record: Effect.fn("Conformance.audit")(() => Effect.void),
+            record: Effect.fn("Conformance.audit")(
+              (record: typeof IphoneAuditRecord.Type) =>
+                Effect.sync(() => {
+                  inspect(JSON.stringify(record));
+                })
+            ),
           }),
           Layer.succeed(IphoneSessions, {
             find: Effect.fn("Conformance.session")(() =>
@@ -170,7 +238,7 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
         );
 
         const steps = yield* Effect.forEach(vector.steps.entries(), (step) =>
-          checkStep(step, verified)
+          checkStep(step, verified, driver, inspect)
         ).pipe(
           Effect.provide(fixtures),
           Effect.provideService(CurrentCaller, "synthetic-conformance-session")
@@ -184,6 +252,20 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
         );
 
         const failures = steps.flat();
+
+        if (vector.selectedRows !== undefined) {
+          const rows = selectedRows === undefined ? null : yield* selectedRows;
+
+          if (rows === null || !sameSelections(rows, vector.selectedRows)) {
+            failures.push("selected rows");
+          }
+        }
+
+        inspect(JSON.stringify([actualAttempts, actualCommands, foreground]));
+
+        if (leaked) {
+          failures.push("excluded text");
+        }
 
         if (duplicate) {
           failures.push("duplicate id");
