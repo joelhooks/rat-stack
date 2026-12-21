@@ -361,6 +361,17 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("packages/private-wiki/README.md"),
       ...temporary(),
     ],
+    "packages/judge-router/src/node.ts": unbounded(
+      "Admission ledger and receipt sink write to a caller-selected local persistence path"
+    ),
+    "packages/judge-router/test/node.test.ts": temporary(),
+    "packages/judge-router/test/admission-spec.test.ts": hashed(
+      "packages/judge-router/spec/JudgeAdmission.spock"
+    ),
+    "packages/judge-router/test/removal.test.ts": [
+      ...hashed("packages/judge-router/README.md"),
+      ...temporary(),
+    ],
     "packages/learn/src/local-store.ts": unbounded(
       "Learning progress reads a caller-selected local persistence file"
     ),

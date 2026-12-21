@@ -1,0 +1,202 @@
+type AdmissionPhase =
+    | Absent
+    | Pending
+    | Completed
+    | Failed
+
+type RouteMode =
+    | RulesOnly
+    | Shadow
+    | Active
+
+type Bug =
+    | Safe
+    | MissingClaimLock
+    | RetryOnPending
+    | RetryOnRateLimit
+    | ExceedPassCap
+    | CallJudgeOnSingleton
+    | ShadowOverridesLive
+
+const MAX_PAIRS_PER_PASS: Int;
+const MAX_DEFERRED: Int;
+const MODE: RouteMode;
+const BUG: Bug;
+
+struct State {
+    phase: AdmissionPhase,
+    pass_claimed: Int,
+    pass_deferred: Int,
+    paid_calls: Int,
+    singleton_calls: Int,
+    live_overrides: Int,
+    rate_limited: Bool,
+    singleton_menu: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            phase: Absent,
+            pass_claimed: 0,
+            pass_deferred: 0,
+            paid_calls: 0,
+            singleton_calls: 0,
+            live_overrides: 0,
+            rate_limited: false,
+            singleton_menu: false,
+        }
+    }
+
+    action mark_singleton(self) -> State {
+        require self.phase == Absent && self.paid_calls == 0 && !self.singleton_menu;
+        Self {
+            ..self,
+            singleton_menu: true,
+        }
+    }
+
+    action route_singleton(self) -> State {
+        require self.singleton_menu && self.singleton_calls < 2;
+        let bad_call = BUG == CallJudgeOnSingleton && MODE != RulesOnly;
+        Self {
+            ..self,
+            paid_calls: if bad_call { self.paid_calls + 1 } else { self.paid_calls },
+            singleton_calls: if bad_call { self.singleton_calls + 1 } else { self.singleton_calls },
+        }
+    }
+
+    action claim_and_call(self) -> State {
+        require !self.singleton_menu && MODE != RulesOnly && self.paid_calls < 3;
+        let can_retry_pending = BUG == RetryOnPending && self.phase == Pending;
+        let can_retry_failed = BUG == RetryOnRateLimit && self.phase == Failed;
+        let ignore_lock = BUG == MissingClaimLock && self.phase != Completed;
+        let eligible = self.phase == Absent || can_retry_pending || can_retry_failed || ignore_lock;
+        require eligible;
+        let cap_ok = self.pass_claimed < MAX_PAIRS_PER_PASS || BUG == ExceedPassCap;
+        require cap_ok || self.pass_deferred < MAX_DEFERRED;
+        if cap_ok {
+            Self {
+                ..self,
+                phase: Pending,
+                pass_claimed: self.pass_claimed + 1,
+                paid_calls: self.paid_calls + 1,
+            }
+        } else {
+            Self {
+                ..self,
+                pass_deferred: self.pass_deferred + 1,
+            }
+        }
+    }
+
+    action complete_call(self) -> State {
+        require self.phase == Pending;
+        let override_live = MODE == Active || (MODE == Shadow && BUG == ShadowOverridesLive);
+        Self {
+            ..self,
+            phase: Completed,
+            live_overrides:
+                if override_live { self.live_overrides + 1 } else { self.live_overrides },
+        }
+    }
+
+    action fail_rate_limited(self) -> State {
+        require self.phase == Pending;
+        Self {
+            ..self,
+            phase: Failed,
+            rate_limited: true,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.mark_singleton(),
+            self.route_singleton(),
+            self.claim_and_call(),
+            self.complete_call(),
+            self.fail_rate_limited(),
+        }
+    }
+
+    fn at_most_one_paid_call_per_identity(self) -> Bool {
+        self.paid_calls <= 1
+    }
+
+    fn pass_cap_enforced(self) -> Bool {
+        self.pass_claimed <= MAX_PAIRS_PER_PASS
+    }
+
+    fn singleton_never_calls_judge(self) -> Bool {
+        self.singleton_calls == 0
+    }
+
+    fn shadow_never_overrides_live(self) -> Bool {
+        MODE != Shadow || self.live_overrides == 0
+    }
+
+    fn rate_limit_stops_calls(self) -> Bool {
+        !self.rate_limited || self.paid_calls <= 1
+    }
+}
+
+model safe {
+    const MAX_PAIRS_PER_PASS = 2;
+    const MAX_DEFERRED = 2;
+    const MODE = Shadow;
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::at_most_one_paid_call_per_identity,
+        State::pass_cap_enforced,
+        State::singleton_never_calls_judge,
+        State::shadow_never_overrides_live,
+        State::rate_limit_stops_calls,
+    ];
+}
+
+model MissingClaimLock {
+    ..safe;
+    const BUG = MissingClaimLock;
+    invariants = [State::at_most_one_paid_call_per_identity];
+    expect = invariant(State::at_most_one_paid_call_per_identity);
+}
+
+model RetryOnPending {
+    ..safe;
+    const BUG = RetryOnPending;
+    invariants = [State::at_most_one_paid_call_per_identity];
+    expect = invariant(State::at_most_one_paid_call_per_identity);
+}
+
+model RetryOnRateLimit {
+    ..safe;
+    const BUG = RetryOnRateLimit;
+    invariants = [State::rate_limit_stops_calls];
+    expect = invariant(State::rate_limit_stops_calls);
+}
+
+model ExceedPassCap {
+    ..safe;
+    const MAX_PAIRS_PER_PASS = 0;
+    const BUG = ExceedPassCap;
+    invariants = [State::pass_cap_enforced];
+    expect = invariant(State::pass_cap_enforced);
+}
+
+model CallJudgeOnSingleton {
+    ..safe;
+    const BUG = CallJudgeOnSingleton;
+    invariants = [State::singleton_never_calls_judge];
+    expect = invariant(State::singleton_never_calls_judge);
+}
+
+model ShadowOverridesLive {
+    ..safe;
+    const BUG = ShadowOverridesLive;
+    invariants = [State::shadow_never_overrides_live];
+    expect = invariant(State::shadow_never_overrides_live);
+}
