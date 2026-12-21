@@ -1,6 +1,5 @@
 import type { AuthorizationSpec } from "@rat-stack/capability/authorize";
 import { defineContract } from "@rat-stack/capability/contract";
-import { Schema } from "effect";
 
 import {
   ActFailure,
@@ -12,11 +11,11 @@ import {
   LaunchAppInput,
   Jpeg,
   PersonLocation,
+  PersonLocationFailure,
   PersonLocationInput,
   ReadFailure,
   ReadInput,
   ScreenshotInput,
-  SystemAlert,
   TapElementInput,
 } from "./driver.js";
 
@@ -104,7 +103,7 @@ export const iphonePersonLocationContract = defineContract(
   {
     ...shared,
     annotations: { readOnly: true, openWorld: true },
-    failure: Schema.Union([ReadFailure, SystemAlert]),
+    failure: PersonLocationFailure,
     input: PersonLocationInput,
     output: PersonLocation,
     description:

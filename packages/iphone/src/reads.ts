@@ -30,11 +30,11 @@ import type {
   Element,
   ActFailure,
   IphoneDriverService,
+  PersonLocationFailure,
   PersonLocationInput,
   ReadInput,
   ReadFailure,
   ScreenshotInput,
-  SystemAlert,
   Visibility,
 } from "./driver.js";
 import {
@@ -306,7 +306,7 @@ export const useIphone = <A, I, E extends PhoneError>(
 const readIphone = <
   A,
   I extends typeof ReadInput.Type,
-  E extends typeof ReadFailure.Type | SystemAlert,
+  E extends typeof PersonLocationFailure.Type,
 >(
   action: typeof ReadAction.Type | "personLocation",
   read: (

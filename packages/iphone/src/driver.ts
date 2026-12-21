@@ -326,6 +326,12 @@ export const ActCommit = Schema.Struct({
   command: Schema.Union([ForegroundCommand, DismissAlert]),
 });
 
+export const PersonLocationFailure = Schema.Union([
+  ReadFailure,
+  SystemAlert,
+  AmbiguousElement,
+]);
+
 export const PersonLocationInput = Schema.Struct({
   ...ReadInput.fields,
   personId: PersonId,
@@ -392,7 +398,7 @@ export interface IphoneDriverService {
     input: typeof PersonLocationInput.Type
   ) => Effect.Effect<
     typeof ClassifiedPersonLocation.Type,
-    DriverFailure | SystemAlert
+    DriverFailure | SystemAlert | AmbiguousElement
   >;
 }
 

@@ -9,6 +9,7 @@ import {
 } from "../../capability/test/mcp-harness.js";
 import {
   ActReceipt,
+  AmbiguousElement,
   ClassifiedPersonLocation,
   ForegroundCommand,
   IphoneDriver,
@@ -47,6 +48,7 @@ const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
   let live = true;
   let sensitive = false;
+  let ambiguousLocation = false;
   const records: (typeof IphoneAuditRecord.Type)[] = [];
 
   const observedLocation = {
@@ -104,6 +106,11 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
       IphoneDriver,
       IphoneDriver.of({
         ...fake.driver,
+        personLocation: Effect.fn("TestDriver.personLocation")((input) =>
+          ambiguousLocation
+            ? Effect.fail(new AmbiguousElement())
+            : fake.driver.personLocation(input)
+        ),
         commitAct: Effect.fn("TestDriver.commitAct")(
           function* commitAct(input) {
             const receipt = yield* fake.driver.commitAct(input);
@@ -190,6 +197,9 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
     surfaces,
     app,
     runtime,
+    makeLocationAmbiguous: () => {
+      ambiguousLocation = true;
+    },
     revoke: () => {
       live = false;
     },
@@ -376,7 +386,7 @@ it.effect(
   "the full mount admits session acts and location on both projections without leaking into spans",
   () =>
     Effect.gen(function* projectActs() {
-      const { full, records, runtime, calls } = setup();
+      const { full, records, runtime, calls, makeLocationAmbiguous } = setup();
       const launch = "iphone_launch_app";
       const tap = "iphone_tap_element";
       const loc = "iphone_person_location";
@@ -481,6 +491,23 @@ it.effect(
         )
       ).toContain("PrivateContent");
 
+      makeLocationAmbiguous();
+
+      const ambiguousMcp = yield* mcp["tools/call"]({
+        name: loc,
+        arguments: { personId: "owner" },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      expect(ambiguousMcp.isError).toBe(true);
+      expect(JSON.stringify(ambiguousMcp)).toContain("AmbiguousElement");
+      expect(
+        JSON.stringify(
+          yield* Effect.result(
+            code(`return await tools.${loc}({personId:'owner'});`)
+          )
+        )
+      ).toContain("AmbiguousElement");
+
       expect(
         records.map(({ caller, action, outcome }) => [caller, action, outcome])
       ).toEqual([
@@ -490,6 +517,8 @@ it.effect(
         ["session", "personLocation", "ok"],
         ["session", "tapElement", "RefusedLabel"],
         ["session", "personLocation", "PrivateContent"],
+        ["session", "personLocation", "AmbiguousElement"],
+        ["session", "personLocation", "AmbiguousElement"],
       ]);
 
       const observed = spans.flatMap(
@@ -520,6 +549,16 @@ it.effect(
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.act.audit", [["outcome", "RefusedLabel"]], false],
         ["Iphone.personLocation.audit", [["outcome", "PrivateContent"]], false],
+        [
+          "Iphone.personLocation.audit",
+          [["outcome", "AmbiguousElement"]],
+          false,
+        ],
+        [
+          "Iphone.personLocation.audit",
+          [["outcome", "AmbiguousElement"]],
+          false,
+        ],
       ]);
     }).pipe(Effect.provide(sandbox))
 );
