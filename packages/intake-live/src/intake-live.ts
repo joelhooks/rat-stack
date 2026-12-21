@@ -38,6 +38,6 @@ export const intakeLiveLayer = (settings: IntakeLiveSettings) => {
     settings.events === undefined
       ? vault
       : mirroredIntakeEventsLayer(vault, settings.events),
-    jevAbuseScoreLayer({ apiKey: settings.typesafeApiKey })
+    jevAbuseScoreLayer({ apiKey: settings.typesafeApiKey }).pipe(Layer.orDie)
   );
 };
