@@ -36,6 +36,15 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 - **`@rat-stack/catalog-server`**:
   - Path: `apps/catalog`
   - Role: Private Catalog cartridge. Owns `CatalogWorker`, Domain Durable Objects, D1 migrations and index, operator bearer-token middleware, and the suggestion queue and anonymous feedback adapters. Only `apps/site/src/catalog.ts` imports the integration. The main Stack calls `catalogStack` through that seam to bind `CATALOG` and the redacted `CATALOG_OPERATOR_TOKEN` to Mischief. Missing or empty credentials deny access. No catalog contents reach public pages. See `apps/catalog/README.md` for smoke checks, the package-independent fallback and production retention.
+- **`@rat-stack/standards`**:
+  - Path: `packages/standards`
+  - Role: Pure `@alchemy.run/domain` + `effect` fleet standards parity and chaos-recovery RTO model. `RepoStandard` tracks repository pin drifts, expired or unregistered limits, stale open PRs, and orphaned worktrees with `AcknowledgeDrift`, `CharterMigration`, and `ResolveDrift` decisions. `ChaosDrill` tracks Rung 1-3 recovery-time drills (`replay-d1`, `host-failover`, `scheduled-chaos`) and alarms on any lost event or RTO budget regression. Imports only `@alchemy.run/domain` and `effect`.
+- **`@rat-stack/vendor-watch`**:
+  - Path: `packages/vendor-watch`
+  - Role: Pure `@alchemy.run/domain` + `effect` external vendor surface watch model. `VendorSurface` snapshots OpenAPI, MCP, docs, and `llms.txt` surfaces, emits zero events on unchanged digests, computes structured `added`/`removed`/`modified` diffs on change, and records `keep`/`snooze`/`route-to-desk` triage decisions through `VendorChanges`. Imports only `@alchemy.run/domain` and `effect`.
+- **`@rat-stack/steward-server`**:
+  - Path: `apps/steward`
+  - Role: Portable Cloudflare and `celld` Worker cartridge composing `@rat-stack/standards` and `@rat-stack/vendor-watch` into `StewardWorker` with Domain Durable Objects, replayable `StewardIndexDatabase` (SQLite/D1 with divergent-replay triggers), fail-closed `STEWARD_OPERATOR_TOKEN` middleware, `GET /healthz`, Rung 2 live failover drill runner (`runLiveStewardDrill`), and Rung 3 scheduled Cron Trigger (`0 */6 * * *`). Not mounted on `apps/site`. See `apps/steward/README.md` and `.brain/areas/steward.mdfx`.
 
 - **`@rat-stack/capability`**:
   - Path: `packages/capability`
