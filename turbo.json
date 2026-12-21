@@ -560,6 +560,11 @@
       "dependsOn": ["build"],
       "outputs": [],
       "inputs": ["$TURBO_DEFAULT$", "README.md"]
+    },
+    "@rat-stack/judge-router#test": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "inputs": ["$TURBO_DEFAULT$", "README.md", "spec/**"]
     }
   }
 }

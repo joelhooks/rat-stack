@@ -173,3 +173,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Judge Router cartridge (`packages/judge-router`)
+
+`packages/judge-router` generalizes the rules-first bounded-decision routing pattern proven in Joel's Front-Desk router (`Judge` service shape, `canonical-reverse-mean-v1` option averaging, claim-before-spend atomic admission with zero retry on `pending` or `429`, pinned `jev-1.13.0` verification, and separated cohort scorecards with exact Clopper–Pearson intervals and planted-bug mutation checks). Rewritten from scratch for Rat Stack's Effect 4.2, Spock 0.18.0, and L1–L7 cartridge laws with synthetic fixtures only.
