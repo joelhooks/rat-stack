@@ -147,7 +147,16 @@ export const cliCartridges = [
 ] as const;
 
 export const unmountedCartridges = [
-  { name: "decision", specifier: "@rat-stack/decision", dependents: [] },
+  {
+    name: "decision",
+    specifier: "@rat-stack/decision",
+    dependents: ["packages/decision-domain"],
+  },
+  {
+    name: "decision-domain",
+    specifier: "@rat-stack/decision-domain/decision-domain.model",
+    dependents: [],
+  },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
   {
     name: "judge-router",
