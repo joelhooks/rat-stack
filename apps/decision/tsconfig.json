@@ -1,0 +1,31 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/Arbitrary",
+          "@effect/platform-node/NodeServices",
+          "effect/FileSystem",
+          "effect/crypto/Digest",
+          "effect/crypto/Mac",
+          "effect/crypto/SecureRandom",
+          "effect/encoding/Base64Url",
+          "effect/encoding/Hex",
+          "effect/http-api/HttpApiBuilder",
+          "effect/http/FetchHttpClient",
+          "effect/http/HttpClient",
+          "effect/http/HttpClientRequest",
+          "effect/http/HttpRouter",
+          "effect/http/HttpServer",
+          "effect/http/HttpServerRequest",
+          "effect/http/HttpServerResponse"
+        ]
+      }
+    ]
+  },
+  "include": ["alchemy.run.ts", "src/**/*.ts", "test/**/*.ts"]
+}

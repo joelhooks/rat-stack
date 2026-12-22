@@ -67,6 +67,7 @@ const siteStylesheetInput = "apps/site/src/rat.css";
 const parameterizedReadBoundaries = new Map(
   Object.entries<readonly ReadBoundary[]>({
     "apps/catalog/test/SqliteCatalog.ts": hashed("apps/catalog/migrations/**"),
+    "apps/decision/test/sqlite.ts": hashed("apps/decision/migrations/**"),
     "apps/steward/test/sqlite-steward.ts": hashed("apps/steward/migrations/**"),
     "apps/cli/src/mcp-skills.ts": hashed("apps/site/dist/content/**"),
     "apps/cli/src/verify-spock.ts": unbounded(

@@ -15,6 +15,16 @@
       "reason": "Suite test allowance for spawned CLI and published package end-to-end checks."
     }
   ],
+  "apps/decision/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "hookTimeout", "30000"],
+      "reason": "Suite hook allowance for booting the bundled DecisionWorker in local workerd."
+    },
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for the DecisionWorker cold boot, D1 migration, a real undo window and socket round trips."
+    }
+  ],
   "apps/infra/test/retention.test.ts": [
     {
       "budget": [

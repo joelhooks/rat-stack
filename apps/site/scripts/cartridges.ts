@@ -46,6 +46,7 @@ const removalSuites = [
 
 const listedCartridge = Schema.Struct({
   name: text,
+  directory: Schema.optionalKey(text),
   seam: Schema.optionalKey(text),
   specifier: text,
 });
@@ -352,7 +353,11 @@ export const loadCartridges = Effect.fn("loadCartridges")(
         continue;
       }
 
-      const slug = path.basename(base);
+      const registered = groups
+        .flatMap(({ listed }) => listed)
+        .find(({ directory }) => directory === base);
+
+      const slug = registered?.name ?? path.basename(base);
 
       if (!isExpectedPackageName(base, slug, name)) {
         errors.push(`${sourcePath}: unexpected package name ${name}`);

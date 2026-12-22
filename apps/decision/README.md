@@ -1,0 +1,78 @@
+# Decision server
+
+`@rat-stack/decision-server` hosts [`@rat-stack/decision-domain`](../../packages/decision-domain/README.md) as a private Cloudflare Worker. The `DecisionStack` in [`alchemy.run.ts`](alchemy.run.ts) serves it at `decision.ratcode.app`. It is a separate stack with its own state store. The public site and `apps/infra` never import it.
+
+## Routes
+
+| Route                      | Who may call it                              |
+| -------------------------- | -------------------------------------------- |
+| `GET /healthz`             | Anyone. It says only that the service is up. |
+| `/person`                  | A person                                     |
+| `/switchboard`             | Switchboard                                  |
+| `/desk`                    | A desk                                       |
+| `/side-chat`               | The side chat that owns the card             |
+| `POST /ws-ticket`          | A person or Switchboard                      |
+| `GET /ws?ticket=…&since=…` | Whoever holds an unused ticket               |
+| `GET /ws?since=…`          | A person or Switchboard, with a bearer token |
+| `GET /stream?since=…`      | A person or Switchboard                      |
+| `GET /export`              | A person or Switchboard                      |
+
+A request with no valid credential gets `401`, whatever the path. A valid credential on somebody else's route gets `403`.
+
+Each caller's routes serve one Domain Api in two ways:
+
+- **JSON:** `POST /person/SubmitDecision` with `{ "target": "card-1", "input": { … } }`. Send reads such as `ListInbox` by `POST` or `QUERY` with `{ "input": { … } }`. A refusal keeps its own status.
+- **Typed client:** `PersonApi.clientHttp("https://decision.ratcode.app/person")`. Set the `authorization` header on the `HttpClient`. The fence reads HTTP headers, so a token passed in the call's own `headers` option is refused.
+
+## Credentials
+
+Set these where you deploy. `.env.schema` describes each one.
+
+- **Person:** a Cloudflare Access sign-in, or `DECISION_PERSON_ACTION_TOKEN` for taps that T3 Server forwards. Access needs `CF_ACCESS_AUD`, `CF_ACCESS_TEAM_DOMAIN` and `DECISION_PERSON_EMAILS` together. Answers sent with the token are recorded as `t3-person-action`.
+- **Switchboard:** `DECISION_SWITCHBOARD_TOKEN`.
+- **Desks:** `DECISION_DESK_TOKENS`, a comma-separated list of `<deskName>:<token>`. List a desk twice while you rotate its token.
+- **Side chat:** a signed token for one card and one thread. Mint it with `mintSideChatToken` from `@rat-stack/decision-server/side-chat-token` and `DECISION_SIDE_CHAT_SECRET`. It is an HS256 JWT with `decisionId`, `threadId`, `iat`, `exp` and the audience `decision-side-chat`. It stops working at `exp`, or after 24 hours if that is sooner.
+
+Every secret needs at least 32 characters, and no two roles may share one. A bad setting stops the deploy. If one reaches a running Worker, every private route answers `401`.
+
+The stack does not create the Access application. If Access covers the whole host, T3 Server, Switchboard and the desks also need an Access service token to reach the Worker. An Access sign-in is ignored on requests from another origin, and it never opens `/ws` by itself. Browsers use a ticket.
+
+## Live inbox
+
+`InboxHub` is one Durable Object. It keeps the current inbox, the last 500 frames and the unused tickets. A frame goes out after its event reaches D1. The hub drops an event it has already sent.
+
+- Frames are `InboxStreamFrame` from `@rat-stack/decision-domain/inbox-stream`.
+- You get a `SnapshotResync` when `since` is missing, `0`, too old or ahead of the hub. Otherwise you get each frame after `since`, or nothing if you are up to date.
+- Cursors rise by one. If you see a gap, reconnect with the last cursor you handled.
+- `/stream` is Server-Sent Events. Each event's `id` is its cursor, so a browser resumes through `Last-Event-ID`.
+- A ticket is random, works once and lasts 15 seconds. The hub stores only its hash.
+- A snapshot leaves out cards answered more than seven days ago. `ListInbox` with `view: "answered"` still lists them.
+- Send `ping` on a socket to get `pong`.
+
+## Deadlines and wakes
+
+Each card's own alarm releases its answer and ends its snooze. A cron runs every minute and settles any card whose alarm did not fire. The domain refuses an early or repeated release, so running both is safe.
+
+When an answer is released, the Worker sends one signed `POST` to `DECISION_WAKE_WEBHOOK_URL`. A reply outside `2xx` fails the delivery and the model sends it again, so drop a `decision-wake-id` you have already handled. To check a wake:
+
+1. Compute HMAC-SHA256 with `DECISION_WAKE_HMAC_SECRET` over `<decision-timestamp>.<raw body>`.
+2. Compare `v1=<lowercase hex>` with `decision-signature`.
+3. Refuse a `decision-timestamp` that is too old for you. It is in milliseconds.
+
+With no URL and no secret set, a release only logs a warning.
+
+## Back up
+
+`GET /export` returns an `InboxColdExport` with every card, proposals included. Text is copied exactly, so `{{name}}` wrappers survive. It holds no credential.
+
+## Remove the cartridge
+
+1. Save `GET /export`.
+2. Destroy `DecisionStack`. Production keeps `DecisionWorker` and `DecisionIndexDatabase` until their owner deletes them.
+3. Delete `apps/decision` and its entries in `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `tools/oxlint/landmines/baseline.json` and `.env.schema`, then run `pnpm install`.
+
+No other workspace depends on it.
+
+## Check
+
+Run `pnpm --filter @rat-stack/decision-server check build test`. The unit tests run the routes over an in-memory Domain and SQLite. The runtime tests boot the bundled Worker in local `workerd` with real sockets, D1, alarms and a webhook receiver.
