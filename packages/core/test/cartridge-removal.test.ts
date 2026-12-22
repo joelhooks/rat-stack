@@ -8,6 +8,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   cartridgeDirectory,
   cartridgePackage,
+  cliCartridges,
   foundationCartridges,
   hostCartridges,
   infraCartridges,
@@ -105,7 +106,11 @@ const installVendor = Effect.fnUntraced(function* installVendor(
 });
 
 const overlay = Effect.fnUntraced(function* overlay(
-  removed: (typeof siteCartridges)[number]["name"] | "database" | "unmounted",
+  removed:
+    | (typeof siteCartridges)[number]["name"]
+    | (typeof cliCartridges)[number]["name"]
+    | "database"
+    | "unmounted",
   vendor?: Vendor,
   consumer: "site" | "cli" = "site"
 ) {
@@ -185,7 +190,9 @@ const overlay = Effect.fnUntraced(function* overlay(
     yield* fs.copyFile(path.join(src, file), destination);
   }
 
-  const seam = siteCartridges.find((entry) => entry.name === removed);
+  const seam = [...siteCartridges, ...cliCartridges].find(
+    (entry) => entry.name === removed
+  );
 
   if (
     seam !== undefined &&
@@ -345,6 +352,31 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
     );
   }
 
+  for (const { name, specifier } of cliCartridges) {
+    test.effect(
+      `the CLI typechecks without ${name} and rejects a retained import`,
+      () =>
+        Effect.gen(function* checkRemovedCli() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { check, target } = yield* overlay(name, undefined, "cli");
+          const clean = yield* check();
+          expect(clean.imports).toEqual([]);
+          expect(clean.status, clean.output).toBe(0);
+
+          yield* fs.writeFileString(
+            path.join(target, "command.ts"),
+            `\nexport * as retainedAdapter from "${specifier}";\n`,
+            { flag: "a" }
+          );
+          const planted = yield* check();
+          expect(planted.imports).toEqual(["command.ts"]);
+          expect(planted.status, planted.output).toBe(1);
+          expectMissing(planted.output, "command.ts", specifier);
+        })
+    );
+  }
+
   for (const { name, fallback, specifier } of hostCartridges) {
     test.effect(`a host can keep its tick command without ${name}`, () =>
       Effect.gen(function* checkHostFallback() {
@@ -500,7 +532,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
         expect(declared.filter((name) => !registered.has(name))).toEqual([]);
 
         const hosts = [
-          ...[...siteCartridges, ...infraCartridges].map(
+          ...[...siteCartridges, ...infraCartridges, ...cliCartridges].map(
             ({ extraSeams, name, seam }) => ({
               allowed: [seam, ...extraSeams].map(workspaceOf),
               name,

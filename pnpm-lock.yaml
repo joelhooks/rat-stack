@@ -318,6 +318,9 @@ importers:
       '@rat-stack/learn':
         specifier: workspace:*
         version: link:../../packages/learn
+      '@rat-stack/warm-check':
+        specifier: workspace:*
+        version: link:../../packages/warm-check
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -1879,6 +1882,31 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/warm-check:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+      '@rat-stack/capability':
+        specifier: workspace:*
+        version: link:../capability
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))

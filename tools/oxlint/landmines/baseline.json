@@ -794,5 +794,11 @@
       ],
       "reason": "Copies the site and CLI into a scratch workspace, then runs a strict type check, two Vitest suites and a planted-import type check; about 10 s idle, past 30 s on a loaded CI runner."
     }
+  ],
+  "packages/warm-check/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for real compiler processes started in fixture checkouts."
+    }
   ]
 }

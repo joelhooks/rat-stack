@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/platform-node-shared/NodeCrypto#layer",
+          "@effect/platform-node-shared/NodeSocket#layerNet",
+          "@effect/platform-node-shared/NodeSocketServer#layer",
+          "@effect/platform-node/NodeRuntime",
+          "@effect/platform-node/NodeServices",
+          "@effect/vitest",
+          "effect/FileSystem",
+          "effect/Logger#toFile",
+          "effect/Path",
+          "effect/PlatformError",
+          "effect/crypto/Digest",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
+          "effect/rpc/RpcClient",
+          "effect/rpc/RpcClientError",
+          "effect/rpc/RpcSerialization",
+          "effect/rpc/RpcServer",
+          "effect/socket/Socket",
+          "effect/socket/SocketServer"
+        ]
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"]
+}

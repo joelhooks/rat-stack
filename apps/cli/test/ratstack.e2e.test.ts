@@ -132,6 +132,8 @@ const verifyPackedFiles = (archive: string, files: readonly string[]) => {
     for (const marker of [
       "acorn",
       "packages/devtools",
+      "packages/warm-check",
+      "check_types",
       "rat_call",
       "rat_test_person",
       "sandbox-subprocess",

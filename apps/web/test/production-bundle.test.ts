@@ -97,6 +97,7 @@ const forbiddenStrings = [
 const forbiddenModules = [
   "src/dev/",
   "../../packages/devtools/",
+  "../../packages/warm-check/",
   "../../packages/auth/src/devtools",
   "@effect/ui-devtools",
   "@effect+ui-devtools@",
