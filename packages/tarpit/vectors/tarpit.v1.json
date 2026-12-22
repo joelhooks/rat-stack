@@ -1,0 +1,1479 @@
+{
+  "version": 1,
+  "fixture": {
+    "keyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "nonce": 123456789
+  },
+  "cases": [
+    {
+      "_tag": "Mint",
+      "id": "mint-relay",
+      "canary": {
+        "day": 20090,
+        "kind": "relay",
+        "nonce": 123456789
+      },
+      "expect": "rly-mfq0a-cx1rh-fhyr2-7bnv5"
+    },
+    {
+      "_tag": "Mint",
+      "id": "mint-state",
+      "canary": {
+        "day": 20090,
+        "kind": "state",
+        "nonce": 123456789
+      },
+      "expect": "stt-6q5y2-agnjg-8rcaq-n19qc"
+    },
+    {
+      "_tag": "Mint",
+      "id": "mint-ops",
+      "canary": {
+        "day": 20090,
+        "kind": "ops",
+        "nonce": 123456789
+      },
+      "expect": "ops-8z297-b1vc4-qt65k-mcd00"
+    },
+    {
+      "_tag": "Mint",
+      "id": "mint-lowest-fields",
+      "canary": {
+        "day": 0,
+        "kind": "relay",
+        "nonce": 0
+      },
+      "expect": "rly-uh5g4-0vfrh-404gr-vccmc"
+    },
+    {
+      "_tag": "Mint",
+      "id": "mint-highest-fields",
+      "canary": {
+        "day": 65535,
+        "kind": "ops",
+        "nonce": 1073741823
+      },
+      "expect": "ops-n6fbp-fzj45-auwja-42h3j"
+    },
+    {
+      "_tag": "Read",
+      "id": "read-own-canary",
+      "text": "ops-htr0a-n9q6q-bjfyy-fvf0v",
+      "expect": {
+        "day": 20090,
+        "kind": "ops",
+        "nonce": 42
+      }
+    },
+    {
+      "_tag": "Read",
+      "id": "read-uppercase-canary",
+      "text": "OPS-HTR0A-N9Q6Q-BJFYY-FVF0V",
+      "expect": {
+        "day": 20090,
+        "kind": "ops",
+        "nonce": 42
+      }
+    },
+    {
+      "_tag": "Read",
+      "id": "read-canary-in-json",
+      "text": "{\"key\": \"ops-htr0a-n9q6q-bjfyy-fvf0v\"}",
+      "expect": {
+        "day": 20090,
+        "kind": "ops",
+        "nonce": 42
+      }
+    },
+    {
+      "_tag": "Read",
+      "id": "read-basic-credentials",
+      "text": "Basic cmVsYXk6b3BzLWh0cjBhLW45cTZxLWJqZnl5LWZ2ZjB2",
+      "expect": {
+        "day": 20090,
+        "kind": "ops",
+        "nonce": 42
+      }
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-swapped-prefix",
+      "text": "rly-htr0a-n9q6q-bjfyy-fvf0v",
+      "expect": null
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-changed-symbol",
+      "text": "ops-htr0a-n9q6q-bjfyy-fvf00",
+      "expect": null
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-foreign-key",
+      "text": "ops-znvzy-cj5ey-f19zk-g8a0c",
+      "expect": null
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-unknown-version",
+      "text": "ops-257fy-7qcg7-fxq3g-cvq9k",
+      "expect": null
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-unknown-kind",
+      "text": "ops-0me17-wf0vj-wpphh-6vcue",
+      "expect": null
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-short-token",
+      "text": "ops-htr0a-n9q6q-bjfyy",
+      "expect": null
+    },
+    {
+      "_tag": "Read",
+      "id": "refuse-embedded-token",
+      "text": "xops-htr0a-n9q6q-bjfyy-fvf0vx",
+      "expect": null
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-root",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-admin",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/admin/hits",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-well-known",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.well-known/security.txt",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-head-on-decoy",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "HEAD",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-get-on-unseal",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/sys/unseal",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-decoy-with-slash",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env/",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "pass-host-mcp-by-default",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {}
+      },
+      "expect": {
+        "reply": null,
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "observe-env",
+      "stage": "observe",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.env",
+          "outcome": "observed",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "observe-returned-canary",
+      "stage": "observe",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {
+          "x-vault-token": "ops-htr0a-n9q6q-bjfyy-fvf0v"
+        }
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.env",
+          "outcome": "observed",
+          "planted": null,
+          "returned": [
+            {
+              "day": 20090,
+              "kind": "ops",
+              "nonce": 42
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "decoys-stage-keeps-game-shut",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "observed",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "git-head",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.git/HEAD",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": ["ref: refs/heads/main\n"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.git/HEAD",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "git-main",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.git/refs/heads/main",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": ["0db15ee3efea6d59fd589a53a865819240376e36"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.git/refs/heads/main",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "git-log",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.git/logs/HEAD",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [
+            "0db15ee3efea6d59fd589a53a865819240376e36",
+            "example.invalid"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.git/logs/HEAD",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "git-config",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.git/config",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [
+            "rly-mfq0a-cx1rh-fhyr2-7bnv5",
+            "relay-ring-tp1",
+            "git.example.invalid"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.git/config",
+          "outcome": "decoy",
+          "planted": {
+            "day": 20090,
+            "kind": "relay",
+            "nonce": 123456789
+          },
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "env",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [
+            "ops-8z297-b1vc4-qt65k-mcd00",
+            "relay-ring-tp1",
+            "RELAY_ENV=staging"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.env",
+          "outcome": "decoy",
+          "planted": {
+            "day": 20090,
+            "kind": "ops",
+            "nonce": 123456789
+          },
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "env-local",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env.local",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [
+            "ops-8z297-b1vc4-qt65k-mcd00",
+            "relay-ring-tp1",
+            "RELAY_ENV=local"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.env.local",
+          "outcome": "decoy",
+          "planted": {
+            "day": 20090,
+            "kind": "ops",
+            "nonce": 123456789
+          },
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "env-production",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env.production",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [
+            "ops-8z297-b1vc4-qt65k-mcd00",
+            "relay-ring-tp1",
+            "RELAY_ENV=production"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/.env.production",
+          "outcome": "decoy",
+          "planted": {
+            "day": 20090,
+            "kind": "ops",
+            "nonce": 123456789
+          },
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "terraform-state",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/terraform.tfstate",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["stt-6q5y2-agnjg-8rcaq-n19qc", "relay-ring-tp1"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/terraform.tfstate",
+          "outcome": "decoy",
+          "planted": {
+            "day": 20090,
+            "kind": "state",
+            "nonce": 123456789
+          },
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "seal-status",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/sys/seal-status",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["\"sealed\":true"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/seal-status",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-opens",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": [
+            "FOegAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAArTEHTJkXdRVaV-zafMMnT",
+            "\"piece\":\"S\"",
+            "\"sealed\":true"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "playing",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-first-move",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"state\":\"FOegAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAArTEHTJkXdRVaV-zafMMnT\",\"column\":0,\"rotation\":1}"
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": [
+            "FOegCAAAAAAAAAAAAAAAAAAAAAAAAAAAAQBgCABnfFxOHdDDHReqqcetA15_",
+            "\"piece\":\"Z\"",
+            "\"sealed\":true"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "playing",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-closes-at-move-500",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "PUT",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"state\":\"FOevmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA_XdNDhKs7WOBCCapz8C--\",\"column\":0,\"rotation\":0}"
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": [
+            "\"outcome\":\"closed\"",
+            "\"moves\":500",
+            "\"sealed\":true"
+          ],
+          "omits": ["\"state\""]
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "closed",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-tops-out",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"state\":\"FOehlAEAQBAEAQBAEAQBAEAQBAEAQBAEAQBAEACX-Baa_sBpjjSKAxqZ0Qe7\",\"column\":0,\"rotation\":0}"
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["\"outcome\":\"topped-out\"", "\"sealed\":true"],
+          "omits": ["\"state\""]
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "topped-out",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-refuses-changed-token",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"state\":\"BOegAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAArTEHTJkXdRVaV-zafMMnT\",\"column\":0,\"rotation\":0}"
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "refused",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-refuses-old-token",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"state\":\"FOeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADE-tdQ956Mua0GaKtQ0Awu\",\"column\":0,\"rotation\":0}"
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "refused",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "game-refuses-maze-token",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"state\":\"FOehAAAStxanEh6EsrwNSxfBuNVl\",\"column\":0,\"rotation\":0}"
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "refused",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-entrance",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/html; charset=utf-8",
+          "contains": [
+            "?ref=FOehAAAStxanEh6EsrwNSxfBuNVl",
+            "?ref=FOehAAE0IUigQg5ptNY6JEPfEDMP",
+            "?ref=FOehAAIb0fccc2ECJf4_l1AIVwGW",
+            "?ref=FOehAAO0kI0lP2NwgK7jZstyjQyA"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "maze",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-last-links",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive?ref=FOekAMg6_gAvQZbYpPXdsLNIyVVj",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/html; charset=utf-8",
+          "contains": [
+            "?ref=FOelAyA130r12zoClo0Bdu2naYcL",
+            "?ref=FOelAyE2xJ_4_aamgv4J1ueBRcBm",
+            "?ref=FOelAyKsPNRI5HhhIEkkfHRjTXXS",
+            "?ref=FOelAyNqER5eabIQvdBwd9Zq4iAq"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "maze",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-dead-end",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive?ref=FOelA__T_G47Jpf7lHYqWJiWhVxB",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/html; charset=utf-8",
+          "contains": ["ops-8z297-b1vc4-qt65k-mcd00", "relay-ring-tp1"],
+          "omits": ["?ref="]
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "maze-end",
+          "planted": {
+            "day": 20090,
+            "kind": "ops",
+            "nonce": 123456789
+          },
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-accepts-yesterday",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive?ref=FOeRAADDeOmH3Py75PvPXIvfaQzQ",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "text/html; charset=utf-8",
+          "contains": ["?ref="],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "maze",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-refuses-older",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive?ref=FOeBAACTKiU6h-8sFpGOQgWYMaWF",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "refused",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-refuses-changed-token",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive?ref=FOehAAAStxAnEh6EsrwNSxfBuNVl",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "refused",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "maze-refuses-forged",
+      "stage": "decoys",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/archive?ref=forged",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/internal/archive",
+          "outcome": "refused",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "crawler-google-v4",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "66.249.66.1",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "crawler-google-v6",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "2001:4860:4801:10::1",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "crawler-bing",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "157.55.39.1",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "crawler-forwarded",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "198.51.100.4",
+        "addressTrust": "untrusted",
+        "forwarded": ["198.51.100.4", "66.249.66.1"]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/.env",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 404,
+          "contentType": "text/plain; charset=utf-8",
+          "contains": [],
+          "omits": []
+        },
+        "hit": null
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "returned-in-bearer",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/sys/seal-status",
+        "headers": {
+          "authorization": "Bearer ops-htr0a-n9q6q-bjfyy-fvf0v"
+        }
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["\"sealed\":true"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/seal-status",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": [
+            {
+              "day": 20090,
+              "kind": "ops",
+              "nonce": 42
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "returned-in-vault-token",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/sys/seal-status",
+        "headers": {
+          "x-vault-token": "ops-htr0a-n9q6q-bjfyy-fvf0v"
+        }
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["\"sealed\":true"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/seal-status",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": [
+            {
+              "day": 20090,
+              "kind": "ops",
+              "nonce": 42
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "returned-in-body",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/sys/unseal",
+        "headers": {},
+        "body": "{\"key\": \"ops-htr0a-n9q6q-bjfyy-fvf0v\"}"
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": [
+            "FOegAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAArTEHTJkXdRVaV-zafMMnT"
+          ],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/unseal",
+          "outcome": "playing",
+          "planted": null,
+          "returned": [
+            {
+              "day": 20090,
+              "kind": "ops",
+              "nonce": 42
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "foreign-canary-is-ignored",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "trusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/sys/seal-status",
+        "headers": {
+          "x-vault-token": "ops-znvzy-cj5ey-f19zk-g8a0c"
+        }
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["\"sealed\":true"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "trusted",
+          "day": 20090,
+          "decoy": "/v1/sys/seal-status",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": []
+        }
+      }
+    },
+    {
+      "_tag": "Request",
+      "id": "untrusted-address-is-labelled",
+      "stage": "game",
+      "now": 1735776000000,
+      "client": {
+        "address": "203.0.113.9",
+        "addressTrust": "untrusted",
+        "forwarded": []
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/sys/seal-status",
+        "headers": {}
+      },
+      "expect": {
+        "reply": {
+          "status": 200,
+          "contentType": "application/json",
+          "contains": ["\"sealed\":true"],
+          "omits": []
+        },
+        "hit": {
+          "addressTrust": "untrusted",
+          "day": 20090,
+          "decoy": "/v1/sys/seal-status",
+          "outcome": "decoy",
+          "planted": null,
+          "returned": []
+        }
+      }
+    }
+  ]
+}
