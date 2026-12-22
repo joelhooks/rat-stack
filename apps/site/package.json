@@ -78,6 +78,7 @@
     "@rat-stack/observability": "workspace:*",
     "@rat-stack/swag": "workspace:*",
     "@rat-stack/swag-server": "workspace:*",
+    "@rat-stack/tarpit": "workspace:*",
     "@rat-stack/workshop": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"

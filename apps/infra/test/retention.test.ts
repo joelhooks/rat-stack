@@ -28,6 +28,8 @@ const services = Layer.mergeAll(
   )
 );
 
+const neverOutliveTheTarpitPurge = new Set(["TarpitHmacKey", "TarpitLedger"]);
+
 it.effect.prop(
   "durable stage-owned resources destroy outside prod while shared production infrastructure retains",
   {
@@ -70,10 +72,11 @@ it.effect.prop(
               resource.RemovalPolicy,
               `${resource.Type}:${resource.FQN}`
             ).toBe(
-              resource.Type.startsWith("Cloudflare.DNS.") ||
-                resource.Type.startsWith("Cloudflare.Email.") ||
-                resource.Type === "Cloudflare.Zone.Zone" ||
-                stage === "prod"
+              !neverOutliveTheTarpitPurge.has(resource.FQN) &&
+                (resource.Type.startsWith("Cloudflare.DNS.") ||
+                  resource.Type.startsWith("Cloudflare.Email.") ||
+                  resource.Type === "Cloudflare.Zone.Zone" ||
+                  stage === "prod")
                 ? "retain"
                 : "destroy"
             );

@@ -58,6 +58,7 @@ import type { RateLimitBindings } from "./rate-limits.js";
 import { withReaderWebsite } from "./reader-website.js";
 import { AssetBindingSchema, StaticAssets } from "./static-assets.js";
 import { declareSwagLimit, siteSwag } from "./swag.js";
+import { siteTarpit } from "./tarpit.js";
 import {
   chromeWebMcpTrialToken,
   edgeWebMcpTrialToken,
@@ -233,7 +234,17 @@ const makeMischiefWorker = Effect.gen(function* makeMischiefWorker() {
 
   const capture = yield* eventsFor({ enabled, id: "Mischief" });
 
-  return yield* makeMischief(legacyMcp, capture, signup, feedback, liveFlags);
+  const mischief = yield* makeMischief(
+    legacyMcp,
+    capture,
+    signup,
+    feedback,
+    liveFlags
+  );
+
+  const protect = yield* siteTarpit;
+
+  return { ...mischief, fetch: protect(mischief.fetch) };
 }).pipe(
   Effect.provide(
     Layer.mergeAll(

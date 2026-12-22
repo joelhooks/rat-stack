@@ -483,6 +483,9 @@ importers:
       '@rat-stack/swag-server':
         specifier: workspace:*
         version: link:../swag
+      '@rat-stack/tarpit':
+        specifier: workspace:*
+        version: link:../../packages/tarpit
       '@rat-stack/workshop':
         specifier: workspace:*
         version: link:../../packages/workshop

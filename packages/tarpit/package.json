@@ -82,7 +82,7 @@
     "cartridge": {
       "job": "Answer scanners and AI agents that probe for leaked secrets with bounded decoys, and record every canary they are given or send back.",
       "resources": {
-        "summary": "Random HMAC key, D1 hit ledger and daily purge cron. Rat Stack does not deploy this adapter.",
+        "summary": "Random HMAC key and D1 hit ledger, plus a daily purge cron on the host Worker.",
         "sourcePath": "packages/tarpit/src/cloudflare.ts",
         "exportName": "tarpit"
       },
