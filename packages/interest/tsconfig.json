@@ -5,6 +5,7 @@
       {
         "name": "@effect/language-service",
         "allowedUnstableApis": [
+          "@effect/platform-node/NodeServices",
           "@effect/vitest",
           "effect/Arbitrary",
           "effect/crypto/SecureRandom",

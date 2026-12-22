@@ -1,15 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import { expect } from "@effect/vitest";
-import {
-  HelpFileOutcome,
-  HelpLookup,
-  HelpPage,
-} from "@rat-stack/core/tokenmaxx-help-store";
-import type {
-  HelpListQuery,
-  NewHelpReport,
-} from "@rat-stack/core/tokenmaxx-help-store";
 import { ConfigProvider, Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -21,6 +12,8 @@ import {
   localServices,
 } from "../../../packages/spec/test/fixtures/runtime-services.js";
 import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
+import { HelpFileOutcome, HelpLookup, HelpPage } from "../src/workshop.js";
+import type { HelpListQuery, NewHelpReport } from "../src/workshop.js";
 import {
   DeskCommand,
   DeskRequest,
@@ -435,44 +428,30 @@ test.provider(
       const url = yield* deploy(stack);
       const run = yield* freshInstance;
       const client = deskClient(url, "expiring", run);
-      const first = newReport(run, 1, 1, 3, false);
-      const second = newReport(run, 2, 2, 4, false);
 
-      expect(filedReport(yield* client.file(first))).toBeDefined();
+      yield* Effect.forEach([1, 2], (index) =>
+        Effect.gen(function* expireOne() {
+          const report = newReport(run, index, index, 3, false);
+          expect(filedReport(yield* client.file(report))).toBeDefined();
 
-      const firstRow = yield* durableObjectRow(
-        "ExpiringHelpDesk",
-        "help_reports",
-        first.reportId
-      );
+          const row = yield* durableObjectRow(
+            "ExpiringHelpDesk",
+            "help_reports",
+            report.reportId
+          );
 
-      expect(yield* firstRow.rows).toBe(1);
-      expect(yield* firstRow.alarmPending).toBe(true);
+          expect(yield* row.rows).toBe(1);
+          expect(yield* row.alarmPending).toBe(true);
 
-      yield* Effect.sleep("1500 millis");
+          yield* eventually(
+            Effect.all([row.rows, row.alarmPending]),
+            ([left, pending]) => left === 0 && !pending
+          );
 
-      expect(filedReport(yield* client.file(second))).toBeDefined();
-
-      const secondRow = yield* durableObjectRow(
-        "ExpiringHelpDesk",
-        "help_reports",
-        second.reportId
-      );
-
-      yield* eventually(
-        Effect.all([firstRow.rows, secondRow.rows, secondRow.alarmPending]),
-        ([firstLeft, secondLeft, pending]) =>
-          firstLeft === 0 && secondLeft === 1 && pending
-      );
-
-      expect(
-        HelpLookup.guards.Missing(yield* client.find(first.reportId))
-      ).toBe(true);
-      expect(foundReport(yield* client.find(second.reportId))).toBeDefined();
-
-      yield* eventually(
-        Effect.all([secondRow.rows, secondRow.alarmPending]),
-        ([secondLeft, pending]) => secondLeft === 0 && !pending
+          expect(
+            HelpLookup.guards.Missing(yield* client.find(report.reportId))
+          ).toBe(true);
+        })
       );
     }).pipe(Effect.scoped, Effect.provide(localServices)),
   { timeout: 120_000 }

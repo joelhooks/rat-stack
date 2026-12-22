@@ -4,6 +4,7 @@ export const SpecLedgerFailure = Schema.Struct({
   kind: Schema.Literals([
     "missing-file",
     "unlinked-principle",
+    "unregistered-specification",
     "uncovered-law",
     "unknown-rule",
     "unknown-evidence-label",
@@ -31,12 +32,14 @@ export const SpecLedgerReport = Schema.Struct({
   links: Schema.Natural,
   principles: Schema.Natural,
   rules: Schema.Natural,
+  specifications: Schema.Natural,
 });
 
 export interface LedgerSources {
   readonly files: ReadonlySet<string>;
   readonly principles: readonly string[];
   readonly rules: ReadonlySet<string>;
+  readonly specifications: readonly string[];
 }
 
 const captures = (text: string, pattern: RegExp) =>
@@ -99,6 +102,7 @@ export const verifySpecLedger = (
   );
 
   const body = section(5);
+  const registered = new Set(specLedgerLinks(body));
   const entries = ledgerEntries(body, evidence);
   const covered = new Set(entries.flatMap((entry) => entry.laws));
 
@@ -121,6 +125,7 @@ export const verifySpecLedger = (
 
   check("missing-file", new Set(links), sources.files);
   check("unlinked-principle", sources.principles, linked);
+  check("unregistered-specification", sources.specifications, registered);
   check("uncovered-law", laws, covered);
   check("unknown-rule", rules, sources.rules);
   check("unknown-evidence-label", labels, evidence);
@@ -131,5 +136,6 @@ export const verifySpecLedger = (
     links: links.length,
     principles: sources.principles.length,
     rules: rules.size,
+    specifications: sources.specifications.length,
   };
 };

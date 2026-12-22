@@ -15,6 +15,6 @@ pnpm --filter @rat-stack/vendor-watch test
 pnpm --filter @rat-stack/vendor-watch build
 ```
 
-## Pull-out
+## Remove the cartridge
 
-Remove `@rat-stack/vendor-watch` from the host Worker stack and delete `packages/vendor-watch`. No other core package depends on it.
+Remove `@rat-stack/vendor-watch` from the host Worker stack and delete `packages/vendor-watch`. Only `apps/steward` imports it, so remove that Worker or its vendor-watch routes first.

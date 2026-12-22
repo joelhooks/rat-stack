@@ -7,6 +7,8 @@ import { services } from "./binding-services.js";
 
 const installed = Object.hasOwn(site.dependencies, "@rat-stack/interest");
 
+const accepts = Object.hasOwn(site.dependencies, "@rat-stack/intake-live");
+
 for (const configured of [true, false]) {
   it.effect(
     `Mischief keeps local intake namespace identities and the shared limit with signup secret configured = ${configured}`,
@@ -42,7 +44,7 @@ for (const configured of [true, false]) {
         );
 
         expect(crons.map(({ sid, data }) => ({ sid, data }))).toEqual(
-          installed && configured
+          installed && accepts && configured
             ? [{ sid: "Cron(*/5 * * * *)", data: { crons: ["*/5 * * * *"] } }]
             : []
         );

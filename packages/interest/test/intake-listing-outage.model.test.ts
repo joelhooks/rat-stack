@@ -34,15 +34,15 @@ it.effect.prop(
         reader.list()
       ).pipe(
         Effect.provide(
-          intakeApplicationsLayer(
-            () => Effect.succeed([id]),
-            () => ({
+          intakeApplicationsLayer(() => Effect.succeed([id]), {
+            unseal: () => Effect.die("An empty history has no rows to open"),
+            vault: () => ({
               intakeRead: () =>
                 outage
                   ? Effect.die("synthetic storage outage")
                   : Effect.succeed({ key: undefined, rows: [] }),
-            })
-          ).pipe(Layer.provide(Layer.succeed(JoinContactStore, contacts)))
+            }),
+          }).pipe(Layer.provide(Layer.succeed(JoinContactStore, contacts)))
         ),
         Effect.exit
       );

@@ -12,9 +12,10 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc --noEmit -p tsconfig.json",
-    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/core... run --silent build",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/memes-server^... run --silent build",
     "test": "vitest run",
-    "upload": "node scripts/upload.ts"
+    "upload": "node scripts/upload.ts",
+    "preupload": "pnpm --filter @rat-stack/memes run --silent build"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -32,5 +33,18 @@
     "sharp": "0.35.6",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Serve classic meme template lore, rights records and approved base images.",
+      "resources": {
+        "summary": "MemesWorker, the TemplateCatalog Durable Object and the MemeImages R2 bucket",
+        "sourcePath": "apps/memes/src/memes-worker.ts",
+        "exportName": "MemeImages"
+      },
+      "pullOut": "Switch apps/infra/src/memes.ts to its disabled fallback, then delete apps/memes and packages/memes.",
+      "provision": "apps/infra/src/memes.ts",
+      "retainedState": "Production retains the Worker, the catalog event log, image bytes and recorded takedowns."
+    }
   }
 }

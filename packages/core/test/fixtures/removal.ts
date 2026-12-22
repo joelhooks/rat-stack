@@ -11,8 +11,12 @@ export const readManifest = Schema.decodeEffect(
       type: Schema.String,
       exports: Schema.optionalKey(Schema.Json),
       imports: Schema.optionalKey(Schema.Json),
-      dependencies,
-      devDependencies: dependencies,
+      dependencies: dependencies.pipe(
+        Schema.withDecodingDefaultKey(Effect.succeed({}))
+      ),
+      devDependencies: dependencies.pipe(
+        Schema.withDecodingDefaultKey(Effect.succeed({}))
+      ),
     })
   )
 );
@@ -41,7 +45,12 @@ export const readFallback = Effect.fnUntraced(function* readFallback(
   );
 
   const [, recipe] = readme.split("## Remove the cartridge");
-  const replacement = recipe?.split("```ts")[1]?.split("```")[0];
+
+  const [replacement, ...extraReplacements] = [
+    ...(recipe?.split("\n## ")[0] ?? "").matchAll(
+      /```ts\n(?<source>[\s\S]*?)```/gu
+    ),
+  ].flatMap((match) => match.groups?.source ?? []);
 
   if (replacement === undefined) {
     return yield* Effect.die(
@@ -49,5 +58,5 @@ export const readFallback = Effect.fnUntraced(function* readFallback(
     );
   }
 
-  return { readme, replacement };
+  return { extraReplacements, readme, replacement };
 });

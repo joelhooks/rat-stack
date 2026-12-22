@@ -5,14 +5,38 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/model.ts",
-    "./access": "./src/access.ts",
-    "./classifier": "./src/classifier.ts",
-    "./decision": "./src/decision.ts",
-    "./loop": "./src/loop.ts",
-    "./operator": "./src/operator.ts",
-    "./replay": "./src/replay.ts",
-    "./source": "./src/source.ts"
+    ".": {
+      "types": "./src/model.ts",
+      "default": "./dist/model.js"
+    },
+    "./access": {
+      "types": "./src/access.ts",
+      "default": "./dist/access.js"
+    },
+    "./classifier": {
+      "types": "./src/classifier.ts",
+      "default": "./dist/classifier.js"
+    },
+    "./decision": {
+      "types": "./src/decision.ts",
+      "default": "./dist/decision.js"
+    },
+    "./loop": {
+      "types": "./src/loop.ts",
+      "default": "./dist/loop.js"
+    },
+    "./operator": {
+      "types": "./src/operator.ts",
+      "default": "./dist/operator.js"
+    },
+    "./replay": {
+      "types": "./src/replay.ts",
+      "default": "./dist/replay.js"
+    },
+    "./source": {
+      "types": "./src/source.ts",
+      "default": "./dist/source.js"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
@@ -31,5 +55,17 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Decide what an event does to an open loop and keep the decision history.",
+      "resources": {
+        "summary": "Private Domain model with host-supplied classifier and event source; no provisioned resources",
+        "sourcePath": "packages/loops/src/model.ts",
+        "exportName": "Loops"
+      },
+      "pullOut": "Disconnect the private API and runner layers, remove the dependency, and delete the package. The site and CLI have no mount.",
+      "retainedState": "A host that persisted loop streams handles them under its own privacy policy."
+    }
   }
 }

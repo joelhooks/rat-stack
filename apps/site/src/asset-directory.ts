@@ -3,6 +3,10 @@ import * as Digest from "effect/crypto/Digest";
 
 import { ContentAssetManifest } from "./asset-manifest.js";
 
+const decodeContentAssetManifest = Schema.decodeEffect(
+  Schema.fromJsonString(ContentAssetManifest)
+);
+
 export class AssetDeploymentError extends Schema.TaggedError<
   AssetDeploymentError,
   { readonly brand: unique symbol }
@@ -49,9 +53,7 @@ export const assetDirectoryForBuild = Effect.fn("assetDirectoryForBuild")(
       });
 
     const manifest = yield* fs.readFileString(manifestPath).pipe(
-      Effect.flatMap(
-        Schema.decodeEffect(Schema.fromJsonString(ContentAssetManifest))
-      ),
+      Effect.flatMap(decodeContentAssetManifest),
       Effect.mapError((cause) => failure("manifest", manifestPath, cause))
     );
 

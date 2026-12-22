@@ -1,33 +1,26 @@
+import { Layer } from "effect";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+
 import {
   SetupHelpAccess,
   SetupHelpGuide,
+  helpDeskLayer,
+  helpGuideForGeneration,
   unconfiguredHelp,
-} from "@rat-stack/core/tokenmaxx-help";
-import type { SetupHelpSettings } from "@rat-stack/core/tokenmaxx-help";
-import { Effect, Layer } from "effect";
-import * as SecureRandom from "effect/crypto/SecureRandom";
+} from "../../src/workshop.js";
 
-import { memoryHelpDesk } from "../../../../packages/core/test/fixtures/help-desk-memory.js";
-import { helpGuideForGeneration } from "../../src/workshop.js";
-
-const memoryDesk = Layer.unwrap(
-  memoryHelpDesk.pipe(Effect.map((desk) => desk.layer))
+const closedHelp = Layer.mergeAll(
+  helpDeskLayer(() => {
+    throw new Error("These tests never call the help desk.");
+  }),
+  SetupHelpAccess.configLayer(unconfiguredHelp),
+  SecureRandom.layerWebCrypto
 );
 
-export const workshopHelpForTest = (
-  generation: string,
-  settings: SetupHelpSettings = unconfiguredHelp
-) =>
-  Layer.mergeAll(
-    memoryDesk,
-    SetupHelpAccess.configLayer(settings),
-    helpGuideForGeneration(generation),
-    SecureRandom.layerWebCrypto
-  );
+export const workshopHelpForTest = (generation: string) =>
+  Layer.merge(closedHelp, helpGuideForGeneration(generation));
 
-export const workshopHelpWithoutAssets = Layer.mergeAll(
-  memoryDesk,
-  SetupHelpAccess.configLayer(unconfiguredHelp),
-  SetupHelpGuide.layer([]),
-  SecureRandom.layerWebCrypto
+export const workshopHelpWithoutAssets = Layer.merge(
+  closedHelp,
+  SetupHelpGuide.layer([])
 );

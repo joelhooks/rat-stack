@@ -1,8 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import type { SealedRow, TicketBinding } from "@rat-stack/core/intake";
 import { InterestStore, runInterestMachine } from "@rat-stack/core/interest";
 import type { CaptureRequest, InterestRecord } from "@rat-stack/core/interest";
 import type { JoinCellStorage } from "@rat-stack/core/join-interest";
-import type { SealedRow, TicketBinding } from "@rat-stack/intake-live";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
 import type { Context } from "effect";
 import * as Effect from "effect/Effect";
