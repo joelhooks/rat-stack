@@ -137,6 +137,7 @@ export const hostCartridges = [
 ] as const;
 
 export const unmountedCartridges = [
+  { name: "decision", specifier: "@rat-stack/decision", dependents: [] },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
   {
     name: "judge-router",

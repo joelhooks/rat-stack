@@ -419,6 +419,7 @@
         "$TURBO_ROOT$/packages/*/test/acts.test.ts",
         "$TURBO_ROOT$/packages/*/test/conformance.test.ts",
         "$TURBO_ROOT$/packages/*/test/reads.test.ts",
+        "$TURBO_ROOT$/packages/decision/test/**",
         "$TURBO_ROOT$/packages/judge-router/test/admission-spec.test.ts",
         "$TURBO_ROOT$/packages/mailwatch/test/**",
         "$TURBO_ROOT$/packages/swag/test/lean-availability.test.ts",
@@ -581,6 +582,12 @@
       "env": ["CI"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
+    },
+    "@rat-stack/decision#test": {
+      "dependsOn": ["build"],
+      "env": ["CI"],
+      "outputs": [],
+      "inputs": ["$TURBO_DEFAULT$", "README.md", "spec/**"]
     },
     "@rat-stack/judge-router#test": {
       "dependsOn": ["build"],

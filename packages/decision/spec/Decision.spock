@@ -1,0 +1,462 @@
+type View =
+    | Idle
+    | Submitting
+    | Accepted
+    | Undoing
+    | Failed
+    | Edited
+
+type Bug =
+    | Safe
+    | NoOwnerCheck
+    | FreshKeyOnRetry
+    | OptimisticAccept
+    | AdmissionAsRecorded
+    | AcceptStaleReply
+    | EchoCancelsUndo
+    | UndoIgnoresRevision
+    | UnknownAsNotApplied
+
+const MAX_REVISION: Int;
+const REPLAY_SAFE: Bool;
+const BUG: Bug;
+
+struct State {
+    owner_revision: Int,
+    owner_answer: Int,
+    recorded_answers: Int,
+    view: View,
+    revision: Int,
+    highest_seen: Int,
+    answer: Int,
+    claims_recorded: Bool,
+    evidence: Bool,
+    key: Int,
+    first_key: Int,
+    unsettled: Bool,
+    landed: Bool,
+    unsafe_resend: Bool,
+    message: Bool,
+    message_revision: Int,
+    message_answer: Int,
+    echo: Bool,
+    echo_revision: Int,
+    echo_answer: Int,
+    undo: Bool,
+    undo_revision: Int,
+    undo_waiting: Bool,
+    undid_other_revision: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            owner_revision: 0,
+            owner_answer: 0,
+            recorded_answers: 0,
+            view: Idle,
+            revision: 0,
+            highest_seen: 0,
+            answer: 0,
+            claims_recorded: false,
+            evidence: false,
+            key: 0,
+            first_key: 0,
+            unsettled: false,
+            landed: false,
+            unsafe_resend: false,
+            message: false,
+            message_revision: 0,
+            message_answer: 0,
+            echo: false,
+            echo_revision: 0,
+            echo_answer: 0,
+            undo: false,
+            undo_revision: 0,
+            undo_waiting: false,
+            undid_other_revision: false,
+        }
+    }
+
+    action press(self) -> State {
+        require self.view == Idle;
+        let optimistic = BUG == OptimisticAccept;
+        Self {
+            ..self,
+            view: if optimistic { Accepted } else { Submitting },
+            answer: 1,
+            key: self.revision,
+            first_key: self.revision,
+            message: true,
+            message_revision: self.revision,
+            message_answer: 1,
+        }
+    }
+
+    action resend(self) -> State {
+        require self.view == Failed || self.view == Edited;
+        require !self.unsettled || REPLAY_SAFE;
+        let may_exist = self.landed || (self.message && self.message_revision == self.revision);
+        Self {
+            ..self,
+            view: Submitting,
+            answer: 1,
+            key: if BUG == FreshKeyOnRetry { self.key + 1 } else { self.key },
+            unsafe_resend: self.unsafe_resend || (may_exist && !REPLAY_SAFE),
+            message: true,
+            message_revision: self.revision,
+            message_answer: 1,
+        }
+    }
+
+    action edit(self) -> State {
+        require self.view == Failed;
+        Self {
+            ..self,
+            view: Edited,
+        }
+    }
+
+    action deliver(self) -> State {
+        require self.message && self.recorded_answers < 3;
+        let current = self.message_revision == self.owner_revision;
+        require current && (self.owner_answer == 0 || BUG == NoOwnerCheck);
+        Self {
+            ..self,
+            owner_answer: self.message_answer,
+            recorded_answers: self.recorded_answers + 1,
+            landed: self.landed || self.message_revision == self.revision,
+        }
+    }
+
+    action lose_message(self) -> State {
+        require self.message;
+        Self {
+            ..self,
+            message: false,
+        }
+    }
+
+    action other_surface_answers(self) -> State {
+        require self.owner_answer == 0;
+        Self {
+            ..self,
+            owner_answer: 2,
+            recorded_answers: self.recorded_answers + 1,
+        }
+    }
+
+    action admit(self) -> State {
+        require self.view == Submitting;
+        Self {
+            ..self,
+            view: Accepted,
+            claims_recorded: BUG == AdmissionAsRecorded,
+            evidence: true,
+            unsettled: false,
+        }
+    }
+
+    action refuse(self) -> State {
+        require self.view == Submitting && !self.landed;
+        Self {
+            ..self,
+            view: Failed,
+            message: false,
+        }
+    }
+
+    action time_out(self) -> State {
+        require self.view == Submitting;
+        Self {
+            ..self,
+            view: Failed,
+            unsettled: BUG != UnknownAsNotApplied,
+        }
+    }
+
+    action owner_emits(self) -> State {
+        Self {
+            ..self,
+            echo: true,
+            echo_revision: self.owner_revision,
+            echo_answer: self.owner_answer,
+        }
+    }
+
+    action observe(self) -> State {
+        require self.echo;
+        let newer = self.echo_revision > self.revision;
+        let same = self.echo_revision == self.revision && self.echo_answer != 0;
+        let stale = self.echo_revision < self.revision && BUG == AcceptStaleReply;
+        let undo_allows = self.view != Undoing || BUG == EchoCancelsUndo;
+        require newer || stale || (same && undo_allows);
+        Self {
+            ..self,
+            view: if self.echo_answer == 0 { Idle } else { Accepted },
+            revision: self.echo_revision,
+            highest_seen: if newer { self.echo_revision } else { self.highest_seen },
+            answer: self.echo_answer,
+            claims_recorded: self.echo_answer != 0,
+            evidence: self.echo_answer != 0,
+            key: if same { self.key } else { self.echo_revision },
+            first_key: if same { self.first_key } else { self.echo_revision },
+            unsettled: false,
+            landed: same && self.landed,
+            undo_waiting: same && self.undo_waiting,
+        }
+    }
+
+    action press_undo(self) -> State {
+        require self.view == Accepted;
+        Self {
+            ..self,
+            view: Undoing,
+            undo: true,
+            undo_revision: self.revision,
+            undo_waiting: true,
+        }
+    }
+
+    action deliver_undo(self) -> State {
+        require self.undo && self.owner_answer != 0 && self.owner_revision < MAX_REVISION;
+        let current = self.undo_revision == self.owner_revision;
+        require current || BUG == UndoIgnoresRevision;
+        Self {
+            ..self,
+            owner_revision: self.owner_revision + 1,
+            owner_answer: 0,
+            recorded_answers: 0,
+            undid_other_revision: self.undid_other_revision || !current,
+        }
+    }
+
+    action undo_confirmed(self) -> State {
+        require self.view == Undoing && self.owner_revision > self.revision;
+        Self {
+            ..self,
+            view: Idle,
+            revision: self.revision + 1,
+            highest_seen: self.revision + 1,
+            answer: 0,
+            claims_recorded: false,
+            evidence: false,
+            key: self.revision + 1,
+            first_key: self.revision + 1,
+            landed: false,
+            undo_waiting: false,
+        }
+    }
+
+    action undo_not_confirmed(self) -> State {
+        require self.view == Undoing;
+        Self {
+            ..self,
+            view: Accepted,
+            undo_waiting: false,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.press(),
+            self.resend(),
+            self.edit(),
+            self.deliver(),
+            self.lose_message(),
+            self.other_surface_answers(),
+            self.admit(),
+            self.refuse(),
+            self.time_out(),
+            self.owner_emits(),
+            self.observe(),
+            self.press_undo(),
+            self.deliver_undo(),
+            self.undo_confirmed(),
+            self.undo_not_confirmed(),
+        }
+    }
+
+    fn one_recorded_answer(self) -> Bool {
+        self.recorded_answers <= 1
+    }
+
+    fn retry_keeps_key(self) -> Bool {
+        self.key == self.first_key
+    }
+
+    fn accepted_needs_evidence(self) -> Bool {
+        (self.view == Accepted || self.view == Undoing) ==> self.evidence
+    }
+
+    fn recorded_matches_owner(self) -> Bool {
+        (self.claims_recorded && self.revision == self.owner_revision)
+        ==> self.answer == self.owner_answer
+    }
+
+    fn lower_revision_ignored(self) -> Bool {
+        self.revision == self.highest_seen
+    }
+
+    fn echo_keeps_undo(self) -> Bool {
+        self.undo_waiting ==> self.view == Undoing
+    }
+
+    fn undo_spares_newer_answer(self) -> Bool {
+        !self.undid_other_revision
+    }
+
+    fn unknown_blocks_unsafe_resend(self) -> Bool {
+        !self.unsafe_resend
+    }
+
+    fn count_tracks_answer(self) -> Bool {
+        (self.owner_answer == 0 ==> self.recorded_answers == 0)
+        && (self.owner_answer != 0 ==> self.recorded_answers == 1)
+    }
+
+    fn message_has_answer(self) -> Bool {
+        self.message ==> self.message_answer != 0
+    }
+
+    fn revisions_ordered(self) -> Bool {
+        self.revision <= self.owner_revision
+        && self.echo_revision <= self.owner_revision
+        && self.message_revision <= self.revision
+        && self.undo_revision <= self.revision
+    }
+
+    fn echo_is_truthful(self) -> Bool {
+        (self.echo && self.echo_revision == self.owner_revision && self.echo_answer != 0)
+        ==> self.echo_answer == self.owner_answer
+    }
+
+    fn recorded_claim_has_answer(self) -> Bool {
+        self.claims_recorded
+        ==> (self.answer != 0 && (self.view == Accepted || self.view == Undoing))
+    }
+
+    fn quiet_before_first_send(self) -> Bool {
+        self.view == Idle
+        ==> (!self.landed && !(self.message && self.message_revision == self.revision))
+    }
+
+    fn settled_failure_is_clear(self) -> Bool {
+        ((self.view == Failed || self.view == Edited) && !self.unsettled)
+        ==> (!self.landed && !(self.message && self.message_revision == self.revision))
+    }
+}
+
+model safe {
+    const MAX_REVISION = 2;
+    const REPLAY_SAFE = false;
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::one_recorded_answer,
+        State::retry_keeps_key,
+        State::accepted_needs_evidence,
+        State::recorded_matches_owner,
+        State::lower_revision_ignored,
+        State::echo_keeps_undo,
+        State::undo_spares_newer_answer,
+        State::unknown_blocks_unsafe_resend,
+    ];
+}
+
+model replay_safe_host {
+    ..safe;
+    const REPLAY_SAFE = true;
+}
+
+model unbounded_proof {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::one_recorded_answer,
+        State::retry_keeps_key,
+        State::accepted_needs_evidence,
+        State::recorded_matches_owner,
+        State::lower_revision_ignored,
+        State::echo_keeps_undo,
+        State::undo_spares_newer_answer,
+        State::unknown_blocks_unsafe_resend,
+    ];
+    inductive = [
+        State::one_recorded_answer,
+        State::retry_keeps_key,
+        State::accepted_needs_evidence,
+        State::recorded_matches_owner,
+        State::lower_revision_ignored,
+        State::echo_keeps_undo,
+        State::undo_spares_newer_answer,
+        State::unknown_blocks_unsafe_resend,
+        State::count_tracks_answer,
+        State::message_has_answer,
+        State::revisions_ordered,
+        State::echo_is_truthful,
+        State::recorded_claim_has_answer,
+        State::quiet_before_first_send,
+        State::settled_failure_is_clear,
+    ];
+}
+
+model NoOwnerCheck {
+    ..safe;
+    const BUG = NoOwnerCheck;
+    invariants = [State::one_recorded_answer];
+    expect = invariant(State::one_recorded_answer);
+}
+
+model FreshKeyOnRetry {
+    ..safe;
+    const BUG = FreshKeyOnRetry;
+    invariants = [State::retry_keeps_key];
+    expect = invariant(State::retry_keeps_key);
+}
+
+model OptimisticAccept {
+    ..safe;
+    const BUG = OptimisticAccept;
+    invariants = [State::accepted_needs_evidence];
+    expect = invariant(State::accepted_needs_evidence);
+}
+
+model AdmissionAsRecorded {
+    ..safe;
+    const BUG = AdmissionAsRecorded;
+    invariants = [State::recorded_matches_owner];
+    expect = invariant(State::recorded_matches_owner);
+}
+
+model AcceptStaleReply {
+    ..safe;
+    const BUG = AcceptStaleReply;
+    invariants = [State::lower_revision_ignored];
+    expect = invariant(State::lower_revision_ignored);
+}
+
+model EchoCancelsUndo {
+    ..safe;
+    const BUG = EchoCancelsUndo;
+    invariants = [State::echo_keeps_undo];
+    expect = invariant(State::echo_keeps_undo);
+}
+
+model UndoIgnoresRevision {
+    ..safe;
+    const BUG = UndoIgnoresRevision;
+    invariants = [State::undo_spares_newer_answer];
+    expect = invariant(State::undo_spares_newer_answer);
+}
+
+model UnknownAsNotApplied {
+    ..safe;
+    const BUG = UnknownAsNotApplied;
+    invariants = [State::unknown_blocks_unsafe_resend];
+    expect = invariant(State::unknown_blocks_unsafe_resend);
+}

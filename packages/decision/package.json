@@ -1,0 +1,91 @@
+{
+  "name": "@rat-stack/decision",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src",
+    "vectors"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./machine": {
+      "types": "./src/machine.ts",
+      "import": "./dist/machine.js",
+      "default": "./dist/machine.js"
+    },
+    "./contracts": {
+      "types": "./src/contracts.ts",
+      "import": "./dist/contracts.js",
+      "default": "./dist/contracts.js"
+    },
+    "./capabilities": {
+      "types": "./src/capabilities.ts",
+      "import": "./dist/capabilities.js",
+      "default": "./dist/capabilities.js"
+    },
+    "./ui": {
+      "types": "./src/ui/index.ts",
+      "import": "./dist/ui/index.js",
+      "default": "./dist/ui/index.js"
+    },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "import": "./dist/conformance.js",
+      "default": "./dist/conformance.js"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
+    "./off": {
+      "types": "./src/off.ts",
+      "import": "./dist/off.js",
+      "default": "./dist/off.js"
+    },
+    "./vectors/decision.v1.json": "./vectors/decision.v1.json"
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/decision... run --silent build"
+  },
+  "dependencies": {
+    "@rat-stack/capability": "workspace:*",
+    "@xstate/effect": "1.0.0-beta.5",
+    "effect": "4.2.0",
+    "xstate": "6.0.0-beta.12"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@rat-stack/spec": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Run one decision card from choice to receipt, with undo and safe retry.",
+      "resources": {
+        "summary": "Host-supplied DecisionTransport and DecisionStore ports; no provisioned resources",
+        "sourcePath": "packages/decision/src/ports.ts",
+        "exportName": "DecisionTransport"
+      },
+      "pullOut": "Point the host at @rat-stack/decision/off or its plain-text prompt, remove the dependency, and delete the package. The site and CLI have no mount.",
+      "retainedState": "None. Open decisions and recorded answers belong to the host."
+    }
+  }
+}

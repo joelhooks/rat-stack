@@ -28,7 +28,7 @@ it.effect(
       expect(report.portableVectors).toMatchObject({
         authorityBoundary: 858,
         verdictLattice: 112,
-        total: 1213,
+        total: 1277,
       });
       expect(
         report.portableVectors.suites.map(({ source, cases }) => [
@@ -38,6 +38,7 @@ it.effect(
       ).toEqual([
         ["packages/capability/vectors/authority-boundary.v1.json", 858],
         ["packages/capability/vectors/verdict-lattice.v1.json", 112],
+        ["packages/decision/vectors/decision.v1.json", 64],
         ["packages/iphone/vectors/act-location.v2.json", 99],
         ["packages/iphone/vectors/read.v1.json", 13],
         ["packages/judge-router/vectors/route.v1.json", 23],
@@ -46,14 +47,14 @@ it.effect(
         ["packages/private-wiki/vectors/access-gate.v1.json", 29],
         ["packages/x/vectors/read.v1.json", 16],
       ]);
-      expect(report.spockSpecifications.count).toBe(9);
+      expect(report.spockSpecifications.count).toBe(10);
       expect(report.evidenceCounts).toEqual({
-        proved: 15,
+        proved: 16,
         "bounded-checked": 5,
-        "property-tested": 8,
+        "property-tested": 9,
         "lint-fenced": 3,
         "review-only": 2,
-        "not-checked": 12,
+        "not-checked": 13,
       });
 
       for (const law of Object.values(report.byLaw)) {
