@@ -226,12 +226,20 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
 
 ## Packages
 
+Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or delete the entry in the same change as the workspace.
+
 - **`@rat-stack/catalog`**:
   - Path: `packages/catalog`
   - Role: Private monitoring Domain model. `Item` owns observations and Keep/Drop decisions per canonical URL. Its event log is authoritative; `ItemHistory` is a rebuildable summary with cursor-paged event history. `CatalogIndex` writes replay-idempotent `stream:seq` rows through `CatalogStore`; native `Rising`, `RepeatAuthors` and `Suggestions` Queries read that derived index with bounded windows and keyset pages. `RecordSuggestion` queues an outside suggestion as a sighting from source `suggestion:<kind>`; nothing is published until the desk keeps it and opens a content PR. `Feedback` owns private agent reports from `send_feedback`, keyed by a digest of the report: identical reports merge, `ResolveFeedback` and `DismissFeedback` close one with a reason, a later identical report reopens it, and the `FeedbackInbox` Query pages them by status. The memory store runs in stories. The domain package imports only `@alchemy.run/domain` and `effect`; tests also use the test harness.
 - **`@rat-stack/catalog-server`**:
   - Path: `apps/catalog`
   - Role: Private Catalog cartridge. Owns `CatalogWorker`, Domain Durable Objects, D1 migrations and index, operator bearer-token middleware, and the suggestion queue and anonymous feedback adapters. Only `apps/site/src/catalog.ts` imports the integration. The main Stack calls `catalogStack` through that seam to bind `CATALOG` and the redacted `CATALOG_OPERATOR_TOKEN` to Mischief. Missing or empty credentials deny access. No catalog contents reach public pages. See `apps/catalog/README.md` for smoke checks, the package-independent fallback and production retention.
+- **`@rat-stack/memes`**:
+  - Path: `packages/memes`
+  - Role: Meme template Domain model. One bounded `TemplateCatalog` event log owns caption lore, provenance, rights, exposure, takedowns, and image references. `MemesReadApi` lists, searches, and gets templates; `MemesOperatorApi` saves lore and images and removes images behind the `MemeOperatorToken` and `ImageVerifier` ports.
+- **`@rat-stack/memes-server`**:
+  - Path: `apps/memes`
+  - Role: Public, unlisted template catalog at `memes.ratstack.sh`. `MemesWorker` serves HTML, Markdown, `/llms.txt`, read-only MCP, and token-gated images; `MemeImages` is the R2 bucket. `apps/infra/alchemy.run.ts` yields both directly. Every response is `noindex`. A saved image needs a rights record, and a public one needs cleared rights. See `apps/memes/README.md` for lore seeding, takedown, and recovery.
 - **`@rat-stack/standards`**:
   - Path: `packages/standards`
   - Role: Pure `@alchemy.run/domain` + `effect` fleet standards parity and chaos-recovery RTO model. `RepoStandard` tracks repository pin drifts, expired or unregistered limits, stale open PRs, and orphaned worktrees with `AcknowledgeDrift`, `CharterMigration`, and `ResolveDrift` decisions. `ChaosDrill` tracks Rung 1-3 recovery-time drills (`replay-d1`, `host-failover`, `scheduled-chaos`) and alarms on any lost event or RTO budget regression. Imports only `@alchemy.run/domain` and `effect`.
@@ -244,7 +252,7 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
 
 - **`@rat-stack/capability`**:
   - Path: `packages/capability`
-  - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections
+  - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections. `caller-surfaces` filters MCP and Code Mode by authenticated caller. Also owns authorization, approval, the authority and verdict vectors, `./conformance`, and their Lean proofs
 - **`@rat-stack/agent-front-door`**:
   - Path: `packages/agent-front-door`
   - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the shared interest limit. The Swag server owns its global submission limit. Workshop shares session primitives through capability. See the package README for removal and retention.
@@ -253,10 +261,16 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
   - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
 - **`@rat-stack/core`**:
   - Path: `packages/core`
-  - Role: Shared `inspectFile`, `search`, and `read` contracts; `inspectFile` handler, lifecycle machine, and `FileInspector`
+  - Role: Shared contracts and the job-shaped ports that cartridges implement, including intake (`IntakeAdapter`), flags, feedback, suggestions, swag, learning, and `workshop-content` schemas. Owns the `inspectFile` handler, lifecycle machine, and `FileInspector`, the join protocol specs, and the `events-off`, `crash-off`, `intake-off`, and `observability-off` seams. Provider adapters stay out
 - **`@rat-stack/spec`**:
   - Path: `packages/spec`
   - Role: Dev-only protocol checks and deterministic Effect replay. `spockLayer` runs Spock 0.18.0 in scoped child processes. Use `spock check` on `.spock` models, `spock prove` with Z3 for induction and `spock trace` for observations from local `workerd` Durable Objects. Keep the checker out of Worker imports.
+- **`@rat-stack/check-harness`**:
+  - Path: `packages/check-harness`
+  - Role: Verdict schema and `runCheck` for operational checks. A crash or an undecodable result becomes a `hold`, never a pass. `gateOutcome` needs a passing exit code and a nonzero control count, and `bindToRequest` refuses evidence from another request. Used by `packages/deploy`.
+- **`@rat-stack/deploy`**:
+  - Path: `packages/deploy`
+  - Role: Deployment driver behind the root `deploy:plan`, `deploy:prod`, `deploy:rollback`, and `state:copy` scripts. `deployPlan`, `deployProd`, `deployRollback`, and `stateCopy` are capabilities. An XState machine classifies the Alchemy plan, asks for approval, applies it, checks live behavior, and saves receipts. A post-deploy watch can roll back Workers. Follow `skills/ship`.
 - **`@rat-stack/database`**:
   - Path: `packages/database`
   - Role: Database cartridge: the `RunLog` service and the `DatabaseVendor` choice (D1 or Hyperdrive Postgres), with each vendor's schema, migrations, and resources
@@ -269,12 +283,33 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
 - **`@rat-stack/events`**:
   - Path: `packages/events`
   - Role: Events cartridge: capture-first request analytics. `withEventCapture` records one `request` event per HTTP request into core's `EventSink` port and owns visitor ids, the visitor salt, identity modes, and query and geography redaction. `src/basin.ts` provides the Basin-backed sink and salt; `src/memory.ts` is the in-memory sink for tests. `@rat-stack/events/site` is the one seam: `apps/site/src/events.ts` is the only file outside the package that imports it, and `rat-stack-boundaries/no-cross-layer-imports` enforces that. Follow `packages/events/README.md` for the fallback, package deletion, lint budget, retention inventory and spec citations. Core owns the `EventSink` port (no-op default), the `RawEvent` wire schemas, `@rat-stack/core/events-off`. Tests are property and model based (`it.prop`, `it.effect.prop`). `EVENTS_ENABLED` (default false) turns capture and the catalog, sink, and pipeline on, and reads `EVENTS_SINK_TOKEN` at deploy time only; off still declares the bucket, stream, and salt so their state survives. `EVENTS_IDENTITY_MODE` picks `daily` or `persistent` visitor ids
+- **`@rat-stack/basin`**:
+  - Path: `packages/basin`
+  - Role: Shared Alchemy declarations for retained R2, Pipelines, and Iceberg storage: `basinStream` and `icebergSink`. Callers supply names, tables, and maintenance settings. Events and intake both import it; it holds no event schemas or intake behavior.
 - **`@rat-stack/tunnel`**:
   - Path: `packages/tunnel`
   - Role: Cloudflare Tunnel cartridge for one loopback origin. `tunnelDomain` declares token-free tunnel state, ordered ingress, a host-only cache bypass, and proxied DNS. Callers supply the resource ID and provide `tunnelProviders` alongside the Cloudflare providers. Rat-stack's Stack does not include it. The package README covers connector custody, scoped planning, and removal.
 - **`@rat-stack/private-wiki`**:
   - Path: `packages/private-wiki`
   - Role: Private structured corpus wiki cartridge for SKOS taxonomies, atomic claims, and source-cited LLM wikis. Decodes `data/*.jsonl`, `taxonomy/concepts.json`, `scripts/aliases.json`, `llms.txt`, and markdown bodies at the boundary, serves HTML/JSON/Markdown/search/graph/taxonomy/`/healthz` with `noindex, nofollow` and `private` headers, provides a composable `AccessGate` (`?k=` share-key bootstrap into an `HttpOnly; Secure; SameSite=Lax` HMAC-SHA256 cookie, passphrase login/logout, optional Bearer, or `AccessGate.open` for tailnet loopback), and projects read-only bounded `privateWikiCodeMode` capabilities through `@rat-stack/capability` with a surface fence (`["cli", "code-mode", "session"]`) that refuses public/external MCP and HTTP API surfaces. `@rat-stack/private-wiki/node` owns the Effect `FileSystem` loader and static prerenderer; `@rat-stack/private-wiki/off` provides the disabled seam. Rat-stack's public site does not mount it; downstream private corpora wire it in one line against their own private data. All tests use synthetic fixtures.
+- **`@rat-stack/wiki`**:
+  - Path: `packages/wiki`
+  - Role: Domain model for a revisioned public wiki. `ValidateBatch`, `CommitBatch`, and `RollbackToRevision` check the whole candidate through Lore's wiki compiler and refuse private paths, hosts, and secret shapes. `WikiPublicApi` is read-only; `WikiOperatorApi` needs the operator token. In-memory index only. No Worker mounts it.
+- **`@rat-stack/iphone`**:
+  - Path: `packages/iphone`
+  - Role: Private phone cartridge. `iphoneReadSurfaces` projects three reads; `iphoneSurfaces` adds guarded acts and one composed location read. Both are caller MCP and Code Mode only, for authenticated `shitrat-session` principals. The host supplies the `IphoneDriver`, session, and audit ports. `./conformance` runs the versioned adapter vectors against synthetic fixtures. Not mounted on the site or CLI.
+- **`@rat-stack/x`**:
+  - Path: `packages/x`
+  - Role: Seven read-only X lookups through caller MCP and Code Mode. The host supplies the reader, search, session, and audit ports; the cartridge makes no network calls and holds no credentials. `xPacingLayer` is optional. Write ports are declared, but no capability exposes them. Not mounted on the site or CLI.
+- **`@rat-stack/loops`**:
+  - Path: `packages/loops`
+  - Role: Private Domain model that decides what an event does to an open loop. `EventDecision` records the first decision per event and mode; `LoopRunner` classifies through the `LoopClassifier` port, `replayPage` reads history from `EventSource`, and `shadow` mode never changes loops. `LoopsApi` exposes import and history to operators. Tests use synthetic data. Not mounted.
+- **`@rat-stack/mailwatch`**:
+  - Path: `packages/mailwatch`
+  - Role: Host cartridge that reports new inbound mail from watched senders to a named desk, with an optional unanswered-reply backstop. The host supplies `MailboxSources` and `Delivery` and runs `tick` on a timer. Delivery is at least once; dedupe by `fireId`. `./sqlite` persists Domain state, `./off` keeps the tick command, and Spock and Lean models check it. No site binding.
+- **`@rat-stack/mailwatch-gmail-mirror`**:
+  - Path: `packages/mailwatch-gmail-mirror`
+  - Role: Read-only `MailboxSources` adapter over a local Gmail mirror, one SQLite index per account. The host passes the root and account list. It opens each index read-only and never calls Gmail.
 - **`@rat-stack/judge-router`**:
   - Path: `packages/judge-router`
   - Role: Reusable rules-first bounded decision routing cartridge with a redacted shadow judge, atomic admission ledger, and promotion scorecards. Pure application code computes the legal action menu and runs the deterministic `v0` baseline first; singleton menus short-circuit with zero model calls. Enforces a strict `onExcessProperty: "error"` `JudgeState` fence and `<32K` token ceiling before invoking any `Judge` adapter, averages `choice` options in canonical and reversed order (`canonical-reverse-mean-v1`), and atomically claims `(sourceRevision, contextRevision, questionSetVersion)` before paid calls with per-pass caps and zero automatic retries on `pending` or HTTP `429`. `@rat-stack/judge-router/typesafe` provides the pinned TypeSafe adapter (`jev-1.13.0`, refusing moving aliases and response model drift); `@rat-stack/judge-router/node` provides the built-in `node:sqlite` WAL admission ledger and `0600` JSONL receipt sink; `@rat-stack/judge-router/eval` provides separated `synthetic`/`explicit`/`inferred` cohort scorecards, exact 95% Clopper–Pearson intervals, Wilson lower bounds, planted-bug mutation checks, and promotion verdicts over `@rat-stack/capability/conformance`; `@rat-stack/judge-router/off` provides the rules-only disabled seam. `spec/JudgeAdmission.spock` model-checks the admission and non-interference invariants. All tests use synthetic fixtures.
@@ -293,6 +328,9 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
 - **`@rat-stack/interest`**:
   - Path: `packages/interest`
   - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
+- **`@rat-stack/intake-live`**:
+  - Path: `packages/intake-live`
+  - Role: Live adapters for core's intake ports (`IntakeAdapter`): signed single-use tickets, contact answers sealed with a per-contact key, erasure, abuse scoring through Judge Router, and an optional Basin mirror in `./basin`. Only `apps/site/src/intake-live.ts` imports it (re-exporting `@rat-stack/core/intake-off` removes it). `packages/interest` takes the adapter as a parameter, and `apps/site/src/site-tickets.ts` uses it for suggestions and swag when Interest is removed.
 - **`@rat-stack/swag`**:
   - Path: `packages/swag`
   - Role: Swag Domain model, Shelf inventory and shipment history, contact and evidence schemas, vault migrations and Lean inventory proofs. The operator scripts and specification checks use this library independently of the server.
@@ -308,6 +346,9 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
 - **`@rat-stack/learn-feedback`**:
   - Path: `packages/learn-feedback`
   - Role: Learner device approval and authenticated card feedback. Only `apps/site/src/learn-feedback.ts` imports the cartridge. The main Stack provides its private `LearnFeedbackAuth` Worker through that seam. With `AUTH_ENABLED` off, the foundation still declares `LearnFeedback-d1` and `LearnFeedbackSecret`. Anonymous `send_feedback` stays with Catalog. See `packages/learn-feedback/README.md` for removal and retention.
+- **`@rat-stack/code-snippets`**:
+  - Path: `packages/code-snippets`
+  - Role: Build-only pipeline for source-checked code excerpts: fence parsing, pinned commits and ranges, drift diagnostics, and highlighting. `./git`, `./shiki`, and `./plain` are adapters; `./fetch` backs `pnpm sources:fetch`. `apps/site/scripts` uses it. No Worker imports it.
 - **`@rat-stack/og`**:
   - Path: `packages/og`
   - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Website prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.
@@ -316,7 +357,7 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
   - Role: Easing, tweens, fixed-step springs and interpolation in dependency-free TypeScript. `@rat-stack/motion/effect-ui` adds Model schemas, messages, `advance`, frame scheduling and reduced-motion handling. Effect UI and Effect are optional peers.
 - **`@rat-stack/lore`**:
   - Path: `packages/lore`
-  - Role: Public content graph and traversal service
+  - Role: Public content graph and traversal service. `./wiki-compiler` checks links, budgets, and glossary use for the content build and `@rat-stack/wiki`
 - **`@rat-stack/devtools`**:
   - Path: `packages/devtools`
   - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls
@@ -325,7 +366,7 @@ Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wik
   - Role: Effect UI on Vite, deployed as `Website` through `Cloudflare.Website.Vite` (`apps/web/src/website.ts`). Vite builds browser entries and the asset manifest, then builds the Worker `fetch` function and prerenders `prerenderPaths` through it. Cross-page links load a fresh document with its own hydration props and state. See `.brain/areas/web.mdfx`. Commands at `/search` use an Effect `RpcClient` over `toRpcGroup`. `src/server/website-bindings.ts` forwards `/rpc` to the private `RpcBackend`. In dev, `#backend` serves `/rpc` in process and exposes `/__rat/rpc` for the overlay and `/__rat/mcp` for `rat_*` tools. The production bundle test verifies that dev modules and test people stay out. Include the resource in the Stack with `const website = yield* Website;`.
 - **`@rat-stack/cli`**:
   - Path: `apps/cli`
-  - Role: Composition root: `stats`, `catalog`, `openapi`, `serve [--devtools]`, `mcp [--code-mode] [--devtools]` commands. Also builds the published `ratstack` npm package: `src/ratstack.ts` bundles the local learn commands and a learn-only `mcp` into `dist/npm` with Vite. `test/ratstack.e2e.test.ts` proves the package holds no devtools and serves only the learn tools
+  - Role: Composition root: one command per capability (`inspectFile` is also `stats`), plus `catalog`, `openapi`, `serve [--devtools]`, `mcp [--code-mode] [--devtools]`, `intake`, and `verify`. Also builds the published `ratstack` npm package: `src/ratstack.ts` bundles the local learn commands and a learn-only `mcp` into `dist/npm` with Vite. `test/ratstack.e2e.test.ts` proves the package holds no devtools and serves only the learn tools
 - **`@rat-stack/infra`**:
   - Path: `apps/infra`
   - Role: Alchemy Stack: the project's cloud footprint as one Effect program

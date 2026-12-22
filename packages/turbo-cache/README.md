@@ -55,7 +55,7 @@ Run `pnpm --filter @rat-stack/turbo-cache test`. The seam test starts the instal
 2. Remove this package and its workspace dependency from `apps/infra/package.json`.
 3. Remove the `TurboCache` entry from `apps/site/scripts/startup-report.ts`.
 4. Remove the root `turbo-cache:token` script and `allowBuilds.alchemy-turbo-cache` entry, then refresh the lockfile.
-5. Remove `.brain/areas/turbo-cache.svx` and clear the GitHub cache credentials through the authorized owner.
+5. Remove `.brain/areas/turbo-cache.mdfx` and clear the GitHub cache credentials through the authorized owner.
 6. Run `pnpm turbo run check test build`.
 
 `apps/infra/test/stack-removal.test.ts` typechecks the Stack with this fallback and no package link, compares its declared resources with the installed Stack, and checks that a retained import fails.
