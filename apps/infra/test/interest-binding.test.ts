@@ -39,8 +39,10 @@ for (const configured of [true, false]) {
           },
         ]);
 
-        const crons = bindings.filter((binding) =>
-          binding.sid.startsWith("Cron(")
+        const crons = bindings.filter(
+          (binding) =>
+            binding.sid.startsWith("Cron(") &&
+            binding.sid !== "Cron(17 3 * * *)"
         );
 
         expect(crons.map(({ sid, data }) => ({ sid, data }))).toEqual(

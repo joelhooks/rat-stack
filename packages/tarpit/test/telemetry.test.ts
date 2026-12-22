@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import {
+  DateTime,
   Effect,
   Exit,
   Formatter,
@@ -10,12 +11,14 @@ import {
   Ref,
   Schema,
 } from "effect";
+import * as Hex from "effect/encoding/Hex";
 import * as TestClock from "effect/testing/TestClock";
 
 import { mintCanary } from "../src/canary.ts";
 import { FakeLedger, fakePorts } from "../src/fake.ts";
 import { purgeLedger, sqlEventSink } from "../src/ledger-sql.ts";
 import { CanaryEventSink, TarpitHit } from "../src/ports.ts";
+import { epochDay, webCryptoLayer } from "../src/tarpit.ts";
 import { DailyVisitorSalt, visitorHash } from "../src/visitor.ts";
 import {
   DAY_MILLIS,
@@ -183,6 +186,48 @@ it.effect("a visitor hash changes every day and is lost with its salt", () =>
       Option.none()
     );
   }).pipe(freshPorts())
+);
+
+it.effect.prop(
+  "a long-lived isolate draws a new random salt for each UTC date and never returns an old one",
+  {
+    offsets: Schema.Array(
+      Schema.Int.check(
+        Schema.isBetween({ maximum: 3 * DAY_MILLIS, minimum: 0 })
+      )
+    ).check(Schema.isMinLength(2), Schema.isMaxLength(12)),
+  },
+  ({ offsets }) =>
+    Effect.gen(function* rotation() {
+      const salts = yield* DailyVisitorSalt;
+      const drawn = new Map<string, { day: number; salt: string }>();
+
+      const times = offsets
+        .map((offset) => START_DAY * DAY_MILLIS + offset)
+        .toSorted((left, right) => left - right);
+
+      for (const millis of times) {
+        const utcDate = DateTime.formatIsoDateUtc(DateTime.makeUnsafe(millis));
+        const day = epochDay(millis);
+        const salt = Hex.encode(yield* salts.forDay(day));
+
+        expect(salt).toBe(drawn.get(utcDate)?.salt ?? salt);
+        drawn.set(utcDate, { day, salt });
+      }
+
+      const seen = [...drawn.values()];
+      expect(new Set(seen.map(({ salt }) => salt)).size).toBe(seen.length);
+
+      for (const { day, salt } of seen.slice(0, -1)) {
+        expect(Hex.encode(yield* salts.forDay(day))).not.toBe(salt);
+      }
+    }).pipe(
+      Effect.provide(
+        Layer.fresh(
+          DailyVisitorSalt.randomDaily.pipe(Layer.provide(webCryptoLayer))
+        )
+      )
+    )
 );
 
 const hashIn = (salt: Layer.Layer<DailyVisitorSalt>) =>

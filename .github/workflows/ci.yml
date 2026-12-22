@@ -63,7 +63,7 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_READER_TOKEN }}
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
           TURBO_CACHE: local:rw,remote:r
-        run: pnpm turbo run check test build --concurrency=2
+        run: pnpm turbo run check test build eval:replay --concurrency=2
       - name: Report Turbo cache story
         if: always()
         continue-on-error: true
@@ -167,7 +167,7 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
           TURBO_CACHE: local:rw,remote:rw
-        run: pnpm turbo run check test build --concurrency=2
+        run: pnpm turbo run check test build eval:replay --concurrency=2
       - name: Report Turbo cache story
         if: always()
         continue-on-error: true

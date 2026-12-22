@@ -1850,7 +1850,7 @@ const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
 const effectUiViewBoundaries = defineRule({
   create(context) {
     if (
-      !/^apps\/web\/src\/(?:client|features)\//u.test(
+      !/^(?:apps\/web\/src\/(?:client|features)|packages\/decision\/src)\//u.test(
         workspacePath(context.filename)
       )
     ) {

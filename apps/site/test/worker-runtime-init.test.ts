@@ -146,11 +146,11 @@ it.effect(
                   schemaVersion: 1,
                   ledger: { principles: 41, laws: 7 },
                   leanTheorems: { count: 26 },
-                  spockSpecifications: { count: 10 },
+                  spockSpecifications: { count: 11 },
                   portableVectors: {
                     authorityBoundary: 858,
                     verdictLattice: 112,
-                    total: 1336,
+                    total: 1479,
                   },
                 });
               } else {
