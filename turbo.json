@@ -593,6 +593,10 @@
       "env": ["CI"],
       "outputs": [],
       "inputs": ["$TURBO_DEFAULT$", "README.md"]
+    },
+    "eval:replay": {
+      "dependsOn": ["check", "build", "test"],
+      "outputs": []
     }
   }
 }

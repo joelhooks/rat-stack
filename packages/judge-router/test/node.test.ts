@@ -1,6 +1,17 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Writes an older ledger file directly to prove the upgrade.
+import { DatabaseSync } from "node:sqlite";
+
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Match, Option, Path } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Layer,
+  Match,
+  Option,
+  Path,
+  Predicate,
+} from "effect";
 
 import {
   AdmissionLedger,
@@ -12,7 +23,27 @@ import {
   fileReceiptSinkLayer,
   sqliteAdmissionLedgerLayer,
 } from "../src/node.js";
-import { makeBaseEvent, syntheticRouterSpec } from "./fixture.js";
+import {
+  makeBaseEvent,
+  syntheticAudit,
+  syntheticRouterSpec,
+} from "./fixture.js";
+
+const editDatabase = (path: string, sql: string) =>
+  Effect.sync(() => {
+    const db = new DatabaseSync(path);
+    db.exec(sql);
+    db.close();
+  });
+
+const countAdmissions = (path: string) =>
+  Effect.sync(() => {
+    const db = new DatabaseSync(path);
+    const rows = db.prepare("SELECT identity FROM judge_admissions").all();
+    db.close();
+
+    return rows.length;
+  });
 
 describe("Node SQLite WAL admission ledger and file receipt sink", () => {
   it.layer(NodeServices.layer)("sqlite persistence", (test) => {
@@ -32,6 +63,7 @@ describe("Node SQLite WAL admission ledger and file receipt sink", () => {
 
           const key = {
             contextRevision: "ctx-1",
+            model: DEFAULT_JEV_MODEL,
             questionSetVersion: "v1",
             sourceRevision: "src-1",
           };
@@ -54,6 +86,7 @@ describe("Node SQLite WAL admission ledger and file receipt sink", () => {
 
           const overflowKey = {
             contextRevision: "ctx-1",
+            model: DEFAULT_JEV_MODEL,
             questionSetVersion: "v1",
             sourceRevision: "src-2",
           };
@@ -161,6 +194,103 @@ describe("Node SQLite WAL admission ledger and file receipt sink", () => {
           const lines = receiptText.trim().split("\n");
           expect(lines).toHaveLength(1);
           expect(lines[0]).toContain("src-3");
+        })
+    );
+
+    test.effect(
+      "keeps the judge's answer across a restart and refuses a corrupted one",
+      () =>
+        Effect.gen(function* restartKeepsAnswer() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped();
+          const dbPath = path.join(dir, "admission.sqlite");
+
+          const key = {
+            contextRevision: "ctx-1",
+            model: DEFAULT_JEV_MODEL,
+            questionSetVersion: "v1",
+            sourceRevision: "src-1",
+          };
+
+          const outcome = syntheticAudit("now", "check_in");
+
+          yield* AdmissionLedger.use((ledger) =>
+            ledger
+              .claim({ key, maxPairsPerPass: 1, passId: "pass-1" })
+              .pipe(
+                Effect.andThen(
+                  ledger.complete({ key, outcome, requestIds: ["req-1"] })
+                )
+              )
+          ).pipe(Effect.provide(sqliteAdmissionLedgerLayer({ path: dbPath })));
+
+          const readBack = AdmissionLedger.use((ledger) =>
+            ledger.read(key)
+          ).pipe(Effect.provide(sqliteAdmissionLedgerLayer({ path: dbPath })));
+
+          const stored = yield* readBack;
+
+          expect(Option.getOrNull(stored)?.outcome).toEqual(outcome);
+
+          yield* editDatabase(
+            dbPath,
+            "UPDATE judge_admissions SET outcome_json = '{}'"
+          );
+
+          const corrupted = yield* Effect.flip(readBack);
+
+          expect(corrupted.operation).toBe("read");
+        })
+    );
+
+    test.effect(
+      "upgrades a ledger written before answers and models were stored",
+      () =>
+        Effect.gen(function* upgradeLedger() {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped();
+          const dbPath = path.join(dir, "admission.sqlite");
+
+          yield* editDatabase(
+            dbPath,
+            `CREATE TABLE judge_admissions (
+               identity TEXT PRIMARY KEY NOT NULL,
+               source_revision TEXT NOT NULL,
+               context_revision TEXT NOT NULL,
+               question_set_version TEXT NOT NULL,
+               status TEXT NOT NULL,
+               claimed_at INTEGER NOT NULL,
+               updated_at INTEGER NOT NULL,
+               failure_tag TEXT,
+               request_ids_json TEXT NOT NULL
+             );
+             INSERT INTO judge_admissions VALUES (
+               '["src-1","ctx-1","v1"]', 'src-1', 'ctx-1', 'v1',
+               'completed', 1, 1, NULL, '["req-old"]'
+             );`
+          );
+
+          const claimAgain = AdmissionLedger.use((ledger) =>
+            ledger.claim({
+              key: {
+                contextRevision: "ctx-1",
+                model: DEFAULT_JEV_MODEL,
+                questionSetVersion: "v1",
+                sourceRevision: "src-1",
+              },
+              maxPairsPerPass: 1,
+              passId: "pass-1",
+            })
+          ).pipe(Effect.provide(sqliteAdmissionLedgerLayer({ path: dbPath })));
+
+          const first = yield* claimAgain;
+          const second = yield* claimAgain;
+
+          expect(Predicate.isTagged(first, "Claimed")).toBe(true);
+          expect(Predicate.isTagged(second, "AlreadyPending")).toBe(true);
+          expect(yield* countAdmissions(dbPath)).toBe(2);
         })
     );
   });

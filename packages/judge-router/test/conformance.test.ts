@@ -1,15 +1,19 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Match, Schema } from "effect";
 
 import {
   AdmissionLedger,
   memoryAdmissionLedgerLayer,
 } from "../src/admission.js";
+import type { AdmissionLedgerService } from "../src/admission.js";
 import { JudgeRouteVectors, runJudgeRouteVectors } from "../src/conformance.js";
 import { sqliteAdmissionLedgerLayer } from "../src/node.js";
 import { makeJudgeRouter } from "../src/router.js";
+import { DEFAULT_JEV_MODEL } from "../src/schema.js";
+import type { AdmissionKey } from "../src/schema.js";
 import vectors from "../vectors/route.v1.json" with { type: "json" };
+import { syntheticAudit } from "./fixture.js";
 
 const decodeVectors = Schema.decodeUnknownEffect(JudgeRouteVectors, {
   onExcessProperty: "error",
@@ -31,6 +35,13 @@ const failing = (
     readonly failures: readonly string[];
   }[]
 ) => results.filter(({ failures }) => failures.length > 0);
+
+const withoutModel = <Input extends { readonly key: AdmissionKey }>(
+  input: Input
+) => ({
+  ...input,
+  key: { ...input.key, model: DEFAULT_JEV_MODEL },
+});
 
 it.layer(NodeServices.layer)("route conformance", (test) => {
   test.effect("the memory ledger passes every published route vector", () =>
@@ -74,7 +85,11 @@ it.layer(NodeServices.layer)("route conformance", (test) => {
                 return yield* ledger.claim({ ...input, maxPairsPerPass: 1000 });
               }),
               fail: Effect.fnUntraced(function* fail({ key, requestIds }) {
-                return yield* ledger.complete({ key, requestIds });
+                return yield* ledger.complete({
+                  key,
+                  outcome: syntheticAudit("escalate", "wait"),
+                  requestIds,
+                });
               }),
             });
 
@@ -87,6 +102,67 @@ it.layer(NodeServices.layer)("route conformance", (test) => {
           "outage-on-the-second-lane-is-terminal",
           "pass-cap-defers-and-a-later-pass-can-claim",
           "zero-cap-never-calls-the-judge",
+        ]);
+      })
+  );
+
+  test.effect(
+    "names the vectors broken by a ledger that forgets the judge's answer or its model",
+    () =>
+      Effect.gen(function* forgetfulLedgers() {
+        const suite = yield* decodeVectors(vectors);
+
+        const brokenBy = (
+          weaken: (ledger: AdmissionLedgerService) => AdmissionLedgerService
+        ) =>
+          runJudgeRouteVectors(suite, () =>
+            openMemory().pipe(
+              Effect.map(({ ledger, makeRouter }) => ({
+                ledger: weaken(ledger),
+                makeRouter,
+              }))
+            )
+          ).pipe(Effect.map((results) => failing(results).map(({ id }) => id)));
+
+        const forgetsAnswer = yield* brokenBy((ledger) =>
+          AdmissionLedger.of({
+            ...ledger,
+            claim: Effect.fnUntraced(function* claim(input) {
+              return yield* ledger.claim(input).pipe(
+                Effect.map((result) =>
+                  Match.valueTags(result, {
+                    AlreadyCompleted: ({ _tag, record }) => ({
+                      _tag,
+                      record: { ...record, outcome: null },
+                    }),
+                    AlreadyFailed: (other) => other,
+                    AlreadyPending: (other) => other,
+                    Claimed: (other) => other,
+                    Deferred: (other) => other,
+                  })
+                )
+              );
+            }),
+          })
+        );
+
+        const forgetsModel = yield* brokenBy((ledger) =>
+          AdmissionLedger.of({
+            ...ledger,
+            claim: Effect.fnUntraced(function* claim(input) {
+              return yield* ledger.claim(withoutModel(input));
+            }),
+            complete: Effect.fnUntraced(function* complete(input) {
+              return yield* ledger.complete(withoutModel(input));
+            }),
+          })
+        );
+
+        expect(forgetsAnswer).toEqual([
+          "completed-identity-is-never-paid-for-twice",
+        ]);
+        expect(forgetsModel).toEqual([
+          "each-identity-field-separates-admissions",
         ]);
       })
   );

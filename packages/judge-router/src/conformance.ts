@@ -17,6 +17,7 @@ import {
   JsonObjectSchema,
   JudgeStatusSchema,
   NonNegativeIntSchema,
+  PinnedModelIdSchema,
   PositiveIntSchema,
   ProbabilitySchema,
   RouterModeSchema,
@@ -47,8 +48,15 @@ const Observation = Schema.Struct({
   failureTag: Schema.NullOr(Schema.String),
 });
 
+const VectorKey = Schema.Struct({
+  ...AdmissionKeySchema.fields,
+  model: Schema.optionalKey(PinnedModelIdSchema),
+});
+
+const modelOf = (key: typeof VectorKey.Type) => key.model ?? DEFAULT_JEV_MODEL;
+
 const Admission = {
-  key: AdmissionKeySchema,
+  key: VectorKey,
   passId: Schema.NonEmptyString,
   maxPairsPerPass: NonNegativeIntSchema,
 };
@@ -162,7 +170,7 @@ const laneFailures = {
     }),
 } satisfies Record<typeof LaneFault.Type, () => JudgeError>;
 
-const scriptedJudge = (lanes: RouteStep["lanes"]) => {
+const scriptedJudge = (lanes: RouteStep["lanes"], model: string) => {
   const orders: string[][] = [];
 
   const judge = Judge.of({
@@ -196,11 +204,12 @@ const scriptedJudge = (lanes: RouteStep["lanes"]) => {
         },
         inputTokens: null,
         latencyMs: 0,
-        model: DEFAULT_JEV_MODEL,
+        model,
         outputTokens: null,
         requestId: `vector-lane-${orders.length}`,
       };
     }),
+    model,
   });
 
   return { judge, orders };
@@ -216,7 +225,7 @@ const routeMismatches = Effect.fnUntraced(function* routeMismatches(
   step: RouteStep,
   { ledger, makeRouter }: JudgeRouteVectorAdapter
 ) {
-  const { judge, orders } = scriptedJudge(step.lanes);
+  const { judge, orders } = scriptedJudge(step.lanes, modelOf(step.key));
 
   const { receipt } = yield* vectorRouter(policy, step, makeRouter)
     .route(step, {
@@ -271,7 +280,11 @@ export const runJudgeRouteVectors = Effect.fn("JudgeRouter.conformance.run")(
           const mismatched = yield* Match.valueTags(step, {
             abandonClaim: ({ key, maxPairsPerPass, passId }) =>
               Effect.as(
-                adapter.ledger.claim({ key, maxPairsPerPass, passId }),
+                adapter.ledger.claim({
+                  key: { ...key, model: modelOf(key) },
+                  maxPairsPerPass,
+                  passId,
+                }),
                 []
               ),
             route: (request) => routeMismatches(policy, request, adapter),

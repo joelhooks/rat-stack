@@ -7,16 +7,19 @@ import { ReceiptSink } from "./receipt-sink.js";
 import type { RouteResult, RouterSpec } from "./router.js";
 import type { JsonObject, JudgeStatus, RoutingReceipt } from "./schema.js";
 
+const DISABLED_JUDGE_MODEL = "disabled-0";
+
 export const disabledJudgeLayer: Layer.Layer<Judge> = Layer.succeed(
   Judge,
   Judge.of({
     ask: Effect.fn("Judge.ask")(function* ask() {
       return yield* new JudgeUnavailable({
-        model: "disabled",
+        model: DISABLED_JUDGE_MODEL,
         reason: "disabled",
         status: null,
       });
     }),
+    model: DISABLED_JUDGE_MODEL,
   })
 );
 
