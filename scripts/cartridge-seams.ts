@@ -181,6 +181,7 @@ export const unmountedCartridges = [
     directory: "apps/steward",
     dependents: [],
   },
+  { name: "tarpit", specifier: "@rat-stack/tarpit", dependents: [] },
   { name: "tunnel", specifier: "@rat-stack/tunnel", dependents: [] },
   {
     name: "vendor-watch",

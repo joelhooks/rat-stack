@@ -1,0 +1,93 @@
+{
+  "name": "@rat-stack/tarpit",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "migrations",
+    "src",
+    "vectors"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./cloudflare": {
+      "types": "./src/cloudflare.ts",
+      "import": "./dist/cloudflare.js",
+      "default": "./dist/cloudflare.js"
+    },
+    "./vercel": {
+      "types": "./src/vercel.ts",
+      "import": "./dist/vercel.js",
+      "default": "./dist/vercel.js"
+    },
+    "./fake": {
+      "types": "./src/fake.ts",
+      "import": "./dist/fake.js",
+      "default": "./dist/fake.js"
+    },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "import": "./dist/conformance.js",
+      "default": "./dist/conformance.js"
+    },
+    "./off": {
+      "types": "./src/off.ts",
+      "import": "./dist/off.js",
+      "default": "./dist/off.js"
+    },
+    "./vectors/tarpit.v1.json": "./vectors/tarpit.v1.json"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/tarpit... run --silent build"
+  },
+  "dependencies": {
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/test": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "alchemy": "2.0.0-beta.87",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "alchemy": "2.0.0-beta.87"
+  },
+  "peerDependenciesMeta": {
+    "@alchemy.run/cloudflare": {
+      "optional": true
+    },
+    "alchemy": {
+      "optional": true
+    }
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Answer scanners and AI agents that probe for leaked secrets with bounded decoys, and record every canary they are given or send back.",
+      "resources": {
+        "summary": "Random HMAC key, D1 hit ledger and daily purge cron. Rat Stack does not deploy this adapter.",
+        "sourcePath": "packages/tarpit/src/cloudflare.ts",
+        "exportName": "tarpit"
+      },
+      "pullOut": "Replace the consumer seam with the identity wrapper from the README, remove the dependency, and delete `packages/tarpit`.",
+      "retainedState": "None. Removing the declaration destroys the ledger and key."
+    }
+  }
+}
