@@ -120,6 +120,14 @@ impl State {
         }
     }
 
+    fn unclaimed_is_unpaid(self) -> Bool {
+        self.phase == Absent ==> self.paid_calls == 0
+    }
+
+    fn nonnegative_cap() -> Bool {
+        MAX_PAIRS_PER_PASS >= 0
+    }
+
     fn at_most_one_paid_call_per_identity(self) -> Bool {
         self.paid_calls <= 1
     }
@@ -150,6 +158,29 @@ model safe {
     next = State::next;
     deadlock = false;
     invariants = [
+        State::at_most_one_paid_call_per_identity,
+        State::pass_cap_enforced,
+        State::singleton_never_calls_judge,
+        State::shadow_never_overrides_live,
+        State::rate_limit_stops_calls,
+    ];
+}
+
+model unbounded_proof {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::at_most_one_paid_call_per_identity,
+        State::pass_cap_enforced,
+        State::singleton_never_calls_judge,
+        State::shadow_never_overrides_live,
+        State::rate_limit_stops_calls,
+    ];
+    assumptions = [State::nonnegative_cap];
+    inductive = [
+        State::unclaimed_is_unpaid,
         State::at_most_one_paid_call_per_identity,
         State::pass_cap_enforced,
         State::singleton_never_calls_judge,

@@ -83,3 +83,7 @@ export const routeEvent = (event: MyEvent) =>
 ## Check
 
 Run `pnpm --filter @rat-stack/judge-router check test build`. All tests and the L6 removal proof use 100% synthetic fixtures.
+
+## Conformance vectors
+
+[`vectors/route.v1.json`](vectors/route.v1.json) holds 23 synthetic routing cases. Decode them with `JudgeRouteVectors` and pass them to `runJudgeRouteVectors(vectors, open)` from [`src/conformance.ts`](src/conformance.ts). For each case, `open` returns a fresh `AdmissionLedger` and the router factory. The runner scripts both judge lanes and compares the status, judge calls, gated action, effective action, confidence hold and failure tag. A case passes when its `failures` list is empty. The [reference test](test/conformance.test.ts) runs the memory and SQLite ledgers.

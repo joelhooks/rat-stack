@@ -172,6 +172,7 @@ const killParent = async () => {
 
     const rows = execFileSync("ps", ["-axo", "pid,ppid,command"], {
       encoding: "utf-8",
+      maxBuffer: Number.POSITIVE_INFINITY,
     }).split("\n");
 
     assert.equal(

@@ -25,18 +25,35 @@ it.effect(
       const sources = yield* readSpecSources();
       const report = yield* buildEpistemicTelemetry(sources);
       expect(report.leanTheorems.count).toBe(26);
-      expect(report.portableVectors).toEqual({
+      expect(report.portableVectors).toMatchObject({
         authorityBoundary: 858,
         verdictLattice: 112,
-        total: 970,
+        total: 1213,
       });
+      expect(
+        report.portableVectors.suites.map(({ source, cases }) => [
+          source,
+          cases,
+        ])
+      ).toEqual([
+        ["packages/capability/vectors/authority-boundary.v1.json", 858],
+        ["packages/capability/vectors/verdict-lattice.v1.json", 112],
+        ["packages/iphone/vectors/act-location.v2.json", 99],
+        ["packages/iphone/vectors/read.v1.json", 13],
+        ["packages/judge-router/vectors/route.v1.json", 23],
+        ["packages/loops/vectors/decide.v1.json", 30],
+        ["packages/mailwatch/vectors/replay.v1.json", 33],
+        ["packages/private-wiki/vectors/access-gate.v1.json", 29],
+        ["packages/x/vectors/read.v1.json", 16],
+      ]);
+      expect(report.spockSpecifications.count).toBe(9);
       expect(report.evidenceCounts).toEqual({
-        proved: 13,
-        "bounded-checked": 4,
-        "property-tested": 7,
+        proved: 15,
+        "bounded-checked": 5,
+        "property-tested": 8,
         "lint-fenced": 3,
         "review-only": 1,
-        "not-checked": 16,
+        "not-checked": 11,
       });
 
       for (const law of Object.values(report.byLaw)) {

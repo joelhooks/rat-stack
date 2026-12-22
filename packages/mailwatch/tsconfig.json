@@ -11,7 +11,9 @@
           "effect/cli/Command",
           "effect/crypto/SecureRandom#layerWebCrypto",
           "@effect/platform-node/NodeServices#layer",
-          "effect/FileSystem#FileSystem"
+          "effect/FileSystem#FileSystem",
+          "effect/process/ChildProcess#make",
+          "effect/process/ChildProcessSpawner#ChildProcessSpawner"
         ]
       }
     ]
