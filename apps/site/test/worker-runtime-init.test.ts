@@ -150,7 +150,7 @@ it.effect(
                   portableVectors: {
                     authorityBoundary: 858,
                     verdictLattice: 112,
-                    total: 1478,
+                    total: 1479,
                   },
                 });
               } else {

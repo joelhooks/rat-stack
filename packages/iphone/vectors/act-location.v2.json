@@ -3202,6 +3202,34 @@
       "foreground": "test.origin",
       "selectedRows": [],
       "excludedNames": ["246-815", "🦄"]
+    },
+    {
+      "id": "tap-refuses-repainted-region",
+      "fixture": "target-region-repainted-before-commit",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "tapElement",
+            "input": {
+              "kind": "Button",
+              "label": "Details"
+            }
+          },
+          "expect": {
+            "outcome": "Unavailable"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [
+        {
+          "_tag": "TapElement",
+          "kind": "Button",
+          "label": "Details"
+        }
+      ],
+      "foreground": "test.origin"
     }
   ]
 }
