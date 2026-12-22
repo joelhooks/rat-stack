@@ -39,3 +39,7 @@ Each match is a literal, case-insensitive substring, anywhere in that field. Emp
 - Delivery is at least once. A receipt means the recipient accepted the fire. If delivery or receipt is uncertain, the host can see the same `fireId` again after restart. A consumer that needs exactly-once effects must dedupe by that ID.
 
 `src/ports.ts`, `src/mailbox-sources.ts` and `src/delivery.ts` are the contract for adapter implementers. Test with the fake layers first; do not copy a production inbox into a fixture.
+
+## Conformance vectors
+
+[`vectors/replay.v1.json`](vectors/replay.v1.json) holds 33 synthetic mailboxes. Decode them with `MailwatchReplayVectors` and pass them to `runMailwatchReplayVectors(vectors, open)` from [`src/conformance.ts`](src/conformance.ts). `open` receives one mailbox and returns the host's `MailboxSource` over it. Load each message `body` into the mirror, where only `bodyContains` can read it. The runner replays the watch at the case's fixed time and compares the notices or the refusal. The [reference test](test/conformance.test.ts) uses the fake mailbox. These cases do not cover live cursors or delivery.

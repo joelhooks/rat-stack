@@ -1,0 +1,601 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "no-credential-is-challenged",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "missing-credentials"
+      }
+    },
+    {
+      "id": "bearer-passphrase-is-allowed",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Bearer",
+          "token": "synthetic-passphrase"
+        }
+      },
+      "expect": {
+        "_tag": "Allowed",
+        "via": "bearer"
+      }
+    },
+    {
+      "id": "wrong-bearer-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Bearer",
+          "token": "synthetic-guess"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "bearer-prefix-of-the-passphrase-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Bearer",
+          "token": "synthetic-passphras"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "disabled-bearer-counts-as-missing",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "allowBearer": false
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Bearer",
+          "token": "synthetic-passphrase"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "missing-credentials"
+      }
+    },
+    {
+      "id": "share-key-redirects-and-is-stripped",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/wiki/page?k=synthetic-passphrase",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "BootstrapRedirect",
+        "location": "/wiki/page",
+        "cookie": {
+          "name": "pw_session",
+          "attributes": [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Max-Age=2592000",
+            "Secure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "share-key-keeps-other-query-parameters",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/wiki/page?a=1&k=synthetic-passphrase&b=2",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "BootstrapRedirect",
+        "location": "/wiki/page?a=1&b=2",
+        "cookie": {
+          "name": "pw_session",
+          "attributes": [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Max-Age=2592000",
+            "Secure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "repeated-share-keys-are-all-stripped",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-passphrase&k=again",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "BootstrapRedirect",
+        "location": "/",
+        "cookie": {
+          "name": "pw_session",
+          "attributes": [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Max-Age=2592000",
+            "Secure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrong-share-key-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-guess",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "empty-share-key-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "wrong-share-key-beats-a-valid-bearer",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-guess",
+        "credential": {
+          "_tag": "Bearer",
+          "token": "synthetic-passphrase"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "wrong-share-key-beats-a-valid-session",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-guess",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "custom-share-parameter-and-cookie-are-honored",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "cookieName": "synthetic_session",
+        "queryParam": "share",
+        "ttlSeconds": 120
+      },
+      "input": {
+        "url": "https://wiki.example.test/?share=synthetic-passphrase",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "BootstrapRedirect",
+        "location": "/",
+        "cookie": {
+          "name": "synthetic_session",
+          "attributes": [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Max-Age=120",
+            "Secure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "default-share-parameter-is-ignored-when-renamed",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "queryParam": "share"
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-passphrase",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "missing-credentials"
+      }
+    },
+    {
+      "id": "lifetime-has-a-sixty-second-floor",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "ttlSeconds": 1
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-passphrase",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "BootstrapRedirect",
+        "location": "/",
+        "cookie": {
+          "name": "pw_session",
+          "attributes": [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Max-Age=60",
+            "Secure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "insecure-cookie-is-explicit",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "secureCookie": false
+      },
+      "input": {
+        "url": "https://wiki.example.test/?k=synthetic-passphrase",
+        "credential": {
+          "_tag": "None"
+        }
+      },
+      "expect": {
+        "_tag": "BootstrapRedirect",
+        "location": "/",
+        "cookie": {
+          "name": "pw_session",
+          "attributes": [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Max-Age=2592000"
+          ]
+        }
+      }
+    },
+    {
+      "id": "fresh-session-is-allowed",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000
+        }
+      },
+      "expect": {
+        "_tag": "Allowed",
+        "via": "cookie"
+      }
+    },
+    {
+      "id": "session-one-millisecond-before-expiry-is-allowed",
+      "now": 1735689719999,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "ttlSeconds": 120
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000
+        }
+      },
+      "expect": {
+        "_tag": "Allowed",
+        "via": "cookie"
+      }
+    },
+    {
+      "id": "session-at-expiry-is-refused",
+      "now": 1735689720000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "ttlSeconds": 120
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "changed-payload-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000,
+          "tamper": "payload"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "changed-signature-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000,
+          "tamper": "signature"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "extra-token-segment-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000,
+          "tamper": "extra-segment"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "session-from-another-passphrase-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000,
+          "issuer": {
+            "passphrase": "synthetic-other"
+          }
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "session-from-a-rotated-signing-secret-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "signingSecret": "synthetic-new"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000,
+          "issuer": {
+            "passphrase": "synthetic-passphrase",
+            "signingSecret": "synthetic-old"
+          }
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "session-under-a-shared-signing-secret-is-allowed",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase",
+        "signingSecret": "synthetic-shared"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "Session",
+          "issuedAt": 1735689600000,
+          "issuer": {
+            "passphrase": "synthetic-passphrase",
+            "signingSecret": "synthetic-shared"
+          }
+        }
+      },
+      "expect": {
+        "_tag": "Allowed",
+        "via": "cookie"
+      }
+    },
+    {
+      "id": "passphrase-in-the-cookie-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "RawCookie",
+          "cookie": "pw_session=synthetic-passphrase"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "empty-session-cookie-is-refused",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "RawCookie",
+          "cookie": "pw_session="
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "id": "unrelated-cookie-counts-as-missing",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "RawCookie",
+          "cookie": "theme=dark"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "missing-credentials"
+      }
+    },
+    {
+      "id": "cookie-name-must-match-exactly",
+      "now": 1735689600000,
+      "options": {
+        "passphrase": "synthetic-passphrase"
+      },
+      "input": {
+        "url": "https://wiki.example.test/",
+        "credential": {
+          "_tag": "RawCookie",
+          "cookie": "xpw_session=synthetic.token"
+        }
+      },
+      "expect": {
+        "_tag": "Challenge",
+        "reason": "missing-credentials"
+      }
+    }
+  ]
+}
