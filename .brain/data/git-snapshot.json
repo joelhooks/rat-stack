@@ -189,7 +189,7 @@
     ".brain/resources/peers.mdfx": "2c673d58a3d30c77c30b3a843103d6959582fd13dd53e63d93ce9ee02e2db1fe",
     ".brain/resources/same-version-repos.mdfx": "3ba27e1ab85bdb8f7f0288936a65708e7cc72dc55fd00c7eabd06a55fb75e9b0",
     ".brain/resources/schema-projections-and-code-mode.mdfx": "bd3ba3daef235e5cb37df8bd7dbd0b589113e958a531c769fbaf72d9ba248651",
-    "AGENTS.md": "4c93e06d12adf45fd81abc404a0a4de848a9eed2c57542a340cd360ffc3c600c",
+    "AGENTS.md": "1802b7d977059250ae22b29b18786dbea10cf47c1ede01a51f51fef73b1fc18f",
     "apps/cli/src/cli.ts": "a77711f6928a77fb0fe4fb99f4fcdbf8f0218960ea4b8fde404d910c70a61e7a",
     "apps/cli/src/command.ts": "3fd2d5ed8bf29e172cdf9721c1374bc0c38de4c16c9ccd884a03adc92c7805e3",
     "apps/cli/src/surfaces.ts": "4a468bf716d901b0bc7c0ec3e8ecf9453272af1b6b1037d0a7720efb47332084",
@@ -246,7 +246,7 @@
     "packages/deploy/test/http-response.test.ts": "904a99c1ad1b49f11e8b2dd498fdf9ea2c5925d05da0491ac1d631c1fffc9e98",
     "packages/motion/src/spring.pure.ts": "d2f8bd5590ffe8ae8425f946b5c0cf899efccc45b3b824f2136b05ed330b1934",
     "packages/motion/test/spring.test.ts": "684563bff202d4a2db786fc08c08e179691b9e09a0d0d05a0640b7566b3766ef",
-    "README.md": "c3a1d4529a2ef79271fec5de09616453b13c9708f9218205296e01a7fd526e8b",
+    "README.md": "25d3829efb251fa5904ed37b475ecad85fe7b3577723208b3d2382b66fdbe1be",
     "scripts/oxlint-plugin-patterns.ts": "ca80610fc688eaae2b3e714c5282e9f2ccb62bdea5159737b5822a657cd4295f",
     "scripts/smoke-code-mode.ts": "8747e8f4333fe239a960b2ec7dcdc3924645227bdceb012d16eba74791205389",
     "skills/add-a-capability/SKILL.md": "45d95132b66d1ed885b8ac78aa87712a3205da808805c4727660a022a2969f6d",
@@ -275,7 +275,7 @@
     "skills/use-a-prompt/SKILL.md": "a686d1319c658662fb6f35b7e7757f45fd2c312838cab67fffe3d6833a886c28",
     "skills/write-a-wiki-page/SKILL.md": "8af0f796c5cb1c5c6522f97a28a03aadd0781643c9debc6752bd12b58896963b",
     "vendor/README.md": "1bda22ade77398dd96ed331c6109f35ec68668987c4681e05de472ae2761be09",
-    "VISION.md": "8b14768739d844f217fb1f8d256b79ecbca619ca973d973084e47e32aed81daa"
+    "VISION.md": "028b8cb429ccd29f4855eaffac519b4e26dca41b86e5c3adfc94b2453d003c2b"
   },
   "queries": {
     "[\"rat-stack\",\"log\",\"--follow\",\"-n\",\"1\",\"--find-renames=100%\",\"--name-status\",\"--date=short\",\"--format=%x1e%ad%x09%H\",\"--\",\".brain/areas/agent-front-door.mdfx\"]": "\u001e2026-12-18\tc9115af600f8bf277c33ac321b846b765b5e76b9\n\nM\t.brain/areas/agent-front-door.mdfx\n",

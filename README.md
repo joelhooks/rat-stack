@@ -18,7 +18,7 @@ Start with the [specification guide](https://ratstack.sh/systems/specification).
 - The 970 portable vectors include [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [112 verdict and gate cases](https://ratstack.sh/vectors/verdict-lattice.v1.json). Import them from `ratstack/vectors/`. The checks in `ratstack/conformance` have no runtime dependencies.
 - Use `verifyAuthorityVectors` and `verifyVerdictVectors` to compare your implementation with the reference answers. For your own policy, pass your cases and evaluator to `verifyAuthorityProfile`. The Lean proofs cover the reference models only.
 - A `retired` gate leaves active verdicts unchanged. Retired gates alone cannot grant permission. Use `assessEvidenceCompleteness` to see when a failure rests on partial evidence.
-- [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) runs Spock 0.18.0 on seven protocol specs and replays failing traces in Effect. Z3 proves delivery safety for any positive attempt limit under the model’s assumptions. `spock trace` checks observations from local `workerd` Durable Objects. Try [revocation during approval](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait), [delivery after a lost reply](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md) or [SharedAlarm](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/SharedAlarm.md). A dead letter records `remoteEffect` as `applied`, `not-applied` or `unknown`. One shared alarm tracks the earliest active deadline.
+- [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) runs Spock 0.18.0 on seven core protocol specs, plus Judge Router admission and Mailwatch, and replays failing traces in Effect. Z3 proves delivery safety for any positive attempt limit under the model’s assumptions. `spock trace` checks observations from local `workerd` Durable Objects. Try [revocation during approval](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait), [delivery after a lost reply](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md) or [SharedAlarm](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/SharedAlarm.md). A dead letter records `remoteEffect` as `applied`, `not-applied` or `unknown`. One shared alarm tracks the earliest active deadline.
 
 The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence tiers and counts theorems and vectors. For each law, `declaresNotChecked` indicates whether the ledger marks any claim as unchecked. See the [conformance ledger in SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) for individual unchecked claims and the checks cited for each law.
 
@@ -48,42 +48,82 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
 
 ## Workspace layout
 
-- **`apps/cli`**:
-  - Package: `@rat-stack/cli`
-  - Role: Composition root: `stats`, `openapi`, `serve`, `mcp`
-- **`packages/capability`**:
-  - Package: `@rat-stack/capability`
-  - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, and `toCodeMode` projections
-- **`packages/core`**:
-  - Package: `@rat-stack/core`
-  - Role: Domain example: the `inspectFile` contract, handler, and lifecycle machine
-- **`packages/flags`**:
-  - Package: `@rat-stack/flags`
-  - Role: Typed flags, Config, memory and KV adapters, stable rollouts, audited writes, and removal dates
-- **`packages/events`**:
-  - Package: `@rat-stack/events`
-  - Role: Request analytics: capture, visitor privacy rules, and Basin resources behind core's `EventSink` port
-- **`packages/crash`**:
-  - Package: `@rat-stack/crash`
-  - Role: Private crash-trace archive for the Mischief Worker
-- **`packages/motion`**:
-  - Package: `@rat-stack/motion`
-  - Role: Easing, tweens, springs and interpolation as dependency-free TypeScript, with an optional Effect UI adapter
-- **`packages/lore`**:
-  - Package: `@rat-stack/lore`
-  - Role: Public content graph and traversal service
-- **`packages/subscriber-delivery`**:
-  - Package: `@rat-stack/subscriber-delivery`
-  - Role: External subscriber intake and confirmation adapter behind core's job-shaped ports
-- **`apps/infra`**:
-  - Package: `@rat-stack/infra`
-  - Role: Alchemy Stack (Cloudflare by default)
-- **`apps/site`**:
-  - Package: `@rat-stack/site`
-  - Role: Cloudflare Worker for the public site, agent discovery, and sandboxed execute
-- **`.agent_sources/`**:
-  - Package: —
-  - Role: Shallow upstream mirrors (gitignored clones; see README there)
+There are 8 apps and 40 packages. Each is named `@rat-stack/<directory>`, except the four server apps: `catalog-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
+
+### Apps
+
+- **`apps/cli`**: composition root for the local CLI, HTTP API, and MCP server, and for the published `ratstack` package
+- **`apps/infra`**: the Alchemy Stack, Cloudflare by default, plus the preview Stack
+- **`apps/site`**: the public site Worker: content, agent discovery, and sandboxed execute
+- **`apps/web`**: the Effect UI reader and `/search`, deployed as `Website`
+- **`apps/catalog`**: private Catalog Worker for monitoring, suggestions, and agent feedback
+- **`apps/memes`**: unlisted meme template catalog Worker and its image bucket
+- **`apps/steward`**: portable Worker for fleet standards, vendor watch, and recovery drills; the Stack does not deploy it
+- **`apps/swag`**: Swag Worker, its D1 vault, and public intake adapters
+
+### Foundation and operations
+
+- **`packages/capability`**: `defineContract`, `implement`, and every projection
+- **`packages/core`**: shared contracts, job-shaped ports, and the `inspectFile` example with its lifecycle machine
+- **`packages/spec`**: dev-only Spock checks and deterministic Effect replay
+- **`packages/check-harness`**: verdict schema and runner for operational checks
+- **`packages/deploy`**: deployment driver, live checks, receipts, rollback, and state copy
+
+### Site cartridges
+
+Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/swag` plug in the same way.
+
+- **`packages/agent-front-door`**: hosted HTTP, MCP, A2A, and discovery routes
+- **`packages/code-mode`**: Code Mode host and isolated Worker sandbox
+- **`packages/crash`**: private crash-trace archive
+- **`packages/events`**: request analytics behind core's `EventSink` port
+- **`packages/flags`**: typed flags, evidence ladders, and an audited ledger
+- **`packages/interest`**: signup, confirmation, delivery, and retention
+- **`packages/learn-feedback`**: device approval and signed-in feedback on learn cards
+- **`packages/observability`**: private tracing, request logs, and redacted incidents
+- **`packages/workshop`**: isolated workshop directory and attendee help desk
+
+### Adapters and infrastructure
+
+- **`packages/auth`**: Better Auth over the chosen database vendor
+- **`packages/database`**: `RunLog` and the D1 or Hyperdrive Postgres choice
+- **`packages/basin`**: shared R2, Pipelines, and Iceberg declarations
+- **`packages/intake-live`**: live tickets, sealed answers, erasure, and abuse scoring for intake
+- **`packages/subscriber-delivery`**: external subscriber intake and confirmation adapter
+- **`packages/judge-router`**: rules-first decision routing with a shadow judge and admission ledger
+- **`packages/turbo-cache`**: remote Turbo cache declaration
+- **`packages/tunnel`**: Cloudflare Tunnel for one loopback origin; the Stack does not deploy it
+- **`packages/devtools`**: local recording, replay, and diffing of capability calls
+
+### Content and interface
+
+- **`packages/lore`**: public content graph, traversal service, and wiki compiler
+- **`packages/learn`**: concept deck and learning lifecycle
+- **`packages/code-snippets`**: build-only, source-checked code excerpts
+- **`packages/og`**: build-only social cards
+- **`packages/motion`**: easing, tweens, springs, and interpolation, with an optional Effect UI adapter
+
+### Domain models with a server
+
+- **`packages/catalog`**: Catalog items, suggestions, and feedback
+- **`packages/memes`**: meme template lore, rights, and takedowns
+- **`packages/standards`**: repository standards parity and recovery drills
+- **`packages/swag`**: Swag requests, Shelf inventory, and Lean proofs
+- **`packages/vendor-watch`**: changes to external vendor surfaces
+
+### Cartridges rat-stack does not mount
+
+A private host or downstream project composes these.
+
+- **`packages/iphone`**: private phone reads and guarded acts
+- **`packages/loops`**: open-loop decisions and replay
+- **`packages/mailwatch`**: watched-sender notices for a named desk
+- **`packages/mailwatch-gmail-mirror`**: read-only Gmail mirror source for Mailwatch
+- **`packages/private-wiki`**: access-gated wiki for a private corpus
+- **`packages/wiki`**: revisioned public wiki model
+- **`packages/x`**: read-only X lookups
+
+`.agent_sources/` holds shallow upstream mirrors after you run `pnpm vendor:agent-sources`. Git ignores the clones.
 
 ## Try the example CLI
 
@@ -268,7 +308,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Delete: `apps/web/src/dev/{client,features,devtools}`, `apps/web/test/overlay{,-entry,.scene}.test.ts`; the overlay and recording cases in `apps/web/test/dev-server.test.ts` and the development-build case in `apps/web/test/production-bundle.test.ts`. Keep its production no-leak check
   - Change: replace `devtoolsRoutes` with `contentRoutes` from `./content-routes.js` in `apps/web/src/dev/backend.ts`; point the `development` condition of `#devtools-overlay` at `./src/client/no-devtools.ts`; remove `@rat-stack/devtools` and `@effect/ui-devtools` from `apps/web/package.json` and remove `@effect/ui-devtools` and `src/dev/client/entry.ts` from Vite's `optimizeDeps`
   - Change: in `packages/core/test/boundaries-rule.test.ts`, remove the auth-only `testPeople` fixture; replace `authDistribution` with a `devtools` import from `@rat-stack/devtools/dist/index.js`, and `authBarrel` with a `packages/core/src` re-export from `@rat-stack/devtools`. Keep their refusal assertions. Remove auth test people from the allowed dev fixture
-  - Remove the two database excerpt fences from `.brain/resources/lore/scopes-own-resources.svx` and refer to its linked source instead
+  - Remove the two database excerpt fences from `.brain/resources/lore/scopes-own-resources.mdfx` and refer to its linked source instead
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`
   - Keep: the unused `AUTH_ENABLED` schema/fingerprint input can stay. `WEB_BOT_AUTH_ENABLED` and `WEB_BOT_AUTH_PRIVATE_JWK` protect a different interface; do not remove them with account auth. Never replace protected feedback with an unauthenticated writer
 - **No devtools (keep the CLI and browser reader)**:
@@ -280,9 +320,25 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`
   - Optional: keep auth's unmounted test-person helpers and capability's no-op observer ports. Removing the recorder does not require deleting the ports used by handlers and machines
 - **No live signup**. Follow [the Interest removal recipe](https://github.com/joelhooks/rat-stack/blob/main/packages/interest/README.md#remove-the-cartridge). Keep unsubscribe forwarding, retired endpoints and the shared IP limiter in the site. Preserve both Durable Object namespaces until the owner approves a retention plan.
+- **No site cartridge (choose any)**:
+  - Follow the removal section for [agent-front-door](https://github.com/joelhooks/rat-stack/blob/main/packages/agent-front-door/README.md#remove-the-cartridge), [catalog](https://github.com/joelhooks/rat-stack/blob/main/apps/catalog/README.md#remove-the-cartridge), [code-mode](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/README.md#remove-the-cartridge), [crash](https://github.com/joelhooks/rat-stack/blob/main/packages/crash/README.md#remove-the-cartridge), [observability](https://github.com/joelhooks/rat-stack/blob/main/packages/observability/README.md#remove-the-cartridge), [swag](https://github.com/joelhooks/rat-stack/blob/main/apps/swag/README.md#remove-the-cartridge), or [workshop](https://github.com/joelhooks/rat-stack/blob/main/packages/workshop/README.md#remove-the-cartridge). Events, flags, interest, and learner feedback have their own entries here
+  - Proof: `packages/core/test/cartridge-removal.test.ts` typechecks the site without each cartridge and rejects a leftover import
+  - Keep: `packages/catalog` and `packages/swag` can stay without their servers. Swag's operator scripts and Lean proofs use the model directly
+- **No unmounted cartridge (choose any)**:
+  - Delete: `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
+  - Change: remove the package's entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `oxlint.config.ts`, and `tools/oxlint/landmines/baseline.json` where present. For Mailwatch, also remove its step from `packages/capability/scripts/check-lean.ts`. For Tunnel, remove its entry from `apps/site/scripts/cartridges.ts`
+- **No steward (`steward`, `standards`, and `vendor-watch` together)**:
+  - Delete: `apps/steward`, `packages/standards`, `packages/vendor-watch`, and `.brain/areas/steward.mdfx`. The Stack does not deploy them
+  - Change: remove the steward entries from `scripts/turbo-inputs-source.ts` and `tools/oxlint/landmines/baseline.json`
+- **No meme catalog (`apps/memes` and `packages/memes` together)**:
+  - Delete: `apps/memes` and `packages/memes`, plus `@rat-stack/memes-server` in `apps/infra/package.json`
+  - Change: in `apps/infra/alchemy.run.ts`, remove the `MemesWorker` and `MemeImages` import, declarations, and outputs, and the `MemesTakedownForwardRule`. Remove the memes entries from `scripts/turbo-inputs-source.ts` and `tools/oxlint/landmines/baseline.json`
+  - Keep: production retains the Worker and the image bucket. Read the [recovery notes](https://github.com/joelhooks/rat-stack/blob/main/apps/memes/README.md#check-and-recover) before changing a live deployment. No automated removal test covers this cut
+- **No remote Turbo cache**. Follow [the removal steps](https://github.com/joelhooks/rat-stack/blob/main/packages/turbo-cache/README.md#remove-the-cartridge).
+- **No social cards**. Follow [the cut recipe](https://github.com/joelhooks/rat-stack/blob/main/packages/og/README.md#keep-or-cut) for `packages/og`.
 - **No deployment driver (`deploy` and `check-harness` together)**:
   - Delete: `packages/deploy`, `packages/check-harness`, `scripts/deploy-build.ts`, and `scripts/deploy-preview.sh`; the root `package.json` scripts `deploy:plan`, `deploy:prod`, `deploy:preview`, `deploy:preview:destroy`, `deploy:rollback`, and `state:copy`
-  - Change: remove the three `packages/deploy` excerpt fences from `.brain/resources/lore/http-responses-need-validation.svx`; change “the in-memory fixture below” to “the in-memory fixture in the linked source”. Keep its historical source links
+  - Change: remove the three `packages/deploy` excerpt fences from `.brain/resources/lore/http-responses-need-validation.mdfx`; change “the in-memory fixture below” to “the in-memory fixture in the linked source”. Keep its historical source links
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`
   - Keep: `check-harness` while retaining `deploy`; deployment contracts, checks, receipts, and machines import its verdicts. This cut removes the deployment driver, rollback receipts, preview driver, and state-copy command; it does not remove `apps/infra` or run a deployment
 - **No cloud stack (`infra`, after the deployment-driver cut)**:
@@ -293,11 +349,17 @@ Choose a feature cut below. Combined package names mean the dependent features g
 - **No CLI (keep browser devtools and hosted interfaces)**:
   - Delete: `apps/cli`, `.github/workflows/ratstack-publish.yml`, and the root `package.json` script `cli`. This also removes the published `ratstack` bin
   - Change: in `scripts/acceptance-cold-clone.sh`, wrap the CLI help, HTTP, MCP, and catalog smoke steps after the full gate in `if [[ -f apps/cli/package.json ]]; then` … `fi`. Keep cold install, workspace rename, capability registration, and the full gate; they still apply without the CLI
-  - Change: remove all `apps/cli` excerpt fences from `skills/learn-rat-stack/SKILL.md` and `.brain/resources/lore/{structure-effect-by-domain,one-schema-three-surfaces,layers-make-dependencies-explicit,error-model,effect-basics}.svx`. Keep historical source links. In `apps/site/test/worker.test.ts`, keep `packages/core/src/inspect-file.ts` as the pinned-excerpt link fixture and remove only `apps/cli/src/surfaces.ts` from that path list
+  - Change: remove all `apps/cli` excerpt fences from `skills/learn-rat-stack/SKILL.md` and `.brain/resources/lore/{structure-effect-by-domain,one-schema-three-surfaces,layers-make-dependencies-explicit,error-model,effect-basics}.mdfx`. Keep historical source links. In `apps/site/test/worker.test.ts`, keep `packages/core/src/inspect-file.ts` as the pinned-excerpt link fixture and remove only `apps/cli/src/surfaces.ts` from that path list
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`; `bash -n scripts/acceptance-cold-clone.sh` checks the adapted shell script
   - Optional: keep `packages/devtools` for the browser overlay. Keeping HTTP, MCP, and code mode in Mischief does not require the local CLI
 - **Keep `lore` with the hosted content graph**: `apps/site/src/content-store.ts` builds its graph through `LoreGraph`; `apps/site/scripts/generate-content.ts` consumes its graph schemas. Cutting the package without replacing those callers loses graph-backed content queries and the content build. Remove the graph feature first; this is not an independent package cut
 - **Keep `code-snippets` with the teaching-content build**: `apps/site/scripts/{code-pipeline,generate-content,git-snapshot,doc-fences}.ts` use its schemas, source adapters, and excerpt pipeline. Cutting it loses source-checked excerpts, snapshot generation, and documentation-fence checks. Replace that pipeline before deleting the package
+- **Keep `intake-live` and `judge-router` with the site**: `apps/site/src/site-tickets.ts` uses intake tickets for suggestions and swag even without Interest, and `intake-live` scores abuse through Judge Router
+- **Keep `basin` with `events` or `intake-live`**: both declare their storage through it
+- **Keep `subscriber-delivery` with `interest`**: Interest is the only workspace that depends on it
+- **Keep `learn` with the site and CLI**: the site build, `learn-feedback`, and the published `ratstack` package import it
+- **Keep `motion` with `web`**: the reader's motion page imports it
+- **Keep `spec` with the protocol checks**: `core`, `interest`, `judge-router`, and `mailwatch` tests use it, and the site build uses it for the evidence report
 - **Keep `web` with the shared reader build**: `apps/site/scripts/reader-*-flags.ts` and `reader-body-document.ts` import reader models, document nodes, and templates from `apps/web`; `generate-content.ts` imports its page copy. `apps/infra/alchemy.run.ts` also composes `Website` and the `WEBSITE` binding. Cutting `apps/web` loses the browser reader and breaks hosted-content generation, not just UI deployment. Separate those shared build inputs first
 - **Keep `mischief` (`apps/site`) with the hosted content product**: `apps/web/src/dev/backend.ts` imports its content capabilities and Node layer; `apps/web/src/website.ts` imports its RPC workers. `apps/web/scripts/reader-build.ts` imports its reader-input generators, and `apps/web/package.json` runs its content generator before development. The infra Stack imports its workers. Cutting `apps/site` loses the hosted tools and the reader's generated content/backend. Extract or replace those pieces before deleting the app
 - **No XState (only after removing interest and every other lifecycle except file inspection)**:

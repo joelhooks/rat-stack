@@ -98,8 +98,8 @@ Everything built here is real.
 1. Electrify the trust fence. Fuckin agent cheaters stay uncomfortable and obvious. They will feel shame and we will thwart them.
 2. Hold advocacy and judgment together. Teach the judgment and let Alchemy win on merit.
 3. Prove the claims in code, cheapest first:
-   1. Importing `apps/infra/alchemy.run.ts` deploys nothing, and removing a binding is a type error.
-   2. A database service tag with two vendor Layers, Cloudflare D1 and Hyperdrive in front of PlanetScale Postgres, with Drizzle inside each vendor. D1 is the free bin. PlanetScale has no free tier, and its cheapest database is single-node Postgres. The tag sits above Drizzle, so swapping vendors stays one line.
+   1. Still to prove: importing `apps/infra/alchemy.run.ts` deploys nothing, and removing a binding is a type error.
+   2. Proven in local checks: one database service tag has two vendor Layers, Cloudflare D1 and Hyperdrive in front of Postgres, with Drizzle inside each vendor. D1 is the free bin. The tag sits above Drizzle, so `packages/core/test/cartridge-removal.test.ts` swaps vendors by changing one import. Moving live data between vendors is still unproven.
 4. Prove behavior against real infrastructure where local fakes differ. The database suite currently uses local SQLite and PGlite; per-PR deployed-resource tests remain a goal, not existing coverage.
 5. Keep the teaching surface aligned with the running application. `/systems` records what each shipped system does, the standard it keeps, and how to check it. Request analytics runs with a server-set persistent `rat_vid` cookie; event bodies exclude request bodies and sensitive query keys.
 6. Prove the signup lifecycle through an external list provider behind job-shaped ports. Submission starts double opt-in; a person confirms their email before joining. Agents apply through `joinInterest` over MCP, HTTP, or the CLI with a single-use page ticket and the person's approval of the exact card; confirmation is still required.
@@ -108,8 +108,8 @@ Everything built here is real.
 ## Questions this repo answers in code
 
 - Does the type system protect infrastructure correctness? Removing a binding should make typecheck fail. Not yet proven in this repo.
-- Does importing `apps/infra/alchemy.run.ts` stay pure? It should deploy nothing. Not yet proven by a test.
-- Can a vendor be swapped by changing one line? `packages/database` has one `DatabaseVendor` with D1 and Hyperdrive Postgres Layers, both tested. No test swaps them yet.
+- Does importing `apps/infra/alchemy.run.ts` stay pure? It should deploy nothing. `apps/infra/test/catalog-binding.test.ts` compiles the Stack with an HTTP client that dies on any call. No test checks the import by itself yet.
+- Can a vendor be swapped by changing one line? Yes, in local checks. `packages/core/test/cartridge-removal.test.ts` sets the one vendor import in `packages/learn-feedback/src/foundation.ts` to D1, then to Hyperdrive Postgres. Each time the site typechecks with the other vendor's files deleted, and a planted import of that vendor fails with `TS2307`. `packages/auth/test/database-auth.test.ts` plans the matching binding and migration for each vendor. `packages/database/test/run-log.test.ts` runs the same `RunLog` cases on SQLite and PGlite. No test moves live data or deploys a swap.
 - Where does a correction to an agent live? Lauren Tan's fence ladder puts code first, then lint and CI, then rules and skills, with the style guide last. The `--no-verify` rung is proven today by `packages/core/test/vcs-command-policy.test.ts`.
 - Can provider details stay outside core? Subscriber delivery lives in `packages/subscriber-delivery`; `no-core-adapters` and its fixture tests enforce the boundary.
 - Can the agent discover its next useful action from a response? Agent-only page guidance is built; next-action links in capability and MCP results still need proof.
