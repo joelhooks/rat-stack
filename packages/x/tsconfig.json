@@ -10,6 +10,28 @@
           "effect/unstable/ai/McpServer",
           "effect/unstable/rpc/RpcClient",
           "effect/unstable/rpc/RpcServer"
+        ],
+        "overrides": [
+          {
+            "include": ["../capability/test/mcp-harness.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ai/McpProtocol#v2025_06_18",
+                "effect/ai/McpSchema#ClientCapabilities",
+                "effect/ai/McpSchema#ClientRpcs",
+                "effect/ai/McpServer#layerHttp",
+                "effect/http/FetchHttpClient#Fetch",
+                "effect/http/FetchHttpClient#layer",
+                "effect/http/HttpClient#mapRequest",
+                "effect/http/HttpClientRequest#setHeader",
+                "effect/http/HttpRouter#HttpRouter",
+                "effect/http/HttpRouter#toWebHandler",
+                "effect/rpc/RpcClient#layerProtocolHttp",
+                "effect/rpc/RpcClient#make",
+                "effect/rpc/RpcSerialization#layerJsonRpc"
+              ]
+            }
+          }
         ]
       }
     ]

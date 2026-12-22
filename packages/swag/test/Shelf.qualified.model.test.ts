@@ -832,7 +832,7 @@ it.effect.prop(
       )
     );
   },
-  { arbitrary: { runs: 50 } }
+  { arbitrary: { runs: 50 }, timeout: 30_000 }
 );
 
 it.effect(

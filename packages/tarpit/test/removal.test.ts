@@ -140,12 +140,11 @@ const openHost = Effect.fnUntraced(function* openHost() {
       Effect.flatMap(({ output }) => Schema.decodeEffect(Probed)(output))
     ),
     removePackage: fs.remove(cartridge),
-    typecheck: run(path.join(root, "node_modules/.bin/effect-tsrs"), [
-      "diagnostics",
-      "--project",
+    typecheck: run(path.join(root, "node_modules/.bin/effect-tsgo"), [
+      "tsrs",
+      "--noEmit",
+      "-p",
       "tsconfig.json",
-      "--strict",
-      "--type-check",
     ]),
     writeSeam: (source: string) =>
       fs.writeFileString(path.join(cwd, "src/tarpit.ts"), source),
@@ -188,7 +187,7 @@ it.layer(NodeServices.layer)("tarpit removal", (test) => {
 
         yield* host.removePackage;
         const leftover = yield* host.typecheck;
-        expect(leftover.status).toBe(1);
+        expect(leftover.status, leftover.output).not.toBe(0);
         expect(leftover.output).toContain(
           "Cannot find module '@rat-stack/tarpit/cloudflare'"
         );

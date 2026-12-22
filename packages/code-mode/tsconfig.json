@@ -7,6 +7,33 @@
         "allowedUnstableApis": [
           "@effect/platform-node/NodeServices",
           "@effect/vitest"
+        ],
+        "overrides": [
+          {
+            "include": [
+              "../capability/src/catalog-model.ts",
+              "../capability/src/input-json-schema.ts"
+            ],
+            "options": {
+              "allowedUnstableApis": ["effect/ai/Tool#getJsonSchemaFromSchema"]
+            }
+          },
+          {
+            "include": ["../capability/src/to-code-mode.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ai/Tool#Destructive",
+                "effect/ai/Tool#HandlersFor",
+                "effect/ai/Tool#Idempotent",
+                "effect/ai/Tool#OpenWorld",
+                "effect/ai/Tool#Readonly",
+                "effect/ai/Tool#Tool",
+                "effect/ai/Tool#make",
+                "effect/ai/Toolkit#Toolkit",
+                "effect/ai/Toolkit#make"
+              ]
+            }
+          }
         ]
       }
     ]

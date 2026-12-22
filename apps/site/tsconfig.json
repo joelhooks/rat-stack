@@ -66,6 +66,22 @@
             "options": {
               "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
             }
+          },
+          {
+            "include": ["../web/src/client/all-stars-effect-ui/model.ts"],
+            "options": {
+              "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
+            }
+          },
+          {
+            "include": [
+              "../../packages/swag/src/Intake.middleware.ts",
+              "../../packages/swag/src/Operator.middleware.ts",
+              "../../packages/swag/src/Wall.middleware.ts"
+            ],
+            "options": {
+              "allowedUnstableApis": ["effect/rpc/RpcMiddleware#Service"]
+            }
           }
         ]
       }

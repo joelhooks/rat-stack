@@ -494,12 +494,11 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
           );
 
           const check = (cwd: string) =>
-            run(cwd, path.join(root, "node_modules/.bin/effect-tsrs"), [
-              "diagnostics",
-              "--project",
+            run(cwd, path.join(root, "node_modules/.bin/effect-tsgo"), [
+              "tsrs",
+              "--noEmit",
+              "-p",
               "tsconfig.json",
-              "--strict",
-              "--type-check",
             ]);
 
           for (const cwd of [site, cli, ...(web === undefined ? [] : [web])]) {
@@ -543,7 +542,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             `export * from "${specifier}";\n`
           );
           const planted = yield* check(site);
-          expect(planted.status, planted.output).toBe(1);
+          expect(planted.status, planted.output).not.toBe(0);
           expect(planted.output).toContain(
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`
           );

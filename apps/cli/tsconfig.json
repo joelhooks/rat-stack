@@ -27,6 +27,17 @@
           "effect/http/HttpServer",
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner"
+        ],
+        "overrides": [
+          {
+            "include": [
+              "../../packages/capability/src/catalog-model.ts",
+              "../../packages/capability/src/input-json-schema.ts"
+            ],
+            "options": {
+              "allowedUnstableApis": ["effect/ai/Tool#getJsonSchemaFromSchema"]
+            }
+          }
         ]
       }
     ]

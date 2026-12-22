@@ -822,5 +822,31 @@
       "budget": ["config", ["test"], "testTimeout", "30000"],
       "reason": "Suite test allowance for real compiler processes started in fixture checkouts."
     }
+  ],
+  "packages/swag/test/Shelf.model.test.ts": [
+    {
+      "budget": [
+        "test",
+        [
+          "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, keep an address only while it is needed, flag shared addresses, cap open requests per address, and report the stock the model expects"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Replays 100 generated request histories through the Shelf Domain and an independent model, on a runner shared with other suites."
+    }
+  ],
+  "packages/swag/test/Shelf.qualified.model.test.ts": [
+    {
+      "budget": [
+        "test",
+        [
+          "qualified histories hold a person to one hat and one shirt a drop, spend a mutant and a fit note once while open or shipped, keep shirts for mutants, and show on the wall exactly the rated, approved sins whose agent said show and never hid them"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Replays 50 generated qualified-request histories through the Shelf Domain and an independent model, on a runner shared with other suites."
+    }
   ]
 }
