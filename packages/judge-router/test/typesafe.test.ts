@@ -80,9 +80,10 @@ describe("TypeSafeJudge pinned adapter", () => {
                   answers: {
                     escalate: { noul: 0.91 },
                     severity: {
-                      confidence: 0.8,
-                      probabilities: { high: 0.8, low: 0.2 },
-                      score: "high",
+                      confidence: 0.96,
+                      legend: { "0": "low", "1": "high" },
+                      probabilities: { "0": 0.98, "1": 0.02 },
+                      score: 0.02,
                     },
                     tier: {
                       choice: "now",
@@ -91,10 +92,12 @@ describe("TypeSafeJudge pinned adapter", () => {
                     },
                   },
                   model: DEFAULT_JEV_MODEL,
-                  request_id: "ts-req-123",
                   usage: { input_tokens: 84, output_tokens: 18 },
                 },
-                { status: 200 }
+                {
+                  headers: { "x-typesafe-request-id": "req_typesafe_123" },
+                  status: 200,
+                }
               );
             })
           )
@@ -127,8 +130,10 @@ describe("TypeSafeJudge pinned adapter", () => {
         expect(seenRequests).toHaveLength(1);
         expect(seenRequests[0]?.url).toBe(TYPESAFE_SYSTEMONE_URL);
         expect(seenRequests[0]?.auth).toBe("Bearer cos-dedicated-key");
+        expect(seenRequests[0]?.body).toContain('"criteria":{"check_in":');
+        expect(seenRequests[0]?.body).toContain('"criteria":["low","high"]');
         expect(result.model).toBe(DEFAULT_JEV_MODEL);
-        expect(result.requestId).toBe("ts-req-123");
+        expect(result.requestId).toBe("req_typesafe_123");
         expect(result.inputTokens).toBe(84);
         expect(result.outputTokens).toBe(18);
         expect(result.answers.escalate).toEqual({
@@ -142,9 +147,9 @@ describe("TypeSafeJudge pinned adapter", () => {
           type: "choice",
         });
         expect(result.answers.severity).toEqual({
-          confidence: 0.8,
-          probabilities: { high: 0.8, low: 0.2 },
-          score: "high",
+          confidence: 0.96,
+          probabilities: { "0": 0.98, "1": 0.02 },
+          score: "low",
           type: "score",
         });
       })

@@ -4,6 +4,7 @@ import {
   Effect,
   Layer,
   Match,
+  Predicate,
   Redacted,
   Schema,
 } from "effect";
@@ -60,8 +61,11 @@ const TypeSafeChoiceAnswerWireSchema = Schema.Struct({
 
 const TypeSafeScoreAnswerWireSchema = Schema.Struct({
   confidence: Schema.optionalKey(ProbabilitySchema),
+  legend: Schema.optionalKey(
+    Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString)
+  ),
   probabilities: Schema.Record(Schema.NonEmptyString, ProbabilitySchema),
-  score: Schema.NonEmptyString,
+  score: Schema.Union([Schema.NonEmptyString, Schema.Finite]),
 });
 
 const TypeSafeUsageWireSchema = Schema.Struct({
@@ -97,7 +101,7 @@ const toWireQuestion = (question: JudgeQuestion): Schema.Json =>
   Match.value(question).pipe(
     Match.discriminatorsExhaustive("type")({
       choice: (item) => ({
-        choices: item.options,
+        criteria: item.options,
         instructions: item.ask,
         type: "choice",
       }),
@@ -107,12 +111,17 @@ const toWireQuestion = (question: JudgeQuestion): Schema.Json =>
         type: "noul",
       }),
       score: (item) => ({
+        criteria: item.levels,
         instructions: item.ask,
-        levels: item.levels,
         type: "score",
       }),
     })
   );
+
+const readRequestIdHeader = (
+  headers: Readonly<Record<string, string | undefined>>
+): string | null =>
+  headers["x-typesafe-request-id"] ?? headers["x-request-id"] ?? null;
 
 const parseRetryAfter = (raw: string | undefined): number | null => {
   if (raw === undefined) {
@@ -181,13 +190,21 @@ const normalizeAnswer = Effect.fnUntraced(function* normalizeAnswer(
       score: () =>
         decodeScoreWire(rawAnswer).pipe(
           Effect.map((decoded): JudgeAnswer => {
+            const scoreKey = Predicate.isString(decoded.score)
+              ? decoded.score
+              : String(Math.round(decoded.score));
+
+            const scoreLabel = Predicate.isString(decoded.score)
+              ? decoded.score
+              : (decoded.legend?.[scoreKey] ?? String(decoded.score));
+
             const confidence =
-              decoded.confidence ?? decoded.probabilities[decoded.score] ?? 0;
+              decoded.confidence ?? decoded.probabilities[scoreKey] ?? 0;
 
             return {
               confidence,
               probabilities: decoded.probabilities,
-              score: decoded.score,
+              score: scoreLabel,
               type: "score",
             };
           }),
@@ -278,7 +295,7 @@ export const typeSafeJudgeLayer = (
           })
         );
 
-        const headerRequestId = response.headers["x-request-id"] ?? null;
+        const headerRequestId = readRequestIdHeader(response.headers);
 
         if (response.status === 429) {
           return yield* new JudgeRateLimited({
@@ -324,7 +341,8 @@ export const typeSafeJudgeLayer = (
         if (requestId === null || requestId.length === 0) {
           return yield* new JudgeDecodeError({
             model: pinnedModel,
-            reason: "Response omitted request_id, id, and x-request-id",
+            reason:
+              "Response omitted request_id, id, x-typesafe-request-id, and x-request-id",
             requestId: null,
           });
         }
