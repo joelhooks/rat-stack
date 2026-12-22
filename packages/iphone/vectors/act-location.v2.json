@@ -1326,7 +1326,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-no-exact-row",
@@ -1351,6 +1352,7 @@
       "attempts": [],
       "foreground": "test.origin",
       "selectedRows": [],
+      "peopleTabTaps": 0,
       "excludedNames": ["Test Friend Jr", "A Test Friend"]
     },
     {
@@ -1411,6 +1413,7 @@
       "attempts": [],
       "foreground": "test.origin",
       "selectedRows": [0],
+      "peopleTabTaps": 1,
       "excludedText": ["Other Sample City"],
       "excludedNames": ["Test Friend Jr"]
     },
@@ -1511,7 +1514,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-away-unselected-no-pin",
@@ -1535,7 +1539,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-waits-for-live",
@@ -1598,7 +1603,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": [0]
+      "selectedRows": [0],
+      "peopleTabTaps": 1
     },
     {
       "id": "location-denies-different-request-before-ambiguity",
@@ -1621,7 +1627,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-recovers-after-unknown",
@@ -1672,7 +1679,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-recovers-after-ambiguity",
@@ -1722,7 +1730,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-recovers-after-deadline",
@@ -1773,7 +1782,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": [0]
+      "selectedRows": [0],
+      "peopleTabTaps": 1
     },
     {
       "id": "location-selected-nearby-pins",
@@ -1872,11 +1882,13 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": [0]
+      "selectedRows": [0],
+      "peopleTabTaps": 1
     },
     {
       "id": "location-nearby-pins-disagree-on-city",
       "fixture": "different-pin-cities",
+      "simulationOnly": true,
       "servedPerson": "person-a",
       "steps": [
         {
@@ -1895,7 +1907,426 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
+    },
+    {
+      "id": "location-selected-uses-unselected-city-and-region",
+      "fixture": "selected-row-area-city",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "area": "Juniper District",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
       "selectedRows": [0]
+    },
+    {
+      "id": "location-refuses-selected-city-mismatch",
+      "fixture": "selected-row-city-mismatch",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "excludedText": ["Juniper District", "Fableton"]
+    },
+    {
+      "id": "location-people-tab-clears-selection",
+      "fixture": "selected-row-opens-card-on-retap",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        },
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Now"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
+    },
+    {
+      "id": "location-map-labels-settle-during-motion",
+      "fixture": "live-map-settles-during-motion",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 12
+                }
+              ],
+              "streets": ["Example Avenue", "Fixture Lane"],
+              "observedAt": 5080
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "labelStability": ["settled"]
+    },
+    {
+      "id": "location-map-labels-return-latest-at-deadline",
+      "fixture": "live-map-label-deadline",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Latest Road"],
+              "observedAt": 5090
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "labelStability": ["deadline"]
+    },
+    {
+      "id": "location-refuses-disappearing-live-pin",
+      "fixture": "live-map-loses-target-pin",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "labelStability": []
+    },
+    {
+      "id": "location-unselected-omits-area",
+      "fixture": "unselected-row-hides-area",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Now"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [],
+      "excludedText": ["Juniper District"]
+    },
+    {
+      "id": "location-selected-omits-empty-area",
+      "fixture": "selected-row-no-area",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0]
+    },
+    {
+      "id": "location-selected-drops-contaminated-area",
+      "fixture": "selected-row-other-name-in-area",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "excludedNames": ["Sample Neighbor"]
+    },
+    {
+      "id": "location-live-tree-recovers-without-retap",
+      "fixture": "live-map-tree-recovers",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5050
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "treeReads": 6,
+      "peopleTabTaps": 1,
+      "labelStability": ["settled"],
+      "excludedText": ["Partial Road"]
+    },
+    {
+      "id": "location-live-tree-never-completes",
+      "fixture": "live-map-tree-stays-incomplete",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "IncompletePeopleTree"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "treeReads": 6,
+      "peopleTabTaps": 1,
+      "labelStability": [],
+      "excludedText": ["Partial Road"]
     },
     {
       "id": "location-drops-contaminated-region",
@@ -1920,6 +2351,7 @@
       "attempts": [],
       "foreground": "test.origin",
       "selectedRows": [],
+      "peopleTabTaps": 0,
       "excludedNames": ["Sample Neighbor"]
     },
     {
@@ -1932,7 +2364,7 @@
             "_tag": "personLocation",
             "input": {
               "personId": "person-a",
-              "select": false
+              "select": true
             }
           },
           "expect": {
@@ -1944,7 +2376,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": [],
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
       "excludedNames": ["Sample Neighbor"]
     },
     {
@@ -1969,7 +2402,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-offscreen-row-is-unknown",
@@ -1993,7 +2427,8 @@
       "commands": [],
       "attempts": [],
       "foreground": "test.origin",
-      "selectedRows": []
+      "selectedRows": [],
+      "peopleTabTaps": 0
     },
     {
       "id": "location-ignores-pin-without-row",
@@ -2033,6 +2468,437 @@
       "foreground": "test.origin",
       "selectedRows": [],
       "excludedText": ["Other Sample City", "Test Friend Jr"]
+    },
+    {
+      "id": "location-refuses-live-row-city-change",
+      "fixture": "live-map-row-city-changes",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "treeReads": 2,
+      "labelStability": [],
+      "excludedText": ["Fableton"]
+    },
+    {
+      "id": "location-refuses-disappearing-live-row",
+      "fixture": "live-map-row-disappears",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "treeReads": 2,
+      "labelStability": []
+    },
+    {
+      "id": "location-clears-preexisting-selection",
+      "fixture": "people-starts-selected",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Now"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [],
+      "peopleTabTaps": 1,
+      "excludedText": ["Juniper District"]
+    },
+    {
+      "id": "location-caps-total-rereads-across-mixed-trees",
+      "fixture": "live-map-tree-alternates",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "IncompletePeopleTree"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "treeReads": 6,
+      "labelStability": []
+    },
+    {
+      "id": "location-incomplete-tree-breaks-label-pair",
+      "fixture": "live-map-tree-gap",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5030
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "treeReads": 4,
+      "labelStability": ["settled"]
+    },
+    {
+      "id": "location-incomplete-tree-deadline-before-cap",
+      "fixture": "live-map-tree-short-deadline",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "IncompletePeopleTree"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "treeReads": 2,
+      "labelStability": []
+    },
+    {
+      "id": "location-refuses-when-final-tree-is-incomplete",
+      "fixture": "live-map-tree-last-incomplete",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "IncompletePeopleTree"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1,
+      "treeReads": 2,
+      "labelStability": []
+    },
+    {
+      "id": "location-scrubs-area-code",
+      "fixture": "selected-row-area-code",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000,
+              "area": "Gate [redacted]"
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
+    },
+    {
+      "id": "location-matches-nfc-selected-city",
+      "fixture": "selected-row-nfc-city",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Caféton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5000,
+              "area": "Juniper District"
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
+    },
+    {
+      "id": "location-refuses-extra-place-parts",
+      "fixture": "row-place-extra-parts",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [],
+      "peopleTabTaps": 0
+    },
+    {
+      "id": "location-refuses-extra-selected-place-parts",
+      "fixture": "selected-row-place-extra-parts",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
+    },
+    {
+      "id": "location-refuses-missing-region",
+      "fixture": "row-place-missing-region",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a"
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [],
+      "peopleTabTaps": 0
+    },
+    {
+      "id": "location-waits-for-selected-place",
+      "fixture": "selected-row-text-delayed",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "ok",
+            "location": {
+              "city": "Sampleton",
+              "region": "Cedar County",
+              "freshness": {
+                "_tag": "Live"
+              },
+              "features": [
+                {
+                  "label": "Fixture Library",
+                  "distancePx": 24
+                }
+              ],
+              "streets": ["Example Avenue"],
+              "observedAt": 5030,
+              "area": "Juniper District"
+            }
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
+    },
+    {
+      "id": "location-selected-place-deadline-expires",
+      "fixture": "selected-row-text-past-deadline",
+      "servedPerson": "person-a",
+      "steps": [
+        {
+          "step": {
+            "_tag": "personLocation",
+            "input": {
+              "personId": "person-a",
+              "select": true
+            }
+          },
+          "expect": {
+            "outcome": "PrivateContent",
+            "driverLocation": "Unknown"
+          }
+        }
+      ],
+      "commands": [],
+      "attempts": [],
+      "foreground": "test.origin",
+      "selectedRows": [0],
+      "peopleTabTaps": 1
     },
     {
       "id": "location-filters-numeric-and-emoji-names",

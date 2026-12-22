@@ -52,9 +52,15 @@ export const filterPeopleMapText = (
     return Option.none<Location>();
   }
 
-  return Option.some({
-    ...map,
-    features: map.features.filter(({ label }) => !containsName(label)),
-    streets: map.streets.filter((line) => !containsName(line)),
-  });
+  const { area, ...location } = map;
+
+  const filtered = {
+    ...location,
+    features: location.features.filter(({ label }) => !containsName(label)),
+    streets: location.streets.filter((line) => !containsName(line)),
+  };
+
+  return Option.some(
+    area === undefined || containsName(area) ? filtered : { ...filtered, area }
+  );
 };

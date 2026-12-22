@@ -341,6 +341,46 @@ it.effect.each(["atomic", "post"] as const)(
   checkPublishedVectors
 );
 
+it.effect("physical runs only open the unmarked published cases", () =>
+  Effect.gen(function* physicalVectors() {
+    const ids = new Set([
+      "location-selected-nearby-pins",
+      "location-nearby-pins-disagree-on-city",
+    ]);
+
+    const suite = yield* decodeVectors({
+      version: 2,
+      cases: vectors.cases.filter(({ id }) => ids.has(id)),
+    });
+
+    const opened: string[] = [];
+
+    const results = yield* runIphoneActionVectors(
+      suite,
+      { verification: "atomic", includeSimulationOnly: false },
+      (vector) =>
+        Effect.sync(() => {
+          opened.push(vector.id);
+          const fake = makeFakePhone(fixture([]));
+
+          return {
+            ...openPeopleScene(
+              peopleScenes.get(vector.fixture) ?? [],
+              fake.driver
+            ),
+            attempts: Effect.succeed([]),
+            commands: Effect.succeed([]),
+          };
+        })
+    );
+
+    expect(opened).toEqual(["location-selected-nearby-pins"]);
+    expect(results).toEqual([
+      { id: "location-selected-nearby-pins", failures: [] },
+    ]);
+  })
+);
+
 it.effect.each([
   { verification: "post", atomic: true, failures: ["step 0 output"] },
   { verification: "post", atomic: false, failures: [] },

@@ -83,6 +83,7 @@ it.effect.prop(
                     location: {
                       ...baseScene.map,
                       city: "Sampleton",
+                      region: "Cedar County",
                       freshness: LocationFreshness.cases.Live.make({}),
                     },
                   },

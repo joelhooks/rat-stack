@@ -73,9 +73,18 @@ const RowSelections = Schema.Array(
 
 const sameSelections = Schema.toEquivalence(RowSelections);
 
+const PeopleCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+const LabelStabilityTrace = Schema.Array(
+  Schema.Literals(["settled", "deadline"])
+);
+
+const sameLabelStability = Schema.toEquivalence(LabelStabilityTrace);
+
 const Vector = Schema.Struct({
   id: Schema.String,
   fixture: Schema.String,
+  simulationOnly: Schema.optionalKey(Schema.Literal(true)),
   servedPerson: PersonId,
   steps: Schema.NonEmptyArray(
     Schema.Struct({ step: Step, expect: Expectation })
@@ -84,6 +93,9 @@ const Vector = Schema.Struct({
   commands: CommandTrace,
   foreground: Schema.String,
   selectedRows: Schema.optionalKey(RowSelections),
+  peopleTabTaps: Schema.optionalKey(PeopleCount),
+  treeReads: Schema.optionalKey(PeopleCount),
+  labelStability: Schema.optionalKey(LabelStabilityTrace),
   excludedNames: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isNonEmpty()))
   ),
@@ -101,6 +113,7 @@ export const IphoneActionVectors = Schema.Struct({
 
 export interface IphoneActionVectorHost {
   readonly verification: "atomic" | "post";
+  readonly includeSimulationOnly?: boolean;
 }
 
 export interface IphoneActionVectorFixture<R = never> {
@@ -108,6 +121,13 @@ export interface IphoneActionVectorFixture<R = never> {
   readonly attempts: Effect.Effect<typeof CommandTrace.Type, never, R>;
   readonly commands: Effect.Effect<typeof CommandTrace.Type, never, R>;
   readonly selectedRows?: Effect.Effect<typeof RowSelections.Type, never, R>;
+  readonly peopleTabTaps?: Effect.Effect<number, never, R>;
+  readonly treeReads?: Effect.Effect<number, never, R>;
+  readonly labelStability?: Effect.Effect<
+    typeof LabelStabilityTrace.Type,
+    never,
+    R
+  >;
 }
 
 const runStep = Match.type<typeof Step.Type>().pipe(
@@ -230,6 +250,55 @@ const checkStep = Effect.fnUntraced(function* checkStep(
   return matches ? [] : [`step ${index} output`];
 });
 
+const checkPeopleEvidence = Effect.fnUntraced(function* checkPeopleEvidence<R>(
+  vector: IphoneActionVector,
+  {
+    selectedRows,
+    peopleTabTaps,
+    labelStability,
+    treeReads,
+  }: IphoneActionVectorFixture<R>
+) {
+  const failures: string[] = [];
+
+  if (vector.selectedRows !== undefined) {
+    const rows = yield* selectedRows ?? Effect.succeed(null);
+
+    if (rows === null || !sameSelections(rows, vector.selectedRows)) {
+      failures.push("selected rows");
+    }
+  }
+
+  if (vector.peopleTabTaps !== undefined) {
+    const taps = yield* peopleTabTaps ?? Effect.succeed(null);
+
+    if (taps !== vector.peopleTabTaps) {
+      failures.push("people tab taps");
+    }
+  }
+
+  if (vector.treeReads !== undefined) {
+    const reads = yield* treeReads ?? Effect.succeed(null);
+
+    if (reads !== vector.treeReads) {
+      failures.push("tree reads");
+    }
+  }
+
+  if (vector.labelStability !== undefined) {
+    const stability = yield* labelStability ?? Effect.succeed(null);
+
+    if (
+      stability === null ||
+      !sameLabelStability(stability, vector.labelStability)
+    ) {
+      failures.push("label stability");
+    }
+  }
+
+  return failures;
+});
+
 export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
   function* runIphoneActionVectors<E, R, R2>(
     vectors: typeof IphoneActionVectors.Type,
@@ -242,13 +311,16 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
     const verified = host.verification === "atomic" ? "Atomic" : "PostVerified";
 
     return yield* Effect.forEach(
-      vectors.cases,
+      vectors.cases.filter(
+        (vector) =>
+          host.includeSimulationOnly !== false || vector.simulationOnly !== true
+      ),
       Effect.fnUntraced(function* checkVector(vector) {
         const duplicate = ids.has(vector.id);
         ids.add(vector.id);
 
-        const { driver, attempts, commands, selectedRows } =
-          yield* open(vector);
+        const fixture = yield* open(vector);
+        const { driver, attempts, commands } = fixture;
 
         const excluded = (vector.excludedText ?? []).map(normalize);
 
@@ -307,15 +379,8 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
           driver.currentApp({ wake: false })
         );
 
-        const failures = steps.flat();
-
-        if (vector.selectedRows !== undefined) {
-          const rows = selectedRows === undefined ? null : yield* selectedRows;
-
-          if (rows === null || !sameSelections(rows, vector.selectedRows)) {
-            failures.push("selected rows");
-          }
-        }
+        const peopleFailures = yield* checkPeopleEvidence(vector, fixture);
+        const failures = [...steps.flat(), ...peopleFailures];
 
         inspect(JSON.stringify([actualAttempts, actualCommands]));
 
