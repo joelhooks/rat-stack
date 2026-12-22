@@ -20,7 +20,9 @@ import type { AdmissionRecord, RoutingReceipt } from "./schema.js";
 import {
   AdmissionKeySchema,
   AdmissionStatusSchema,
+  LaneAverageAuditSchema,
   NonNegativeIntSchema,
+  PinnedModelIdSchema,
   admissionKeyString,
 } from "./schema.js";
 
@@ -32,6 +34,8 @@ const StoredAdmissionRowSchema = Schema.Struct({
   claimed_at: Schema.Int,
   context_revision: Schema.NonEmptyString,
   failure_tag: Schema.NullOr(Schema.String),
+  model: PinnedModelIdSchema,
+  outcome_json: Schema.NullOr(Schema.String),
   question_set_version: Schema.NonEmptyString,
   request_ids_json: Schema.String,
   source_revision: Schema.NonEmptyString,
@@ -46,11 +50,19 @@ const StoredPassRowSchema = Schema.Struct({
 
 const RequestIdsJsonSchema = Schema.fromJsonString(Schema.Array(Schema.String));
 
+const OutcomeJsonSchema = Schema.fromJsonString(LaneAverageAuditSchema);
+
+const TableColumnsSchema = Schema.Array(Schema.Struct({ name: Schema.String }));
+
 const decodeStoredRow = Schema.decodeUnknownSync(StoredAdmissionRowSchema);
 
 const decodePassRow = Schema.decodeUnknownSync(StoredPassRowSchema);
 
 const decodeRequestIds = Schema.decodeUnknownSync(RequestIdsJsonSchema);
+
+const decodeOutcome = Schema.decodeUnknownSync(OutcomeJsonSchema);
+
+const decodeTableColumns = Schema.decodeUnknownSync(TableColumnsSchema);
 
 export interface SqliteAdmissionLedgerConfig {
   readonly path: string;
@@ -69,7 +81,9 @@ const SCHEMA_SQL = `
     claimed_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     failure_tag TEXT,
-    request_ids_json TEXT NOT NULL
+    request_ids_json TEXT NOT NULL,
+    model TEXT,
+    outcome_json TEXT
   );
   CREATE TABLE IF NOT EXISTS judge_passes (
     pass_id TEXT PRIMARY KEY NOT NULL,
@@ -85,9 +99,11 @@ const rowToRecord = (
   failureTag: row.failure_tag,
   key: {
     contextRevision: row.context_revision,
+    model: row.model,
     questionSetVersion: row.question_set_version,
     sourceRevision: row.source_revision,
   },
+  outcome: row.outcome_json === null ? null : decodeOutcome(row.outcome_json),
   requestIds: [...decodeRequestIds(row.request_ids_json)],
   status: row.status,
   updatedAt: row.updated_at,
@@ -100,7 +116,8 @@ const readRecordSync = (
   const raw = db
     .prepare(
       `SELECT source_revision, context_revision, question_set_version, status,
-              claimed_at, updated_at, failure_tag, request_ids_json
+              claimed_at, updated_at, failure_tag, request_ids_json,
+              model, outcome_json
        FROM judge_admissions
        WHERE identity = ?`
     )
@@ -133,13 +150,15 @@ const writeRecordSync = (
   db.prepare(
     `INSERT INTO judge_admissions (
        identity, source_revision, context_revision, question_set_version,
-       status, claimed_at, updated_at, failure_tag, request_ids_json
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       status, claimed_at, updated_at, failure_tag, request_ids_json,
+       model, outcome_json
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(identity) DO UPDATE SET
        status = excluded.status,
        updated_at = excluded.updated_at,
        failure_tag = excluded.failure_tag,
-       request_ids_json = excluded.request_ids_json`
+       request_ids_json = excluded.request_ids_json,
+       outcome_json = excluded.outcome_json`
   ).run(
     identity,
     record.key.sourceRevision,
@@ -149,7 +168,9 @@ const writeRecordSync = (
     record.claimedAt,
     record.updatedAt,
     record.failureTag,
-    JSON.stringify(record.requestIds)
+    JSON.stringify(record.requestIds),
+    record.key.model,
+    record.outcome === null ? null : JSON.stringify(record.outcome)
   );
 };
 
@@ -180,6 +201,28 @@ const withImmediateTx = <A>(db: DatabaseSync, body: () => A): A => {
     db.exec("ROLLBACK");
     throw error;
   }
+};
+
+const missingAdmissionColumns = (db: DatabaseSync): readonly string[] => {
+  const present = new Set(
+    decodeTableColumns(
+      db.prepare("PRAGMA table_info(judge_admissions)").all()
+    ).map(({ name }) => name)
+  );
+
+  return ["model", "outcome_json"].filter((name) => !present.has(name));
+};
+
+const addMissingAdmissionColumns = (db: DatabaseSync): void => {
+  if (missingAdmissionColumns(db).length === 0) {
+    return;
+  }
+
+  withImmediateTx(db, () => {
+    for (const name of missingAdmissionColumns(db)) {
+      db.exec(`ALTER TABLE judge_admissions ADD COLUMN ${name} TEXT`);
+    }
+  });
 };
 
 export const sqliteAdmissionLedgerLayer = (
@@ -229,6 +272,7 @@ export const sqliteAdmissionLedgerLayer = (
             }
 
             database.exec(SCHEMA_SQL);
+            addMissingAdmissionColumns(database);
 
             return database;
           },
@@ -357,6 +401,7 @@ export const sqliteAdmissionLedgerLayer = (
 
                   const write = applyCompleteTransition(
                     { passClaimed: 0, passDeferred: 0, record },
+                    input.outcome,
                     input.requestIds,
                     now
                   );

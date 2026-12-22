@@ -8,6 +8,7 @@ import type {
   JudgeQuestions,
   JudgeResult,
 } from "./schema.js";
+import { DEFAULT_JEV_MODEL } from "./schema.js";
 
 const encoder = new TextEncoder();
 
@@ -52,6 +53,7 @@ export interface JudgeService {
     state: JsonObject,
     questions: JudgeQuestions
   ) => Effect.Effect<JudgeResult, JudgeError>;
+  readonly model: string;
 }
 
 export class Judge extends Context.Service<Judge, JudgeService>()(
@@ -61,7 +63,8 @@ export class Judge extends Context.Service<Judge, JudgeService>()(
     handler: (
       state: JsonObject,
       questions: JudgeQuestions
-    ) => Effect.Effect<JudgeResult, JudgeError>
+    ) => Effect.Effect<JudgeResult, JudgeError>,
+    model: string = DEFAULT_JEV_MODEL
   ): Layer.Layer<Judge> =>
     Layer.succeed(
       Judge,
@@ -72,6 +75,7 @@ export class Judge extends Context.Service<Judge, JudgeService>()(
         ) {
           return yield* handler(state, questions);
         }),
+        model,
       })
     );
 }

@@ -1336,6 +1336,9 @@ importers:
       '@rat-stack/capability':
         specifier: workspace:*
         version: link:../capability
+      '@rat-stack/check-harness':
+        specifier: workspace:*
+        version: link:../check-harness
       effect:
         specifier: 4.2.0
         version: 4.2.0

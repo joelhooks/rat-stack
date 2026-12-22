@@ -1,8 +1,9 @@
 import { Effect, Match } from "effect";
 
 import type { JudgeError } from "./errors/index.js";
-import { JudgeDecodeError } from "./errors/index.js";
+import { JudgeDecodeError, JudgeModelMismatch } from "./errors/index.js";
 import { Judge } from "./judge.js";
+import type { JudgeService } from "./judge.js";
 import type {
   ChoiceAnswer,
   ChoiceQuestion,
@@ -74,6 +75,25 @@ const extractChoiceAnswer = Effect.fnUntraced(function* extractChoiceAnswer(
   );
 });
 
+const askPinned = Effect.fnUntraced(function* askPinned(
+  judge: JudgeService,
+  state: JsonObject,
+  questionKey: string,
+  question: ChoiceQuestion
+): Effect.fn.Return<JudgeResult, JudgeError> {
+  const result = yield* judge.ask(state, { [questionKey]: question });
+
+  if (result.model !== judge.model) {
+    return yield* new JudgeModelMismatch({
+      expected: judge.model,
+      received: result.model,
+      requestId: result.requestId,
+    });
+  }
+
+  return result;
+});
+
 const toNonEmpty = (
   items: readonly string[]
 ): readonly [string, ...string[]] | undefined => {
@@ -123,13 +143,19 @@ export const askWithLaneAverage = Effect.fn("Judge.askWithLaneAverage")(
       type: "choice",
     };
 
-    const canonical = yield* judge.ask(state, {
-      [questionKey]: canonicalQuestion,
-    });
+    const canonical = yield* askPinned(
+      judge,
+      state,
+      questionKey,
+      canonicalQuestion
+    );
 
-    const reversed = yield* judge.ask(state, {
-      [questionKey]: reversedQuestion,
-    });
+    const reversed = yield* askPinned(
+      judge,
+      state,
+      questionKey,
+      reversedQuestion
+    );
 
     const canonicalAnswer = yield* extractChoiceAnswer(canonical, questionKey);
     const reversedAnswer = yield* extractChoiceAnswer(reversed, questionKey);

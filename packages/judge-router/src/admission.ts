@@ -14,6 +14,7 @@ import type {
   AdmissionClaimResult,
   AdmissionKey,
   AdmissionRecord,
+  LaneAverageAudit,
   PassStats,
 } from "./schema.js";
 import {
@@ -36,6 +37,7 @@ export interface ClaimAdmissionInput {
 
 export interface CompleteAdmissionInput {
   readonly key: AdmissionKey;
+  readonly outcome: LaneAverageAudit;
   readonly requestIds: readonly string[];
 }
 
@@ -130,6 +132,7 @@ export const applyClaimTransition = (
     claimedAt: now,
     failureTag: null,
     key,
+    outcome: null,
     requestIds: [],
     status: "pending",
     updatedAt: now,
@@ -144,6 +147,7 @@ export const applyClaimTransition = (
 
 export const applyCompleteTransition = (
   snapshot: AdmissionSnapshot,
+  outcome: LaneAverageAudit,
   requestIds: readonly string[],
   now: number
 ): AdmissionWrite<AdmissionRecord> | null => {
@@ -161,6 +165,7 @@ export const applyCompleteTransition = (
     claimedAt: current.claimedAt,
     failureTag: null,
     key: current.key,
+    outcome,
     requestIds: [...requestIds],
     status: "completed",
     updatedAt: now,
@@ -189,6 +194,7 @@ export const applyFailTransition = (
     claimedAt: current.claimedAt,
     failureTag,
     key: current.key,
+    outcome: null,
     requestIds: [...requestIds],
     status: "failed",
     updatedAt: now,
@@ -265,6 +271,7 @@ export const makeAdmissionLedger = (
         Effect.fnUntraced(function* applyComplete(snapshot) {
           const transition = applyCompleteTransition(
             snapshot,
+            input.outcome,
             input.requestIds,
             now
           );

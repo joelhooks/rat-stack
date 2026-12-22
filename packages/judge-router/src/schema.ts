@@ -160,6 +160,7 @@ export type LaneAverageAudit = typeof LaneAverageAuditSchema.Type;
 
 export const AdmissionKeySchema = Schema.Struct({
   contextRevision: Schema.NonEmptyString,
+  model: PinnedModelIdSchema,
   questionSetVersion: Schema.NonEmptyString,
   sourceRevision: Schema.NonEmptyString,
 });
@@ -171,6 +172,7 @@ export const admissionKeyString = (key: AdmissionKey): string =>
     key.sourceRevision,
     key.contextRevision,
     key.questionSetVersion,
+    key.model,
   ]);
 
 export const AdmissionStatusSchema = Schema.Literals([
@@ -185,6 +187,7 @@ export const AdmissionRecordSchema = Schema.Struct({
   claimedAt: Schema.Int,
   failureTag: Schema.NullOr(Schema.String),
   key: AdmissionKeySchema,
+  outcome: Schema.NullOr(LaneAverageAuditSchema),
   requestIds: Schema.Array(Schema.String),
   status: AdmissionStatusSchema,
   updatedAt: Schema.Int,

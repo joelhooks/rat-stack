@@ -30,6 +30,10 @@
       "import": "./dist/eval.js",
       "default": "./dist/eval.js"
     },
+    "./check": {
+      "types": "./src/check.ts",
+      "default": "./dist/check.js"
+    },
     "./off": {
       "types": "./src/off.ts",
       "import": "./dist/off.js",
@@ -43,10 +47,13 @@
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm run typecheck",
-    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/judge-router... run --silent build"
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/judge-router... run --silent build",
+    "eval:replay": "node scripts/eval-replay.ts",
+    "preeval:replay": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/judge-router... run --silent build"
   },
   "dependencies": {
     "@rat-stack/capability": "workspace:*",
+    "@rat-stack/check-harness": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {

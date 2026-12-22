@@ -3,8 +3,7 @@ import { Clock, Effect, Match, Result, Schema } from "effect";
 import { AdmissionLedger } from "./admission.js";
 import type { AdmissionStorageError, JudgeError } from "./errors/index.js";
 import { JudgeStateRejected } from "./errors/index.js";
-import { checkTokenBudget } from "./judge.js";
-import type { Judge } from "./judge.js";
+import { Judge, checkTokenBudget } from "./judge.js";
 import { askWithLaneAverage } from "./lane-average.js";
 import { ReceiptSink } from "./receipt-sink.js";
 import type {
@@ -102,20 +101,6 @@ const requestIdsOf = (error: JudgeError): readonly string[] =>
     JudgeStateRejected: () => [],
     JudgeUnavailable: () => [],
   });
-
-const parseAction = <Action extends string>(
-  candidate: string,
-  allowed: readonly [Action, ...Action[]],
-  fallback: Action
-): Action => {
-  for (const action of allowed) {
-    if (action === candidate) {
-      return action;
-    }
-  }
-
-  return fallback;
-};
 
 export interface JudgeRouter<Event, Action extends string> {
   readonly route: (
@@ -324,11 +309,48 @@ export const makeJudgeRouter = <
     }
 
     const ledger = yield* AdmissionLedger;
+    const { model } = yield* Judge;
 
     const admissionKey = {
       contextRevision: menu.contextRevision,
+      model,
       questionSetVersion: spec.questions.version,
       sourceRevision: menu.sourceRevision,
+    };
+
+    const emitJudged = (
+      judgeStatus: "replayed-completed" | "scored",
+      audit: LaneAverageAudit
+    ) => {
+      const chosen = menu.allowed.find((action) => action === audit.chosen);
+
+      const uncertain =
+        audit.confidence < spec.confidencePolicy.minProbability ||
+        audit.margin < spec.confidencePolicy.minMargin;
+
+      const confidenceHold = uncertain || chosen === undefined;
+
+      const gatedAction =
+        uncertain || chosen === undefined
+          ? spec.confidencePolicy.onUncertain(rulesDecision, menu.allowed)
+          : chosen;
+
+      return emitReceipt({
+        allowed: menu.allowed,
+        confidenceHold,
+        contextRevision: menu.contextRevision,
+        effectiveAction:
+          options.mode === "active" ? gatedAction : rulesDecision.action,
+        failureTag: null,
+        gatedAction,
+        judgeStatus,
+        mode: options.mode,
+        occurredAt: menu.occurredAt,
+        rawJudge: audit,
+        rulesDecision,
+        seq: menu.seq,
+        sourceRevision: menu.sourceRevision,
+      });
     };
 
     const claim = yield* ledger.claim({
@@ -336,6 +358,18 @@ export const makeJudgeRouter = <
       maxPairsPerPass: options.maxPairsPerPass ?? defaultPassCap,
       passId: options.passId,
     });
+
+    const recorded = Match.valueTags(claim, {
+      AlreadyCompleted: ({ record }) => record.outcome,
+      AlreadyFailed: () => null,
+      AlreadyPending: () => null,
+      Claimed: () => null,
+      Deferred: () => null,
+    });
+
+    if (recorded !== null) {
+      return yield* emitJudged("replayed-completed", recorded);
+    }
 
     const skippedStatus = Match.valueTags(claim, {
       AlreadyCompleted: () => "replayed-completed" as const,
@@ -399,35 +433,11 @@ export const makeJudgeRouter = <
 
     yield* ledger.complete({
       key: admissionKey,
+      outcome: audit,
       requestIds: [audit.canonical.requestId, audit.reversed.requestId],
     });
 
-    const lowConfidence =
-      audit.confidence < spec.confidencePolicy.minProbability ||
-      audit.margin < spec.confidencePolicy.minMargin;
-
-    const gatedAction = lowConfidence
-      ? spec.confidencePolicy.onUncertain(rulesDecision, menu.allowed)
-      : parseAction(audit.chosen, menu.allowed, rulesDecision.action);
-
-    const effectiveAction =
-      options.mode === "active" ? gatedAction : rulesDecision.action;
-
-    return yield* emitReceipt({
-      allowed: menu.allowed,
-      confidenceHold: lowConfidence,
-      contextRevision: menu.contextRevision,
-      effectiveAction,
-      failureTag: null,
-      gatedAction,
-      judgeStatus: "scored",
-      mode: options.mode,
-      occurredAt: menu.occurredAt,
-      rawJudge: audit,
-      rulesDecision,
-      seq: menu.seq,
-      sourceRevision: menu.sourceRevision,
-    });
+    return yield* emitJudged("scored", audit);
   });
 
   return { route, routeRulesOnly };
