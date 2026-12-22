@@ -138,7 +138,7 @@ A reading carries a seal from the decoder that made it. Copying the fields loses
 
 ### Check a permission change
 
-Spock 0.18.0 checks seven protocol files. Build the adapter with `pnpm --filter @rat-stack/spec build`.
+Spock 0.18.0 checks ten protocol files. Seven are in core. Build the adapter with `pnpm --filter @rat-stack/spec build`.
 
 1. Run `pnpm --filter @rat-stack/core test test/authority-boundary-spec.test.ts`.
 2. Read the [model assumptions](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#baseline-bounds-and-assumptions). The model treats the final permission check and the start of the write as one step.

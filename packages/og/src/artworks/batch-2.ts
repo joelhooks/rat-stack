@@ -30,7 +30,7 @@ export const batch2: readonly ApprovedOgArtwork[] = [
     caption: "A pink locking pin secures a steel interlock.",
     sha256: "b8b0124fee6b0520c4b58d68f3db43ea467e642da77166ba85536ffdfd10e664",
     briefDigest:
-      "ca76c9d8e85865a71c94124c81b7c5fe61796bb6ed9f5abb967df31fe92166d3",
+      "f974a90f1cbf11447c6fe0943d9288f24fda6ef8d3ffbcd40a48bbbbb3d43bdc",
     url: new URL("../../assets/fence.png", import.meta.url),
   },
   {
