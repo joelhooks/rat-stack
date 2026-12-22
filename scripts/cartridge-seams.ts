@@ -157,11 +157,17 @@ export const unmountedCartridges = [
   {
     name: "decision",
     specifier: "@rat-stack/decision",
-    dependents: ["packages/decision-domain"],
+    dependents: ["apps/decision", "packages/decision-domain"],
   },
   {
     name: "decision-domain",
     specifier: "@rat-stack/decision-domain/decision-domain.model",
+    dependents: ["apps/decision"],
+  },
+  {
+    name: "decision-server",
+    specifier: "@rat-stack/decision-server/stack",
+    directory: "apps/decision",
     dependents: [],
   },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
@@ -228,7 +234,10 @@ export const cartridgeDirectory = (name: string) => {
     : `packages/${name}`;
 };
 
-export const cartridgePackage = (name: string) =>
-  cartridgeDirectory(name).startsWith("apps/")
-    ? `@rat-stack/${name}-server`
+export const cartridgePackage = (name: string) => {
+  const directory = cartridgeDirectory(name);
+
+  return directory.startsWith("apps/")
+    ? `@rat-stack/${directory.slice("apps/".length)}-server`
     : `@rat-stack/${name}`;
+};
