@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Result, Schema } from "effect";
 import { parseAllDocuments } from "yaml";
 
-import { siteCartridges } from "../../../scripts/cartridge-seams.ts";
+import * as cartridgeSeams from "../../../scripts/cartridge-seams.ts";
 import { buildError, violation } from "./content-error.ts";
 
 const isExpectedPackageName = (base: string, slug: string, name: string) =>
@@ -37,6 +37,29 @@ const manifest = Schema.fromJsonString(
 );
 
 const removal = "packages/core/test/cartridge-removal.test.ts";
+
+const removalSuites = [
+  removal,
+  "apps/site/test/cartridge-removal.test.ts",
+  "apps/infra/test/cartridge-removal.test.ts",
+];
+
+export interface RemovalGroup {
+  readonly list: string;
+  readonly names: readonly string[];
+}
+
+const isCartridgeList = Schema.is(Schema.Array(Schema.Struct({ name: text })));
+
+const removalGroups: readonly RemovalGroup[] = Object.entries(
+  cartridgeSeams
+).flatMap(([list, entries]) =>
+  list.endsWith("Cartridges") && isCartridgeList(entries)
+    ? [{ list, names: entries.map(({ name }) => name) }]
+    : []
+);
+
+const { siteCartridges } = cartridgeSeams;
 
 const checks = new Map<string, readonly [string, string, string]>([
   ["database", ["Vendor isolation", removal, "checkVendorSwap"]],
@@ -109,7 +132,11 @@ export interface Cartridge extends Schema.Schema.Type<typeof declaration> {
 }
 
 export const loadCartridges = Effect.fn("loadCartridges")(
-  function* loadCartridges(root: string, systems: ReadonlySet<string>) {
+  function* loadCartridges(
+    root: string,
+    systems: ReadonlySet<string>,
+    groups: readonly RemovalGroup[] = removalGroups
+  ) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const errors: string[] = [];
@@ -205,6 +232,27 @@ export const loadCartridges = Effect.fn("loadCartridges")(
       return wire;
     });
 
+    const findRemovalSuite = Effect.fnUntraced(function* findRemovalSuite(
+      slug: string
+    ) {
+      for (const { list, names } of groups) {
+        if (!names.includes(slug)) {
+          continue;
+        }
+
+        for (const suite of removalSuites) {
+          if (
+            (yield* fs.exists(path.join(root, suite))) &&
+            (yield* read(suite)).includes(`of ${list})`)
+          ) {
+            return suite;
+          }
+        }
+      }
+
+      return null;
+    });
+
     const readProofs = Effect.fnUntraced(function* readProofs(
       base: string,
       slug: string
@@ -212,6 +260,11 @@ export const loadCartridges = Effect.fn("loadCartridges")(
       const seam = siteCartridges.find((item) => item.name === slug);
       const proofs = [];
       const check = checks.get(slug);
+      const suite = seam ? null : yield* findRemovalSuite(slug);
+
+      if (suite !== null) {
+        proofs.push({ label: "Automated removal", path: suite });
+      }
 
       const references = [
         ...(seam
@@ -248,7 +301,7 @@ export const loadCartridges = Effect.fn("loadCartridges")(
           label: "Documented removal",
           path: `${readme}#${recipe.toLowerCase().replaceAll(" ", "-")}`,
         });
-      } else if (seam || check?.[0] === "Adoption tested") {
+      } else if (seam || suite !== null || check?.[0] === "Adoption tested") {
         errors.push(`${readme}: missing removal section`);
       }
 
@@ -339,7 +392,7 @@ export const cartridgeMarkdown = (
   [
     "# Rat Stack cartridges",
     "",
-    "Choose a [cartridge](/lore/cartridges) to see what it brings into your app and how to take it out. Automated removal checks the site in an isolated copy. Cloud resources need a separate review.",
+    "Choose a [cartridge](/lore/cartridges) to see what it brings into your app and how to take it out. Automated removal checks an app or host in an isolated copy without the cartridge. Cloud resources need a separate review.",
     "",
     entries.map(({ slug }) => `[${slug}](/cartridges#${slug})`).join(" · "),
     "",

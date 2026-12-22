@@ -18,12 +18,14 @@ Use `EventSource` from `@rat-stack/loops/source` and call `replayPage(mode, curs
 
 `shadow` uses distinct decision streams and never changes loops or simulates a changing graph. It scores against the supplied graph as-is. A later reasoning adapter can supply the same classifier port and call `process(mode, originalEvent, "refine")` for an escalation. Ordinary replay never reclassifies a recorded event. Refinement uses the original candidate IDs, so it can recognize the intended loop even after it closes or receives a newer transition. It can remain escalated. The typed `application` result is `applied`, `stale` (closed or newer target), or `not-requested` (including shadow and escalations). Retries of an already applied transition still return `applied`, even if the loop subsequently closed. The caller owns the source payload and must not change it under the same event ID.
 
-## Private surfaces and removal
+## Private surfaces
 
 The native `LoopsApi` projects `ImportLoop` and `LoopHistory` to Domain HTTP, MCP and CLI. Mount only in a private composition with `RequireLoopsOperator` bound to real operator authentication. Do not expose runner writes, candidate lookups or decision streams as public tools. Calculate import targets with `importedLoopId(source, externalId)`; retrying that key does not change the original title or project. A different source can legitimately reuse an external ID. In-process callers must provide the trusted operator context for imports and history.
 
 `LoopRunner.process` records static decision and application outcomes. The process and replay spans strip inherited attributes and end with no success payload or private failure details. Domain traces include keys, so the runner turns off inner Domain, source and classifier spans. Private surface mounts must apply the same trace and error redaction before exposing the native API.
 
-Rat-stack itself does not depend on the cartridge. Remove its workspace directory and refresh the lockfile; there is no Stack binding or resource to destroy here. In a downstream composition, disconnect the private API and runner layers before removing the package and handle retained data under the downstream privacy policy.
-
 Check with `pnpm --filter @rat-stack/loops test`.
+
+## Remove the cartridge
+
+Rat-stack itself does not depend on the cartridge. Remove its workspace directory and refresh the lockfile; there is no Stack binding or resource to destroy here. In a downstream composition, disconnect the private API and runner layers before removing the package and handle retained data under the downstream privacy policy.

@@ -16,6 +16,6 @@ pnpm --filter @rat-stack/standards test
 pnpm --filter @rat-stack/standards build
 ```
 
-## Pull-out
+## Remove the cartridge
 
-Remove `@rat-stack/standards` from the host Worker stack and delete `packages/standards`. No other core package depends on it.
+Remove `@rat-stack/standards` from the host Worker stack and delete `packages/standards`. Only `apps/steward` imports it, so remove that Worker or its standards routes first.
