@@ -28,7 +28,7 @@ it.effect(
       expect(report.portableVectors).toMatchObject({
         authorityBoundary: 858,
         verdictLattice: 112,
-        total: 1478,
+        total: 1479,
       });
       expect(
         report.portableVectors.suites.map(({ source, cases }) => [
@@ -40,7 +40,7 @@ it.effect(
         ["packages/capability/vectors/verdict-lattice.v1.json", 112],
         ["packages/decision/vectors/decision.v1.json", 64],
         ["packages/decision-domain/vectors/decision-domain.v1.json", 143],
-        ["packages/iphone/vectors/act-location.v2.json", 99],
+        ["packages/iphone/vectors/act-location.v2.json", 100],
         ["packages/iphone/vectors/read.v1.json", 13],
         ["packages/judge-router/vectors/route.v1.json", 23],
         ["packages/loops/vectors/decide.v1.json", 30],

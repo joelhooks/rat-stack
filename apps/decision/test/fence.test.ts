@@ -45,6 +45,9 @@ const privateRoutes = [
   { method: "QUERY", path: "/side-chat/GetDecision" },
   { method: "POST", path: "/healthz" },
   { method: "GET", path: "/" },
+  { method: "GET", path: "/app.js" },
+  { method: "GET", path: "/app.css" },
+  { method: "GET", path: "/desk" },
   { method: "GET", path: "/openapi.json" },
 ];
 
@@ -93,6 +96,42 @@ it.effect("answers 401 on every private route without a valid credential", () =>
   }).pipe(Effect.scoped)
 );
 
+it.effect("runs the whole web desk on a Cloudflare Access sign-in", () =>
+  Effect.gen(function* accessDesk() {
+    const { assertion, keys } = yield* openAccess;
+    const server = yield* startServer({ keys });
+    const page = yield* assertion();
+    const sameOrigin = { ...page, origin: "https://decision.example.test" };
+
+    yield* server.send("POST", "/switchboard/OpenDecision", {
+      headers: as.switchboard,
+      body: openCard("card-1"),
+    });
+
+    for (const path of ["/", "/app.js", "/app.css", "/stream?since=0"]) {
+      const { status } = yield* server.send("GET", path, { headers: page });
+      expect(status, path).toBe(200);
+    }
+
+    const mint = (headers: Record<string, string>) =>
+      server.send("POST", "/ws-ticket", { headers, body: {} });
+
+    const retier = (headers: Record<string, string>) =>
+      server.send("POST", "/person/RetierDecision", {
+        headers,
+        body: { target: "card-1", input: { bucket: "someday" } },
+      });
+
+    const forged = { ...page, origin: "https://evil.example.test" };
+    expect((yield* mint(forged)).status).toBe(401);
+    expect((yield* retier(forged)).status).toBe(401);
+    expect(server.pushed).toHaveLength(1);
+    expect((yield* mint(sameOrigin)).status).toBe(201);
+    expect((yield* retier(sameOrigin)).status).toBe(200);
+    expect(server.pushed).toHaveLength(2);
+  }).pipe(Effect.scoped)
+);
+
 it.effect("refuses everyone when no credential is configured", () =>
   Effect.gen(function* refuseEveryone() {
     const server = yield* startServer({ credentials: noCredentials });
@@ -125,6 +164,46 @@ const sideChatHeaders = Effect.fnUntraced(function* sideChatHeaders(
 
   return bearer(Redacted.value(token));
 });
+
+const deskFiles = [
+  ["/", "text/html; charset=utf-8"],
+  ["/app.js", "application/javascript; charset=utf-8"],
+  ["/app.css", "text/css; charset=utf-8"],
+] as const;
+
+const strictPolicy =
+  "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss:; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+it.effect("serves the web desk to a person and nobody else", () =>
+  Effect.gen(function* personalDesk() {
+    const server = yield* startServer();
+
+    for (const [path, contentType] of deskFiles) {
+      const served = yield* server.send("GET", path, { headers: as.person });
+      expect(served.status, path).toBe(200);
+      expect(served.headers.get("content-type")).toBe(contentType);
+      expect(served.headers.get("content-security-policy")).toBe(strictPolicy);
+      expect(served.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect(served.headers.get("cache-control")).toBe("private, no-store");
+    }
+
+    const moved = yield* server.send("GET", "/desk", { headers: as.person });
+    expect(moved.status).toBe(302);
+    expect(moved.headers.get("location")).toBe("/");
+
+    for (const headers of [
+      as.switchboard,
+      as.press,
+      yield* sideChatHeaders("card-1"),
+    ]) {
+      for (const path of ["/", "/app.js", "/app.css", "/desk"]) {
+        const refused = yield* server.send("GET", path, { headers });
+        expect(refused.status, path).toBe(403);
+        expect(refused.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      }
+    }
+  }).pipe(Effect.scoped)
+);
 
 it.effect("keeps each caller on its own routes", () =>
   Effect.gen(function* separatePrincipals() {

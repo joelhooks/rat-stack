@@ -256,6 +256,11 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
   };
 
   fixtures.set(
+    "target-region-repainted-before-commit",
+    fixture([element("Details")], { repaintsTargetAfterInspection: true })
+  );
+
+  fixtures.set(
     "other-owned-details-button",
     fixture([], {
       elements: { elements: [privateTarget], truncated: false },

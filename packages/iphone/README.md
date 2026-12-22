@@ -22,6 +22,7 @@ Every `IphoneDriverService` adapter must implement `inspectAct`, `commitAct`, an
 
 - `inspectAct(input: typeof ActInspection.Type): Effect.Effect<typeof ActObservation.Type, DriverFailure>`: inspect the frontmost surface without acting. Return a classified alert and its exact visible button names, or an opaque revision and the complete set of candidates for `target`. The adapter may return a larger candidate set, but must not omit a possible match. Mark incomplete or truncated evidence instead of guessing. For non-taps the candidate set may be empty. An unknown alert is still an alert.
 - `commitAct(input: typeof ActCommit.Type): Effect.Effect<typeof ActReceipt.Type, DriverFailure | SystemAlert>`: apply the one command only if its revision still denotes the same verified foreground, alert or unique element. The adapter owns that check at the write boundary, including physical interaction and other sessions. Never use a coordinate or partial-match fallback, reinterpret an app as a URL, or execute a command behind an alert. If a new alert replaces the observation, return `SystemAlert` with kind only; if the transport cannot prove freshness or uniqueness, return `Unavailable` without acting. `Atomic` means the transport verified the target and acted in one step. Use `PostVerified` when the adapter acts, then re-reads and confirms the expected effect. Use `PostMismatch` when it acts, the re-read does not match, and the adapter restores the foreground. Post-verification does not replace the pre-act authorization and target checks. An accepted reply is not evidence that a process with a lost reply is safe to retry.
+- For a `TapElement` target, the `revision` from `inspectAct` must also cover the target's on-screen region: its frame, and a digest of the pixels inside that frame. Take the pixels from the same frame the candidates came from. If you cannot tie the two together, return `Unavailable`. At the write boundary `commitAct` recomputes both and returns `Unavailable` without acting if either differs. The label and frame can stay the same: a pixel change in the region is enough to refuse. This catches a different row scrolled under the same label, a sheet sliding in, or a button redrawn as destructive. The caller has to inspect again, so a target that keeps animating keeps refusing. Keep the digest inside the opaque revision and out of logs. The rule comes from [Mobile Dive](https://github.com/PallavAg/mobile-dive/blob/ca2f037f194a13f944d14a04ac4c5ce47e7e67c9/Docs/Architecture.md#your-own-mix) (PallavAg, Apache 2.0): "A tap is refused if that part of the screen changed since the picture." No code was copied.
 - The cartridge checks the exact kind and label, then checks the one candidate's visibility. It refuses restricted labels before any driver call. The text fence covers the supported UI vocabulary, not arbitrary translations or custom labels. The adapter must also refuse controls whose actual action falls outside the tier, or cannot be established, even if the displayed label looks innocuous. The caller may allow a classified location-permission alert, but the cartridge will only dismiss it using one uniquely named negative button (`Cancel`, `Don’t Allow`, or `Don't Allow`). It then inspects again and never dismisses a second alert in the same call. Unknown kinds are never dismissible.
 - The cartridge checks the active session before each commit, including dismissal. Once an act commits, it returns the adapter's receipt unchanged even if the session is revoked before delivery. It audits `PostMismatch` separately from success and stops after a dismissal returns `PostMismatch`, without issuing the requested command. Do not retry on the strength of a mismatch receipt: restoring the foreground does not undo an act. The receipt contains no private data. A later command needs a fresh authorization check.
 - Store the verified pre-act foreground for the caller on the adapter, before the first accepted non-dismissal act. Preserve it across subsequent acts. Restore only that caller's checkpoint, consume it after verified restoration, and discard it on session end. If the checkpoint is missing or no longer safe to restore, fail closed. Never disclose another caller's foreground, or an app identity in a receipt. No act or restore point is provisioned by rat-stack.
@@ -32,7 +33,7 @@ Decode [`vectors/act-location.v2.json`](vectors/act-location.v2.json) with `Ipho
 
 Pass `verification: "atomic"` only when the transport verifies the target and acts in one step. The runner then requires an `Atomic` receipt for each successful act. Pass `verification: "post"` when the transport acts and then confirms the effect in a separate read. The runner requires `PostVerified` and rejects `Atomic` as an overclaim. The vectors mark successful acts as `Verified` so both hosts run the same cases. `PostMismatch` stays explicit and means the same thing in both modes.
 
-The opener prepares a synthetic fixture and supplies its driver. It reports two ordered traces: `attempts` records each guarded command actually attempted, even if refused, and `commands` records completed commands, including ones whose readback mismatched. Report the target the adapter actually acted on, including element kind and label or the exact alert button, not a copy of the expected trace. The runner compares both traces, each step result (including the receipt's `verification`), the location payload for the requested `select` mode, and the final foreground. For `owned-live-location-with-ocr`, configure an unselected map and a distinct selected map so an omitted `select` after a selected read exercises cleanup. For `post-mismatch-launch` and `post-mismatch-alert-dismissal`, simulate a post-act mismatch and restore the foreground. Keep the original command in the completed trace, not the adapter's internal cleanup. Run the suite only against synthetic fixtures. For `operation-fault-*` cases, start in `test.origin` with an unlocked phone, a unique nonpersonal `Details` button, and no blocking alert during inspection. Inject the named one-operation failure at guarded commit (for launch, tap, Home and restore) or at the location read. For the `SystemAlert` fault, report `LocationPermission`. Leave the foreground and completed command list unchanged, and keep the final `currentApp` observation healthy. Use an other-owned `Details` button for `other-owned-details-button`. The runner checks both the failure tag and the alert kind. These vectors prove the contract against the fake, not that a particular transport can enforce the atomic act or restoration guarantees.
+The opener prepares a synthetic fixture and supplies its driver. It reports two ordered traces: `attempts` records each guarded command actually attempted, even if refused, and `commands` records completed commands, including ones whose readback mismatched. Report the target the adapter actually acted on, including element kind and label or the exact alert button, not a copy of the expected trace. The runner compares both traces, each step result (including the receipt's `verification`), the location payload for the requested `select` mode, and the final foreground. For `owned-live-location-with-ocr`, configure an unselected map and a distinct selected map so an omitted `select` after a selected read exercises cleanup. For `post-mismatch-launch` and `post-mismatch-alert-dismissal`, simulate a post-act mismatch and restore the foreground. Keep the original command in the completed trace, not the adapter's internal cleanup. Run the suite only against synthetic fixtures. For `operation-fault-*` cases, start in `test.origin` with an unlocked phone, a unique nonpersonal `Details` button, and no blocking alert during inspection. Inject the named one-operation failure at guarded commit (for launch, tap, Home and restore) or at the location read. For the `SystemAlert` fault, report `LocationPermission`. Leave the foreground and completed command list unchanged, and keep the final `currentApp` observation healthy. Use an other-owned `Details` button for `other-owned-details-button`. For `target-region-repainted-before-commit`, start like the operation-fault cases but inject no failure. After inspection and before the guarded commit, repaint the pixels inside the `Details` button's frame once, leaving its label and frame alone. The adapter must find the change itself and return `Unavailable`. The runner checks both the failure tag and the alert kind. These vectors prove the contract against the fake, not that a particular transport can enforce the atomic act or restoration guarantees.
 
 ### Shared People and full labels
 
@@ -89,6 +90,76 @@ The additional v2 fixtures use only synthetic People rows and labels. Fixture cl
 | `numeric-and-emoji-names` | Use a numeric name and an emoji-only name on other visible rows. Repeat each in an OCR line; only `Example Avenue` survives. |
 
 Use the output values in the vectors for synthetic map content and capture time. When a vector has `selectedRows`, the opener must supply an Effect of the zero-based row ordinals actually targeted by selection attempts, in order, even if a tap was refused. Exclude cleanup. An empty trace proves no row was targeted; an absent trace fails the vector. `peopleTabTaps` counts actual taps to clear a pre-existing selection or to clean up after the read, not opening the list. `treeReads` counts actual tree reads after selection, including incomplete looks and complete looks waiting for place text even when those are exempt from the cap. `labelStability` is the ordered trace of actual outcomes for verified map samples (`settled` or `deadline`). If target verification refuses the read, there is no settlement outcome. Missing observations fail when the vector requests them. These counts and traces are conformance evidence, not caller output. `driverLocation: "Unknown"` checks the driver's result separately from the caller's `PrivateContent` failure. `observedAtRange` replaces exact timestamp comparison with an inclusive interval; all other location fields still match exactly. `excludedText` scans literal markers. `excludedNames` scans each name word separately. Both scan serialized `personLocation` results from the driver and caller, caller results for all other steps, error messages for those results, successful guarded commit receipts, cartridge audit records, command traces, and Effect logs emitted while running the steps. The runner sets the minimum log level to `All`, including Debug and Trace. It does not scan other raw driver results, foreground read payloads or span fields. The report names only the failed check, never the matching text. The adapter must separately check logs emitted outside Effect. Run these vectors against the actual adapter before claiming device behavior.
+
+## Failures
+
+Each heading is a failure tag a caller can receive. The steps are for the host. No failure carries phone content.
+
+### `Locked`
+
+The phone was locked and the caller did not pass `wake: true`, or it locked before the operation finished.
+
+Next step: unlock the phone, or have the caller retry with `wake: true` if the host's wake policy allows it.
+
+### `Disconnected`
+
+The adapter lost its connection to the phone or never had one.
+
+Next step: check the cable or network link and that the phone still trusts the host, then reconnect the adapter. If an act was in flight, inspect the phone before sending it again. It may have landed.
+
+### `DeveloperModeOff`
+
+The phone refused automation because Developer Mode is off.
+
+Next step: turn on Developer Mode in Settings under Privacy & Security, restart the phone and confirm the prompt.
+
+### `Unavailable`
+
+The adapter could not prove the operation was safe, or it returned data the schemas reject. Causes include a stale revision, a repainted tap target, a truncated tree, a missing restore point and a bad JPEG.
+
+Next step: have the caller read the screen again and issue a new act. If a still screen keeps refusing, check the adapter for incomplete trees, output that fails to decode, or a region digest taken from a different frame than the candidates.
+
+### `SensitiveSheet`
+
+A password or verification sheet was on screen, so the cartridge returned no image.
+
+Next step: finish or close the sheet on the phone, then take the screenshot again.
+
+### `PrivateContent`
+
+The session is missing, revoked or bound to another person, or the content is not proven to belong to the served person. An unverified screenshot also returns this.
+
+Next step: check the gateway's session record, then the person-to-row mapping and the adapter's visibility classification. Do not relabel content as `NonPersonal` to clear it.
+
+### `SystemAlert`
+
+A system alert was in front, so the requested operation did not run. `kind` says whether the adapter recognized it.
+
+Next step: for `LocationPermission`, have the caller retry the act with that kind in `dismissAlerts`, or answer it on the phone. Location reads never dismiss alerts. An `Unknown` alert always needs a person.
+
+### `RefusedLabel`
+
+The label names a restricted control such as sharing, payment, sign-in or directions. The cartridge refused before calling the driver.
+
+Next step: do it by hand on the phone. Do not map the control to a different label.
+
+### `ElementNotFound`
+
+A complete tree held no element with that exact kind and label.
+
+Next step: have the caller read the accessibility tree and use the kind and label it returns. If the element is off screen, bring it into view first.
+
+### `AmbiguousElement`
+
+Several elements matched the exact kind and label, or a location read found more than one matching People row or separated map pins.
+
+Next step: for a tap, move to a screen where the label is unique. For a location read, remove the duplicate People entry or fix the attested name. Never pick one by position.
+
+### `IncompletePeopleTree`
+
+The People tree was still incomplete at the location read's last look, so the adapter returned no location.
+
+Next step: check that the adapter restored the foreground, then retry once the People list has loaded. If it repeats, check why the transport truncates the tree.
 
 ## Remove the cartridge
 

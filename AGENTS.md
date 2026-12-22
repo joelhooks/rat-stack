@@ -44,8 +44,9 @@ If a hook fails, fix the failure. Do not disable the fence.
 Preserve existing work. Inspect status before editing, stage only files changed for the current task, and do not commit generated output, secrets, or populated `.agent_sources/github.com/` trees. Use the repository's existing source-control tool; do not initialize or migrate one without approval. Never pass `--no-verify` to git.
 
 - When `.brain/data/git-snapshot.json` conflicts on a merge, run `pnpm install --frozen-lockfile`, then regenerate it with `pnpm git-snapshot`; never pick a side.
-- Stage the regenerated snapshot with the merge commit and run the full gate on the committed tree.
-- If the gate requires a post-merge refresh, regenerate and add a snapshot-only follow-up with full hooks.
+- Full-history checkouts derive Git-backed content history directly from Git. A committed snapshot that is behind the checkout is ignored for those reads, so merges, deploys, hooks, and fresh full clones do not need a snapshot refresh commit.
+- Shallow and historyless checkouts keep using the committed snapshot. They fail with a clear missing-entry fence when the file cannot supply a required query or source.
+- Regenerate the committed snapshot when changing the content inputs it records, so shallow and historyless builds remain equivalent to full-history builds.
 
 The repository’s `public-allow.json` tells the public-push guard that `.brain/` is public content here, because the site is built from it. A child project owns that file: narrow or delete it the day its `.brain` holds anything that isn't meant to be public.
 

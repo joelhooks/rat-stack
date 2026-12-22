@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/client/web-desk/main.ts"
+  ],
   "exports": {
     "./*": "./src/*.ts"
   },

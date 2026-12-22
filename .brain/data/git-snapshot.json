@@ -192,7 +192,7 @@
     ".brain/resources/peers.mdfx": "2c673d58a3d30c77c30b3a843103d6959582fd13dd53e63d93ce9ee02e2db1fe",
     ".brain/resources/same-version-repos.mdfx": "3ba27e1ab85bdb8f7f0288936a65708e7cc72dc55fd00c7eabd06a55fb75e9b0",
     ".brain/resources/schema-projections-and-code-mode.mdfx": "bd3ba3daef235e5cb37df8bd7dbd0b589113e958a531c769fbaf72d9ba248651",
-    "AGENTS.md": "f0619f4703356226d01a1f4e269a1f54f88fdde35122db65d72572ecaf4b2e61",
+    "AGENTS.md": "a1e949ede1d0f237c24d3865dc1933edf53864e741a8c259fa13a98223122398",
     "apps/cli/src/cli.ts": "a77711f6928a77fb0fe4fb99f4fcdbf8f0218960ea4b8fde404d910c70a61e7a",
     "apps/cli/src/command.ts": "3fd2d5ed8bf29e172cdf9721c1374bc0c38de4c16c9ccd884a03adc92c7805e3",
     "apps/cli/src/surfaces.ts": "51af2b823497276424a9c6e3a91a425df3d05d75373594110eadffe645c724b4",
