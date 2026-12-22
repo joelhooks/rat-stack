@@ -61,7 +61,7 @@ sources:
 
 The fence is the compiler checks, lint rules, tests, and hooks that enforce project rules.
 
-“Cheating is uncomfortable” means the repo must stop bad shortcuts. Type-aware Oxlint checks project boundaries and patterns. Strict `effect-tsrs` checks both TypeScript and [Effect](/glossary#e) diagnostics. Lefthook runs checks before a commit, and harness hooks block `git … --no-verify`.
+“Cheating is uncomfortable” means the repo must stop bad shortcuts. Type-aware Oxlint checks project boundaries and patterns. `effect-tsgo tsrs` checks both TypeScript and [Effect](/glossary#e) diagnostics. Lefthook runs checks before a commit, and harness hooks block `git … --no-verify`.
 
 If an enforced check and a paragraph disagree, follow the enforced rule and fix the paragraph.
 
@@ -88,7 +88,7 @@ It [removes one config line](https://github.com/Effect-TS/effect-days-2026-works
 The [`effectFn` setting](/lore/trace-meaningful-operations#missing-span-lint) enables the missing-span diagnostic.
 
 The canary runs three missing-span examples separately from the other bugs.
-Each must trigger the `effectFnOpportunity` warning. Those warnings alone must make strict `effect-tsrs` exit with status 1.
+Each must trigger the `effectFnOpportunity` warning. Those warnings alone must make `effect-tsgo tsrs` exit with status 1.
 
 ## Where to enforce a correction
 
