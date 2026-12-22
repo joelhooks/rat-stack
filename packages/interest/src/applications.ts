@@ -1,4 +1,8 @@
-import type { ContactRef } from "@rat-stack/core/intake";
+import type {
+  ContactRef,
+  IntakeAdapter,
+  SealedRow,
+} from "@rat-stack/core/intake";
 import {
   IntakeApplications,
   IntakeApplicationsUnavailable,
@@ -9,8 +13,6 @@ import type {
   IntakeApplication,
   JoinContactUnreadable,
 } from "@rat-stack/core/join-interest";
-import { unsealApplication } from "@rat-stack/intake-live";
-import type { SealedRow } from "@rat-stack/intake-live";
 import { Effect, Layer, Logger, Schema } from "effect";
 
 export interface IntakeReadStub {
@@ -20,11 +22,16 @@ export interface IntakeReadStub {
   }>;
 }
 
+export interface ApplicationHistory {
+  readonly unseal: IntakeAdapter["unseal"];
+  readonly vault: (actor: ContactRef) => IntakeReadStub;
+}
+
 export const applicationReadConcurrency = 8;
 
 const readApplication = Effect.fnUntraced(function* readApplication(
   contacts: JoinContactStore["Service"],
-  vault: (actor: ContactRef) => IntakeReadStub,
+  { unseal, vault }: ApplicationHistory,
   ids: () => Effect.Effect<readonly string[]>,
   submissionId: string
 ): Effect.fn.Return<
@@ -51,7 +58,7 @@ const readApplication = Effect.fnUntraced(function* readApplication(
     return { reason: "intake history missing", state: "held", submissionId };
   }
 
-  const application = yield* unsealApplication(sealed.rows, sealed.key);
+  const application = yield* unseal(sealed.rows, sealed.key);
 
   if (
     application.submissionId !== submissionId ||
@@ -74,7 +81,7 @@ const listApplications = Effect.fnUntraced(
   function* listApplications(
     ids: () => Effect.Effect<readonly string[]>,
     contacts: JoinContactStore["Service"],
-    vault: (actor: ContactRef) => IntakeReadStub,
+    history: ApplicationHistory,
     submissionId?: string
   ) {
     const listed = submissionId === undefined ? yield* ids() : undefined;
@@ -84,7 +91,7 @@ const listApplications = Effect.fnUntraced(
     return yield* Effect.forEach(
       [...new Set(submissions)],
       (id) =>
-        readApplication(contacts, vault, knownIds, id).pipe(
+        readApplication(contacts, history, knownIds, id).pipe(
           Effect.catchTag("JoinContactUnreadable", () =>
             Effect.succeed({
               reason: "application unreadable",
@@ -104,7 +111,7 @@ const listApplications = Effect.fnUntraced(
 
 export const intakeApplicationsLayer = (
   ids: () => Effect.Effect<readonly string[]>,
-  vault: (actor: ContactRef) => IntakeReadStub
+  history: ApplicationHistory
 ) =>
   Layer.effect(
     IntakeApplications,
@@ -113,7 +120,7 @@ export const intakeApplicationsLayer = (
 
       return {
         list: Effect.fnUntraced(function* list(submissionId?: string) {
-          return yield* listApplications(ids, contacts, vault, submissionId);
+          return yield* listApplications(ids, contacts, history, submissionId);
         }),
       };
     })

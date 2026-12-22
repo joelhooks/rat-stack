@@ -17,26 +17,14 @@ export type { Signal } from "./code-signals.js";
 
 export { hmacIntakeTicketLayer } from "./hmac-tickets.js";
 
-export {
-  intakeInstance,
-  intakeLiveLayer,
-  ticketInstance,
-} from "./intake-live.js";
-
-export type { IntakeLiveSettings } from "./intake-live.js";
+export { liveIntakeAdapter } from "./intake-live.js";
 
 export {
   mirrorIntakeEvents,
   mirroredIntakeEventsLayer,
 } from "./mirrored-intake-events.js";
 
-export {
-  doIntakeVault,
-  IntakeVault,
-  makeMemoryIntakeVault,
-} from "./intake-vault.js";
-
-export type { IntakeVaultStub, SealedRow } from "./intake-vault.js";
+export { doIntakeVault, IntakeVault } from "./intake-vault.js";
 
 export {
   JEV_FLAGGED,
@@ -66,8 +54,6 @@ export type { IntakeRow, IntakeRowSource, RowStamp } from "./intake-rows.js";
 
 export { unsealApplication } from "./read-application.js";
 
-export { PAGE_TICKET_PLACEHOLDER, withPageTicket } from "./page-ticket.js";
-
 export {
   MAX_SCORED_ANSWER_LENGTH,
   redactAnswer,
@@ -83,5 +69,3 @@ export {
 export type { SealedStatement } from "./sealed-intake-events.js";
 
 export { doTicketBindings, TicketBindings } from "./ticket-bindings.js";
-
-export type { TicketBinding, TicketBindingStub } from "./ticket-bindings.js";

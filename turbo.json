@@ -291,7 +291,15 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/web/src/**",
-        "$TURBO_ROOT$/apps/site/src/rpc-worker.ts"
+        "$TURBO_ROOT$/apps/site/src/**",
+        "$TURBO_ROOT$/apps/site/package.json",
+        "$TURBO_ROOT$/apps/site/tsconfig.json",
+        "$TURBO_ROOT$/apps/memes/src/**",
+        "$TURBO_ROOT$/apps/memes/package.json",
+        "$TURBO_ROOT$/apps/memes/tsconfig.json",
+        "$TURBO_ROOT$/packages/core/test/fixtures/**",
+        "$TURBO_ROOT$/scripts/cartridge-seams.ts",
+        "!$TURBO_ROOT$/apps/site/src/**/*.generated.ts"
       ]
     },
     "@rat-stack/web#build": {

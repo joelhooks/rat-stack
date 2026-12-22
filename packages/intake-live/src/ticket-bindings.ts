@@ -1,13 +1,5 @@
+import type { TicketBinding, TicketBindingStub } from "@rat-stack/core/intake";
 import { Context, Effect, Layer, Ref } from "effect";
-
-export type TicketBinding = "first" | "same" | "other";
-
-export interface TicketBindingStub {
-  readonly bindTicket: (
-    submissionId: string,
-    expiresAt: number
-  ) => Effect.Effect<TicketBinding>;
-}
 
 export class TicketBindings extends Context.Service<
   TicketBindings,

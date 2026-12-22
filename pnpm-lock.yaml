@@ -1274,9 +1274,6 @@ importers:
       '@rat-stack/core':
         specifier: workspace:*
         version: link:../core
-      '@rat-stack/intake-live':
-        specifier: workspace:*
-        version: link:../intake-live
       '@rat-stack/subscriber-delivery':
         specifier: workspace:*
         version: link:../subscriber-delivery

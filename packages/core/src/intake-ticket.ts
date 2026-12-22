@@ -11,6 +11,8 @@ export const TicketSourceSchema = Schema.String.check(
 
 export type TicketSource = typeof TicketSourceSchema.Type;
 
+export const PAGE_TICKET_PLACEHOLDER = "__INTAKE_PAGE_TICKET__";
+
 export const PAGE_TICKET_SOURCE = Schema.decodeSync(TicketSourceSchema)("page");
 
 export const TicketClaimsSchema = Schema.Struct({
