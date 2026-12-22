@@ -28,7 +28,7 @@ export class GitSnapshotError extends Schema.TaggedError<
   reason: Schema.String,
 }) {
   override get message() {
-    return `${this.reason}: ${this.entry}. The content build reads Git history only through this snapshot, so every checkout renders the same pages. Fix: run \`pnpm git-snapshot\` in a full checkout after your last commit, then commit \`.brain/data/git-snapshot.json\` on its own.`;
+    return `${this.reason}: ${this.entry}. ${this.reason === "Snapshot is stale against this tree; stale or missing source fingerprint" ? "Full-history builds read Git directly; shallow or historyless builds require the committed snapshot." : "This build cannot query Git history directly, so it requires the committed snapshot."} Fix: run \`pnpm git-snapshot\` in a full checkout after changing tracked content, then commit \`.brain/data/git-snapshot.json\` on its own.`;
   }
 }
 
@@ -49,54 +49,60 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
     const inside = yield* spawner.exitCode(command(["rev-parse", "--git-dir"]));
     const checkout = inside === 0;
 
-    if (regenerate && !checkout) {
+    const hasFullHistory = checkout
+      ? yield* Effect.gen(function* detectHistory() {
+          const shallowFile = path.resolve(
+            root,
+            (yield* spawner.string(
+              command(["rev-parse", "--git-path", "shallow"])
+            )).trim()
+          );
+
+          if (!(yield* fs.exists(shallowFile))) {
+            return true;
+          }
+
+          const boundaries = (yield* fs.readFileString(shallowFile))
+            .split("\n")
+            .filter((line) => line.length > 0);
+
+          const ancestry = yield* Effect.forEach((boundary: string) =>
+            spawner.exitCode(
+              command(["merge-base", "--is-ancestor", boundary, "HEAD"])
+            )
+          )(boundaries);
+
+          return !ancestry.some((code) => code === 0);
+        })
+      : false;
+
+    if (regenerate && (!checkout || !hasFullHistory)) {
       return yield* new GitSnapshotError({
         entry: snapshotPath,
-        reason: "Snapshot generation requires Git",
+        reason: "Full Git history is required for snapshot generation",
       });
     }
 
-    if (checkout) {
-      const shallowFile = path.resolve(
-        root,
-        (yield* spawner.string(
-          command(["rev-parse", "--git-path", "shallow"])
-        )).trim()
-      );
-
-      const boundaries = (yield* fs.exists(shallowFile))
-        ? (yield* fs.readFileString(shallowFile))
-            .split("\n")
-            .filter((line) => line.length > 0)
-        : [];
-
-      const ancestry = yield* Effect.forEach((boundary: string) =>
-        spawner.exitCode(
-          command(["merge-base", "--is-ancestor", boundary, "HEAD"])
-        )
-      )(boundaries);
-
-      if (ancestry.some((code) => code === 0)) {
-        return yield* new GitSnapshotError({
-          entry: snapshotPath,
-          reason: "Full Git history is required",
-        });
-      }
-    }
-
-    const loaded = regenerate
-      ? ({ files: {}, queries: {}, version: 1 } satisfies typeof Snapshot.Type)
-      : yield* fs.readFileString(path.join(root, snapshotPath)).pipe(
-          Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Snapshot))),
-          Effect.mapError(
-            (cause) =>
-              new GitSnapshotError({
-                cause,
-                entry: snapshotPath,
-                reason: "Missing or invalid snapshot",
-              })
-          )
-        );
+    const loaded =
+      regenerate || hasFullHistory
+        ? ({
+            files: {},
+            queries: {},
+            version: 1,
+          } satisfies typeof Snapshot.Type)
+        : yield* fs.readFileString(path.join(root, snapshotPath)).pipe(
+            Effect.flatMap(
+              Schema.decodeEffect(Schema.fromJsonString(Snapshot))
+            ),
+            Effect.mapError(
+              (cause) =>
+                new GitSnapshotError({
+                  cause,
+                  entry: snapshotPath,
+                  reason: "Missing or invalid snapshot",
+                })
+            )
+          );
 
     const queries = new Map(Object.entries(loaded.queries));
     const files = new Map(Object.entries(loaded.files));
@@ -107,14 +113,7 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
       const key = JSON.stringify(["rat-stack", ...args]);
       const stored = queries.get(key);
 
-      if (!regenerate && stored === undefined) {
-        return yield* new GitSnapshotError({
-          entry: key,
-          reason: "Missing snapshot entry",
-        });
-      }
-
-      if (!checkout) {
+      if (!hasFullHistory) {
         if (stored === undefined) {
           return yield* new GitSnapshotError({
             entry: key,
@@ -154,16 +153,6 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
         )
       );
 
-      if (!regenerate && actual !== stored) {
-        return yield* new GitSnapshotError({
-          entry: key,
-          reason:
-            args[0] === "log"
-              ? "Snapshot is stale against this tree; history changed, for example by a squash or rebase. History query changed"
-              : "Snapshot is stale against this tree; Git query output changed",
-        });
-      }
-
       queries.set(key, actual);
 
       return actual;
@@ -185,7 +174,7 @@ export const openGitSnapshot = Effect.fn("openGitSnapshot")(
 
       const actual = yield* hash(Digest.sha256, text);
 
-      if (!regenerate && files.get(sourcePath) !== actual) {
+      if (!hasFullHistory && !regenerate && files.get(sourcePath) !== actual) {
         return yield* new GitSnapshotError({
           entry: sourcePath,
           reason:
