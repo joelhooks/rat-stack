@@ -1,0 +1,293 @@
+---
+title: "Crypto-shredding"
+description: "The standard for erasing a person from a cartridge: seal personal fields under a key kept per person, then destroy that key."
+plain: "Seal personal data under one key per person. Destroy the key and every copy goes dark, including backups and exports."
+diagram: |-
+  email + subscriber id
+    │ seal under their key
+    ▼
+  event, view, backup, export
+    │ all hold ciphertext
+    ▼
+  destroy the key
+    │
+    ▼
+  every copy opens as None
+group: system
+prerequisites: ["/systems/catalog"]
+terms:
+  - "crypto-shredding"
+  - "sealed value"
+  - "key store"
+  - "erasure log"
+sources:
+  - url: https://alchemy.run/domain/crypto-shredding
+    title: "Crypto-shredding"
+    publisher: "Alchemy"
+    note: "Vault, key stores, key wraps, retries, restores and the reuse option."
+    accessed: "2026-12-21"
+  - url: https://alchemy.run/domain/sealed-value
+    title: "Sealed Value"
+    publisher: "Alchemy"
+    note: "What a model sees of a sealed field, and what stays plain."
+    accessed: "2026-12-21"
+  - url: https://alchemy.run/domain/erasing-personal-data
+    title: "Erasing personal data"
+    publisher: "Alchemy"
+    note: "How to choose between keeping data out, rewriting events, and sealing."
+    accessed: "2026-12-21"
+  - url: https://github.com/alchemy-run/alchemy/blob/b4c69bb2c9ff37ff73d05f1a8a1048367803b82f/packages/domain/src/Vault.ts
+    title: "Vault.ts at b4c69bb"
+    publisher: "GitHub alchemy-run/alchemy"
+    note: "Sealed, Vault, SubjectShredded, VaultMissing and Unsealed at the gate revision."
+    accessed: "2026-12-21"
+  - url: https://github.com/alchemy-run/alchemy/blob/b4c69bb2c9ff37ff73d05f1a8a1048367803b82f/packages/domain/src/KeyWrap.ts
+    title: "KeyWrap.ts at b4c69bb"
+    publisher: "GitHub alchemy-run/alchemy"
+    note: "Root key wrapping, receipt digests and intermediate keys."
+    accessed: "2026-12-21"
+  - url: https://github.com/alchemy-run/alchemy/pull/4282
+    title: "A shredded subject stays shredded"
+    publisher: "GitHub alchemy-run/alchemy"
+    note: "Adds the destroyed-key record, SubjectShredded and the reuse option after beta.88."
+    accessed: "2026-12-21"
+  - url: https://github.com/alchemy-run/alchemy/pull/4386
+    title: "Detect changed sealed text on command retries"
+    publisher: "GitHub alchemy-run/alchemy"
+    note: "Adds keyed receipt digests, so changed text under one command ID is refused."
+    accessed: "2026-12-21"
+---
+
+## What it does
+
+An event log keeps everything, and so do its backups and exports. Deleting a row leaves the other copies readable.
+
+Crypto-shredding encrypts personal fields under one key per person. That person is the subject. Destroy the key and every copy becomes unreadable.
+
+[Alchemy Domain](/lore/alchemy-domain) supplies four parts:
+
+- `Domain.Sealed` declares the field.
+- `Domain.Vault` seals, opens and shreds.
+- `Domain.KeyStore` holds one key per subject.
+- `Domain.KeyWrap` encrypts each stored key under a root key.
+
+This page is the design rule for every [cartridge](/lore/cartridges) that stores personal data. No cartridge uses `Domain.Sealed` today, because the pinned [Alchemy](/skills/learn-alchemy) release has no Vault. See [the pin gate](#pin-gate).
+
+### Choose how to erase
+
+Alchemy names three ways. Take the first one that fits.
+
+1. **Keep it out of the events.** Record an ID in the event, and keep what it identifies in a store of your own. Erasure is one delete. This is the cheapest choice while you are still designing.
+2. **Rewrite the events.** Use this when a rule compares the value, the value must be unique, or it is already in the log as plain text.
+3. **Seal and shred.** Use this when the model only carries the value and copies leave for places you cannot rewrite.
+
+A model cannot read a sealed value. A value that a rule compares, sorts or looks up can never be sealed.
+
+At the current pin only the first way exists. `Rewrite` and the Vault both need [a newer release](#pin-gate).
+
+## The standard
+
+### Sealed fields and subjects
+
+- Seal values that identify or describe a person, when no rule reads them. Examples are a name, an email, an address, a phone number and free text.
+- Use one opaque random subject ID per person. Never use an email, a handle, or an unkeyed hash of either. A shredded subject's ID stays in the key store.
+- Put the subject ID in the command input and select the instance with `keyOf`. A transition rule sees the command, so the ID must be there.
+- `decide` must refuse a value whose `subject` is someone else. The caller picks the subject. A value sealed under another person's key survives this person's erasure.
+- Declare the same check as a `transitions` rule, so `Verify.model` proves it for every command.
+- Never read `box` in `decide`, `evolve` or a rule. It is ciphertext and changes on every seal. The prover does not catch this, so a reviewer must.
+- Open a value where it is served, after the authorization check. Handle `None` every time.
+- Keep opened values out of command replies, projections, logs and spans. Shredding cannot reach a plain copy.
+
+```ts nocheck="Needs the Domain Vault, which the pinned beta.87 does not ship; checked against alchemy b4c69bb." title="The subject check, stated twice"
+export const Subscriber = Domain.Aggregate("Subscriber", {
+  // ids, state, commands and evolve omitted
+  keyOf: (command) => command.subscriberId,
+  transitions: {
+    AnEmailIsSealedForItsSubscriber: ({ command, after }) =>
+      after.email === null || after.email.subject === command.subscriberId,
+  },
+  decide: {
+    ImportSubscriber: (state, { subscriberId, email }) => {
+      if (state.status === "erased") {
+        return new SubscriberErasedAlready({});
+      }
+
+      return email.subject === subscriberId
+        ? [new EmailRecorded({ email })]
+        : new NotYourEmail({});
+    },
+  },
+});
+```
+
+### What stays outside the box
+
+These must survive an erasure, so they stay plain:
+
+- Money, ledger totals, inventory and quota counts.
+- State flags such as `erased`, `unsubscribed` and `shipped`.
+- Audit timestamps, command IDs, and opaque IDs.
+- Consent records: the version shown, the time, and the source. Keep the person's details out of them.
+- A keyed hash for suppression or duplicate checks.
+
+Compute that hash as HMAC-SHA-256 over the normalized value, under a secret held apart from the rows. A plain SHA-256 of an email can be guessed from a list of emails. A keyed hash still points at one person, so treat it as personal data and record why it is kept.
+
+### Key custody
+
+- Keep the key store apart from the events and aggregates. A backup that holds both the key and the ciphertext undoes the erasure.
+- On Cloudflare, use `Domain.HostKeyStore`, or `D1KeyStore` over a database that holds nothing else.
+- Wrap every production key with `DomainCloudflare.SecretKeyWrap`, `DomainAWS.KmsKeyWrap` or `DomainGCP.KmsKeyWrap`. `Domain.RootKeyWrap` fits a self-hosted root key.
+- `Domain.NoKeyWrap` and `Domain.MemoryKeyStore` are for tests and local runs only.
+- `Alchemy.Random` keeps the root key in Stack state. Guard that state like the secret itself.
+- Do not rotate a root key on its own. Upstream unwraps with the current root only, so every live key fails until it is wrapped again.
+- Leave `intermediateKey` off by default. It saves KMS calls, but one leaked process key then opens many subjects.
+
+### Backups and restores
+
+- Turn off point-in-time recovery for the key store where the provider allows it. DynamoDB and Firestore do. D1 Time Travel and [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) recovery reach back up to 30 days.
+- Keep an erasure log outside the key store and its backups. Each entry holds the subject ID, the reuse policy and the time.
+- To restore lost keys, insert only rows the live store lacks, with `ON CONFLICT DO NOTHING`. Leave out every subject erased after the backup was taken.
+- That second rule matters for `{ reuse: true }`. It deletes the row, so a plain insert brings the erased key back.
+- After rewinding a whole store, replay every log entry newer than the restore point with its recorded policy.
+- Say when erasure is complete: after the shred, or after the last backup that holds the key expires.
+
+### Reuse policy
+
+`vault.shred(subject)` is permanent. The store keeps a `destroyed` record and refuses to seal for that subject again. `vault.shred(subject, { reuse: true })` removes the record, so a later seal makes a new key. Old values stay unreadable either way.
+
+Every sealed model declares its choice:
+
+- **One-time requests, applications, support reports:** `false`. A new request gets a new ID.
+- **People in private notes, messages or loops:** `false`. A person who returns gets a new subject ID.
+- **Accounts that own nothing after deletion:** `false`.
+- **Email lists, subscribers and course customers:** `true`. People leave and come back.
+- **Tenants that can sign up again:** `true`.
+
+With `true`, the vault refuses nothing that arrives late. The aggregate must keep a plain `erased` state and refuse imports and retries. Only a command that records fresh consent may leave that state, with a new command ID. An old command ID fails with `CommandIdReused`, because the new key gives a new receipt digest.
+
+With `false`, a late command dies with `SubjectShredded`. `vault.seal` fails with it as a typed error, but sending the command raises it as a [defect](/lore/effect-basics). Map it to a named refusal at the public boundary.
+
+### Erase in this order
+
+1. Record the erase request in the aggregate, so a crash leaves work that recovery can find.
+2. Write the suppression hash, when the archetype needs one.
+3. Append the subject to the erasure log.
+4. Shred the key.
+5. Delete plain copies: projections, search indexes, exports and logs. Forward the erasure to every processor that received the data.
+6. Open one known value, expect `None`, and record completion.
+
+### Required tests
+
+Each cartridge that seals a field ships all of these:
+
+- **Seal:** the event holds `Domain.sealedInTest(field, subject, value)`.
+- **Open:** an authorized query returns the value, and an unauthorized one is refused.
+- **Shred:** after `Story.shred(subject)`, the query returns its empty answer.
+- **Cross-subject:** a value sealed for someone else is refused, and nothing is recorded.
+- **After the shred:** the declared reuse policy holds. `Story.shred` takes no reuse option, so test `true` with a Vault [Layer](/lore/layers-make-dependencies-explicit).
+- **Proof:** `Verify.model` lists the subject rule under `require.proved`. Remove the check from `decide` and confirm the proof fails.
+
+```ts nocheck="Needs the Domain Vault, which the pinned beta.87 does not ship; checked against alchemy b4c69bb." title="Seal, open and shred in one story"
+it.effect("a sealed email opens until its key is destroyed", () =>
+  story(
+    Story.when(new ImportSubscriber({ subscriberId: id, email: mail(id) })),
+    Story.then(Subscriber.ref(id), new EmailRecorded({ email: sealed })),
+    Story.query(SubscriberEmail, { subscriberId: id }, { email: address }),
+    Story.shred(id),
+    Story.query(SubscriberEmail, { subscriberId: id }, { email: null })
+  )
+);
+```
+
+### Pin gate
+
+Adopt `Domain.Sealed` only on a published release that contains [pull request 4282](https://github.com/alchemy-run/alchemy/pull/4282) and [pull request 4386](https://github.com/alchemy-run/alchemy/pull/4386). Both merged after `2.0.0-beta.88`. The first candidate is `2.0.0-beta.89`.
+
+- `2.0.0-beta.87`, the repository pin, has no Vault, no `Rewrite` and no `Verify`.
+- `2.0.0-beta.88` has the first Vault. Do not adopt it. A shred there only deletes the key, so a late command makes a new one and stores the person again. A retry with changed text also returns the first receipt.
+
+Before adopting a candidate:
+
+1. Check that the published package exports `Domain.SubjectShredded` and `Domain.DestroyedKey`.
+2. Move `alchemy`, `@alchemy.run/domain` and the provider packages together, at exact versions.
+3. Run the tests above on one cartridge before sealing a second.
+
+### Cartridges that will seal
+
+- **`loops`:** a private model with no deployed mount in this repository. ([model](https://github.com/joelhooks/rat-stack/blob/main/packages/loops/src/loop.ts), [decision](https://github.com/joelhooks/rat-stack/blob/main/packages/loops/src/decision.ts))
+  - Sealed: `title` and `summary` in `LoopOpened`, and the `title` inside an `Open` decision.
+  - Subject: `person`, which must become an opaque ID.
+  - Reuse: `false`.
+  - Plain: `scope`, `action`, `state`, times, and the event, source, loop and project IDs.
+  - Extra work: the runner ranks candidates by title words, so it must open titles through the Vault.
+
+### Cartridges that keep their own erase path
+
+- **`swag` and `apps/swag`:** keep [the sealed contact vault](/systems/swag). The `Shelf` log holds keyed hashes and never the address. HPKE lets the site seal an address that no [Worker](/lore/workers-answer-requests-durable-objects-own-named-state) can open, and a symmetric Vault would give that up. Each drop's private key and pepper are destroyed after its last retention window.
+- **`intake-live`:** keep the seam, and fix its custody when it is next changed. It already seals answers under a random key per contact. That key is unwrapped and sits in the same Durable Object as the ciphertext, so one restore returns both. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/intake-live/src/sealed-intake-events.ts))
+- **`intake-live` Basin mirror:** do not mount it as written. Its rows hold plain email, name and answers, and an erase only appends a marker. Nothing in this repository mounts it. Send `sealedResult` rows first. ([rows](https://github.com/joelhooks/rat-stack/blob/main/packages/intake-live/src/intake-rows.ts))
+- **`interest`:** keep row deletion, a 24-hour contact deadline and the sticky [erase marker](/systems/interest). The contact key derives from one shared secret, so destroying it cannot erase one person. Email signups are addressed by email, so they cannot be sealed. ([store](https://github.com/joelhooks/rat-stack/blob/main/packages/interest/src/join-contact-store.ts))
+- **`subscriber-delivery`:** nothing to seal. It stores nothing and forwards an email to Drovr. The erase report names each submission whose erasure must be forwarded. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/subscriber-delivery/src/drovr-intake.ts))
+- **`auth`:** keep row deletion. Better Auth looks people up by email, so that column must stay readable. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/auth/src/auth.ts))
+- **`learn-feedback`:** keep row deletion. Feedback rows cascade when the user row goes. No route deletes a user yet, so add one before turning sign-in on. ([schema](https://github.com/joelhooks/rat-stack/blob/main/packages/auth/src/feedback-plugin.ts))
+- **`workshop`:** keep the 14-day expiry and scrubbing in [the help desk](/systems/workshop-help). Its attendee hash is an unkeyed SHA-256 of the email. Move it to a keyed hash with the next attendee list.
+- **`mailwatch`:** keep sender addresses plain. Re-arming a watch compares them with its exclusions. Its log is one private SQLite file on the host. Better: drop `from` from candidates and read it again from the mailbox. ([model](https://github.com/joelhooks/rat-stack/blob/main/packages/mailwatch/src/mailwatch-model.ts))
+- **`catalog`:** public handles stay plain, because `RepeatAuthors` groups by them. Agent feedback is free text with no known subject. Scrub it at the boundary now, and use `Rewrite` for removal requests once the pin allows it. ([feedback](https://github.com/joelhooks/rat-stack/blob/main/packages/catalog/src/Feedback/FeedbackDetail.ts))
+- **`events`:** keep [salted visitor hashes](/systems/analytics). It captures no name or email field. In `persistent` mode, a visitor's own cookie is the handle for a removal request. Prefer `daily` mode, where IDs do not repeat on a later day.
+
+### Cartridges with no subject data to erase
+
+- **`mailwatch-gmail-mirror`:** opens the mirror read-only and stores nothing. The mirror's owner erases mail. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/mailwatch-gmail-mirror/src/index.ts))
+- **`crash`:** redacts emails, addresses, tokens and queries before the archive write. Objects have random names. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/crash/src/crash.ts))
+- **`observability`:** stores nothing and redacts incident messages. It logs pathnames, so keep people out of paths. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/observability/src/request-incidents.ts))
+- **`private-wiki`:** serves files the host supplies. Its session holds a scope and two times. The corpus owner erases source material. ([gate](https://github.com/joelhooks/rat-stack/blob/main/packages/private-wiki/src/gate.ts))
+- **`x`:** has no cache or store. Audit records hold the caller, action, time and count. ([audit](https://github.com/joelhooks/rat-stack/blob/main/packages/x/src/audit.ts))
+- **`iphone`:** has no store. Location and screen content return to the caller and stay out of audit records. ([driver](https://github.com/joelhooks/rat-stack/blob/main/packages/iphone/src/driver.ts))
+- **`memes`, `wiki`, `standards` and `vendor-watch`:** these Domain models declare no field for a person.
+
+### The Drovr seam
+
+Drovr is the first product this standard should reach. It keeps an email list, so erased people must stay suppressed, and some come back.
+
+- **Subject:** a random `subscriberId`, created once and never derived from the email.
+- **Sealed:** email, name, and any custom field that describes the person.
+- **Plain:** status, consent version and time, list and campaign IDs, send counts, and bounce class.
+- **Lookup and suppression:** one record per email, keyed by HMAC-SHA-256 of the normalized address under a list secret. It holds the `subscriberId` and a `suppressed` flag. Store the secret's version, because changing the secret orphans every record.
+- **Import:** compute the hash first. If the record is suppressed, stop before sealing anything.
+- **Send:** check suppression, open the email in the send step, and keep the opened address out of the send log.
+- **Erase:** record the erasure on the subscriber, set `suppressed`, add the erasure log entry, then call `vault.shred(subscriberId, { reuse: true })`. Forward the erasure to the email provider.
+- **Return:** only a command that carries fresh consent clears `suppressed` and seals the email again, with a new command ID.
+- **Keys:** `D1KeyStore` over its own database, wrapped by `SecretKeyWrap` from Secrets Store. Use `KmsKeyWrap` if sending moves to AWS.
+
+This test uses the live Vault, because `Story.shred` cannot express reuse:
+
+```ts nocheck="Needs the Domain Vault, which the pinned beta.87 does not ship; checked against alchemy b4c69bb." title="A late import is refused, and a person can return"
+const before = yield* vault.seal(Email, id, address);
+const add = { subscriberId: id, email: mail(id) };
+
+yield* subscribers.send(new ImportSubscriber(add), { commandId: "import-1" });
+yield* subscribers.send(new EraseSubscriber({ subscriberId: id }));
+yield* vault.shred(id, { reuse: true });
+
+const late = yield* subscribers
+  .send(new ImportSubscriber(add), { commandId: "import-2" })
+  .pipe(Effect.flip);
+
+expect(late).toEqual(new SubscriberErasedAlready({}));
+
+yield* subscribers.send(new Resubscribe(add), { commandId: "return-1" });
+expect(yield* vault.open(Email, before)).toEqual(Option.none());
+```
+
+Whether a suppression hash may be kept after an erasure request is a policy decision. Record who made it and why.
+
+## How to check
+
+- Read the checklist in [scope-private-data](https://github.com/joelhooks/rat-stack/blob/main/skills/rat-stack-mode/principles/scope-private-data.md) before adding a field that describes a person.
+- Run `pnpm --filter @rat-stack/swag test` for sealing, a swapped row, deletion on each closing event, and a retry after deletion.
+- Run `pnpm --filter @rat-stack/intake-live test` for per-contact sealing, erasure and the Basin mirror rows.
+- Run `pnpm --filter @rat-stack/interest test` for erase markers, retention deadlines and recovery.
+- Confirm that no package uses the Vault yet: `rg "Domain\.(Sealed|Vault)" packages apps` prints nothing.
+- Check a candidate release: `npm pack @alchemy.run/domain@<version>`, then search `src/Vault.ts` for `SubjectShredded`.
+
+The three examples passed on December 21, 2026 against Alchemy commit `b4c69bb`, in a scratch project outside this repository. `Verify.model` proved the subject rule. Without the subject check, it failed and printed the command that broke the rule. The run used in-memory keys. Deployed key stores, root key custody and backup expiry are unchecked.
