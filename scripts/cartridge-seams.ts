@@ -172,6 +172,11 @@ export const unmountedCartridges = [
   },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
   {
+    name: "json-render-effect-ui",
+    specifier: "@rat-stack/json-render-effect-ui",
+    dependents: [],
+  },
+  {
     name: "judge-router",
     specifier: "@rat-stack/judge-router",
     dependents: ["packages/intake-live"],

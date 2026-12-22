@@ -1,0 +1,51 @@
+{
+  "name": "@rat-stack/json-render-effect-ui",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "pnpm run --silent build"
+  },
+  "dependencies": {
+    "@json-render/core": "0.23.1",
+    "effect": "4.2.0",
+    "json-render-effect-ui": "0.2.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Render json-render specs as Effect UI views with validated host messages.",
+      "dependency": "json-render-effect-ui",
+      "resources": {
+        "summary": "Pure view functions. No bindings, storage or cloud resources.",
+        "sourcePath": "packages/json-render-effect-ui/src/index.ts",
+        "exportName": "JsonRender"
+      },
+      "pullOut": "Replace the host view adapter with a native Effect UI view, drop JsonRender.layer and remove the workspace dependency and package."
+    }
+  }
+}

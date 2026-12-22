@@ -368,6 +368,9 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
 - **`@rat-stack/devtools`**:
   - Path: `packages/devtools`
   - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls
+- **`@rat-stack/json-render-effect-ui`**:
+  - Path: `packages/json-render-effect-ui`
+  - Role: Optional `JsonRender.layer` renders json-render specs in Effect UI. The host owns state, messages and commands. No app mounts it by default.
 - **`@rat-stack/warm-check`**:
   - Path: `packages/warm-check`
   - Role: Development-only type checks and pinned declaration lookups from one warm patched `tsc` per checkout. The read-only tools `check_types`, `find_symbol`, `read_symbol` and `warm_status` appear only with the CLI's `--devtools`. A warm answer needs a passing canary and source text that matches disk; otherwise the check runs cold. A check that cannot finish fails instead of returning an empty list. Only `apps/cli/src/warm-check.ts` imports it, and it must never reach a deployed bundle. `pnpm check` is still the gate.

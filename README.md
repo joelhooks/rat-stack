@@ -48,7 +48,7 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
 
 ## Workspace layout
 
-There are 8 apps and 43 packages. Each is named `@rat-stack/<directory>`, except the four server apps: `catalog-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
+There are 9 apps and 45 packages. Each is named `@rat-stack/<directory>`, except the five server apps: `catalog-server`, `decision-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
 
 ### Apps
 
@@ -104,6 +104,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 - **`packages/code-snippets`**: build-only, source-checked code excerpts
 - **`packages/og`**: build-only social cards
 - **`packages/motion`**: easing, tweens, springs, and interpolation, with an optional Effect UI adapter
+- **`packages/json-render-effect-ui`**: optional renderer for json-render specs in Effect UI views
 
 ### Domain models with a server
 
