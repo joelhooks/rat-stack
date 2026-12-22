@@ -385,6 +385,6 @@ export const typeSafeJudgeLayer = (
         };
       });
 
-      return Judge.of({ ask });
+      return Judge.of({ ask, model: pinnedModel });
     })
   );

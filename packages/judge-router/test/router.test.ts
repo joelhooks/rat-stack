@@ -326,7 +326,10 @@ describe("makeJudgeRouter invariants", () => {
           .pipe(Effect.provide(layer));
 
         expect(callCount).toBe(2);
-        expect(replayShadow.receipt.judgeStatus).toBe("replayed-completed");
+        expect(replayShadow.receipt).toEqual({
+          ...shadowResult.receipt,
+          judgeStatus: "replayed-completed",
+        });
 
         const uncertainLayer = Layer.mergeAll(
           Judge.testLayer(() =>
@@ -354,6 +357,47 @@ describe("makeJudgeRouter invariants", () => {
 
         expect(activeUncertain.receipt.confidenceHold).toBe(true);
         expect(activeUncertain.action).toBe("check_in");
+      })
+  );
+
+  it.effect(
+    "fails terminally when an answer comes from a model the judge did not advertise",
+    () =>
+      Effect.gen(function* verifyAdvertisedModel() {
+        let judgeCalls = 0;
+        const ledger = yield* makeMemoryAdmissionLedger();
+
+        const result = yield* router
+          .route(
+            makeBaseEvent({
+              facts: { dueBeforeReview: true, needsOwner: true },
+              sourceRevision: "rev-other-model",
+            }),
+            { mode: "active", passId: "pass-model" }
+          )
+          .pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                Judge.testLayer(() => {
+                  judgeCalls += 1;
+
+                  return Effect.succeed(
+                    makeChoiceResult(
+                      "dispatch_tier",
+                      { check_in: 0.9, now: 0.1 },
+                      "req-other-model"
+                    )
+                  );
+                }, "jev-1.14.0"),
+                Layer.succeed(AdmissionLedger, ledger),
+                ReceiptSink.noop
+              )
+            )
+          );
+
+        expect(result.receipt.failureTag).toBe("JudgeModelMismatch");
+        expect(result.action).toBe("now");
+        expect(judgeCalls).toBe(1);
       })
   );
 

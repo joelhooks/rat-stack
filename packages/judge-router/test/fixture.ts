@@ -1,6 +1,49 @@
 import { Schema } from "effect";
 
-import type { ChoiceQuestion, RouterSpec } from "../src/index.js";
+import type {
+  ChoiceQuestion,
+  JudgeResult,
+  LaneAverageAudit,
+  RouterSpec,
+} from "../src/index.js";
+import { DEFAULT_JEV_MODEL, LANE_AVERAGE_ALGORITHM } from "../src/index.js";
+
+export const syntheticAudit = (
+  chosen: string,
+  other: string,
+  model: string = DEFAULT_JEV_MODEL
+): LaneAverageAudit => {
+  const probabilities = { [chosen]: 0.9, [other]: 0.1 };
+
+  const lane = (requestId: string): JudgeResult => ({
+    answers: {
+      synthetic: {
+        choice: chosen,
+        confidence: 0.9,
+        probabilities,
+        type: "choice",
+      },
+    },
+    inputTokens: 40,
+    latencyMs: 0,
+    model,
+    outputTokens: 10,
+    requestId,
+  });
+
+  return {
+    algorithm: LANE_AVERAGE_ALGORITHM,
+    averagedProbabilities: probabilities,
+    canonical: lane("synthetic-canonical"),
+    canonicalOrder: [chosen, other],
+    chosen,
+    confidence: 0.9,
+    margin: 0.8,
+    questionKey: "synthetic",
+    reversed: lane("synthetic-reversed"),
+    reversedOrder: [other, chosen],
+  };
+};
 
 export const SyntheticActionSchema = Schema.Literals([
   "now",

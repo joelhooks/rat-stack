@@ -587,6 +587,10 @@
       "env": ["CI"],
       "outputs": [],
       "inputs": ["$TURBO_DEFAULT$", "README.md", "spec/**"]
+    },
+    "eval:replay": {
+      "dependsOn": ["check", "build", "test"],
+      "outputs": []
     }
   }
 }

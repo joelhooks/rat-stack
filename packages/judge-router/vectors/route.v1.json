@@ -879,8 +879,8 @@
           "expect": {
             "judgeStatus": "replayed-completed",
             "judgeCalls": 0,
-            "gatedAction": "wait",
-            "effectiveAction": "wait",
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
             "confidenceHold": false,
             "failureTag": null
           }
@@ -1067,6 +1067,43 @@
             "sourceRevision": "rev-1",
             "contextRevision": "ctx-1",
             "questionSetVersion": "v2"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1",
+            "model": "jev-1.14.0"
           },
           "passId": "pass-1",
           "maxPairsPerPass": 10,

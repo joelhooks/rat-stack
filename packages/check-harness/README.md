@@ -1,6 +1,6 @@
 # Check harness
 
-`@rat-stack/check-harness` gives every deploy check the same verdict format and decides what a verdict means. It depends only on `effect`. [`@rat-stack/deploy`](../deploy/README.md) is its only consumer.
+`@rat-stack/check-harness` gives every check the same verdict format and decides what a verdict means. It depends only on `effect`. [`@rat-stack/deploy`](../deploy/README.md) uses it for deploy checks and [`@rat-stack/judge-router/check`](../judge-router/README.md#evaluate-a-judge) for judge evals.
 
 A `Verdict` has one of four outcomes: `passed`, `not-settled`, `failed` or `errored`.
 
@@ -18,4 +18,4 @@ Run `pnpm --filter @rat-stack/check-harness test`.
 
 ## Remove it
 
-This is a library, so it has no entry in the cartridge catalog. Remove or replace `@rat-stack/deploy` first, then delete this package. It holds no state.
+This is a library, so it has no entry in the cartridge catalog. Remove or replace `@rat-stack/deploy` and `@rat-stack/judge-router/check` first, then delete this package. It holds no state.
