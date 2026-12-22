@@ -65,9 +65,57 @@ export class XSearch extends Context.Service<XSearch, XSearchService>()(
   "@rat-stack/x/ports/XSearch"
 ) {}
 
-export const PostWrite = Schema.Struct({ text: Text });
+export const MaxMediaPerPost = 20;
 
-export const ReplyWrite = Schema.Struct({ postId: XId, text: Text });
+export const MaxMediaAltTextLength = 1000;
+
+export const MediaId = Schema.String.check(Schema.isPattern(/^\d{1,19}$/u));
+
+export const MediaIds = Schema.NonEmptyArray(MediaId).check(
+  Schema.isMaxLength(MaxMediaPerPost)
+);
+
+export const MediaCategory = Schema.Literals([
+  "tweet_image",
+  "tweet_video",
+  "tweet_gif",
+  "dm_image",
+  "dm_video",
+  "dm_gif",
+  "subtitles",
+]);
+
+export const MediaType = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(128)
+);
+
+export const MediaAltText = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MaxMediaAltTextLength)
+);
+
+export const MediaUploadWrite = Schema.Struct({
+  media: Schema.Uint8Array,
+  mediaType: MediaType,
+  mediaCategory: MediaCategory,
+});
+
+export const MediaMetadataWrite = Schema.Struct({
+  mediaId: MediaId,
+  altText: MediaAltText,
+});
+
+export const PostWrite = Schema.Struct({
+  text: Text,
+  mediaIds: Schema.optionalKey(MediaIds),
+});
+
+export const ReplyWrite = Schema.Struct({
+  postId: XId,
+  text: Text,
+  mediaIds: Schema.optionalKey(MediaIds),
+});
 
 export const LikeWrite = Schema.Struct({ postId: XId });
 
@@ -83,6 +131,10 @@ export const ArticleId = Schema.String.check(
 );
 
 export const ArticlePublishWrite = Schema.Struct({ draftId: ArticleId });
+
+export const MediaUploadReceipt = Schema.Struct({ mediaId: MediaId });
+
+export const MediaMetadataReceipt = Schema.Struct({ mediaId: MediaId });
 
 export const PostReceipt = Schema.Struct({ postId: XId });
 
@@ -100,6 +152,12 @@ export const DraftReceipt = Schema.Struct({ draftId: ArticleId });
 export const PublishReceipt = Schema.Struct({ articleId: ArticleId });
 
 export interface XWriterService {
+  readonly mediaUpload: (
+    input: typeof MediaUploadWrite.Type
+  ) => ProviderRead<typeof MediaUploadReceipt.Type>;
+  readonly mediaMetadata: (
+    input: typeof MediaMetadataWrite.Type
+  ) => ProviderRead<typeof MediaMetadataReceipt.Type>;
   readonly post: (
     input: typeof PostWrite.Type
   ) => ProviderRead<typeof PostReceipt.Type>;
