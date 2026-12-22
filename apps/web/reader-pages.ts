@@ -54,10 +54,10 @@ const preparedError = Effect.fnUntraced(function* preparedError(root: string) {
   return `export const readerErrorTemplate = ${encoded};`;
 }, Effect.provide(NodeServices.layer));
 
-export interface ReaderPagesPluginOptions {
-  readonly prepare?: (
-    root: string
-  ) => Effect.Effect<PreparedReaderBuild, unknown>;
+type PrepareReaderError = Effect.Error<ReturnType<typeof prepareReader>>;
+
+export interface ReaderPagesPluginOptions<E = PrepareReaderError> {
+  readonly prepare?: (root: string) => Effect.Effect<PreparedReaderBuild, E>;
 }
 
 export interface ReaderPagesConfig {
@@ -66,8 +66,14 @@ export interface ReaderPagesConfig {
   readonly root: string;
 }
 
-export const readerPagesHooks = (options: ReaderPagesPluginOptions = {}) => {
-  const prepareFor = options.prepare ?? prepareReader;
+export const readerPagesHooks = <E = PrepareReaderError>(
+  options: ReaderPagesPluginOptions<E> = {}
+) => {
+  const prepareFor: (
+    root: string
+  ) => Effect.Effect<PreparedReaderBuild, E | PrepareReaderError> =
+    options.prepare ?? prepareReader;
+
   let root = fileURLToPath(new URL(".", import.meta.url));
   let prepared: PreparedReaderBuild | undefined;
   let attempts = 0;

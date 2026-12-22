@@ -43,7 +43,7 @@ const PlantedPrepareFailure = Schema.TaggedStruct("PlantedPrepareFailure", {
   call: Schema.Int,
 });
 
-const driven = (options: ReaderPagesPluginOptions) => {
+const driven = <E>(options: ReaderPagesPluginOptions<E>) => {
   const hooks = readerPagesHooks(options);
 
   const loadModule = (id: string) => Effect.promise(() => hooks.load(id));

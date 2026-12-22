@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The seam test writes a planted fence module and runs the real effect-tsrs checker on it.
+// @effect-diagnostics nodeBuiltinImport:off -- The seam test writes a planted fence module and runs the real effect-tsgo checker on it.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -167,7 +167,7 @@ describe("doc fence extraction", () => {
 
 const siteRoot = path.resolve(import.meta.dirname, "..");
 
-const checker = path.resolve(siteRoot, "../../node_modules/.bin/effect-tsrs");
+const checker = path.resolve(siteRoot, "../../node_modules/.bin/effect-tsgo");
 
 const typecheckFence = (value: string) => {
   const directory = mkdtempSync(path.join(siteRoot, "dist/doc-fence-plant-"));
@@ -196,11 +196,11 @@ const typecheckFence = (value: string) => {
     return spawnSync(
       checker,
       [
-        "diagnostics",
-        "--project",
+        "tsrs",
+        "--noEmit",
+        "--listFiles",
+        "-p",
         path.join(directory, "tsconfig.json"),
-        "--strict",
-        "--type-check",
       ],
       { cwd: siteRoot, encoding: "utf-8" }
     );
@@ -217,7 +217,7 @@ describe("doc fence typecheck", () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain(
-      "_brain/resources/lore/planted.svx/L7.ts"
+      "_brain/resources/lore/planted.svx/L7.ts("
     );
   });
 
@@ -226,8 +226,8 @@ describe("doc fence typecheck", () => {
       'import { Effect } from "effect";\n\nexport const answer = Effect.succeed(42);'
     );
 
-    expect(result.stdout + result.stderr).toContain("1 files checked");
-    expect(result.stdout + result.stderr).toContain("0 TypeScript diagnostics");
+    expect(result.stdout).toContain("_brain/resources/lore/planted.svx/L7.ts");
+    expect(result.stdout + result.stderr).not.toMatch(/ TS\d+:/u);
     expect(result.status).toBe(0);
   });
 });

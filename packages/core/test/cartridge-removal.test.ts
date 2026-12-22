@@ -270,14 +270,8 @@ const overlay = Effect.fnUntraced(function* overlay(
 
     const handle = yield* spawner.spawn(
       ChildProcess.make(
-        path.join(root, "node_modules/.bin/effect-tsrs"),
-        [
-          "diagnostics",
-          "--project",
-          "tsconfig.json",
-          "--strict",
-          "--type-check",
-        ],
+        path.join(root, "node_modules/.bin/effect-tsgo"),
+        ["tsrs", "--noEmit", "-p", "tsconfig.json"],
         { cwd }
       )
     );
@@ -346,7 +340,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
           );
           const planted = yield* check();
           expect(planted.imports).toEqual(["worker.ts"]);
-          expect(planted.status, planted.output).toBe(1);
+          expect(planted.status, planted.output).not.toBe(0);
           expectMissing(planted.output, "worker.ts", specifier);
         })
     );
@@ -371,7 +365,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
           );
           const planted = yield* check();
           expect(planted.imports).toEqual(["command.ts"]);
-          expect(planted.status, planted.output).toBe(1);
+          expect(planted.status, planted.output).not.toBe(0);
           expectMissing(planted.output, "command.ts", specifier);
         })
     );
@@ -474,7 +468,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
 
           const planted = yield* check();
           expect(planted.imports).toEqual([probe]);
-          expect(planted.status, planted.output).toBe(1);
+          expect(planted.status, planted.output).not.toBe(0);
 
           for (const { specifier } of unmountedCartridges) {
             expectMissing(planted.output, probe, specifier);
@@ -589,7 +583,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
           );
 
           const planted = yield* check();
-          expect(planted.status, planted.output).toBe(1);
+          expect(planted.status, planted.output).not.toBe(0);
           expectMissing(planted.output, "private-worker.ts", specifier);
         })
     );
@@ -601,7 +595,7 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
       Effect.gen(function* checkDatabaseDependency() {
         const { check, restore } = yield* overlay("database");
         const result = yield* check();
-        expect(result.status, result.output).toBe(1);
+        expect(result.status, result.output).not.toBe(0);
 
         expectMissing(result.output, "auth.ts", "@rat-stack/database");
 

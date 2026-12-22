@@ -17,6 +17,23 @@
           "effect/http/HttpRouter",
           "effect/http/HttpServerRequest",
           "effect/http/HttpServerResponse"
+        ],
+        "overrides": [
+          {
+            "include": ["../spec/test/fixtures/local-storage.ts"],
+            "options": {
+              "allowedUnstableApis": ["effect/FileSystem#FileSystem"]
+            }
+          },
+          {
+            "include": ["../spec/test/fixtures/runtime-services.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "@effect/platform-node-shared/NodeCrypto#layerSecureRandom",
+                "@effect/platform-node/NodeServices#layer"
+              ]
+            }
+          }
         ]
       }
     ]
