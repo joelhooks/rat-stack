@@ -42,8 +42,8 @@
         "sourcePath": "apps/memes/src/memes-worker.ts",
         "exportName": "MemeImages"
       },
-      "pullOut": "Remove the memes declarations, takedown mail rule and outputs from apps/infra/alchemy.run.ts, then delete apps/memes and packages/memes.",
-      "provision": "apps/infra/alchemy.run.ts",
+      "pullOut": "Switch apps/infra/src/memes.ts to its disabled fallback, then delete apps/memes and packages/memes.",
+      "provision": "apps/infra/src/memes.ts",
       "retainedState": "Production retains the Worker, the catalog event log, image bytes and recorded takedowns."
     }
   }

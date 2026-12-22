@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import type { ContactRef, IntakeAdapter } from "@rat-stack/core/intake";
 import { InterestMode, InterestTokens } from "@rat-stack/core/interest";
-import { intakeLiveLayer, intakeInstance } from "@rat-stack/intake-live";
 import { subscriberDeliveryLayer } from "@rat-stack/subscriber-delivery";
 import {
   Config,
@@ -11,7 +11,6 @@ import {
   Redacted,
   Schema,
 } from "effect";
-import { FetchHttpClient } from "effect/http";
 
 import { intakeApplicationsLayer } from "./applications.js";
 import { interestDirectoryLayer } from "./directory.js";
@@ -26,7 +25,13 @@ import { agentSignupLayer } from "./join-layer.js";
 import type { AgentSignupOptions } from "./join-layer.js";
 import { interestOperatorOptions } from "./operator-options.js";
 
-export const declareInterest = Effect.gen(function* declareInterest() {
+const intakeInstance = (actor: ContactRef) => `intake:${actor}`;
+
+const ticketInstance = (nonce: string) => `ticket:${nonce}`;
+
+export const declareInterest = Effect.fnUntraced(function* declareInterest(
+  intake: Option.Option<IntakeAdapter>
+) {
   const interests = yield* Interest;
   const interestIndex = yield* InterestIndex;
   const sweepCron = yield* Cloudflare.Workers.CronEventSource;
@@ -80,27 +85,6 @@ export const declareInterest = Effect.gen(function* declareInterest() {
     return { interest: undefined, joinTokens: undefined, layer: Layer.empty };
   }
 
-  const agentSignup: AgentSignupOptions = {
-    applications: intakeApplicationsLayer(
-      () => interestIndex.getByName("index").applicationIds(),
-      (actor) => interests.getByName(intakeInstance(actor))
-    ),
-    applicationIds: () => interestIndex.getByName("index").applicationIds(),
-    contacts: (submissionId: string) =>
-      interests.getByName(`join:${submissionId}`),
-    intake: intakeLiveLayer({
-      interests: (name) => interests.getByName(name),
-      tokenSecret: interestTokenSecret.value,
-      typesafeApiKey,
-    }).pipe(Layer.provide(FetchHttpClient.layer)),
-    noteApplication: (submissionId) =>
-      interestIndex.getByName("index").noteApplication(submissionId),
-    sweep: {
-      ids: () => interestIndex.getByName("index").pendingIds(),
-      schedule: (run) => sweepCron(SWEEP_PENDING_INTAKE_CRON, () => run),
-    },
-  };
-
   const interestDirectory = interestDirectoryLayer(
     (address) => interests.getByName(address),
     () => interestIndex.getByName("index")
@@ -140,6 +124,39 @@ export const declareInterest = Effect.gen(function* declareInterest() {
     services: interestServices,
   };
 
+  if (Option.isNone(intake)) {
+    return {
+      interest: { ...interest, ...(yield* interestOperatorOptions()) },
+      joinTokens: interestServices,
+      layer: Layer.empty,
+    };
+  }
+
+  const agentSignup: AgentSignupOptions = {
+    applications: intakeApplicationsLayer(
+      () => interestIndex.getByName("index").applicationIds(),
+      {
+        unseal: intake.value.unseal,
+        vault: (actor) => interests.getByName(intakeInstance(actor)),
+      }
+    ),
+    applicationIds: () => interestIndex.getByName("index").applicationIds(),
+    contacts: (submissionId: string) =>
+      interests.getByName(`join:${submissionId}`),
+    intake: intake.value.intake({
+      tickets: (nonce) => interests.getByName(ticketInstance(nonce)),
+      tokenSecret: interestTokenSecret.value,
+      typesafeApiKey,
+      vault: (actor) => interests.getByName(intakeInstance(actor)),
+    }),
+    noteApplication: (submissionId) =>
+      interestIndex.getByName("index").noteApplication(submissionId),
+    sweep: {
+      ids: () => interestIndex.getByName("index").pendingIds(),
+      schedule: (run) => sweepCron(SWEEP_PENDING_INTAKE_CRON, () => run),
+    },
+  };
+
   const joinServices = yield* Layer.build(
     agentSignupLayer(agentSignup, interestServices).pipe(
       Layer.provide(deliveryDeadlineLayer(joinDeliveryDeadlineSeconds))
@@ -158,4 +175,4 @@ export const declareInterest = Effect.gen(function* declareInterest() {
     joinTokens: interestServices,
     layer: Layer.succeedContext(joinServices),
   };
-}).pipe(Effect.provide(Cloudflare.Workers.CronEventSourceLive));
+}, Effect.provide(Cloudflare.Workers.CronEventSourceLive));

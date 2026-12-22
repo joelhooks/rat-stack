@@ -154,6 +154,11 @@
       "import": "./dist/swag.js",
       "default": "./dist/swag.js"
     },
+    "./intake-off": {
+      "types": "./src/intake-off.ts",
+      "import": "./dist/intake-off.js",
+      "default": "./dist/intake-off.js"
+    },
     "./crash-off": {
       "types": "./src/crash-off.ts",
       "import": "./dist/crash-off.js",

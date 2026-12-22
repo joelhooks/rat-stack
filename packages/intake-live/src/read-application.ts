@@ -1,11 +1,11 @@
 import { IntakeAnswersSchema } from "@rat-stack/core/intake";
+import type { SealedRow } from "@rat-stack/core/intake";
 import {
   IntakeApplicationsUnavailable,
   JoinIdentity,
 } from "@rat-stack/core/join-interest";
 import { Effect, Schema } from "effect";
 
-import type { SealedRow } from "./intake-vault.js";
 import { SealedStatementSchema, unsealResult } from "./sealed-intake-events.js";
 
 const Verdict = Schema.Struct({

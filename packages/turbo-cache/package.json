@@ -45,11 +45,11 @@
         "sourcePath": "packages/turbo-cache/src/index.ts",
         "exportName": "turboCache"
       },
-      "pullOut": "Remove the Stack declaration, token handoff and CI credentials.",
+      "pullOut": "Switch apps/infra/src/turbo-cache.ts to its disabled fallback, then remove the package, token handoff and CI credentials.",
       "systems": [
         "turbo-cache"
       ],
-      "provision": "apps/infra/alchemy.run.ts",
+      "provision": "apps/infra/src/turbo-cache.ts",
       "retainedState": "Production resources remain until an operator retires them.",
       "dependency": "alchemy-turbo-cache"
     }

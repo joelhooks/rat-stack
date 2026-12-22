@@ -21,14 +21,11 @@ import {
   JOIN_CONTACT_RETENTION_MILLIS,
 } from "@rat-stack/core/join-interest";
 import {
-  makeMemoryIntakeVault,
-  sealedIntakeEventsLayer,
-} from "@rat-stack/intake-live";
-import {
   Clock,
   Effect,
   Layer,
   Logger,
+  Option,
   Redacted,
   Ref,
   Schema,
@@ -37,8 +34,10 @@ import {
 import * as Arbitrary from "effect/Arbitrary";
 import * as HttpRouter from "effect/http/HttpRouter";
 
+import { makeMemoryIntakeVault } from "../../../../packages/core/test/fixtures/intake-vault-memory.js";
 import { memoryEvents } from "../../src/events.js";
 import { privateHttpTracingLayer } from "../../src/http-privacy.js";
+import { intakeAdapter } from "../../src/intake-live.js";
 import {
   intakeApplicationsLayer,
   joinContactStoreLayer,
@@ -109,6 +108,7 @@ const fixtureStatements = (
 ];
 
 const makeReaderFixture = Effect.gen(function* makeFixture() {
+  const adapter = Option.getOrThrow(intakeAdapter);
   const vault = yield* makeMemoryIntakeVault;
 
   const sealedContacts = yield* Ref.make<ReadonlyMap<string, string>>(
@@ -150,7 +150,14 @@ const makeReaderFixture = Effect.gen(function* makeFixture() {
       Layer.provideMerge(
         Layer.mergeAll(
           InterestTokens.layer(Redacted.make("synthetic-reader-secret")),
-          sealedIntakeEventsLayer.pipe(Layer.provide(vault.layer))
+          adapter.intake({
+            tickets: () => ({
+              bindTicket: () => Effect.die("The reader never binds tickets"),
+            }),
+            tokenSecret: Redacted.make("synthetic-reader-secret"),
+            typesafeApiKey: Option.none(),
+            vault: vault.vault,
+          })
         )
       )
     )
@@ -164,25 +171,10 @@ const makeReaderFixture = Effect.gen(function* makeFixture() {
 
   const reader = yield* IntakeApplications.pipe(
     Effect.provide(
-      intakeApplicationsLayer(
-        () => Ref.get(indexed),
-        (contactRef) => ({
-          intakeRead: () =>
-            vault.contents.pipe(
-              Effect.map((contents) => {
-                const held = contents.get(contactRef);
-
-                return {
-                  key: held?.key,
-                  rows: [...(held?.rows ?? [])].map(([id, sealed]) => ({
-                    id,
-                    sealed,
-                  })),
-                };
-              })
-            ),
-        })
-      ).pipe(Layer.provide(Layer.succeedContext(services)))
+      intakeApplicationsLayer(() => Ref.get(indexed), {
+        unseal: adapter.unseal,
+        vault: vault.vault,
+      }).pipe(Layer.provide(Layer.succeedContext(services)))
     )
   );
 

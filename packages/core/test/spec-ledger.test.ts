@@ -52,8 +52,8 @@ it.effect(
         "bounded-checked": 5,
         "property-tested": 8,
         "lint-fenced": 3,
-        "review-only": 1,
-        "not-checked": 11,
+        "review-only": 2,
+        "not-checked": 12,
       });
 
       for (const law of Object.values(report.byLaw)) {

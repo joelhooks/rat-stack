@@ -46,7 +46,7 @@ To stop serving, plan removal of the custom domain while keeping both `workers.d
 
 ## Remove the cartridge
 
-1. Remove the `MemesWorker` and `MemeImages` import and declarations, the `MemesTakedownForwardRule` mail rule and both `memes` outputs from `apps/infra/alchemy.run.ts`. Remove `@rat-stack/memes-server` from `apps/infra/package.json`.
+1. Replace the contents of `apps/infra/src/memes.ts` with `export { memesStack, memesTakedownMail } from "./memes-off.js";`. The Stack stays unchanged and stops declaring the Worker, the bucket, the `MemesTakedownForwardRule` mail rule and both outputs. Remove `@rat-stack/memes-server` from `apps/infra/package.json`.
 2. Delete `apps/memes` and `packages/memes`. Remove the `MEMES_*` entries from `.env.schema`, the memes boundary from `scripts/turbo-inputs-source.ts` and the `apps/memes` entry from `tools/oxlint/landmines/baseline.json`.
 3. Run `pnpm install` and `pnpm turbo run check test build --summarize`, then review the production plan with the owner.
 

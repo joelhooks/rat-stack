@@ -14,7 +14,7 @@
       "outputs": []
     },
     "test:runtime": {
-      "dependsOn": ["@rat-stack/core#build", "@rat-stack/intake-live#build"],
+      "dependsOn": ["@rat-stack/core#build"],
       "env": ["CI"],
       "inputs": [
         "package.json",

@@ -1,10 +1,12 @@
 import {
+  declareInterest as declareInterestWith,
   interestProjection,
   withAvailablePageTicket as ticket,
 } from "@rat-stack/interest";
 import type { InterestOptions } from "@rat-stack/interest";
 import { Layer } from "effect";
 
+import { intakeAdapter } from "./intake-live.js";
 import {
   confirmPage,
   pageForOutcome,
@@ -13,7 +15,6 @@ import {
 import { unavailableSignup } from "./interest/unavailable.js";
 
 export {
-  declareInterest,
   joinRequestMiddleware,
   agentSignupLayer,
   interestOperatorOptions,
@@ -25,6 +26,8 @@ export {
 } from "@rat-stack/interest";
 
 export type { InterestOptions, JoinContactStub } from "@rat-stack/interest";
+
+export const declareInterest = declareInterestWith(intakeAdapter);
 
 const projection = interestProjection({
   confirmPage,
