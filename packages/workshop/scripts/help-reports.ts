@@ -1,12 +1,13 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { SetupProblemPage } from "@rat-stack/core/tokenmaxx-help-contracts";
+import { OperatorOrigin } from "@rat-stack/core/operator-origin";
+import { SetupProblemPage } from "@rat-stack/workshop/help-contracts";
 import { Console, Effect, Layer, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import { Origin, operatorCall } from "./help-desk-client.ts";
+import { operatorCall } from "./help-desk-client.ts";
 
 const Arguments = Schema.Struct({
-  origin: Origin,
+  origin: OperatorOrigin,
   tests: Schema.Literals(["exclude", "include", "only"]),
 });
 

@@ -1,8 +1,6 @@
-import {
-  HelpListQuery,
-  NewHelpReport,
-} from "@rat-stack/core/tokenmaxx-help-store";
 import { Schema } from "effect";
+
+import { HelpListQuery, NewHelpReport } from "../../src/workshop.js";
 
 export const expiringRetentionMillis = 3000;
 

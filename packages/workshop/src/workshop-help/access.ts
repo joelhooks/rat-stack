@@ -69,7 +69,7 @@ export const readSetupHelpSettings = Effect.gen(function* readHelpAccess() {
 export class SetupHelpAccess extends Context.Service<
   SetupHelpAccess,
   SetupHelpSettings
->()("@rat-stack/core/tokenmaxx-help-access/SetupHelpAccess") {
+>()("@rat-stack/workshop/workshop-help/access/SetupHelpAccess") {
   static readonly configLayer = (settings: SetupHelpSettings) =>
     Layer.succeed(SetupHelpAccess, settings);
 

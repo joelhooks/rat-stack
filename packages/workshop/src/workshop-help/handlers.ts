@@ -1,17 +1,17 @@
+import { scrubSecrets } from "@rat-stack/core/secret-scrub";
 import { DateTime, Effect, Option, Redacted } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Hex } from "effect/encoding";
 
-import { scrubSecrets } from "./secret-scrub.js";
-import { SetupHelpAccess, signInReady } from "./tokenmaxx-help-access.js";
-import { HelpCaller } from "./tokenmaxx-help-caller.js";
+import { SetupHelpAccess, signInReady } from "./access.js";
+import { HelpCaller } from "./caller.js";
 import {
   HelpLimitReached,
   HelpUnavailable,
   NotAnAttendee,
   ReportNotFound,
   Unauthorized,
-} from "./tokenmaxx-help-contracts.js";
+} from "./contracts.js";
 import type {
   SetupProblemReport,
   SetupProblemState,
@@ -20,14 +20,14 @@ import type {
   reportSetupProblemContract,
   setupHelpStatusContract,
   setupProblemStatusContract,
-} from "./tokenmaxx-help-contracts.js";
-import { SetupHelpDesk } from "./tokenmaxx-help-desk.js";
-import { SetupHelpGuide } from "./tokenmaxx-help-guide-source.js";
-import { guidanceFor } from "./tokenmaxx-help-guide.js";
-import { NOT_AN_ATTENDEE } from "./tokenmaxx-help-not-an-attendee.js";
-import { HelpFileOutcome, HelpLookup } from "./tokenmaxx-help-store.js";
-import type { StoredHelpReport } from "./tokenmaxx-help-store.js";
-import { OPERATOR_UNAUTHORIZED } from "./tokenmaxx-help-unauthorized.js";
+} from "./contracts.js";
+import { SetupHelpDesk } from "./desk-service.js";
+import { guidanceFor } from "./guidance.js";
+import { SetupHelpGuide } from "./guide-service.js";
+import { NOT_AN_ATTENDEE } from "./not-an-attendee.js";
+import { HelpFileOutcome, HelpLookup } from "./store.js";
+import type { StoredHelpReport } from "./store.js";
+import { OPERATOR_UNAUTHORIZED } from "./unauthorized.js";
 
 const encoder = new TextEncoder();
 
@@ -286,7 +286,7 @@ export const answerSetupProblem = Effect.fn("tokenmaxxHelp.answer")(
         Effect.fail(
           new ReportNotFound({
             message:
-              "No report has this id. It may be older than 14 days; list reports again with `pnpm --filter @rat-stack/site help:reports <origin>`.",
+              "No report has this id. It may be older than 14 days; list reports again with `pnpm --filter @rat-stack/workshop help:reports <origin>`.",
             reportId: input.reportId,
           })
         ),

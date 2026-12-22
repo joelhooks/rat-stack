@@ -7,8 +7,8 @@ import type {
   HelpLookup,
   HelpPage,
   NewHelpReport,
-} from "./tokenmaxx-help-store.js";
-import type { HelpUnavailable } from "./tokenmaxx-help-unavailable.js";
+} from "./store.js";
+import type { HelpUnavailable } from "./unavailable.js";
 
 export class SetupHelpDesk extends Context.Service<
   SetupHelpDesk,
@@ -27,4 +27,4 @@ export class SetupHelpDesk extends Context.Service<
       query: typeof HelpListQuery.Type
     ) => Effect.Effect<typeof HelpPage.Type, HelpUnavailable>;
   }
->()("@rat-stack/core/tokenmaxx-help-desk/SetupHelpDesk") {}
+>()("@rat-stack/workshop/workshop-help/desk-service/SetupHelpDesk") {}

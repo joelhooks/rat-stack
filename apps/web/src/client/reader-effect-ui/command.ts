@@ -1,32 +1,25 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
 
+import { ReaderClipboard } from "./clipboard.js";
 import { ReaderMessage } from "./model.js";
 
 export const DetectClipboard = Command.make(
   "reader/DetectClipboard",
   { args: {} },
   () =>
-    Effect.sync(() =>
-      ReaderMessage.CompletedDetectClipboard({
-        available: navigator.clipboard !== undefined,
-      })
+    ReaderClipboard.use(({ available }) => available).pipe(
+      Effect.map((available) =>
+        ReaderMessage.CompletedDetectClipboard({ available })
+      )
     )
 );
-
-class ClipboardFailure extends Schema.TaggedError<
-  ClipboardFailure,
-  { readonly brand: unique symbol }
->()("ClipboardFailure", { cause: Schema.Unknown }) {}
 
 export const CopyReaderText = Command.make(
   "reader/CopyReaderText",
   { args: { id: Schema.String, text: Schema.String }, mode: "concurrent" },
   ({ id, text }) =>
-    Effect.tryPromise({
-      catch: (cause) => new ClipboardFailure({ cause }),
-      try: () => navigator.clipboard.writeText(text),
-    }).pipe(
+    ReaderClipboard.use((clipboard) => clipboard.write(text)).pipe(
       Effect.match({
         onFailure: () => ReaderMessage.FailedCopyReaderText({ id }),
         onSuccess: () => ReaderMessage.SucceededCopyReaderText({ id }),

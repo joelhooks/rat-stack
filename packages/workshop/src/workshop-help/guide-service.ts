@@ -1,7 +1,6 @@
+import type { AssetReadError } from "@rat-stack/core/contracts";
+import type { GuideRow } from "@rat-stack/core/workshop-content";
 import { Context, Effect, Layer } from "effect";
-
-import type { AssetReadError } from "./asset-read-error.js";
-import type { GuideRow } from "./tokenmaxx-help-guide.js";
 
 export class SetupHelpGuide extends Context.Service<
   SetupHelpGuide,
@@ -11,7 +10,7 @@ export class SetupHelpGuide extends Context.Service<
       AssetReadError
     >;
   }
->()("@rat-stack/core/tokenmaxx-help-guide-source/SetupHelpGuide") {
+>()("@rat-stack/workshop/workshop-help/guide-service/SetupHelpGuide") {
   static readonly layer = (rows: readonly (typeof GuideRow.Type)[]) =>
     Layer.succeed(SetupHelpGuide, { rows: Effect.succeed(rows) });
 }

@@ -1,9 +1,9 @@
 import { AssetReadError } from "@rat-stack/core/contracts";
-import { WorkshopPublicData } from "@rat-stack/core/tokenmaxx-workshop";
-import { WorkshopDirectory } from "@rat-stack/core/workshop-directory";
+import { WorkshopPublicData } from "@rat-stack/core/workshop-content";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
 
 import { WorkshopAssets, workshopAssets } from "./workshop-assets.js";
+import { WorkshopDirectory } from "./workshop-capabilities.js";
 
 const [workshopPath] = workshopAssets.data;
 

@@ -6,6 +6,23 @@ import {
 } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 
+const decodePromptManifest = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      generation: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
+    })
+  )
+);
+
+const decodePromptAsset = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      data: Schema.Array(Prompt),
+      generation: Schema.String,
+    })
+  )
+);
+
 export const localPromptLibraryLayer = Layer.effect(
   PromptLibrary,
   Effect.gen(function* makeLocalPromptLibrary() {
@@ -15,17 +32,7 @@ export const localPromptLibraryLayer = Layer.effect(
     const manifestPath = paths.join(directory, "manifest.json");
 
     const manifest = fs.readFileString(manifestPath).pipe(
-      Effect.flatMap(
-        Schema.decodeUnknownEffect(
-          Schema.fromJsonString(
-            Schema.Struct({
-              generation: Schema.String.check(
-                Schema.isPattern(/^[0-9a-f]{64}$/u)
-              ),
-            })
-          )
-        )
-      ),
+      Effect.flatMap(decodePromptManifest),
       Effect.mapError(
         (cause) =>
           new AssetReadError({ cause, path: manifestPath, reason: "provider" })
@@ -42,16 +49,7 @@ export const localPromptLibraryLayer = Layer.effect(
         );
 
         return fs.readFileString(path).pipe(
-          Effect.flatMap(
-            Schema.decodeUnknownEffect(
-              Schema.fromJsonString(
-                Schema.Struct({
-                  data: Schema.Array(Prompt),
-                  generation: Schema.String,
-                })
-              )
-            )
-          ),
+          Effect.flatMap(decodePromptAsset),
           Effect.mapError(
             (cause) => new AssetReadError({ cause, path, reason: "provider" })
           ),

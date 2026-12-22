@@ -1,22 +1,23 @@
 import { defineContract } from "@rat-stack/capability/contract";
+import { AssetReadError } from "@rat-stack/core/contracts";
+import { SetupStep } from "@rat-stack/core/workshop-content";
 import { Schema } from "effect";
 
-import { AssetReadError } from "./asset-read-error.js";
-import { HelpLimitReached } from "./tokenmaxx-help-limit-reached.js";
-import { NotAnAttendee } from "./tokenmaxx-help-not-an-attendee.js";
-import { ReportNotFound } from "./tokenmaxx-help-report-not-found.js";
-import { Unauthorized } from "./tokenmaxx-help-unauthorized.js";
-import { HelpUnavailable } from "./tokenmaxx-help-unavailable.js";
+import { HelpLimitReached } from "./limit-reached.js";
+import { NotAnAttendee } from "./not-an-attendee.js";
+import { ReportNotFound } from "./report-not-found.js";
+import { Unauthorized } from "./unauthorized.js";
+import { HelpUnavailable } from "./unavailable.js";
 
-export { NotAnAttendee } from "./tokenmaxx-help-not-an-attendee.js";
+export { NotAnAttendee } from "./not-an-attendee.js";
 
-export { HelpUnavailable } from "./tokenmaxx-help-unavailable.js";
+export { HelpUnavailable } from "./unavailable.js";
 
-export { ReportNotFound } from "./tokenmaxx-help-report-not-found.js";
+export { ReportNotFound } from "./report-not-found.js";
 
-export { Unauthorized } from "./tokenmaxx-help-unauthorized.js";
+export { Unauthorized } from "./unauthorized.js";
 
-export { HelpLimitReached } from "./tokenmaxx-help-limit-reached.js";
+export { HelpLimitReached } from "./limit-reached.js";
 
 const encoder = new TextEncoder();
 
@@ -25,10 +26,6 @@ const atMostBytes = (bytes: number) =>
     (text: string) =>
       encoder.encode(text).length <= bytes || `Keep this under ${bytes} bytes.`
   );
-
-export const SetupStep = Schema.Int.check(
-  Schema.isBetween({ maximum: 7, minimum: 1 })
-);
 
 export const GuideEntry = Schema.Struct({
   fix: Schema.String,

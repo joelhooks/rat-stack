@@ -1,15 +1,9 @@
-import { SetupHelpDesk } from "@rat-stack/core/tokenmaxx-help";
-import { HelpUnavailable } from "@rat-stack/core/tokenmaxx-help-contracts";
-import {
-  HelpFileOutcome,
-  HelpLookup,
-  HelpPage,
-} from "@rat-stack/core/tokenmaxx-help-store";
-import type {
-  HelpListQuery,
-  NewHelpReport,
-} from "@rat-stack/core/tokenmaxx-help-store";
 import { Cause, Effect, Layer, Schema } from "effect";
+
+import { SetupHelpDesk } from "./capabilities.js";
+import { HelpUnavailable } from "./contracts.js";
+import { HelpFileOutcome, HelpLookup, HelpPage } from "./store.js";
+import type { HelpListQuery, NewHelpReport } from "./store.js";
 
 export const HELP_DESK_INSTANCE = "desk";
 
