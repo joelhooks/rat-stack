@@ -91,7 +91,8 @@ At the current pin only the first way exists. `Rewrite` and the Vault both need 
 
 - Seal values that identify or describe a person, when no rule reads them. Examples are a name, an email, an address, a phone number and free text.
 - Use one opaque random subject ID per person. Never use an email, a handle, or an unkeyed hash of either. A shredded subject's ID stays in the key store.
-- Put the subject ID in the command input and select the instance with `keyOf`. A transition rule sees the command, so the ID must be there.
+- In a multi-tenant cartridge, build the subject from `(tenantId, contactId)`. Never use a bare `contactId`. Encode the pair with `JSON.stringify([tenantId, contactId])`, so no two pairs share a subject. Shredding one tenant's contact then leaves every other tenant's contact alone.
+- Put the subject's IDs in the command input and select the instance with `keyOf`. A transition rule sees the command, so the IDs must be there.
 - `decide` must refuse a value whose `subject` is someone else. The caller picks the subject. A value sealed under another person's key survives this person's erasure.
 - Declare the same check as a `transitions` rule, so `Verify.model` proves it for every command.
 - Never read `box` in `decide`, `evolve` or a rule. It is ciphertext and changes on every seal. The prover does not catch this, so a reviewer must.
@@ -132,10 +133,27 @@ These must survive an erasure, so they stay plain:
 
 Compute that hash as HMAC-SHA-256 over the normalized value, under a secret held apart from the rows. A plain SHA-256 of an email can be guessed from a list of emails. A keyed hash still points at one person, so treat it as personal data and record why it is kept.
 
+#### Two stops that outlive the key
+
+A sender keeps two suppression records, and both stay outside the box:
+
+- **Tenant stop:** an HMAC of the normalized address under that tenant's secret. It stops one tenant's mail.
+- **Address stop:** an HMAC of the same address under a sender-wide secret. It stops mail across every tenant and list.
+
+These rules hold for both:
+
+- Erasure never lifts a stop. It can only set one.
+- The send gate checks both on every send. An import can give an old address a new contact ID, so the erased contact's own state cannot catch it.
+- Store each secret's version with the hash. Changing a secret orphans every record made under the old one.
+- Record who may lift the address stop, and how. One tenant's opt-in does not lift it by default.
+
 ### Key custody
 
 - Keep the key store apart from the events and aggregates. A backup that holds both the key and the ciphertext undoes the erasure.
 - On Cloudflare, use `Domain.HostKeyStore`, or `D1KeyStore` over a database that holds nothing else.
+- On Postgres, use `SqlKeyStore` in its own database. A separate table shares its backups with the events, so it is not enough.
+- `SqlKeyStore` does not run on MySQL. It creates a `TEXT` primary key and writes with `ON CONFLICT`. A product on MySQL uses `D1KeyStore`, or writes its own four-method `KeyStore`.
+- Where the database has no foreign keys, cascades live in code. One destroyed key replaces the cascade over sealed fields. Plain rows still need their own deletes.
 - Wrap every production key with `DomainCloudflare.SecretKeyWrap`, `DomainAWS.KmsKeyWrap` or `DomainGCP.KmsKeyWrap`. `Domain.RootKeyWrap` fits a self-hosted root key.
 - `Domain.NoKeyWrap` and `Domain.MemoryKeyStore` are for tests and local runs only.
 - `Alchemy.Random` keeps the root key in Stack state. Guard that state like the secret itself.
@@ -146,7 +164,7 @@ Compute that hash as HMAC-SHA-256 over the normalized value, under a secret held
 
 - Turn off point-in-time recovery for the key store where the provider allows it. DynamoDB and Firestore do. D1 Time Travel and [Durable Object](/lore/workers-answer-requests-durable-objects-own-named-state) recovery reach back up to 30 days.
 - Keep an erasure log outside the key store and its backups. Each entry holds the subject ID, the reuse policy and the time.
-- To restore lost keys, insert only rows the live store lacks, with `ON CONFLICT DO NOTHING`. Leave out every subject erased after the backup was taken.
+- To restore lost keys, insert only rows the live store lacks, with `ON CONFLICT DO NOTHING` or your database's equivalent. Leave out every subject erased after the backup was taken.
 - That second rule matters for `{ reuse: true }`. It deletes the row, so a plain insert brings the erased key back.
 - After rewinding a whole store, replay every log entry newer than the restore point with its recorded policy.
 - Say when erasure is complete: after the shred, or after the last backup that holds the key expires.
@@ -163,17 +181,41 @@ Every sealed model declares its choice:
 - **Email lists, subscribers and course customers:** `true`. People leave and come back.
 - **Tenants that can sign up again:** `true`.
 
-With `true`, the vault refuses nothing that arrives late. The aggregate must keep a plain `erased` state and refuse imports and retries. Only a command that records fresh consent may leave that state, with a new command ID. An old command ID fails with `CommandIdReused`, because the new key gives a new receipt digest.
+With `true`, the vault refuses nothing that arrives late. The aggregate must keep a plain `erased` state and refuse imports and retries. Only a command that records fresh consent may leave that state, with a new command ID.
+
+A person who returns inherits no consent. For mail, that means a new consent record and a completed double opt-in, even when the subject ID is the same. An old command ID fails with `CommandIdReused`, because the new key gives a new receipt digest.
 
 With `false`, a late command dies with `SubjectShredded`. `vault.seal` fails with it as a typed error, but sending the command raises it as a [defect](/lore/effect-basics). Map it to a named refusal at the public boundary.
 
+### Snapshots, intents and receipts
+
+A [state machine](/lore/lifecycles-are-machines) saves snapshots, and each one is a durable copy too. So are pending intents and transition receipts.
+
+- Store personal values in them as `Domain.Sealed` values, under the same subject as the record they serve.
+- Seal with `vault.seal` before the write. `Unsealed` guards Domain events only. A snapshot that holds `Email.plain(...)` writes the address in clear text, and nothing fails.
+- Keep receipt facts plain: IDs, outcome, attempt count, provider message ID and times.
+- Machine guards and folds may read `subject`. They must never branch on `box`.
+- Open a value inside the step that needs it. Never put the opened value back in the machine's saved state.
+- After a shred, a pending intent opens as `None`. Settle it as erased. Do not retry it.
+
+### Copies outside our keys
+
+Shredding does not erase a copy that another system holds. Every email provider, CRM or API that received the opened value needs its own delete.
+
+- Commit one provider-delete intent per provider with the erase request. A crash must leave each one findable, as [law L5](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#l5-owed-work-stays-findable) requires.
+- Send each delete through the same gate as any other outside write, with one stable key per delete, so a retry changes nothing.
+- Record the outcome per provider: `deleted`, `not found`, `refused` or `unknown`. Keep `unknown` open and alarm on it.
+- Save the provider's own contact ID as a plain field at first sync. The address cannot be opened after the shred.
+- If a provider deletes by address only, seal the address in the intent under a one-time job subject. Destroy that key when the delete settles.
+- Call the erasure complete only when the shred and every provider delete have settled.
+
 ### Erase in this order
 
-1. Record the erase request in the aggregate, so a crash leaves work that recovery can find.
-2. Write the suppression hash, when the archetype needs one.
-3. Append the subject to the erasure log.
-4. Shred the key.
-5. Delete plain copies: projections, search indexes, exports and logs. Forward the erasure to every processor that received the data.
+1. Commit the erase request, the stops and one delete intent per provider together, so a crash leaves work that recovery can find.
+2. Append the subject to the erasure log.
+3. Shred the key.
+4. Delete plain copies: projections, search indexes, exports and logs.
+5. Dispatch the provider deletes and record each outcome.
 6. Open one known value, expect `None`, and record completion.
 
 ### Required tests
@@ -185,6 +227,11 @@ Each cartridge that seals a field ships all of these:
 - **Shred:** after `Story.shred(subject)`, the query returns its empty answer.
 - **Cross-subject:** a value sealed for someone else is refused, and nothing is recorded.
 - **After the shred:** the declared reuse policy holds. `Story.shred` takes no reuse option, so test `true` with a Vault [Layer](/lore/layers-make-dependencies-explicit).
+- **Tenants:** the same address under two tenants. Shred one, and the other still opens.
+- **Stops:** after an erasure, both stops are still set, and the send gate refuses the address when an import brings it back.
+- **Return:** without a new consent record and a completed opt-in, a returning person receives nothing.
+- **Snapshots:** the stored snapshot, intent and receipt text does not contain the plain value. After the shred, a restored intent settles as erased.
+- **Providers:** crash after the commit, then recover every provider delete. An `unknown` outcome keeps the erasure open.
 - **Proof:** `Verify.model` lists the subject rule under `require.proved`. Remove the check from `decide` and confirm the proof fails.
 
 ```ts nocheck="Needs the Domain Vault, which the pinned beta.87 does not ship; checked against alchemy b4c69bb." title="Seal, open and shred in one story"
@@ -205,6 +252,8 @@ Adopt `Domain.Sealed` only on a published release that contains [pull request 42
 
 - `2.0.0-beta.87`, the repository pin, has no Vault, no `Rewrite` and no `Verify`.
 - `2.0.0-beta.88` has the first Vault. Do not adopt it. A shred there only deletes the key, so a late command makes a new one and stores the person again. A retry with changed text also returns the first receipt.
+
+`@alchemy.run/domain` was first published at `2.0.0-beta.84`. A product on an older Alchemy pin adopts the package and the Vault in one move. Until then, design against this page and skip an interim vault, unless an erasure duty cannot wait.
 
 Before adopting a candidate:
 
@@ -227,7 +276,7 @@ Before adopting a candidate:
 - **`intake-live`:** keep the seam, and fix its custody when it is next changed. It already seals answers under a random key per contact. That key is unwrapped and sits in the same Durable Object as the ciphertext, so one restore returns both. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/intake-live/src/sealed-intake-events.ts))
 - **`intake-live` Basin mirror:** do not mount it as written. Its rows hold plain email, name and answers, and an erase only appends a marker. Nothing in this repository mounts it. Send `sealedResult` rows first. ([rows](https://github.com/joelhooks/rat-stack/blob/main/packages/intake-live/src/intake-rows.ts))
 - **`interest`:** keep row deletion, a 24-hour contact deadline and the sticky [erase marker](/systems/interest). The contact key derives from one shared secret, so destroying it cannot erase one person. Email signups are addressed by email, so they cannot be sealed. ([store](https://github.com/joelhooks/rat-stack/blob/main/packages/interest/src/join-contact-store.ts))
-- **`subscriber-delivery`:** nothing to seal. It stores nothing and forwards an email to Drovr. The erase report names each submission whose erasure must be forwarded. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/subscriber-delivery/src/drovr-intake.ts))
+- **`subscriber-delivery`:** nothing to seal. It stores nothing and forwards an email to Drovr. Those are copies outside our keys. The erase report names each submission whose erasure must be forwarded, but nothing tracks the forward to completion yet. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/subscriber-delivery/src/drovr-intake.ts))
 - **`auth`:** keep row deletion. Better Auth looks people up by email, so that column must stay readable. ([source](https://github.com/joelhooks/rat-stack/blob/main/packages/auth/src/auth.ts))
 - **`learn-feedback`:** keep row deletion. Feedback rows cascade when the user row goes. No route deletes a user yet, so add one before turning sign-in on. ([schema](https://github.com/joelhooks/rat-stack/blob/main/packages/auth/src/feedback-plugin.ts))
 - **`workshop`:** keep the 14-day expiry and scrubbing in [the help desk](/systems/workshop-help). Its attendee hash is an unkeyed SHA-256 of the email. Move it to a keyed hash with the next attendee list.
@@ -247,17 +296,17 @@ Before adopting a candidate:
 
 ### The Drovr seam
 
-Drovr is the first product this standard should reach. It keeps an email list, so erased people must stay suppressed, and some come back.
+Drovr is the first product this standard should reach. It sends email for many tenants, so stops must outlive an erasure, and some people come back.
 
-- **Subject:** a random `subscriberId`, created once and never derived from the email.
-- **Sealed:** email, name, and any custom field that describes the person.
-- **Plain:** status, consent version and time, list and campaign IDs, send counts, and bounce class.
-- **Lookup and suppression:** one record per email, keyed by HMAC-SHA-256 of the normalized address under a list secret. It holds the `subscriberId` and a `suppressed` flag. Store the secret's version, because changing the secret orphans every record.
-- **Import:** compute the hash first. If the record is suppressed, stop before sealing anything.
-- **Send:** check suppression, open the email in the send step, and keep the opened address out of the send log.
-- **Erase:** record the erasure on the subscriber, set `suppressed`, add the erasure log entry, then call `vault.shred(subscriberId, { reuse: true })`. Forward the erasure to the email provider.
-- **Return:** only a command that carries fresh consent clears `suppressed` and seals the email again, with a new command ID.
-- **Keys:** `D1KeyStore` over its own database, wrapped by `SecretKeyWrap` from Secrets Store. Use `KmsKeyWrap` if sending moves to AWS.
+- **Subject:** `JSON.stringify([tenantId, contactId])`, with both IDs random. The same address under two tenants has two keys.
+- **Sealed:** email, name, and any custom field that describes the person. This includes copies in snapshots and send intents.
+- **Plain:** status, consent version and time, list and campaign IDs, send counts, bounce class, and provider contact IDs.
+- **Stops:** the tenant stop and the address stop, each on its own keyed hash.
+- **Import:** compute both hashes first. If either stop is set, record the skip and seal nothing.
+- **Send:** check both stops at send time, then open the email in the send step.
+- **Erase:** commit the erase, the stops and the provider deletes, then call `vault.shred(subject, { reuse: true })`.
+- **Return:** start a new consent and double opt-in round. Seal the email again with a new command ID.
+- **Keys:** a dedicated key database with a KMS or root wrap, apart from every event table.
 
 This test uses the live Vault, because `Story.shred` cannot express reuse:
 
@@ -279,7 +328,7 @@ yield* subscribers.send(new Resubscribe(add), { commandId: "return-1" });
 expect(yield* vault.open(Email, before)).toEqual(Option.none());
 ```
 
-Whether a suppression hash may be kept after an erasure request is a policy decision. Record who made it and why.
+Whether a stop may be kept after an erasure request is a policy decision. Record who made it and why.
 
 ## How to check
 
@@ -290,4 +339,6 @@ Whether a suppression hash may be kept after an erasure request is a policy deci
 - Confirm that no package uses the Vault yet: `rg "Domain\.(Sealed|Vault)" packages apps` prints nothing.
 - Check a candidate release: `npm pack @alchemy.run/domain@<version>`, then search `src/Vault.ts` for `SubjectShredded`.
 
-The three examples passed on December 21, 2026 against Alchemy commit `b4c69bb`, in a scratch project outside this repository. `Verify.model` proved the subject rule. Without the subject check, it failed and printed the command that broke the rule. The run used in-memory keys. Deployed key stores, root key custody and backup expiry are unchecked.
+The three examples passed on December 21, 2026 against Alchemy commit `b4c69bb`, in a scratch project outside this repository. `Verify.model` proved the subject rule. Without the subject check, it failed and printed the command that broke the rule. The run used in-memory keys.
+
+The same project proved the tenant-scoped subject rule, and a bare `contactId` failed it. It also checked tenant isolation and sealed snapshots. The two stops, provider deletes, deployed key stores, root key custody and backup expiry are design rules with no test yet.

@@ -17,15 +17,18 @@ In telemetry, prefer redaction to disabling. Name server spans `METHOD /route/:t
 Follow [Crypto-shredding](/systems/crypto-shredding). It holds the full standard, the audit of each cartridge, and the Alchemy pin gate. Answer every line in the design, before the first durable write:
 
 - [ ] **Erase path.** Keep the value out of the events, rewrite it, or seal and shred it. Take the first that fits. Say why.
-- [ ] **Subject.** Name the opaque random ID for the person. Never use an email, a handle, or an unkeyed hash of one.
+- [ ] **Subject.** Name the opaque random ID for the person. Never use an email, a handle, or an unkeyed hash of one. In a multi-tenant cartridge the subject is `(tenantId, contactId)`, never a bare `contactId`.
 - [ ] **Sealed fields.** List each `Domain.Sealed` field. A value that a rule compares, sorts or looks up cannot be sealed.
 - [ ] **Plain fields.** List what must survive an erasure: money, counts, state flags, timestamps, and keyed suppression hashes.
+- [ ] **Stops.** A sender keeps a tenant stop and an address stop outside the box. Erasure never lifts either, and the send gate checks both.
 - [ ] **Subject check.** `decide` refuses another person's box, and a `transitions` rule states the same check.
-- [ ] **Keys.** The key store is apart from the data. Production uses a real `KeyWrap`, never `NoKeyWrap`.
+- [ ] **Keys.** The key store has its own database and backups, apart from the events. Production uses a real `KeyWrap`, never `NoKeyWrap`. `SqlKeyStore` runs on Postgres only.
 - [ ] **Restore.** An erasure log lives outside the key store's backups. A restore leaves out everyone erased since the backup.
-- [ ] **Reuse.** Declare `true` or `false`. With `true`, the aggregate itself refuses late commands until the person consents again.
-- [ ] **Plain copies.** List each projection, log, export and outside processor that receives the opened value, and how it is erased.
-- [ ] **Tests.** Seal, authorized open, shred, cross-subject refusal, behavior after the shred, and `Verify.model` on the subject rule.
+- [ ] **Reuse.** Declare `true` or `false`. With `true`, the aggregate itself refuses late commands, and a returning person needs new consent and a completed double opt-in.
+- [ ] **Snapshots.** Persisted machine snapshots, pending intents and receipts hold sealed values. No guard or fold branches on `box`.
+- [ ] **Plain copies.** List each projection, log and export that receives the opened value, and how it is erased.
+- [ ] **Provider copies.** Shredding does not reach them. Commit one gated delete intent per provider with the erase, and track each to a recorded outcome under L5.
+- [ ] **Tests.** Seal, authorized open, shred, cross-subject and cross-tenant refusal, behavior after the shred, surviving stops, sealed snapshots, provider-delete recovery, and `Verify.model` on the subject rule.
 
 The pinned Alchemy release has no Vault and no `Rewrite`. Until the pin gate opens, keep personal values out of the events, or keep an existing seam. Do not hand-roll a new vault.
 
