@@ -1,0 +1,48 @@
+{
+  "name": "@rat-stack/decision-domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": {
+      "types": "./src/*.ts",
+      "default": "./dist/*.js"
+    },
+    "./vectors/decision-domain.v1.json": "./vectors/decision-domain.v1.json"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "check": "pnpm run typecheck",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/decision-domain... run --silent build"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "2.0.0-beta.87",
+    "@rat-stack/decision": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@rat-stack/spec": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Own a person's decision inbox: who may write each fact, which answer stands and when the work may start.",
+      "resources": {
+        "summary": "Pure @alchemy.run/domain model with InboxStore and WakeDelivery ports; the host provisions storage and delivery",
+        "sourcePath": "packages/decision-domain/src/decision-domain.model.ts",
+        "exportName": "DecisionDomain"
+      },
+      "pullOut": "Disconnect the host's four Apis and its wake adapter, export the cards with InboxColdExport, then remove the dependency and delete packages/decision-domain. The site and CLI have no mount.",
+      "retainedState": "Cards, answers and bulletins stay in the host's Durable Objects and index until its owner deletes them."
+    }
+  }
+}

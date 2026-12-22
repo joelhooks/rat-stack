@@ -80,6 +80,13 @@ export const siteCartridges = [
     directory: "apps/swag",
   },
   {
+    name: "tarpit",
+    messageId: "tarpitSeam",
+    seam: "apps/site/src/tarpit.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/tarpit/cloudflare",
+  },
+  {
     name: "workshop",
     messageId: "workshopSeam",
     seam: "apps/site/src/workshop.ts",
@@ -147,7 +154,22 @@ export const cliCartridges = [
 ] as const;
 
 export const unmountedCartridges = [
-  { name: "decision", specifier: "@rat-stack/decision", dependents: [] },
+  {
+    name: "decision",
+    specifier: "@rat-stack/decision",
+    dependents: ["apps/decision", "packages/decision-domain"],
+  },
+  {
+    name: "decision-domain",
+    specifier: "@rat-stack/decision-domain/decision-domain.model",
+    dependents: ["apps/decision"],
+  },
+  {
+    name: "decision-server",
+    specifier: "@rat-stack/decision-server/stack",
+    directory: "apps/decision",
+    dependents: [],
+  },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
   {
     name: "json-render-effect-ui",
@@ -186,7 +208,6 @@ export const unmountedCartridges = [
     directory: "apps/steward",
     dependents: [],
   },
-  { name: "tarpit", specifier: "@rat-stack/tarpit", dependents: [] },
   { name: "tunnel", specifier: "@rat-stack/tunnel", dependents: [] },
   {
     name: "vendor-watch",
@@ -218,7 +239,10 @@ export const cartridgeDirectory = (name: string) => {
     : `packages/${name}`;
 };
 
-export const cartridgePackage = (name: string) =>
-  cartridgeDirectory(name).startsWith("apps/")
-    ? `@rat-stack/${name}-server`
+export const cartridgePackage = (name: string) => {
+  const directory = cartridgeDirectory(name);
+
+  return directory.startsWith("apps/")
+    ? `@rat-stack/${directory.slice("apps/".length)}-server`
     : `@rat-stack/${name}`;
+};

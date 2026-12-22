@@ -48,7 +48,7 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
 
 ## Workspace layout
 
-There are 8 apps and 43 packages. Each is named `@rat-stack/<directory>`, except the four server apps: `catalog-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
+There are 9 apps and 45 packages. Each is named `@rat-stack/<directory>`, except the five server apps: `catalog-server`, `decision-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
 
 ### Apps
 
@@ -81,6 +81,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 - **`packages/interest`**: signup, confirmation, delivery, and retention
 - **`packages/learn-feedback`**: device approval and signed-in feedback on learn cards
 - **`packages/observability`**: private tracing, request logs, and redacted incidents
+- **`packages/tarpit`**: records scanners that probe for leaked secrets; decoys and traceable canaries stay off until the stage changes
 - **`packages/workshop`**: isolated workshop directory and attendee help desk
 
 ### Adapters and infrastructure
@@ -123,7 +124,6 @@ A private host or downstream project composes these.
 - **`packages/mailwatch`**: watched-sender notices for a named desk
 - **`packages/mailwatch-gmail-mirror`**: read-only Gmail mirror source for Mailwatch
 - **`packages/private-wiki`**: access-gated wiki for a private corpus
-- **`packages/tarpit`**: bounded decoys and traceable canaries for scanners that look for leaked secrets
 - **`packages/wiki`**: revisioned public wiki model
 - **`packages/x`**: read-only X lookups
 
@@ -327,12 +327,12 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Optional: keep auth's unmounted test-person helpers and capability's no-op observer ports. Removing the recorder does not require deleting the ports used by handlers and machines
 - **No live signup**. Follow [the Interest removal recipe](https://github.com/joelhooks/rat-stack/blob/main/packages/interest/README.md#remove-the-cartridge). Keep unsubscribe forwarding, retired endpoints and the shared IP limiter in the site. Preserve both Durable Object namespaces until the owner approves a retention plan.
 - **No site cartridge (choose any)**:
-  - Follow the removal section for [agent-front-door](https://github.com/joelhooks/rat-stack/blob/main/packages/agent-front-door/README.md#remove-the-cartridge), [catalog](https://github.com/joelhooks/rat-stack/blob/main/apps/catalog/README.md#remove-the-cartridge), [code-mode](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/README.md#remove-the-cartridge), [crash](https://github.com/joelhooks/rat-stack/blob/main/packages/crash/README.md#remove-the-cartridge), [observability](https://github.com/joelhooks/rat-stack/blob/main/packages/observability/README.md#remove-the-cartridge), [swag](https://github.com/joelhooks/rat-stack/blob/main/apps/swag/README.md#remove-the-cartridge), or [workshop](https://github.com/joelhooks/rat-stack/blob/main/packages/workshop/README.md#remove-the-cartridge). Events, flags, interest, and learner feedback have their own entries here
+  - Follow the removal section for [agent-front-door](https://github.com/joelhooks/rat-stack/blob/main/packages/agent-front-door/README.md#remove-the-cartridge), [catalog](https://github.com/joelhooks/rat-stack/blob/main/apps/catalog/README.md#remove-the-cartridge), [code-mode](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/README.md#remove-the-cartridge), [crash](https://github.com/joelhooks/rat-stack/blob/main/packages/crash/README.md#remove-the-cartridge), [observability](https://github.com/joelhooks/rat-stack/blob/main/packages/observability/README.md#remove-the-cartridge), [swag](https://github.com/joelhooks/rat-stack/blob/main/apps/swag/README.md#remove-the-cartridge), [tarpit](https://github.com/joelhooks/rat-stack/blob/main/packages/tarpit/README.md#remove-the-cartridge), or [workshop](https://github.com/joelhooks/rat-stack/blob/main/packages/workshop/README.md#remove-the-cartridge). Events, flags, interest, and learner feedback have their own entries here
   - Proof: `packages/core/test/cartridge-removal.test.ts` typechecks the site without each cartridge and rejects a leftover import
   - Keep: `packages/catalog` and `packages/swag` can stay without their servers. Swag's operator scripts and Lean proofs use the model directly
 - **No unmounted cartridge (choose any)**:
-  - Delete: `packages/decision`, `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tarpit`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
-  - Change: remove the package's entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `oxlint.config.ts`, and `tools/oxlint/landmines/baseline.json` where present. For Mailwatch, also remove its step from `packages/capability/scripts/check-lean.ts`. For Tunnel, remove its entry from `apps/site/scripts/cartridges.ts`. For Decision and Tarpit, remove their `SPEC.md` entries and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`
+  - Delete: `packages/decision`, `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
+  - Change: remove the package's entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `oxlint.config.ts`, and `tools/oxlint/landmines/baseline.json` where present. For Mailwatch, also remove its step from `packages/capability/scripts/check-lean.ts`. For Tunnel, remove its entry from `apps/site/scripts/cartridges.ts`. For Decision, remove its `SPEC.md` entries and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`
 - **No steward (`steward`, `standards`, and `vendor-watch` together)**:
   - Delete: `apps/steward`, `packages/standards`, `packages/vendor-watch`, and `.brain/areas/steward.mdfx`. The Stack does not deploy them
   - Change: remove the steward entries from `scripts/turbo-inputs-source.ts` and `tools/oxlint/landmines/baseline.json`
