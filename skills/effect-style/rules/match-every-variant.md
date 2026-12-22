@@ -62,7 +62,7 @@ export const describe = (delivery: typeof Delivery.Type) =>
   });
 ```
 
-**In our code:** `packages/devtools/src/devtools.ts` matches every `OutcomeSchema` case. `packages/core/src/tokenmaxx-help-handlers.ts` matches `HelpLookup` and `HelpFileOutcome`. `packages/wiki/src/Wiki/WikiEdits.ts` uses `Match.tagsExhaustive`.
+**In our code:** `packages/devtools/src/devtools.ts` matches every `OutcomeSchema` case. `packages/workshop/src/workshop-help/handlers.ts` matches `HelpLookup` and `HelpFileOutcome`. `packages/wiki/src/Wiki/WikiEdits.ts` uses `Match.tagsExhaustive`.
 
 **Held by:** `anti-slop-effect/no-manual-tag-comparison` refuses a `switch` on `_tag` and a hand-written `_tag ===` comparison. `anti-slop-effect/prefer-effect-match` refuses a chained ternary over one value's literals. A `switch` over a closed literal union with no `_tag` is not linted yet, because without types a rule cannot tell a closed union from an open set.
 

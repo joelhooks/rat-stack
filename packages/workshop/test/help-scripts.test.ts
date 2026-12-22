@@ -1,11 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import {
-  HelpCaller,
-  SetupHelpAccess,
-  readSetupHelpSettings,
-  setupHelpStatus,
-} from "@rat-stack/core/tokenmaxx-help";
-import {
   ConfigProvider,
   Effect,
   Exit,
@@ -16,14 +10,13 @@ import {
 } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { Origin } from "../scripts/help-desk-client.ts";
 import { HashListRejected, checkHashList } from "../scripts/help-hash-list.ts";
-
-const host = Arbitrary.schema(
-  Schema.String.check(
-    Schema.isPattern(/^[a-z][a-z0-9-]{0,20}(?:\.[a-z]{2,6}){1,2}$/u)
-  )
-);
+import {
+  HelpCaller,
+  SetupHelpAccess,
+  readSetupHelpSettings,
+  setupHelpStatus,
+} from "../src/workshop-help/capabilities.js";
 
 const hexHash = Arbitrary.schema(
   Schema.String.check(Schema.isPattern(/^[0-9a-fA-F]{64}$/u))
@@ -54,24 +47,6 @@ const corrupt = (hashes: readonly string[], how: typeof Corruption.Type) => {
 };
 
 const operator = "synthetic-operator-token";
-
-it.prop(
-  "operator scripts accept an https origin and refuse plain http, paths and spaces",
-  {
-    name: host,
-    form: Arbitrary.schema(Schema.Literals(["https", "http", "path", "space"])),
-  },
-  ({ name, form }) => {
-    const origins = {
-      http: `http://${name}`,
-      https: `https://${name}`,
-      path: `https://${name}/tokenmaxx`,
-      space: `https://${name} `,
-    } as const;
-
-    expect(Schema.is(Origin)(origins[form])).toBe(form === "https");
-  }
-);
 
 it.effect.prop(
   "help:check-hashes accepts exactly the lists the Worker reads, and counts what setupHelpStatus reports",

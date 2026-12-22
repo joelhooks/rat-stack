@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import { GuideRow } from "@rat-stack/core/workshop-content";
 import { Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { GuideRow, guidanceFor } from "../src/tokenmaxx-help-guide.js";
-import { noise } from "./fixtures/help-secrets.js";
+import { noise } from "../../core/test/fixtures/help-secrets.js";
+import { guidanceFor } from "../src/workshop-help/guidance.js";
 
 const step = Arbitrary.schema(
   Schema.Int.check(Schema.isBetween({ maximum: 7, minimum: 1 }))

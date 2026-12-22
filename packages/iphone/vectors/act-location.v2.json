@@ -2063,12 +2063,20 @@
               },
               "features": [
                 {
+                  "label": "Fixture Library",
+                  "distancePx": 12
+                },
+                {
                   "label": "Model Park",
                   "distancePx": 19
                 },
                 {
-                  "label": "Fixture Library",
-                  "distancePx": 12
+                  "label": "Example Plaza",
+                  "distancePx": 19
+                },
+                {
+                  "label": "Model Museum",
+                  "distancePx": 30
                 }
               ],
               "streets": ["Example Avenue", "Fixture Lane"],

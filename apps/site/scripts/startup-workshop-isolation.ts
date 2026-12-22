@@ -13,9 +13,7 @@ export const assertWorkshopIsolation = (modules: readonly string[]) => {
   const workshop = modules.filter(
     (path) =>
       /(?:^|\/)(?:packages|@rat-stack)\/workshop\//u.test(path) ||
-      /(?:^|\/)(?:tokenmaxx-(?:workshop|help)[^/]*|workshop-(?:contracts|directory|handlers|runtime|worker)|workshop-help\/[^/]+)\.(?:js|ts)$/u.test(
-        path
-      )
+      /(?:^|\/)workshop-content\.(?:js|ts)$/u.test(path)
   );
 
   return workshop.length === 0

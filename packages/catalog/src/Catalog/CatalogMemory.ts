@@ -51,6 +51,10 @@ interface StoredCatalogRow {
   readonly encoded: string;
 }
 
+const encodeCatalogRowJson = Schema.encodeEffect(
+  Schema.fromJsonString(CatalogEventRow)
+);
+
 const encodeFeedbackRowJson = Schema.encodeEffect(
   Schema.fromJsonString(FeedbackEventRow)
 );
@@ -363,9 +367,7 @@ export const CatalogMemory = Layer.effect(
 
         const encodedRows = yield* Effect.forEach(
           (row: typeof CatalogEventRow.Type) =>
-            Schema.encodeEffect(Schema.fromJsonString(CatalogEventRow))(
-              row
-            ).pipe(
+            encodeCatalogRowJson(row).pipe(
               Effect.map((encoded) => ({ row, encoded })),
               Effect.mapError(
                 (cause) =>

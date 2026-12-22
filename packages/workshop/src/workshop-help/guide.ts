@@ -1,10 +1,10 @@
 import { AssetReadError } from "@rat-stack/core/contracts";
-import { SetupHelpGuide } from "@rat-stack/core/tokenmaxx-help";
-import { GuideTable } from "@rat-stack/core/tokenmaxx-help-guide";
-import type { GuideRow } from "@rat-stack/core/tokenmaxx-help-guide";
+import { GuideTable } from "@rat-stack/core/workshop-content";
+import type { GuideRow } from "@rat-stack/core/workshop-content";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
 
 import { WorkshopAssets } from "../workshop-assets.js";
+import { SetupHelpGuide } from "./guide-service.js";
 
 export const HELP_GUIDE_ASSET = "/_content/tokenmaxx-help.json";
 

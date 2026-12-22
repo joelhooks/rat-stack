@@ -4,6 +4,10 @@ import { gateOutcome } from "./gate-outcome.js";
 import { VerdictSchema } from "./verdict.js";
 import type { Verdict } from "./verdict.js";
 
+const encodeVerdict = Schema.encodeEffect(
+  Schema.fromJsonString(VerdictSchema, { space: 0 })
+);
+
 export class CheckExit extends Schema.TaggedError<
   CheckExit,
   { readonly brand: unique symbol }
@@ -15,9 +19,7 @@ export class CheckExit extends Schema.TaggedError<
 }
 
 export const emit = Effect.fn("Checks.emit")(function* emit(verdict: Verdict) {
-  const json = yield* Schema.encodeEffect(
-    Schema.fromJsonString(VerdictSchema, { space: 0 })
-  )(verdict);
+  const json = yield* encodeVerdict(verdict);
 
   const stdio = yield* Stdio.Stdio;
 

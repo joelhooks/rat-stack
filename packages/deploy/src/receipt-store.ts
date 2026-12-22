@@ -25,6 +25,28 @@ import { logSafeDeployFailure } from "./safe-failure-log.js";
 import { WatchReceiptSchema } from "./watch-receipt.js";
 import type { WatchReceipt } from "./watch-receipt.js";
 
+const ApplyReceiptJson = Schema.fromJsonString(ApplyReceiptSchema);
+
+const decodeApplyReceipt = Schema.decodeEffect(ApplyReceiptJson);
+
+const encodeApplyReceipt = Schema.encodeEffect(ApplyReceiptJson);
+
+const decodePreviousVersions = Schema.decodeUnknownEffect(
+  Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString)
+);
+
+const encodeRollbackReceipt = Schema.encodeEffect(
+  Schema.fromJsonString(RollbackReceiptSchema)
+);
+
+const encodeDeployVerdict = Schema.encodeEffect(
+  Schema.fromJsonString(DeployVerdictSchema, { space: 2 })
+);
+
+const encodeWatchReceipt = Schema.encodeEffect(
+  Schema.fromJsonString(WatchReceiptSchema, { space: 2 })
+);
+
 export class ReceiptStore extends Context.Service<
   ReceiptStore,
   {
@@ -106,11 +128,7 @@ export class ReceiptStore extends Context.Service<
 
             const receipt = yield* fs
               .readFileString(path)
-              .pipe(
-                Effect.flatMap(
-                  Schema.decodeEffect(Schema.fromJsonString(ApplyReceiptSchema))
-                )
-              );
+              .pipe(Effect.flatMap(decodeApplyReceipt));
 
             if (
               receipt.profile !== profile ||
@@ -125,9 +143,9 @@ export class ReceiptStore extends Context.Service<
               path,
               receipt: {
                 ...receipt,
-                previousVersions: yield* Schema.decodeUnknownEffect(
-                  Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString)
-                )(receipt.previousVersions),
+                previousVersions: yield* decodePreviousVersions(
+                  receipt.previousVersions
+                ),
               },
             };
           },
@@ -143,7 +161,7 @@ export class ReceiptStore extends Context.Service<
         return ReceiptStore.of({
           readApply,
           saveApply: Effect.fn("ReceiptStore.saveApply")((profile, receipt) =>
-            Schema.encodeEffect(Schema.fromJsonString(ApplyReceiptSchema))({
+            encodeApplyReceipt({
               ...receipt,
               profile,
             }).pipe(
@@ -170,9 +188,7 @@ export class ReceiptStore extends Context.Service<
             function* saveRollback(receipt) {
               const time = yield* Clock.currentTimeMillis;
 
-              const text = yield* Schema.encodeEffect(
-                Schema.fromJsonString(RollbackReceiptSchema)
-              )(receipt).pipe(
+              const text = yield* encodeRollbackReceipt(receipt).pipe(
                 Effect.tapError((cause) =>
                   logSafeDeployFailure(
                     cause,
@@ -205,9 +221,7 @@ export class ReceiptStore extends Context.Service<
             function* saveVerdict(profile, verdict) {
               const time = yield* Clock.currentTimeMillis;
 
-              const text = yield* Schema.encodeEffect(
-                Schema.fromJsonString(DeployVerdictSchema, { space: 2 })
-              )(verdict).pipe(
+              const text = yield* encodeDeployVerdict(verdict).pipe(
                 Effect.tapError((cause) =>
                   logSafeDeployFailure(
                     cause,
@@ -242,9 +256,7 @@ export class ReceiptStore extends Context.Service<
             function* saveWatch(receipt) {
               const time = yield* Clock.currentTimeMillis;
 
-              const text = yield* Schema.encodeEffect(
-                Schema.fromJsonString(WatchReceiptSchema, { space: 2 })
-              )(receipt).pipe(
+              const text = yield* encodeWatchReceipt(receipt).pipe(
                 Effect.tapError((cause) =>
                   logSafeDeployFailure(
                     cause,

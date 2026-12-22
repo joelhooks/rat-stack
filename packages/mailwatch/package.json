@@ -5,11 +5,26 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./cli": "./src/cli.ts",
-    "./off": "./src/off.ts",
-    "./testing": "./src/testing.ts",
-    "./sqlite": "./src/sqlite.ts"
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./src/cli.ts",
+      "default": "./dist/cli.js"
+    },
+    "./off": {
+      "types": "./src/off.ts",
+      "default": "./dist/off.js"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "default": "./dist/testing.js"
+    },
+    "./sqlite": {
+      "types": "./src/sqlite.ts",
+      "default": "./dist/sqlite.js"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
@@ -17,7 +32,8 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/mailwatch... run --silent build"
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",
@@ -33,5 +49,17 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Tell a desk when a watched sender writes, and when a reply is overdue.",
+      "resources": {
+        "summary": "Host-run tick command with MailboxSources and Delivery ports; no provisioned resources",
+        "sourcePath": "packages/mailwatch/src/cli.ts",
+        "exportName": "runMailwatch"
+      },
+      "pullOut": "Stop the host timer or point its CLI seam at the off adapter, copy that adapter to the host, then remove the dependency. The site and CLI have no mount.",
+      "retainedState": "Keep the host's SQLite state file and sidecars until pending fires are settled."
+    }
   }
 }

@@ -5,7 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./*": "./src/*.ts"
+    "./*": {
+      "types": "./src/*.ts",
+      "default": "./dist/*.js"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
@@ -33,7 +36,7 @@
         "sourcePath": "packages/vendor-watch/src/vendor-watch.model.ts",
         "exportName": "VendorWatch"
       },
-      "pullOut": "Remove @rat-stack/vendor-watch from the host Worker stack and delete packages/vendor-watch. No other package depends on it."
+      "pullOut": "Remove apps/steward or its vendor-watch routes first, since it imports this model. Then remove the dependency and delete packages/vendor-watch."
     }
   }
 }

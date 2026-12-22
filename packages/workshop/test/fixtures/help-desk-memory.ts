@@ -1,8 +1,8 @@
 import { Effect, Layer, Ref } from "effect";
 
-import { HelpFileOutcome, HelpLookup } from "../../src/tokenmaxx-help-store.js";
-import type { StoredHelpReport } from "../../src/tokenmaxx-help-store.js";
-import { SetupHelpDesk } from "../../src/tokenmaxx-help.js";
+import { SetupHelpDesk } from "../../src/workshop-help/capabilities.js";
+import { HelpFileOutcome, HelpLookup } from "../../src/workshop-help/store.js";
+import type { StoredHelpReport } from "../../src/workshop-help/store.js";
 
 type Report = typeof StoredHelpReport.Type;
 

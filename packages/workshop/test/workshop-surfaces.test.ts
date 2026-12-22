@@ -1,21 +1,31 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import {
-  SetupHelpAccess,
-  SetupHelpGuide,
-} from "@rat-stack/core/tokenmaxx-help";
-import { WorkshopDirectory } from "@rat-stack/core/workshop-directory";
 import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { HttpRouter } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
 
-import { emailHashOf } from "../../../packages/core/src/tokenmaxx-help-handlers.js";
-import { NOT_AN_ATTENDEE } from "../../../packages/core/src/tokenmaxx-help-not-an-attendee.js";
-import { OPERATOR_UNAUTHORIZED } from "../../../packages/core/src/tokenmaxx-help-unauthorized.js";
-import { memoryHelpDesk } from "../../../packages/core/test/fixtures/help-desk-memory.js";
-import { buildHelpGuide } from "../scripts/tokenmaxx-help.ts";
-import { workshopRoutes } from "../src/workshop.js";
-import { plantedOpenAiKey as leakedKey } from "./fixtures/planted-key.js";
+import { plantedOpenAiKey as leakedKey } from "../../core/test/fixtures/planted-key.js";
+import { WorkshopDirectory } from "../src/workshop-capabilities.js";
+import { SetupHelpAccess } from "../src/workshop-help/access.js";
+import { SetupHelpGuide } from "../src/workshop-help/guide-service.js";
+import { emailHashOf } from "../src/workshop-help/handlers.js";
+import { NOT_AN_ATTENDEE } from "../src/workshop-help/not-an-attendee.js";
+import { OPERATOR_UNAUTHORIZED } from "../src/workshop-help/unauthorized.js";
+import { workshopRoutes } from "../src/workshop-runtime.js";
+import { memoryHelpDesk } from "./fixtures/help-desk-memory.js";
+
+const missingGit = {
+  fix: "Install git, then run the step again.",
+  keywords: ["git: command not found"],
+  steps: [1],
+  symptom: "The machine has no git.",
+  tested: true,
+} as const;
+
+const otherStep = {
+  ...missingGit,
+  fix: "Fix another step.",
+  steps: [3],
+} as const;
 
 const email = "attendee@example.test";
 
@@ -47,7 +57,6 @@ it.effect(
   "an attendee's agent files over MCP, the desk answers over HTTP, and the agent reads the answer",
   () =>
     Effect.gen(function* helpRoundTrip() {
-      const { rows } = yield* buildHelpGuide("../..");
       const desk = yield* memoryHelpDesk;
 
       const help = Layer.mergeAll(
@@ -58,7 +67,7 @@ it.effect(
           operatorToken: Option.some(Redacted.make(operatorToken)),
           tests: [],
         }),
-        SetupHelpGuide.layer(rows),
+        SetupHelpGuide.layer([otherStep, missingGit]),
         SecureRandom.layerWebCrypto
       );
 
@@ -175,7 +184,7 @@ it.effect(
 
       expect(reply.redacted).toBe(true);
       expect(reply.guidance.map((entry) => entry.fix)).toStrictEqual([
-        "The Mac has no git. Run `xcode-select --install`, accept the dialog, wait a few minutes, run the step again.",
+        missingGit.fix,
       ]);
 
       const status = (headers = {}) =>
@@ -264,5 +273,5 @@ it.effect(
       for (const text of [NOT_AN_ATTENDEE, OPERATOR_UNAUTHORIZED]) {
         expect(compact).toContain(`"enum":${JSON.stringify([text])}`);
       }
-    }).pipe(Effect.provide(NodeServices.layer))
+    })
 );

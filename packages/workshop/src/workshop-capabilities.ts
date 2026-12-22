@@ -1,8 +1,8 @@
 import { implement } from "@rat-stack/capability/implement";
+import { AssetReadError } from "@rat-stack/core/contracts";
+import type { WorkshopPublicData } from "@rat-stack/core/workshop-content";
 import { Context, Effect, Layer } from "effect";
 
-import { AssetReadError } from "./asset-read-error.js";
-import type { WorkshopPublicData } from "./tokenmaxx-workshop.js";
 import {
   currentExerciseContract,
   listExercisesContract,
@@ -20,7 +20,7 @@ export class WorkshopDirectory extends Context.Service<
       AssetReadError
     >;
   }
->()("@rat-stack/core/workshop-directory/WorkshopDirectory") {
+>()("@rat-stack/workshop/workshop-capabilities/WorkshopDirectory") {
   static readonly layer = (data: typeof WorkshopPublicData.Type) =>
     Layer.succeed(WorkshopDirectory, { data: Effect.succeed(data) });
 }

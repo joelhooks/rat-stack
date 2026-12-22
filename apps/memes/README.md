@@ -43,3 +43,11 @@ An approved image manifest also specifies `file`, relative to that manifest. Wit
 The bounded `TemplateCatalog` event log is authoritative for lore, rights, takedowns, and image references. One Durable Object commits the event and state atomically. R2 owns only the bytes, keyed by SHA-256. No derived index or public bucket exists. The 32-template cap bounds the full state read, not a measured provider limit. Slice-one records remain readable as pending lore until reviewed under the new policy; their old images are not served.
 
 To stop serving, plan removal of the custom domain while keeping both `workers.dev` and preview URLs disabled. Keep the Worker, Durable Object namespaces, and R2 bucket. Do not roll back to slice one after slice-two writes: the old Worker cannot read the new state or enforce recorded takedowns. Prefer a forward fix or disable the origin through an approved plan.
+
+## Remove the cartridge
+
+1. Remove the `MemesWorker` and `MemeImages` import and declarations, the `MemesTakedownForwardRule` mail rule and both `memes` outputs from `apps/infra/alchemy.run.ts`. Remove `@rat-stack/memes-server` from `apps/infra/package.json`.
+2. Delete `apps/memes` and `packages/memes`. Remove the `MEMES_*` entries from `.env.schema`, the memes boundary from `scripts/turbo-inputs-source.ts` and the `apps/memes` entry from `tools/oxlint/landmines/baseline.json`.
+3. Run `pnpm install` and `pnpm turbo run check test build --summarize`, then review the production plan with the owner.
+
+Production retains the Worker, its Durable Object event log and the image bucket when their declarations go. The old Worker keeps serving until an operator removes its domain. Keep the takedown address working, and keep the takedown records, while any image is still reachable. Deleting the bucket or event log needs a separate decision.

@@ -5,7 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./*": "./src/*.ts"
+    "./*": {
+      "types": "./src/*.ts",
+      "default": "./dist/*.js"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
@@ -14,7 +17,8 @@
     "check": "pnpm run typecheck",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
-    "test:capacity": "node test/wiki-capacity.ts"
+    "test:capacity": "node test/wiki-capacity.ts",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/wiki... run --silent build"
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",
@@ -26,5 +30,19 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Validate whole wiki batches and keep revisions, rollback and a replayable read index.",
+      "systems": [
+        "wiki"
+      ],
+      "resources": {
+        "summary": "In-memory Domain model with operator and public Apis; no Worker or durable storage",
+        "sourcePath": "packages/wiki/src/Wiki/Wiki.model.ts",
+        "exportName": "WikiModel"
+      },
+      "pullOut": "Disconnect the operator and public Apis from the host, remove the dependency, and delete the package. The static content build does not use it."
+    }
   }
 }

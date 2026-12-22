@@ -1,11 +1,10 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { readSetupHelpSettings } from "@rat-stack/core/tokenmaxx-help";
 import { Effect, Layer, Option, Schema } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { defineHelpDesk } from "../../src/workshop.js";
+import { defineHelpDesk, readSetupHelpSettings } from "../../src/workshop.js";
 import {
   DeskCommand,
   DeskRequest,

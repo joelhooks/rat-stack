@@ -1,16 +1,19 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Ref, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { BrowserHost, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene, ssr } from "effect/ui/html/testing";
 import { Story, TestHost } from "effect/ui/testing";
-import { vi } from "vitest";
 
 import { compileLegacyReaderPage } from "../scripts/reader-effect-ui-legacy.js";
 import { MotionDemo } from "../src/client/motion/effect-ui.js";
 import { MotionReaderPage } from "../src/client/motion/reader.js";
 import { ReaderBlock } from "../src/client/reader-document.js";
+import {
+  ClipboardFailure,
+  ReaderClipboard,
+} from "../src/client/reader-effect-ui/clipboard.js";
 import {
   CopyReaderText,
   DetectClipboard,
@@ -282,21 +285,26 @@ it.layer(TestHost.layer())((test) => {
         const page = yield* flagsAt("/prompts/hill-climb");
         const prompt = yield* Effect.fromNullishOr(page.copyPrompts[0]);
 
-        const writes: string[] = [];
+        const writes = yield* Ref.make<readonly string[]>([]);
 
-        const writeText = (value: string) =>
-          writes.push(value) === 1
-            ? Promise.reject(new DOMException("Denied", "NotAllowedError"))
-            : Promise.resolve();
+        const clipboard = {
+          available: Effect.succeed(true),
+          write: (value: string) =>
+            Ref.modify(writes, (earlier) => [
+              earlier.length === 0
+                ? Effect.fail(
+                    new ClipboardFailure({
+                      cause: new DOMException("Denied", "NotAllowedError"),
+                    })
+                  )
+                : Effect.void,
+              [...earlier, value],
+            ]).pipe(Effect.flatten),
+        };
 
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            vi.stubGlobal("navigator", { clipboard: { writeText } })
-          ),
-          () => Effect.sync(() => vi.unstubAllGlobals())
+        const rendered = yield* ssr(ReaderPage, readerProps(page)).pipe(
+          Effect.provideService(ReaderClipboard, clipboard)
         );
-
-        const rendered = yield* ssr(ReaderPage, readerProps(page));
 
         yield* Effect.acquireRelease(
           Effect.sync(() => {
@@ -327,7 +335,7 @@ it.layer(TestHost.layer())((test) => {
 
         button.click();
         yield* TestHost.settle;
-        expect(writes).toEqual([prompt.text, prompt.text]);
+        expect(yield* Ref.get(writes)).toEqual([prompt.text, prompt.text]);
         expect(status.textContent).toBe("Copied ✓");
         expect(document.activeElement).toBe(button);
 
