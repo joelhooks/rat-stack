@@ -4475,7 +4475,7 @@
         "verified": "2026-12-22"
       },
       {
-        "text": "In \"Fixing the computer\", Rhys Sullivan outlines an agent-native personal computing model built around source-editable apps, cross-device sync, host-kept credentials, and MCP/WebMCP scriptability.",
+        "text": "Rhys Sullivan’s \"Fixing the computer\" note proposes software forks built from one branch per change, each with a markdown file that explains it.",
         "source": "https://x.com/RhysSullivan/status/2135307399112405210",
         "verified": "2026-12-22"
       }

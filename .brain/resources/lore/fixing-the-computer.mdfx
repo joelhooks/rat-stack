@@ -31,7 +31,7 @@ sources:
     accessed: "2026-12-22"
 ---
 
-In [Fixing the computer](https://x.com/RhysSullivan/status/2135307399112405210), [Rhys Sullivan](/community/rhyssullivan) shares a five-page public note on personal computing with agents.
+In [Fixing the computer](https://x.com/RhysSullivan/status/2135307399112405210), [Rhys Sullivan](/community/rhyssullivan) shares five screenshots of notes on personal computing with agents.
 It sketches how software, browsers, credentials, and tools fit together when agents can read, edit, and run apps directly.
 
 ## Software delivered from source
@@ -39,17 +39,17 @@ It sketches how software, browsers, credentials, and tools fit together when age
 The note argues that compiled binaries make little sense once agents can edit software on demand.
 Rather than bolting on plugin APIs ("Plugin systems are not bitter lesson pilled"), apps live as editable source code:
 
-- **Lightweight forks and patches:** keep a small branch per tweak with a markdown note explaining the change. Merge upstream cleanly and publish patches back.
+- **Lightweight forks and patches:** keep a small branch per tweak with a markdown file explaining the change. Merge upstream cleanly and publish patches back.
 - **Runtime freedom:** let user apps choose any framework. Keep registration light so tools still expose over an MCP gateway.
-- **Official apps with boundaries:** subscribe to maintained apps like Gmail in [Executor](https://github.com/UsefulSoftwareCo/executor) for fixes and a security boundary. Pair official web apps with custom or official MCP servers.
+- **Official apps:** subscribe to maintained apps like Gmail in [Executor](https://github.com/UsefulSoftwareCo/executor) for fixes. The note flags open security work: "There's a lot of security things to solve here."
 
 ## One credential and permission boundary
 
 Across devices, the host owns secrets and permissions instead of scattering API keys across user code:
 
-- **Host-kept credentials:** act as an "open router for tools" so guest code never sees provider keys. Pair with 1Password or another password manager plus end-to-end encryption. See [the host keeps the credentials](/lore/the-host-keeps-the-credentials).
+- **Host-kept credentials:** act as an "open router for tools" so guest code never sees provider keys. Pair with 1Password or another password manager and keep data "encrypted like 1Password". See [the host keeps the credentials](/lore/the-host-keeps-the-credentials).
 - **Single permission grant:** grant system permissions once to the host runtime instead of re-approving every generated mini-app.
-- **Scoped sharing:** share a single app or display, such as Home Assistant or a kitchen recipe screen, with app-scoped auth.
+- **Scoped sharing:** share a single app or display, such as a shared recipe screen, with auth scoped only to that app.
 
 ## Browsers, automations, and self-debugging UIs
 
@@ -67,6 +67,50 @@ An agent inspects a provider's API, scripts a browser session to rotate OAuth cr
 
 For distribution, the note points to domain ownership and [AT Protocol](/lore/at-protocol).
 Apps run offline when needed and deploy across web, mobile, TV, and CarPlay.
+
+## How it compares with rat-stack
+
+This checklist compares the note's ideas with rat-stack today. It authorizes no changes.
+
+- **Agents should call a site's endpoints instead of clicking its buttons.**
+  - Rat today: [WebMCP](/systems/webmcp) and MCP call the same handler.
+  - Verdict: Agree. Treat an observed endpoint as a guess.
+- **People should use shared tools without seeing the keys.**
+  - Rat today: [The host keeps the credentials](/lore/the-host-keeps-the-credentials).
+  - Verdict: Agree. Limit what the key can do as well.
+- **Apps should be editable instantly.**
+  - Rat today: [Law 1](/systems/specification) separates calling an action from changing its policy.
+  - Verdict: Agree for edits that ask for no new permission.
+- **Executor should hold the permissions for every app inside it.**
+  - Rat today: Permission is [checked for each action](/lore/a-message-is-not-authority).
+  - Verdict: Disagree with one broad grant.
+- **Authors should use any language.**
+  - Rat today: Rat Stack uses [Effect](/lore/dependency-injection-is-the-reason-to-choose-effect) inside. Its conformance vectors run without it.
+  - Verdict: Agree on language. The contract stays strict.
+- **Plugin systems age badly.**
+  - Rat today: A [cartridge](/lore/cartridges) owns one job and can be removed.
+  - Verdict: Partly agree. Keep the seam.
+- **A fork should be a list of explained changes.**
+  - Rat today: [Jex](https://github.com/joelhooks/jex) imports upstream changes one at a time.
+  - Verdict: Agree. Add a check to each change.
+- **Domains should show who owns an app.**
+  - Rat today: [Rat King](/lore/rat-king) gives agents [AT Protocol](/lore/at-protocol) identifiers.
+  - Verdict: Agree. Pin the identifier and the hash.
+- **A cheap check should decide when to wake an agent.**
+  - Rat today: The [T3 Code events relay](/lore/t3-events-relay) turns a milestone into one wake.
+  - Verdict: Agree. Keep outside text out of the instruction.
+- **A buggy session should become a report an agent can replay.**
+  - Rat today: [`send_feedback`](/systems/feedback) takes written reports. [Devtools](/systems/devtools) replay calls in development.
+  - Verdict: Gap. The two are not connected.
+- **A shared screen should hold a credential for one app.**
+  - Rat today: [Auth](/systems/auth) issues a feedback-only credential.
+  - Verdict: Gap for other apps.
+- **A browser should follow a person across devices.**
+  - Rat today: Nothing public.
+  - Verdict: Gap.
+- **Apps should work offline.**
+  - Rat today: No general design.
+  - Verdict: Gap.
 
 See [Rhys Sullivan](/lore/rhys-sullivan) for the connected Executor and MCP design notes.
 Related pages include [an MCP your users want](/lore/an-mcp-your-users-want), [choose an account for one purpose](/lore/choose-an-account-for-one-purpose), [only a person can approve the call](/lore/only-a-person-can-approve-the-call), and [only one callback can claim consent](/lore/only-one-callback-can-claim-consent).
