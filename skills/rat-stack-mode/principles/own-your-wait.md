@@ -34,7 +34,7 @@ Write the log to a fresh path for each run. A `DONE rc=` marker from an earlier 
 
 **Failures you fix yourself:**
 
-- `GitSnapshotError ... stale`: refresh the snapshot with `pnpm git-snapshot` after your last commit. Commit only that file, in a snapshot-only commit.
+- `GitSnapshotError ... stale`: full-history checkouts derive Git queries directly and ignore a stale committed snapshot. Shallow or historyless checkouts still need `pnpm git-snapshot` when their committed file lacks a required entry; commit that refresh with the content change, not as a workaround for a full-history merge.
 - Hook failure from `pnpm check` or `pnpm test`: fix the cause. Never use `--no-verify`.
 - A gate that runs 0 tests is a fail.
 

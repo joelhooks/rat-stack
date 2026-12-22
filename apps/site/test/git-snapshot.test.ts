@@ -91,22 +91,16 @@ it.layer(snapshotServices)("snapshot source boundary", (test) => {
         const historyQuery = ["log", "-n", "1", "--", "example.ts"];
         expect(yield* generated.query(historyQuery)).toBe(text);
         yield* generated.save;
+        yield* fs.remove(path.join(root, ".brain/data/git-snapshot.json"));
 
         const changedHistoryReader = yield* openGitSnapshot(root, false).pipe(
           Effect.provide(provider(true, `${text}!`))
         );
 
-        const changedHistory = yield* changedHistoryReader
-          .query(historyQuery)
-          .pipe(Effect.flip);
-
-        expect(changedHistory.entry).toBe(
-          JSON.stringify(["rat-stack", ...historyQuery])
+        expect(yield* changedHistoryReader.query(historyQuery)).toBe(
+          `${text}!`
         );
-        expect(changedHistory.message).toContain("history changed");
-        expect(changedHistory.message).toContain("squash or rebase");
-        expect(changedHistory.message).toContain("pnpm git-snapshot");
-        expect(changedHistory.message).toContain("commit");
+        yield* generated.save;
 
         for (const checkout of [true, false]) {
           calls.length = 0;
@@ -123,12 +117,14 @@ it.layer(snapshotServices)("snapshot source boundary", (test) => {
             expect(calls).toEqual([["rev-parse", "--git-dir"]]);
           }
 
-          const missing = yield* reader
-            .query(["log", "--", "missing.ts"])
-            .pipe(Effect.flip);
+          if (!checkout) {
+            const missing = yield* reader
+              .query(["log", "--", "missing.ts"])
+              .pipe(Effect.flip);
 
-          expect(missing.message).toContain("Missing snapshot entry");
-          expect(missing.message).toContain("missing.ts");
+            expect(missing.message).toContain("Missing snapshot entry");
+            expect(missing.message).toContain("missing.ts");
+          }
         }
 
         yield* fs.writeFileString(path.join(root, "example.ts"), `${text}!`);
@@ -137,12 +133,9 @@ it.layer(snapshotServices)("snapshot source boundary", (test) => {
           Effect.provide(provider(true))
         );
 
-        const stale = yield* reader
-          .resolve("rat-stack", commit, "example.ts")
-          .pipe(Effect.flip);
-
-        expect(stale.message).toContain("example.ts");
-        expect(stale.message).toContain("pnpm git-snapshot");
+        expect(yield* reader.resolve("rat-stack", commit, "example.ts")).toBe(
+          text
+        );
       }).pipe(Effect.scoped),
     { arbitrary: { runs: 20 } }
   );
