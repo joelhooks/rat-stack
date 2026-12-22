@@ -2,6 +2,10 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
+import {
+  hostCartridges,
+  unmountedCartridges,
+} from "../../../scripts/cartridge-seams.ts";
 import { cartridgeMarkdown, loadCartridges } from "../scripts/cartridges.ts";
 import type { Cartridge } from "../scripts/cartridges.ts";
 import { graphBuilder, origin } from "../scripts/site-graph-builder.ts";
@@ -113,6 +117,89 @@ it.layer(NodeServices.layer)((test) => {
         })
     );
   }
+
+  test.effect(
+    "an infra-mounted cartridge earns its badge from a suite that removes its list",
+    () =>
+      Effect.gen(function* earnBadge() {
+        const fs = yield* FileSystem.FileSystem;
+        const root = yield* fs.makeTempDirectoryScoped();
+        const suite = "apps/infra/test/stack-removal.test.ts";
+        const sourcePath = "packages/sample/index.ts";
+        yield* fs.makeDirectory(`${root}/packages/sample`, { recursive: true });
+        yield* fs.makeDirectory(`${root}/apps/infra/test`, { recursive: true });
+        yield* fs.writeFileString(`${root}/pnpm-lock.yaml`, "importers: {}");
+        yield* fs.writeFileString(
+          `${root}/${sourcePath}`,
+          "export const Trace = 1;"
+        );
+        yield* fs.writeFileString(
+          `${root}/packages/sample/package.json`,
+          JSON.stringify({
+            name: "@rat-stack/sample",
+            ratStack: {
+              cartridge: {
+                job: "Trace calls.",
+                pullOut: "Detach the layer.",
+                resources: {
+                  sourcePath,
+                  summary: "Call log",
+                  exportName: "Trace",
+                },
+              },
+            },
+          })
+        );
+
+        const seam = "apps/infra/src/sample.ts";
+        const specifier = "@rat-stack/sample/worker";
+        yield* fs.makeDirectory(`${root}/apps/infra/src`, { recursive: true });
+        yield* fs.writeFileString(`${root}/${seam}`, "export {};");
+
+        const load = loadCartridges(root, new Set(), [
+          {
+            list: "infraCartridges",
+            listed: [{ name: "sample", seam, specifier }],
+          },
+        ]);
+
+        yield* fs.writeFileString(
+          `${root}/${suite}`,
+          "for (const entry of otherCartridges) {}"
+        );
+        expect((yield* Effect.flip(load)).message).toContain(
+          `${seam}: missing import for @rat-stack/sample`
+        );
+
+        yield* fs.writeFileString(
+          `${root}/${seam}`,
+          `export * from "${specifier}";`
+        );
+        expect(cartridgeMarkdown(yield* load)).toContain("Removal unverified");
+
+        yield* fs.writeFileString(
+          `${root}/${suite}`,
+          "for (const entry of infraCartridges) {}"
+        );
+        expect((yield* Effect.flip(load)).message).toContain(
+          "packages/sample/README.md: missing removal section"
+        );
+
+        yield* fs.writeFileString(
+          `${root}/packages/sample/README.md`,
+          "## Remove the cartridge\n\nDetach the layer.\n"
+        );
+        const [entry] = yield* load;
+        expect(entry?.wire).toBe(seam);
+        expect(entry?.proofs).toEqual([
+          { label: "Automated removal", path: suite },
+          {
+            label: "Documented removal",
+            path: "packages/sample/README.md#remove-the-cartridge",
+          },
+        ]);
+      })
+  );
 });
 
 const catalogLayer = Layer.mergeAll(
@@ -204,6 +291,24 @@ it.layer(catalogLayer)((test) => {
             sourcePath: "apps/swag/package.json",
             wire: "apps/site/src/swag.ts",
           });
+        }
+
+        for (const { slug, proofs } of installed) {
+          if (
+            [...hostCartridges, ...unmountedCartridges].some(
+              ({ name }) => name === slug
+            )
+          ) {
+            expect(
+              proofs.map(({ label }) => label),
+              slug
+            ).toEqual(
+              expect.arrayContaining([
+                "Automated removal",
+                "Documented removal",
+              ])
+            );
+          }
         }
 
         const html = generatedReaderPage("/cartridges");
