@@ -1,11 +1,8 @@
-import {
-  readSetupHelpSettings,
-  SetupHelpAccess,
-} from "@rat-stack/core/tokenmaxx-help";
-import type { SetupHelpSettings } from "@rat-stack/core/tokenmaxx-help";
 import { Effect, Layer } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
+import { readSetupHelpSettings, SetupHelpAccess } from "./capabilities.js";
+import type { SetupHelpSettings } from "./capabilities.js";
 import { HELP_DESK_INSTANCE, helpDeskLayer } from "./desk.js";
 import type { HelpDeskStub } from "./desk.js";
 import { helpGuideForGeneration } from "./guide.js";

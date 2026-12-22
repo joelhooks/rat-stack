@@ -108,12 +108,12 @@ it.effect.prop(
 
         const reader = yield* IntakeApplications.pipe(
           Effect.provide(
-            intakeApplicationsLayer(
-              () => Effect.succeed(listedIds),
-              () => ({
+            intakeApplicationsLayer(() => Effect.succeed(listedIds), {
+              unseal: () => Effect.die("An empty history has no rows to open"),
+              vault: () => ({
                 intakeRead: () => Effect.succeed({ key: undefined, rows: [] }),
-              })
-            ).pipe(Layer.provide(Layer.succeed(JoinContactStore, port)))
+              }),
+            }).pipe(Layer.provide(Layer.succeed(JoinContactStore, port)))
           )
         );
 

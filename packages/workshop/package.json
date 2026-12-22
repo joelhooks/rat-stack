@@ -23,9 +23,23 @@
       "types": "./src/off.ts",
       "import": "./dist/off.js",
       "default": "./dist/off.js"
+    },
+    "./help-access": {
+      "types": "./src/workshop-help/access.ts",
+      "import": "./dist/workshop-help/access.js",
+      "default": "./dist/workshop-help/access.js"
+    },
+    "./help-contracts": {
+      "types": "./src/workshop-help/contracts.ts",
+      "import": "./dist/workshop-help/contracts.js",
+      "default": "./dist/workshop-help/contracts.js"
     }
   },
   "scripts": {
+    "help:answer": "node scripts/help-answer.ts",
+    "help:check-hashes": "node scripts/help-check-hashes.ts",
+    "help:proof": "node scripts/help-proof.ts",
+    "help:reports": "node scripts/help-reports.ts",
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
     "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
@@ -42,6 +56,7 @@
     "effect": "4.2.0"
   },
   "devDependencies": {
+    "@effect/platform-node": "4.2.0",
     "@effect/vitest": "4.2.0",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",

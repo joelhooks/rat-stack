@@ -8,8 +8,9 @@ import type { IntakeStatement, QuestionId } from "@rat-stack/core/intake";
 import { Effect, Layer, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { makeMemoryIntakeVault } from "../../core/test/fixtures/intake-vault-memory.js";
 import {
-  makeMemoryIntakeVault,
+  doIntakeVault,
   SealedStatementSchema,
   sealedIntakeEventsLayer,
   unsealResult,
@@ -70,7 +71,9 @@ describe("sealed intake events", () => {
 
         const events = yield* Effect.service(IntakeEvents).pipe(
           Effect.provide(
-            sealedIntakeEventsLayer.pipe(Layer.provide(vault.layer))
+            sealedIntakeEventsLayer.pipe(
+              Layer.provide(doIntakeVault(vault.vault))
+            )
           )
         );
 

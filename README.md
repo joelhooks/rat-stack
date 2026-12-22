@@ -331,9 +331,10 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Delete: `apps/steward`, `packages/standards`, `packages/vendor-watch`, and `.brain/areas/steward.mdfx`. The Stack does not deploy them
   - Change: remove the steward entries from `scripts/turbo-inputs-source.ts` and `tools/oxlint/landmines/baseline.json`
 - **No meme catalog (`apps/memes` and `packages/memes` together)**:
-  - Delete: `apps/memes` and `packages/memes`, plus `@rat-stack/memes-server` in `apps/infra/package.json`
-  - Change: in `apps/infra/alchemy.run.ts`, remove the `MemesWorker` and `MemeImages` import, declarations, and outputs, and the `MemesTakedownForwardRule`. Remove the memes entries from `scripts/turbo-inputs-source.ts` and `tools/oxlint/landmines/baseline.json`
-  - Keep: production retains the Worker and the image bucket. Read the [recovery notes](https://github.com/joelhooks/rat-stack/blob/main/apps/memes/README.md#check-and-recover) before changing a live deployment. No automated removal test covers this cut
+  - Switch `apps/infra/src/memes.ts` to re-export from `./memes-off.js`, then delete `apps/memes` and `packages/memes`, plus `@rat-stack/memes-server` in `apps/infra/package.json`
+  - Change: remove the memes entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, and `tools/oxlint/landmines/baseline.json`
+  - Proof: `apps/infra/test/stack-removal.test.ts` typechecks the Stack without `@rat-stack/memes-server`, checks its declared resources, and rejects a leftover import
+  - Keep: production retains the Worker and the image bucket. Read the [recovery notes](https://github.com/joelhooks/rat-stack/blob/main/apps/memes/README.md#check-and-recover) before changing a live deployment
 - **No remote Turbo cache**. Follow [the removal steps](https://github.com/joelhooks/rat-stack/blob/main/packages/turbo-cache/README.md#remove-the-cartridge).
 - **No social cards**. Follow [the cut recipe](https://github.com/joelhooks/rat-stack/blob/main/packages/og/README.md#keep-or-cut) for `packages/og`.
 - **No deployment driver (`deploy` and `check-harness` together)**:
@@ -354,7 +355,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Optional: keep `packages/devtools` for the browser overlay. Keeping HTTP, MCP, and code mode in Mischief does not require the local CLI
 - **Keep `lore` with the hosted content graph**: `apps/site/src/content-store.ts` builds its graph through `LoreGraph`; `apps/site/scripts/generate-content.ts` consumes its graph schemas. Cutting the package without replacing those callers loses graph-backed content queries and the content build. Remove the graph feature first; this is not an independent package cut
 - **Keep `code-snippets` with the teaching-content build**: `apps/site/scripts/{code-pipeline,generate-content,git-snapshot,doc-fences}.ts` use its schemas, source adapters, and excerpt pipeline. Cutting it loses source-checked excerpts, snapshot generation, and documentation-fence checks. Replace that pipeline before deleting the package
-- **Keep `intake-live` and `judge-router` with the site**: `apps/site/src/site-tickets.ts` uses intake tickets for suggestions and swag even without Interest, and `intake-live` scores abuse through Judge Router
+- **No live intake (`packages/intake-live`)**: switch `apps/site/src/intake-live.ts` to `@rat-stack/core/intake-off` (proven in `packages/core/test/cartridge-removal.test.ts` and `apps/site/test/cartridge-removal.test.ts`). Keep `intake-live` (and `judge-router`, which it uses for abuse scoring) when you want live signed single-use tickets, sealed answers, and abuse scoring for suggestions, swag, and Interest
 - **Keep `basin` with `events` or `intake-live`**: both declare their storage through it
 - **Keep `subscriber-delivery` with `interest`**: Interest is the only workspace that depends on it
 - **Keep `learn` with the site and CLI**: the site build, `learn-feedback`, and the published `ratstack` package import it

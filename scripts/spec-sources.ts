@@ -83,6 +83,99 @@ const readRules = Effect.fnUntraced(function* readRules(root: string) {
   ]);
 });
 
+const runnerFiles = new Set([
+  "acts.test.ts",
+  "authority-matrix.test.ts",
+  "conformance.test.ts",
+  "reads.test.ts",
+]);
+
+const suiteFile = /^(?<name>.+)\.v(?<version>\d+)\.json$/u;
+
+const readVectorSuites = Effect.fnUntraced(function* readVectorSuites(
+  root: string,
+  directory: string
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const latest = new Map<string, { file: string; version: number }>();
+
+  for (const file of yield* fs.readDirectory(
+    path.join(root, directory, "vectors")
+  )) {
+    const groups = suiteFile.exec(file)?.groups;
+    const name = groups?.name ?? file;
+    const version = Number(groups?.version ?? 0);
+
+    if (version >= (latest.get(name)?.version ?? 0)) {
+      latest.set(name, { file, version });
+    }
+  }
+
+  const testDirectory = path.join(root, directory, "test");
+
+  const tests = yield* Effect.forEach(
+    (yield* fs.readDirectory(testDirectory))
+      .filter((file) => runnerFiles.has(file))
+      .toSorted(),
+    (file) =>
+      fs
+        .readFileString(path.join(testDirectory, file))
+        .pipe(Effect.map((text) => ({ file, text })))
+  );
+
+  return yield* Effect.forEach(
+    [...latest.values()].map(({ file }) => file).toSorted(),
+    Effect.fnUntraced(function* readSuite(file: string) {
+      const source = `${directory}/vectors/${file}`;
+
+      const runner = tests.find(({ text }) =>
+        text.includes(`from "../vectors/${file}" with`)
+      );
+
+      return {
+        source,
+        json: yield* fs.readFileString(path.join(root, source)),
+        runner:
+          runner === undefined ? null : `${directory}/test/${runner.file}`,
+      };
+    })
+  );
+});
+
+const readPackageEvidence = Effect.fnUntraced(function* readPackageEvidence(
+  root: string
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const specifications: string[] = [];
+  const vectorSuites: Effect.Success<ReturnType<typeof readVectorSuites>> = [];
+
+  const names = yield* fs.readDirectory(path.join(root, "packages"));
+
+  for (const name of names.toSorted()) {
+    const directory = `packages/${name}`;
+    const specs = path.join(root, directory, "spec");
+
+    if (yield* fs.exists(specs)) {
+      const files = yield* fs.readDirectory(specs);
+
+      specifications.push(
+        ...files
+          .filter((file) => file.endsWith(".spock"))
+          .toSorted()
+          .map((file) => `${directory}/spec/${file}`)
+      );
+    }
+
+    if (yield* fs.exists(path.join(root, directory, "vectors"))) {
+      vectorSuites.push(...(yield* readVectorSuites(root, directory)));
+    }
+  }
+
+  return { specifications, vectorSuites };
+});
+
 export const readSpecSources = Effect.fnUntraced(function* readSpecSources() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -108,6 +201,8 @@ export const readSpecSources = Effect.fnUntraced(function* readSpecSources() {
 
   const rules = yield* readRules(root);
 
+  const { specifications, vectorSuites } = yield* readPackageEvidence(root);
+
   const read = (file: string) => fs.readFileString(path.join(root, file));
 
   return {
@@ -115,6 +210,8 @@ export const readSpecSources = Effect.fnUntraced(function* readSpecSources() {
     files,
     principles,
     rules,
+    specifications,
+    vectorSuites,
     shelfAudit: yield* read("packages/swag/formal/Audit.lean"),
     capabilityAudit: yield* read("packages/capability/formal/Audit.lean"),
     authorityVectors: yield* read(

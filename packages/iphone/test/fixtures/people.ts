@@ -399,6 +399,9 @@ export const peopleScenes = new Map<string, readonly PeopleScene[]>([
             features: [
               { label: "Fixture Library", distancePx: 35 },
               { label: "Model Park", distancePx: 41 },
+              { label: "Model Museum", distancePx: 50 },
+              { label: "Example Plaza", distancePx: 44 },
+              { label: "Test Station", distancePx: 60 },
             ],
             movingLabel: "West",
           },
@@ -407,7 +410,10 @@ export const peopleScenes = new Map<string, readonly PeopleScene[]>([
             streets: ["Example Avenue", "Fixture Lane", "Neighbor Road"],
             features: [
               { label: "Model Park", distancePx: 19 },
+              { label: "Test Station", distancePx: 55 },
               { label: "Fixture Library", distancePx: 12 },
+              { label: "Example Plaza", distancePx: 19 },
+              { label: "Model Museum", distancePx: 30 },
             ],
             movingLabel: "North",
           },
@@ -674,11 +680,20 @@ interface CapturedLabels {
   readonly stability: LabelStability;
 }
 
+const nearestFeatures = (features: (typeof PersonLocation.Type)["features"]) =>
+  features
+    .map((feature, order) => ({ feature, order }))
+    .toSorted(
+      (a, b) => a.feature.distancePx - b.feature.distancePx || a.order - b.order
+    )
+    .slice(0, 4)
+    .map(({ feature }) => feature);
+
 const captureLabels = (
   { streets, features }: ReturnType<typeof mapFrame>,
   area: string,
   capturedAfterMs: number
-) => ({ streets, features, area, capturedAfterMs });
+) => ({ streets, features: nearestFeatures(features), area, capturedAfterMs });
 
 const maxRereads = 5;
 

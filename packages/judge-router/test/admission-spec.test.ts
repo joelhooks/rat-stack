@@ -1,7 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { SpecChecker, spockLayer } from "@rat-stack/spec";
-import { Effect, FileSystem, Layer, Match, Path } from "effect";
+import { ProofChecker, SpecChecker, spockLayer } from "@rat-stack/spec";
+import { Config, Effect, FileSystem, Layer, Match, Path } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   DEFAULT_JEV_MODEL,
@@ -36,6 +37,10 @@ const readSpec = Effect.gen(function* readSpec() {
   );
 });
 
+const hasSolver = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+  spawner.exitCode(ChildProcess.make("z3", ["-version"]))
+).pipe(Effect.isSuccess);
+
 describe("JudgeAdmission Spock protocol", () => {
   it.layer(protocolLayer, { excludeTestServices: true })(
     "model checking",
@@ -69,6 +74,42 @@ describe("JudgeAdmission Spock protocol", () => {
 
             expect(status.kind).toBe("checked");
             expect(status.distinct).toBeGreaterThan(0);
+          })
+      );
+
+      test.effect(
+        "preserves every admission invariant for any nonnegative pass cap and router mode",
+        () =>
+          Effect.gen(function* induction() {
+            const spec = yield* readSpec;
+
+            const ci = yield* Config.String("CI").pipe(
+              Config.withDefault("false")
+            );
+
+            const result = yield* ProofChecker.use((checker) =>
+              checker.prove({
+                budget,
+                model: "unbounded_proof",
+                module: moduleName,
+                spec,
+              })
+            );
+
+            if (ci !== "true" && !(yield* hasSolver)) {
+              expect(result.kind === "notChecked" && result.reason).toContain(
+                "z3"
+              );
+
+              return;
+            }
+
+            expect(result).toMatchObject({
+              kind: "proved",
+              backend: "spock-z3",
+              missing: 0,
+              omitted: 0,
+            });
           })
       );
 

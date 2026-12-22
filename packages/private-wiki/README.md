@@ -117,3 +117,7 @@ No cloud storage, database, or queue state is owned by this cartridge; removing 
 ## Check
 
 Run `pnpm --filter @rat-stack/private-wiki check test build`. All unit, HTTP, access-gate, code-mode, prerender, and cartridge-removal tests use 100% synthetic fixture data.
+
+## Conformance vectors
+
+[`vectors/access-gate.v1.json`](vectors/access-gate.v1.json) holds 29 synthetic access cases. Decode them with `AccessGateVectors` and pass them to `runAccessGateVectors(vectors, open)` from [`src/conformance.ts`](src/conformance.ts). `open` turns the gate options into an `AccessGate` layer. The runner issues any session cookie through the gate, alters it when the case says so and compares the decision at the case's fixed time. The [reference test](test/conformance.test.ts) uses `AccessGate.fromPassphrase`.

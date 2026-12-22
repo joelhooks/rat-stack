@@ -1,9 +1,10 @@
 import { toToolkit } from "@rat-stack/capability/toolkit";
-import { attendeeHelpCapabilities } from "@rat-stack/core/tokenmaxx-help";
-import { workshopCapabilities } from "@rat-stack/core/workshop-directory";
 import { Layer } from "effect";
 import * as McpProtocol from "effect/ai/McpProtocol";
 import * as McpServer from "effect/ai/McpServer";
+
+import { workshopCapabilities } from "./workshop-capabilities.js";
+import { attendeeHelpCapabilities } from "./workshop-help/capabilities.js";
 
 const toolkit = toToolkit([
   ...workshopCapabilities,

@@ -2,12 +2,16 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import * as eventsOff from "@rat-stack/core/events-off";
 import { Flags, eventFlags } from "@rat-stack/core/flags";
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { Effect, FileSystem, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
+  cartridgeDirectory,
   cartridgePackage,
+  foundationCartridges,
   hostCartridges,
+  infraCartridges,
+  removableCartridges,
   siteCartridges,
   unmountedCartridges,
 } from "../../../scripts/cartridge-seams.ts";
@@ -101,9 +105,7 @@ const installVendor = Effect.fnUntraced(function* installVendor(
 });
 
 const overlay = Effect.fnUntraced(function* overlay(
-  removed:
-    | (typeof siteCartridges | typeof unmountedCartridges)[number]["name"]
-    | "database",
+  removed: (typeof siteCartridges)[number]["name"] | "database" | "unmounted",
   vendor?: Vendor,
   consumer: "site" | "cli" = "site"
 ) {
@@ -127,13 +129,17 @@ const overlay = Effect.fnUntraced(function* overlay(
     yield* fs.readFileString(path.join(source, "package.json"))
   );
 
-  const cartridge = cartridgePackage(removed);
+  const absent = new Set(
+    removed === "unmounted"
+      ? unmountedCartridges.map(({ name }) => cartridgePackage(name))
+      : [cartridgePackage(removed)]
+  );
 
   const retained =
     vendor === undefined
       ? Object.fromEntries(
           Object.entries(manifest.dependencies).filter(
-            ([name]) => name !== cartridge
+            ([name]) => !absent.has(name)
           )
         )
       : manifest.dependencies;
@@ -179,16 +185,13 @@ const overlay = Effect.fnUntraced(function* overlay(
     yield* fs.copyFile(path.join(src, file), destination);
   }
 
+  const seam = siteCartridges.find((entry) => entry.name === removed);
+
   if (
-    removed !== "database" &&
-    Object.hasOwn(manifest.dependencies, cartridge)
+    seam !== undefined &&
+    Object.hasOwn(manifest.dependencies, cartridgePackage(removed))
   ) {
     const { readme, replacement } = yield* readFallback(root, removed);
-    const seam = siteCartridges.find((entry) => entry.name === removed);
-
-    if (seam === undefined) {
-      return yield* Effect.die(`No import seam for ${removed}`);
-    }
 
     yield* fs.writeFileString(
       path.join(cwd, "src", path.basename(seam.seam)),
@@ -251,7 +254,7 @@ const overlay = Effect.fnUntraced(function* overlay(
       for (const match of text.matchAll(
         /["'`](?<name>@rat-stack\/[a-z0-9-]+)(?:\/|["'`])/gu
       )) {
-        if (match.groups?.name === cartridge) {
+        if (absent.has(match.groups?.name ?? "")) {
           imports.push(file);
           break;
         }
@@ -282,11 +285,29 @@ const overlay = Effect.fnUntraced(function* overlay(
       path.join(source, "package.json"),
       path.join(cwd, "package.json")
     ),
-    linkDependency(source, cwd, cartridge)
+    linkDependency(source, cwd, cartridgePackage("database"))
   );
 
   return { check, feedback, restore, target };
 });
+
+const readWorkspace = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      dependencies: Schema.optionalKey(
+        Schema.Record(Schema.String, Schema.String)
+      ),
+      devDependencies: Schema.optionalKey(
+        Schema.Record(Schema.String, Schema.String)
+      ),
+      ratStack: Schema.optionalKey(
+        Schema.Struct({ cartridge: Schema.optionalKey(Schema.Json) })
+      ),
+    })
+  )
+);
+
+const workspaceOf = (file: string) => file.split("/").slice(0, 2).join("/");
 
 const expectMissing = (output: string, file: string, specifier: string) => {
   const diagnostics = output
@@ -387,31 +408,120 @@ it.layer(NodeServices.layer)("cartridge removal", (test) => {
     );
   }
 
-  for (const { name, specifier, consumers } of unmountedCartridges) {
-    for (const consumer of consumers) {
-      test.effect(`the ${consumer} works without unmounted ${name}`, () =>
+  for (const [consumer, probe] of [
+    ["site", "worker.ts"],
+    ["cli", "command.ts"],
+  ] as const) {
+    test.effect(
+      `the ${consumer} never imports an unmounted cartridge and rejects each one`,
+      () =>
         Effect.gen(function* checkUnmounted() {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { check, target } = yield* overlay(name, undefined, consumer);
+
+          const { check, target } = yield* overlay(
+            "unmounted",
+            undefined,
+            consumer
+          );
+
           const clean = yield* check();
           expect(clean.imports).toEqual([]);
           expect(clean.status, clean.output).toBe(0);
 
-          const probe = consumer === "site" ? "worker.ts" : "command.ts";
           yield* fs.writeFileString(
             path.join(target, probe),
-            `\nimport * as retainedAdapter from "${specifier}";\nexport { retainedAdapter };\n`,
+            unmountedCartridges
+              .map(
+                ({ specifier }, index) =>
+                  `\nexport * as retained${index} from "${specifier}";\n`
+              )
+              .join(""),
             { flag: "a" }
           );
+
           const planted = yield* check();
           expect(planted.imports).toEqual([probe]);
           expect(planted.status, planted.output).toBe(1);
-          expectMissing(planted.output, probe, specifier);
+
+          for (const { specifier } of unmountedCartridges) {
+            expectMissing(planted.output, probe, specifier);
+          }
         })
-      );
-    }
+    );
   }
+
+  test.effect(
+    "every cartridge is registered and only its registered hosts depend on it",
+    () =>
+      Effect.gen(function* checkRemovalRadius() {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = path.resolve(import.meta.dirname, "../../..");
+        const dependents = new Map<string, string[]>();
+        const declared: string[] = [];
+
+        for (const parent of ["apps", "packages"]) {
+          for (const directory of yield* fs.readDirectory(
+            path.join(root, parent)
+          )) {
+            const workspace = `${parent}/${directory}`;
+            const file = path.join(root, workspace, "package.json");
+
+            if (!(yield* fs.exists(file))) {
+              continue;
+            }
+
+            const manifest = yield* readWorkspace(
+              yield* fs.readFileString(file)
+            );
+
+            if (manifest.ratStack?.cartridge !== undefined) {
+              declared.push(directory);
+            }
+
+            for (const name of Object.keys({
+              ...manifest.dependencies,
+              ...manifest.devDependencies,
+            })) {
+              dependents.set(name, [
+                ...(dependents.get(name) ?? []),
+                workspace,
+              ]);
+            }
+          }
+        }
+
+        const registered = new Set<string>([
+          ...removableCartridges.map(({ name }) => name),
+          ...foundationCartridges,
+        ]);
+
+        expect(declared.filter((name) => !registered.has(name))).toEqual([]);
+
+        const hosts = [
+          ...[...siteCartridges, ...infraCartridges].map(
+            ({ extraSeams, name, seam }) => ({
+              allowed: [seam, ...extraSeams].map(workspaceOf),
+              name,
+            })
+          ),
+          ...unmountedCartridges.map(({ dependents: allowed, name }) => ({
+            allowed,
+            name,
+          })),
+        ];
+
+        for (const { allowed, name } of hosts) {
+          if (yield* fs.exists(path.join(root, cartridgeDirectory(name)))) {
+            expect(
+              dependents.get(cartridgePackage(name))?.toSorted() ?? [],
+              name
+            ).toEqual(allowed);
+          }
+        }
+      })
+  );
 
   for (const [vendor, excluded] of [
     ["d1", "hyperdrive-postgres"],

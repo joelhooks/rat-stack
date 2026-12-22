@@ -14,6 +14,8 @@ import { Effect, Layer, Option, Ref, Schema } from "effect";
 
 import { evaluateFlag, FlagRule } from "./evaluate.js";
 
+const decodeFlagRules = Schema.decodeEffect(Schema.Array(FlagRule));
+
 export const memoryFlagsLayer = (
   registry: readonly Flag<unknown>[],
   rules: ReadonlyMap<string, readonly (typeof FlagRule.Type)[]> = new Map()
@@ -21,7 +23,7 @@ export const memoryFlagsLayer = (
   Layer.unwrap(
     Effect.gen(function* makeMemoryFlags() {
       const entries = yield* Effect.forEach([...rules], ([name, values]) =>
-        Schema.decodeEffect(Schema.Array(FlagRule))(values).pipe(
+        decodeFlagRules(values).pipe(
           Effect.map((decoded) => [name, decoded] as const)
         )
       );

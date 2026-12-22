@@ -30,7 +30,7 @@ The measurements in this file show why the ceiling protected nothing. The beta.8
 
 The `Workshop` Worker serves the attendee directory and setup help through `@rat-stack/workshop`. The Stack imports the Worker from `apps/site/src/workshop.ts`. Cloudflare zone routes claim `ratstack.sh/tokenmaxx/mcp*`, `ratstack.sh/tokenmaxx/rpc*`, `ratstack.sh/tokenmaxx/api/*` and `ratstack.sh/tokenmaxx/openapi.json`. They take precedence over Mischief's custom domain. Workshop binds its own session and help desk Durable Objects. Operator actions are HTTP-only.
 
-Workshop contracts live in `packages/core/src/workshop-contracts.ts`, separate from the main core contract catalog. The startup gate checks every module in Mischief's analysis, including dynamic-only modules, and refuses workshop imports. The prerendered workshop pages stay in the main site's assets. Workshop asset reads validate the generation and cache successful reads only.
+Workshop contracts live in `packages/workshop/src/workshop-contracts.ts`. Core holds only `workshop-content.ts`, the schemas for the assets the site build writes and Workshop reads. The startup gate checks every module in Mischief's analysis, including dynamic-only modules, and refuses workshop imports. The prerendered workshop pages stay in the main site's assets. Workshop asset reads validate the generation and cache successful reads only.
 
 Adding workshop links grew the formerly bundled Tokenmaxx Markdown. That source now lives in `/_content/tokenmaxx.json`, read through `ContentStore` before the unchanged fresh-ticket substitution. The browser's prerendered page and interest form stay on the main site. Neither source copy nor exercise copy enters Mischief startup.
 

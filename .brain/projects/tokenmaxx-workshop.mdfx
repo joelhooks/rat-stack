@@ -21,11 +21,11 @@ Publish an exercise only after review. Flip `prep.status` and `links.status` in 
 
 ## Isolated runtime
 
-The desk chose an isolated Workshop Worker after the shared Worker exceeded its startup ceiling. `packages/core/src/workshop-contracts.ts` owns its six read-only contracts, exported through `@rat-stack/core/workshop-contracts`. `WorkshopDirectory` supplies their data. The Workshop Worker has public static assets and its own `WorkshopLegacyMcp` session namespace. It has no secrets or access to the main site's data stores.
+The desk chose an isolated Workshop Worker after the shared Worker exceeded its startup ceiling. `packages/workshop/src/workshop-contracts.ts` owns its six read-only contracts. `WorkshopDirectory` supplies their data. Core keeps one shared module, `@rat-stack/core/workshop-content`: the schemas for the two JSON assets that the site build writes and Workshop reads. The public pages survive removal of the cartridge because of that split. The Workshop Worker has public static assets and its own `WorkshopLegacyMcp` session namespace. It has no secrets or access to the main site's data stores.
 
 Cloudflare zone routes send `/tokenmaxx/mcp`, `/tokenmaxx/rpc`, `/tokenmaxx/api/*` and `/tokenmaxx/openapi.json` to Workshop. They take precedence over Mischief's custom domain. The main MCP and RPC catalogs do not expose workshop contracts. The startup gate rejects workshop modules anywhere in Mischief's static or dynamic graph.
 
-Workshop loads `/_content/workshop.json` on demand, validates its generation, and caches only completed reads. Source validation and publication filtering happen before emission. The content build calls the same capabilities to prerender schedule, prep, links, exercise index and published exercise pages on the main site.
+Workshop loads `/_content/workshop.json` on demand, validates its generation, and caches only completed reads. Source validation and publication filtering happen before emission. The content build prerenders schedule, prep, links, exercise index and published exercise pages on the main site from the same published data it emits for Workshop.
 
 The `/tokenmaxx` page and agent guide discover `https://ratstack.sh/tokenmaxx/mcp`. Applications still use the main site's `joinInterest`. The interest form is unchanged. Its Markdown source now comes from a generation-checked public asset before the existing fresh-ticket substitution, so workshop copy does not grow Mischief's startup code.
 

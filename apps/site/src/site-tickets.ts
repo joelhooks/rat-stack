@@ -1,11 +1,9 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import {
-  doTicketBindings,
-  hmacIntakeTicketLayer,
-} from "@rat-stack/intake-live";
-import type { TicketBinding } from "@rat-stack/intake-live";
+import type { TicketBinding } from "@rat-stack/core/intake";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
 import { Config, Effect, Layer, Option, Redacted } from "effect";
+
+import { intakeAdapter } from "./intake-live.js";
 
 class SiteTicket extends Cloudflare.DurableObject<SiteTicket>()(
   "SiteTicket",
@@ -47,7 +45,7 @@ export const siteTickets = Effect.gen(function* siteTickets() {
   const tickets = yield* SiteTicket;
   const secret = yield* Config.option(Config.Redacted("INTEREST_TOKEN_SECRET"));
 
-  if (Option.isNone(secret)) {
+  if (Option.isNone(secret) || Option.isNone(intakeAdapter)) {
     return Layer.empty;
   }
 
@@ -55,7 +53,8 @@ export const siteTickets = Effect.gen(function* siteTickets() {
     `site-tickets:v1:${Redacted.value(secret.value)}`
   );
 
-  return hmacIntakeTicketLayer(siteSecret).pipe(
-    Layer.provide(doTicketBindings((nonce) => tickets.getByName(nonce)))
-  );
+  return intakeAdapter.value.tickets({
+    tickets: (nonce) => tickets.getByName(nonce),
+    tokenSecret: siteSecret,
+  });
 });

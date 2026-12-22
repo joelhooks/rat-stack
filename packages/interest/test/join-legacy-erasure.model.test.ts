@@ -1,16 +1,16 @@
 import { expect, it } from "@effect/vitest";
-import { ContactRefSchema, IntakeEvents } from "@rat-stack/core/intake";
+import {
+  ContactRefSchema,
+  IntakeEvents,
+  IntakeEventsTest,
+} from "@rat-stack/core/intake";
 import { InterestTokens } from "@rat-stack/core/interest";
 import {
   IntakeErasure,
   IntakeSweep,
   JoinContactStore,
 } from "@rat-stack/core/join-interest";
-import {
-  makeMemoryIntakeVault,
-  sealedIntakeEventsLayer,
-} from "@rat-stack/intake-live";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
 import {
@@ -41,11 +41,9 @@ it.effect.prop(
       });
 
       const cell = joinContactCell(storage, index.apply);
-      const vault = yield* makeMemoryIntakeVault;
-
-      const originalEvents = yield* IntakeEvents.pipe(
-        Effect.provide(sealedIntakeEventsLayer.pipe(Layer.provide(vault.layer)))
-      );
+      const history = yield* Layer.build(IntakeEvents.testLayer);
+      const originalEvents = Context.get(history, IntakeEvents);
+      const { statements } = Context.get(history, IntakeEventsTest);
 
       const contacts = yield* JoinContactStore.pipe(
         Effect.provide(
@@ -105,7 +103,7 @@ it.effect.prop(
           verb: "answered",
         },
       ]);
-      expect((yield* vault.contents).size).toBe(1);
+      expect(yield* statements).toHaveLength(2);
 
       const events = yield* makeScriptedIntakeEvents({
         erase: originalEvents.erase,
@@ -132,7 +130,7 @@ it.effect.prop(
       yield* cell.alarm();
       const pending = new Set(index.ids());
       expect(yield* events.eraseCalls).toContain(actor);
-      expect((yield* vault.contents).size).toBe(0);
+      expect(yield* statements).toEqual([]);
       expect(result).toMatchObject({
         failed: 0,
         pending: failDelete ? 1 : 0,
@@ -153,7 +151,7 @@ it.effect.prop(
       expect(entries.has("join-erase-request")).toBe(false);
       yield* cell.alarm();
       expect(index.ids()).toEqual([]);
-      expect((yield* vault.contents).size).toBe(0);
-    }),
+      expect(yield* statements).toEqual([]);
+    }).pipe(Effect.scoped),
   { arbitrary: { runs: 100 } }
 );

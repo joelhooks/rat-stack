@@ -98,11 +98,7 @@ These controls belong to the adopter. rat-stack's own hosted surface is read-onl
 
 ### Keep two walls around the guest
 
-The [code-mode boundary](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/SECURITY.md#principals) limits the guest to its supplied tools. On Workers, `globalOutbound: null` is the platform wall. It blocks direct outbound network access from the guest.
-
-```ts path=packages/code-mode/src/sandbox-worker-loader.ts at=2a61acd3dbd79ff390e0136c917fee80a90a697b lines=494-500 {496} title="The host loads the guest without outbound access"
-
-```
+The [code-mode boundary](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/SECURITY.md#principals) limits the guest to its supplied tools. On Workers, `globalOutbound: null` is the platform wall. It blocks direct outbound network access from the guest. The cartridge sets it [where the host loads each guest](https://github.com/joelhooks/rat-stack/blob/2a61acd3dbd79ff390e0136c917fee80a90a697b/packages/code-mode/src/sandbox-worker-loader.ts#L494-L500).
 
 The guest policy is the second wall. The host caps UTF-8 source at 65,536 bytes by default before parsing. It refuses imports and removes [forbidden globals](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/packages/capability/src/sandbox-guest-globals.ts). An outside contributor wrote the guest hardening and runtime tests; [PROVENANCE.md](https://github.com/joelhooks/rat-stack/blob/1319fc2e6bdb893722134079285fc8f77c7a7ee0/PROVENANCE.md#clan-tails-code-mode-guest-hardening) credits them.
 
@@ -123,9 +119,7 @@ Keep the log budget small within the output cap. Return logs only to the caller.
 5. Run the conformance and inventory checks below. Test a cold burst without a warm-up request.
 6. Deploy to a test origin and run the hosted smoke check against its HTTPS URL.
 
-```ts path=packages/code-mode/src/cloudflare.ts at=2a61acd3dbd79ff390e0136c917fee80a90a697b lines=68-82 title="The cartridge declares the binding and supplies the sandbox layer"
-
-```
+The cartridge source shows [the binding declaration and the sandbox layer](https://github.com/joelhooks/rat-stack/blob/2a61acd3dbd79ff390e0136c917fee80a90a697b/packages/code-mode/src/cloudflare.ts#L68-L82) together. To take the sandbox out, follow the [package README](https://github.com/joelhooks/rat-stack/blob/main/packages/code-mode/README.md#remove-the-cartridge).
 
 ## How to check
 

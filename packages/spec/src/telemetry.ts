@@ -47,16 +47,32 @@ export const EpistemicTelemetryReport = Schema.Struct({
   portableVectors: Schema.Struct({
     authorityBoundary: positive,
     verdictLattice: positive,
+    suites: Schema.NonEmptyArray(
+      Schema.Struct({
+        source: Schema.NonEmptyString,
+        runner: Schema.NonEmptyString,
+        cases: positive,
+      })
+    ),
     total: positive,
   }),
+  spockSpecifications: Schema.Struct({
+    count: positive,
+    files: Schema.NonEmptyArray(Schema.NonEmptyString),
+  }),
 });
+
+export interface VectorSuite {
+  readonly source: string;
+  readonly json: string;
+  readonly runner: string | null;
+}
 
 interface Sources extends LedgerSources {
   readonly markdown: string;
   readonly shelfAudit: string;
   readonly capabilityAudit: string;
-  readonly authorityVectors: string;
-  readonly verdictVectors: string;
+  readonly vectorSuites: readonly VectorSuite[];
 }
 
 class InvalidEvidence extends Schema.TaggedError<
@@ -75,38 +91,66 @@ const isBadge = Schema.is(Badge);
 
 const decodeReport = Schema.decodeUnknownEffect(EpistemicTelemetryReport);
 
+const CaseIds = Schema.NonEmptyArray(
+  Schema.Struct({ id: Schema.NonEmptyString })
+);
+
+const AnswerCases = Schema.NonEmptyArray(
+  Schema.Struct({
+    id: Schema.NonEmptyString,
+    input: Schema.Record(Schema.String, Schema.Json),
+    expected: Schema.Union([Schema.String, Schema.Boolean]),
+  })
+);
+
 const decodeVectors = Schema.decodeEffect(
   Schema.fromJsonString(
-    Schema.NonEmptyArray(
-      Schema.Struct({
-        id: Schema.NonEmptyString,
-        input: Schema.Record(Schema.String, Schema.Json),
-        expected: Schema.Union([Schema.String, Schema.Boolean]),
-      })
-    )
+    Schema.Union([
+      AnswerCases,
+      Schema.Struct({ version: Schema.Natural, cases: CaseIds }),
+    ])
   )
 );
 
-const vectorCount = Effect.fnUntraced(function* vectorCount(
-  source: string,
-  json: string
-) {
+const authoritySuite = "packages/capability/vectors/authority-boundary.v1.json";
+
+const verdictSuite = "packages/capability/vectors/verdict-lattice.v1.json";
+
+const vectorSuite = Effect.fnUntraced(function* vectorSuite({
+  source,
+  json,
+  runner,
+}: VectorSuite) {
   const vectors = yield* decodeVectors(json).pipe(
     Effect.mapError(
       (error) => new InvalidEvidence({ source, reason: error.message })
     )
   );
 
-  const ids = new Set(vectors.map(({ id }) => id));
+  const cases = "cases" in vectors ? vectors.cases : vectors;
 
-  if (ids.size !== vectors.length) {
+  if (new Set(cases.map(({ id }) => id)).size !== cases.length) {
     return yield* new InvalidEvidence({
       source,
       reason: "Duplicate vector id",
     });
   }
 
-  return ids.size;
+  if ("version" in vectors && !source.endsWith(`.v${vectors.version}.json`)) {
+    return yield* new InvalidEvidence({
+      source,
+      reason: `File name does not match suite version ${vectors.version}`,
+    });
+  }
+
+  if (runner === null) {
+    return yield* new InvalidEvidence({
+      source,
+      reason: "No conformance test imports this suite",
+    });
+  }
+
+  return { source, runner, cases: cases.length };
 });
 
 const auditNames = Effect.fnUntraced(function* auditNames(
@@ -211,15 +255,23 @@ export const buildEpistemicTelemetry = Effect.fnUntraced(
 
     const names = [...shelf, ...capability];
 
-    const authorityBoundary = yield* vectorCount(
-      "authority-boundary.v1.json",
-      sources.authorityVectors
-    );
+    const suites = yield* Effect.forEach(vectorSuite)(sources.vectorSuites);
 
-    const verdictLattice = yield* vectorCount(
-      "verdict-lattice.v1.json",
-      sources.verdictVectors
-    );
+    const casesIn = Effect.fnUntraced(function* casesIn(source: string) {
+      const suite = suites.find((candidate) => candidate.source === source);
+
+      if (suite === undefined) {
+        return yield* new InvalidEvidence({ source, reason: "Missing suite" });
+      }
+
+      return suite.cases;
+    });
+
+    let total = 0;
+
+    for (const { cases } of suites) {
+      total += cases;
+    }
 
     return yield* decodeReport({
       schemaVersion: 1,
@@ -234,9 +286,14 @@ export const buildEpistemicTelemetry = Effect.fnUntraced(
       byLaw,
       leanTheorems: { count: names.length, names },
       portableVectors: {
-        authorityBoundary,
-        verdictLattice,
-        total: authorityBoundary + verdictLattice,
+        authorityBoundary: yield* casesIn(authoritySuite),
+        verdictLattice: yield* casesIn(verdictSuite),
+        suites,
+        total,
+      },
+      spockSpecifications: {
+        count: ledger.specifications,
+        files: sources.specifications,
       },
     });
   }

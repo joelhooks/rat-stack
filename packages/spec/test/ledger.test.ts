@@ -5,7 +5,8 @@ import { verifySpecLedger } from "../src/index.js";
 const leaf = "skills/rat-stack-mode/principles/verify.md";
 
 const sources = {
-  files: new Set([leaf, "docs", "docs/check.md"]),
+  files: new Set([leaf, "docs", "docs/check.md", "spec/Policy.spock"]),
+  specifications: ["spec/Policy.spock"],
   principles: [leaf],
   rules: new Set([
     "no-shortcuts",
@@ -29,7 +30,7 @@ const clean = [
   "- `no-shortcuts`, `floatingEffect` and `xstate-effect/no-inline-effect`.",
   "## 5. Reference implementation conformance ledger",
   "### L1 and L2. Policy",
-  "- **L1 and L2, `lint-fenced` for imports, `review-only` for calls.** See `CheckPolicy`.",
+  "- **L1 and L2, `lint-fenced` for imports, `review-only` for calls.** See `CheckPolicy` in [the model](spec/Policy.spock).",
   "- **L1, [example](docs/check.md).** **`review-only`** for other inputs.",
 ].join("\n");
 
@@ -37,9 +38,10 @@ it("counts relative links, distinct rules, leaves and laws in a complete ledger"
   expect(verifySpecLedger(clean, sources)).toEqual({
     failures: [],
     laws: 2,
-    links: 4,
+    links: 5,
     principles: 1,
     rules: 3,
+    specifications: 1,
   });
 });
 
@@ -65,6 +67,18 @@ it("reports both sides of a stale principle link", () => {
       subject: "skills/rat-stack-mode/principles/retired.md",
     },
     { kind: "unlinked-principle", subject: leaf },
+  ]);
+});
+
+it("refuses a protocol model that the evidence section never cites", () => {
+  const cited = "[the model](spec/Policy.spock)";
+  const elsewhere = clean.replace(cited, "the model");
+
+  expect(
+    verifySpecLedger(elsewhere.replace("## 5.", `- ${cited}\n## 5.`), sources)
+      .failures
+  ).toEqual([
+    { kind: "unregistered-specification", subject: "spec/Policy.spock" },
   ]);
 });
 

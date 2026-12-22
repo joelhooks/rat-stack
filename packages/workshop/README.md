@@ -23,7 +23,7 @@ export default Effect.void;
 ```
 
 1. Remove the Workshop measurement from the worker list in `apps/site/scripts/startup-report.ts`. Keep the Mischief isolation check.
-2. Remove `apps/site/test/workshop-*.test.ts` and the fixtures `help-desk-worker.ts`, `workshop-help.ts` and `workshop-help-worker.ts`. Keep `tokenmaxx-workshop.test.ts` and the content generator.
+2. Remove `apps/site/test/workshop-*.test.ts` and the fixtures `help-desk-protocol.ts`, `help-desk-worker.ts`, `workshop-help.ts` and `workshop-help-worker.ts`. Keep `tokenmaxx-workshop.test.ts` and the content generator.
 3. Delete the site's dependency and `packages/workshop`. Run `pnpm install`, then `pnpm turbo run check test build --summarize`. The public pages and mail forwarding remain wired independently.
 
 Removing a Worker declaration can schedule deletion of both Durable Object namespaces. The fallback supplies no automatic retention. Before applying any plan, verify retention or export and verify recoverable state for both namespaces. Keep the existing deployment until the owner approves any replacement or deletion.

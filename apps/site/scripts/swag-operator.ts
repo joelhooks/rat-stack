@@ -1,4 +1,5 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { OperatorOrigin } from "@rat-stack/core/operator-origin";
 import { sha256Hex } from "@rat-stack/swag/Contact/ContactEnvelope";
 import { PrivateJwk } from "@rat-stack/swag/Contact/ContactSeal";
 import { openCommittedEvidence } from "@rat-stack/swag/Contact/EvidenceOperator";
@@ -23,7 +24,6 @@ import {
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
-import { Origin } from "./help-desk-client.ts";
 import {
   NotOnTheWall,
   OpenedEvidence,
@@ -239,7 +239,7 @@ const program = Effect.gen(function* swagOperator() {
   ).pipe(Effect.tapError(() => Console.error(USAGE)));
 
   const api = yield* operatorApi(
-    yield* Schema.decodeUnknownEffect(Origin)(origin)
+    yield* Schema.decodeUnknownEffect(OperatorOrigin)(origin)
   );
 
   return yield* run(api, command);

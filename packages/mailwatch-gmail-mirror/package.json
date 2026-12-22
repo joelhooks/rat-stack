@@ -5,7 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
@@ -13,7 +16,8 @@
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "check": "pnpm run typecheck",
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/mailwatch-gmail-mirror... run --silent build"
   },
   "dependencies": {
     "@rat-stack/mailwatch": "workspace:*",
@@ -26,5 +30,17 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Read a local Gmail mirror as Mailwatch's mailbox source.",
+      "resources": {
+        "summary": "Read-only MailboxSources over host-supplied SQLite indexes; no provisioned resources",
+        "sourcePath": "packages/mailwatch-gmail-mirror/src/index.ts",
+        "exportName": "gmailMirrorSources"
+      },
+      "pullOut": "Supply another MailboxSources or point the host's tick command at Mailwatch's off adapter, then remove the dependency and delete the package.",
+      "retainedState": "The mirror owns its SQLite indexes. This adapter never writes them."
+    }
   }
 }

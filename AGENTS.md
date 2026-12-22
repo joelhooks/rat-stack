@@ -4,6 +4,122 @@ For a non-trivial task, start with `skills/rat-stack-mode`.
 
 This file is the repo law for agents and contributors. It holds commands, validation rules, architecture constraints, and project stop rules. Read `VISION.md` for intent before planning substantial work. `VISION.md` does not override this file. Pi sessions also load `.pi/APPEND_SYSTEM.md` and the repo-local extension `.pi/extensions/project.ts`.
 
+## Worker autonomy ladder
+
+A worker acts at the lowest rung that applies. Climb only when the rung below does not cover the step.
+
+- **0 — Do it**: Fix your own red CI, failing hook, or stale git snapshot. Arm a wait watch. Read, edit, and test inside your write scope.
+- **1 — Do it and report**: Commit on your branch. Tighten a test. Edit docs or the Brain. Report what changed and which checks ran.
+- **2 — Ask the desk or owner**: A choice that changes scope, a guarantee, or the design, where the repo does not decide.
+- **3 — Owner sign-off**: Everything in "Needs owner sign-off" below.
+- **Never — Do not do this**: `--no-verify` or any hook bypass. Merging or deploying as a worker. Force-pushing. Secrets or customer data in a PR.
+
+At rung 2 or 3, ask one question with a recommendation. Keep doing independent work while you wait. Red CI is work, not a question: reproduce it, fix it, and push.
+
+Never end a turn "waiting" without a wake. Procedure: `skills/rat-stack-mode/principles/own-your-wait.md`.
+
+## Boundaries and sign-off
+
+A child project replaces this section on day one with its own boundaries. This section names changes agents may make directly and changes that need owner approval.
+
+`SECURITY.md` names the principals, what counts as a real finding, what is intended, and how to rank severity. Read it before a security audit or triage.
+
+- Safe by default: adding a capability in `packages/core` and wiring it into `capabilities`; new or tightened tests; a targeted diagnostic override with a written reason; README, AGENTS.md, and `.brain/` edits; tightening a lint rule; removing a surface by following Keep or cut; adding or changing a dependency at an exact pin, once a cold `pnpm install --frozen-lockfile` and the full gate pass; any change under `apps/infra`, and `pnpm infra:deploy` once `pnpm infra:plan` shows only the intended diff and the gate passes, followed by `pnpm site:smoke`.
+- Needs owner sign-off: any edit to `oxlint.config.ts`, the diagnostics map in `tsconfig.base.json`, `lefthook.yml`, or `scripts/vcs-command-policy.js` that loosens the fence; `pnpm infra:destroy`, and a deploy whose plan replaces or deletes a resource; widening sandbox permissions or adding a runtime that reaches the network; exposing `serve` or `mcp` beyond localhost; vendoring a package as a `file:` tarball; deleting `.agent_sources/` or `vendor/`.
+
+## Fence (cheating is uncomfortable)
+
+Why lives in `AGENTS.md` / `VISION.md`. The stack and hooks are the enforceable fence. Fence wins over prose.
+
+- Lefthook pre-commit checks and tests a private checkout of the Git index. Turbo selects changed workspaces and their dependents against `HEAD`, always runs root lint, and runs the full graph when shared root inputs change. CI, the manual `pnpm turbo run check test build --summarize` gate, and ship scripts still run the whole repo. `check` runs strict effect-tsrs; floating Effects and warning-level Effect diagnostics fail.
+- After validation, the hook prunes its own Turbo cache (7 days since last use, then oldest first to 10 GiB; see `RAT_PRECOMMIT_CACHE_MAX_*` in `.env.schema`) and keeps the newest 50 receipts plus all receipts from the last 7 days. It leaves `TURBO_CACHE_DIR` overrides alone and writes pruning warnings to the run receipt’s `retention.log` without holding up the commit.
+- Agents must not use `git … --no-verify` (or equivalent hook bypass)
+- Blocked by: Pi `.pi/extensions/git-interceptor`, Cursor `.cursor/hooks.json`, Claude Code `.claude/settings.json`
+- Policy source: `scripts/vcs-command-policy.js`
+
+If a hook fails, fix the failure. Do not disable the fence.
+
+## Source control
+
+Preserve existing work. Inspect status before editing, stage only files changed for the current task, and do not commit generated output, secrets, or populated `.agent_sources/github.com/` trees. Use the repository's existing source-control tool; do not initialize or migrate one without approval. Never pass `--no-verify` to git.
+
+- When `.brain/data/git-snapshot.json` conflicts on a merge, run `pnpm install --frozen-lockfile`, then regenerate it with `pnpm git-snapshot`; never pick a side.
+- Stage the regenerated snapshot with the merge commit and run the full gate on the committed tree.
+- If the gate requires a post-merge refresh, regenerate and add a snapshot-only follow-up with full hooks.
+
+The repository’s `public-allow.json` tells the public-push guard that `.brain/` is public content here, because the site is built from it. A child project owns that file: narrow or delete it the day its `.brain` holds anything that isn't meant to be public.
+
+## Commands
+
+- **`pnpm install`**: Install workspace dependencies
+- **`pnpm sources:fetch`**: Import missing pinned code objects once before the first gate; generation stays local-only
+- **`pnpm dev`**: Run `apps/web` under `vite dev` through portless at `http://rat-stack.localhost:1355` (worktrees get their own prefix); `portless list` shows the route
+- **`pnpm check`**: Typecheck, verify formatting, and run type-aware linting
+- **`pnpm lint`**: Type-aware lint plus format check only; `turbo run check` runs this once at the root as `//#lint`
+- **`pnpm fix`**: Apply Oxfmt and safe Oxlint fixes
+- **`pnpm test`**: Build and run the Vitest suite once
+- **`pnpm --filter <package> exec vitest run --changed`**: Vitest inner loop while iterating. `--changed` runs tests affected by uncommitted changes, `--changed origin/main` covers the whole branch, and `--since-last-run` (Vitest 5.1+) runs tests whose recorded dependencies changed since they last ran, plus last run's failures; the record lives in `node_modules/.vite/vitest/`. The full gate still runs before committing and shipping, and CI and the gate always run everything; never add these flags to CI, hooks or the gate
+- **`pnpm build`**: Compile package outputs
+- **`pnpm typecheck`**: Strict effect-tsrs checks for workspaces and root scripts
+- **`pnpm typecheck:tsc`**: Patched `tsc` for workspaces and root scripts; runs at checker bumps, not in CI
+- **`pnpm typecheck:fast`**: Fast feedback in seconds; no Effect diagnostics; `pnpm check` is still the gate
+- **`pnpm typecheck:parity`**: Compare effect-tsrs and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
+- **`pnpm bump:checkers`**: Bump both checker pins to npm latest after the release-age window, install without scripts, report bundled revision alignment, and run both parity pairs; never commit or push
+- **`pnpm vendor:agent-sources`**: Shallow-clone mirrors for Effect, effect-solutions, XState, Alchemy, and Better Auth
+- **`pnpm infra:plan`**: Preview the Alchemy Stack diff without applying
+- **`pnpm infra:deploy` / `pnpm infra:destroy`**: Apply or tear down the Stack (asks for approval)
+- **`pnpm exec lefthook install`**: Install git hooks (also via `prepare`)
+- **`pnpm turbo run check test build --summarize`**: Required validation before claiming a change is ready; leaves a Turbo run summary
+- **`pnpm turbo:summary --surface local`**: Print one safe JSON line per `.turbo/runs/*.json` artifact; surfaces are `pr`, `main`, `nightly`, and `local`
+
+Turbo and our `alchemy-turbo-cache` cartridge are core CI/CD infrastructure. Every CI/CD path must run its build, check, and test work through Turbo. Every invocation must leave a summary: pass `--summarize` or set `TURBO_RUN_SUMMARY=true`. PR/main CI and the uncached nightly publish the JSONL cache story in the job summary and alongside raw run artifacts. Deploy and local callers must currently enable summaries themselves. Only the CI `main` job, guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'`, and the uncached nightly receive the writer token (`TURBO_TOKEN`), each on the one step that runs Turbo. Pull requests run in the separate `checks` job, the required status check, which never references the writer: GitHub sends every secret a job references to its runner. It runs with `secrets.TURBO_READER_TOKEN` and `TURBO_CACHE=local:rw,remote:r`, so it reads and verifies signed artifacts but cannot upload them; with an empty reader secret it uses only the local cache. `packages/core/test/workflow-credentials.test.ts` checks every workflow: top-level `permissions` must be exactly `contents: read`, no secret may sit in workflow or job `env`, and every `uses:` must be pinned to a commit SHA or image digest. In a workflow triggered by `pull_request`, `pull_request_target` or `merge_group`, every job whose `if:` is not exactly that main-push guard, with no other clause or interpolation, may name only `TURBO_READER_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. It may not read secrets dynamically, pass `secrets:` or `with:` to a called workflow, widen its permissions or set a remote-write `TURBO_CACHE`. A job holding any other secret on a `push` trigger needs `on.push` to be exactly `branches: [main]` and the main-push guard. Deploy, local and agent gates will take the same read-only token (`pnpm turbo-cache:token --role reader`) with `TURBO_CACHE=remote:r`; see `packages/turbo-cache/README.md`. That wiring is not implemented yet.
+
+The desk tracks cache hit rate, task durations, and wall time across content-only changes, package changes, and no-op reruns. Use the same command, concurrency, and cache conditions before and after a change. Keep failed runs in the evidence; report retries separately. Telemetry warns on missing or unsupported artifacts and never changes the check result. It adds no storage service.
+
+Run `pnpm fix` only when you intend to rewrite files. Finish with `pnpm turbo run check test build --summarize`.
+
+## Deploy
+
+Follow [ship](/skills/ship) and `skills/ship/references/project.md` for deployment commands, approval, checks, and recovery.
+
+## Release the ratstack package
+
+- `.github/workflows/ratstack-publish.yml` publishes `ratstack` to npm with trusted publishing (OIDC). No npm token exists in the repo or its secrets.
+- Bump `apps/cli/npm/ratstack/package.json` and `apps/cli/src/version.ts` together. The e2e test fails when they differ.
+- Merge to `main`, then push the tag `ratstack-v<version>` on that merged commit. The workflow refuses a tag that does not match the version or is not on `main`.
+- The workflow runs the full gate, then `npm publish` from `apps/cli/dist/npm`. npm adds provenance.
+- The npm package settings name this repo, `ratstack-publish.yml`, and the `npm` environment as the trusted publisher. Changing the workflow filename breaks publishing.
+
+## Project law
+
+A child project replaces this section on day one with its own product rules. These rules describe the rat-stack template, not the product in a clone. Keep durable product intent in `VISION.md`.
+
+- One contract, every surface. For Alchemy Domain models, follow the durable-state rule below: the model's Api is its contract. Elsewhere, define schemas and metadata with `defineContract`; bind a server-side handler with `implement` and add the capability to `capabilities`. CLI, HTTP, MCP, RPC, code mode, and WebMCP are projections in `packages/capability`. Do not add a command, route, or tool handler that bypasses its contract.
+- Hit every surface. Before calling a capability, feature, or flag done, report which projections, capability lists, and principals it reaches, and give every way in a way out: a create needs a delete or expiry, a flag climb needs an off. Checklist: `skills/rat-stack-mode/principles/hit-every-surface.md`.
+- Schemas are the contract. Input, output, and failure are Effect `Schema`; JSON Schema, OpenAPI, and the code-mode declarations are derived from them, never hand-written.
+- Durable state belongs to Alchemy Domain. State that outlives a request and has rules about allowed changes lives in a Domain model. Its aggregates, sagas, and atomic commits own that lifecycle. Its Api is the contract, and Domain's own HTTP, MCP, and CLI projections are its surfaces. A model never duplicates its aggregate in XState, and its Api never gets a second hand-rolled capability layer. Existing systems move to this rule when explicitly scoped; it does not authorize incidental migrations.
+- In-process lifecycles are machines. Finite modes, retries, and cancellation inside one process live in XState machines started with `createEffectActor`; side effects live in declared `createEffectLogic` actors, never inline. Durable lifecycles follow the Alchemy Domain rule above.
+- The sandbox is a surface, not a bypass. Anything reachable from a code-mode program must be a capability and goes through that capability's schemas and handler.
+- Gardener rule: add a lint rule before cleaning up a bad pattern. Prefer shrinking lint baselines; growth is allowed with a one-line reason in the PR. The routine is `skills/gardener`; before simplifying or replacing a design, run `skills/uncomplect`.
+- Refresh peers, versions, and tiers after every bump of Effect, Alchemy, XState, or `@xstate/effect`. On every gardener pass, refresh peers whose checked date is more than 14 days old. Report stale dates; they never block other gardener work. The repo-native `skills/gardener` pass owns the peers refresh through `skills/find-peers`: check default-branch manifests or lockfiles, record exact versions and checked dates in `.brain/data/peers.json`, and explain tiers with evidence. The content build reads our pins from manifests and filters/sorts that dataset into `.brain/resources/peers.mdfx`; never hand-edit generated entries. Drift is expected. Preserve every peer; show S through B in the main list and C through F in a collapsed Also seen list. Put the rubric and full ranking at the top of the report for feedback after shipping; no separate approval round is required.
+- Tautological tests considered harmful.
+- Change-detector tests considered harmful.
+- Do not create regression tests for bug fixes without a genuine gap in behavior testing. Fix proof is not a permanent test: every fix needs proof, and zero new tests is a valid outcome. The keep bar is in `skills/test-behaviour`.
+- Prefer property and model tests over example tests. A domain rule is an `it.prop` over Effect `Arbitrary` inputs; domain histories use generated commands and an independent model. Keep example tests for seams. Plant a bug before trusting a new property: it must fail. Domain history reference: `packages/events/test/`.
+- For finite XState machine walks, use the installed `xstate/graph` path functions with concrete event payloads (including invoke results where needed), an explicit traversal bound, and a stopping rule where appropriate. Until `@xstate/test` accepts Vitest 5, `xstate/graph` is the fallback: use `getShortestPaths`, `getSimplePaths`, or `getPathsFromEvents`. The [v5 Stately graph guide](https://stately.ai/docs/xstate/v5/graph) shows `createTestModel` in `xstate/graph`; v6 exposes it and `testPaths` in the official `@xstate/test` package. The [published test package manifest](https://unpkg.com/@xstate/test@2.0.0-beta.7/package.json) requires XState ^6.0.0-beta.12, which our XState `6.0.0-beta.12` pin meets. The blocker is its optional Vitest peer, which accepts only Vitest 3 or 4, while the [published Effect harness manifest](https://unpkg.com/@effect/vitest@4.2.0/package.json) requires Vitest `>=5.0.0 <6.0.0`. Keep Vitest `5.1.2`; do not override the peer or downgrade the harness. Replay generated routes against a scoped `createEffectActor` in `it.effect` or `it.effect.prop` with independent assertions. Shortest paths can omit loops and alternate routes; keep bounded histories and real-actor checks for behavior paths do not prove, such as cancellation, invoked effects, or late events. Reference: `packages/core/test/inspect-machine.model.test.ts`.
+- Errors are part of the interface. Name the failure, keep its source context, say how to fix it, and fail at the boundary. Fence messages (lint rules, content-build violations, startup failures, deploy refusals, the VCS policy) read `<what>. <why>. Fix: <step>`, and the step names a command, file, or replacement in a code span; `packages/core/test/fixtures/fence-message.ts` is the grammar the fence-message tests check. Build-time code references accumulate every independent failure before emitting assets; drift is a warning, never a fallback.
+- Every service operation is a span: `Effect.fn("Owner.operation")`, or `Effect.fnUntraced` where a span adds nothing. The fence is `effectFnOpportunity` with `effectFn: ["inferred-span", "untraced"]` in `tsconfig.base.json`, so a plain function returning `Effect.gen` fails the typecheck; the default `["span"]` never fires. Principle: `skills/rat-stack-mode/principles/encode-lessons-in-structure.md`.
+- Parent when the caller waits; link on push or fan-out. Background, batch and fan-out work starts its own root (`root: true`), links to the spans that caused it, and clears inherited request context, because a fan-out under one parent is unreadable and a background run otherwise hangs off a finished request. `privateTracer` drops links in production today, so tests assert the shape. Principle: `skills/rat-stack-mode/principles/parent-when-waiting-link-on-fan-out.md`.
+- Telemetry is a tested contract. A span or diagnostic someone reads ships with a recording-Tracer test of its name (templates, never ids), its exact reason sequence, a failed span on refusal, and no secret or personal value in any attribute, so dropping it fails a test instead of surfacing in an incident. Principle: `skills/rat-stack-mode/principles/telemetry-is-a-tested-contract.md`.
+- Alarm on what must balance. State each lifecycle's balance (started = closed + failed; delivered = closed) and alarm on the imbalance, because a duplicate or lost event can pass every unit test. The alarm never blocks. Principle: `skills/rat-stack-mode/principles/alarm-on-what-must-balance.md`.
+- `packages/code-snippets` owns the build-only excerpt pipeline and ports; `/git` and `/shiki` are adapters. Worker graphs must contain neither code-snippets nor Shiki.
+- No comments in code. `no-comments/no-comments` (`scripts/oxlint-plugin-no-comments.ts`) bans them, after Lauren Tan's Dune rule: agents copy comments, and a comment that explains a workaround spreads the workaround. Say it in a name, a type, a test, a commit message, or the Brain. Two kinds survive: tool directives, with the reason inline after `--`, and a one-line `SAFETY:` invariant above a type assertion. TypeScript's `@ts-expect-error`, `@ts-ignore`, and `@ts-nocheck` count as directives here; `typescript/ban-ts-comment` decides which may stay, so write `// @ts-expect-error -- <reason>`. `--fix` deletes prose, so move anything a comment knows into a name, a test, the commit, or the Brain before running it. Plain JS files keep JSDoc blocks made only of type tags (`@param {string} command`), because that is their type syntax; Ultracite's JSDoc description rules are off for the same reason. Credit for borrowed code lives in `PROVENANCE.md`.
+- Diagnostic overrides are targeted and explained: `// @effect-diagnostics-next-line <rule>:off -- <reason>`. File-level overrides exist only at projection boundaries (`packages/capability/src/to-toolkit.ts`, `packages/capability/src/to-code-mode.ts`, `packages/capability/src/to-rpc.ts`) and in process-spawning test files.
+- Lint overrides follow the same rule: `// oxlint-disable-next-line <rule> -- <reason>`. Every type assertion carries a one-line `SAFETY:` comment naming the invariant it relies on. `unicorn/throw-new-error` is off because `Schema.TaggedError(...)` looks like a throw to it. Anti-slop overrides exist only where a type is erased on purpose (the projections in `packages/capability`, the sandbox RPC boundary, the lint plugin's AST walker); anywhere else, parse the value at its boundary with Effect `Schema`.
+- `no-comments/directive-reason` (`scripts/oxlint-plugin-no-comments.ts`) enforces the reason: every `oxlint-disable*`, `eslint-disable*` or `@effect-diagnostics*` comment without text after `--` fails lint.
+- Hot pink is the only accent. `--accent` (#ff1493) marks borders, rules and focus rings; `--accent-text` (#c8006e, 5.7:1 on white; #ff69b4, 6.6:1 on the dark page #181825) is the only pink text. Use it for at most one thing per screen, plus focus. News chrome uses no pink. The allowed selectors cover `:focus-visible` and copy controls; links, headings, tables and tier cells never use it. `apps/site/test/accent.test.ts` holds the allowed selectors.
+- Pins stay exact. `pnpm check:release-age-exclusions` rejects exact-version exceptions once the release-age window ends. An unpublished vendored tarball still needs a matching exception and a removal rule in `vendor/README.md`.
+
 ## Stack contract
 
 Workspace `package.json` files declare the pinned stack. [README.md](./README.md#what-is-in-the-stack) summarizes it. Keep dependencies exact. Repo-local config wins. Record drift instead of silently migrating the project.
@@ -27,6 +143,86 @@ Workspace `package.json` files declare the pinned stack. [README.md](./README.md
 - varlock `1.25.0`: declare every env var in `.env.schema`, never read `.env.local` directly, run `pnpm env:check` after schema edits
 
 The base Effect plugin owns diagnostic severity. Child configs may add exact `allowedUnstableApis` only for modules warned about in that scope. Do not use subtree prefixes, copy severity maps, or set `ignoreEffectWarningsInTscExitCode` to true.
+
+## Source-first Effect / XState work
+
+Before writing, reviewing, or refactoring Effect or XState code, read the installed Effect package's `AGENTS.md` first, for example `packages/core/node_modules/effect/AGENTS.md`. It ships with the installed version, so it is never stale. Then follow the house style in [effect-style](/skills/effect-style), and inspect vendored source for the pinned versions. Populate mirrors:
+
+```sh
+pnpm vendor:agent-sources
+# or
+./scripts/vendor-agent-sources.sh --refresh
+```
+
+Inventory: `.agent_sources/README.md` is generated in the local source mirror and is not part of this repository.
+
+- **Effect Schema, Context.Service, CLI**: `.agent_sources/github.com/Effect-TS/effect/`
+- **Idiomatic Effect**: `.agent_sources/github.com/kitlangton/effect-solutions/`
+- **XState**: `.agent_sources/github.com/statelyai/xstate/`
+- **`@xstate/effect` (v6 Effect bridge)**: `.agent_sources/github.com/statelyai/xstate/packages/xstate-effect/` (`README.md`, `docs/`, `src/*.test.ts`)
+- **Alchemy resources, Cloudflare, AWS**: `.agent_sources/github.com/alchemy-run/alchemy/` and https://alchemy.run/llms.txt
+
+Refs are derived from the workspace pins, so bumping a package and re-running the script keeps them matched. The `pi-effect` tool reads the Effect mirror in place; it needs no link.
+
+Mirrors are reference material, not runtime dependencies. Exclude them from typecheck, test, lint, and format. Do not vendor product-specific corpora in this template.
+
+## Architecture
+
+A child project replaces this section on day one with its own architecture. Record module boundaries, dependency direction, data ownership, and state-machine seams here. Link deeper docs instead of duplicating them.
+
+- `rat-stack-boundaries/no-core-adapters` keeps provider adapters out of core. Core owns job-shaped ports; adapter packages implement them, and apps provide them at composition. `packages/subscriber-delivery` implements subscriber intake and confirmation; `packages/core/test/boundaries-rule.test.ts` checks the boundary.
+- `rat-stack-boundaries/no-cross-layer-imports` enforces dependency direction: `apps/cli` → `packages/core` → `packages/capability` → Effect/XState. Packages do not import apps; `packages/capability` does not import domain code; `apps/infra` owns its Stack wiring. `core` owns shared contracts and the `inspectFile` handler; each capability's owner keeps its handler beside its data or infrastructure. Core depends on `capability` for `defineContract` and `implement`.
+- `rat-stack-boundaries/no-browser-server-imports` applies to `apps/*/src/features/**` and `apps/*/src/client/**`. Browser modules may import only `@rat-stack/core/contracts`, `@rat-stack/capability/rpc-group`, and `@rat-stack/capability/web-mcp` from these packages; they cannot import handler modules. `rat-stack-boundaries/no-feature-transport` applies to `apps/*/src/features/**`.
+- `rat-stack-boundaries/no-hand-rolled-surface` keeps `Rpc.make`, `RpcGroup.make`, `HttpApi*`, `Tool.make`, and `Toolkit.make` inside `packages/capability`; everything else projects contracts. The same rule reserves `registerTool` for `packages/capability/src/to-web-mcp.ts`. `rat-stack-boundaries/no-browser-globals-on-server` keeps `window`, `document`, `navigator`, and web storage in `apps/*/src/client/**` and `apps/*/src/features/**`.
+- `rat-stack-patterns` (`scripts/oxlint-plugin-patterns.ts`): `contract-binding-matches-name` (`const searchContract = defineContract("search", …)`), `no-module-level-mutable-state` (module `let`/`var` in `apps/*/src` and `packages/*/src` leaks across Worker requests), `acquire-release-constructs-in-acquire-body` (build pools inside acquire, not before), `effect-try-needs-catch` (`Effect.try` and `Effect.tryPromise` take `{ try, catch }` with a named failure; it stands in for the Effect rule `effectTryWithoutCatch`, which effect-tsrs does not implement yet), and `hoist-schema-compile` (warns when `Schema.decode*`, `encode*`, `is` or `asserts` runs on a schema built inside a function body in runtime `src`; the schema misses Effect's per-AST parser cache and compiles on every call. Hoist it to a module-level `const`; `pnpm check:landmines` budgets the rest).
+- `packages/core/src/file-inspector.ts` is the reference service shape: a `Context.Service` class whose `make` captures its dependencies so its methods carry no requirements, with `static layer` beside it. `packages/core/src/config-service.ts` derives a service from Effect `Config` (production `layer` reads the ConfigProvider, `configLayer` takes parsed values for tests); `AppConfig` is the instance and mirrors `.env.schema`.
+- `packages/core/src/inspect-machine.ts` is the reference shape for a lifecycle: the machine owns states, declared `createEffectLogic` actors own side effects and typed failures, `join` plus `Effect.orDie` hands the outcome back to Effect. `packages/core/src/contracts.ts` owns `inspectFileContract`; `packages/core/src/inspect-file.ts` implements it and registers the capability.
+- Effect-backed machines start only under `createEffectActor`, never `createActor`. Only actions and actors declared in `setupEffect` contribute to the actor's requirements; the `xstate-effect/no-inline-effect` lint rule enforces the inline cases.
+- `packages/capability/src`: `contract.ts` defines shared contracts; `implement.ts` binds typed handlers and adds approval requirements; `to-command.ts`, `to-http-api.ts`, `to-toolkit.ts`, `to-rpc.ts`, and `to-code-mode.ts` project implemented capabilities. `to-rpc-group.ts` builds the contract-only client group; `to-rpc.ts` derives the server group from those same contracts. `to-web-mcp.ts` registers browser tools from contracts and dispatches through a supplied RPC client. `catalog.ts`, `sandbox-service.ts`, and `sandbox-subprocess.ts` support code mode. `to-code-mode.ts` imports from `to-toolkit.ts`, so MCP is a prerequisite for code mode.
+- Devtools are capabilities: `devtools(capabilities)` adds the `rat_*` capabilities, and a dev composition provides the recording layer from `devtoolsLayer()` through `CallWatch` (`@rat-stack/capability/call-watch`). `implement` reads that ambient reference once per call and surrounds the approval-gated handler, so denied calls are recorded too; the default is a no-op. `CallWatch` observes calls across projections without changing their capability lists. `aroundHandlers` stays as the explicit wrapper over one capability list. A write gate can use it to serialize and audit approval-gated writes. Both compose because `implement` reads `CallWatch` inside the handler that `aroundHandlers` wraps. The gate runs outside the recorder. `rat_call` dispatches through `invokerFor`, the same path code mode uses. Machines report through `watchActor` (`@rat-stack/capability/actor-watch`), a no-op `ActorWatch` reference that the recorder overrides; `rat-stack-patterns/watch-effect-actors` requires the call. `devtools(capabilities, { runAs })` records each call's identity and lets `rat_call` take `as`; the composition root passes `runAsPerson` from `@rat-stack/auth/devtools`, so devtools never imports auth. `rat-stack-boundaries/no-devtools-in-production` keeps `@rat-stack/devtools` and `@rat-stack/auth/devtools` in `apps/*/src/dev/**`, `apps/cli`, and tests, and keeps everything outside an app's `dev/` folder from importing it, so a deployed entry cannot reach `rat_call` or test people. `--devtools` binds `127.0.0.1` only. Plan and tool list: `.brain/archives/projects/rat-devtools.mdfx`.
+- `apps/cli/src/surfaces.ts` and `apps/cli/src/learn-surfaces.ts` are the only places projections are instantiated; `learn-surfaces.ts` stays devtools-free because the published `ratstack` bin imports it. `apps/cli/src/command.ts` maps them to subcommands; `apps/cli/src/cli.ts` is the composition root that provides `FileInspector` and `NodeServices`, and `apps/cli/src/ratstack.ts` is the composition root for the `ratstack` bin. Both share `learn-layer.ts`.
+- The [README's Keep or cut section](./README.md#keep-or-cut) lists what to delete per surface.
+
+## Web feature blueprint
+
+Use [`effect/ui/kit` primitives](/systems/ui-kit) for interactive UI instead of writing focus, keyboard, or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour. Find components in [effectcn's `llms.txt`](https://www.effectcn.com/llms.txt) and copy them as written from `/components/<slug>.md`. Tailwind v4 maps their utilities to our CSS tokens. Keep the hot-pink rule; use named tokens instead of arbitrary colour utilities.
+
+Use `/search` as the Effect UI example. `apps/web/src/features/app.ts` reads the Model and emits Messages with Effect UI's HTML builder. `apps/web/src/client/docs/` owns the schema-backed Model, Messages, `Html.component` and its `update`, and named `Command.Service` and `Command.make` definitions. Remote state lives in the Model. The view never handles transport, retries, or process startup.
+
+One send follows one path: feature → Message → `update` → named Command → `RpcClient` over the shared contracts' `toRpcGroup` → server capability. The server stays authoritative; a cartridge owns any durable behavior. The Command returns a result Message, and `update` folds it into the Model.
+
+Render the same component on the server and in the browser. `apps/web/src/server/docs-effect-ui.ts` renders the HTML and encodes the state handoff. The browser entry adopts it, provides the RPC Layer, then reads the URL. Test transitions with `Story`, drive the view with `HtmlScene`, and check hydration in a real browser.
+
+## Wiki writing
+
+Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wiki-page) for prose, visuals, code excerpts, and content-build diagnostics.
+
+## Nouns
+
+- **Contract**:
+  - Home: `packages/core/src/contracts.ts`
+  - Runtime job: Shared name, schemas, failure, annotations, and approval setting.
+- **Capability**:
+  - Home: `packages/core/src/inspect-file.ts` or `apps/site/src/capabilities/<name>.ts`
+  - Runtime job: Binds one contract to its server-side handler with `implement`.
+- **Projection**:
+  - Home: `packages/capability/src/to-<surface>.ts`
+  - Runtime job: Expose implemented capabilities on one runtime surface.
+- **Cartridge**:
+  - Home: `packages/<name>/src/`
+  - Runtime job: One Layer with its own infrastructure; it must pass the cartridge test in `VISION.md`.
+- **Machine**:
+  - Home: `packages/core/src/<name>-machine.ts`
+  - Runtime job: Own one finite domain lifecycle.
+- **Feature**:
+  - Home: `apps/web/src/features/<name>/`
+  - Runtime job: Thin route and view that read the Model and send Messages.
+- **System page**:
+  - Home: `.brain/areas/<name>.mdfx` (legacy `.svx` is readable)
+  - Runtime job: Public page at `/systems/<name>` for one system rat-stack ships: what it does, the standard it keeps, and how to check it. The content build rejects a system page without those three sections or outside `.brain/areas/`.
+- **Client**:
+  - Home: `apps/web/src/client/<name>/`
+  - Runtime job: Own the Effect UI component's Model, Messages, update, and named Commands; Commands call an `RpcClient` over the contract group.
 
 ## Packages
 
@@ -65,7 +261,7 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
   - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
 - **`@rat-stack/core`**:
   - Path: `packages/core`
-  - Role: Shared contracts and the job-shaped ports that cartridges implement, including intake, flags, feedback, suggestions, swag, learning, and workshop help. Owns the `inspectFile` handler, lifecycle machine, and `FileInspector`, the join protocol specs, and the `events-off`, `crash-off`, and `observability-off` seams. Provider adapters stay out
+  - Role: Shared contracts and the job-shaped ports that cartridges implement, including intake (`IntakeAdapter`), flags, feedback, suggestions, swag, learning, and `workshop-content` schemas. Owns the `inspectFile` handler, lifecycle machine, and `FileInspector`, the join protocol specs, and the `events-off`, `crash-off`, `intake-off`, and `observability-off` seams. Provider adapters stay out
 - **`@rat-stack/spec`**:
   - Path: `packages/spec`
   - Role: Dev-only protocol checks and deterministic Effect replay. `spockLayer` runs Spock 0.18.0 in scoped child processes. Use `spock check` on `.spock` models, `spock prove` with Z3 for induction and `spock trace` for observations from local `workerd` Durable Objects. Keep the checker out of Worker imports.
@@ -134,7 +330,7 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
   - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
 - **`@rat-stack/intake-live`**:
   - Path: `packages/intake-live`
-  - Role: Live adapters for core's intake ports: signed single-use tickets, contact answers sealed with a per-contact key, erasure, abuse scoring through Judge Router, and an optional Basin mirror in `./basin`. The caller supplies Durable Object stubs. Interest composes the adapters. `apps/site/src/site-tickets.ts` keeps the tickets for suggestions and swag when Interest is removed.
+  - Role: Live adapters for core's intake ports (`IntakeAdapter`): signed single-use tickets, contact answers sealed with a per-contact key, erasure, abuse scoring through Judge Router, and an optional Basin mirror in `./basin`. Only `apps/site/src/intake-live.ts` imports it (re-exporting `@rat-stack/core/intake-off` removes it). `packages/interest` takes the adapter as a parameter, and `apps/site/src/site-tickets.ts` uses it for suggestions and swag when Interest is removed.
 - **`@rat-stack/swag`**:
   - Path: `packages/swag`
   - Role: Swag Domain model, Shelf inventory and shipment history, contact and evidence schemas, vault migrations and Lean inventory proofs. The operator scripts and specification checks use this library independently of the server.
@@ -178,199 +374,3 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
   - Path: `apps/site`
   - Role: Cloudflare Worker: the public site, agent discovery, and sandboxed execute surface
   - Startup report: `scripts/startup-report.ts` measures Alchemy's actual upload for each Worker. It follows static imports from each entry, counts shared chunks once and excludes dynamic-only chunks. It logs entry, static startup and total upload bytes, the change since the last run, and the share of Cloudflare's real limit (64 MiB uncompressed per Worker; startup must finish within 1 second). Size never fails the build. It warns past half of Cloudflare's limit. The behaviour checks still fail: no auth code in the public Worker, no build-only modules, Workshop isolation, and lazy learning code. Growing page data stays in static assets outside the startup code. Measurement and profiling: `apps/site/STARTUP.md`.
-
-## Nouns
-
-- **Contract**:
-  - Home: `packages/core/src/contracts.ts`
-  - Runtime job: Shared name, schemas, failure, annotations, and approval setting.
-- **Capability**:
-  - Home: `packages/core/src/inspect-file.ts` or `apps/site/src/capabilities/<name>.ts`
-  - Runtime job: Binds one contract to its server-side handler with `implement`.
-- **Projection**:
-  - Home: `packages/capability/src/to-<surface>.ts`
-  - Runtime job: Expose implemented capabilities on one runtime surface.
-- **Cartridge**:
-  - Home: `packages/<name>/src/`
-  - Runtime job: One Layer with its own infrastructure; it must pass the cartridge test in `VISION.md`.
-- **Machine**:
-  - Home: `packages/core/src/<name>-machine.ts`
-  - Runtime job: Own one finite domain lifecycle.
-- **Feature**:
-  - Home: `apps/web/src/features/<name>/`
-  - Runtime job: Thin route and view that read the Model and send Messages.
-- **System page**:
-  - Home: `.brain/areas/<name>.mdfx` (legacy `.svx` is readable)
-  - Runtime job: Public page at `/systems/<name>` for one system rat-stack ships: what it does, the standard it keeps, and how to check it. The content build rejects a system page without those three sections or outside `.brain/areas/`.
-- **Client**:
-  - Home: `apps/web/src/client/<name>/`
-  - Runtime job: Own the Effect UI component's Model, Messages, update, and named Commands; Commands call an `RpcClient` over the contract group.
-
-## Commands
-
-- **`pnpm install`**: Install workspace dependencies
-- **`pnpm sources:fetch`**: Import missing pinned code objects once before the first gate; generation stays local-only
-- **`pnpm dev`**: Run `apps/web` under `vite dev` through portless at `http://rat-stack.localhost:1355` (worktrees get their own prefix); `portless list` shows the route
-- **`pnpm check`**: Typecheck, verify formatting, and run type-aware linting
-- **`pnpm lint`**: Type-aware lint plus format check only; `turbo run check` runs this once at the root as `//#lint`
-- **`pnpm fix`**: Apply Oxfmt and safe Oxlint fixes
-- **`pnpm test`**: Build and run the Vitest suite once
-- **`pnpm --filter <package> exec vitest run --changed`**: Vitest inner loop while iterating. `--changed` runs tests affected by uncommitted changes, `--changed origin/main` covers the whole branch, and `--since-last-run` (Vitest 5.1+) runs tests whose recorded dependencies changed since they last ran, plus last run's failures; the record lives in `node_modules/.vite/vitest/`. The full gate still runs before committing and shipping, and CI and the gate always run everything; never add these flags to CI, hooks or the gate
-- **`pnpm build`**: Compile package outputs
-- **`pnpm typecheck`**: Strict effect-tsrs checks for workspaces and root scripts
-- **`pnpm typecheck:tsc`**: Patched `tsc` for workspaces and root scripts; runs at checker bumps, not in CI
-- **`pnpm typecheck:fast`**: Fast feedback in seconds; no Effect diagnostics; `pnpm check` is still the gate
-- **`pnpm typecheck:parity`**: Compare effect-tsrs and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
-- **`pnpm bump:checkers`**: Bump both checker pins to npm latest after the release-age window, install without scripts, report bundled revision alignment, and run both parity pairs; never commit or push
-- **`pnpm vendor:agent-sources`**: Shallow-clone mirrors for Effect, effect-solutions, XState, Alchemy, and Better Auth
-- **`pnpm infra:plan`**: Preview the Alchemy Stack diff without applying
-- **`pnpm infra:deploy` / `pnpm infra:destroy`**: Apply or tear down the Stack (asks for approval)
-- **`pnpm exec lefthook install`**: Install git hooks (also via `prepare`)
-- **`pnpm turbo run check test build --summarize`**: Required validation before claiming a change is ready; leaves a Turbo run summary
-- **`pnpm turbo:summary --surface local`**: Print one safe JSON line per `.turbo/runs/*.json` artifact; surfaces are `pr`, `main`, `nightly`, and `local`
-
-Turbo and our `alchemy-turbo-cache` cartridge are core CI/CD infrastructure. Every CI/CD path must run its build, check, and test work through Turbo. Every invocation must leave a summary: pass `--summarize` or set `TURBO_RUN_SUMMARY=true`. PR/main CI and the uncached nightly publish the JSONL cache story in the job summary and alongside raw run artifacts. Deploy and local callers must currently enable summaries themselves. Only the CI `main` job, guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'`, and the uncached nightly receive the writer token (`TURBO_TOKEN`), each on the one step that runs Turbo. Pull requests run in the separate `checks` job, the required status check, which never references the writer: GitHub sends every secret a job references to its runner. It runs with `secrets.TURBO_READER_TOKEN` and `TURBO_CACHE=local:rw,remote:r`, so it reads and verifies signed artifacts but cannot upload them; with an empty reader secret it uses only the local cache. `packages/core/test/workflow-credentials.test.ts` checks every workflow: top-level `permissions` must be exactly `contents: read`, no secret may sit in workflow or job `env`, and every `uses:` must be pinned to a commit SHA or image digest. In a workflow triggered by `pull_request`, `pull_request_target` or `merge_group`, every job whose `if:` is not exactly that main-push guard, with no other clause or interpolation, may name only `TURBO_READER_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. It may not read secrets dynamically, pass `secrets:` or `with:` to a called workflow, widen its permissions or set a remote-write `TURBO_CACHE`. A job holding any other secret on a `push` trigger needs `on.push` to be exactly `branches: [main]` and the main-push guard. Deploy, local and agent gates will take the same read-only token (`pnpm turbo-cache:token --role reader`) with `TURBO_CACHE=remote:r`; see `packages/turbo-cache/README.md`. That wiring is not implemented yet.
-
-The desk tracks cache hit rate, task durations, and wall time across content-only changes, package changes, and no-op reruns. Use the same command, concurrency, and cache conditions before and after a change. Keep failed runs in the evidence; report retries separately. Telemetry warns on missing or unsupported artifacts and never changes the check result. It adds no storage service.
-
-Run `pnpm fix` only when you intend to rewrite files. Finish with `pnpm turbo run check test build --summarize`.
-
-## Deploy
-
-Follow [ship](/skills/ship) and `skills/ship/references/project.md` for deployment commands, approval, checks, and recovery.
-
-## Release the ratstack package
-
-- `.github/workflows/ratstack-publish.yml` publishes `ratstack` to npm with trusted publishing (OIDC). No npm token exists in the repo or its secrets.
-- Bump `apps/cli/npm/ratstack/package.json` and `apps/cli/src/version.ts` together. The e2e test fails when they differ.
-- Merge to `main`, then push the tag `ratstack-v<version>` on that merged commit. The workflow refuses a tag that does not match the version or is not on `main`.
-- The workflow runs the full gate, then `npm publish` from `apps/cli/dist/npm`. npm adds provenance.
-- The npm package settings name this repo, `ratstack-publish.yml`, and the `npm` environment as the trusted publisher. Changing the workflow filename breaks publishing.
-
-## Fence (cheating is uncomfortable)
-
-Why lives in `AGENTS.md` / `VISION.md`. The stack and hooks are the enforceable fence. Fence wins over prose.
-
-- Lefthook pre-commit checks and tests a private checkout of the Git index. Turbo selects changed workspaces and their dependents against `HEAD`, always runs root lint, and runs the full graph when shared root inputs change. CI, the manual `pnpm turbo run check test build --summarize` gate, and ship scripts still run the whole repo. `check` runs strict effect-tsrs; floating Effects and warning-level Effect diagnostics fail.
-- After validation, the hook prunes its own Turbo cache (7 days since last use, then oldest first to 10 GiB; see `RAT_PRECOMMIT_CACHE_MAX_*` in `.env.schema`) and keeps the newest 50 receipts plus all receipts from the last 7 days. It leaves `TURBO_CACHE_DIR` overrides alone and writes pruning warnings to the run receipt’s `retention.log` without holding up the commit.
-- Agents must not use `git … --no-verify` (or equivalent hook bypass)
-- Blocked by: Pi `.pi/extensions/git-interceptor`, Cursor `.cursor/hooks.json`, Claude Code `.claude/settings.json`
-- Policy source: `scripts/vcs-command-policy.js`
-
-If a hook fails, fix the failure. Do not disable the fence.
-
-## Source-first Effect / XState work
-
-Before writing, reviewing, or refactoring Effect or XState code, read the installed Effect package's `AGENTS.md` first, for example `packages/core/node_modules/effect/AGENTS.md`. It ships with the installed version, so it is never stale. Then follow the house style in [effect-style](/skills/effect-style), and inspect vendored source for the pinned versions. Populate mirrors:
-
-```sh
-pnpm vendor:agent-sources
-# or
-./scripts/vendor-agent-sources.sh --refresh
-```
-
-Inventory: `.agent_sources/README.md` is generated in the local source mirror and is not part of this repository.
-
-- **Effect Schema, Context.Service, CLI**: `.agent_sources/github.com/Effect-TS/effect/`
-- **Idiomatic Effect**: `.agent_sources/github.com/kitlangton/effect-solutions/`
-- **XState**: `.agent_sources/github.com/statelyai/xstate/`
-- **`@xstate/effect` (v6 Effect bridge)**: `.agent_sources/github.com/statelyai/xstate/packages/xstate-effect/` (`README.md`, `docs/`, `src/*.test.ts`)
-- **Alchemy resources, Cloudflare, AWS**: `.agent_sources/github.com/alchemy-run/alchemy/` and https://alchemy.run/llms.txt
-
-Refs are derived from the workspace pins, so bumping a package and re-running the script keeps them matched. The `pi-effect` tool reads the Effect mirror in place; it needs no link.
-
-Mirrors are reference material, not runtime dependencies. Exclude them from typecheck, test, lint, and format. Do not vendor product-specific corpora in this template.
-
-## Source control
-
-Preserve existing work. Inspect status before editing, stage only files changed for the current task, and do not commit generated output, secrets, or populated `.agent_sources/github.com/` trees. Use the repository's existing source-control tool; do not initialize or migrate one without approval. Never pass `--no-verify` to git.
-
-- When `.brain/data/git-snapshot.json` conflicts on a merge, run `pnpm install --frozen-lockfile`, then regenerate it with `pnpm git-snapshot`; never pick a side.
-- Stage the regenerated snapshot with the merge commit and run the full gate on the committed tree.
-- If the gate requires a post-merge refresh, regenerate and add a snapshot-only follow-up with full hooks.
-
-The repository’s `public-allow.json` tells the public-push guard that `.brain/` is public content here, because the site is built from it. A child project owns that file: narrow or delete it the day its `.brain` holds anything that isn't meant to be public.
-
-## Project law
-
-A child project replaces this section on day one with its own product rules. These rules describe the rat-stack template, not the product in a clone. Keep durable product intent in `VISION.md`.
-
-- One contract, every surface. For Alchemy Domain models, follow the durable-state rule below: the model's Api is its contract. Elsewhere, define schemas and metadata with `defineContract`; bind a server-side handler with `implement` and add the capability to `capabilities`. CLI, HTTP, MCP, RPC, code mode, and WebMCP are projections in `packages/capability`. Do not add a command, route, or tool handler that bypasses its contract.
-- Hit every surface. Before calling a capability, feature, or flag done, report which projections, capability lists, and principals it reaches, and give every way in a way out: a create needs a delete or expiry, a flag climb needs an off. Checklist: `skills/rat-stack-mode/principles/hit-every-surface.md`.
-- Schemas are the contract. Input, output, and failure are Effect `Schema`; JSON Schema, OpenAPI, and the code-mode declarations are derived from them, never hand-written.
-- Durable state belongs to Alchemy Domain. State that outlives a request and has rules about allowed changes lives in a Domain model. Its aggregates, sagas, and atomic commits own that lifecycle. Its Api is the contract, and Domain's own HTTP, MCP, and CLI projections are its surfaces. A model never duplicates its aggregate in XState, and its Api never gets a second hand-rolled capability layer. Existing systems move to this rule when explicitly scoped; it does not authorize incidental migrations.
-- In-process lifecycles are machines. Finite modes, retries, and cancellation inside one process live in XState machines started with `createEffectActor`; side effects live in declared `createEffectLogic` actors, never inline. Durable lifecycles follow the Alchemy Domain rule above.
-- The sandbox is a surface, not a bypass. Anything reachable from a code-mode program must be a capability and goes through that capability's schemas and handler.
-- Gardener rule: add a lint rule before cleaning up a bad pattern. Prefer shrinking lint baselines; growth is allowed with a one-line reason in the PR. The routine is `skills/gardener`; before simplifying or replacing a design, run `skills/uncomplect`.
-- Refresh peers, versions, and tiers after every bump of Effect, Alchemy, XState, or `@xstate/effect`. On every gardener pass, refresh peers whose checked date is more than 14 days old. Report stale dates; they never block other gardener work. The repo-native `skills/gardener` pass owns the peers refresh through `skills/find-peers`: check default-branch manifests or lockfiles, record exact versions and checked dates in `.brain/data/peers.json`, and explain tiers with evidence. The content build reads our pins from manifests and filters/sorts that dataset into `.brain/resources/peers.mdfx`; never hand-edit generated entries. Drift is expected. Preserve every peer; show S through B in the main list and C through F in a collapsed Also seen list. Put the rubric and full ranking at the top of the report for feedback after shipping; no separate approval round is required.
-- Tautological tests considered harmful.
-- Change-detector tests considered harmful.
-- Do not create regression tests for bug fixes without a genuine gap in behavior testing. Fix proof is not a permanent test: every fix needs proof, and zero new tests is a valid outcome. The keep bar is in `skills/test-behaviour`.
-- Prefer property and model tests over example tests. A domain rule is an `it.prop` over Effect `Arbitrary` inputs; domain histories use generated commands and an independent model. Keep example tests for seams. Plant a bug before trusting a new property: it must fail. Domain history reference: `packages/events/test/`.
-- For finite XState machine walks, use the installed `xstate/graph` path functions with concrete event payloads (including invoke results where needed), an explicit traversal bound, and a stopping rule where appropriate. Until `@xstate/test` accepts Vitest 5, `xstate/graph` is the fallback: use `getShortestPaths`, `getSimplePaths`, or `getPathsFromEvents`. The [v5 Stately graph guide](https://stately.ai/docs/xstate/v5/graph) shows `createTestModel` in `xstate/graph`; v6 exposes it and `testPaths` in the official `@xstate/test` package. The [published test package manifest](https://unpkg.com/@xstate/test@2.0.0-beta.7/package.json) requires XState ^6.0.0-beta.12, which our XState `6.0.0-beta.12` pin meets. The blocker is its optional Vitest peer, which accepts only Vitest 3 or 4, while the [published Effect harness manifest](https://unpkg.com/@effect/vitest@4.2.0/package.json) requires Vitest `>=5.0.0 <6.0.0`. Keep Vitest `5.1.2`; do not override the peer or downgrade the harness. Replay generated routes against a scoped `createEffectActor` in `it.effect` or `it.effect.prop` with independent assertions. Shortest paths can omit loops and alternate routes; keep bounded histories and real-actor checks for behavior paths do not prove, such as cancellation, invoked effects, or late events. Reference: `packages/core/test/inspect-machine.model.test.ts`.
-- Errors are part of the interface. Name the failure, keep its source context, say how to fix it, and fail at the boundary. Fence messages (lint rules, content-build violations, startup failures, deploy refusals, the VCS policy) read `<what>. <why>. Fix: <step>`, and the step names a command, file, or replacement in a code span; `packages/core/test/fixtures/fence-message.ts` is the grammar the fence-message tests check. Build-time code references accumulate every independent failure before emitting assets; drift is a warning, never a fallback.
-- Every service operation is a span: `Effect.fn("Owner.operation")`, or `Effect.fnUntraced` where a span adds nothing. The fence is `effectFnOpportunity` with `effectFn: ["inferred-span", "untraced"]` in `tsconfig.base.json`, so a plain function returning `Effect.gen` fails the typecheck; the default `["span"]` never fires. Principle: `skills/rat-stack-mode/principles/encode-lessons-in-structure.md`.
-- Parent when the caller waits; link on push or fan-out. Background, batch and fan-out work starts its own root (`root: true`), links to the spans that caused it, and clears inherited request context, because a fan-out under one parent is unreadable and a background run otherwise hangs off a finished request. `privateTracer` drops links in production today, so tests assert the shape. Principle: `skills/rat-stack-mode/principles/parent-when-waiting-link-on-fan-out.md`.
-- Telemetry is a tested contract. A span or diagnostic someone reads ships with a recording-Tracer test of its name (templates, never ids), its exact reason sequence, a failed span on refusal, and no secret or personal value in any attribute, so dropping it fails a test instead of surfacing in an incident. Principle: `skills/rat-stack-mode/principles/telemetry-is-a-tested-contract.md`.
-- Alarm on what must balance. State each lifecycle's balance (started = closed + failed; delivered = closed) and alarm on the imbalance, because a duplicate or lost event can pass every unit test. The alarm never blocks. Principle: `skills/rat-stack-mode/principles/alarm-on-what-must-balance.md`.
-- `packages/code-snippets` owns the build-only excerpt pipeline and ports; `/git` and `/shiki` are adapters. Worker graphs must contain neither code-snippets nor Shiki.
-- No comments in code. `no-comments/no-comments` (`scripts/oxlint-plugin-no-comments.ts`) bans them, after Lauren Tan's Dune rule: agents copy comments, and a comment that explains a workaround spreads the workaround. Say it in a name, a type, a test, a commit message, or the Brain. Two kinds survive: tool directives, with the reason inline after `--`, and a one-line `SAFETY:` invariant above a type assertion. TypeScript's `@ts-expect-error`, `@ts-ignore`, and `@ts-nocheck` count as directives here; `typescript/ban-ts-comment` decides which may stay, so write `// @ts-expect-error -- <reason>`. `--fix` deletes prose, so move anything a comment knows into a name, a test, the commit, or the Brain before running it. Plain JS files keep JSDoc blocks made only of type tags (`@param {string} command`), because that is their type syntax; Ultracite's JSDoc description rules are off for the same reason. Credit for borrowed code lives in `PROVENANCE.md`.
-- Diagnostic overrides are targeted and explained: `// @effect-diagnostics-next-line <rule>:off -- <reason>`. File-level overrides exist only at projection boundaries (`packages/capability/src/to-toolkit.ts`, `packages/capability/src/to-code-mode.ts`, `packages/capability/src/to-rpc.ts`) and in process-spawning test files.
-- Lint overrides follow the same rule: `// oxlint-disable-next-line <rule> -- <reason>`. Every type assertion carries a one-line `SAFETY:` comment naming the invariant it relies on. `unicorn/throw-new-error` is off because `Schema.TaggedError(...)` looks like a throw to it. Anti-slop overrides exist only where a type is erased on purpose (the projections in `packages/capability`, the sandbox RPC boundary, the lint plugin's AST walker); anywhere else, parse the value at its boundary with Effect `Schema`.
-- `no-comments/directive-reason` (`scripts/oxlint-plugin-no-comments.ts`) enforces the reason: every `oxlint-disable*`, `eslint-disable*` or `@effect-diagnostics*` comment without text after `--` fails lint.
-- Hot pink is the only accent. `--accent` (#ff1493) marks borders, rules and focus rings; `--accent-text` (#c8006e, 5.7:1 on white; #ff69b4, 6.6:1 on the dark page #181825) is the only pink text. Use it for at most one thing per screen, plus focus. News chrome uses no pink. The allowed selectors cover `:focus-visible` and copy controls; links, headings, tables and tier cells never use it. `apps/site/test/accent.test.ts` holds the allowed selectors.
-- Pins stay exact. `pnpm check:release-age-exclusions` rejects exact-version exceptions once the release-age window ends. An unpublished vendored tarball still needs a matching exception and a removal rule in `vendor/README.md`.
-
-## Architecture
-
-A child project replaces this section on day one with its own architecture. Record module boundaries, dependency direction, data ownership, and state-machine seams here. Link deeper docs instead of duplicating them.
-
-- `rat-stack-boundaries/no-core-adapters` keeps provider adapters out of core. Core owns job-shaped ports; adapter packages implement them, and apps provide them at composition. `packages/subscriber-delivery` implements subscriber intake and confirmation; `packages/core/test/boundaries-rule.test.ts` checks the boundary.
-- `rat-stack-boundaries/no-cross-layer-imports` enforces dependency direction: `apps/cli` → `packages/core` → `packages/capability` → Effect/XState. Packages do not import apps; `packages/capability` does not import domain code; `apps/infra` owns its Stack wiring. `core` owns shared contracts and the `inspectFile` handler; each capability's owner keeps its handler beside its data or infrastructure. Core depends on `capability` for `defineContract` and `implement`.
-- `rat-stack-boundaries/no-browser-server-imports` applies to `apps/*/src/features/**` and `apps/*/src/client/**`. Browser modules may import only `@rat-stack/core/contracts`, `@rat-stack/capability/rpc-group`, and `@rat-stack/capability/web-mcp` from these packages; they cannot import handler modules. `rat-stack-boundaries/no-feature-transport` applies to `apps/*/src/features/**`.
-- `rat-stack-boundaries/no-hand-rolled-surface` keeps `Rpc.make`, `RpcGroup.make`, `HttpApi*`, `Tool.make`, and `Toolkit.make` inside `packages/capability`; everything else projects contracts. The same rule reserves `registerTool` for `packages/capability/src/to-web-mcp.ts`. `rat-stack-boundaries/no-browser-globals-on-server` keeps `window`, `document`, `navigator`, and web storage in `apps/*/src/client/**` and `apps/*/src/features/**`.
-- `rat-stack-patterns` (`scripts/oxlint-plugin-patterns.ts`): `contract-binding-matches-name` (`const searchContract = defineContract("search", …)`), `no-module-level-mutable-state` (module `let`/`var` in `apps/*/src` and `packages/*/src` leaks across Worker requests), `acquire-release-constructs-in-acquire-body` (build pools inside acquire, not before), `effect-try-needs-catch` (`Effect.try` and `Effect.tryPromise` take `{ try, catch }` with a named failure; it stands in for the Effect rule `effectTryWithoutCatch`, which effect-tsrs does not implement yet), and `hoist-schema-compile` (warns when `Schema.decode*`, `encode*`, `is` or `asserts` runs on a schema built inside a function body in runtime `src`; the schema misses Effect's per-AST parser cache and compiles on every call. Hoist it to a module-level `const`; `pnpm check:landmines` budgets the rest).
-- `packages/core/src/file-inspector.ts` is the reference service shape: a `Context.Service` class whose `make` captures its dependencies so its methods carry no requirements, with `static layer` beside it. `packages/core/src/config-service.ts` derives a service from Effect `Config` (production `layer` reads the ConfigProvider, `configLayer` takes parsed values for tests); `AppConfig` is the instance and mirrors `.env.schema`.
-- `packages/core/src/inspect-machine.ts` is the reference shape for a lifecycle: the machine owns states, declared `createEffectLogic` actors own side effects and typed failures, `join` plus `Effect.orDie` hands the outcome back to Effect. `packages/core/src/contracts.ts` owns `inspectFileContract`; `packages/core/src/inspect-file.ts` implements it and registers the capability.
-- Effect-backed machines start only under `createEffectActor`, never `createActor`. Only actions and actors declared in `setupEffect` contribute to the actor's requirements; the `xstate-effect/no-inline-effect` lint rule enforces the inline cases.
-- `packages/capability/src`: `contract.ts` defines shared contracts; `implement.ts` binds typed handlers and adds approval requirements; `to-command.ts`, `to-http-api.ts`, `to-toolkit.ts`, `to-rpc.ts`, and `to-code-mode.ts` project implemented capabilities. `to-rpc-group.ts` builds the contract-only client group; `to-rpc.ts` derives the server group from those same contracts. `to-web-mcp.ts` registers browser tools from contracts and dispatches through a supplied RPC client. `catalog.ts`, `sandbox-service.ts`, and `sandbox-subprocess.ts` support code mode. `to-code-mode.ts` imports from `to-toolkit.ts`, so MCP is a prerequisite for code mode.
-- Devtools are capabilities: `devtools(capabilities)` adds the `rat_*` capabilities, and a dev composition provides the recording layer from `devtoolsLayer()` through `CallWatch` (`@rat-stack/capability/call-watch`). `implement` reads that ambient reference once per call and surrounds the approval-gated handler, so denied calls are recorded too; the default is a no-op. `CallWatch` observes calls across projections without changing their capability lists. `aroundHandlers` stays as the explicit wrapper over one capability list. A write gate can use it to serialize and audit approval-gated writes. Both compose because `implement` reads `CallWatch` inside the handler that `aroundHandlers` wraps. The gate runs outside the recorder. `rat_call` dispatches through `invokerFor`, the same path code mode uses. Machines report through `watchActor` (`@rat-stack/capability/actor-watch`), a no-op `ActorWatch` reference that the recorder overrides; `rat-stack-patterns/watch-effect-actors` requires the call. `devtools(capabilities, { runAs })` records each call's identity and lets `rat_call` take `as`; the composition root passes `runAsPerson` from `@rat-stack/auth/devtools`, so devtools never imports auth. `rat-stack-boundaries/no-devtools-in-production` keeps `@rat-stack/devtools` and `@rat-stack/auth/devtools` in `apps/*/src/dev/**`, `apps/cli`, and tests, and keeps everything outside an app's `dev/` folder from importing it, so a deployed entry cannot reach `rat_call` or test people. `--devtools` binds `127.0.0.1` only. Plan and tool list: `.brain/archives/projects/rat-devtools.mdfx`.
-- `apps/cli/src/surfaces.ts` and `apps/cli/src/learn-surfaces.ts` are the only places projections are instantiated; `learn-surfaces.ts` stays devtools-free because the published `ratstack` bin imports it. `apps/cli/src/command.ts` maps them to subcommands; `apps/cli/src/cli.ts` is the composition root that provides `FileInspector` and `NodeServices`, and `apps/cli/src/ratstack.ts` is the composition root for the `ratstack` bin. Both share `learn-layer.ts`.
-- The [README's Keep or cut section](./README.md#keep-or-cut) lists what to delete per surface.
-
-## Wiki writing
-
-Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wiki-page) for prose, visuals, code excerpts, and content-build diagnostics.
-
-## Web feature blueprint
-
-Use [`effect/ui/kit` primitives](/systems/ui-kit) for interactive UI instead of writing focus, keyboard, or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour. Find components in [effectcn's `llms.txt`](https://www.effectcn.com/llms.txt) and copy them as written from `/components/<slug>.md`. Tailwind v4 maps their utilities to our CSS tokens. Keep the hot-pink rule; use named tokens instead of arbitrary colour utilities.
-
-Use `/search` as the Effect UI example. `apps/web/src/features/app.ts` reads the Model and emits Messages with Effect UI's HTML builder. `apps/web/src/client/docs/` owns the schema-backed Model, Messages, `Html.component` and its `update`, and named `Command.Service` and `Command.make` definitions. Remote state lives in the Model. The view never handles transport, retries, or process startup.
-
-One send follows one path: feature → Message → `update` → named Command → `RpcClient` over the shared contracts' `toRpcGroup` → server capability. The server stays authoritative; a cartridge owns any durable behavior. The Command returns a result Message, and `update` folds it into the Model.
-
-Render the same component on the server and in the browser. `apps/web/src/server/docs-effect-ui.ts` renders the HTML and encodes the state handoff. The browser entry adopts it, provides the RPC Layer, then reads the URL. Test transitions with `Story`, drive the view with `HtmlScene`, and check hydration in a real browser.
-
-## Worker autonomy ladder
-
-A worker acts at the lowest rung that applies. Climb only when the rung below does not cover the step.
-
-- **0 — Do it**: Fix your own red CI, failing hook, or stale git snapshot. Arm a wait watch. Read, edit, and test inside your write scope.
-- **1 — Do it and report**: Commit on your branch. Tighten a test. Edit docs or the Brain. Report what changed and which checks ran.
-- **2 — Ask the desk or owner**: A choice that changes scope, a guarantee, or the design, where the repo does not decide.
-- **3 — Owner sign-off**: Everything in "Needs owner sign-off" below.
-- **Never — Do not do this**: `--no-verify` or any hook bypass. Merging or deploying as a worker. Force-pushing. Secrets or customer data in a PR.
-
-At rung 2 or 3, ask one question with a recommendation. Keep doing independent work while you wait. Red CI is work, not a question: reproduce it, fix it, and push.
-
-Never end a turn "waiting" without a wake. Procedure: `skills/rat-stack-mode/principles/own-your-wait.md`.
-
-## Boundaries and sign-off
-
-A child project replaces this section on day one with its own boundaries. This section names changes agents may make directly and changes that need owner approval.
-
-`SECURITY.md` names the principals, what counts as a real finding, what is intended, and how to rank severity. Read it before a security audit or triage.
-
-- Safe by default: adding a capability in `packages/core` and wiring it into `capabilities`; new or tightened tests; a targeted diagnostic override with a written reason; README, AGENTS.md, and `.brain/` edits; tightening a lint rule; removing a surface by following Keep or cut; adding or changing a dependency at an exact pin, once a cold `pnpm install --frozen-lockfile` and the full gate pass; any change under `apps/infra`, and `pnpm infra:deploy` once `pnpm infra:plan` shows only the intended diff and the gate passes, followed by `pnpm site:smoke`.
-- Needs owner sign-off: any edit to `oxlint.config.ts`, the diagnostics map in `tsconfig.base.json`, `lefthook.yml`, or `scripts/vcs-command-policy.js` that loosens the fence; `pnpm infra:destroy`, and a deploy whose plan replaces or deletes a resource; widening sandbox permissions or adding a runtime that reaches the network; exposing `serve` or `mcp` beyond localhost; vendoring a package as a `file:` tarball; deleting `.agent_sources/` or `vendor/`.

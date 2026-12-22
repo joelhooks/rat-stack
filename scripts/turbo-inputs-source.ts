@@ -73,6 +73,21 @@ const parameterizedReadBoundaries = new Map(
       "The local verify command reads caller-selected protocol directories"
     ),
     "apps/infra/test/preview-content.test.ts": hashed("apps/web/dist/**"),
+    "apps/infra/test/stack-removal.test.ts": [
+      ...sourceTree("apps/site/src/**"),
+      ...hashed(
+        "apps/infra/alchemy.run.ts",
+        "apps/infra/package.json",
+        "apps/infra/src/**",
+        "apps/infra/tsconfig.json",
+        "apps/memes/package.json",
+        "apps/memes/src/**",
+        "apps/memes/tsconfig.json",
+        "apps/site/package.json",
+        "apps/site/tsconfig.json"
+      ),
+      ...temporary(),
+    ],
     "apps/infra/test/website-build.test.ts": hashed("apps/web/dist/**"),
     "apps/infra/test/website-manifest.test.ts": hashed(
       "apps/site/dist/content/**"
@@ -249,7 +264,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/cartridge-removal.test.ts": [
       ...sourceTree("apps/site/src/**"),
       ...hashed(
-        "apps/site/package.json",
+        "apps/*/package.json",
         "apps/site/tsconfig.json",
         "packages/auth/tsconfig.json",
         "packages/*/package.json",
@@ -340,8 +355,14 @@ const parameterizedReadBoundaries = new Map(
         "apps/web/test/production-bundle.test.ts",
         "packages/*/README.md",
         "packages/*/src/**",
-        "packages/capability/vectors/**",
-        "packages/core/spec/**",
+        "packages/*/vectors/**",
+        "packages/*/spec/**",
+        "packages/*/test/acts.test.ts",
+        "packages/*/test/conformance.test.ts",
+        "packages/*/test/reads.test.ts",
+        "packages/judge-router/test/admission-spec.test.ts",
+        "packages/mailwatch/test/**",
+        "packages/swag/test/lean-availability.test.ts",
         "packages/core/test/**",
         "packages/capability/test/**",
         "packages/catalog/test/Feedback.property.test.ts",
@@ -379,6 +400,10 @@ const parameterizedReadBoundaries = new Map(
     "packages/judge-router/test/admission-spec.test.ts": hashed(
       "packages/judge-router/spec/JudgeAdmission.spock"
     ),
+    "packages/mailwatch/test/mailwatch-spec.test.ts": hashed(
+      "packages/mailwatch/spec/Mailwatch.spock"
+    ),
+    "packages/swag/test/lean-availability.test.ts": temporary(),
     "packages/judge-router/test/removal.test.ts": [
       ...hashed("packages/judge-router/README.md"),
       ...temporary(),
