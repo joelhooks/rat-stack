@@ -7,6 +7,8 @@
         "allowedUnstableApis": [
           "@effect/platform-node/NodeServices",
           "@effect/vitest",
+          "effect/FileSystem#FileSystem",
+          "effect/Path#Path",
           "effect/unstable/ai/McpServer",
           "effect/unstable/rpc/RpcClient",
           "effect/unstable/rpc/RpcServer"

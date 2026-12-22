@@ -34,6 +34,7 @@ export interface FakePhone {
   >[];
   readonly location?: typeof ClassifiedPersonLocation.Type;
   readonly selectedLocation?: typeof ClassifiedPersonLocation.Type;
+  readonly repaintsTargetAfterInspection?: true;
   readonly transport?: {
     readonly atomic: false;
     readonly confirmsEffect: boolean;
@@ -47,6 +48,7 @@ export const makeFakePhone = (phone: FakePhone) => {
   let { locked } = phone;
   let foreground = phone.currentApp;
   let revision = 0;
+  let repaintPending = phone.repaintsTargetAfterInspection === true;
   const alerts = [...(phone.alerts ?? [])];
   const actAttempts: (typeof ActCommit.Type.command)[] = [];
   const actCommands: (typeof ActCommit.Type.command)[] = [];
@@ -201,7 +203,14 @@ export const makeFakePhone = (phone: FakePhone) => {
               ...alert,
             });
 
-      return yield* read("inspectAct", state)(input);
+      const observation = yield* read("inspectAct", state)(input);
+
+      if (repaintPending && input.target !== undefined) {
+        repaintPending = false;
+        revision += 1;
+      }
+
+      return observation;
     }),
     commitAct,
     personLocation: Effect.fnUntraced(function* personLocation(
