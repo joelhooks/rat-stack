@@ -311,7 +311,11 @@
       "outputs": []
     },
     "@rat-stack/site#test": {
-      "dependsOn": ["build", "@rat-stack/devtools#build"],
+      "dependsOn": [
+        "build",
+        "@rat-stack/devtools#build",
+        "@rat-stack/cli#build"
+      ],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
