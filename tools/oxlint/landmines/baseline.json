@@ -749,6 +749,28 @@
       "reason": "Suite test allowance for subscriber adapter delivery and timeout fixtures."
     }
   ],
+  "packages/tarpit/test/cloudflare.runtime.test.ts": [
+    {
+      "budget": [
+        "test",
+        [
+          "a deployed tarpit settles hits after the reply, commits them whole, alarms once and purges on cron"
+        ],
+        "timeout",
+        "120000"
+      ],
+      "reason": "Real workerd startup plus D1 migrations took 3.7 of the default 5 seconds on an idle machine. Every wait inside the test polls for a ledger state."
+    },
+    {
+      "budget": [
+        "test",
+        ["a standalone tarpit Worker serves decoys and 404s everything else"],
+        "timeout",
+        "120000"
+      ],
+      "reason": "Real workerd startup plus D1 migrations for the standalone Worker, as above."
+    }
+  ],
   "packages/turbo-cache/test/runtime.test.ts": [
     {
       "budget": [

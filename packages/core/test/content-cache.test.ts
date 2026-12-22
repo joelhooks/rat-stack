@@ -114,6 +114,11 @@ it.layer(NodeServices.layer)("content task cache", (test) => {
         }
 
         yield* write(
+          "apps/cli/package.json",
+          JSON.stringify({ name: "@rat-stack/cli" })
+        );
+
+        yield* write(
           "turbo.json",
           yield* fileSystem.readFileString(path.join(root, "turbo.json"))
         );

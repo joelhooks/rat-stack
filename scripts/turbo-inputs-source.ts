@@ -416,6 +416,16 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("packages/judge-router/README.md"),
       ...temporary(),
     ],
+    "packages/tarpit/test/fixtures/sqlite-ledger.ts": hashed(
+      "packages/tarpit/migrations/**"
+    ),
+    "packages/tarpit/test/off.test.ts": hashed("packages/tarpit/src/**"),
+    "packages/tarpit/test/removal.test.ts": [
+      ...hashed("packages/tarpit/README.md"),
+      ...temporary(),
+    ],
+    "packages/tarpit/test/reply.test.ts": hashed("packages/tarpit/src/**"),
+    "packages/tarpit/test/surface.test.ts": hashed("packages/tarpit/src/**"),
     ...Object.fromEntries(
       [
         "canary",
