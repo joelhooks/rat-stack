@@ -39,7 +39,11 @@ export const openSocket = Effect.fnUntraced(function* openSocket(
 
   yield* Effect.acquireRelease(
     Effect.sync(() => {
-      const socket = new WebSocket(address, { headers });
+      const socket = new WebSocket(
+        address,
+        // @ts-expect-error -- Node's WebSocket takes request headers. The DOM types describe the browser's, which does not.
+        { headers }
+      );
 
       socket.addEventListener("message", ({ data }) => {
         Queue.offerUnsafe(messages, String(data));

@@ -12,6 +12,8 @@ import { queryNames } from "./decision-apis.ts";
 import type { InboxArchiveService } from "./inbox-sql.ts";
 import type { PrincipalsService } from "./principals.ts";
 import { sinceOf, urlOf } from "./stream-cursor.ts";
+import { webDeskRoutes } from "./web-desk.ts";
+import type { WebDeskFiles } from "./web-desk.ts";
 
 type Response = HttpServerResponse.HttpServerResponse;
 
@@ -35,6 +37,7 @@ export interface DecisionRoutes {
   readonly principals: PrincipalsService;
   readonly hub: HubPort;
   readonly archive: InboxArchiveService;
+  readonly webDesk: WebDeskFiles;
   readonly apis: {
     readonly person: ServedApi;
     readonly switchboard: ServedApi;
@@ -120,6 +123,7 @@ export const decisionRoutes = ({
   archive,
   hub,
   principals,
+  webDesk,
 }: DecisionRoutes): HttpEffect => {
   const surfaces = [
     { prefix: "/person", allowed: ["Person"], api: apis.person },
@@ -127,6 +131,8 @@ export const decisionRoutes = ({
     { prefix: "/desk", allowed: ["Desk"], api: apis.desk },
     { prefix: "/side-chat", allowed: ["SideChatAgent"], api: apis.sideChat },
   ] as const;
+
+  const desk = webDeskRoutes(webDesk);
 
   const serveApi = Effect.fnUntraced(function* serveApi(
     { http, rpc }: ServedApi,
@@ -232,6 +238,12 @@ export const decisionRoutes = ({
 
     if (call === "GET /export") {
       return yield* signedIn(readers, exportInbox.pipe(Effect.orDie));
+    }
+
+    const deskFile = desk.get(call);
+
+    if (deskFile !== undefined) {
+      return yield* signedIn(["Person"], deskFile);
     }
 
     const surface = surfaces.find(
