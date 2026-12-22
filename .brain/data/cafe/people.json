@@ -4465,14 +4465,19 @@
     },
     "bio": [
       {
-        "text": "Rhys Sullivan’s Dynamic Software demo runs plugin sessions on Cloudflare Workers.",
-        "source": "https://github.com/RhysSullivan/dynamic-software",
-        "verified": "2026-11-04"
+        "text": "Rhys Sullivan builds Executor (UsefulSoftwareCo/executor), an integration layer for AI agents to call OpenAPI, MCP, GraphQL, and custom JavaScript functions in a secure environment.",
+        "source": "https://github.com/UsefulSoftwareCo/executor",
+        "verified": "2026-12-22"
       },
       {
-        "text": "Its Worker package connects a Cloudflare plugin runtime to the demo’s runtime and host packages.",
-        "source": "https://github.com/RhysSullivan/dynamic-software/blob/main/dynamic-software-demo/apps/worker/package.json",
-        "verified": "2026-11-04"
+        "text": "Rhys Sullivan’s Dynamic Software demo runs runtime plugin sessions on Cloudflare Workers.",
+        "source": "https://github.com/RhysSullivan/dynamic-software",
+        "verified": "2026-12-22"
+      },
+      {
+        "text": "Rhys Sullivan’s \"Fixing the computer\" note proposes software forks built from one branch per change, each with a markdown file that explains it.",
+        "source": "https://x.com/RhysSullivan/status/2135307399112405210",
+        "verified": "2026-12-22"
       }
     ],
     "entry": {
@@ -4495,20 +4500,96 @@
         "url": "https://x.com/RhysSullivan",
         "source": "https://github.com/RhysSullivan",
         "verified": "2026-11-16"
+      },
+      {
+        "handle": "rhys.dev",
+        "kind": "site",
+        "url": "https://rhys.dev",
+        "source": "https://github.com/RhysSullivan",
+        "verified": "2026-12-22"
       }
     ],
     "id": "rhyssullivan",
     "kind": "person",
     "name": "Rhys Sullivan",
-    "repos": [],
+    "repos": [
+      {
+        "description": "The missing integration layer for AI agents. Let them call any OpenAPI / MCP / GraphQL / custom js functions in secure environment.",
+        "packages": [
+          {
+            "name": "effect",
+            "source": "https://github.com/UsefulSoftwareCo/executor/blob/v2/package.json",
+            "verified": "2026-12-22"
+          },
+          {
+            "name": "@effect/platform-node",
+            "source": "https://github.com/UsefulSoftwareCo/executor/blob/v2/package.json",
+            "verified": "2026-12-22"
+          },
+          {
+            "name": "@alchemy.run/cloudflare-runtime",
+            "source": "https://github.com/UsefulSoftwareCo/executor/blob/v2/package.json",
+            "verified": "2026-12-22"
+          },
+          {
+            "name": "@modelcontextprotocol/sdk",
+            "source": "https://github.com/UsefulSoftwareCo/executor/blob/v2/package.json",
+            "verified": "2026-12-22"
+          },
+          {
+            "name": "workerd",
+            "source": "https://github.com/UsefulSoftwareCo/executor/blob/v2/package.json",
+            "verified": "2026-12-22"
+          }
+        ],
+        "repo": "UsefulSoftwareCo/executor",
+        "source": "https://github.com/UsefulSoftwareCo/executor",
+        "stars": 4954,
+        "verified": "2026-12-22"
+      },
+      {
+        "description": "Dynamic Software Demo: runtime plugin sessions on Cloudflare Workers",
+        "packages": [
+          {
+            "name": "@cloudflare/worker-bundler",
+            "source": "https://github.com/RhysSullivan/dynamic-software/blob/main/dynamic-software-demo/apps/worker/package.json",
+            "verified": "2026-12-22"
+          },
+          {
+            "name": "@cloudflare/workers-types",
+            "source": "https://github.com/RhysSullivan/dynamic-software/blob/main/dynamic-software-demo/apps/worker/package.json",
+            "verified": "2026-12-22"
+          }
+        ],
+        "repo": "RhysSullivan/dynamic-software",
+        "source": "https://github.com/RhysSullivan/dynamic-software",
+        "stars": 14,
+        "verified": "2026-12-22"
+      }
+    ],
     "topics": [
       {
         "topic": "cloudflare",
         "source": "https://github.com/RhysSullivan/dynamic-software",
         "verified": "2026-11-04"
+      },
+      {
+        "topic": "effect",
+        "source": "https://github.com/UsefulSoftwareCo/executor",
+        "verified": "2026-12-22"
+      },
+      {
+        "topic": "alchemy",
+        "source": "https://github.com/UsefulSoftwareCo/executor",
+        "verified": "2026-12-22"
+      },
+      {
+        "topic": "mcp",
+        "source": "https://github.com/UsefulSoftwareCo/executor",
+        "verified": "2026-12-22"
       }
     ],
-    "updated": "2026-11-16",
+    "updated": "2026-12-22",
     "videos": []
   },
   {
