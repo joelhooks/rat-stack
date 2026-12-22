@@ -1,0 +1,275 @@
+import { DeskName } from "@rat-stack/decision-domain/values";
+import { Config, Effect, Option, Redacted, Schema, Struct } from "effect";
+
+export const minimumSecretLength = 32;
+
+const problems = {
+  incomplete: "Its partner settings are missing, so nothing can be checked",
+  malformed: "It does not have the expected form",
+  short: `A secret under ${String(minimumSecretLength)} characters can be guessed`,
+  shared: "One secret used for two roles gives both callers the wider role",
+} as const;
+
+export class InvalidCredentials extends Schema.TaggedError<
+  InvalidCredentials,
+  { readonly brand: unique symbol }
+>()("InvalidCredentials", {
+  setting: Schema.NonEmptyString,
+  problem: Schema.Literals(["incomplete", "malformed", "short", "shared"]),
+}) {
+  override get message() {
+    return `${this.setting} is not usable. ${problems[this.problem]}. Fix: set \`${this.setting}\` as \`.env.schema\` describes, then deploy again.`;
+  }
+}
+
+const names = {
+  personAction: "DECISION_PERSON_ACTION_TOKEN",
+  switchboard: "DECISION_SWITCHBOARD_TOKEN",
+  sideChat: "DECISION_SIDE_CHAT_SECRET",
+  desks: "DECISION_DESK_TOKENS",
+  wakeHmac: "DECISION_WAKE_HMAC_SECRET",
+  audience: "CF_ACCESS_AUD",
+  teamDomain: "CF_ACCESS_TEAM_DOMAIN",
+  emails: "DECISION_PERSON_EMAILS",
+  wakeUrl: "DECISION_WAKE_WEBHOOK_URL",
+} as const;
+
+const secretSetting = (name: string) =>
+  Config.option(Config.Redacted(name)).pipe(
+    Effect.map(Option.filter((secret) => Redacted.value(secret).trim() !== ""))
+  );
+
+const textSetting = (name: string) =>
+  Config.option(Config.String(name)).pipe(
+    Effect.map(Option.map((text) => text.trim())),
+    Effect.map(Option.filter((text) => text !== ""))
+  );
+
+const decisionSettings = Effect.all({
+  personAction: secretSetting(names.personAction),
+  switchboard: secretSetting(names.switchboard),
+  sideChat: secretSetting(names.sideChat),
+  desks: secretSetting(names.desks),
+  wakeHmac: secretSetting(names.wakeHmac),
+  audience: textSetting(names.audience),
+  teamDomain: textSetting(names.teamDomain),
+  emails: textSetting(names.emails),
+  wakeUrl: textSetting(names.wakeUrl),
+});
+
+type Settings = Effect.Success<typeof decisionSettings>;
+
+type Secret = Option.Option<Redacted.Redacted>;
+
+export interface DeskCredential {
+  readonly deskName: typeof DeskName.Type;
+  readonly token: Redacted.Redacted;
+}
+
+export interface AccessCredential {
+  readonly audience: string;
+  readonly teamDomain: string;
+  readonly emails: readonly string[];
+}
+
+export interface WakeEndpoint {
+  readonly url: string;
+  readonly secret: Redacted.Redacted;
+}
+
+export interface DecisionCredentials {
+  readonly access: Option.Option<AccessCredential>;
+  readonly personAction: Secret;
+  readonly switchboard: Secret;
+  readonly sideChat: Secret;
+  readonly desks: readonly DeskCredential[];
+  readonly wake: Option.Option<WakeEndpoint>;
+}
+
+export const noCredentials: DecisionCredentials = {
+  access: Option.none(),
+  personAction: Option.none(),
+  switchboard: Option.none(),
+  sideChat: Option.none(),
+  desks: [],
+  wake: Option.none(),
+};
+
+const isDeskName = Schema.is(DeskName);
+
+const parseDesk = Effect.fnUntraced(function* parseDesk(entry: string) {
+  const divider = entry.indexOf(":");
+  const deskName = entry.slice(0, Math.max(0, divider)).trim();
+  const token = entry.slice(divider + 1).trim();
+
+  return isDeskName(deskName) && token !== ""
+    ? { deskName, token: Redacted.make(token) }
+    : yield* new InvalidCredentials({
+        setting: names.desks,
+        problem: "malformed",
+      });
+});
+
+const listOf = (text: string) =>
+  text
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+
+const teamDomainPattern = /^[a-z0-9-]+\.cloudflareaccess\.com$/u;
+
+const parseAccess = Effect.fnUntraced(function* parseAccess({
+  audience,
+  emails,
+  teamDomain,
+}: Settings) {
+  const access = Option.all({ audience, emails, teamDomain });
+
+  if (Option.isNone(access)) {
+    return [audience, emails, teamDomain].some(Option.isSome)
+      ? yield* new InvalidCredentials({
+          setting: names.audience,
+          problem: "incomplete",
+        })
+      : Option.none<AccessCredential>();
+  }
+
+  if (!teamDomainPattern.test(access.value.teamDomain)) {
+    return yield* new InvalidCredentials({
+      setting: names.teamDomain,
+      problem: "malformed",
+    });
+  }
+
+  return Option.some<AccessCredential>({
+    ...access.value,
+    emails: listOf(access.value.emails).map((email) => email.toLowerCase()),
+  });
+});
+
+const isLoopback = (hostname: string) =>
+  hostname === "localhost" || hostname === "127.0.0.1";
+
+const isWakeUrl = (text: string) => {
+  if (!URL.canParse(text)) {
+    return false;
+  }
+
+  const { hostname, password, protocol, username } = new URL(text);
+
+  return (
+    username === "" &&
+    password === "" &&
+    (protocol === "https:" || (protocol === "http:" && isLoopback(hostname)))
+  );
+};
+
+const parseWake = Effect.fnUntraced(function* parseWake({
+  wakeHmac,
+  wakeUrl,
+}: Settings) {
+  const wake = Option.all({ url: wakeUrl, secret: wakeHmac });
+
+  if (Option.isNone(wake)) {
+    return Option.isSome(wakeUrl) || Option.isSome(wakeHmac)
+      ? yield* new InvalidCredentials({
+          setting: names.wakeUrl,
+          problem: "incomplete",
+        })
+      : Option.none<WakeEndpoint>();
+  }
+
+  return isWakeUrl(wake.value.url)
+    ? wake
+    : yield* new InvalidCredentials({
+        setting: names.wakeUrl,
+        problem: "malformed",
+      });
+});
+
+const refuseUnsafeSecrets = Effect.fnUntraced(function* refuseUnsafeSecrets(
+  secrets: readonly { readonly setting: string; readonly secret: Secret }[]
+) {
+  const seen = new Set<string>();
+
+  for (const { secret, setting } of secrets) {
+    if (Option.isSome(secret)) {
+      const value = Redacted.value(secret.value);
+
+      if (value.length < minimumSecretLength) {
+        return yield* new InvalidCredentials({ setting, problem: "short" });
+      }
+
+      if (seen.has(value)) {
+        return yield* new InvalidCredentials({ setting, problem: "shared" });
+      }
+
+      seen.add(value);
+    }
+  }
+
+  return yield* Effect.void;
+});
+
+export const parseCredentials = Effect.fn("DecisionCredentials.parse")(
+  function* parseCredentials(settings: Settings) {
+    const { personAction, sideChat, switchboard, wakeHmac } = settings;
+
+    const desks = yield* Effect.forEach(
+      Option.match(settings.desks, {
+        onNone: () => [],
+        onSome: (text) => listOf(Redacted.value(text)),
+      }),
+      parseDesk
+    );
+
+    yield* refuseUnsafeSecrets([
+      { setting: names.personAction, secret: personAction },
+      { setting: names.switchboard, secret: switchboard },
+      { setting: names.sideChat, secret: sideChat },
+      { setting: names.wakeHmac, secret: wakeHmac },
+      ...desks.map(({ token }) => ({
+        setting: names.desks,
+        secret: Option.some(token),
+      })),
+    ]);
+
+    const credentials: DecisionCredentials = {
+      access: yield* parseAccess(settings),
+      personAction,
+      switchboard,
+      sideChat,
+      desks,
+      wake: yield* parseWake(settings),
+    };
+
+    return credentials;
+  }
+);
+
+export const decisionEnvironment = Effect.gen(function* decisionEnvironment() {
+  const settings = yield* decisionSettings;
+
+  yield* parseCredentials(settings);
+
+  const env: Record<string, Redacted.Redacted | string> = {};
+
+  for (const key of Struct.keys(names)) {
+    const value: Option.Option<Redacted.Redacted | string> = settings[key];
+
+    if (Option.isSome(value)) {
+      env[names[key]] = value.value;
+    }
+  }
+
+  return env;
+});
+
+export const loadCredentials = Effect.gen(function* loadCredentials() {
+  return yield* parseCredentials(yield* decisionSettings);
+}).pipe(
+  Effect.tapError(({ message }) =>
+    Effect.logError("Every private route is refused", message)
+  ),
+  Effect.orElseSucceed(() => noCredentials)
+);
