@@ -15,6 +15,7 @@ import type {
 import {
   cartridgeDirectory,
   cartridgePackage,
+  cliCartridges,
   infraCartridges,
   removableCartridges,
   siteCartridges,
@@ -197,7 +198,11 @@ const normalizeWorkspacePath = (
 const reachesPastSeam = (
   filename: string,
   target: string,
-  entry: (typeof siteCartridges | typeof infraCartridges)[number]
+  entry: (
+    | typeof siteCartridges
+    | typeof infraCartridges
+    | typeof cliCartridges
+  )[number]
 ) => {
   const owner = cartridgeDirectory(entry.name);
   const model = "model" in entry ? entry.model : undefined;
@@ -228,6 +233,12 @@ const checkCartridgeSeams = (
   }
 
   for (const entry of infraCartridges) {
+    if (reachesPastSeam(filename, target, entry)) {
+      context.report({ messageId: entry.messageId, node });
+    }
+  }
+
+  for (const entry of cliCartridges) {
     if (reachesPastSeam(filename, target, entry)) {
       context.report({ messageId: entry.messageId, node });
     }
@@ -1012,6 +1023,8 @@ const noCrossLayerImports = defineRule({
         "This module reaches the Turbo cache cartridge directly. Removing the cache would leave this import unresolved. Fix: declare it only in `apps/infra/src/turbo-cache.ts`.",
       unmountedCartridge:
         "This module imports the unmounted {{cartridge}} cartridge. Deleting that package would leave this import unresolved. Fix: remove the import, or list this workspace under `dependents` in `scripts/cartridge-seams.ts`.",
+      warmCheckSeam:
+        "This module reaches the warm check cartridge directly. Removing it would leave this import unresolved, and it must never reach a deployed bundle. Fix: use the seam in `apps/cli/src/warm-check.ts`.",
       workshopSeam:
         "This module reaches the Workshop cartridge directly. Removing the isolated Worker would leave this import unresolved. Fix: wire Workshop only in `apps/site/src/workshop.ts`.",
       flagsSeam:
@@ -1590,6 +1603,14 @@ const noDevtoolsInProduction = defineRule({
         context.report({ messageId: "devtools", node });
       }
 
+      if (
+        isWithin(target, "packages/warm-check") &&
+        !isWithin(filename, "packages/warm-check") &&
+        !mayUseDevtools(filename)
+      ) {
+        context.report({ messageId: "warmCheck", node });
+      }
+
       const folder = devFolderOf(target);
 
       if (
@@ -1613,6 +1634,8 @@ const noDevtoolsInProduction = defineRule({
         "Only modules inside {{folder}} may import it. The dev composition is an entry of its own, and production code must not reach it. Fix: move the importing module under `{{folder}}`, or import a production module instead.",
       devtools:
         "Devtools and test people (@rat-stack/devtools, @rat-stack/auth/devtools) belong in apps/*/src/dev/**, apps/cli, or tests. The rat_call and rat_test_person capabilities bypass per-request auth and create accounts with a fixed password, so a production composition must never include them. Fix: move this import into `apps/<app>/src/dev/`, `apps/cli`, or a test file.",
+      warmCheck:
+        "Warm check (@rat-stack/warm-check) starts a compiler process and reads the checkout. A deployed bundle has neither, so it must never include this package. Fix: use the seam in `apps/cli/src/warm-check.ts`.",
     },
     type: "problem",
   },

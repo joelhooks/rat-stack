@@ -195,7 +195,7 @@
     "AGENTS.md": "7d09c993b5a97bf900e1464f9180db3f9966fd41a1206330ec9f158f79f58cc9",
     "apps/cli/src/cli.ts": "a77711f6928a77fb0fe4fb99f4fcdbf8f0218960ea4b8fde404d910c70a61e7a",
     "apps/cli/src/command.ts": "3fd2d5ed8bf29e172cdf9721c1374bc0c38de4c16c9ccd884a03adc92c7805e3",
-    "apps/cli/src/surfaces.ts": "4a468bf716d901b0bc7c0ec3e8ecf9453272af1b6b1037d0a7720efb47332084",
+    "apps/cli/src/surfaces.ts": "51af2b823497276424a9c6e3a91a425df3d05d75373594110eadffe645c724b4",
     "apps/infra/alchemy.run.ts": "c141cba032212c32228d3f6681e071292492baf471b37848b729bc3385a14e74",
     "apps/site/src/capabilities/search.ts": "db9034c93e5b7af93a9749d2019e8a53dc3820745c711c19ee7ab79b4fa3ccb8",
     "apps/site/src/events.ts": "320aaf33bcd4f1801f5f2ecb5b17cf417e78cd0917e19a57c5daae045f6da458",

@@ -300,6 +300,47 @@ describe("architecture boundary rules", () => {
     }
   );
 
+  lintTest(
+    "lets only the CLI seam import warm check, and names it in production code",
+    (fixture) => {
+      for (const source of [
+        'import { WarmCheck } from "@rat-stack/warm-check";',
+        'export * from "@rat-stack/warm-check/client";',
+        'const server = import("@rat-stack/warm-check/server");',
+        'type Off = typeof import("@rat-stack/warm-check/off");',
+        'export * from "../../../../packages/warm-check/src/engine.js";',
+      ]) {
+        for (const area of [
+          "apps/cli/src",
+          "apps/cli/test",
+          "apps/site/src",
+          "packages/devtools/src",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the warm check cartridge directly."
+          );
+        }
+
+        for (const area of [
+          "apps/site/src",
+          "apps/web/src",
+          "packages/x/src",
+        ]) {
+          fixture(area, source).rejects(
+            "Warm check (@rat-stack/warm-check) starts a compiler process"
+          );
+        }
+
+        fixture("packages/warm-check/src", source).passes();
+      }
+
+      fixture(
+        "packages/warm-check/src",
+        'export { devtools } from "@rat-stack/devtools";'
+      ).rejects("Devtools and test people");
+    }
+  );
+
   lintTest("lets only the site seam import the crash cartridge", (fixture) => {
     for (const source of [
       'import { CrashArchive } from "@rat-stack/crash";',

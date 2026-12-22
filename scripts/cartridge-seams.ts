@@ -136,6 +136,16 @@ export const hostCartridges = [
   },
 ] as const;
 
+export const cliCartridges = [
+  {
+    name: "warm-check",
+    messageId: "warmCheckSeam",
+    seam: "apps/cli/src/warm-check.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/warm-check",
+  },
+] as const;
+
 export const unmountedCartridges = [
   { name: "decision", specifier: "@rat-stack/decision", dependents: [] },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
@@ -190,6 +200,7 @@ export const foundationCartridges = ["auth", "database", "devtools"] as const;
 export const removableCartridges = [
   ...siteCartridges,
   ...infraCartridges,
+  ...cliCartridges,
   ...unmountedCartridges,
 ];
 

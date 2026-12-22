@@ -22,6 +22,7 @@ import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 import { mcpProtocols } from "./mcp-protocols.js";
 import { mcpSkills } from "./mcp-skills.js";
 import { VERSION } from "./version.js";
+import { warmCheckCapabilities, warmCheckLayer } from "./warm-check.js";
 
 export const capabilities = [
   ...coreCapabilities,
@@ -31,6 +32,16 @@ export const capabilities = [
 export const cliCapabilities = [
   ...coreCapabilities,
   ...localLearnCapabilities,
+] as const;
+
+const devtoolsHttpCapabilities = [
+  ...capabilities,
+  ...warmCheckCapabilities,
+] as const;
+
+const devtoolsCliCapabilities = [
+  ...cliCapabilities,
+  ...warmCheckCapabilities,
 ] as const;
 
 export const commandCapabilities = [
@@ -84,7 +95,10 @@ const withDevtools = <const Caps extends readonly AnyCapability[], A, E, R>(
   build: (
     projected: Effect.Success<ReturnType<typeof devtools<Caps>>>
   ) => Layer.Layer<A, E, R>
-) => Layer.unwrap(Effect.map(devtools(caps), build));
+) =>
+  Layer.unwrap(Effect.map(devtools(caps), build)).pipe(
+    Layer.provide(warmCheckLayer)
+  );
 
 const toolkitServer = <const Caps extends readonly AnyCapability[]>(
   all: Caps
@@ -97,7 +111,7 @@ const toolkitServer = <const Caps extends readonly AnyCapability[]>(
 };
 
 export const devtoolsRoutes = withDevtools(
-  capabilities,
+  devtoolsHttpCapabilities,
   ({ capabilities: all, recorded }) => {
     const api = toHttpApi("RatStack", recorded);
 
@@ -134,10 +148,12 @@ export const mcpServer = {
     )
   ),
   devtools: withStdio(
-    withDevtools(cliCapabilities, ({ capabilities: all }) => toolkitServer(all))
+    withDevtools(devtoolsCliCapabilities, ({ capabilities: all }) =>
+      toolkitServer(all)
+    )
   ).pipe(Layer.provide(devtoolsLayer())),
   devtoolsCodeMode: withStdio(
-    withDevtools(cliCapabilities, ({ capabilities: all }) => {
+    withDevtools(devtoolsCliCapabilities, ({ capabilities: all }) => {
       const projected = toCodeMode(all);
 
       return McpServer.toolkit(projected.toolkit).pipe(

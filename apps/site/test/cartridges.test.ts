@@ -3,6 +3,7 @@ import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
 import {
+  cliCartridges,
   hostCartridges,
   unmountedCartridges,
 } from "../../../scripts/cartridge-seams.ts";
@@ -295,7 +296,7 @@ it.layer(catalogLayer)((test) => {
 
         for (const { slug, proofs } of installed) {
           if (
-            [...hostCartridges, ...unmountedCartridges].some(
+            [...cliCartridges, ...hostCartridges, ...unmountedCartridges].some(
               ({ name }) => name === slug
             )
           ) {

@@ -82,6 +82,12 @@ const runCli = (arguments_: readonly string[]) =>
     encoding: "utf-8",
   });
 
+const decodeWarmStatus = Schema.decodeUnknownSync(
+  Schema.Struct({
+    structuredContent: Schema.Struct({ compilerVersion: Schema.String }),
+  })
+);
+
 const mcpConversation = async (
   messages: readonly object[],
   flags: readonly string[] = []
@@ -377,6 +383,55 @@ describe("built MCP server", () => {
     expect(tool).toBeDefined();
     expect(tool?.annotations?.readOnlyHint).toBe(true);
   });
+
+  it.each([
+    { flags: [], listed: false },
+    { flags: ["--devtools"], listed: true },
+  ])(
+    "offers warm check only with --devtools: $flags",
+    async ({ flags, listed }) => {
+      const responses = await mcpConversation(
+        [
+          ...initialize,
+          { id: 2, jsonrpc: "2.0", method: "tools/list", params: {} },
+          ...(listed
+            ? [
+                {
+                  id: 3,
+                  jsonrpc: "2.0",
+                  method: "tools/call",
+                  params: { arguments: {}, name: "warm_status" },
+                },
+              ]
+            : []),
+        ],
+        flags
+      );
+
+      const { tools } = decodeToolsList(
+        responses.find((response) => response.id === 2)?.result
+      );
+
+      const names = new Set(tools.map(({ name }) => name));
+
+      for (const name of [
+        "check_types",
+        "find_symbol",
+        "read_symbol",
+        "warm_status",
+      ]) {
+        expect(names.has(name), name).toBe(listed);
+      }
+
+      if (listed) {
+        const { structuredContent } = decodeWarmStatus(
+          responses.find((response) => response.id === 3)?.result
+        );
+
+        expect(structuredContent.compilerVersion).toContain("+effect-tsgo");
+      }
+    }
+  );
 
   it("records calls and answers rat_list_calls with --devtools", async () => {
     const responses = await mcpConversation(

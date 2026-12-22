@@ -416,6 +416,30 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("packages/judge-router/README.md"),
       ...temporary(),
     ],
+    ...Object.fromEntries(
+      [
+        "canary",
+        "checkout",
+        "cold",
+        "endpoint",
+        "packages",
+        "plan",
+        "process-identity",
+        "session",
+        "symbols",
+      ].map((name) => [
+        `packages/warm-check/src/${name}.ts`,
+        unbounded(
+          "Warm check reads the caller's checkout, its installed packages and its own runtime folder"
+        ),
+      ])
+    ),
+    "packages/warm-check/test/fixtures/checkout.ts": temporary(),
+    "packages/warm-check/test/server.test.ts": [
+      ...temporary(),
+      ...unbounded("The off test lists this process's own children in /proc"),
+    ],
+    "packages/warm-check/test/symbols.test.ts": temporary(),
     "packages/learn/src/local-store.ts": unbounded(
       "Learning progress reads a caller-selected local persistence file"
     ),
