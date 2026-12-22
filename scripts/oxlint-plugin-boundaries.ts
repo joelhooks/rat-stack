@@ -1019,6 +1019,8 @@ const noCrossLayerImports = defineRule({
         "This module reaches the observability cartridge directly. Removing tracing would leave this import unresolved. Fix: use the local `apps/site/src/observability.ts` or `apps/web/src/observability.ts` seam.",
       swagSeam:
         "This module reaches the Swag cartridge directly. Removing the Worker would leave this import unresolved. Fix: use the seam in `apps/site/src/swag.ts`.",
+      tarpitSeam:
+        "This module reaches the tarpit cartridge directly. Removing the decoys would leave this import unresolved. Fix: wire the tarpit only in `apps/site/src/tarpit.ts`.",
       turboCacheSeam:
         "This module reaches the Turbo cache cartridge directly. Removing the cache would leave this import unresolved. Fix: declare it only in `apps/infra/src/turbo-cache.ts`.",
       unmountedCartridge:

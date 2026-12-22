@@ -121,7 +121,7 @@ Each event holds:
 
 ## The standard
 
-- Each HTTP response gets exactly one event when capture is enabled.
+- Each HTTP response gets exactly one event when capture is enabled. Secret probes are the exception: the tarpit records those.
 - Capture preserves the response body and status. Persistent HTML responses may add a visitor cookie.
 - The HTTP request body never reaches an event.
 - Credential, email, code, and session query keys are removed.
@@ -172,6 +172,17 @@ Client IPs reach Basin only as salted hashes. The Worker policy prevents automat
 Application logs must not print raw IPs or request headers.
 
 These settings apply after deployment. They do not erase stored logs from earlier deployments.
+
+## Secret probes
+
+The tarpit answers scanners that ask for paths such as `/.env` or `/.git/config`. It runs outside capture and the request log, so a probe creates no analytics event and no `HTTP request` line.
+
+- The scanner gets an empty 404.
+- The `TarpitLedger` D1 database gets one `tarpit_hit` row: path, time, outcome and a hash of the address. The address itself, the user agent and the request body are not stored.
+- The hash uses a random salt held in memory. The first probe of each UTC day replaces it.
+- A daily cron deletes rows older than 30 days. D1 Time Travel can restore a deleted row for up to 30 more days.
+
+See [the tarpit README](https://github.com/joelhooks/rat-stack/blob/main/packages/tarpit/README.md) for the stages and limits.
 
 ## Crash archive
 

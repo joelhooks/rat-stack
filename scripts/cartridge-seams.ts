@@ -80,6 +80,13 @@ export const siteCartridges = [
     directory: "apps/swag",
   },
   {
+    name: "tarpit",
+    messageId: "tarpitSeam",
+    seam: "apps/site/src/tarpit.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/tarpit/cloudflare",
+  },
+  {
     name: "workshop",
     messageId: "workshopSeam",
     seam: "apps/site/src/workshop.ts",
@@ -147,7 +154,16 @@ export const cliCartridges = [
 ] as const;
 
 export const unmountedCartridges = [
-  { name: "decision", specifier: "@rat-stack/decision", dependents: [] },
+  {
+    name: "decision",
+    specifier: "@rat-stack/decision",
+    dependents: ["packages/decision-domain"],
+  },
+  {
+    name: "decision-domain",
+    specifier: "@rat-stack/decision-domain/decision-domain.model",
+    dependents: [],
+  },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
   {
     name: "judge-router",
@@ -181,7 +197,6 @@ export const unmountedCartridges = [
     directory: "apps/steward",
     dependents: [],
   },
-  { name: "tarpit", specifier: "@rat-stack/tarpit", dependents: [] },
   { name: "tunnel", specifier: "@rat-stack/tunnel", dependents: [] },
   {
     name: "vendor-watch",

@@ -363,6 +363,27 @@ describe("architecture boundary rules", () => {
     }
   });
 
+  lintTest("lets only the site seam import the tarpit", (fixture) => {
+    for (const source of [
+      'import { mountTarpit } from "@rat-stack/tarpit";',
+      'export { tarpit } from "@rat-stack/tarpit/cloudflare";',
+      'const off = import("@rat-stack/tarpit/off");',
+      'export * from "../../../../packages/tarpit/src/cloudflare.js";',
+    ]) {
+      for (const area of [
+        "apps/site/src",
+        "apps/site/test",
+        "apps/infra/src",
+      ]) {
+        fixture(area, source).rejects(
+          "This module reaches the tarpit cartridge directly."
+        );
+      }
+
+      fixture("packages/tarpit/test", source).passes();
+    }
+  });
+
   lintTest("lets only the site seam import the agent front door", (fixture) => {
     for (const source of [
       'import { agentRoutes } from "@rat-stack/agent-front-door";',

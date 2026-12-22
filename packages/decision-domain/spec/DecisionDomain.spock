@@ -1,0 +1,648 @@
+type Stage =
+    | Absent
+    | Proposed
+    | Open
+    | Snoozed
+    | Answered
+    | Closed
+
+type Writer =
+    | Nobody
+    | Desk
+    | Switchboard
+    | SideChat
+    | Person
+
+type Bug =
+    | Safe
+    | CountsProposals
+    | DeskOpens
+    | SwitchboardTaps
+    | OthersUndo
+    | SideChatAnswers
+    | WakesPersonSnooze
+    | TrustsAnySideChat
+    | SkipsGuard
+    | DigestCoversFacts
+    | StaleAnswerLands
+    | WakeSurvivesUndo
+    | WakesEarly
+    | WakesTwice
+    | WakesOnSnooze
+    | MovesPinnedCard
+
+const MAX_CONTENT: Int;
+const MAX_FACTS: Int;
+const MAX_ROUND: Int;
+const BUG: Bug;
+
+struct State {
+    stage: Stage,
+    opened_by: Writer,
+    answered_by: Writer,
+    undone_by_other: Bool,
+    counted: Bool,
+    pinned: Bool,
+    moved_after_pin: Bool,
+    investigating: Bool,
+    ended_person_snooze: Bool,
+    stranger_woke_card: Bool,
+    content: Int,
+    facts: Int,
+    digest: Int,
+    digest_moved_by_facts: Bool,
+    looking: Bool,
+    seen_content: Int,
+    seen_digest: Int,
+    seen_guard: Bool,
+    seen_round: Int,
+    round: Int,
+    unguarded_answer: Bool,
+    stale_answer: Bool,
+    fresh_answer_refused: Bool,
+    window_open: Bool,
+    armed: Bool,
+    wakes: Int,
+    released: Bool,
+    undone_wake: Bool,
+    early_wake: Bool,
+    stray_wake: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            stage: Absent,
+            opened_by: Nobody,
+            answered_by: Nobody,
+            undone_by_other: false,
+            counted: false,
+            pinned: false,
+            moved_after_pin: false,
+            investigating: false,
+            ended_person_snooze: false,
+            stranger_woke_card: false,
+            content: 0,
+            facts: 0,
+            digest: 0,
+            digest_moved_by_facts: false,
+            looking: false,
+            seen_content: 0,
+            seen_digest: 0,
+            seen_guard: false,
+            seen_round: 0,
+            round: 0,
+            unguarded_answer: false,
+            stale_answer: false,
+            fresh_answer_refused: false,
+            window_open: false,
+            armed: false,
+            wakes: 0,
+            released: false,
+            undone_wake: false,
+            early_wake: false,
+            stray_wake: false,
+        }
+    }
+
+    action desk_proposes(self) -> State {
+        require self.stage == Absent;
+        Self {
+            ..self,
+            stage: Proposed,
+            counted: BUG == CountsProposals,
+        }
+    }
+
+    action switchboard_opens(self) -> State {
+        require self.stage == Absent || self.stage == Proposed;
+        Self {
+            ..self,
+            stage: Open,
+            opened_by: Switchboard,
+            counted: true,
+        }
+    }
+
+    action desk_tries_to_open(self) -> State {
+        require BUG == DeskOpens && self.stage == Proposed;
+        Self {
+            ..self,
+            stage: Open,
+            opened_by: Desk,
+            counted: true,
+        }
+    }
+
+    action switchboard_edits_content(self) -> State {
+        require self.stage == Proposed || self.stage == Open || self.stage == Snoozed;
+        require self.content < MAX_CONTENT;
+        Self {
+            ..self,
+            content: self.content + 1,
+            digest: self.digest + 1,
+        }
+    }
+
+    action switchboard_edits_facts(self) -> State {
+        require self.stage != Absent && self.facts < MAX_FACTS;
+        let moves = BUG == DigestCoversFacts;
+        Self {
+            ..self,
+            facts: self.facts + 1,
+            digest: if moves { self.digest + 1 } else { self.digest },
+            digest_moved_by_facts: self.digest_moved_by_facts || moves,
+        }
+    }
+
+    action switchboard_moves(self) -> State {
+        require self.stage == Open || self.stage == Snoozed;
+        require (!self.pinned && self.stage == Open) || BUG == MovesPinnedCard;
+        Self {
+            ..self,
+            moved_after_pin: self.pinned || self.stage == Snoozed,
+        }
+    }
+
+    action person_retiers(self) -> State {
+        require self.stage == Open || self.stage == Snoozed;
+        Self {
+            ..self,
+            pinned: true,
+        }
+    }
+
+    action person_snoozes(self) -> State {
+        require self.stage == Open;
+        let strays = BUG == WakesOnSnooze;
+        Self {
+            ..self,
+            stage: Snoozed,
+            investigating: false,
+            counted: false,
+            stray_wake: self.stray_wake || strays,
+        }
+    }
+
+    action person_sends_to_side_chat(self) -> State {
+        require self.stage == Open || self.stage == Snoozed;
+        Self {
+            ..self,
+            stage: Snoozed,
+            investigating: true,
+            counted: false,
+        }
+    }
+
+    action side_chat_wakes(self) -> State {
+        require self.stage == Snoozed;
+        require self.investigating || BUG == WakesPersonSnooze;
+        Self {
+            ..self,
+            stage: Open,
+            investigating: false,
+            counted: true,
+            ended_person_snooze: self.ended_person_snooze || !self.investigating,
+        }
+    }
+
+    action stranger_side_chat_wakes(self) -> State {
+        require BUG == TrustsAnySideChat && self.stage == Snoozed && self.investigating;
+        Self {
+            ..self,
+            stage: Open,
+            investigating: false,
+            counted: true,
+            stranger_woke_card: true,
+        }
+    }
+
+    action side_chat_tries_to_answer(self) -> State {
+        require BUG == SideChatAnswers && self.stage == Snoozed && self.investigating;
+        Self {
+            ..self,
+            stage: Answered,
+            investigating: false,
+            answered_by: SideChat,
+            counted: false,
+            window_open: true,
+            armed: true,
+            wakes: 0,
+            released: false,
+        }
+    }
+
+    action snooze_expires(self) -> State {
+        require self.stage == Snoozed;
+        Self {
+            ..self,
+            stage: Open,
+            investigating: false,
+            counted: true,
+        }
+    }
+
+    action person_looks(self) -> State {
+        require self.stage == Open || self.stage == Snoozed;
+        Self {
+            ..self,
+            looking: true,
+            seen_content: self.content,
+            seen_digest: self.digest,
+            seen_guard: false,
+            seen_round: self.round,
+        }
+    }
+
+    action person_reads_guard(self) -> State {
+        require self.looking && self.seen_content == self.content;
+        Self {
+            ..self,
+            seen_guard: true,
+        }
+    }
+
+    action answer(self) -> State {
+        require self.looking && (self.stage == Open || self.stage == Snoozed);
+        require self.seen_guard || BUG == SkipsGuard;
+        let fresh = self.seen_digest == self.digest && self.seen_round == self.round;
+        require fresh || BUG == StaleAnswerLands;
+        Self {
+            ..self,
+            stage: Answered,
+            answered_by: Person,
+            investigating: false,
+            counted: false,
+            looking: false,
+            unguarded_answer: self.unguarded_answer || !self.seen_guard,
+            stale_answer:
+                self.stale_answer
+                || self.seen_content != self.content
+                || self.seen_round != self.round,
+            window_open: true,
+            armed: true,
+            wakes: 0,
+            released: false,
+        }
+    }
+
+    action answer_refused_as_stale(self) -> State {
+        require self.looking && (self.stage == Open || self.stage == Snoozed);
+        require self.seen_digest != self.digest;
+        Self {
+            ..self,
+            looking: false,
+            fresh_answer_refused: self.fresh_answer_refused || self.seen_content == self.content,
+        }
+    }
+
+    action switchboard_tries_to_tap(self) -> State {
+        require BUG == SwitchboardTaps && self.stage == Open;
+        Self {
+            ..self,
+            stage: Answered,
+            answered_by: Switchboard,
+            counted: false,
+            window_open: true,
+            armed: true,
+            wakes: 0,
+            released: false,
+        }
+    }
+
+    action person_undoes(self) -> State {
+        require self.stage == Answered && self.window_open && self.round < MAX_ROUND;
+        Self {
+            ..self,
+            stage: Open,
+            answered_by: Nobody,
+            counted: true,
+            round: self.round + 1,
+            window_open: false,
+            armed: BUG == WakeSurvivesUndo,
+        }
+    }
+
+    action someone_else_undoes(self) -> State {
+        require BUG == OthersUndo && self.stage == Answered && self.window_open;
+        Self {
+            ..self,
+            stage: Open,
+            answered_by: Nobody,
+            counted: true,
+            window_open: false,
+            armed: false,
+            undone_by_other: true,
+        }
+    }
+
+    action window_closes(self) -> State {
+        require self.window_open;
+        Self {
+            ..self,
+            window_open: false,
+        }
+    }
+
+    action wake(self) -> State {
+        require self.armed && self.wakes < 2;
+        require !self.window_open || BUG == WakesEarly;
+        Self {
+            ..self,
+            armed: BUG == WakesTwice,
+            wakes: self.wakes + 1,
+            released: true,
+            undone_wake: self.undone_wake || self.stage != Answered,
+            early_wake: self.early_wake || self.window_open,
+        }
+    }
+
+    action switchboard_closes(self) -> State {
+        require self.stage == Proposed || self.stage == Open || self.stage == Snoozed;
+        Self {
+            ..self,
+            stage: Closed,
+            counted: false,
+            armed: false,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.desk_proposes(),
+            self.switchboard_opens(),
+            self.desk_tries_to_open(),
+            self.switchboard_edits_content(),
+            self.switchboard_edits_facts(),
+            self.switchboard_moves(),
+            self.person_retiers(),
+            self.person_snoozes(),
+            self.person_sends_to_side_chat(),
+            self.side_chat_wakes(),
+            self.stranger_side_chat_wakes(),
+            self.side_chat_tries_to_answer(),
+            self.snooze_expires(),
+            self.person_looks(),
+            self.person_reads_guard(),
+            self.answer(),
+            self.answer_refused_as_stale(),
+            self.switchboard_tries_to_tap(),
+            self.person_undoes(),
+            self.someone_else_undoes(),
+            self.window_closes(),
+            self.wake(),
+            self.switchboard_closes(),
+        }
+    }
+
+    fn only_open_cards_count(self) -> Bool {
+        self.counted == (self.stage == Open)
+    }
+
+    fn only_switchboard_opens(self) -> Bool {
+        self.stage == Open ==> self.opened_by == Switchboard
+    }
+
+    fn only_the_person_answers(self) -> Bool {
+        self.stage == Answered ==> self.answered_by == Person
+    }
+
+    fn only_the_person_undoes(self) -> Bool {
+        !self.undone_by_other
+    }
+
+    fn person_snooze_holds(self) -> Bool {
+        !self.ended_person_snooze
+    }
+
+    fn only_its_own_side_chat_wakes_it(self) -> Bool {
+        !self.stranger_woke_card
+    }
+
+    fn guard_was_seen(self) -> Bool {
+        !self.unguarded_answer
+    }
+
+    fn facts_leave_digest_alone(self) -> Bool {
+        !self.digest_moved_by_facts && !self.fresh_answer_refused
+    }
+
+    fn answers_fit_the_question(self) -> Bool {
+        !self.stale_answer
+    }
+
+    fn undone_answers_wake_nobody(self) -> Bool {
+        !self.undone_wake
+    }
+
+    fn wakes_wait_for_the_window(self) -> Bool {
+        !self.early_wake
+    }
+
+    fn one_wake_per_answer(self) -> Bool {
+        self.wakes <= 1
+    }
+
+    fn only_answers_wake(self) -> Bool {
+        !self.stray_wake
+    }
+
+    fn person_placement_holds(self) -> Bool {
+        !self.moved_after_pin
+    }
+
+    fn digest_tracks_content(self) -> Bool {
+        self.digest == self.content && (self.looking ==> self.seen_digest == self.seen_content)
+    }
+
+    fn armed_means_answered(self) -> Bool {
+        self.armed ==> (self.stage == Answered && self.wakes == 0)
+    }
+
+    fn window_needs_answer(self) -> Bool {
+        self.window_open ==> (self.stage == Answered && self.armed)
+    }
+
+    fn seen_is_never_ahead(self) -> Bool {
+        self.looking ==> (self.seen_content <= self.content && self.seen_round <= self.round)
+    }
+
+    fn shown_cards_were_opened(self) -> Bool {
+        (self.stage == Snoozed || self.stage == Answered) ==> self.opened_by == Switchboard
+    }
+}
+
+model safe {
+    const MAX_CONTENT = 2;
+    const MAX_FACTS = 1;
+    const MAX_ROUND = 2;
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::only_open_cards_count,
+        State::only_switchboard_opens,
+        State::only_the_person_answers,
+        State::only_the_person_undoes,
+        State::person_snooze_holds,
+        State::only_its_own_side_chat_wakes_it,
+        State::guard_was_seen,
+        State::facts_leave_digest_alone,
+        State::answers_fit_the_question,
+        State::undone_answers_wake_nobody,
+        State::wakes_wait_for_the_window,
+        State::one_wake_per_answer,
+        State::only_answers_wake,
+        State::person_placement_holds,
+    ];
+}
+
+model unbounded_proof {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::only_open_cards_count,
+        State::only_switchboard_opens,
+        State::only_the_person_answers,
+        State::only_the_person_undoes,
+        State::person_snooze_holds,
+        State::only_its_own_side_chat_wakes_it,
+        State::guard_was_seen,
+        State::facts_leave_digest_alone,
+        State::answers_fit_the_question,
+        State::undone_answers_wake_nobody,
+        State::wakes_wait_for_the_window,
+        State::one_wake_per_answer,
+        State::only_answers_wake,
+        State::person_placement_holds,
+    ];
+    inductive = [
+        State::only_open_cards_count,
+        State::only_switchboard_opens,
+        State::only_the_person_answers,
+        State::only_the_person_undoes,
+        State::person_snooze_holds,
+        State::only_its_own_side_chat_wakes_it,
+        State::guard_was_seen,
+        State::facts_leave_digest_alone,
+        State::answers_fit_the_question,
+        State::undone_answers_wake_nobody,
+        State::wakes_wait_for_the_window,
+        State::one_wake_per_answer,
+        State::only_answers_wake,
+        State::person_placement_holds,
+        State::digest_tracks_content,
+        State::armed_means_answered,
+        State::window_needs_answer,
+        State::seen_is_never_ahead,
+        State::shown_cards_were_opened,
+    ];
+}
+
+model CountsProposals {
+    ..safe;
+    const BUG = CountsProposals;
+    invariants = [State::only_open_cards_count];
+    expect = invariant(State::only_open_cards_count);
+}
+
+model DeskOpens {
+    ..safe;
+    const BUG = DeskOpens;
+    invariants = [State::only_switchboard_opens];
+    expect = invariant(State::only_switchboard_opens);
+}
+
+model SwitchboardTaps {
+    ..safe;
+    const BUG = SwitchboardTaps;
+    invariants = [State::only_the_person_answers];
+    expect = invariant(State::only_the_person_answers);
+}
+
+model OthersUndo {
+    ..safe;
+    const BUG = OthersUndo;
+    invariants = [State::only_the_person_undoes];
+    expect = invariant(State::only_the_person_undoes);
+}
+
+model SideChatAnswers {
+    ..safe;
+    const BUG = SideChatAnswers;
+    invariants = [State::only_the_person_answers];
+    expect = invariant(State::only_the_person_answers);
+}
+
+model WakesPersonSnooze {
+    ..safe;
+    const BUG = WakesPersonSnooze;
+    invariants = [State::person_snooze_holds];
+    expect = invariant(State::person_snooze_holds);
+}
+
+model TrustsAnySideChat {
+    ..safe;
+    const BUG = TrustsAnySideChat;
+    invariants = [State::only_its_own_side_chat_wakes_it];
+    expect = invariant(State::only_its_own_side_chat_wakes_it);
+}
+
+model SkipsGuard {
+    ..safe;
+    const BUG = SkipsGuard;
+    invariants = [State::guard_was_seen];
+    expect = invariant(State::guard_was_seen);
+}
+
+model DigestCoversFacts {
+    ..safe;
+    const BUG = DigestCoversFacts;
+    invariants = [State::facts_leave_digest_alone];
+    expect = invariant(State::facts_leave_digest_alone);
+}
+
+model StaleAnswerLands {
+    ..safe;
+    const BUG = StaleAnswerLands;
+    invariants = [State::answers_fit_the_question];
+    expect = invariant(State::answers_fit_the_question);
+}
+
+model WakeSurvivesUndo {
+    ..safe;
+    const BUG = WakeSurvivesUndo;
+    invariants = [State::undone_answers_wake_nobody];
+    expect = invariant(State::undone_answers_wake_nobody);
+}
+
+model WakesEarly {
+    ..safe;
+    const BUG = WakesEarly;
+    invariants = [State::wakes_wait_for_the_window];
+    expect = invariant(State::wakes_wait_for_the_window);
+}
+
+model WakesTwice {
+    ..safe;
+    const BUG = WakesTwice;
+    invariants = [State::one_wake_per_answer];
+    expect = invariant(State::one_wake_per_answer);
+}
+
+model WakesOnSnooze {
+    ..safe;
+    const BUG = WakesOnSnooze;
+    invariants = [State::only_answers_wake];
+    expect = invariant(State::only_answers_wake);
+}
+
+model MovesPinnedCard {
+    ..safe;
+    const BUG = MovesPinnedCard;
+    invariants = [State::person_placement_holds];
+    expect = invariant(State::person_placement_holds);
+}
