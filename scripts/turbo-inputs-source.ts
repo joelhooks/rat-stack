@@ -73,6 +73,21 @@ const parameterizedReadBoundaries = new Map(
       "The local verify command reads caller-selected protocol directories"
     ),
     "apps/infra/test/preview-content.test.ts": hashed("apps/web/dist/**"),
+    "apps/infra/test/stack-removal.test.ts": [
+      ...sourceTree("apps/site/src/**"),
+      ...hashed(
+        "apps/infra/alchemy.run.ts",
+        "apps/infra/package.json",
+        "apps/infra/src/**",
+        "apps/infra/tsconfig.json",
+        "apps/memes/package.json",
+        "apps/memes/src/**",
+        "apps/memes/tsconfig.json",
+        "apps/site/package.json",
+        "apps/site/tsconfig.json"
+      ),
+      ...temporary(),
+    ],
     "apps/infra/test/website-build.test.ts": hashed("apps/web/dist/**"),
     "apps/infra/test/website-manifest.test.ts": hashed(
       "apps/site/dist/content/**"
@@ -249,7 +264,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/cartridge-removal.test.ts": [
       ...sourceTree("apps/site/src/**"),
       ...hashed(
-        "apps/site/package.json",
+        "apps/*/package.json",
         "apps/site/tsconfig.json",
         "packages/auth/tsconfig.json",
         "packages/*/package.json",

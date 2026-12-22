@@ -4,7 +4,7 @@ This package is rat-stack's declaration of [alchemy-turbo-cache](https://github.
 
 ## Declaration and installation
 
-`src/index.ts` default-exports the cartridge so Alchemy loads the same declaration inside the Worker runtime. The Stack still includes it with `yield* turboCache` from `@rat-stack/turbo-cache`.
+`src/index.ts` default-exports the cartridge so Alchemy loads the same declaration inside the Worker runtime. `apps/infra/src/turbo-cache.ts` is the only file that imports the package, and the Stack includes it with `yield* turboCache`.
 
 The dependency is `github:joelhooks/alchemy-turbo-cache#f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`, version `0.1.0`. It is not on npm. pnpm builds its exports during Git dependency preparation. The `allowBuilds` entry authorizes prepare only for this exact Git tarball. Update the entry together with the pin. No tarball is vendored. A fresh install needs GitHub access as well as the existing registry access.
 
@@ -51,11 +51,13 @@ Run `pnpm --filter @rat-stack/turbo-cache test`. The seam test starts the instal
 
 ## Remove the cartridge
 
-1. Remove `yield* turboCache` and its import from `apps/infra/alchemy.run.ts`.
+1. Replace the contents of `apps/infra/src/turbo-cache.ts` with `export { turboCache } from "./turbo-cache-off.js";`. The Stack stays unchanged and declares none of the four resources.
 2. Remove this package and its workspace dependency from `apps/infra/package.json`.
 3. Remove the `TurboCache` entry from `apps/site/scripts/startup-report.ts`.
 4. Remove the root `turbo-cache:token` script and `allowBuilds.alchemy-turbo-cache` entry, then refresh the lockfile.
 5. Remove `.brain/areas/turbo-cache.svx` and clear the GitHub cache credentials through the authorized owner.
 6. Run `pnpm turbo run check test build`.
+
+`apps/infra/test/stack-removal.test.ts` typechecks the Stack with this fallback and no package link, compares its declared resources with the installed Stack, and checks that a retained import fails.
 
 Removing a declaration does not destroy retained production resources. The desk owns any later resource deletion. See `PROVENANCE.md` for the implementation's origin.

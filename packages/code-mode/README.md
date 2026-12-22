@@ -44,4 +44,4 @@ The declaration becomes a no-op. HTTP and MCP keep their tool contracts and exec
 
 ## Check
 
-Run `pnpm --filter @rat-stack/code-mode test` for Node conformance and the disabled adapter. The site runtime suite exercises the same programs in workerd. The core cartridge removal suite compiles a copy of the site with the fallback above and no package link, then verifies that a retained import fails.
+Run `pnpm --filter @rat-stack/code-mode test` for Node conformance and the disabled adapter. The site runtime suite exercises the same programs in workerd. The core cartridge removal suite compiles a copy of the site with the fallback above and no package link, then verifies that a retained import fails. The site removal suite runs that copy and the CLI, and checks that execution refuses before any tool call.
