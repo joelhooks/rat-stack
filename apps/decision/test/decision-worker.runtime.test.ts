@@ -29,6 +29,9 @@ import {
 import type { CallBody } from "./harness.ts";
 import { expectedSignature, openWakeReceiver } from "./wake-receiver.ts";
 
+const markupSinks =
+  /innerHTML|outerHTML|insertAdjacentHTML|document\.write|new Function|style="/u;
+
 workerd("live").provider(
   "a card travels from Switchboard to the person and back through real sockets, D1 and alarms",
   (stack) =>
@@ -57,6 +60,20 @@ workerd("live").provider(
       }
 
       expect((yield* send("/export", as.press)).status).toBe(403);
+
+      for (const [path, content] of [
+        ["/", '<div id="desk"></div>'],
+        ["/app.js", "/ws-ticket"],
+        ["/app.css", "#181825"],
+      ] as const) {
+        expect((yield* send(path)).status, path).toBe(401);
+        expect((yield* send(path, as.switchboard)).status, path).toBe(403);
+        expect((yield* send(path, as.press)).status, path).toBe(403);
+        const served = yield* send(path, as.person);
+        expect(served.status, path).toBe(200);
+        expect(served.text.includes(content), path).toBe(true);
+        expect(markupSinks.exec(served.text)?.[0], path).toBeUndefined();
+      }
 
       expect(
         (yield* send("/person/UndoDecision", as.switchboard, {})).status

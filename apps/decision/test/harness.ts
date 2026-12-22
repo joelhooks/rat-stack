@@ -226,6 +226,10 @@ export const startServer = Effect.fnUntraced(function* startServer(
       stream: framesResponse,
     },
     principals: Context.get(model, Principals),
+    webDesk: {
+      script: Effect.succeed("export {};"),
+      styles: Effect.succeed("body { margin: 0; }"),
+    },
   });
 
   const send = Effect.fnUntraced(function* send(

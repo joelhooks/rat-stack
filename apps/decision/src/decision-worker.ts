@@ -16,6 +16,7 @@ import { hubClient, InboxFeedLive } from "./hub-client.ts";
 import { InboxArchive } from "./inbox-sql.ts";
 import { Principals, RequireDecisionActorLive } from "./principals.ts";
 import { decisionRoutes } from "./routes.ts";
+import { bundledWebDesk } from "./web-desk.ts";
 import { wakeDeliveryFor } from "./webhook-wake-delivery.ts";
 
 export const decisionHost = "decision.ratcode.app";
@@ -69,6 +70,7 @@ export default class DecisionWorker extends Cloudflare.Worker<DecisionWorker>()(
         archive: yield* InboxArchive,
         hub: yield* hubClient,
         principals: yield* Principals,
+        webDesk: bundledWebDesk,
       }),
     };
   }).pipe(Effect.provide(DecisionLive))

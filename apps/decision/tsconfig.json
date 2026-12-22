@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -19,10 +20,15 @@
           "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
           "effect/http/HttpClientRequest",
+          "effect/http/HttpClientResponse",
           "effect/http/HttpRouter",
           "effect/http/HttpServer",
           "effect/http/HttpServerRequest",
-          "effect/http/HttpServerResponse"
+          "effect/http/HttpServerResponse",
+          "effect/ui",
+          "effect/ui/html",
+          "effect/ui/html/testing",
+          "effect/ui/testing"
         ]
       }
     ]
