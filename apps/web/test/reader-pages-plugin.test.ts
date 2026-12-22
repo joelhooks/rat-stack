@@ -137,16 +137,24 @@ it.layer(PreparedRoot.layer)((test) => {
           .replace(/;$/u, "")
       );
 
-      const kept = sources.slice(0, 2);
+      const first = sources.slice(0, 2);
+      const kept = sources.slice(0, 1);
+
+      const pagesFile = (pages: typeof sources) =>
+        `[${pages.map(([, json]) => json).join(",")}]`;
+
+      const pathsOf = (pages: typeof sources) =>
+        `export const readerPagePaths = ${JSON.stringify(pages.map(([routePath]) => routePath))};`;
 
       yield* fs.makeDirectory(path.join(copy, "dist"));
-
-      for (const name of ["reader-pages.json", "reader-error.json"]) {
-        yield* fs.copyFile(
-          path.join(root, "dist", name),
-          path.join(copy, "dist", name)
-        );
-      }
+      yield* fs.copyFile(
+        path.join(root, "dist", "reader-error.json"),
+        path.join(copy, "dist", "reader-error.json")
+      );
+      yield* fs.writeFileString(
+        path.join(copy, "dist/reader-pages.json"),
+        pagesFile(first)
+      );
 
       const serve = driven({ prepare: () => Effect.succeed(markerBuild(1)) });
 
@@ -156,15 +164,13 @@ it.layer(PreparedRoot.layer)((test) => {
 
       yield* fs.writeFileString(
         path.join(copy, "dist/reader-pages.json"),
-        `[${kept.map(([, json]) => json).join(",")}]`
+        pagesFile(kept)
       );
 
       const [after] = yield* serve.modules;
 
-      expect(before).toBe(prepared.pathsModule);
-      expect(after).toBe(
-        `export const readerPagePaths = ${JSON.stringify(kept.map(([routePath]) => routePath))};`
-      );
+      expect(before).toBe(pathsOf(first));
+      expect(after).toBe(pathsOf(kept));
     })
   );
 

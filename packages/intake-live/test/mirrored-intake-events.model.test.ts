@@ -5,7 +5,11 @@ import {
   IntakeEventsTest,
   IntakeEventsUnavailable,
 } from "@rat-stack/core/intake";
-import type { ContactRef, IntakeStatement } from "@rat-stack/core/intake";
+import type {
+  ContactRef,
+  IntakeStatement,
+  IntakeVaultStub,
+} from "@rat-stack/core/intake";
 import {
   Context,
   Effect,
@@ -17,10 +21,8 @@ import {
   Schema,
 } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
-import { FetchHttpClient } from "effect/http";
 
-import { intakeLiveLayer, mirrorIntakeEvents } from "../src/index.js";
-import type { IntakeVaultStub, TicketBindingStub } from "../src/index.js";
+import { liveIntakeAdapter, mirrorIntakeEvents } from "../src/index.js";
 
 const actors = [0, 1] as const;
 
@@ -153,7 +155,7 @@ describe("mirrored intake events", () => {
   );
 
   it.effect(
-    "intakeLiveLayer keeps the sealed vault primary when Basin events are supplied",
+    "the live adapter keeps the sealed vault primary when Basin events are supplied",
     () =>
       Effect.scoped(
         Effect.gen(function* liveLayerKeepsVault() {
@@ -172,8 +174,7 @@ describe("mirrored intake events", () => {
               ),
           };
 
-          const stub: IntakeVaultStub & TicketBindingStub = {
-            bindTicket: () => Effect.die("tickets are not under test"),
+          const stub: IntakeVaultStub = {
             intakeErase: () => Ref.update(vaultErasures, (count) => count + 1),
             intakeKey: (candidate) => Effect.succeed(candidate),
             intakeStore: (rows) =>
@@ -182,12 +183,15 @@ describe("mirrored intake events", () => {
 
           const events = yield* IntakeEvents.pipe(
             Effect.provide(
-              intakeLiveLayer({
+              liveIntakeAdapter.intake({
                 events: Layer.succeed(IntakeEvents, flakyBasin),
-                interests: () => stub,
+                tickets: () => ({
+                  bindTicket: () => Effect.die("tickets are not under test"),
+                }),
                 tokenSecret: Redacted.make("intake-test-secret"),
                 typesafeApiKey: Option.none(),
-              }).pipe(Layer.provide(FetchHttpClient.layer))
+                vault: () => stub,
+              })
             )
           );
 

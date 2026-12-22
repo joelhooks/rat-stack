@@ -1,13 +1,14 @@
-import {
-  SetupHelpAccess,
-  SetupHelpDesk,
-  SetupHelpGuide,
-} from "@rat-stack/core/tokenmaxx-help";
-import { WorkshopDirectory } from "@rat-stack/core/workshop-directory";
 import { Context, Effect, Layer } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpRouter from "effect/http/HttpRouter";
+
+import { WorkshopDirectory } from "./workshop-capabilities.js";
+import {
+  SetupHelpAccess,
+  SetupHelpDesk,
+  SetupHelpGuide,
+} from "./workshop-help/capabilities.js";
 
 const loadWorkshopMcpRuntime = Effect.promise(
   () => import("./workshop-mcp-runtime.js")

@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { layerSubprocess } from "@rat-stack/capability/sandbox-node";
-import { Effect, Exit, Layer, Option, Predicate, Tracer } from "effect";
+import { Effect, Exit, Layer, Option, Predicate, Result, Tracer } from "effect";
 
 import {
   makeMcpClient,
@@ -9,9 +9,11 @@ import {
 } from "../../capability/test/mcp-harness.js";
 import {
   ActReceipt,
+  AmbiguousElement,
   ClassifiedPersonLocation,
   ForegroundCommand,
   IphoneDriver,
+  IncompletePeopleTree,
   LocationFreshness,
   NonPersonal,
   Owned,
@@ -47,6 +49,7 @@ const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
   let live = true;
   let sensitive = false;
+  let locationFailure: AmbiguousElement | IncompletePeopleTree | undefined;
   const records: (typeof IphoneAuditRecord.Type)[] = [];
 
   const observedLocation = {
@@ -83,13 +86,14 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
     },
     location: ClassifiedPersonLocation.cases.Owned.make({
       owner: "owner",
-      location: observedLocation,
+      location: { ...observedLocation, area: "Unexpected District" },
     }),
     selectedLocation: ClassifiedPersonLocation.cases.Owned.make({
       owner: "owner",
       location: {
         ...observedLocation,
         freshness: LocationFreshness.cases.Live.make({}),
+        area: "Juniper District",
         streets: ["Example Avenue"],
       },
     }),
@@ -104,6 +108,11 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
       IphoneDriver,
       IphoneDriver.of({
         ...fake.driver,
+        personLocation: Effect.fn("TestDriver.personLocation")((input) =>
+          locationFailure === undefined
+            ? fake.driver.personLocation(input)
+            : Effect.fail(locationFailure)
+        ),
         commitAct: Effect.fn("TestDriver.commitAct")(
           function* commitAct(input) {
             const receipt = yield* fake.driver.commitAct(input);
@@ -190,6 +199,9 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
     surfaces,
     app,
     runtime,
+    failLocation: (failure: AmbiguousElement | IncompletePeopleTree) => {
+      locationFailure = failure;
+    },
     revoke: () => {
       live = false;
     },
@@ -373,10 +385,86 @@ it.effect(
 );
 
 it.effect(
+  "incomplete People trees refuse on both projections and record the reason",
+  () =>
+    Effect.gen(function* incompleteTree() {
+      const { full, records, runtime, failLocation } = setup();
+      const spans: Tracer.NativeSpan[] = [];
+
+      const tracer = Tracer.make({
+        span(options) {
+          const span = new Tracer.NativeSpan(options);
+          spans.push(span);
+
+          return span;
+        },
+      });
+
+      const mount = full
+        .mcp(serverLayer)
+        .pipe(
+          Layer.provide(runtime),
+          Layer.provide(Layer.succeed(Tracer.Tracer, tracer))
+        );
+
+      const mcp = yield* makeMcpClient(mount, () => allowed);
+      failLocation(new IncompletePeopleTree());
+
+      const name = "iphone_person_location";
+
+      const mcpFailure = yield* mcp["tools/call"]({
+        name,
+        arguments: { personId: "owner", select: true },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      const codeFailure = yield* full.codeMode
+        .execute(allowed, {
+          code: `return await tools.${name}({ personId: 'owner', select: true });`,
+        })
+        .pipe(
+          Effect.provide(runtime),
+          Effect.withTracer(tracer),
+          Effect.result
+        );
+
+      expect(mcpFailure.isError).toBe(true);
+      expect
+        .soft(JSON.stringify(mcpFailure), "MCP failure encoding")
+        .toContain("IncompletePeopleTree");
+      expect(Result.isFailure(codeFailure)).toBe(true);
+      expect
+        .soft(JSON.stringify(codeFailure), "Code Mode failure encoding")
+        .toContain("IncompletePeopleTree");
+      expect(JSON.stringify(codeFailure)).not.toContain("Sampleton");
+      expect(JSON.stringify(mcpFailure)).not.toContain("Sampleton");
+      expect(records.map(({ action, outcome }) => [action, outcome])).toEqual([
+        ["personLocation", "IncompletePeopleTree"],
+        ["personLocation", "IncompletePeopleTree"],
+      ]);
+      expect(
+        spans.flatMap(({ name: spanName, attributes, status }) =>
+          spanName === "Iphone.personLocation.audit"
+            ? [
+                [
+                  [...attributes],
+                  Predicate.isTagged(status, "Ended") &&
+                    Exit.isFailure(status.exit),
+                ],
+              ]
+            : []
+        )
+      ).toEqual([
+        [[["outcome", "IncompletePeopleTree"]], true],
+        [[["outcome", "IncompletePeopleTree"]], true],
+      ]);
+    }).pipe(Effect.provide(sandbox))
+);
+
+it.effect(
   "the full mount admits session acts and location on both projections without leaking into spans",
   () =>
     Effect.gen(function* projectActs() {
-      const { full, records, runtime, calls } = setup();
+      const { full, records, runtime, calls, failLocation } = setup();
       const launch = "iphone_launch_app";
       const tap = "iphone_tap_element";
       const loc = "iphone_person_location";
@@ -448,6 +536,19 @@ it.effect(
       }).pipe(Effect.withTracerEnabled(false));
 
       expect(JSON.stringify(mcpLocation)).toContain("Example Avenue");
+      expect(mcpLocation.structuredContent).toMatchObject({
+        area: "Juniper District",
+      });
+
+      const mcpUnselected = yield* mcp["tools/call"]({
+        name: loc,
+        arguments: { personId: "owner" },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      expect(mcpUnselected.structuredContent).toMatchObject({
+        streets: ["Example District"],
+      });
+      expect(mcpUnselected.structuredContent).not.toHaveProperty("area");
 
       const code = Effect.fnUntraced(function* execute(source: string) {
         return yield* full.codeMode
@@ -460,12 +561,22 @@ it.effect(
           `return await tools.${tap}({kind:'StaticText',label:${JSON.stringify(label)}});`
         )).result
       ).toEqual({ accepted: true, verification: "PostMismatch" });
-      expect(
-        (yield* code(`return await tools.${loc}({personId:'owner'});`)).result
-      ).toMatchObject({
+
+      const unselected = yield* code(
+        `return await tools.${loc}({personId:'owner'});`
+      );
+
+      expect(unselected.result).toMatchObject({
         streets: ["Example District"],
         freshness: LocationFreshness.cases.Now.make({}),
       });
+      expect(unselected.result).not.toHaveProperty("area");
+
+      const selected = yield* code(
+        `return await tools.${loc}({personId:'owner',select:true});`
+      );
+
+      expect(selected.result).toMatchObject({ area: "Juniper District" });
       expect(
         JSON.stringify(
           yield* Effect.result(
@@ -481,15 +592,36 @@ it.effect(
         )
       ).toContain("PrivateContent");
 
+      failLocation(new AmbiguousElement());
+
+      const ambiguousMcp = yield* mcp["tools/call"]({
+        name: loc,
+        arguments: { personId: "owner" },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      expect(ambiguousMcp.isError).toBe(true);
+      expect(JSON.stringify(ambiguousMcp)).toContain("AmbiguousElement");
+      expect(
+        JSON.stringify(
+          yield* Effect.result(
+            code(`return await tools.${loc}({personId:'owner'});`)
+          )
+        )
+      ).toContain("AmbiguousElement");
+
       expect(
         records.map(({ caller, action, outcome }) => [caller, action, outcome])
       ).toEqual([
         ["session", "launchApp", "ok"],
         ["session", "personLocation", "ok"],
+        ["session", "personLocation", "ok"],
         ["session", "tapElement", "PostMismatch"],
+        ["session", "personLocation", "ok"],
         ["session", "personLocation", "ok"],
         ["session", "tapElement", "RefusedLabel"],
         ["session", "personLocation", "PrivateContent"],
+        ["session", "personLocation", "AmbiguousElement"],
+        ["session", "personLocation", "AmbiguousElement"],
       ]);
 
       const observed = spans.flatMap(
@@ -516,10 +648,22 @@ it.effect(
       expect(observed).toEqual([
         ["Iphone.act.audit", [["outcome", "ok"]], true],
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
+        ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.act.audit", [["outcome", "PostMismatch"]], false],
+        ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.act.audit", [["outcome", "RefusedLabel"]], false],
         ["Iphone.personLocation.audit", [["outcome", "PrivateContent"]], false],
+        [
+          "Iphone.personLocation.audit",
+          [["outcome", "AmbiguousElement"]],
+          false,
+        ],
+        [
+          "Iphone.personLocation.audit",
+          [["outcome", "AmbiguousElement"]],
+          false,
+        ],
       ]);
     }).pipe(Effect.provide(sandbox))
 );

@@ -13,6 +13,7 @@ export const siteCartridges = [
     extraSeams: [],
     specifier: "@rat-stack/catalog-server/site",
     directory: "apps/catalog",
+    model: "packages/catalog",
   },
   {
     name: "code-mode",
@@ -41,6 +42,13 @@ export const siteCartridges = [
     seam: "apps/site/src/flags.ts",
     extraSeams: [],
     specifier: "@rat-stack/flags/cloudflare",
+  },
+  {
+    name: "intake-live",
+    messageId: "intakeLiveSeam",
+    seam: "apps/site/src/intake-live.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/intake-live",
   },
   {
     name: "interest",
@@ -80,6 +88,39 @@ export const siteCartridges = [
   },
 ] as const;
 
+export const infraCartridges = [
+  {
+    name: "memes",
+    messageId: "memesSeam",
+    seam: "apps/infra/src/memes.ts",
+    extraSeams: [],
+    fallback: "apps/infra/src/memes-off.ts",
+    specifier: "@rat-stack/memes-server/memes-worker",
+    directory: "apps/memes",
+    model: "packages/memes",
+    resources: [
+      "MemeImages",
+      "Memes.DomainBackfill",
+      "MemesTakedownForwardRule",
+      "MemesWorker",
+    ],
+  },
+  {
+    name: "turbo-cache",
+    messageId: "turboCacheSeam",
+    seam: "apps/infra/src/turbo-cache.ts",
+    extraSeams: [],
+    fallback: "apps/infra/src/turbo-cache-off.ts",
+    specifier: "@rat-stack/turbo-cache",
+    resources: [
+      "TurboCache",
+      "TurboCacheFoundation/TurboCacheBucket",
+      "TurboCacheFoundation/TurboCacheReaderToken-rat-stack",
+      "TurboCacheFoundation/TurboCacheToken-rat-stack",
+    ],
+  },
+] as const;
+
 export const hostCartridges = [
   {
     name: "mailwatch",
@@ -95,38 +136,83 @@ export const hostCartridges = [
   },
 ] as const;
 
-export const unmountedCartridges = [
+export const cliCartridges = [
   {
-    name: "iphone",
-    specifier: "@rat-stack/iphone",
-    consumers: ["site", "cli"],
-  },
-  {
-    name: "loops",
-    specifier: "@rat-stack/loops",
-    consumers: ["site", "cli"],
-  },
-  {
-    name: "x",
-    specifier: "@rat-stack/x",
-    consumers: ["site", "cli"],
+    name: "warm-check",
+    messageId: "warmCheckSeam",
+    seam: "apps/cli/src/warm-check.ts",
+    extraSeams: [],
+    specifier: "@rat-stack/warm-check",
   },
 ] as const;
 
+export const unmountedCartridges = [
+  { name: "decision", specifier: "@rat-stack/decision", dependents: [] },
+  { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
+  {
+    name: "judge-router",
+    specifier: "@rat-stack/judge-router",
+    dependents: ["packages/intake-live"],
+  },
+  { name: "loops", specifier: "@rat-stack/loops", dependents: [] },
+  {
+    name: "mailwatch",
+    specifier: "@rat-stack/mailwatch",
+    dependents: ["packages/mailwatch-gmail-mirror"],
+  },
+  {
+    name: "mailwatch-gmail-mirror",
+    specifier: "@rat-stack/mailwatch-gmail-mirror",
+    dependents: [],
+  },
+  {
+    name: "private-wiki",
+    specifier: "@rat-stack/private-wiki",
+    dependents: [],
+  },
+  {
+    name: "standards",
+    specifier: "@rat-stack/standards",
+    dependents: ["apps/steward"],
+  },
+  {
+    name: "steward",
+    specifier: "@rat-stack/steward-server/stack",
+    directory: "apps/steward",
+    dependents: [],
+  },
+  { name: "tunnel", specifier: "@rat-stack/tunnel", dependents: [] },
+  {
+    name: "vendor-watch",
+    specifier: "@rat-stack/vendor-watch",
+    dependents: ["apps/steward"],
+  },
+  {
+    name: "wiki",
+    specifier: "@rat-stack/wiki/Wiki/Wiki.model",
+    dependents: [],
+  },
+  { name: "x", specifier: "@rat-stack/x", dependents: [] },
+] as const;
+
+export const foundationCartridges = ["auth", "database", "devtools"] as const;
+
+export const removableCartridges = [
+  ...siteCartridges,
+  ...infraCartridges,
+  ...cliCartridges,
+  ...unmountedCartridges,
+];
+
 export const cartridgeDirectory = (name: string) => {
-  const entry = siteCartridges.find((item) => item.name === name);
+  const entry = removableCartridges.find((item) => item.name === name);
 
-  return entry && "directory" in entry ? entry.directory : `packages/${name}`;
+  return entry !== undefined && "directory" in entry
+    ? entry.directory
+    : `packages/${name}`;
 };
 
-export const cartridgePackage = (name: string) => {
-  if (name === "catalog") {
-    return "@rat-stack/catalog-server";
-  }
-
-  if (name === "swag") {
-    return "@rat-stack/swag-server";
-  }
-
-  return `@rat-stack/${name}`;
-};
+export const cartridgePackage = (name: string) =>
+  cartridgeDirectory(name).startsWith("apps/")
+    ? `@rat-stack/${name}-server`
+    : `@rat-stack/${name}`;

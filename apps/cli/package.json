@@ -23,6 +23,7 @@
     "@rat-stack/core": "workspace:*",
     "@rat-stack/devtools": "workspace:*",
     "@rat-stack/learn": "workspace:*",
+    "@rat-stack/warm-check": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {

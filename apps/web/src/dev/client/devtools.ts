@@ -15,6 +15,8 @@ const protocol = RpcClient.layerProtocolHttp({ url: "/__rat/rpc" }).pipe(
 
 const json = Effect.map(Schema.decodeUnknownSync(Schema.Json));
 
+const decodeCallInput = Schema.decodeEffect(Schema.fromJsonString(Schema.Json));
+
 const TestPerson = Schema.Struct({
   result: Schema.Struct({
     ok: Schema.Literal(true),
@@ -69,9 +71,7 @@ export const Inspect = Command.make(
           client.rat_describe_contract({ name: args.capability }).pipe(json)
         ),
         Match.when("run", () =>
-          Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(
-            args.input
-          ).pipe(
+          decodeCallInput(args.input).pipe(
             Effect.flatMap((input) =>
               client.rat_call(
                 Option.match(args.person, {

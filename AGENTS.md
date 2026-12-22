@@ -4,163 +4,50 @@ For a non-trivial task, start with `skills/rat-stack-mode`.
 
 This file is the repo law for agents and contributors. It holds commands, validation rules, architecture constraints, and project stop rules. Read `VISION.md` for intent before planning substantial work. `VISION.md` does not override this file. Pi sessions also load `.pi/APPEND_SYSTEM.md` and the repo-local extension `.pi/extensions/project.ts`.
 
-## Stack contract
+## Worker autonomy ladder
 
-Workspace `package.json` files declare the pinned stack. [README.md](./README.md#what-is-in-the-stack) summarizes it. Keep dependencies exact. Repo-local config wins. Record drift instead of silently migrating the project.
+A worker acts at the lowest rung that applies. Climb only when the rung below does not cover the step.
 
-- pnpm workspaces + Turborepo (`apps/*`, `packages/*`)
-- Node `>=24.18.0` and pnpm `11.29.0`; do not replace pnpm with Bun or npm for installs
-- Effect `4.2.0` and `@effect/platform-node` `4.2.0`. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
-- XState `6.0.0-beta.12` for finite lifecycles, retries, cancellation, and resumability
-- `@xstate/effect` `1.0.0-beta.5` bridges the two: machines run as scoped Effects via `createEffectActor`, side effects are declared `createEffectLogic` actors. `vendor/README.md` keeps the rules for the next unpublished pin
-- [`mdfx` `0.3.5`](https://github.com/joelhooks/mdfx/tree/524f7e24ba7a14a65481ad31c24e14df3d59dba6) is the build-only compiler for Lore, the site, and the `.svx` converter. Bump both manifest pins to the new built release commit for each version. No Worker imports it.
-- Effect 4.2 ships `effect/ui`, `effect/ui/html`, and `effect/ui/kit` as unstable exports. The dev-only timeline uses npm `@effect/ui-devtools` at the same exact version.
-- Tailwind CSS and `@tailwindcss/vite` `4.3.5`, with `tailwind-merge` `3.7.3`, style `apps/web` on the existing CSS tokens. Keep the rat-stack stylesheet and skip Tailwind Preflight.
-- Alchemy `2.0.0-beta.87` with the `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql` providers (Infrastructure as Effects) for every cloud resource; declared in `apps/infra/alchemy.run.ts`, authenticated through Alchemy profiles, never through env vars in this repo. `@alchemy.run/test` `2.0.0-beta.87` runs the Worker runtime tests
-- TypeScript `7.0.2` in strict mode, patched by `@effect/tsgo` `0.74.1` in `prepare` so the Effect language service diagnostics in `tsconfig.base.json` fail `tsc`, not just the editor. Escape hatch for a real boundary: `// @effect-diagnostics-next-line <rule>:off` with a reason
-- `@yielded/effect-tsrs` `0.2.3` runs `typecheck` and `check` with `diagnostics --project tsconfig.json --strict --type-check`. `--type-check` includes ordinary TypeScript diagnostics; `--strict` makes Effect warnings fail. It bundles tsrs revision `8f135f106a63`, contained in plain tsrs `0.20.0`. Keep `ignoreEffectWarningsInTscExitCode` false. Patched TypeScript `7.0.2` with `@effect/tsgo` `0.74.1` runs through `typecheck:tsc` and `typecheck:parity` at the switch and on checker bumps (`pnpm bump:checkers`), not on every CI run. Report any checker disagreement.
-- Plain tsrs `7.1.0-beta.tsrs6` stays in `typecheck:fast`, targeting TypeScript `7.1.0-beta`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
-- `@effect/vitest` `4.2.0` for every Effect test: `it.effect` and `it.layer(layer)`; `Effect.run*` and `ManagedRuntime.make` in test files are a lint error
-- `@oxlint/plugins` `1.96.0` for the two typed lint rules in `scripts/oxlint-plugin-*.ts` and the vendored [anti-slop](https://github.com/dmmulroy/anti-slop) rules in `tools/oxlint/anti-slop/` (all generic rules plus the Effect group, at `error`). The copy is ours; `UPSTREAM.md` there says where it came from and how to take upstream fixes
-- The MIT rules from Landmines live in `tools/oxlint/landmines/`, with no npm dependency. Retries and unsignaled polls now warn, like fixed sleeps and explicit timeouts. These two rules moved from error to warn on 2026-11-24 under fleet principle 3: “Limits alarm; they don't block”. Loosening any other fence rule still needs owner sign-off. For budgeted warnings, `pnpm check:landmines` enforces exact, reasoned entries and requires stale entries to be removed.
-- Oxlint `1.96.0` with Ultracite `8.3.2`, Oxfmt `0.81.0`, and Turborepo `2.11.13`
-- varlock `1.25.0`: declare every env var in `.env.schema`, never read `.env.local` directly, run `pnpm env:check` after schema edits
+- **0 — Do it**: Fix your own red CI, failing hook, or stale git snapshot. Arm a wait watch. Read, edit, and test inside your write scope.
+- **1 — Do it and report**: Commit on your branch. Tighten a test. Edit docs or the Brain. Report what changed and which checks ran.
+- **2 — Ask the desk or owner**: A choice that changes scope, a guarantee, or the design, where the repo does not decide.
+- **3 — Owner sign-off**: Everything in "Needs owner sign-off" below.
+- **Never — Do not do this**: `--no-verify` or any hook bypass. Merging or deploying as a worker. Force-pushing. Secrets or customer data in a PR.
 
-The base Effect plugin owns diagnostic severity. Child configs may add exact `allowedUnstableApis` only for modules warned about in that scope. Do not use subtree prefixes, copy severity maps, or set `ignoreEffectWarningsInTscExitCode` to true.
+At rung 2 or 3, ask one question with a recommendation. Keep doing independent work while you wait. Red CI is work, not a question: reproduce it, fix it, and push.
 
-## Packages
+Never end a turn "waiting" without a wake. Procedure: `skills/rat-stack-mode/principles/own-your-wait.md`.
 
-- **`@rat-stack/catalog`**:
-  - Path: `packages/catalog`
-  - Role: Private monitoring Domain model. `Item` owns observations and Keep/Drop decisions per canonical URL. Its event log is authoritative; `ItemHistory` is a rebuildable summary with cursor-paged event history. `CatalogIndex` writes replay-idempotent `stream:seq` rows through `CatalogStore`; native `Rising`, `RepeatAuthors` and `Suggestions` Queries read that derived index with bounded windows and keyset pages. `RecordSuggestion` queues an outside suggestion as a sighting from source `suggestion:<kind>`; nothing is published until the desk keeps it and opens a content PR. `Feedback` owns private agent reports from `send_feedback`, keyed by a digest of the report: identical reports merge, `ResolveFeedback` and `DismissFeedback` close one with a reason, a later identical report reopens it, and the `FeedbackInbox` Query pages them by status. The memory store runs in stories. The domain package imports only `@alchemy.run/domain` and `effect`; tests also use the test harness.
-- **`@rat-stack/catalog-server`**:
-  - Path: `apps/catalog`
-  - Role: Private Catalog cartridge. Owns `CatalogWorker`, Domain Durable Objects, D1 migrations and index, operator bearer-token middleware, and the suggestion queue and anonymous feedback adapters. Only `apps/site/src/catalog.ts` imports the integration. The main Stack calls `catalogStack` through that seam to bind `CATALOG` and the redacted `CATALOG_OPERATOR_TOKEN` to Mischief. Missing or empty credentials deny access. No catalog contents reach public pages. See `apps/catalog/README.md` for smoke checks, the package-independent fallback and production retention.
-- **`@rat-stack/standards`**:
-  - Path: `packages/standards`
-  - Role: Pure `@alchemy.run/domain` + `effect` fleet standards parity and chaos-recovery RTO model. `RepoStandard` tracks repository pin drifts, expired or unregistered limits, stale open PRs, and orphaned worktrees with `AcknowledgeDrift`, `CharterMigration`, and `ResolveDrift` decisions. `ChaosDrill` tracks Rung 1-3 recovery-time drills (`replay-d1`, `host-failover`, `scheduled-chaos`) and alarms on any lost event or RTO budget regression. Imports only `@alchemy.run/domain` and `effect`.
-- **`@rat-stack/vendor-watch`**:
-  - Path: `packages/vendor-watch`
-  - Role: Pure `@alchemy.run/domain` + `effect` external vendor surface watch model. `VendorSurface` snapshots OpenAPI, MCP, docs, and `llms.txt` surfaces, emits zero events on unchanged digests, computes structured `added`/`removed`/`modified` diffs on change, and records `keep`/`snooze`/`route-to-desk` triage decisions through `VendorChanges`. Imports only `@alchemy.run/domain` and `effect`.
-- **`@rat-stack/steward-server`**:
-  - Path: `apps/steward`
-  - Role: Portable Cloudflare and `celld` Worker cartridge composing `@rat-stack/standards` and `@rat-stack/vendor-watch` into `StewardWorker` with Domain Durable Objects, replayable `StewardIndexDatabase` (SQLite/D1 with divergent-replay triggers), fail-closed `STEWARD_OPERATOR_TOKEN` middleware, `GET /healthz`, Rung 2 live failover drill runner (`runLiveStewardDrill`), and Rung 3 scheduled Cron Trigger (`0 */6 * * *`). Not mounted on `apps/site`. See `apps/steward/README.md` and `.brain/areas/steward.mdfx`.
+## Boundaries and sign-off
 
-- **`@rat-stack/capability`**:
-  - Path: `packages/capability`
-  - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections
-- **`@rat-stack/agent-front-door`**:
-  - Path: `packages/agent-front-door`
-  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the shared interest limit. The Swag server owns its global submission limit. Workshop shares session primitives through capability. See the package README for removal and retention.
-- **`@rat-stack/code-mode`**:
-  - Path: `packages/code-mode`
-  - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
-- **`@rat-stack/core`**:
-  - Path: `packages/core`
-  - Role: Shared `inspectFile`, `search`, and `read` contracts; `inspectFile` handler, lifecycle machine, and `FileInspector`
-- **`@rat-stack/spec`**:
-  - Path: `packages/spec`
-  - Role: Dev-only protocol checks and deterministic Effect replay. `spockLayer` runs Spock 0.18.0 in scoped child processes. Use `spock check` on `.spock` models, `spock prove` with Z3 for induction and `spock trace` for observations from local `workerd` Durable Objects. Keep the checker out of Worker imports.
-- **`@rat-stack/database`**:
-  - Path: `packages/database`
-  - Role: Database cartridge: the `RunLog` service and the `DatabaseVendor` choice (D1 or Hyperdrive Postgres), with each vendor's schema, migrations, and resources
-- **`@rat-stack/auth`**:
-  - Path: `packages/auth`
-  - Role: Better Auth cartridge over the chosen `DatabaseVendor`: `Auth`, `CurrentPerson`, and the RPC middleware that provides it; only `Unauthenticated` crosses the wire. `@rat-stack/auth/devtools` adds `runAsPerson`, the dev-only `rat_test_person` capability, and `testPersonLayer`
-- **`@rat-stack/flags`**:
-  - Path: `packages/flags`
-  - Role: Typed flags cartridge: scoped evidence ladders, Config and memory adapters, cartridge-owned Alchemy KV, and a default Durable Object ledger. The DO commits values, receipts, and projection markers together; alarms project to KV. Readers never call the DO. Empty KV uses Config or declared defaults; read failures follow the catalog's `failurePolicy`. `EVENTS_ENABLED` stays deploy-time Config. Core owns declarations and the `flip_feature_flag`, `record_flag_evidence`, and `read_flag_ledger` contracts. Climbs use capability approval; `off` bypasses approval but stays audited. Only the CLI mounts operator capabilities; its default composition has no live ledger. Public readers and the sandbox stay read-only. Follow `packages/flags/README.md` to replace both readers with declared defaults and remove the adapter and its runtime tests.
-- **`@rat-stack/events`**:
-  - Path: `packages/events`
-  - Role: Events cartridge: capture-first request analytics. `withEventCapture` records one `request` event per HTTP request into core's `EventSink` port and owns visitor ids, the visitor salt, identity modes, and query and geography redaction. `src/basin.ts` provides the Basin-backed sink and salt; `src/memory.ts` is the in-memory sink for tests. `@rat-stack/events/site` is the one seam: `apps/site/src/events.ts` is the only file outside the package that imports it, and `rat-stack-boundaries/no-cross-layer-imports` enforces that. Follow `packages/events/README.md` for the fallback, package deletion, lint budget, retention inventory and spec citations. Core owns the `EventSink` port (no-op default), the `RawEvent` wire schemas, `@rat-stack/core/events-off`. Tests are property and model based (`it.prop`, `it.effect.prop`). `EVENTS_ENABLED` (default false) turns capture and the catalog, sink, and pipeline on, and reads `EVENTS_SINK_TOKEN` at deploy time only; off still declares the bucket, stream, and salt so their state survives. `EVENTS_IDENTITY_MODE` picks `daily` or `persistent` visitor ids
-- **`@rat-stack/tunnel`**:
-  - Path: `packages/tunnel`
-  - Role: Cloudflare Tunnel cartridge for one loopback origin. `tunnelDomain` declares token-free tunnel state, ordered ingress, a host-only cache bypass, and proxied DNS. Callers supply the resource ID and provide `tunnelProviders` alongside the Cloudflare providers. Rat-stack's Stack does not include it. The package README covers connector custody, scoped planning, and removal.
-- **`@rat-stack/private-wiki`**:
-  - Path: `packages/private-wiki`
-  - Role: Private structured corpus wiki cartridge for SKOS taxonomies, atomic claims, and source-cited LLM wikis. Decodes `data/*.jsonl`, `taxonomy/concepts.json`, `scripts/aliases.json`, `llms.txt`, and markdown bodies at the boundary, serves HTML/JSON/Markdown/search/graph/taxonomy/`/healthz` with `noindex, nofollow` and `private` headers, provides a composable `AccessGate` (`?k=` share-key bootstrap into an `HttpOnly; Secure; SameSite=Lax` HMAC-SHA256 cookie, passphrase login/logout, optional Bearer, or `AccessGate.open` for tailnet loopback), and projects read-only bounded `privateWikiCodeMode` capabilities through `@rat-stack/capability` with a surface fence (`["cli", "code-mode", "session"]`) that refuses public/external MCP and HTTP API surfaces. `@rat-stack/private-wiki/node` owns the Effect `FileSystem` loader and static prerenderer; `@rat-stack/private-wiki/off` provides the disabled seam. Rat-stack's public site does not mount it; downstream private corpora wire it in one line against their own private data. All tests use synthetic fixtures.
-- **`@rat-stack/turbo-cache`**:
-  - Path: `packages/turbo-cache`
-  - Role: Thin project declaration of `alchemy-turbo-cache` `0.1.0`, pinned to Git commit `f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. The external package owns the binary-protocol Worker, lifecycle-expiring R2 bucket, team-scoped writer and opt-in reader credentials and read-only state-to-stdin handoff. Its Git `prepare` builds exports during installation, authorized by the package-specific `allowBuilds` entry. Rat-stack supplies prefix `TurboCache`, team and reader `rat-stack`, seven-day retention and prod-only resource retention. The Stack includes it with `yield* turboCache`. The local seam test preserves the exact four resource FQNs and both credential handoffs, including reader PUT refusal; the README records trust limits and removal steps.
-- **`@rat-stack/observability`**:
-  - Path: `packages/observability`
-  - Role: Private native tracing, Worker telemetry and sampling, request logs and redacted incidents. Only `apps/site/src/observability.ts` and `apps/web/src/observability.ts` import the cartridge. Both can switch to `@rat-stack/core/observability-off`. HTTP privacy stays in the site and applies independently. Crash archiving stays in `@rat-stack/crash`. See `packages/observability/README.md` for removal.
-- **`@rat-stack/workshop`**:
-  - Path: `packages/workshop`
-  - Role: Isolated Tokenmaxx attendee directory and setup help. The `Workshop` Worker binds `WorkshopLegacyMcp` and `WorkshopHelpDesk`. Operator tools are HTTP-only. Only `apps/site/src/workshop.ts` imports this package. The Stack yields its default export. Public pages, signup and inbound forwarding remain independent. See `packages/workshop/README.md` for removal and state retention.
-- **`@rat-stack/crash`**:
-  - Path: `packages/crash`
-  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
-- **`@rat-stack/interest`**:
-  - Path: `packages/interest`
-  - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
-- **`@rat-stack/swag`**:
-  - Path: `packages/swag`
-  - Role: Swag Domain model, Shelf inventory and shipment history, contact and evidence schemas, vault migrations and Lean inventory proofs. The operator scripts and specification checks use this library independently of the server.
-- **`@rat-stack/swag-server`**:
-  - Path: `apps/swag`
-  - Role: SwagWorker, the D1 vault connection and the public intake adapters. Only `apps/site/src/swag.ts` imports the server. The main Stack calls `swagStack(mischief)` through that seam. The site keeps page copy, citation lookup, privacy and `INTEREST_PER_IP` (1004). The cartridge owns `SWAG_SUBMIT_GLOBAL` (1005). See `apps/swag/README.md` before disconnecting the retained Worker, Shelf or vault.
-- **`@rat-stack/subscriber-delivery`**:
-  - Path: `packages/subscriber-delivery`
-  - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core
-- **`@rat-stack/learn`**:
-  - Path: `packages/learn`
-  - Role: Source-derived public concept deck and the learning lifecycle. Stateless capabilities return compact progress; `@rat-stack/learn/local` owns the local JSONL adapter and capabilities. The CLI provides the filesystem platform for core's `LearnerProgress` port.
-- **`@rat-stack/learn-feedback`**:
-  - Path: `packages/learn-feedback`
-  - Role: Learner device approval and authenticated card feedback. Only `apps/site/src/learn-feedback.ts` imports the cartridge. The main Stack provides its private `LearnFeedbackAuth` Worker through that seam. With `AUTH_ENABLED` off, the foundation still declares `LearnFeedback-d1` and `LearnFeedbackSecret`. Anonymous `send_feedback` stays with Catalog. See `packages/learn-feedback/README.md` for removal and retention.
-- **`@rat-stack/og`**:
-  - Path: `packages/og`
-  - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Website prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.
-- **`@rat-stack/motion`**:
-  - Path: `packages/motion`
-  - Role: Easing, tweens, fixed-step springs and interpolation in dependency-free TypeScript. `@rat-stack/motion/effect-ui` adds Model schemas, messages, `advance`, frame scheduling and reduced-motion handling. Effect UI and Effect are optional peers.
-- **`@rat-stack/lore`**:
-  - Path: `packages/lore`
-  - Role: Public content graph and traversal service
-- **`@rat-stack/devtools`**:
-  - Path: `packages/devtools`
-  - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls
-- **`@rat-stack/web`**:
-  - Path: `apps/web`
-  - Role: Effect UI on Vite, deployed as `Website` through `Cloudflare.Website.Vite` (`apps/web/src/website.ts`). Vite builds browser entries and the asset manifest, then builds the Worker `fetch` function and prerenders `prerenderPaths` through it. Cross-page links load a fresh document with its own hydration props and state. See `.brain/areas/web.mdfx`. Commands at `/search` use an Effect `RpcClient` over `toRpcGroup`. `src/server/website-bindings.ts` forwards `/rpc` to the private `RpcBackend`. In dev, `#backend` serves `/rpc` in process and exposes `/__rat/rpc` for the overlay and `/__rat/mcp` for `rat_*` tools. The production bundle test verifies that dev modules and test people stay out. Include the resource in the Stack with `const website = yield* Website;`.
-- **`@rat-stack/cli`**:
-  - Path: `apps/cli`
-  - Role: Composition root: `stats`, `catalog`, `openapi`, `serve [--devtools]`, `mcp [--code-mode] [--devtools]` commands. Also builds the published `ratstack` npm package: `src/ratstack.ts` bundles the local learn commands and a learn-only `mcp` into `dist/npm` with Vite. `test/ratstack.e2e.test.ts` proves the package holds no devtools and serves only the learn tools
-- **`@rat-stack/infra`**:
-  - Path: `apps/infra`
-  - Role: Alchemy Stack: the project's cloud footprint as one Effect program
-- **`@rat-stack/site`**:
-  - Path: `apps/site`
-  - Role: Cloudflare Worker: the public site, agent discovery, and sandboxed execute surface
-  - Startup report: `scripts/startup-report.ts` measures Alchemy's actual upload for each Worker. It follows static imports from each entry, counts shared chunks once and excludes dynamic-only chunks. It logs entry, static startup and total upload bytes, the change since the last run, and the share of Cloudflare's real limit (64 MiB uncompressed per Worker; startup must finish within 1 second). Size never fails the build. It warns past half of Cloudflare's limit. The behaviour checks still fail: no auth code in the public Worker, no build-only modules, Workshop isolation, and lazy learning code. Growing page data stays in static assets outside the startup code. Measurement and profiling: `apps/site/STARTUP.md`.
+A child project replaces this section on day one with its own boundaries. This section names changes agents may make directly and changes that need owner approval.
 
-## Nouns
+`SECURITY.md` names the principals, what counts as a real finding, what is intended, and how to rank severity. Read it before a security audit or triage.
 
-- **Contract**:
-  - Home: `packages/core/src/contracts.ts`
-  - Runtime job: Shared name, schemas, failure, annotations, and approval setting.
-- **Capability**:
-  - Home: `packages/core/src/inspect-file.ts` or `apps/site/src/capabilities/<name>.ts`
-  - Runtime job: Binds one contract to its server-side handler with `implement`.
-- **Projection**:
-  - Home: `packages/capability/src/to-<surface>.ts`
-  - Runtime job: Expose implemented capabilities on one runtime surface.
-- **Cartridge**:
-  - Home: `packages/<name>/src/`
-  - Runtime job: One Layer with its own infrastructure; it must pass the cartridge test in `VISION.md`.
-- **Machine**:
-  - Home: `packages/core/src/<name>-machine.ts`
-  - Runtime job: Own one finite domain lifecycle.
-- **Feature**:
-  - Home: `apps/web/src/features/<name>/`
-  - Runtime job: Thin route and view that read the Model and send Messages.
-- **System page**:
-  - Home: `.brain/areas/<name>.mdfx` (legacy `.svx` is readable)
-  - Runtime job: Public page at `/systems/<name>` for one system rat-stack ships: what it does, the standard it keeps, and how to check it. The content build rejects a system page without those three sections or outside `.brain/areas/`.
-- **Client**:
-  - Home: `apps/web/src/client/<name>/`
-  - Runtime job: Own the Effect UI component's Model, Messages, update, and named Commands; Commands call an `RpcClient` over the contract group.
+- Safe by default: adding a capability in `packages/core` and wiring it into `capabilities`; new or tightened tests; a targeted diagnostic override with a written reason; README, AGENTS.md, and `.brain/` edits; tightening a lint rule; removing a surface by following Keep or cut; adding or changing a dependency at an exact pin, once a cold `pnpm install --frozen-lockfile` and the full gate pass; any change under `apps/infra`, and `pnpm infra:deploy` once `pnpm infra:plan` shows only the intended diff and the gate passes, followed by `pnpm site:smoke`.
+- Needs owner sign-off: any edit to `oxlint.config.ts`, the diagnostics map in `tsconfig.base.json`, `lefthook.yml`, or `scripts/vcs-command-policy.js` that loosens the fence; `pnpm infra:destroy`, and a deploy whose plan replaces or deletes a resource; widening sandbox permissions or adding a runtime that reaches the network; exposing `serve` or `mcp` beyond localhost; vendoring a package as a `file:` tarball; deleting `.agent_sources/` or `vendor/`.
+
+## Fence (cheating is uncomfortable)
+
+Why lives in `AGENTS.md` / `VISION.md`. The stack and hooks are the enforceable fence. Fence wins over prose.
+
+- Lefthook pre-commit checks and tests a private checkout of the Git index. Turbo selects changed workspaces and their dependents against `HEAD`, always runs root lint, and runs the full graph when shared root inputs change. CI, the manual `pnpm turbo run check test build --summarize` gate, and ship scripts still run the whole repo. `check` runs strict effect-tsrs; floating Effects and warning-level Effect diagnostics fail.
+- After validation, the hook prunes its own Turbo cache (7 days since last use, then oldest first to 10 GiB; see `RAT_PRECOMMIT_CACHE_MAX_*` in `.env.schema`) and keeps the newest 50 receipts plus all receipts from the last 7 days. It leaves `TURBO_CACHE_DIR` overrides alone and writes pruning warnings to the run receipt’s `retention.log` without holding up the commit.
+- Agents must not use `git … --no-verify` (or equivalent hook bypass)
+- Blocked by: Pi `.pi/extensions/git-interceptor`, Cursor `.cursor/hooks.json`, Claude Code `.claude/settings.json`
+- Policy source: `scripts/vcs-command-policy.js`
+
+If a hook fails, fix the failure. Do not disable the fence.
+
+## Source control
+
+Preserve existing work. Inspect status before editing, stage only files changed for the current task, and do not commit generated output, secrets, or populated `.agent_sources/github.com/` trees. Use the repository's existing source-control tool; do not initialize or migrate one without approval. Never pass `--no-verify` to git.
+
+- When `.brain/data/git-snapshot.json` conflicts on a merge, run `pnpm install --frozen-lockfile`, then regenerate it with `pnpm git-snapshot`; never pick a side.
+- Stage the regenerated snapshot with the merge commit and run the full gate on the committed tree.
+- If the gate requires a post-merge refresh, regenerate and add a snapshot-only follow-up with full hooks.
+
+The repository’s `public-allow.json` tells the public-push guard that `.brain/` is public content here, because the site is built from it. A child project owns that file: narrow or delete it the day its `.brain` holds anything that isn't meant to be public.
 
 ## Commands
 
@@ -203,50 +90,6 @@ Follow [ship](/skills/ship) and `skills/ship/references/project.md` for deployme
 - The workflow runs the full gate, then `npm publish` from `apps/cli/dist/npm`. npm adds provenance.
 - The npm package settings name this repo, `ratstack-publish.yml`, and the `npm` environment as the trusted publisher. Changing the workflow filename breaks publishing.
 
-## Fence (cheating is uncomfortable)
-
-Why lives in `AGENTS.md` / `VISION.md`. The stack and hooks are the enforceable fence. Fence wins over prose.
-
-- Lefthook pre-commit checks and tests a private checkout of the Git index. Turbo selects changed workspaces and their dependents against `HEAD`, always runs root lint, and runs the full graph when shared root inputs change. CI, the manual `pnpm turbo run check test build --summarize` gate, and ship scripts still run the whole repo. `check` runs strict effect-tsrs; floating Effects and warning-level Effect diagnostics fail.
-- After validation, the hook prunes its own Turbo cache (7 days since last use, then oldest first to 10 GiB; see `RAT_PRECOMMIT_CACHE_MAX_*` in `.env.schema`) and keeps the newest 50 receipts plus all receipts from the last 7 days. It leaves `TURBO_CACHE_DIR` overrides alone and writes pruning warnings to the run receipt’s `retention.log` without holding up the commit.
-- Agents must not use `git … --no-verify` (or equivalent hook bypass)
-- Blocked by: Pi `.pi/extensions/git-interceptor`, Cursor `.cursor/hooks.json`, Claude Code `.claude/settings.json`
-- Policy source: `scripts/vcs-command-policy.js`
-
-If a hook fails, fix the failure. Do not disable the fence.
-
-## Source-first Effect / XState work
-
-Before writing, reviewing, or refactoring Effect or XState code, read the installed Effect package's `AGENTS.md` first, for example `packages/core/node_modules/effect/AGENTS.md`. It ships with the installed version, so it is never stale. Then follow the house style in [effect-style](/skills/effect-style), and inspect vendored source for the pinned versions. Populate mirrors:
-
-```sh
-pnpm vendor:agent-sources
-# or
-./scripts/vendor-agent-sources.sh --refresh
-```
-
-Inventory: `.agent_sources/README.md` is generated in the local source mirror and is not part of this repository.
-
-- **Effect Schema, Context.Service, CLI**: `.agent_sources/github.com/Effect-TS/effect/`
-- **Idiomatic Effect**: `.agent_sources/github.com/kitlangton/effect-solutions/`
-- **XState**: `.agent_sources/github.com/statelyai/xstate/`
-- **`@xstate/effect` (v6 Effect bridge)**: `.agent_sources/github.com/statelyai/xstate/packages/xstate-effect/` (`README.md`, `docs/`, `src/*.test.ts`)
-- **Alchemy resources, Cloudflare, AWS**: `.agent_sources/github.com/alchemy-run/alchemy/` and https://alchemy.run/llms.txt
-
-Refs are derived from the workspace pins, so bumping a package and re-running the script keeps them matched. The `pi-effect` tool reads the Effect mirror in place; it needs no link.
-
-Mirrors are reference material, not runtime dependencies. Exclude them from typecheck, test, lint, and format. Do not vendor product-specific corpora in this template.
-
-## Source control
-
-Preserve existing work. Inspect status before editing, stage only files changed for the current task, and do not commit generated output, secrets, or populated `.agent_sources/github.com/` trees. Use the repository's existing source-control tool; do not initialize or migrate one without approval. Never pass `--no-verify` to git.
-
-- When `.brain/data/git-snapshot.json` conflicts on a merge, run `pnpm install --frozen-lockfile`, then regenerate it with `pnpm git-snapshot`; never pick a side.
-- Stage the regenerated snapshot with the merge commit and run the full gate on the committed tree.
-- If the gate requires a post-merge refresh, regenerate and add a snapshot-only follow-up with full hooks.
-
-The repository’s `public-allow.json` tells the public-push guard that `.brain/` is public content here, because the site is built from it. A child project owns that file: narrow or delete it the day its `.brain` holds anything that isn't meant to be public.
-
 ## Project law
 
 A child project replaces this section on day one with its own product rules. These rules describe the rat-stack template, not the product in a clone. Keep durable product intent in `VISION.md`.
@@ -277,6 +120,52 @@ A child project replaces this section on day one with its own product rules. The
 - Hot pink is the only accent. `--accent` (#ff1493) marks borders, rules and focus rings; `--accent-text` (#c8006e, 5.7:1 on white; #ff69b4, 6.6:1 on the dark page #181825) is the only pink text. Use it for at most one thing per screen, plus focus. News chrome uses no pink. The allowed selectors cover `:focus-visible` and copy controls; links, headings, tables and tier cells never use it. `apps/site/test/accent.test.ts` holds the allowed selectors.
 - Pins stay exact. `pnpm check:release-age-exclusions` rejects exact-version exceptions once the release-age window ends. An unpublished vendored tarball still needs a matching exception and a removal rule in `vendor/README.md`.
 
+## Stack contract
+
+Workspace `package.json` files declare the pinned stack. [README.md](./README.md#what-is-in-the-stack) summarizes it. Keep dependencies exact. Repo-local config wins. Record drift instead of silently migrating the project.
+
+- pnpm workspaces + Turborepo (`apps/*`, `packages/*`)
+- Node `>=24.18.0` and pnpm `11.29.0`; do not replace pnpm with Bun or npm for installs
+- Effect `4.2.0` and `@effect/platform-node` `4.2.0`. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
+- XState `6.0.0-beta.12` for finite lifecycles, retries, cancellation, and resumability
+- `@xstate/effect` `1.0.0-beta.5` bridges the two: machines run as scoped Effects via `createEffectActor`, side effects are declared `createEffectLogic` actors. `vendor/README.md` keeps the rules for the next unpublished pin
+- [`mdfx` `0.3.5`](https://github.com/joelhooks/mdfx/tree/524f7e24ba7a14a65481ad31c24e14df3d59dba6) is the build-only compiler for Lore, the site, and the `.svx` converter. Bump both manifest pins to the new built release commit for each version. No Worker imports it.
+- Effect 4.2 ships `effect/ui`, `effect/ui/html`, and `effect/ui/kit` as unstable exports. The dev-only timeline uses npm `@effect/ui-devtools` at the same exact version.
+- Tailwind CSS and `@tailwindcss/vite` `4.3.5`, with `tailwind-merge` `3.7.3`, style `apps/web` on the existing CSS tokens. Keep the rat-stack stylesheet and skip Tailwind Preflight.
+- Alchemy `2.0.0-beta.87` with the `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql` providers (Infrastructure as Effects) for every cloud resource; declared in `apps/infra/alchemy.run.ts`, authenticated through Alchemy profiles, never through env vars in this repo. `@alchemy.run/test` `2.0.0-beta.87` runs the Worker runtime tests
+- TypeScript `7.0.2` in strict mode, patched by `@effect/tsgo` `0.74.1` in `prepare` so the Effect language service diagnostics in `tsconfig.base.json` fail `tsc`, not just the editor. Escape hatch for a real boundary: `// @effect-diagnostics-next-line <rule>:off` with a reason
+- `@yielded/effect-tsrs` `0.2.3` runs `typecheck` and `check` with `diagnostics --project tsconfig.json --strict --type-check`. `--type-check` includes ordinary TypeScript diagnostics; `--strict` makes Effect warnings fail. It bundles tsrs revision `8f135f106a63`, contained in plain tsrs `0.20.0`. Keep `ignoreEffectWarningsInTscExitCode` false. Patched TypeScript `7.0.2` with `@effect/tsgo` `0.74.1` runs through `typecheck:tsc` and `typecheck:parity` at the switch and on checker bumps (`pnpm bump:checkers`), not on every CI run. Report any checker disagreement.
+- Plain tsrs `7.1.0-beta.tsrs6` stays in `typecheck:fast`, targeting TypeScript `7.1.0-beta`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
+- `@effect/vitest` `4.2.0` for every Effect test: `it.effect` and `it.layer(layer)`; `Effect.run*` and `ManagedRuntime.make` in test files are a lint error
+- `@oxlint/plugins` `1.96.0` for the two typed lint rules in `scripts/oxlint-plugin-*.ts` and the vendored [anti-slop](https://github.com/dmmulroy/anti-slop) rules in `tools/oxlint/anti-slop/` (all generic rules plus the Effect group, at `error`). The copy is ours; `UPSTREAM.md` there says where it came from and how to take upstream fixes
+- The MIT rules from Landmines live in `tools/oxlint/landmines/`, with no npm dependency. Retries and unsignaled polls now warn, like fixed sleeps and explicit timeouts. These two rules moved from error to warn on 2026-11-24 under fleet principle 3: “Limits alarm; they don't block”. Loosening any other fence rule still needs owner sign-off. For budgeted warnings, `pnpm check:landmines` enforces exact, reasoned entries and requires stale entries to be removed.
+- Oxlint `1.96.0` with Ultracite `8.3.2`, Oxfmt `0.81.0`, and Turborepo `2.11.13`
+- varlock `1.25.0`: declare every env var in `.env.schema`, never read `.env.local` directly, run `pnpm env:check` after schema edits
+
+The base Effect plugin owns diagnostic severity. Child configs may add exact `allowedUnstableApis` only for modules warned about in that scope. Do not use subtree prefixes, copy severity maps, or set `ignoreEffectWarningsInTscExitCode` to true.
+
+## Source-first Effect / XState work
+
+Before writing, reviewing, or refactoring Effect or XState code, read the installed Effect package's `AGENTS.md` first, for example `packages/core/node_modules/effect/AGENTS.md`. It ships with the installed version, so it is never stale. Then follow the house style in [effect-style](/skills/effect-style), and inspect vendored source for the pinned versions. Populate mirrors:
+
+```sh
+pnpm vendor:agent-sources
+# or
+./scripts/vendor-agent-sources.sh --refresh
+```
+
+Inventory: `.agent_sources/README.md` is generated in the local source mirror and is not part of this repository.
+
+- **Effect Schema, Context.Service, CLI**: `.agent_sources/github.com/Effect-TS/effect/`
+- **Idiomatic Effect**: `.agent_sources/github.com/kitlangton/effect-solutions/`
+- **XState**: `.agent_sources/github.com/statelyai/xstate/`
+- **`@xstate/effect` (v6 Effect bridge)**: `.agent_sources/github.com/statelyai/xstate/packages/xstate-effect/` (`README.md`, `docs/`, `src/*.test.ts`)
+- **Alchemy resources, Cloudflare, AWS**: `.agent_sources/github.com/alchemy-run/alchemy/` and https://alchemy.run/llms.txt
+
+Refs are derived from the workspace pins, so bumping a package and re-running the script keeps them matched. The `pi-effect` tool reads the Effect mirror in place; it needs no link.
+
+Mirrors are reference material, not runtime dependencies. Exclude them from typecheck, test, lint, and format. Do not vendor product-specific corpora in this template.
+
 ## Architecture
 
 A child project replaces this section on day one with its own architecture. Record module boundaries, dependency direction, data ownership, and state-machine seams here. Link deeper docs instead of duplicating them.
@@ -294,10 +183,6 @@ A child project replaces this section on day one with its own architecture. Reco
 - `apps/cli/src/surfaces.ts` and `apps/cli/src/learn-surfaces.ts` are the only places projections are instantiated; `learn-surfaces.ts` stays devtools-free because the published `ratstack` bin imports it. `apps/cli/src/command.ts` maps them to subcommands; `apps/cli/src/cli.ts` is the composition root that provides `FileInspector` and `NodeServices`, and `apps/cli/src/ratstack.ts` is the composition root for the `ratstack` bin. Both share `learn-layer.ts`.
 - The [README's Keep or cut section](./README.md#keep-or-cut) lists what to delete per surface.
 
-## Wiki writing
-
-Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wiki-page) for prose, visuals, code excerpts, and content-build diagnostics.
-
 ## Web feature blueprint
 
 Use [`effect/ui/kit` primitives](/systems/ui-kit) for interactive UI instead of writing focus, keyboard, or ARIA behaviour by hand. Keep native controls when the browser already supplies the behaviour. Find components in [effectcn's `llms.txt`](https://www.effectcn.com/llms.txt) and copy them as written from `/components/<slug>.md`. Tailwind v4 maps their utilities to our CSS tokens. Keep the hot-pink rule; use named tokens instead of arbitrary colour utilities.
@@ -308,25 +193,184 @@ One send follows one path: feature → Message → `update` → named Command �
 
 Render the same component on the server and in the browser. `apps/web/src/server/docs-effect-ui.ts` renders the HTML and encodes the state handoff. The browser entry adopts it, provides the RPC Layer, then reads the URL. Test transitions with `Story`, drive the view with `HtmlScene`, and check hydration in a real browser.
 
-## Worker autonomy ladder
+## Wiki writing
 
-A worker acts at the lowest rung that applies. Climb only when the rung below does not cover the step.
+Write new Brain pages as `.mdfx`. Follow [write-a-wiki-page](/skills/write-a-wiki-page) for prose, visuals, code excerpts, and content-build diagnostics.
 
-- **0 — Do it**: Fix your own red CI, failing hook, or stale git snapshot. Arm a wait watch. Read, edit, and test inside your write scope.
-- **1 — Do it and report**: Commit on your branch. Tighten a test. Edit docs or the Brain. Report what changed and which checks ran.
-- **2 — Ask the desk or owner**: A choice that changes scope, a guarantee, or the design, where the repo does not decide.
-- **3 — Owner sign-off**: Everything in "Needs owner sign-off" below.
-- **Never — Do not do this**: `--no-verify` or any hook bypass. Merging or deploying as a worker. Force-pushing. Secrets or customer data in a PR.
+## Nouns
 
-At rung 2 or 3, ask one question with a recommendation. Keep doing independent work while you wait. Red CI is work, not a question: reproduce it, fix it, and push.
+- **Contract**:
+  - Home: `packages/core/src/contracts.ts`
+  - Runtime job: Shared name, schemas, failure, annotations, and approval setting.
+- **Capability**:
+  - Home: `packages/core/src/inspect-file.ts` or `apps/site/src/capabilities/<name>.ts`
+  - Runtime job: Binds one contract to its server-side handler with `implement`.
+- **Projection**:
+  - Home: `packages/capability/src/to-<surface>.ts`
+  - Runtime job: Expose implemented capabilities on one runtime surface.
+- **Cartridge**:
+  - Home: `packages/<name>/src/`
+  - Runtime job: One Layer with its own infrastructure; it must pass the cartridge test in `VISION.md`.
+- **Machine**:
+  - Home: `packages/core/src/<name>-machine.ts`
+  - Runtime job: Own one finite domain lifecycle.
+- **Feature**:
+  - Home: `apps/web/src/features/<name>/`
+  - Runtime job: Thin route and view that read the Model and send Messages.
+- **System page**:
+  - Home: `.brain/areas/<name>.mdfx` (legacy `.svx` is readable)
+  - Runtime job: Public page at `/systems/<name>` for one system rat-stack ships: what it does, the standard it keeps, and how to check it. The content build rejects a system page without those three sections or outside `.brain/areas/`.
+- **Client**:
+  - Home: `apps/web/src/client/<name>/`
+  - Runtime job: Own the Effect UI component's Model, Messages, update, and named Commands; Commands call an `RpcClient` over the contract group.
 
-Never end a turn "waiting" without a wake. Procedure: `skills/rat-stack-mode/principles/own-your-wait.md`.
+## Packages
 
-## Boundaries and sign-off
+Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or delete the entry in the same change as the workspace.
 
-A child project replaces this section on day one with its own boundaries. This section names changes agents may make directly and changes that need owner approval.
+- **`@rat-stack/catalog`**:
+  - Path: `packages/catalog`
+  - Role: Private monitoring Domain model. `Item` owns observations and Keep/Drop decisions per canonical URL. Its event log is authoritative; `ItemHistory` is a rebuildable summary with cursor-paged event history. `CatalogIndex` writes replay-idempotent `stream:seq` rows through `CatalogStore`; native `Rising`, `RepeatAuthors` and `Suggestions` Queries read that derived index with bounded windows and keyset pages. `RecordSuggestion` queues an outside suggestion as a sighting from source `suggestion:<kind>`; nothing is published until the desk keeps it and opens a content PR. `Feedback` owns private agent reports from `send_feedback`, keyed by a digest of the report: identical reports merge, `ResolveFeedback` and `DismissFeedback` close one with a reason, a later identical report reopens it, and the `FeedbackInbox` Query pages them by status. The memory store runs in stories. The domain package imports only `@alchemy.run/domain` and `effect`; tests also use the test harness.
+- **`@rat-stack/catalog-server`**:
+  - Path: `apps/catalog`
+  - Role: Private Catalog cartridge. Owns `CatalogWorker`, Domain Durable Objects, D1 migrations and index, operator bearer-token middleware, and the suggestion queue and anonymous feedback adapters. Only `apps/site/src/catalog.ts` imports the integration. The main Stack calls `catalogStack` through that seam to bind `CATALOG` and the redacted `CATALOG_OPERATOR_TOKEN` to Mischief. Missing or empty credentials deny access. No catalog contents reach public pages. See `apps/catalog/README.md` for smoke checks, the package-independent fallback and production retention.
+- **`@rat-stack/memes`**:
+  - Path: `packages/memes`
+  - Role: Meme template Domain model. One bounded `TemplateCatalog` event log owns caption lore, provenance, rights, exposure, takedowns, and image references. `MemesReadApi` lists, searches, and gets templates; `MemesOperatorApi` saves lore and images and removes images behind the `MemeOperatorToken` and `ImageVerifier` ports.
+- **`@rat-stack/memes-server`**:
+  - Path: `apps/memes`
+  - Role: Public, unlisted template catalog at `memes.ratstack.sh`. `MemesWorker` serves HTML, Markdown, `/llms.txt`, read-only MCP, and token-gated images; `MemeImages` is the R2 bucket. `apps/infra/alchemy.run.ts` yields both directly. Every response is `noindex`. A saved image needs a rights record, and a public one needs cleared rights. See `apps/memes/README.md` for lore seeding, takedown, and recovery.
+- **`@rat-stack/standards`**:
+  - Path: `packages/standards`
+  - Role: Pure `@alchemy.run/domain` + `effect` fleet standards parity and chaos-recovery RTO model. `RepoStandard` tracks repository pin drifts, expired or unregistered limits, stale open PRs, and orphaned worktrees with `AcknowledgeDrift`, `CharterMigration`, and `ResolveDrift` decisions. `ChaosDrill` tracks Rung 1-3 recovery-time drills (`replay-d1`, `host-failover`, `scheduled-chaos`) and alarms on any lost event or RTO budget regression. Imports only `@alchemy.run/domain` and `effect`.
+- **`@rat-stack/vendor-watch`**:
+  - Path: `packages/vendor-watch`
+  - Role: Pure `@alchemy.run/domain` + `effect` external vendor surface watch model. `VendorSurface` snapshots OpenAPI, MCP, docs, and `llms.txt` surfaces, emits zero events on unchanged digests, computes structured `added`/`removed`/`modified` diffs on change, and records `keep`/`snooze`/`route-to-desk` triage decisions through `VendorChanges`. Imports only `@alchemy.run/domain` and `effect`.
+- **`@rat-stack/steward-server`**:
+  - Path: `apps/steward`
+  - Role: Portable Cloudflare and `celld` Worker cartridge composing `@rat-stack/standards` and `@rat-stack/vendor-watch` into `StewardWorker` with Domain Durable Objects, replayable `StewardIndexDatabase` (SQLite/D1 with divergent-replay triggers), fail-closed `STEWARD_OPERATOR_TOKEN` middleware, `GET /healthz`, Rung 2 live failover drill runner (`runLiveStewardDrill`), and Rung 3 scheduled Cron Trigger (`0 */6 * * *`). Not mounted on `apps/site`. See `apps/steward/README.md` and `.brain/areas/steward.mdfx`.
 
-`SECURITY.md` names the principals, what counts as a real finding, what is intended, and how to rank severity. Read it before a security audit or triage.
-
-- Safe by default: adding a capability in `packages/core` and wiring it into `capabilities`; new or tightened tests; a targeted diagnostic override with a written reason; README, AGENTS.md, and `.brain/` edits; tightening a lint rule; removing a surface by following Keep or cut; adding or changing a dependency at an exact pin, once a cold `pnpm install --frozen-lockfile` and the full gate pass; any change under `apps/infra`, and `pnpm infra:deploy` once `pnpm infra:plan` shows only the intended diff and the gate passes, followed by `pnpm site:smoke`.
-- Needs owner sign-off: any edit to `oxlint.config.ts`, the diagnostics map in `tsconfig.base.json`, `lefthook.yml`, or `scripts/vcs-command-policy.js` that loosens the fence; `pnpm infra:destroy`, and a deploy whose plan replaces or deletes a resource; widening sandbox permissions or adding a runtime that reaches the network; exposing `serve` or `mcp` beyond localhost; vendoring a package as a `file:` tarball; deleting `.agent_sources/` or `vendor/`.
+- **`@rat-stack/capability`**:
+  - Path: `packages/capability`
+  - Role: `defineContract`, `implement`, and the `toCommand`, `toHttpApi`, `toToolkit`, `toRpc`, `toCodeMode`, and browser-safe `toWebMcp` projections. `caller-surfaces` filters MCP and Code Mode by authenticated caller. Also owns authorization, approval, the authority and verdict vectors, `./conformance`, and their Lean proofs
+- **`@rat-stack/agent-front-door`**:
+  - Path: `packages/agent-front-door`
+  - Role: Hosted HTTP/OpenAPI, MCP, A2A and discovery routes, Web Bot Auth directory, `LegacyMcp`, three agent rate limits and optional DNS-AID on the existing zone. Only `apps/site/src/agent-front-door.ts` imports it. The site supplies contracts, auth, content and sandbox services and keeps the shared interest limit. The Swag server owns its global submission limit. Workshop shares session primitives through capability. See the package README for removal and retention.
+- **`@rat-stack/code-mode`**:
+  - Path: `packages/code-mode`
+  - Role: Code Mode host and sandbox adapters. The Cloudflare entry declares `CODE_SANDBOX` and loads a fresh isolated Worker per run. Only `apps/site/src/code-mode.ts` imports the cartridge. The Node entry exposes the subprocess layer. Capability owns the shared projection, service identity and proof-backed policy. See `packages/code-mode/README.md` for the disabled seam and removal steps.
+- **`@rat-stack/core`**:
+  - Path: `packages/core`
+  - Role: Shared contracts and the job-shaped ports that cartridges implement, including intake (`IntakeAdapter`), flags, feedback, suggestions, swag, learning, and `workshop-content` schemas. Owns the `inspectFile` handler, lifecycle machine, and `FileInspector`, the join protocol specs, and the `events-off`, `crash-off`, `intake-off`, and `observability-off` seams. Provider adapters stay out
+- **`@rat-stack/spec`**:
+  - Path: `packages/spec`
+  - Role: Dev-only protocol checks and deterministic Effect replay. `spockLayer` runs Spock 0.18.0 in scoped child processes. Use `spock check` on `.spock` models, `spock prove` with Z3 for induction and `spock trace` for observations from local `workerd` Durable Objects. Keep the checker out of Worker imports.
+- **`@rat-stack/check-harness`**:
+  - Path: `packages/check-harness`
+  - Role: Verdict schema and `runCheck` for operational checks. A crash or an undecodable result becomes a `hold`, never a pass. `gateOutcome` needs a passing exit code and a nonzero control count, and `bindToRequest` refuses evidence from another request. Used by `packages/deploy`.
+- **`@rat-stack/deploy`**:
+  - Path: `packages/deploy`
+  - Role: Deployment driver behind the root `deploy:plan`, `deploy:prod`, `deploy:rollback`, and `state:copy` scripts. `deployPlan`, `deployProd`, `deployRollback`, and `stateCopy` are capabilities. An XState machine classifies the Alchemy plan, asks for approval, applies it, checks live behavior, and saves receipts. A post-deploy watch can roll back Workers. Follow `skills/ship`.
+- **`@rat-stack/database`**:
+  - Path: `packages/database`
+  - Role: Database cartridge: the `RunLog` service and the `DatabaseVendor` choice (D1 or Hyperdrive Postgres), with each vendor's schema, migrations, and resources
+- **`@rat-stack/auth`**:
+  - Path: `packages/auth`
+  - Role: Better Auth cartridge over the chosen `DatabaseVendor`: `Auth`, `CurrentPerson`, and the RPC middleware that provides it; only `Unauthenticated` crosses the wire. `@rat-stack/auth/devtools` adds `runAsPerson`, the dev-only `rat_test_person` capability, and `testPersonLayer`
+- **`@rat-stack/flags`**:
+  - Path: `packages/flags`
+  - Role: Typed flags cartridge: scoped evidence ladders, Config and memory adapters, cartridge-owned Alchemy KV, and a default Durable Object ledger. The DO commits values, receipts, and projection markers together; alarms project to KV. Readers never call the DO. Empty KV uses Config or declared defaults; read failures follow the catalog's `failurePolicy`. `EVENTS_ENABLED` stays deploy-time Config. Core owns declarations and the `flip_feature_flag`, `record_flag_evidence`, and `read_flag_ledger` contracts. Climbs use capability approval; `off` bypasses approval but stays audited. Only the CLI mounts operator capabilities; its default composition has no live ledger. Public readers and the sandbox stay read-only. Follow `packages/flags/README.md` to replace both readers with declared defaults and remove the adapter and its runtime tests.
+- **`@rat-stack/events`**:
+  - Path: `packages/events`
+  - Role: Events cartridge: capture-first request analytics. `withEventCapture` records one `request` event per HTTP request into core's `EventSink` port and owns visitor ids, the visitor salt, identity modes, and query and geography redaction. `src/basin.ts` provides the Basin-backed sink and salt; `src/memory.ts` is the in-memory sink for tests. `@rat-stack/events/site` is the one seam: `apps/site/src/events.ts` is the only file outside the package that imports it, and `rat-stack-boundaries/no-cross-layer-imports` enforces that. Follow `packages/events/README.md` for the fallback, package deletion, lint budget, retention inventory and spec citations. Core owns the `EventSink` port (no-op default), the `RawEvent` wire schemas, `@rat-stack/core/events-off`. Tests are property and model based (`it.prop`, `it.effect.prop`). `EVENTS_ENABLED` (default false) turns capture and the catalog, sink, and pipeline on, and reads `EVENTS_SINK_TOKEN` at deploy time only; off still declares the bucket, stream, and salt so their state survives. `EVENTS_IDENTITY_MODE` picks `daily` or `persistent` visitor ids
+- **`@rat-stack/basin`**:
+  - Path: `packages/basin`
+  - Role: Shared Alchemy declarations for retained R2, Pipelines, and Iceberg storage: `basinStream` and `icebergSink`. Callers supply names, tables, and maintenance settings. Events and intake both import it; it holds no event schemas or intake behavior.
+- **`@rat-stack/tunnel`**:
+  - Path: `packages/tunnel`
+  - Role: Cloudflare Tunnel cartridge for one loopback origin. `tunnelDomain` declares token-free tunnel state, ordered ingress, a host-only cache bypass, and proxied DNS. Callers supply the resource ID and provide `tunnelProviders` alongside the Cloudflare providers. Rat-stack's Stack does not include it. The package README covers connector custody, scoped planning, and removal.
+- **`@rat-stack/private-wiki`**:
+  - Path: `packages/private-wiki`
+  - Role: Private structured corpus wiki cartridge for SKOS taxonomies, atomic claims, and source-cited LLM wikis. Decodes `data/*.jsonl`, `taxonomy/concepts.json`, `scripts/aliases.json`, `llms.txt`, and markdown bodies at the boundary, serves HTML/JSON/Markdown/search/graph/taxonomy/`/healthz` with `noindex, nofollow` and `private` headers, provides a composable `AccessGate` (`?k=` share-key bootstrap into an `HttpOnly; Secure; SameSite=Lax` HMAC-SHA256 cookie, passphrase login/logout, optional Bearer, or `AccessGate.open` for tailnet loopback), and projects read-only bounded `privateWikiCodeMode` capabilities through `@rat-stack/capability` with a surface fence (`["cli", "code-mode", "session"]`) that refuses public/external MCP and HTTP API surfaces. `@rat-stack/private-wiki/node` owns the Effect `FileSystem` loader and static prerenderer; `@rat-stack/private-wiki/off` provides the disabled seam. Rat-stack's public site does not mount it; downstream private corpora wire it in one line against their own private data. All tests use synthetic fixtures.
+- **`@rat-stack/wiki`**:
+  - Path: `packages/wiki`
+  - Role: Domain model for a revisioned public wiki. `ValidateBatch`, `CommitBatch`, and `RollbackToRevision` check the whole candidate through Lore's wiki compiler and refuse private paths, hosts, and secret shapes. `WikiPublicApi` is read-only; `WikiOperatorApi` needs the operator token. In-memory index only. No Worker mounts it.
+- **`@rat-stack/iphone`**:
+  - Path: `packages/iphone`
+  - Role: Private phone cartridge. `iphoneReadSurfaces` projects three reads; `iphoneSurfaces` adds guarded acts and one composed location read. Both are caller MCP and Code Mode only, for authenticated `shitrat-session` principals. The host supplies the `IphoneDriver`, session, and audit ports. `./conformance` runs the versioned adapter vectors against synthetic fixtures. Not mounted on the site or CLI.
+- **`@rat-stack/x`**:
+  - Path: `packages/x`
+  - Role: Seven read-only X lookups through caller MCP and Code Mode. The host supplies the reader, search, session, and audit ports; the cartridge makes no network calls and holds no credentials. `xPacingLayer` is optional. Write ports are declared, but no capability exposes them. Not mounted on the site or CLI.
+- **`@rat-stack/loops`**:
+  - Path: `packages/loops`
+  - Role: Private Domain model that decides what an event does to an open loop. `EventDecision` records the first decision per event and mode; `LoopRunner` classifies through the `LoopClassifier` port, `replayPage` reads history from `EventSource`, and `shadow` mode never changes loops. `LoopsApi` exposes import and history to operators. Tests use synthetic data. Not mounted.
+- **`@rat-stack/mailwatch`**:
+  - Path: `packages/mailwatch`
+  - Role: Host cartridge that reports new inbound mail from watched senders to a named desk, with an optional unanswered-reply backstop. The host supplies `MailboxSources` and `Delivery` and runs `tick` on a timer. Delivery is at least once; dedupe by `fireId`. `./sqlite` persists Domain state, `./off` keeps the tick command, and Spock and Lean models check it. No site binding.
+- **`@rat-stack/mailwatch-gmail-mirror`**:
+  - Path: `packages/mailwatch-gmail-mirror`
+  - Role: Read-only `MailboxSources` adapter over a local Gmail mirror, one SQLite index per account. The host passes the root and account list. It opens each index read-only and never calls Gmail.
+- **`@rat-stack/judge-router`**:
+  - Path: `packages/judge-router`
+  - Role: Reusable rules-first bounded decision routing cartridge with a redacted shadow judge, atomic admission ledger, and promotion scorecards. Pure application code computes the legal action menu and runs the deterministic `v0` baseline first; singleton menus short-circuit with zero model calls. Enforces a strict `onExcessProperty: "error"` `JudgeState` fence and `<32K` token ceiling before invoking any `Judge` adapter, averages `choice` options in canonical and reversed order (`canonical-reverse-mean-v1`), and atomically claims `(sourceRevision, contextRevision, questionSetVersion)` before paid calls with per-pass caps and zero automatic retries on `pending` or HTTP `429`. `@rat-stack/judge-router/typesafe` provides the pinned TypeSafe adapter (`jev-1.13.0`, refusing moving aliases and response model drift); `@rat-stack/judge-router/node` provides the built-in `node:sqlite` WAL admission ledger and `0600` JSONL receipt sink; `@rat-stack/judge-router/eval` provides separated `synthetic`/`explicit`/`inferred` cohort scorecards, exact 95% Clopper–Pearson intervals, Wilson lower bounds, planted-bug mutation checks, and promotion verdicts over `@rat-stack/capability/conformance`; `@rat-stack/judge-router/off` provides the rules-only disabled seam. `spec/JudgeAdmission.spock` model-checks the admission and non-interference invariants. All tests use synthetic fixtures.
+- **`@rat-stack/turbo-cache`**:
+  - Path: `packages/turbo-cache`
+  - Role: Thin project declaration of `alchemy-turbo-cache` `0.1.0`, pinned to Git commit `f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`. The external package owns the binary-protocol Worker, lifecycle-expiring R2 bucket, team-scoped writer and opt-in reader credentials and read-only state-to-stdin handoff. Its Git `prepare` builds exports during installation, authorized by the package-specific `allowBuilds` entry. Rat-stack supplies prefix `TurboCache`, team and reader `rat-stack`, seven-day retention and prod-only resource retention. The Stack includes it with `yield* turboCache`. The local seam test preserves the exact four resource FQNs and both credential handoffs, including reader PUT refusal; the README records trust limits and removal steps.
+- **`@rat-stack/observability`**:
+  - Path: `packages/observability`
+  - Role: Private native tracing, Worker telemetry and sampling, request logs and redacted incidents. Only `apps/site/src/observability.ts` and `apps/web/src/observability.ts` import the cartridge. Both can switch to `@rat-stack/core/observability-off`. HTTP privacy stays in the site and applies independently. Crash archiving stays in `@rat-stack/crash`. See `packages/observability/README.md` for removal.
+- **`@rat-stack/workshop`**:
+  - Path: `packages/workshop`
+  - Role: Isolated Tokenmaxx attendee directory and setup help. The `Workshop` Worker binds `WorkshopLegacyMcp` and `WorkshopHelpDesk`. Operator tools are HTTP-only. Only `apps/site/src/workshop.ts` imports this package. The Stack yields its default export. Public pages, signup and inbound forwarding remain independent. See `packages/workshop/README.md` for removal and state retention.
+- **`@rat-stack/crash`**:
+  - Path: `packages/crash`
+  - Role: Private crash-trace archive: trace schemas, `captureCrashes`, and the R2 archive layer (`@rat-stack/crash/r2`). The package owns `MischiefCrashTail`, its listener and `MischiefCrashBucket` (retained in prod). Only `apps/site/src/crash.ts` imports the cartridge. Re-export from `@rat-stack/core/crash-off` there to remove it. See `packages/crash/README.md`
+- **`@rat-stack/interest`**:
+  - Path: `packages/interest`
+  - Role: Signup, confirmation, application delivery and retention on Mischief. The cartridge binds the existing Interest and InterestIndex Durable Objects and schedules the five-minute reconciliation sweep. Only `apps/site/src/interest.ts` imports it. The site supplies page rendering and the shared IP limiter and keeps unsubscribe forwarding. See `packages/interest/README.md` before removing any bindings.
+- **`@rat-stack/intake-live`**:
+  - Path: `packages/intake-live`
+  - Role: Live adapters for core's intake ports (`IntakeAdapter`): signed single-use tickets, contact answers sealed with a per-contact key, erasure, abuse scoring through Judge Router, and an optional Basin mirror in `./basin`. Only `apps/site/src/intake-live.ts` imports it (re-exporting `@rat-stack/core/intake-off` removes it). `packages/interest` takes the adapter as a parameter, and `apps/site/src/site-tickets.ts` uses it for suggestions and swag when Interest is removed.
+- **`@rat-stack/swag`**:
+  - Path: `packages/swag`
+  - Role: Swag Domain model, Shelf inventory and shipment history, contact and evidence schemas, vault migrations and Lean inventory proofs. The operator scripts and specification checks use this library independently of the server.
+- **`@rat-stack/swag-server`**:
+  - Path: `apps/swag`
+  - Role: SwagWorker, the D1 vault connection and the public intake adapters. Only `apps/site/src/swag.ts` imports the server. The main Stack calls `swagStack(mischief)` through that seam. The site keeps page copy, citation lookup, privacy and `INTEREST_PER_IP` (1004). The cartridge owns `SWAG_SUBMIT_GLOBAL` (1005). See `apps/swag/README.md` before disconnecting the retained Worker, Shelf or vault.
+- **`@rat-stack/subscriber-delivery`**:
+  - Path: `packages/subscriber-delivery`
+  - Role: External subscriber intake and confirmation adapter; implements core's job-shaped `SubscriberIntake` and `SubscriberConfirm` ports, provided by the Worker, never imported by core
+- **`@rat-stack/learn`**:
+  - Path: `packages/learn`
+  - Role: Source-derived public concept deck and the learning lifecycle. Stateless capabilities return compact progress; `@rat-stack/learn/local` owns the local JSONL adapter and capabilities. The CLI provides the filesystem platform for core's `LearnerProgress` port.
+- **`@rat-stack/learn-feedback`**:
+  - Path: `packages/learn-feedback`
+  - Role: Learner device approval and authenticated card feedback. Only `apps/site/src/learn-feedback.ts` imports the cartridge. The main Stack provides its private `LearnFeedbackAuth` Worker through that seam. With `AUTH_ENABLED` off, the foundation still declares `LearnFeedback-d1` and `LearnFeedbackSecret`. Anonymous `send_feedback` stays with Catalog. See `packages/learn-feedback/README.md` for removal and retention.
+- **`@rat-stack/code-snippets`**:
+  - Path: `packages/code-snippets`
+  - Role: Build-only pipeline for source-checked code excerpts: fence parsing, pinned commits and ranges, drift diagnostics, and highlighting. `./git`, `./shiki`, and `./plain` are adapters; `./fetch` backs `pnpm sources:fetch`. `apps/site/scripts` uses it. No Worker imports it.
+- **`@rat-stack/og`**:
+  - Path: `packages/og`
+  - Role: Build-only social cards. Renders 1200×630 PNGs with bundled fonts and emoji. The site export and Website prerender builds check cards and HTML metadata against their published routes. Workers serve generated assets and never import the package.
+- **`@rat-stack/motion`**:
+  - Path: `packages/motion`
+  - Role: Easing, tweens, fixed-step springs and interpolation in dependency-free TypeScript. `@rat-stack/motion/effect-ui` adds Model schemas, messages, `advance`, frame scheduling and reduced-motion handling. Effect UI and Effect are optional peers.
+- **`@rat-stack/lore`**:
+  - Path: `packages/lore`
+  - Role: Public content graph and traversal service. `./wiki-compiler` checks links, budgets, and glossary use for the content build and `@rat-stack/wiki`
+- **`@rat-stack/devtools`**:
+  - Path: `packages/devtools`
+  - Role: 🐀 devtools cartridge: `CallLog`, `record`, and the `rat_*` capabilities that list, read, dispatch, replay, and diff capability calls
+- **`@rat-stack/web`**:
+  - Path: `apps/web`
+  - Role: Effect UI on Vite, deployed as `Website` through `Cloudflare.Website.Vite` (`apps/web/src/website.ts`). Vite builds browser entries and the asset manifest, then builds the Worker `fetch` function and prerenders `prerenderPaths` through it. Cross-page links load a fresh document with its own hydration props and state. See `.brain/areas/web.mdfx`. Commands at `/search` use an Effect `RpcClient` over `toRpcGroup`. `src/server/website-bindings.ts` forwards `/rpc` to the private `RpcBackend`. In dev, `#backend` serves `/rpc` in process and exposes `/__rat/rpc` for the overlay and `/__rat/mcp` for `rat_*` tools. The production bundle test verifies that dev modules and test people stay out. Include the resource in the Stack with `const website = yield* Website;`.
+- **`@rat-stack/cli`**:
+  - Path: `apps/cli`
+  - Role: Composition root: one command per capability (`inspectFile` is also `stats`), plus `catalog`, `openapi`, `serve [--devtools]`, `mcp [--code-mode] [--devtools]`, `intake`, and `verify`. Also builds the published `ratstack` npm package: `src/ratstack.ts` bundles the local learn commands and a learn-only `mcp` into `dist/npm` with Vite. `test/ratstack.e2e.test.ts` proves the package holds no devtools and serves only the learn tools
+- **`@rat-stack/infra`**:
+  - Path: `apps/infra`
+  - Role: Alchemy Stack: the project's cloud footprint as one Effect program
+- **`@rat-stack/site`**:
+  - Path: `apps/site`
+  - Role: Cloudflare Worker: the public site, agent discovery, and sandboxed execute surface
+  - Startup report: `scripts/startup-report.ts` measures Alchemy's actual upload for each Worker. It follows static imports from each entry, counts shared chunks once and excludes dynamic-only chunks. It logs entry, static startup and total upload bytes, the change since the last run, and the share of Cloudflare's real limit (64 MiB uncompressed per Worker; startup must finish within 1 second). Size never fails the build. It warns past half of Cloudflare's limit. The behaviour checks still fail: no auth code in the public Worker, no build-only modules, Workshop isolation, and lazy learning code. Growing page data stays in static assets outside the startup code. Measurement and profiling: `apps/site/STARTUP.md`.

@@ -3,6 +3,8 @@ import { Effect, Schema } from "effect";
 import { VerdictSchema } from "./verdict.js";
 import type { Verdict } from "./verdict.js";
 
+const decodeVerdict = Schema.decodeEffect(Schema.fromJsonString(VerdictSchema));
+
 export const readOutput = Effect.fn("Check.readOutput")(function* readOutput(
   check: string,
   output: string,
@@ -26,9 +28,9 @@ export const readOutput = Effect.fn("Check.readOutput")(function* readOutput(
     return unknownOutput;
   }
 
-  const verdict = yield* Schema.decodeEffect(
-    Schema.fromJsonString(VerdictSchema)
-  )(trimmed).pipe(Effect.orElseSucceed(() => unknownOutput));
+  const verdict = yield* decodeVerdict(trimmed).pipe(
+    Effect.orElseSucceed(() => unknownOutput)
+  );
 
   return verdict.check === check ? verdict : unknownOutput;
 });

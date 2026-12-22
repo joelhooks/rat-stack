@@ -1,22 +1,20 @@
 import { expect, it } from "@effect/vitest";
-import { ContactRefSchema, IntakeEvents } from "@rat-stack/core/intake";
-import type { ContactRef, IntakeStatement } from "@rat-stack/core/intake";
+import { ContactRefSchema } from "@rat-stack/core/intake";
+import type { ContactRef } from "@rat-stack/core/intake";
 import {
   IntakeApplications,
   JoinContactStore,
 } from "@rat-stack/core/join-interest";
 import type { IntakeApplication } from "@rat-stack/core/join-interest";
-import {
-  makeMemoryIntakeVault,
-  sealedIntakeEventsLayer,
-} from "@rat-stack/intake-live";
 import { Deferred, Effect, Option, Layer, Ref, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { makeMemoryIntakeVault } from "../../core/test/fixtures/intake-vault-memory.js";
 import {
   applicationReadConcurrency,
   intakeApplicationsLayer,
 } from "../src/applications.js";
+import type { ApplicationHistory } from "../src/applications.js";
 
 type Kind = "live" | "vault-erased" | "erased-indexed" | "legacy";
 
@@ -32,39 +30,33 @@ const contactRef = (index: number): ContactRef =>
 
 const submissionFor = (index: number) => `synthetic-submission-${index}`;
 
-const statementsFor = (index: number): readonly IntakeStatement[] => {
-  const context = {
-    intake: "tokenmaxx",
-    submissionId: submissionFor(index),
-  } as const;
+const historyKey = "synthetic-history-key";
 
-  const actor = contactRef(index);
-  const timestamp = "2026-10-01T18:00:00.000Z";
+const SyntheticHistory = Schema.fromJsonString(
+  Schema.Struct({ contactRef: ContactRefSchema, submissionId: Schema.String })
+);
 
-  const id = (suffix: number) =>
-    `0199a000-0000-7000-8000-${String(index * 10 + suffix).padStart(12, "0")}`;
+const unseal: ApplicationHistory["unseal"] = Effect.fnUntraced(
+  function* openSyntheticHistory(rows, key) {
+    expect(key).toBe(historyKey);
+    expect(rows).toHaveLength(1);
 
-  return [
-    {
-      actor,
-      context,
-      id: id(1),
-      object: "tokenmaxx/consents/share",
-      result: true,
-      timestamp,
-      verb: "consented",
-    },
-    {
-      actor,
-      context,
-      id: id(2),
-      object: "tokenmaxx/intake",
-      result: { held: false, score: 0, signals: [] },
-      timestamp,
-      verb: "submitted",
-    },
-  ];
-};
+    const opened = yield* Schema.decodeEffect(SyntheticHistory)(
+      rows[0]?.sealed ?? ""
+    ).pipe(Effect.orDie);
+
+    return {
+      ...opened,
+      answers: {},
+      hold: false,
+      score: 0,
+      share: true,
+      signals: [],
+      source: "agent" as const,
+      submittedAt: "2026-10-01T18:00:00.000Z",
+    };
+  }
+);
 
 const build = Effect.fnUntraced(function* build(
   mix: readonly Kind[],
@@ -72,15 +64,9 @@ const build = Effect.fnUntraced(function* build(
 ) {
   const vault = yield* makeMemoryIntakeVault;
 
-  const base = yield* Layer.build(
-    Layer.mergeAll(
-      JoinContactStore.testLayer,
-      sealedIntakeEventsLayer.pipe(Layer.provide(vault.layer))
-    )
-  );
+  const base = yield* Layer.build(JoinContactStore.testLayer);
 
   const contacts = yield* JoinContactStore.pipe(Effect.provideContext(base));
-  const events = yield* IntakeEvents.pipe(Effect.provideContext(base));
   const indexed = yield* Ref.make<readonly string[]>([]);
   const idCalls = yield* Ref.make(0);
 
@@ -103,7 +89,18 @@ const build = Effect.fnUntraced(function* build(
     }
 
     if (kind === "live") {
-      yield* events.record(statementsFor(index));
+      const actor = contactRef(index);
+      const history = vault.vault(actor);
+      yield* history.intakeKey(historyKey);
+      yield* history.intakeStore([
+        {
+          id: submissionId,
+          sealed: yield* Schema.encodeEffect(SyntheticHistory)({
+            contactRef: actor,
+            submissionId,
+          }),
+        },
+      ]);
     }
 
     if (kind !== "legacy") {
@@ -124,23 +121,15 @@ const build = Effect.fnUntraced(function* build(
           Ref.update(idCalls, (n) => n + 1).pipe(
             Effect.andThen(Ref.get(indexed))
           ),
-        (actor) => ({
-          intakeRead: () =>
-            gate("vault").pipe(
-              Effect.andThen(vault.contents),
-              Effect.map((all) => {
-                const held = all.get(actor);
-
-                return {
-                  key: held?.key,
-                  rows: [...(held?.rows ?? [])].map(([id, sealed]) => ({
-                    id,
-                    sealed,
-                  })),
-                };
-              })
-            ),
-        })
+        {
+          unseal,
+          vault: (actor) => ({
+            intakeRead: () =>
+              gate("vault").pipe(
+                Effect.andThen(vault.vault(actor).intakeRead())
+              ),
+          }),
+        }
       ).pipe(Layer.provide(Layer.succeed(JoinContactStore, slowContacts)))
     )
   );

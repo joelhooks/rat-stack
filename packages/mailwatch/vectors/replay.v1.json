@@ -1,0 +1,1555 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "exact-sender-fires",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sender-match-ignores-case",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["BILLING@Example.TEST"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "Billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unwatched-sender-is-silent",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "other@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": []
+      }
+    },
+    {
+      "id": "missing-sender-is-silent",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": []
+      }
+    },
+    {
+      "id": "outbound-mail-is-silent",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "outbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": []
+      }
+    },
+    {
+      "id": "domain-selector-matches-only-that-domain",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "apex",
+                "threadId": "thread-1",
+                "from": "a@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "child",
+                "threadId": "thread-1",
+                "from": "a@mail.example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "deep",
+                "threadId": "thread-1",
+                "from": "a@one.mail.example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "lookalike",
+                "threadId": "thread-1",
+                "from": "a@notexample.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "apex"
+          }
+        ]
+      }
+    },
+    {
+      "id": "wildcard-selector-matches-subdomains-not-the-apex",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["@*.example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "apex",
+                "threadId": "thread-1",
+                "from": "a@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "child",
+                "threadId": "thread-1",
+                "from": "a@mail.example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "deep",
+                "threadId": "thread-1",
+                "from": "a@one.mail.example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "lookalike",
+                "threadId": "thread-1",
+                "from": "a@notexample.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "child"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "deep"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exclusion-beats-inclusion",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["@example.test"],
+          "sources": ["sample-inbox"],
+          "excludeSenders": ["billing@example.test"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "desk@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "subject-term-is-a-case-insensitive-substring",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "subjectTerms": ["INVOICE"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic note"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "body-term-matches-without-a-subject-match",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "subjectTerms": ["overdue"],
+          "bodyTerms": ["trail marker"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice",
+                "body": "A synthetic Trail Marker."
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice",
+                "body": "Nothing here."
+              },
+              {
+                "messageId": "m3",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Overdue"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "body-term-widens-an-empty-subject-list",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "subjectTerms": [],
+          "bodyTerms": ["marker"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice",
+                "body": "marker"
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-subject-list-alone-matches-nothing",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "subjectTerms": []
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": []
+      }
+    },
+    {
+      "id": "known-thread-still-fires-for-a-new-message",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1555200000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "repeated-message-id-fires-once",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-message-in-two-accounts-fires-once",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox", "second-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          },
+          {
+            "account": "second-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "m2",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "second-inbox",
+            "kind": "Inbound",
+            "messageId": "m2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "window-bounds-are-inclusive",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "before",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 999,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "since",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "until",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 2000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "after",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 2001,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ],
+        "window": {
+          "since": 1000,
+          "until": 2000
+        }
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "since"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "until"
+          }
+        ]
+      }
+    },
+    {
+      "id": "default-window-is-fourteen-days",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "older",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 518399999,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "edge",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 518400000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "edge"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-deadline-never-reports-unanswered",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1296000000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "missed-deadline-reports-unanswered",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1555200000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Unanswered",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deadline-exactly-at-the-check-is-due",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Unanswered",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deadline-after-the-check-is-not-due",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600001,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "invite-fires-inbound-but-never-unanswered",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1555200000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice",
+                "invite": true
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-before-the-deadline-answers",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1468800000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "r1",
+                "threadId": "thread-1",
+                "from": "reader@example.test",
+                "to": ["billing@example.test"],
+                "date": 1472400000,
+                "direction": "outbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "late-reply-before-the-check-answers",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1468800000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "r1",
+                "threadId": "thread-1",
+                "from": "reader@example.test",
+                "to": ["billing@example.test"],
+                "date": 1724400000,
+                "direction": "outbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-at-the-inbound-time-does-not-answer",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1468800000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "r1",
+                "threadId": "thread-1",
+                "from": "reader@example.test",
+                "to": ["billing@example.test"],
+                "date": 1468800000,
+                "direction": "outbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Unanswered",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-in-another-thread-does-not-answer",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1468800000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "r1",
+                "threadId": "thread-2",
+                "from": "reader@example.test",
+                "to": ["billing@example.test"],
+                "date": 1555200000,
+                "direction": "outbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Unanswered",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-after-the-replay-horizon-does-not-answer",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"],
+          "replyWithinMs": 86400000
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1468800000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              },
+              {
+                "messageId": "r1",
+                "threadId": "thread-1",
+                "from": "reader@example.test",
+                "to": ["billing@example.test"],
+                "date": 1724400000,
+                "direction": "outbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ],
+        "window": {
+          "since": 1382400000,
+          "until": 1641600000
+        }
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          },
+          {
+            "account": "sample-inbox",
+            "kind": "Unanswered",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mirror-exactly-two-hours-behind-is-fresh",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1720800000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Fires",
+        "notices": [
+          {
+            "account": "sample-inbox",
+            "kind": "Inbound",
+            "messageId": "m1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mirror-over-two-hours-behind-is-refused",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1720799999,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Refused",
+        "reason": "source-stale"
+      }
+    },
+    {
+      "id": "never-synced-mirror-is-refused",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": null,
+            "messages": []
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Refused",
+        "reason": "source-stale"
+      }
+    },
+    {
+      "id": "one-stale-account-refuses-the-whole-replay",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox", "second-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          },
+          {
+            "account": "second-inbox",
+            "syncedAt": null,
+            "messages": []
+          }
+        ]
+      },
+      "expect": {
+        "_tag": "Refused",
+        "reason": "source-stale"
+      }
+    },
+    {
+      "id": "future-window-is-refused",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ],
+        "window": {
+          "since": 0,
+          "until": 1728000001
+        }
+      },
+      "expect": {
+        "_tag": "Refused",
+        "reason": "invalid-window"
+      }
+    },
+    {
+      "id": "reversed-window-is-refused",
+      "now": 1728000000,
+      "input": {
+        "watch": {
+          "id": "watch-1",
+          "owner": "sample/desk",
+          "senders": ["billing@example.test"],
+          "sources": ["sample-inbox"]
+        },
+        "mailboxes": [
+          {
+            "account": "sample-inbox",
+            "syncedAt": 1728000000,
+            "messages": [
+              {
+                "messageId": "m1",
+                "threadId": "thread-1",
+                "from": "billing@example.test",
+                "to": ["reader@example.test"],
+                "date": 1641600000,
+                "direction": "inbound",
+                "subject": "Synthetic invoice"
+              }
+            ]
+          }
+        ],
+        "window": {
+          "since": 2,
+          "until": 1
+        }
+      },
+      "expect": {
+        "_tag": "Refused",
+        "reason": "invalid-window"
+      }
+    }
+  ]
+}

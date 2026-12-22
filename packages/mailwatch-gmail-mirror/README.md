@@ -38,6 +38,6 @@ An index without `arrival_seq` is `SourceUnavailable` until the mirror migrates 
 - `direction` is `outbound` when the message carries SENT, including mail to yourself that also carries INBOX.
 - `repliesIn(threadId, since)` returns messages in the thread after `since` that carry SENT and not DRAFT. A sent reply still counts if it was later trashed or deleted.
 
-## Removal
+## Remove the cartridge
 
 Nothing in rat-stack imports this package. A host that drops it keeps its tick command through `@rat-stack/mailwatch/off`, and the cartridge-removal matrix checks that.

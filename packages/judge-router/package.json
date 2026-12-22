@@ -1,0 +1,79 @@
+{
+  "name": "@rat-stack/judge-router",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./typesafe": {
+      "types": "./src/typesafe.ts",
+      "import": "./dist/typesafe.js",
+      "default": "./dist/typesafe.js"
+    },
+    "./node": {
+      "types": "./src/node.ts",
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
+    },
+    "./eval": {
+      "types": "./src/eval.ts",
+      "import": "./dist/eval.js",
+      "default": "./dist/eval.js"
+    },
+    "./check": {
+      "types": "./src/check.ts",
+      "default": "./dist/check.js"
+    },
+    "./off": {
+      "types": "./src/off.ts",
+      "import": "./dist/off.js",
+      "default": "./dist/off.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/judge-router... run --silent build",
+    "eval:replay": "node scripts/eval-replay.ts",
+    "preeval:replay": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/judge-router... run --silent build"
+  },
+  "dependencies": {
+    "@rat-stack/capability": "workspace:*",
+    "@rat-stack/check-harness": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@rat-stack/spec": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Route bounded decisions rules-first with a redacted shadow judge, atomic admission ledger, and promotion scorecards.",
+      "resources": {
+        "summary": "Judge port, atomic admission ledger (memory or Node SQLite WAL), TypeSafe pinned adapter, and scorecard evaluator",
+        "sourcePath": "packages/judge-router/src/router.ts",
+        "exportName": "makeJudgeRouter"
+      },
+      "pullOut": "Replace the consumer seam with direct rules-only evaluation (or re-export `@rat-stack/judge-router/off` while installed), remove the dependency, and delete `packages/judge-router`.",
+      "retainedState": "Private admission SQLite databases, immutable receipt logs, and per-app Lockjaw API keys require separate authorized disposal."
+    }
+  }
+}

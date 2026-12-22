@@ -42,6 +42,7 @@ Keep sealed readings with the decoder that created them. The gate treats a copy 
 - Start a todo list with reading the principles index below.
 - Open every leaf that bears on a decision. Report which rules changed which choices.
 - Name the data shape, authoritative store, copies calculated from it, and writer before writing code.
+- Before storing a field that describes a person, complete the checklist in `skills/rat-stack-mode/principles/scope-private-data.md`. [Crypto-shredding](/systems/crypto-shredding) is the standard.
 - Reuse stores when their facts and operation guarantees fit. Reporting does not justify gating unrelated execution.
 - Measure before setting a timeout, rate cap, batch size, or concurrency limit. Put the baseline first; requested values remain hypotheses.
 
@@ -70,7 +71,7 @@ Leaves live in the repo; read them from a checkout.
 - `skills/rat-stack-mode/principles/name-the-system-of-record.md`: adding stores, caches, aggregates, or nightly reports.
 - `skills/rat-stack-mode/principles/store-source-facts.md`: capturing observations or interpreting missing fields.
 - `skills/rat-stack-mode/principles/keep-execution-receipts.md`: recording runs or claiming an operation succeeded.
-- `skills/rat-stack-mode/principles/scope-private-data.md`: handling identities, credentials, logs, or analytics.
+- `skills/rat-stack-mode/principles/scope-private-data.md`: handling identities, credentials, logs, or analytics; storing or erasing personal data.
 - `skills/rat-stack-mode/principles/version-content-artifacts.md`: writing public content or quoting code.
 - `skills/rat-stack-mode/principles/no-dual-writes.md`: copying a fact across stores or maintaining a read model.
 - `skills/rat-stack-mode/principles/validate-before-durable-write.md`: recording rows, events, or snapshots.

@@ -2,6 +2,20 @@ import { CafeDirectory } from "@rat-stack/core";
 import { AssetReadError, CafeData } from "@rat-stack/core/contracts";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 
+const decodeCafeManifest = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      generation: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
+    })
+  )
+);
+
+const decodeCafeAsset = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({ data: CafeData, generation: Schema.String })
+  )
+);
+
 export const localCafeDirectoryLayer = Layer.effect(
   CafeDirectory,
   Effect.gen(function* makeLocalCafeDirectory() {
@@ -11,17 +25,7 @@ export const localCafeDirectoryLayer = Layer.effect(
     const manifestPath = paths.join(directory, "manifest.json");
 
     const data = fs.readFileString(manifestPath).pipe(
-      Effect.flatMap(
-        Schema.decodeEffect(
-          Schema.fromJsonString(
-            Schema.Struct({
-              generation: Schema.String.check(
-                Schema.isPattern(/^[0-9a-f]{64}$/u)
-              ),
-            })
-          )
-        )
-      ),
+      Effect.flatMap(decodeCafeManifest),
       Effect.mapError(
         (cause) =>
           new AssetReadError({ cause, path: manifestPath, reason: "provider" })
@@ -35,13 +39,7 @@ export const localCafeDirectoryLayer = Layer.effect(
         );
 
         return fs.readFileString(path).pipe(
-          Effect.flatMap(
-            Schema.decodeEffect(
-              Schema.fromJsonString(
-                Schema.Struct({ data: CafeData, generation: Schema.String })
-              )
-            )
-          ),
+          Effect.flatMap(decodeCafeAsset),
           Effect.mapError(
             (cause) => new AssetReadError({ cause, path, reason: "provider" })
           ),

@@ -156,7 +156,7 @@ const decodeMatchingIds = Schema.decodeUnknownSync(
 );
 
 export const openIndex = (file: string) =>
-  new DatabaseSync(file, { readOnly: true });
+  new DatabaseSync(file, { readOnly: true, timeout: 10_000 });
 
 const withIndex = <A>(
   file: string,

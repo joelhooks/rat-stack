@@ -33,6 +33,7 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@rat-stack/basin": "workspace:*",
     "@rat-stack/core": "workspace:*",
+    "@rat-stack/judge-router": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"
   },
@@ -41,5 +42,20 @@
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Sign intake tickets, seal and open application statements, and score applications for abuse.",
+      "systems": [
+        "interest"
+      ],
+      "resources": {
+        "summary": "IntakeAdapter implementation; no provisioned resources",
+        "sourcePath": "packages/intake-live/src/intake-live.ts",
+        "exportName": "liveIntakeAdapter"
+      },
+      "pullOut": "Point apps/site/src/intake-live.ts at @rat-stack/core/intake-off, then remove the dependency and the package.",
+      "retainedState": "Sealed statements and their keys stay in the Interest Durable Objects and cannot be opened, delivered or erased while the adapter is off."
+    }
   }
 }

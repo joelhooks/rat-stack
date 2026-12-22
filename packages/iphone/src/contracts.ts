@@ -1,6 +1,5 @@
 import type { AuthorizationSpec } from "@rat-stack/capability/authorize";
 import { defineContract } from "@rat-stack/capability/contract";
-import { Schema } from "effect";
 
 import {
   ActFailure,
@@ -12,11 +11,11 @@ import {
   LaunchAppInput,
   Jpeg,
   PersonLocation,
+  PersonLocationFailure,
   PersonLocationInput,
   ReadFailure,
   ReadInput,
   ScreenshotInput,
-  SystemAlert,
   TapElementInput,
 } from "./driver.js";
 
@@ -104,10 +103,10 @@ export const iphonePersonLocationContract = defineContract(
   {
     ...shared,
     annotations: { readOnly: true, openWorld: true },
-    failure: Schema.Union([ReadFailure, SystemAlert]),
+    failure: PersonLocationFailure,
     input: PersonLocationInput,
     output: PersonLocation,
     description:
-      "Read the served person's verified map location and restore the previous foreground. Set select to true for live freshness and a street-level map; defaults to false.",
+      "Read the served person's verified map location and restore the previous foreground. Set select to true for live freshness, a street-level map, and the area when available; defaults to false.",
   }
 );

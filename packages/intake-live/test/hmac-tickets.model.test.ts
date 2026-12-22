@@ -11,12 +11,7 @@ import * as Arbitrary from "effect/Arbitrary";
 import { Base64Url } from "effect/encoding";
 import { TestClock } from "effect/testing";
 
-import {
-  hmacIntakeTicketLayer,
-  PAGE_TICKET_PLACEHOLDER,
-  TicketBindings,
-  withPageTicket,
-} from "../src/index.js";
+import { hmacIntakeTicketLayer, TicketBindings } from "../src/index.js";
 
 const sources = [
   PAGE_TICKET_SOURCE,
@@ -268,26 +263,6 @@ describe("hmac intake tickets", () => {
       );
 
       expect(refused.reason).toBe("unknown");
-    }).pipe(Effect.provide(hmacTickets(secret)))
-  );
-
-  it.effect("fill every page placeholder with one fresh page ticket", () =>
-    Effect.gen(function* pageTicket() {
-      const tickets = yield* IntakeTicket;
-
-      const page = yield* withPageTicket(
-        `ticket ${PAGE_TICKET_PLACEHOLDER} again ${PAGE_TICKET_PLACEHOLDER}`
-      );
-
-      const [, first, , second] = page.split(" ");
-
-      expect(first).toBe(second);
-      expect(page).not.toContain(PAGE_TICKET_PLACEHOLDER);
-      expect(yield* tickets.verify(first ?? "", "submission-0")).toStrictEqual({
-        mintedAt: 0,
-        source: PAGE_TICKET_SOURCE,
-      });
-      expect(yield* withPageTicket("no placeholder")).toBe("no placeholder");
     }).pipe(Effect.provide(hmacTickets(secret)))
   );
 });

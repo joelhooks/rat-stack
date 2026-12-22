@@ -177,7 +177,7 @@ describe("serve routes", () => {
           Layer.provideMerge(devtoolsLayer()),
           Layer.provide(Layer.merge(PromptLibrary.layer([]), noCafe)),
           Layer.provide(
-            FileInspector.layer.pipe(Layer.provide(NodeServices.layer))
+            Layer.provideMerge(FileInspector.layer, NodeServices.layer)
           )
         )
       )

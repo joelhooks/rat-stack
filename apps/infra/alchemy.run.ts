@@ -1,8 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle/Providers";
-import MemesWorker, { MemeImages } from "@rat-stack/memes-server/memes-worker";
-import { turboCache } from "@rat-stack/turbo-cache";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
 import { retain } from "alchemy/RemovalPolicy";
@@ -20,7 +18,9 @@ import { swagStack } from "../site/src/swag.js";
 import Mischief from "../site/src/worker.js";
 import Workshop from "../site/src/workshop.js";
 import { Website } from "../web/src/website.js";
+import { memesStack, memesTakedownMail } from "./src/memes.js";
 import { ratstackState } from "./src/state-store.js";
+import { turboCache } from "./src/turbo-cache.js";
 
 const gateway = Effect.gen(function* declareGateway() {
   const website = yield* Website;
@@ -134,21 +134,7 @@ export default Alchemy.Stack(
         retain()
       );
 
-      if (stage === "prod") {
-        yield* Cloudflare.Email.Rule("MemesTakedownForwardRule", {
-          actions: [{ type: "forward", value: [address.email] }],
-          enabled: true,
-          matchers: [
-            {
-              field: "to",
-              type: "literal",
-              value: "memes-takedown@ratstack.sh",
-            },
-          ],
-          name: "memes-takedown",
-          zone: routing.zoneId,
-        }).pipe(retain(stage === "prod"));
-      }
+      yield* memesTakedownMail({ address, routing, stage });
 
       yield* Cloudflare.DNS.Dnssec("RatstackDnssec", {
         status: "active",
@@ -169,15 +155,13 @@ export default Alchemy.Stack(
 
     const swag = yield* swagStack(mischief);
 
-    const memeImages = yield* MemeImages;
-    const memes = yield* MemesWorker.pipe(retain(stage === "prod"));
+    const memes = yield* memesStack(stage);
 
     return {
       ...gatewayUrls,
       ...catalog,
       ...swag,
-      memesUrl: memes.url,
-      memeImageBucket: memeImages.bucketName,
+      ...memes,
     };
   }).pipe(Effect.provide(feedbackStack))
 );

@@ -4,6 +4,10 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  cartridgeDirectory,
+  unmountedCartridges,
+} from "../../../scripts/cartridge-seams.ts";
 import { lintFixtureTests } from "./oxlint-fixture-batch.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
@@ -205,6 +209,135 @@ describe("architecture boundary rules", () => {
 
         fixture("packages/code-mode/test", source).passes();
       }
+    }
+  );
+
+  lintTest(
+    "lets only the site seam import the live intake cartridge",
+    (fixture) => {
+      for (const source of [
+        'import { liveIntakeAdapter } from "@rat-stack/intake-live";',
+        'export { IntakeBasin } from "@rat-stack/intake-live/basin";',
+        'const live = import("@rat-stack/intake-live");',
+        'export * from "../../../../packages/intake-live/src/intake-live.js";',
+      ]) {
+        for (const area of [
+          "apps/site/src",
+          "apps/site/test",
+          "packages/interest/src",
+          "packages/interest/test",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the live intake cartridge directly."
+          );
+        }
+
+        fixture("packages/intake-live/test", source).passes();
+      }
+
+      fixture(
+        "packages/interest/src",
+        'import type { IntakeAdapter } from "@rat-stack/core/intake";'
+      ).passes();
+    }
+  );
+
+  lintTest("keeps infra cartridges behind their Stack seams", (fixture) => {
+    for (const [source, message, owner] of [
+      [
+        'import MemesWorker from "@rat-stack/memes-server/memes-worker";',
+        "This module reaches the meme catalog cartridge directly.",
+        "apps/memes/test",
+      ],
+      [
+        'import { TemplateId } from "@rat-stack/memes/template";',
+        "This module reaches the meme catalog cartridge directly.",
+        "packages/memes/test",
+      ],
+      [
+        'export { turboCache } from "@rat-stack/turbo-cache";',
+        "This module reaches the Turbo cache cartridge directly.",
+        "packages/turbo-cache/test",
+      ],
+    ] as const) {
+      for (const area of [
+        "apps/infra/src",
+        "apps/infra/test",
+        "apps/site/src",
+      ]) {
+        fixture(area, source).rejects(message);
+      }
+
+      fixture(owner, source).passes();
+    }
+
+    fixture(
+      "apps/memes/src",
+      'import { TemplateId } from "@rat-stack/memes/template";'
+    ).passes();
+  });
+
+  lintTest(
+    "lets only registered dependents import an unmounted cartridge",
+    (fixture) => {
+      for (const { dependents, name, specifier } of unmountedCartridges) {
+        const source = `export * from "${specifier}";`;
+
+        for (const area of [
+          "apps/site/src",
+          "apps/cli/src",
+          "apps/infra/src",
+        ]) {
+          fixture(area, source).rejects(
+            `This module imports the unmounted ${name} cartridge.`
+          );
+        }
+
+        for (const owner of [cartridgeDirectory(name), ...dependents]) {
+          fixture(`${owner}/src`, source).passes();
+        }
+      }
+    }
+  );
+
+  lintTest(
+    "lets only the CLI seam import warm check, and names it in production code",
+    (fixture) => {
+      for (const source of [
+        'import { WarmCheck } from "@rat-stack/warm-check";',
+        'export * from "@rat-stack/warm-check/client";',
+        'const server = import("@rat-stack/warm-check/server");',
+        'type Off = typeof import("@rat-stack/warm-check/off");',
+        'export * from "../../../../packages/warm-check/src/engine.js";',
+      ]) {
+        for (const area of [
+          "apps/cli/src",
+          "apps/cli/test",
+          "apps/site/src",
+          "packages/devtools/src",
+        ]) {
+          fixture(area, source).rejects(
+            "This module reaches the warm check cartridge directly."
+          );
+        }
+
+        for (const area of [
+          "apps/site/src",
+          "apps/web/src",
+          "packages/x/src",
+        ]) {
+          fixture(area, source).rejects(
+            "Warm check (@rat-stack/warm-check) starts a compiler process"
+          );
+        }
+
+        fixture("packages/warm-check/src", source).passes();
+      }
+
+      fixture(
+        "packages/warm-check/src",
+        'export { devtools } from "@rat-stack/devtools";'
+      ).rejects("Devtools and test people");
     }
   );
 

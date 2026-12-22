@@ -1,0 +1,1439 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "singleton-menu-never-calls-the-judge",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["wait"],
+          "rulesAction": "escalate",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "skipped-singleton",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "rules-only-mode-never-calls-the-judge",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "rules-only",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "skipped-rules-only",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "active-mode-applies-a-confident-verdict",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "shadow-mode-records-the-verdict-without-applying-it",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "shadow",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "lanes-average-before-choosing",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.25,
+                "wait": 0.75
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "probability-and-margin-exactly-at-the-floor-pass",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "notify", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "notify": 0.25,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "notify": 0.25,
+                "wait": 0.25
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "probability-below-the-floor-holds",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "notify", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.4375,
+                "notify": 0.0625,
+                "wait": 0.125
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 0.4375,
+                "notify": 0.0625,
+                "wait": 0.125
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "margin-below-the-floor-holds",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.5625,
+                "wait": 0.4375
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 0.5625,
+                "wait": 0.4375
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "active-hold-uses-the-uncertain-action-not-the-rules-action",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "escalate",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "wait": 0.5
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "wait": 0.5
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "shadow-hold-still-applies-the-rules-action",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "shadow",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "escalate",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "wait": 0.5
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "wait": 0.5
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "wait",
+            "effectiveAction": "escalate",
+            "confidenceHold": true,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "equal-probabilities-break-ties-by-action-id",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["wait", "escalate"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "wait": 0.5
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 0.5,
+                "wait": 0.5
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing-option-probability-falls-back",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 1
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "fallback-judge-error",
+            "judgeCalls": 2,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeDecodeError"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rate-limit-on-the-first-lane-stops-before-the-second",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "fault": "JudgeRateLimited"
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "fallback-judge-error",
+            "judgeCalls": 1,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeRateLimited"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rate-limit-is-terminal-for-the-same-identity",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "fault": "JudgeRateLimited"
+            }
+          ],
+          "expect": {
+            "judgeStatus": "fallback-judge-error",
+            "judgeCalls": 1,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeRateLimited"
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "replayed-failed",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "outage-on-the-second-lane-is-terminal",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            },
+            {
+              "fault": "JudgeUnavailable"
+            }
+          ],
+          "expect": {
+            "judgeStatus": "fallback-judge-error",
+            "judgeCalls": 2,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeUnavailable"
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "replayed-failed",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrong-response-model-falls-back",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "fault": "JudgeModelMismatch"
+            }
+          ],
+          "expect": {
+            "judgeStatus": "fallback-judge-error",
+            "judgeCalls": 1,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeModelMismatch"
+          }
+        }
+      ]
+    },
+    {
+      "id": "completed-identity-is-never-paid-for-twice",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "replayed-completed",
+            "judgeCalls": 0,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "abandoned-claim-stays-pending",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "abandonClaim",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-2",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "replayed-pending",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "each-identity-field-separates-admissions",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-2",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-2",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v2"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1",
+            "model": "jev-1.14.0"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "pass-cap-defers-and-a-later-pass-can-claim",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 1,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-2",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 1,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "deferred-pass-cap",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-2",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-2",
+          "maxPairsPerPass": 1,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "zero-cap-never-calls-the-judge",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 0,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "deferred-pass-cap",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "undeclared-state-is-refused-before-admission",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 32000
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "undeclaredState": {
+            "rawBody": "synthetic"
+          },
+          "expect": {
+            "judgeStatus": "fallback-state-rejected",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeStateRejected"
+          }
+        },
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "scored",
+            "judgeCalls": 2,
+            "gatedAction": "escalate",
+            "effectiveAction": "escalate",
+            "confidenceHold": false,
+            "failureTag": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "oversized-state-is-refused-before-admission",
+      "policy": {
+        "minProbability": 0.5,
+        "minMargin": 0.25,
+        "uncertainAction": "wait",
+        "maxTokens": 1
+      },
+      "steps": [
+        {
+          "_tag": "route",
+          "key": {
+            "sourceRevision": "rev-1",
+            "contextRevision": "ctx-1",
+            "questionSetVersion": "v1"
+          },
+          "passId": "pass-1",
+          "maxPairsPerPass": 10,
+          "mode": "active",
+          "allowed": ["escalate", "wait"],
+          "rulesAction": "wait",
+          "summary": "synthetic state",
+          "lanes": [
+            {
+              "probabilities": {
+                "escalate": 0.75,
+                "wait": 0.25
+              }
+            },
+            {
+              "probabilities": {
+                "escalate": 1,
+                "wait": 0
+              }
+            }
+          ],
+          "expect": {
+            "judgeStatus": "fallback-budget-exceeded",
+            "judgeCalls": 0,
+            "gatedAction": "wait",
+            "effectiveAction": "wait",
+            "confidenceHold": true,
+            "failureTag": "JudgeBudgetExceeded"
+          }
+        }
+      ]
+    }
+  ]
+}

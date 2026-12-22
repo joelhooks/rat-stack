@@ -9,6 +9,17 @@ export {
 
 export type { AbuseInput, AbuseVerdict } from "./abuse-score.js";
 
+export type {
+  IntakeAdapter,
+  IntakeSettings,
+  IntakeTicketSettings,
+  IntakeVaultStub,
+  SealedRow,
+  TicketBinding,
+  TicketBindingStub,
+  UnsealedApplication,
+} from "./intake-adapter.js";
+
 export {
   ContactRefSchema,
   IntakeContactSchema,
@@ -48,6 +59,7 @@ export type {
 export {
   IntakeTicket,
   isExpired,
+  PAGE_TICKET_PLACEHOLDER,
   PAGE_TICKET_SOURCE,
   TICKET_TTL_MILLIS,
   TicketClaimsSchema,

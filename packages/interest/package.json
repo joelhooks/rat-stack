@@ -29,7 +29,6 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/core": "workspace:*",
-    "@rat-stack/intake-live": "workspace:*",
     "@rat-stack/subscriber-delivery": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0"

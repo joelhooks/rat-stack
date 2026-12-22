@@ -73,6 +73,21 @@ const parameterizedReadBoundaries = new Map(
       "The local verify command reads caller-selected protocol directories"
     ),
     "apps/infra/test/preview-content.test.ts": hashed("apps/web/dist/**"),
+    "apps/infra/test/stack-removal.test.ts": [
+      ...sourceTree("apps/site/src/**"),
+      ...hashed(
+        "apps/infra/alchemy.run.ts",
+        "apps/infra/package.json",
+        "apps/infra/src/**",
+        "apps/infra/tsconfig.json",
+        "apps/memes/package.json",
+        "apps/memes/src/**",
+        "apps/memes/tsconfig.json",
+        "apps/site/package.json",
+        "apps/site/tsconfig.json"
+      ),
+      ...temporary(),
+    ],
     "apps/infra/test/website-build.test.ts": hashed("apps/web/dist/**"),
     "apps/infra/test/website-manifest.test.ts": hashed(
       "apps/site/dist/content/**"
@@ -249,7 +264,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/cartridge-removal.test.ts": [
       ...sourceTree("apps/site/src/**"),
       ...hashed(
-        "apps/site/package.json",
+        "apps/*/package.json",
         "apps/site/tsconfig.json",
         "packages/auth/tsconfig.json",
         "packages/*/package.json",
@@ -340,8 +355,15 @@ const parameterizedReadBoundaries = new Map(
         "apps/web/test/production-bundle.test.ts",
         "packages/*/README.md",
         "packages/*/src/**",
-        "packages/capability/vectors/**",
-        "packages/core/spec/**",
+        "packages/*/vectors/**",
+        "packages/*/spec/**",
+        "packages/*/test/acts.test.ts",
+        "packages/*/test/conformance.test.ts",
+        "packages/*/test/reads.test.ts",
+        "packages/decision/test/**",
+        "packages/judge-router/test/admission-spec.test.ts",
+        "packages/mailwatch/test/**",
+        "packages/swag/test/lean-availability.test.ts",
         "packages/core/test/**",
         "packages/capability/test/**",
         "packages/catalog/test/Feedback.property.test.ts",
@@ -372,6 +394,52 @@ const parameterizedReadBoundaries = new Map(
       ...hashed("packages/private-wiki/README.md"),
       ...temporary(),
     ],
+    "packages/judge-router/src/node.ts": unbounded(
+      "Admission ledger and receipt sink write to a caller-selected local persistence path"
+    ),
+    "packages/judge-router/test/node.test.ts": temporary(),
+    "packages/judge-router/test/admission-spec.test.ts": hashed(
+      "packages/judge-router/spec/JudgeAdmission.spock"
+    ),
+    "packages/decision/test/decision-spec.test.ts": hashed(
+      "packages/decision/spec/Decision.spock"
+    ),
+    "packages/decision/test/removal.test.ts": [
+      ...hashed("packages/decision/README.md"),
+      ...temporary(),
+    ],
+    "packages/mailwatch/test/mailwatch-spec.test.ts": hashed(
+      "packages/mailwatch/spec/Mailwatch.spock"
+    ),
+    "packages/swag/test/lean-availability.test.ts": temporary(),
+    "packages/judge-router/test/removal.test.ts": [
+      ...hashed("packages/judge-router/README.md"),
+      ...temporary(),
+    ],
+    ...Object.fromEntries(
+      [
+        "canary",
+        "checkout",
+        "cold",
+        "endpoint",
+        "packages",
+        "plan",
+        "process-identity",
+        "session",
+        "symbols",
+      ].map((name) => [
+        `packages/warm-check/src/${name}.ts`,
+        unbounded(
+          "Warm check reads the caller's checkout, its installed packages and its own runtime folder"
+        ),
+      ])
+    ),
+    "packages/warm-check/test/fixtures/checkout.ts": temporary(),
+    "packages/warm-check/test/server.test.ts": [
+      ...temporary(),
+      ...unbounded("The off test lists this process's own children in /proc"),
+    ],
+    "packages/warm-check/test/symbols.test.ts": temporary(),
     "packages/learn/src/local-store.ts": unbounded(
       "Learning progress reads a caller-selected local persistence file"
     ),

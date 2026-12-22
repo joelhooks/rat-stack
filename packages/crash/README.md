@@ -28,4 +28,4 @@ export { CrashTail, crashTailConsumers } from "@rat-stack/core/crash-off";
 
 ## Check
 
-Run `pnpm --filter @rat-stack/crash test` for redaction, archive writes and Alchemy tail dispatch. The core cartridge removal suite compiles the site with the fallback above and no crash package link, then checks that a direct import fails with TS2307. Only a stored failed trace after deployment confirms Cloudflare delivery.
+Run `pnpm --filter @rat-stack/crash test` for redaction, archive writes and Alchemy tail dispatch. The core cartridge removal suite compiles the site with the fallback above and no crash package link, then checks that a direct import fails with TS2307. The site removal suite runs the site and CLI without the package. Only a stored failed trace after deployment confirms Cloudflare delivery.

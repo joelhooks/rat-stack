@@ -1,0 +1,4965 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "fresh-question-is-idle",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [],
+      "expect": {
+        "phase": "Idle",
+        "revision": 0,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "send-waits-for-a-reply",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Submitting",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "double-press-sends-once",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "decline"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Submitting",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "unoffered-answer-is-ignored",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "maybe"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 0,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "admitted-answer-is-not-recorded",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "recorded-answer-says-so",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "recorded",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "owner-record-upgrades-admission",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "deferral-can-be-answered-later",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Defer",
+              "until": null
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Deferred",
+            "revision": 0,
+            "until": null
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:d", "synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "deferred-question-reopens",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Defer",
+              "until": null
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Deferred",
+            "revision": 0,
+            "until": null
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "REOPEN"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 0,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:d"]
+      }
+    },
+    {
+      "id": "draft-keeps-options-live",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Edit",
+              "text": "Publish the synthetic digest: ",
+              "mode": "replace"
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Drafted"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Edited",
+        "revision": 0,
+        "actions": ["answer", "edit", "later", "reopen"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:e"]
+      }
+    },
+    {
+      "id": "draft-goes-back-to-the-question",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Edit",
+              "text": "Publish the synthetic digest: ",
+              "mode": "replace"
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Drafted"
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "REOPEN"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 0,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:e"]
+      }
+    },
+    {
+      "id": "hydrates-from-a-recorded-answer",
+      "record": {
+        "_tag": "Answered",
+        "revision": 0,
+        "intent": {
+          "_tag": "Answer",
+          "values": {
+            "verdict": "decline"
+          }
+        },
+        "at": 1000,
+        "undoForMs": 0
+      },
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "decline"
+          }
+        },
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "hydrates-from-a-closed-record",
+      "record": {
+        "_tag": "Closed",
+        "revision": 0,
+        "reason": "resolved"
+      },
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [],
+      "expect": {
+        "phase": "Closed",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "hydration-ignores-an-older-record",
+      "record": {
+        "_tag": "Answered",
+        "revision": 2,
+        "intent": {
+          "_tag": "Answer",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "at": 1000,
+        "undoForMs": 0
+      },
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 3,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [],
+      "expect": {
+        "phase": "Idle",
+        "revision": 3,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "refusal-offers-only-a-draft",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ],
+        "contentDigest": "synthetic-digest"
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionRefused",
+            "reason": "content-changed"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["edit"],
+        "notice": null,
+        "effect": "not-applied",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "offline-send-can-retry-with-the-same-key",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "not-applied",
+            "reason": "offline",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "RETRY"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Submitting",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "offline-send-offers-a-new-choice",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "not-applied",
+            "reason": "offline",
+            "retryable": true
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["answer", "edit", "later", "retry"],
+        "notice": null,
+        "effect": "not-applied",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "receipt-for-another-intent-is-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Defer",
+              "until": null
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:d"]
+      }
+    },
+    {
+      "id": "unknown-send-offers-a-check-and-no-retry",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "unknown-send-ignores-a-forced-retry",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "RETRY"
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "unknown-then-edit-cannot-answer-again",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Edit",
+              "text": "Publish the synthetic digest: ",
+              "mode": "replace"
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Drafted"
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Edited",
+        "revision": 0,
+        "actions": ["edit", "reopen"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:e"]
+      }
+    },
+    {
+      "id": "replay-safe-retry-keeps-its-key",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": true,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "RETRY"
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "lost-connection-defect-is-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Defect"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "timeout-just-before-the-limit-still-waits",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 119999
+        }
+      ],
+      "expect": {
+        "phase": "Submitting",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "timeout-at-the-limit-is-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 120000
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "late-reply-after-a-timeout-changes-nothing",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 120000
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "late-owner-record-after-a-timeout-settles-it",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 120000
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "check-with-no-record-stays-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "CHECK"
+          }
+        },
+        {
+          "_tag": "ReplyRead",
+          "reply": {
+            "record": null
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": "still-unknown",
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "check-that-finds-it-open-stays-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 120000
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "CHECK"
+          }
+        },
+        {
+          "_tag": "ReplyRead",
+          "reply": {
+            "record": {
+              "_tag": "Open",
+              "revision": 0,
+              "decision": {
+                "id": "synthetic-question",
+                "revision": 0,
+                "title": "Publish the synthetic digest",
+                "axes": [
+                  {
+                    "key": "verdict",
+                    "label": "Verdict",
+                    "suggest": "approve",
+                    "options": [
+                      {
+                        "value": "approve",
+                        "label": "Approve",
+                        "receiptLabel": "Approved"
+                      },
+                      {
+                        "value": "decline",
+                        "label": "Decline",
+                        "receiptLabel": "Declined"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": "still-unknown",
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "check-that-fails-stays-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "CHECK"
+          }
+        },
+        {
+          "_tag": "ReplyRead",
+          "reply": {
+            "_tag": "DecisionStoreUnavailable",
+            "decisionId": "synthetic-question"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["check", "edit"],
+        "notice": "check-failed",
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "check-finds-the-recorded-answer",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "CHECK"
+          }
+        },
+        {
+          "_tag": "ReplyRead",
+          "reply": {
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "later-refusal-keeps-an-earlier-unknown",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": true,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "RETRY"
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "not-applied",
+            "reason": "offline",
+            "retryable": true
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Failed",
+        "revision": 0,
+        "actions": ["answer", "check", "edit", "later", "retry"],
+        "notice": null,
+        "effect": "unknown",
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "first-answer-wins",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionConflict",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "decline"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": "answered-elsewhere",
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "decline"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "owner-answers-while-sending",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "decline"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": "answered-elsewhere",
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "decline"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "conflict-with-a-replaced-question",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "DecisionConflict",
+            "record": {
+              "_tag": "Open",
+              "revision": 1,
+              "decision": {
+                "id": "synthetic-question",
+                "revision": 1,
+                "title": "Publish the synthetic digest",
+                "axes": [
+                  {
+                    "key": "verdict",
+                    "label": "Verdict",
+                    "suggest": "approve",
+                    "options": [
+                      {
+                        "value": "approve",
+                        "label": "Approve",
+                        "receiptLabel": "Approved"
+                      },
+                      {
+                        "value": "decline",
+                        "label": "Decline",
+                        "receiptLabel": "Declined"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 1,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "owner-closes-the-question",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Closed",
+              "revision": 0,
+              "reason": "replaced"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Closed",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "closed-card-ignores-a-late-answer",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Closed",
+              "revision": 0,
+              "reason": "resolved"
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Closed",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "closed-question-reopens-at-a-higher-revision",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Closed",
+              "revision": 0,
+              "reason": "resolved"
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Open",
+              "revision": 1,
+              "decision": {
+                "id": "synthetic-question",
+                "revision": 1,
+                "title": "Publish the synthetic digest",
+                "axes": [
+                  {
+                    "key": "verdict",
+                    "label": "Verdict",
+                    "suggest": "approve",
+                    "options": [
+                      {
+                        "value": "approve",
+                        "label": "Approve",
+                        "receiptLabel": "Approved"
+                      },
+                      {
+                        "value": "decline",
+                        "label": "Decline",
+                        "receiptLabel": "Declined"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 1,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "older-record-is-ignored",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 2,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 1,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 2,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "late-deferral-does-not-hide-an-answer",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Deferred",
+              "revision": 0,
+              "until": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "undo-is-offered-inside-its-window",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 4999
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": ["undo"],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "undo-closes-at-the-end-of-its-window",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 5000
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "repeat-record-does-not-extend-undo",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 3000
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 5000
+            }
+          }
+        },
+        {
+          "_tag": "Advance",
+          "ms": 2000
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "no-window-means-no-undo",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "undo-reopens-at-the-next-revision",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "revision": 1
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 1,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "answer-after-undo-gets-a-new-key",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "revision": 1
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "decline"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 1,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "decline"
+          }
+        },
+        "sentKeys": [
+          "synthetic-question:r0:a",
+          "synthetic-question:r0:u",
+          "synthetic-question:r1:a"
+        ]
+      }
+    },
+    {
+      "id": "late-echo-does-not-cancel-undo",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Undoing",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "late-echo-does-not-restore-an-undone-answer",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "revision": 1
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Idle",
+        "revision": 1,
+        "actions": ["answer", "edit", "later"],
+        "notice": null,
+        "effect": null,
+        "receipt": null,
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "undo-too-late-keeps-the-receipt",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "_tag": "UndoTooLate",
+            "revision": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": "undo-too-late",
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "unknown-undo-is-not-repeated",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "_tag": "DecisionDeliveryFailed",
+            "effect": "unknown",
+            "reason": "timeout",
+            "retryable": true
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": "undo-unknown",
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "newer-answer-survives-an-undo",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "_tag": "DecisionConflict",
+            "record": {
+              "_tag": "Answered",
+              "revision": 1,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "decline"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 1,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": null,
+          "values": {
+            "verdict": "decline"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "progress-moves-the-card-to-queued",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 1,
+                "stage": "queued"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "queued",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "progress-runs-through-to-completed",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 1,
+                "stage": "queued"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 2,
+                "stage": "in_progress"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 3,
+                "stage": "completed"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "completed",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "late-progress-never-moves-the-card-back",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 3,
+                "stage": "completed"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 2,
+                "stage": "in_progress"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "completed",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "a-record-without-progress-keeps-the-last-one",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 2,
+                "stage": "in_progress"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "in_progress",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "progress-can-arrive-before-the-send-replies",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 1,
+                "stage": "in_progress"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "in_progress",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "failed-work-is-not-a-failed-send",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 2,
+                "stage": "failed"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "failed",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "an-old-card-hydrates-to-completed",
+      "record": {
+        "_tag": "Answered",
+        "revision": 0,
+        "intent": {
+          "_tag": "Answer",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "at": 1000,
+        "undoForMs": 0,
+        "progress": {
+          "sequence": 9,
+          "stage": "completed"
+        }
+      },
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "completed",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": []
+      }
+    },
+    {
+      "id": "queued-work-can-still-be-undone",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 5000,
+              "progress": {
+                "sequence": 1,
+                "stage": "queued"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": ["undo"],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "queued",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "started-work-closes-undo",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 5000,
+              "progress": {
+                "sequence": 2,
+                "stage": "in_progress"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "in_progress",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "progress-during-undo-survives-a-late-undo",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 5000
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "UNDO"
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 2,
+                "stage": "completed"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplyUndo",
+          "reply": {
+            "_tag": "UndoTooLate",
+            "revision": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": "undo-too-late",
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": "completed",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a", "synthetic-question:r0:u"]
+      }
+    },
+    {
+      "id": "resolving-finished-work-keeps-the-receipt",
+      "decision": {
+        "id": "synthetic-question",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Answered",
+              "revision": 0,
+              "intent": {
+                "_tag": "Answer",
+                "values": {
+                  "verdict": "approve"
+                }
+              },
+              "at": 1000,
+              "undoForMs": 0,
+              "progress": {
+                "sequence": 3,
+                "stage": "completed"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "OBSERVED",
+            "record": {
+              "_tag": "Closed",
+              "revision": 0,
+              "reason": "resolved"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "recorded",
+          "stage": "completed",
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-question:r0:a"]
+      }
+    },
+    {
+      "id": "recurring-card-week-1",
+      "cardId": "weekly-digest",
+      "decision": {
+        "id": "synthetic-week-1",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-week-1:r0:a"]
+      }
+    },
+    {
+      "id": "recurring-card-week-2",
+      "cardId": "weekly-digest",
+      "decision": {
+        "id": "synthetic-week-2",
+        "revision": 0,
+        "title": "Publish the synthetic digest",
+        "axes": [
+          {
+            "key": "verdict",
+            "label": "Verdict",
+            "suggest": "approve",
+            "options": [
+              {
+                "value": "approve",
+                "label": "Approve",
+                "receiptLabel": "Approved"
+              },
+              {
+                "value": "decline",
+                "label": "Decline",
+                "receiptLabel": "Declined"
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "replaySafe": false,
+        "submitTimeoutMs": 120000
+      },
+      "steps": [
+        {
+          "_tag": "Send",
+          "event": {
+            "type": "SUBMIT",
+            "intent": {
+              "_tag": "Answer",
+              "values": {
+                "verdict": "approve"
+              }
+            }
+          }
+        },
+        {
+          "_tag": "ReplySubmit",
+          "reply": {
+            "_tag": "Accepted",
+            "settlement": "admitted",
+            "at": 1000,
+            "undoForMs": 0
+          }
+        }
+      ],
+      "expect": {
+        "phase": "Accepted",
+        "revision": 0,
+        "actions": [],
+        "notice": null,
+        "effect": null,
+        "receipt": {
+          "settlement": "admitted",
+          "stage": null,
+          "values": {
+            "verdict": "approve"
+          }
+        },
+        "sentKeys": ["synthetic-week-2:r0:a"]
+      }
+    }
+  ]
+}

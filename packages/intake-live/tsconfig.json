@@ -9,7 +9,7 @@
           "effect/Arbitrary",
           "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
-          "effect/http/HttpClientRequest",
+          "effect/http/HttpClientError",
           "effect/http/HttpClientResponse"
         ]
       }

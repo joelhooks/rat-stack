@@ -13,7 +13,11 @@ import {
   runIphoneActionVectors,
 } from "../src/conformance.js";
 import type { IphoneActionVectorHost } from "../src/conformance.js";
-import type { AlertKind, PersonLocationInput } from "../src/driver.js";
+import type {
+  AlertKind,
+  PersonLocationInput,
+  ActInspection,
+} from "../src/driver.js";
 import {
   ActCommit,
   ActObservation,
@@ -37,6 +41,7 @@ import type { FakePhone } from "../src/fake.js";
 import { IphoneAudit, IphoneSessions, personLocation } from "../src/reads.js";
 import type { IphoneAuditRecord } from "../src/reads.js";
 import vectors from "../vectors/act-location.v2.json" with { type: "json" };
+import { openPeopleScene, peopleScenes } from "./fixtures/people.js";
 
 const element = (label: string, type = "Button", truncated = false) =>
   ({
@@ -120,6 +125,44 @@ const decodeVectors = Schema.decodeUnknownEffect(IphoneActionVectors);
 
 const isDismissAlert = Schema.is(DismissAlert);
 
+const longLabel =
+  "Show the full details for this synthetic item in the accessibility tree";
+
+class PrototypeDriver {
+  readonly #driver: ReturnType<typeof makeFakePhone>["driver"];
+
+  constructor(driver: ReturnType<typeof makeFakePhone>["driver"]) {
+    this.#driver = driver;
+  }
+
+  status() {
+    return this.#driver.status();
+  }
+
+  inspectAct(input: typeof ActInspection.Type) {
+    return this.#driver.inspectAct(input);
+  }
+
+  commitAct(input: typeof ActCommit.Type) {
+    return this.#driver.commitAct(input);
+  }
+}
+
+const prototypeDriver = (
+  driver: ReturnType<typeof makeFakePhone>["driver"]
+) => {
+  const { status, inspectAct, commitAct, ...other } = driver;
+
+  const prototype = new PrototypeDriver({
+    ...other,
+    status,
+    inspectAct,
+    commitAct,
+  });
+
+  return Object.assign(prototype, other);
+};
+
 const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
   verification: IphoneActionVectorHost["verification"]
 ) {
@@ -135,6 +178,7 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
       ]),
     ],
     ["two-exact-buttons", fixture([element("Details"), element("Details")])],
+    ["long-label-complete-in-tree", fixture([element(longLabel)])],
     ["blocked-share-button", fixture([element("Don't Share")])],
     ["location-permission-alert", fixture([], { alerts: [locationAlert] })],
     [
@@ -223,8 +267,12 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
     { verification },
     Effect.fnUntraced(function* open(vector) {
       const fault = faults.get(vector.fixture);
+      const scenes = peopleScenes.get(vector.fixture);
 
-      const phone = fault === undefined ? fixtures.get(vector.fixture) : ready;
+      const phone =
+        fault === undefined && scenes === undefined
+          ? fixtures.get(vector.fixture)
+          : ready;
 
       if (phone === undefined) {
         return yield* Effect.fail("Missing synthetic fixture");
@@ -237,6 +285,31 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
       );
 
       const injectedAttempts: (typeof ActCommit.Type.command)[] = [];
+
+      const trace = {
+        attempts: Effect.sync(() => [...fake.actAttempts, ...injectedAttempts]),
+        commands: Effect.sync(() => fake.actCommands),
+      };
+
+      if (vector.fixture === "long-label-complete-in-tree") {
+        const textView = fixture([
+          element(longLabel.slice(0, 60), "Button", true),
+        ]);
+
+        return {
+          driver: prototypeDriver({
+            ...fake.driver,
+            elements: Effect.fn("Fixture.shortTextView")(() =>
+              Effect.succeed(textView.elements)
+            ),
+          }),
+          ...trace,
+        };
+      }
+
+      if (scenes !== undefined) {
+        return { ...openPeopleScene(scenes, fake.driver), ...trace };
+      }
 
       return {
         driver:
@@ -255,8 +328,7 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
                   Effect.fail(fault)
                 ),
               },
-        attempts: Effect.sync(() => [...fake.actAttempts, ...injectedAttempts]),
-        commands: Effect.sync(() => fake.actCommands),
+        ...trace,
       };
     })
   );
@@ -267,6 +339,46 @@ const checkPublishedVectors = Effect.fnUntraced(function* checkPublishedVectors(
 it.effect.each(["atomic", "post"] as const)(
   "the %s fake passes the published act and location vectors",
   checkPublishedVectors
+);
+
+it.effect("physical runs only open the unmarked published cases", () =>
+  Effect.gen(function* physicalVectors() {
+    const ids = new Set([
+      "location-selected-nearby-pins",
+      "location-nearby-pins-disagree-on-city",
+    ]);
+
+    const suite = yield* decodeVectors({
+      version: 2,
+      cases: vectors.cases.filter(({ id }) => ids.has(id)),
+    });
+
+    const opened: string[] = [];
+
+    const results = yield* runIphoneActionVectors(
+      suite,
+      { verification: "atomic", includeSimulationOnly: false },
+      (vector) =>
+        Effect.sync(() => {
+          opened.push(vector.id);
+          const fake = makeFakePhone(fixture([]));
+
+          return {
+            ...openPeopleScene(
+              peopleScenes.get(vector.fixture) ?? [],
+              fake.driver
+            ),
+            attempts: Effect.succeed([]),
+            commands: Effect.succeed([]),
+          };
+        })
+    );
+
+    expect(opened).toEqual(["location-selected-nearby-pins"]);
+    expect(results).toEqual([
+      { id: "location-selected-nearby-pins", failures: [] },
+    ]);
+  })
 );
 
 it.effect.each([

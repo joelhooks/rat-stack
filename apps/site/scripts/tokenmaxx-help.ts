@@ -1,7 +1,7 @@
 import {
   GuideTable,
   carriesJoinDetails,
-} from "@rat-stack/core/tokenmaxx-help-guide";
+} from "@rat-stack/core/workshop-content";
 import { Effect, FileSystem, Option, Path, Schema, SchemaIssue } from "effect";
 
 import { buildError, violation } from "./content-error.ts";

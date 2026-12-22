@@ -15,7 +15,8 @@
     "build": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "plan": "alchemy plan",
-    "deploy": "alchemy deploy"
+    "deploy": "alchemy deploy",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/steward-server^... run --silent build"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
