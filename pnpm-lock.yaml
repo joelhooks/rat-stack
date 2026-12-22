@@ -1365,6 +1365,34 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/json-render-effect-ui:
+    dependencies:
+      '@json-render/core':
+        specifier: 0.23.1
+        version: 0.23.1(zod@4.6.5)
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      json-render-effect-ui:
+        specifier: 0.2.0
+        version: 0.2.0(@json-render/core@0.23.1(zod@4.6.5))(effect@4.2.0)(zod@4.6.5)
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/judge-router:
     dependencies:
       '@rat-stack/capability':
@@ -3034,6 +3062,11 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@json-render/core@0.23.1':
+    resolution: {integrity: sha512-FVTxhxucSNdcZe9CWQ/767N/vtj4f5YLu5BEY8P8eXYs80tvbKh/26avadTEDaAMfCnnyGRsuA/POzyvA2O85A==}
+    peerDependencies:
+      zod: ^4.0.0
 
   '@noble/ciphers@2.4.0':
     resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
@@ -4917,6 +4950,13 @@ packages:
 
   json-bigint@1.0.0:
     resolution: {integrity: sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==}
+
+  json-render-effect-ui@0.2.0:
+    resolution: {integrity: sha512-uQxOP3kraxTTHP2E7fu3WGj2G4T2Hef2F3ysepasgGO1D916Gtza9S0qTDmQLHlf0EuEYleC3JhEZgl/B9hBuw==}
+    peerDependencies:
+      '@json-render/core': 0.23.1
+      effect: '>=4.2'
+      zod: ^4.3.6
 
   json-schema-to-ts@3.1.1:
     resolution: {integrity: sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==}
@@ -7011,6 +7051,10 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  '@json-render/core@0.23.1(zod@4.6.5)':
+    dependencies:
+      zod: 4.6.5
+
   '@noble/ciphers@2.4.0': {}
 
   '@noble/hashes@2.4.0': {}
@@ -8250,6 +8294,12 @@ snapshots:
   json-bigint@1.0.0:
     dependencies:
       bignumber.js: 9.3.1
+
+  json-render-effect-ui@0.2.0(@json-render/core@0.23.1(zod@4.6.5))(effect@4.2.0)(zod@4.6.5):
+    dependencies:
+      '@json-render/core': 0.23.1(zod@4.6.5)
+      effect: 4.2.0
+      zod: 4.6.5
 
   json-schema-to-ts@3.1.1:
     dependencies:

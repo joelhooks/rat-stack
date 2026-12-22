@@ -102,6 +102,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 - **`packages/code-snippets`**: build-only, source-checked code excerpts
 - **`packages/og`**: build-only social cards
 - **`packages/motion`**: easing, tweens, springs, and interpolation, with an optional Effect UI adapter
+- **`packages/json-render-effect-ui`**: optional renderer for json-render specs in Effect UI views
 
 ### Domain models with a server
 
