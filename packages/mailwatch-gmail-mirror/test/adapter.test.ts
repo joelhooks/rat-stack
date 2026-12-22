@@ -547,6 +547,22 @@ it.effect("the adapter's handle cannot write to the mirror", () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 );
 
+it.effect("the adapter waits out a brief mirror lock instead of failing", () =>
+  Effect.gen(function* busyTimeout() {
+    const mirror = yield* makeMirror([account]);
+    mirror.add(account, { id: "a", date: now });
+    const database = openIndex(mirror.file(account));
+
+    try {
+      expect(database.prepare("PRAGMA busy_timeout").get()).toEqual({
+        timeout: 10_000,
+      });
+    } finally {
+      database.close();
+    }
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+);
+
 it("bareAddress and addressList handle display names, comments and groups", () => {
   expect(bareAddress("Plain@Example.TEST")).toBe("plain@example.test");
   expect(bareAddress('"a@b.test" <real@example.test>')).toBe(
