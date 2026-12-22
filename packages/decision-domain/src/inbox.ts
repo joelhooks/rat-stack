@@ -34,10 +34,10 @@ const rank = { urgent: 0, waiting: 1, someday: 2 } as const satisfies Record<
 const position = ({ bucket, id }: Pick<Card, "bucket" | "id">, since: number) =>
   `${rank[bucket]}:${String(since).padStart(16, "0")}:${id}`;
 
-const cardPosition = (card: Card) =>
+export const cardPosition = (card: Card) =>
   position(card, card.openedAt ?? card.createdAt);
 
-const bulletinPosition = (bulletin: Bulletin) =>
+export const bulletinPosition = (bulletin: Bulletin) =>
   position(bulletin, bulletin.postedAt);
 
 const pageOf = <A>(
