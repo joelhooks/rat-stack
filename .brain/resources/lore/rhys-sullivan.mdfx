@@ -1,0 +1,55 @@
+---
+title: "Rhys Sullivan"
+description: "Rhys Sullivan builds Executor, Dynamic Software on Cloudflare Workers, and public notes on agent-native personal computing."
+plain: "Rhys Sullivan builds Executor, Dynamic Software on Cloudflare Workers, and public notes on agent-native personal computing."
+group: person
+terms:
+  - "Rhys Sullivan"
+  - "Executor"
+  - "Dynamic Software"
+sources:
+  - url: https://github.com/UsefulSoftwareCo/executor
+    title: "UsefulSoftwareCo/executor"
+    publisher: "Rhys Sullivan (UsefulSoftwareCo/executor)"
+    note: "Public repository and v2 workspace manifests for Executor (Effect 4, Alchemy Cloudflare runtime, MCP SDK)."
+    accessed: "2026-12-22"
+  - url: https://executor.sh
+    title: "Executor"
+    publisher: "UsefulSoftwareCo"
+    note: "Public Executor homepage."
+    accessed: "2026-12-22"
+  - url: https://github.com/RhysSullivan/dynamic-software
+    title: "RhysSullivan/dynamic-software"
+    publisher: "Rhys Sullivan"
+    note: "Dynamic Software demo running runtime plugin sessions on Cloudflare Workers."
+    accessed: "2026-12-22"
+  - url: https://x.com/RhysSullivan/status/2103280866084708510
+    title: "Rhys Sullivan's practical guide to shipping an MCP your users want"
+    publisher: "Rhys Sullivan"
+    note: "Public X post on dashboard parity, opt-in code mode, docs search, deep links, and OAuth."
+    accessed: "2026-12-22"
+  - url: https://x.com/RhysSullivan/status/2135307399112405210
+    title: "Fixing the computer"
+    publisher: "Rhys Sullivan"
+    note: "Public five-screenshot note on agent-native personal computing, source-editable apps, host-kept credentials, and Alchemy-adjacent provisioning."
+    accessed: "2026-12-22"
+---
+
+# Rhys Sullivan
+
+[Rhys Sullivan](/community/rhyssullivan) builds [Executor](https://github.com/UsefulSoftwareCo/executor) ([executor.sh](https://executor.sh)), an integration layer for AI agents.
+Agent programs call OpenAPI, MCP, GraphQL, and custom JavaScript functions inside Executor's secure host environment.
+Its `v2` workspace builds on Effect 4, `@alchemy.run/cloudflare-runtime`, `@modelcontextprotocol/sdk`, and `workerd`.
+
+Sullivan also published the [Dynamic Software demo](https://github.com/RhysSullivan/dynamic-software).
+That demo runs runtime plugin sessions on Cloudflare Workers by wiring `@cloudflare/worker-bundler` into a plugin runtime and host package.
+
+## Public architecture notes in rat-stack
+
+Several rat-stack lore pages draw directly from Sullivan's public docs and posts:
+
+- [Fixing the computer](/lore/fixing-the-computer) summarizes Sullivan's five-page note on source-editable apps, synced browsers, host-kept credentials, Alchemy provisioning, and replayable UIs.
+- [An MCP your users want](/lore/an-mcp-your-users-want) compares Sullivan's practical MCP checklist against rat-stack's hosted and CLI surfaces.
+- [The host keeps the credentials](/lore/the-host-keeps-the-credentials) builds on Executor's code-mode discovery and host-side secret injection boundary.
+- [Choose an account for one purpose](/lore/choose-an-account-for-one-purpose) follows Executor's account model so tool calls resolve through explicit account records.
+- [Only a person can approve the call](/lore/only-a-person-can-approve-the-call) and [only one callback can claim consent](/lore/only-one-callback-can-claim-consent) trace Executor's approval and out-of-band consent boundaries.

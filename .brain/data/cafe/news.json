@@ -1,5 +1,24 @@
 [
   {
+    "kind": "post",
+    "url": "https://x.com/RhysSullivan/status/2135307399112405210",
+    "source": "https://x.com/RhysSullivan/status/2135307399112405210",
+    "title": "Rhys Sullivan: Fixing the computer",
+    "summary": "Five-page public note sketching an agent-native personal computer: source-editable apps, cross-device browser sync, host-kept credentials, Alchemy provisioning, and MCP/WebMCP scriptability.",
+    "date": "2026-12-22",
+    "repo": "UsefulSoftwareCo/executor",
+    "author": {
+      "github": "RhysSullivan",
+      "x": "RhysSullivan"
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 2,
+      "topic": "fixing-the-computer",
+      "why": "Source-editable apps, host credentials, and Alchemy ideas"
+    }
+  },
+  {
     "kind": "launch",
     "url": "https://degoes.net/shem/",
     "source": "https://x.com/jdegoes/status/2132959497047994488",
