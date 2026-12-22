@@ -198,21 +198,26 @@ describe("rat-stack pattern rules", () => {
   lintTest(
     "requires stable Effect UI row keys and typed event dispatch",
     (fixture) => {
-      const views = "apps/web/src/features";
-      fixture(
-        views,
-        "rows.map((row, position) => h.li.key(position).children(row.label));"
-      ).rejects("array position as a key");
-      fixture(views, "rows.map((row) => h.li(row.label));").rejects(
-        "mapped row has no stable key"
-      );
-      fixture(views, 'h.button.attr("onclick", "return false")').rejects(
-        "raw DOM event attribute"
-      );
-      fixture(
-        views,
-        'rows.map((row) => h.li.key(row.id).children(h.button.on("click", selected(row.id))));'
-      ).passes();
+      for (const views of [
+        "apps/web/src/client",
+        "apps/web/src/features",
+        "packages/decision/src/ui",
+      ]) {
+        fixture(
+          views,
+          "rows.map((row, position) => h.li.key(position).children(row.label));"
+        ).rejects("array position as a key");
+        fixture(views, "rows.map((row) => h.li(row.label));").rejects(
+          "mapped row has no stable key"
+        );
+        fixture(views, 'h.button.attr("onclick", "return false")').rejects(
+          "raw DOM event attribute"
+        );
+        fixture(
+          views,
+          'rows.map((row) => h.li.key(row.id).children(h.button.on("click", selected(row.id))));'
+        ).passes();
+      }
     }
   );
 

@@ -2,7 +2,7 @@
 
 Pi appends this file to its system prompt for sessions in this repo. A child project rewrites this section on day one; what follows describes rat-stack itself.
 
-- `typecheck` and `check` run `effect-tsrs diagnostics --strict --type-check`, so TypeScript errors and Effect errors and warnings fail. Patched `tsc` runs through `typecheck:tsc` and `typecheck:parity` on checker bumps, not on every CI run. Report any checker disagreement. `AGENTS.md` owns every version number; read it there, not here.
+- `typecheck` and `check` run `effect-tsgo tsrs --noEmit -p tsconfig.json`, so TypeScript errors and Effect errors and warnings fail. Patched `tsc` runs through `typecheck:tsc` and `typecheck:parity` on checker bumps, not on every CI run. Report any checker disagreement. `AGENTS.md` owns every version number; read it there, not here.
 - Agent edit loop: `pnpm typecheck:fast` runs plain tsrs for fast feedback. It has no Effect diagnostics; use `typecheck` or `check` for those.
 - Validation gate: `pnpm turbo run check test build`. Lefthook runs `pnpm check` and `pnpm test` on commit; CI runs the full gate on a cold cache.
 - Domain terms: a **capability** (a contract from `defineContract` bound to a handler with `implement`) is one named, schema-typed behavior; a **projection** (`packages/capability`) turns capabilities into a CLI command, an HTTP API, an MCP toolkit, or code mode; the **fence** is the type-aware lint, Effect language-service diagnostics, and hooks that make bypasses fail loudly.
