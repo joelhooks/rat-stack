@@ -326,7 +326,16 @@ export const ActCommit = Schema.Struct({
   command: Schema.Union([ForegroundCommand, DismissAlert]),
 });
 
+export class IncompletePeopleTree extends Schema.TaggedError<
+  IncompletePeopleTree,
+  { readonly brand: unique symbol }
+>()("IncompletePeopleTree", {}) {
+  override readonly message =
+    "The People tree stayed incomplete during location verification.";
+}
+
 export const PersonLocationFailure = Schema.Union([
+  IncompletePeopleTree,
   ReadFailure,
   SystemAlert,
   AmbiguousElement,
@@ -347,6 +356,7 @@ export const LocationFreshness = Schema.TaggedUnion({
 export const PersonLocation = Schema.Struct({
   city: NonEmptyText,
   region: NonEmptyText,
+  area: Schema.optionalKey(NonEmptyText),
   freshness: LocationFreshness,
   features: Schema.Array(
     Schema.Struct({
@@ -398,7 +408,7 @@ export interface IphoneDriverService {
     input: typeof PersonLocationInput.Type
   ) => Effect.Effect<
     typeof ClassifiedPersonLocation.Type,
-    DriverFailure | SystemAlert | AmbiguousElement
+    DriverFailure | SystemAlert | AmbiguousElement | IncompletePeopleTree
   >;
 }
 

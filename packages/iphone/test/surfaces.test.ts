@@ -85,13 +85,14 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
     },
     location: ClassifiedPersonLocation.cases.Owned.make({
       owner: "owner",
-      location: observedLocation,
+      location: { ...observedLocation, area: "Unexpected District" },
     }),
     selectedLocation: ClassifiedPersonLocation.cases.Owned.make({
       owner: "owner",
       location: {
         ...observedLocation,
         freshness: LocationFreshness.cases.Live.make({}),
+        area: "Juniper District",
         streets: ["Example Avenue"],
       },
     }),
@@ -458,6 +459,19 @@ it.effect(
       }).pipe(Effect.withTracerEnabled(false));
 
       expect(JSON.stringify(mcpLocation)).toContain("Example Avenue");
+      expect(mcpLocation.structuredContent).toMatchObject({
+        area: "Juniper District",
+      });
+
+      const mcpUnselected = yield* mcp["tools/call"]({
+        name: loc,
+        arguments: { personId: "owner" },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      expect(mcpUnselected.structuredContent).toMatchObject({
+        streets: ["Example District"],
+      });
+      expect(mcpUnselected.structuredContent).not.toHaveProperty("area");
 
       const code = Effect.fnUntraced(function* execute(source: string) {
         return yield* full.codeMode
@@ -470,12 +484,22 @@ it.effect(
           `return await tools.${tap}({kind:'StaticText',label:${JSON.stringify(label)}});`
         )).result
       ).toEqual({ accepted: true, verification: "PostMismatch" });
-      expect(
-        (yield* code(`return await tools.${loc}({personId:'owner'});`)).result
-      ).toMatchObject({
+
+      const unselected = yield* code(
+        `return await tools.${loc}({personId:'owner'});`
+      );
+
+      expect(unselected.result).toMatchObject({
         streets: ["Example District"],
         freshness: LocationFreshness.cases.Now.make({}),
       });
+      expect(unselected.result).not.toHaveProperty("area");
+
+      const selected = yield* code(
+        `return await tools.${loc}({personId:'owner',select:true});`
+      );
+
+      expect(selected.result).toMatchObject({ area: "Juniper District" });
       expect(
         JSON.stringify(
           yield* Effect.result(
@@ -513,7 +537,9 @@ it.effect(
       ).toEqual([
         ["session", "launchApp", "ok"],
         ["session", "personLocation", "ok"],
+        ["session", "personLocation", "ok"],
         ["session", "tapElement", "PostMismatch"],
+        ["session", "personLocation", "ok"],
         ["session", "personLocation", "ok"],
         ["session", "tapElement", "RefusedLabel"],
         ["session", "personLocation", "PrivateContent"],
@@ -545,7 +571,9 @@ it.effect(
       expect(observed).toEqual([
         ["Iphone.act.audit", [["outcome", "ok"]], true],
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
+        ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.act.audit", [["outcome", "PostMismatch"]], false],
+        ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.personLocation.audit", [["outcome", "ok"]], true],
         ["Iphone.act.audit", [["outcome", "RefusedLabel"]], false],
         ["Iphone.personLocation.audit", [["outcome", "PrivateContent"]], false],

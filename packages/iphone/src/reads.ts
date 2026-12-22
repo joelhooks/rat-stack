@@ -30,10 +30,10 @@ import type {
   Element,
   ActFailure,
   IphoneDriverService,
+  PersonLocation,
   PersonLocationFailure,
   PersonLocationInput,
   ReadInput,
-  ReadFailure,
   ScreenshotInput,
   Visibility,
 } from "./driver.js";
@@ -96,6 +96,7 @@ export const AuditOutcome = Schema.Literals([
   "RefusedLabel",
   "ElementNotFound",
   "AmbiguousElement",
+  "IncompletePeopleTree",
   "aborted",
 ]);
 
@@ -219,7 +220,7 @@ const traceFor = (action: typeof PhoneAction.Type) => {
   return action === "personLocation" ? locationAudit : readAudit;
 };
 
-type PhoneError = typeof ReadFailure.Type | typeof ActFailure.Type;
+type PhoneError = typeof PersonLocationFailure.Type | typeof ActFailure.Type;
 
 export interface PhoneAccess {
   readonly caller: string;
@@ -328,6 +329,27 @@ const readIphone = <
     })
   );
 
+const scrubLocation = (
+  location: typeof PersonLocation.Type,
+  selected: boolean
+) => {
+  const body = {
+    freshness: location.freshness,
+    observedAt: location.observedAt,
+    city: scrub(location.city),
+    region: scrub(location.region),
+    features: location.features.map(({ label, distancePx }) => ({
+      label: scrub(label),
+      distancePx,
+    })),
+    streets: location.streets.map(scrub),
+  };
+
+  return selected && location.area !== undefined
+    ? { ...body, area: scrub(location.area) }
+    : body;
+};
+
 export const personLocation = readIphone(
   "personLocation",
   Effect.fnUntraced(function* readPersonLocation(
@@ -350,17 +372,7 @@ export const personLocation = readIphone(
       Unknown: () => Effect.fail(new PrivateContent()),
       Owned: ({ owner, location }) =>
         owner === person
-          ? Effect.succeed({
-              freshness: location.freshness,
-              observedAt: location.observedAt,
-              city: scrub(location.city),
-              region: scrub(location.region),
-              features: location.features.map(({ label, distancePx }) => ({
-                label: scrub(label),
-                distancePx,
-              })),
-              streets: location.streets.map(scrub),
-            })
+          ? Effect.succeed(scrubLocation(location, input.select === true))
           : Effect.fail(new PrivateContent()),
     });
   })
