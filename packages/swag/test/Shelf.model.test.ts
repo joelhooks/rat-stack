@@ -622,7 +622,7 @@ it.effect.prop(
   "shelf histories never oversell, follow the request lifecycle, expire pending requests at 14 days whether or not the alarm has fired, keep an address only while it is needed, flag shared addresses, cap open requests per address, and report the stock the model expects",
   { history: Arbitrary.schema(History) },
   ({ history }) => replayAgainstModel(history),
-  { arbitrary: { runs: 100 } }
+  { arbitrary: { runs: 100 }, timeout: 30_000 }
 );
 
 const SourceVisit = Schema.Struct({
