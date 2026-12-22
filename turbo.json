@@ -595,6 +595,12 @@
       "outputs": [],
       "inputs": ["$TURBO_DEFAULT$", "README.md", "spec/**"]
     },
+    "@rat-stack/tarpit#test": {
+      "dependsOn": ["build"],
+      "env": ["CI"],
+      "outputs": [],
+      "inputs": ["$TURBO_DEFAULT$", "README.md"]
+    },
     "eval:replay": {
       "dependsOn": ["check", "build", "test"],
       "outputs": []
