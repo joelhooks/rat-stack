@@ -18,7 +18,7 @@ Start with the [specification guide](https://ratstack.sh/systems/specification).
 - The 970 portable vectors include [858 authority cases](https://ratstack.sh/vectors/authority-boundary.v1.json) and [112 verdict and gate cases](https://ratstack.sh/vectors/verdict-lattice.v1.json). Import them from `ratstack/vectors/`. The checks in `ratstack/conformance` have no runtime dependencies.
 - Use `verifyAuthorityVectors` and `verifyVerdictVectors` to compare your implementation with the reference answers. For your own policy, pass your cases and evaluator to `verifyAuthorityProfile`. The Lean proofs cover the reference models only.
 - A `retired` gate leaves active verdicts unchanged. Retired gates alone cannot grant permission. Use `assessEvidenceCompleteness` to see when a failure rests on partial evidence.
-- [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) runs Spock 0.18.0 on seven core protocol specs, plus Judge Router admission and Mailwatch, and replays failing traces in Effect. Z3 proves delivery safety for any positive attempt limit under the model’s assumptions. `spock trace` checks observations from local `workerd` Durable Objects. Try [revocation during approval](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait), [delivery after a lost reply](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md) or [SharedAlarm](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/SharedAlarm.md). A dead letter records `remoteEffect` as `applied`, `not-applied` or `unknown`. One shared alarm tracks the earliest active deadline.
+- [`@rat-stack/spec`](https://github.com/joelhooks/rat-stack/tree/main/packages/spec) runs Spock 0.18.0 on ten protocol specs and replays failing traces in Effect. Seven are in core; the others cover Decision, Judge Router admission and Mailwatch. Z3 proves delivery safety for any positive attempt limit under the model’s assumptions. `spock trace` checks observations from local `workerd` Durable Objects. Try [revocation during approval](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/AuthorityBoundary.md#approval-wait), [delivery after a lost reply](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/DeliveryReplay.md) or [SharedAlarm](https://github.com/joelhooks/rat-stack/blob/main/packages/core/spec/SharedAlarm.md). A dead letter records `remoteEffect` as `applied`, `not-applied` or `unknown`. One shared alarm tracks the earliest active deadline.
 
 The [JSON report](https://ratstack.sh/spec/telemetry.json) lists evidence tiers and counts theorems and vectors. For each law, `declaresNotChecked` indicates whether the ledger marks any claim as unchecked. See the [conformance ledger in SPEC.md](https://github.com/joelhooks/rat-stack/blob/main/SPEC.md#5-reference-implementation-conformance-ledger) for individual unchecked claims and the checks cited for each law.
 
@@ -48,7 +48,7 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
 
 ## Workspace layout
 
-There are 8 apps and 40 packages. Each is named `@rat-stack/<directory>`, except the four server apps: `catalog-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
+There are 8 apps and 43 packages. Each is named `@rat-stack/<directory>`, except the four server apps: `catalog-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
 
 ### Apps
 
@@ -66,7 +66,7 @@ There are 8 apps and 40 packages. Each is named `@rat-stack/<directory>`, except
 - **`packages/capability`**: `defineContract`, `implement`, and every projection
 - **`packages/core`**: shared contracts, job-shaped ports, and the `inspectFile` example with its lifecycle machine
 - **`packages/spec`**: dev-only Spock checks and deterministic Effect replay
-- **`packages/check-harness`**: verdict schema and runner for operational checks
+- **`packages/check-harness`**: verdict schema and runner for deploy checks and judge evals
 - **`packages/deploy`**: deployment driver, live checks, receipts, rollback, and state copy
 
 ### Site cartridges
@@ -90,10 +90,11 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 - **`packages/basin`**: shared R2, Pipelines, and Iceberg declarations
 - **`packages/intake-live`**: live tickets, sealed answers, erasure, and abuse scoring for intake
 - **`packages/subscriber-delivery`**: external subscriber intake and confirmation adapter
-- **`packages/judge-router`**: rules-first decision routing with a shadow judge and admission ledger
+- **`packages/judge-router`**: rules-first decision routing with a shadow judge, admission ledger, recorded-answer replay, and eval check
 - **`packages/turbo-cache`**: remote Turbo cache declaration
 - **`packages/tunnel`**: Cloudflare Tunnel for one loopback origin; the Stack does not deploy it
 - **`packages/devtools`**: local recording, replay, and diffing of capability calls
+- **`packages/warm-check`**: warm type checks and pinned declaration lookups for agents, behind the CLI's `--devtools`
 
 ### Content and interface
 
@@ -115,11 +116,13 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 
 A private host or downstream project composes these.
 
+- **`packages/decision`**: one decision card, from a person's choice to a receipt, with undo and safe retry
 - **`packages/iphone`**: private phone reads and guarded acts
 - **`packages/loops`**: open-loop decisions and replay
 - **`packages/mailwatch`**: watched-sender notices for a named desk
 - **`packages/mailwatch-gmail-mirror`**: read-only Gmail mirror source for Mailwatch
 - **`packages/private-wiki`**: access-gated wiki for a private corpus
+- **`packages/tarpit`**: bounded decoys and traceable canaries for scanners that look for leaked secrets
 - **`packages/wiki`**: revisioned public wiki model
 - **`packages/x`**: read-only X lookups
 
@@ -160,7 +163,6 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **Effect `4.2.0`**: typed runtime, errors, filesystem service, and the three surfaces the capabilities project onto: `effect/cli`, `effect/http-api` (with `OpenApi.fromApi`), and `effect/ai` (`Toolkit` + `McpServer`).
 - **`@effect/platform-node` `4.2.0`**: Node-backed services; keep adapter and core pins matched.
 - **TypeScript `7.0.2`**: strict module and index-access checks.
-- **`@yielded/effect-tsrs` `0.2.3`**: runs TypeScript and Effect diagnostics in `typecheck` and `check`. `--type-check` includes ordinary TypeScript diagnostics; `--strict` makes Effect warnings fail. It bundles tsrs `8f135f106a63`, contained in plain tsrs `0.20.0`.
 - **tsrs `7.1.0-beta.tsrs6`**: experimental compiler targeting TypeScript `7.1.0-beta` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
 - **XState `6.0.0-beta.12`**: real lifecycle states; do not replace those with boolean soup.
 - **`@xstate/effect` `1.0.0-beta.5`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
@@ -169,7 +171,7 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`)**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. See [Web](https://ratstack.sh/systems/web).
 - **Oxlint + Ultracite + Oxfmt**: native lint and format.
 - **Vitest `5.1.2` + `@effect/vitest` `4.2.0`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
-- **`@effect/tsgo` `0.74.1`**: patches TypeScript 7 in `prepare` for `typecheck:tsc`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. Patched `tsc` runs at the switch and on checker bumps through parity, not on every CI run. Report any checker disagreement.
+- **`@effect/tsgo` `0.74.1`**: runs TypeScript and Effect diagnostics in `typecheck` and `check` through `effect-tsgo tsrs`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. It also patches TypeScript 7 in `prepare` for `typecheck:tsc`. Patched `tsc` runs through parity on checker bumps, not on every CI run. Report any checker disagreement.
 - **varlock `1.25.0`**: `.env.schema` declares every variable with `@env-spec` decorators; `pnpm check` runs `varlock load`, secrets stay in gitignored `.env.local`.
 - **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), and [Better Auth](https://github.com/better-auth/better-auth) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).
 - **Agent fence**: Lefthook checks the staged tree before a commit. Pi, Cursor and Claude hooks block `git … --no-verify`.
@@ -178,11 +180,11 @@ Every dependency is pinned exactly. Review pin upgrades as stack changes.
 
 ## Commands
 
-- **`pnpm typecheck`**: Check TypeScript and Effect diagnostics with strict effect-tsrs
+- **`pnpm typecheck`**: Check TypeScript and Effect diagnostics with `effect-tsgo tsrs`
 - **`pnpm typecheck:tsc`**: Run patched TypeScript `7.0.2` / `@effect/tsgo` `0.74.1`; runs at checker bumps, not in CI
 - **`pnpm typecheck:fast`**: Fast feedback with tsrs; no Effect diagnostics; `pnpm check` stays the gate
-- **`pnpm typecheck:parity`**: Compare effect-tsrs and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
-- **`pnpm bump:checkers`**: Bump both exact checker pins to npm latest, report bundled revision alignment, and run both parity pairs
+- **`pnpm typecheck:parity`**: Compare `effect-tsgo tsrs` and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
+- **`pnpm bump:checkers`**: Bump both exact checker pins to npm latest, report whether the bundled and plain tsrs versions match, and run both parity pairs
 - **`pnpm check`**: Typecheck, check formatting, and run type-aware linting
 - **`pnpm fix`**: Apply Oxfmt and safe Oxlint fixes
 - **`pnpm test`**: Run the Vitest suite once
@@ -311,7 +313,10 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Remove the two database excerpt fences from `.brain/resources/lore/scopes-own-resources.mdfx` and refer to its linked source instead
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`
   - Keep: the unused `AUTH_ENABLED` schema/fingerprint input can stay. `WEB_BOT_AUTH_ENABLED` and `WEB_BOT_AUTH_PRIVATE_JWK` protect a different interface; do not remove them with account auth. Never replace protected feedback with an unauthenticated writer
+- **No warm type checks (`packages/warm-check`)**:
+  - Follow [the removal steps](https://github.com/joelhooks/rat-stack/blob/main/packages/warm-check/README.md#remove-the-cartridge). `--devtools` keeps its `rat_*` tools, and `pnpm check` stays the gate
 - **No devtools (keep the CLI and browser reader)**:
+  - First: remove `packages/warm-check` with the entry above, because only `--devtools` exposes it. Then delete `apps/cli/src/warm-check.ts` and, in `apps/cli/src/surfaces.ts`, its import, `devtoolsHttpCapabilities` and `devtoolsCliCapabilities`
   - Delete: `packages/devtools`; its dependencies in `apps/cli/package.json`, `apps/web/package.json`, and `packages/auth/package.json`; `apps/web/src/dev/{client,features,devtools}`; `apps/web/test/overlay{,-entry,.scene}.test.ts`; `packages/auth/test/devtools.test.ts`, which tests recorder/identity integration
   - Change: in `apps/cli/src/surfaces.ts`, remove `DEVTOOLS_MCP_PATH`, `withDevtools`, `toolkitServer`, `devtoolsRoutes`, `devtoolsWebServer`, and `mcpServer.{devtools,devtoolsCodeMode}`; remove their `AnyCapability`, `Effect`, and recorder imports. In `apps/cli/src/command.ts`, remove `devtoolsFlag`, both `devtools` options and handler branches, the devtools URL log, and the `SERVE_HOST`/`DEVTOOLS_MCP_PATH`/`devtoolsWebServer` imports. `serve` becomes `({ port }) => Layer.launch(webServer(port))`; MCP still selects `mcpServer.codeMode` or `mcpServer.tools` through an expression arrow
   - Change: replace `devtoolsRoutes` with `contentRoutes` from `./content-routes.js` in `apps/web/src/dev/backend.ts`; point the `development` condition of `#devtools-overlay` at `./src/client/no-devtools.ts`; remove `@effect/ui-devtools` from the web manifest and remove it and `src/dev/client/entry.ts` from Vite's `optimizeDeps`
@@ -325,8 +330,8 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Proof: `packages/core/test/cartridge-removal.test.ts` typechecks the site without each cartridge and rejects a leftover import
   - Keep: `packages/catalog` and `packages/swag` can stay without their servers. Swag's operator scripts and Lean proofs use the model directly
 - **No unmounted cartridge (choose any)**:
-  - Delete: `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
-  - Change: remove the package's entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `oxlint.config.ts`, and `tools/oxlint/landmines/baseline.json` where present. For Mailwatch, also remove its step from `packages/capability/scripts/check-lean.ts`. For Tunnel, remove its entry from `apps/site/scripts/cartridges.ts`
+  - Delete: `packages/decision`, `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tarpit`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
+  - Change: remove the package's entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `oxlint.config.ts`, and `tools/oxlint/landmines/baseline.json` where present. For Mailwatch, also remove its step from `packages/capability/scripts/check-lean.ts`. For Tunnel, remove its entry from `apps/site/scripts/cartridges.ts`. For Decision and Tarpit, remove their `SPEC.md` entries and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`
 - **No steward (`steward`, `standards`, and `vendor-watch` together)**:
   - Delete: `apps/steward`, `packages/standards`, `packages/vendor-watch`, and `.brain/areas/steward.mdfx`. The Stack does not deploy them
   - Change: remove the steward entries from `scripts/turbo-inputs-source.ts` and `tools/oxlint/landmines/baseline.json`
@@ -337,22 +342,22 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Keep: production retains the Worker and the image bucket. Read the [recovery notes](https://github.com/joelhooks/rat-stack/blob/main/apps/memes/README.md#check-and-recover) before changing a live deployment
 - **No remote Turbo cache**. Follow [the removal steps](https://github.com/joelhooks/rat-stack/blob/main/packages/turbo-cache/README.md#remove-the-cartridge).
 - **No social cards**. Follow [the cut recipe](https://github.com/joelhooks/rat-stack/blob/main/packages/og/README.md#keep-or-cut) for `packages/og`.
-- **No deployment driver (`deploy` and `check-harness` together)**:
-  - Delete: `packages/deploy`, `packages/check-harness`, `scripts/deploy-build.ts`, and `scripts/deploy-preview.sh`; the root `package.json` scripts `deploy:plan`, `deploy:prod`, `deploy:preview`, `deploy:preview:destroy`, `deploy:rollback`, and `state:copy`
+- **No deployment driver (`deploy`)**:
+  - Delete: `packages/deploy`, `scripts/deploy-build.ts`, and `scripts/deploy-preview.sh`; the root `package.json` scripts `deploy:plan`, `deploy:prod`, `deploy:preview`, `deploy:preview:destroy`, `deploy:rollback`, and `state:copy`
   - Change: remove the three `packages/deploy` excerpt fences from `.brain/resources/lore/http-responses-need-validation.mdfx`; change “the in-memory fixture below” to “the in-memory fixture in the linked source”. Keep its historical source links
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`
-  - Keep: `check-harness` while retaining `deploy`; deployment contracts, checks, receipts, and machines import its verdicts. This cut removes the deployment driver, rollback receipts, preview driver, and state-copy command; it does not remove `apps/infra` or run a deployment
+  - Keep: `check-harness` while retaining `deploy` or `judge-router`. Deployment contracts, checks, receipts, and machines import its verdicts, and so does `@rat-stack/judge-router/check`. Delete `packages/check-harness` once both are gone. This cut removes the deployment driver, rollback receipts, preview driver, and state-copy command; it does not remove `apps/infra` or run a deployment
 - **No cloud stack (`infra`, after the deployment-driver cut)**:
   - Delete: `apps/infra`; the root `package.json` scripts `alchemy`, `infra:deploy`, `infra:destroy`, `infra:dev`, and `infra:plan`; the `apps/infra/alchemy.run.ts` excerpt fences in `skills/learn-rat-stack/SKILL.md` and `skills/learn-alchemy/SKILL.md`
   - Change: replace `apps/infra/package.json` with `apps/site/package.json` in `apps/site/scripts/generate-content.ts`, `apps/site/test/component-registry.test.ts`, and the `ALCHEMY_VERSION` read in `scripts/vendor-agent-sources.sh`. The site already pins the same Alchemy version. Change that script's source-pin explanation from `apps/infra` to `apps/site`
   - Change: in `packages/core/test/boundaries-rule.test.ts`, replace the `@rat-stack/infra` browser-import fixture with `../../../../infra/alchemy.run.ts`. Keep its rejection assertion; the deleted package alias no longer resolves, but the reserved infra-path boundary still applies
-  - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`; `bash -n scripts/vendor-agent-sources.sh` checks the adapted source-fetch script. This combined cut removes `infra`, `deploy`, and `check-harness`; it leaves the Worker declarations and content build available without a deployment Stack
+  - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`; `bash -n scripts/vendor-agent-sources.sh` checks the adapted source-fetch script. This combined cut removes `infra` and `deploy`; it leaves the Worker declarations and content build available without a deployment Stack
 - **No CLI (keep browser devtools and hosted interfaces)**:
   - Delete: `apps/cli`, `.github/workflows/ratstack-publish.yml`, and the root `package.json` script `cli`. This also removes the published `ratstack` bin
   - Change: in `scripts/acceptance-cold-clone.sh`, wrap the CLI help, HTTP, MCP, and catalog smoke steps after the full gate in `if [[ -f apps/cli/package.json ]]; then` … `fi`. Keep cold install, workspace rename, capability registration, and the full gate; they still apply without the CLI
   - Change: remove all `apps/cli` excerpt fences from `skills/learn-rat-stack/SKILL.md` and `.brain/resources/lore/{structure-effect-by-domain,one-schema-three-surfaces,layers-make-dependencies-explicit,error-model,effect-basics}.mdfx`. Keep historical source links. In `apps/site/test/worker.test.ts`, keep `packages/core/src/inspect-file.ts` as the pinned-excerpt link fixture and remove only `apps/cli/src/surfaces.ts` from that path list
   - Then: `pnpm install`, `pnpm git-snapshot`, and `pnpm turbo run check test build`; `bash -n scripts/acceptance-cold-clone.sh` checks the adapted shell script
-  - Optional: keep `packages/devtools` for the browser overlay. Keeping HTTP, MCP, and code mode in Mischief does not require the local CLI
+  - Optional: delete `packages/warm-check`, because the CLI is its only mount. Keep `packages/devtools` for the browser overlay. Keeping HTTP, MCP, and code mode in Mischief does not require the local CLI
 - **Keep `lore` with the hosted content graph**: `apps/site/src/content-store.ts` builds its graph through `LoreGraph`; `apps/site/scripts/generate-content.ts` consumes its graph schemas. Cutting the package without replacing those callers loses graph-backed content queries and the content build. Remove the graph feature first; this is not an independent package cut
 - **Keep `code-snippets` with the teaching-content build**: `apps/site/scripts/{code-pipeline,generate-content,git-snapshot,doc-fences}.ts` use its schemas, source adapters, and excerpt pipeline. Cutting it loses source-checked excerpts, snapshot generation, and documentation-fence checks. Replace that pipeline before deleting the package
 - **No live intake (`packages/intake-live`)**: switch `apps/site/src/intake-live.ts` to `@rat-stack/core/intake-off` (proven in `packages/core/test/cartridge-removal.test.ts` and `apps/site/test/cartridge-removal.test.ts`). Keep `intake-live` (and `judge-router`, which it uses for abuse scoring) when you want live signed single-use tickets, sealed answers, and abuse scoring for suggestions, swag, and Interest
@@ -360,7 +365,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
 - **Keep `subscriber-delivery` with `interest`**: Interest is the only workspace that depends on it
 - **Keep `learn` with the site and CLI**: the site build, `learn-feedback`, and the published `ratstack` package import it
 - **Keep `motion` with `web`**: the reader's motion page imports it
-- **Keep `spec` with the protocol checks**: `core`, `interest`, `judge-router`, and `mailwatch` tests use it, and the site build uses it for the evidence report
+- **Keep `spec` with the protocol checks**: `core`, `decision`, `interest`, `judge-router`, and `mailwatch` tests use it, and the site build uses it for the evidence report
 - **Keep `web` with the shared reader build**: `apps/site/scripts/reader-*-flags.ts` and `reader-body-document.ts` import reader models, document nodes, and templates from `apps/web`; `generate-content.ts` imports its page copy. `apps/infra/alchemy.run.ts` also composes `Website` and the `WEBSITE` binding. Cutting `apps/web` loses the browser reader and breaks hosted-content generation, not just UI deployment. Separate those shared build inputs first
 - **Keep `mischief` (`apps/site`) with the hosted content product**: `apps/web/src/dev/backend.ts` imports its content capabilities and Node layer; `apps/web/src/website.ts` imports its RPC workers. `apps/web/scripts/reader-build.ts` imports its reader-input generators, and `apps/web/package.json` runs its content generator before development. The infra Stack imports its workers. Cutting `apps/site` loses the hosted tools and the reader's generated content/backend. Extract or replace those pieces before deleting the app
 - **No XState (only after removing interest and every other lifecycle except file inspection)**:
