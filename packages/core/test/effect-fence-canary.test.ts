@@ -34,8 +34,6 @@ const waivers: Readonly<Record<string, string>> = {};
 const strictCheck =
   "effect-tsrs diagnostics --project tsconfig.json --strict --type-check";
 
-const workspacesWithoutTypecheck = new Set(["packages/og"]);
-
 const childSeverityWaivers = new Map([
   [
     ".brain/data/learn-cards/tsconfig.json",
@@ -622,11 +620,6 @@ export const stamp = () => Date.now();
     for (const workspace of workspaces) {
       const typecheck = decodeManifest(read(`${workspace}/package.json`))
         .scripts?.typecheck;
-
-      if (workspacesWithoutTypecheck.has(workspace)) {
-        expect(typecheck, workspace).toBeUndefined();
-        continue;
-      }
 
       expect(typecheck, workspace).toContain(strictCheck);
       checkChildConfig(`${workspace}/tsconfig.json`, "tsconfig.base.json");

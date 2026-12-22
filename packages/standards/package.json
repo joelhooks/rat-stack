@@ -5,7 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./*": "./src/*.ts"
+    "./*": {
+      "types": "./src/*.ts",
+      "default": "./dist/*.js"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
@@ -33,7 +36,7 @@
         "sourcePath": "packages/standards/src/standards.model.ts",
         "exportName": "Standards"
       },
-      "pullOut": "Remove @rat-stack/standards from the host Worker stack and delete packages/standards. No other package depends on it."
+      "pullOut": "Remove apps/steward or its standards routes first, since it imports this model. Then remove the dependency and delete packages/standards."
     }
   }
 }

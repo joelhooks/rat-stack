@@ -52,8 +52,10 @@ An admitted read still produces one receipt. Its optional `pacing` entries recor
 
 `mediaIds` is an optional ordered non-empty list of 1–20 X media IDs (`^[0-9]{1,19}$`, attached in array order on `POST /2/tweets`). `mediaUpload` covers `POST /2/media/upload` across the X API v2 `media_category` enum (`tweet_image`, `tweet_video`, `tweet_gif`, `dm_image`, `dm_video`, `dm_gif`, `subtitles`); `mediaMetadata` covers `POST /2/media/metadata` alt text (1–1,000 characters). There is no production writer or write capability. The fake refuses every write. When writes are added, reuse the desk decision-record guard with `desk.answer`'s `specificsHash` (including ordered `mediaIds`); do not add another approval path.
 
-## Conformance and removal
+## Conformance
 
 `@rat-stack/x/vectors/read.v1.json` (`packages/x/vectors/read.v1.json`) is the portable read suite. Decode it with `XReadVectors` from `@rat-stack/x/conformance`. Run `runXReadVectors(vectors, open)` against host adapters pointed at a scripted provider fixture, with the synthetic mappings in `@rat-stack/x/fake` as the reference. `open` gets the case and supplies its `reader` and `search`. Assert that every case passes. The runner fixes the clock per case and checks output or typed failure after normalization at the real read boundary. No production credential or live provider is needed. Run `pnpm --filter @rat-stack/x test` for the reference suite and the caller-surface checks.
 
-To disconnect the cartridge, omit `xReadSurfaces` and the reader/session/audit layers from the host, then remove the dependency. No resources are provisioned; audit retention belongs to the host. The site and CLI typecheck without the cartridge in the removal matrix.
+## Remove the cartridge
+
+Omit `xReadSurfaces` and the reader/session/audit layers from the host, remove the dependency, and delete `packages/x`. No resources are provisioned; audit retention belongs to the host. The site and CLI typecheck without the cartridge in the removal matrix.

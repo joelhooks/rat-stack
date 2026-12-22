@@ -2,13 +2,11 @@
 
 Mailwatch tests whether a watched sender sent a new inbound message, not whether a thread changed. Each watch names a Rat King desk. The host delivers to that desk through `Delivery` and supplies mailbox access through `MailboxSources`. The cartridge does not open Gmail connections or send mail.
 
-## Run and retire
+## Run
 
 A host supplies `MailboxSources`, `Delivery`, the Effect CLI platform, and `sqliteMailwatch(stateFile)` to `runMailwatch(["tick"])` from `@rat-stack/mailwatch/cli`. Run that command once per host timer invocation. `src/sqlite.ts` is the cartridge's own state store, not a Gmail mirror adapter. It holds one writer lock for the invocation, persists the Alchemy Domain state, and commits events and command receipts atomically. Keep the state file and its SQLite sidecars in a private directory. Keep a separate backup of the state; deleting it forgets message IDs and pending fires.
 
 `replay(watch, window?)` shows what would have fired over a bounded window, defaulting to 14 days. `arm(watch)` runs the same check before storing the definition. On first arm, the replay-marked history is the baseline; it does not page the owner. A successful arm or re-arm sets each selected account to the live cursor at the end of its replay snapshot and unions the baseline IDs with the existing seen set. For overlap sources, the arm baseline covers the full live overlap even when the mirror watermark lags the host clock. Baseline mail does not send inbound alerts. On first arm, an enabled backstop still applies to matching mail inside the baseline window. `MailwatchApi` exposes `DisarmWatch`; raw tick and baseline commands are internal. Disarm refuses while committed work is pending, so removing the last active route cannot strand a delivery.
-
-To disable, stop the timer, or replace its CLI seam with `@rat-stack/mailwatch/off`. To remove the package, copy `src/off.ts` to the host after dropping the cartridge dependency, remove the host registry entry, and remove the Mailwatch source from the capability Lean check. Retain the SQLite file and sidecars until pending fires and retention have been reviewed. There is no site Worker binding to remove.
 
 ## Watch options
 
@@ -39,3 +37,7 @@ Each match is a literal, case-insensitive substring, anywhere in that field. Emp
 - Delivery is at least once. A receipt means the recipient accepted the fire. If delivery or receipt is uncertain, the host can see the same `fireId` again after restart. A consumer that needs exactly-once effects must dedupe by that ID.
 
 `src/ports.ts`, `src/mailbox-sources.ts` and `src/delivery.ts` are the contract for adapter implementers. Test with the fake layers first; do not copy a production inbox into a fixture.
+
+## Remove the cartridge
+
+To disable, stop the timer, or replace its CLI seam with `@rat-stack/mailwatch/off`. To remove the package, copy `src/off.ts` to the host after dropping the cartridge dependency, remove the host registry entry, and remove the Mailwatch source from the capability Lean check. Retain the SQLite file and sidecars until pending fires and retention have been reviewed. There is no site Worker binding to remove.

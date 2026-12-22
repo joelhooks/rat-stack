@@ -15,6 +15,6 @@ Portable Worker cartridge that hosts `@rat-stack/standards` and `@rat-stack/vend
 2. **Rung 2 (Host failover & portability):** Cold-boot `StewardWorker` under local workerd or a fresh `celld`/Cloudflare host, run `runLiveStewardDrill` (`host-failover`), verify unauthenticated refusal, authenticated write/projection parity, and RTO within budget.
 3. **Rung 3 (Scheduled recurring chaos):** `StewardWorker` registers a Cron Trigger (`0 */6 * * *`) that verifies index health on every tick and records `RecordDrillResult` into `ChaosDrill` (`steward:scheduled-chaos`), raising an alarm on any regression or lost event.
 
-## Pull-out
+## Remove the cartridge
 
 Remove `stewardStack` from your Alchemy Stack and delete `apps/steward`. No other workspace package depends on it. Production retains `StewardWorker` and `StewardIndexDatabase` when deployed in `prod`.
