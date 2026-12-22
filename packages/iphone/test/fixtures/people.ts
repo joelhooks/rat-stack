@@ -65,9 +65,10 @@ export interface PeopleScene {
   readonly unselectedPlace: string;
   readonly selectedPlace?: string;
   readonly startsSelected?: true;
-  readonly selectedPlaceAfterMs?: number;
+  readonly selectedPlaceAfterMs?: number | "never";
   readonly liveAfterMs?: number;
   readonly liveMapReads?: readonly [LiveMapRead, ...LiveMapRead[]];
+  readonly spreadFeaturelessReads?: true;
   readonly deadlineMs: number;
 }
 
@@ -278,6 +279,38 @@ export const peopleScenes = new Map<string, readonly PeopleScene[]>([
     ],
   ],
   [
+    "selected-row-text-unchanged",
+    [
+      {
+        ...baseScene,
+        selectedPlace: "Juniper District, Sampleton",
+        selectedPlaceAfterMs: "never",
+      },
+    ],
+  ],
+  [
+    "selected-row-text-changes-to-invalid",
+    [
+      {
+        ...baseScene,
+        selectedPlace: "Sampleton,  Cedar County",
+        selectedPlaceAfterMs: 30,
+      },
+    ],
+  ],
+  [
+    "live-map-row-area-changes",
+    [
+      {
+        ...liveMapScene(completeRead(0), {
+          ...completeRead(1),
+          rowPlace: "Alder District, Sampleton",
+        }),
+        selectedPlace: "Juniper District, Sampleton",
+      },
+    ],
+  ],
+  [
     "live-map-row-city-changes",
     [
       liveMapScene(completeRead(0), {
@@ -339,28 +372,45 @@ export const peopleScenes = new Map<string, readonly PeopleScene[]>([
     [
       {
         ...baseScene,
+        rows: [attestedName, "Sample Neighbor"],
         liveAfterMs: 50,
         liveMapReads: [
-          { afterMs: 0, streets: ["Loading Lane"], movingLabel: "North" },
+          {
+            afterMs: 0,
+            streets: ["Example Avenue", "Loading Lane"],
+            features: [],
+            movingLabel: "North",
+          },
           {
             afterMs: 10,
-            streets: ["Example Avenue", "Fixture Lane"],
-            features: [{ label: "Loading Plaza", distancePx: 40 }],
+            streets: ["Example Avenue", "First Road"],
+            features: [],
             movingLabel: "East",
           },
           {
             afterMs: 20,
-            streets: ["Fixture Lane", "Example Avenue"],
-            features: [{ label: "Fixture Library", distancePx: 35 }],
+            streets: ["Example Avenue", "Second Road"],
+            features: [],
             movingLabel: "South",
           },
           {
             afterMs: 30,
-            streets: ["Example Avenue", "Fixture Lane"],
-            features: [{ label: "Fixture Library", distancePx: 12 }],
+            streets: ["Example Avenue", "Third Road"],
+            features: [
+              { label: "Fixture Library", distancePx: 35 },
+              { label: "Model Park", distancePx: 41 },
+            ],
             movingLabel: "West",
           },
-          { afterMs: 40, streets: ["Late Road"], movingLabel: "North" },
+          {
+            afterMs: 40,
+            streets: ["Example Avenue", "Fixture Lane", "Neighbor Road"],
+            features: [
+              { label: "Model Park", distancePx: 19 },
+              { label: "Fixture Library", distancePx: 12 },
+            ],
+            movingLabel: "North",
+          },
         ],
       },
     ],
@@ -371,11 +421,32 @@ export const peopleScenes = new Map<string, readonly PeopleScene[]>([
       {
         ...baseScene,
         liveAfterMs: 50,
+        selectedPlace: "Juniper District, Sampleton",
         liveMapReads: [
-          { afterMs: 0, streets: ["Loading Lane"], movingLabel: "North" },
-          { afterMs: 20, streets: ["Middle Street"], movingLabel: "East" },
-          { afterMs: 40, streets: ["Latest Road"], movingLabel: "South" },
-          { afterMs: 60, streets: ["Past Deadline Way"], movingLabel: "West" },
+          {
+            afterMs: 0,
+            streets: ["Example Avenue", "Loading Lane"],
+            features: [{ label: "Model Park", distancePx: 24 }],
+            movingLabel: "North",
+          },
+          {
+            afterMs: 20,
+            streets: ["Example Avenue", "Middle Street"],
+            features: [{ label: "Example Plaza", distancePx: 24 }],
+            movingLabel: "East",
+          },
+          {
+            afterMs: 40,
+            streets: ["Example Avenue", "Latest Road"],
+            rowPlace: "Alder District, Sampleton",
+            movingLabel: "South",
+          },
+          {
+            afterMs: 60,
+            streets: ["Example Avenue", "Past Deadline Way"],
+            rowPlace: "Birch District, Sampleton",
+            movingLabel: "West",
+          },
         ],
       },
     ],
@@ -423,6 +494,68 @@ export const peopleScenes = new Map<string, readonly PeopleScene[]>([
           halfRead(0),
           ...Array.from({ length: 6 }, (_, i) => halfRead(i + 1)),
         ],
+      },
+    ],
+  ],
+  [
+    "live-map-pairs-across-selected-text",
+    [
+      {
+        ...liveMapScene(
+          {
+            ...completeRead(0),
+            streets: ["Example Avenue", "Loading Road"],
+            features: [],
+          },
+          ...Array.from({ length: 4 }, (_, i) => ({
+            ...completeRead(i + 1),
+            streets: ["Example Avenue", `Map Lane ${i + 1}`],
+            features: [{ label: "Example Plaza", distancePx: 40 }],
+          })),
+          { ...completeRead(5), streets: ["Example Avenue", "Alder Road"] },
+          { ...completeRead(6), streets: ["Example Avenue", "Fixture Lane"] }
+        ),
+        selectedPlace: "Juniper District, Sampleton",
+        selectedPlaceAfterMs: 60,
+      },
+    ],
+  ],
+  [
+    "live-map-spreads-featureless-reads",
+    [
+      {
+        ...liveMapScene(
+          { ...completeRead(0), features: [] },
+          {
+            ...completeRead(0),
+            afterMs: 65,
+            streets: ["Example Avenue", "Noise Lane"],
+          },
+          {
+            ...completeRead(0),
+            afterMs: 85,
+            streets: ["Example Avenue", "Noise Road"],
+          }
+        ),
+        rows: [attestedName, "Noise Neighbor"],
+        spreadFeaturelessReads: true,
+      },
+    ],
+  ],
+  [
+    "live-map-tree-cap-includes-pre-live",
+    [
+      {
+        ...liveMapScene(
+          halfRead(-5),
+          halfRead(-4),
+          halfRead(-3),
+          halfRead(-2),
+          halfRead(-1),
+          completeRead(0),
+          { ...completeRead(1), streets: ["Example Avenue", "Late Road"] }
+        ),
+        liveAfterMs: 50,
       },
     ],
   ],
@@ -486,113 +619,25 @@ const mapFrame = (
 });
 
 const targetEvidence = (
-  { row, pins }: ReturnType<typeof mapFrame>,
-  name: string
-) => ({
-  row,
-  pins: pins
+  frame: ReturnType<typeof mapFrame>,
+  name: string,
+  previousPins?: readonly string[]
+) => {
+  const { row } = frame;
+
+  const pins = frame.pins
     .filter(({ label }) => matchesMapPin(label, name))
-    .map(({ label }) => label),
-});
+    .map(({ label }) => label);
 
-const mapLabels = ({ streets, features }: ReturnType<typeof mapFrame>) => ({
-  streets: [...new Set(streets)].toSorted(),
-  features: [...new Set(features.map(({ label }) => label))].toSorted(),
-});
+  return row === null ||
+    pins.length === 0 ||
+    (previousPins !== undefined && !Equal.equals(previousPins, pins))
+    ? Option.none()
+    : Option.some({ row, pins });
+};
 
-interface CapturedLabels {
-  readonly streets: readonly string[];
-  readonly features: (typeof PersonLocation.Type)["features"];
-  readonly capturedAfterMs: number;
-  readonly stability: LabelStability;
-}
-
-const observeLiveMap = Effect.fnUntraced(function* observeLiveMap(
-  scene: PeopleScene,
-  reads: readonly [LiveMapRead, ...LiveMapRead[]],
-  row: { readonly name: string; readonly place: string },
-  budgetMs: number,
-  recordTreeRead: () => void
-): Effect.fn.Return<Option.Option<CapturedLabels>, IncompletePeopleTree> {
-  const maxRereads = 5;
-
-  let latest:
-    | { frame: ReturnType<typeof mapFrame>; capturedAfterMs: number }
-    | undefined;
-
-  let lastReadMs = 0;
-  let lastTreeIncomplete = false;
-  let readCount = 0;
-
-  for (const read of reads) {
-    if (readCount > maxRereads || read.afterMs > budgetMs) {
-      break;
-    }
-
-    yield* TestClock.adjust(read.afterMs - lastReadMs);
-    lastReadMs = read.afterMs;
-    readCount += 1;
-    recordTreeRead();
-
-    const frame = mapFrame(read, scene, row);
-
-    if (frame.incomplete) {
-      lastTreeIncomplete = true;
-      continue;
-    }
-
-    const evidence = targetEvidence(frame, row.name);
-
-    if (
-      evidence.row === null ||
-      !matchesPeopleRow(evidence.row.place, row.place) ||
-      evidence.pins.length === 0 ||
-      (latest !== undefined &&
-        !Equal.equals(
-          targetEvidence(latest.frame, row.name).pins,
-          evidence.pins
-        ))
-    ) {
-      return Option.none();
-    }
-
-    if (
-      !lastTreeIncomplete &&
-      latest !== undefined &&
-      Equal.equals(mapLabels(latest.frame), mapLabels(frame))
-    ) {
-      return Option.some({
-        streets: frame.streets,
-        features: frame.features,
-        capturedAfterMs: read.afterMs,
-        stability: "settled",
-      });
-    }
-
-    latest = { frame, capturedAfterMs: read.afterMs };
-    lastTreeIncomplete = false;
-  }
-
-  if (readCount <= maxRereads || !lastTreeIncomplete) {
-    yield* TestClock.adjust(budgetMs - lastReadMs);
-  }
-
-  if (lastTreeIncomplete || latest === undefined) {
-    return yield* new IncompletePeopleTree();
-  }
-
-  return Option.some({
-    streets: latest.frame.streets,
-    features: latest.frame.features,
-    capturedAfterMs: latest.capturedAfterMs,
-    stability: "deadline",
-  });
-});
-
-const withArea = (
-  location: Omit<typeof PersonLocation.Type, "area">,
-  area: string | undefined
-) => (area === undefined || area === "" ? location : { ...location, area });
+const featureLabels = ({ features }: ReturnType<typeof mapFrame>) =>
+  [...new Set(features.map(({ label }) => label))].toSorted();
 
 const placeParts = (place: string) => {
   const parts = place.split(",").map((part) => part.trim());
@@ -606,19 +651,241 @@ const placeParts = (place: string) => {
     : Option.none();
 };
 
+const selectedArea = (
+  place: string,
+  city: string,
+  unchangedPlaceAtDeadline?: string
+) => {
+  if (place === unchangedPlaceAtDeadline) {
+    return Option.some("");
+  }
+
+  return placeParts(place).pipe(
+    Option.filter(({ second }) => matchesPeopleRow(second, city)),
+    Option.map(({ first }) => first)
+  );
+};
+
+interface CapturedLabels {
+  readonly streets: readonly string[];
+  readonly features: (typeof PersonLocation.Type)["features"];
+  readonly capturedAfterMs: number;
+  readonly area: string;
+  readonly stability: LabelStability;
+}
+
+const captureLabels = (
+  { streets, features }: ReturnType<typeof mapFrame>,
+  area: string,
+  capturedAfterMs: number
+) => ({ streets, features, area, capturedAfterMs });
+
+const maxRereads = 5;
+
+const spreadMapLooks = function* spreadMapLooks(
+  frames: readonly [LiveMapRead, ...LiveMapRead[]],
+  deadlineMs: number
+) {
+  const quickIntervalMs = 10;
+  let afterMs = 0;
+
+  for (let look = 0; look <= maxRereads && afterMs <= deadlineMs; look += 1) {
+    const sampleAt = afterMs;
+
+    const frame =
+      frames.findLast((candidate) => candidate.afterMs <= sampleAt) ??
+      frames[0];
+
+    yield { ...frame, afterMs };
+
+    if (afterMs >= deadlineMs) {
+      return;
+    }
+
+    if (look < maxRereads) {
+      afterMs +=
+        frame.features?.length === 0
+          ? Math.ceil((deadlineMs - afterMs) / (maxRereads - look))
+          : quickIntervalMs;
+    }
+  }
+};
+
+interface LiveTarget {
+  readonly row: { readonly name: string; readonly place: string };
+  readonly city: string;
+  readonly unselectedPlace: string;
+}
+
+const placeAtLook = (
+  scene: PeopleScene,
+  target: LiveTarget,
+  elapsed: number
+) => {
+  const pending =
+    scene.selectedPlaceAfterMs === "never" ||
+    elapsed < (scene.selectedPlaceAfterMs ?? 0);
+
+  const waiting = pending && elapsed < scene.deadlineMs;
+
+  return {
+    waiting,
+    row: {
+      ...target.row,
+      place: pending ? target.unselectedPlace : target.row.place,
+    },
+    unchangedPlaceAtDeadline:
+      pending && !waiting ? target.unselectedPlace : undefined,
+  };
+};
+
+const observeLiveMap = Effect.fnUntraced(function* observeLiveMap(
+  scene: PeopleScene,
+  frames: readonly [LiveMapRead, ...LiveMapRead[]],
+  target: LiveTarget,
+  recordTreeRead: () => void
+): Effect.fn.Return<Option.Option<CapturedLabels>, IncompletePeopleTree> {
+  let latest: Omit<CapturedLabels, "stability"> | undefined;
+  let previousLabels: string[] = [];
+  let targetPins: string[] | undefined;
+  let lastReadMs = 0;
+  let lastTreeIncomplete = false;
+  let budgetedLooks = 0;
+
+  const reads = scene.spreadFeaturelessReads
+    ? spreadMapLooks(frames, scene.deadlineMs)
+    : frames;
+
+  for (const read of reads) {
+    const capturedAfterMs = (scene.liveAfterMs ?? 0) + read.afterMs;
+
+    if (budgetedLooks > maxRereads || capturedAfterMs > scene.deadlineMs) {
+      break;
+    }
+
+    yield* TestClock.adjust(capturedAfterMs - lastReadMs);
+    lastReadMs = capturedAfterMs;
+    recordTreeRead();
+
+    const place = placeAtLook(scene, target, capturedAfterMs);
+    const frame = mapFrame(read, scene, place.row);
+
+    if (frame.incomplete || !place.waiting) {
+      budgetedLooks += 1;
+    }
+
+    if (frame.incomplete) {
+      lastTreeIncomplete = true;
+      previousLabels = [];
+      continue;
+    }
+
+    lastTreeIncomplete = false;
+
+    if (read.afterMs < 0) {
+      continue;
+    }
+
+    const evidence = targetEvidence(frame, target.row.name, targetPins);
+
+    if (Option.isNone(evidence)) {
+      return Option.none();
+    }
+
+    const { row, pins } = evidence.value;
+    targetPins = pins;
+    const labels = featureLabels(frame);
+
+    const settled = labels.length > 0 && Equal.equals(previousLabels, labels);
+
+    previousLabels = labels;
+
+    if (place.waiting) {
+      continue;
+    }
+
+    const area = selectedArea(
+      row.place,
+      target.city,
+      place.unchangedPlaceAtDeadline
+    );
+
+    if (Option.isNone(area)) {
+      return Option.none();
+    }
+
+    const capture = captureLabels(frame, area.value, capturedAfterMs);
+
+    if (settled) {
+      return Option.some({ ...capture, stability: "settled" });
+    }
+
+    latest = capture;
+  }
+
+  if (budgetedLooks <= maxRereads) {
+    yield* TestClock.adjust(scene.deadlineMs - lastReadMs);
+  }
+
+  if (lastTreeIncomplete) {
+    return yield* new IncompletePeopleTree();
+  }
+
+  return latest === undefined
+    ? Option.none()
+    : Option.some({ ...latest, stability: "deadline" });
+});
+
+const withArea = (
+  location: Omit<typeof PersonLocation.Type, "area">,
+  area: string | undefined
+) => (area === undefined || area === "" ? location : { ...location, area });
+
 const selectedPlaceFor = Effect.fnUntraced(function* selectedPlaceFor(
   scene: PeopleScene,
-  city: string
+  city: string,
+  unselectedPlace: string
 ) {
   const place = scene.selectedPlace ?? `, ${city}`;
 
-  return scene.selectedPlaceAfterMs === undefined
-    ? Option.some(place)
-    : yield* waitForTransition(
-        scene.deadlineMs,
-        scene.selectedPlaceAfterMs,
-        place
-      );
+  if (scene.selectedPlaceAfterMs === undefined) {
+    return place;
+  }
+
+  if (scene.selectedPlaceAfterMs === "never") {
+    yield* TestClock.adjust(scene.deadlineMs);
+
+    return unselectedPlace;
+  }
+
+  const selected = yield* waitForTransition(
+    scene.deadlineMs,
+    scene.selectedPlaceAfterMs,
+    place
+  );
+
+  return Option.getOrElse(selected, () => unselectedPlace);
+});
+
+const readSelectedArea = Effect.fnUntraced(function* readSelectedArea(
+  scene: PeopleScene,
+  city: string,
+  unselectedPlace: string,
+  started: number
+) {
+  const place = yield* selectedPlaceFor(scene, city, unselectedPlace);
+
+  const parsed =
+    place === unselectedPlace ? Option.none() : selectedArea(place, city);
+
+  if (Option.isSome(parsed)) {
+    return parsed;
+  }
+
+  const observedAt = yield* Clock.currentTimeMillis;
+  yield* TestClock.adjust(scene.deadlineMs - (observedAt - started));
+
+  return place === unselectedPlace ? Option.some("") : Option.none();
 });
 
 const readScene = Effect.fnUntraced(function* readScene(
@@ -644,7 +911,8 @@ const readScene = Effect.fnUntraced(function* readScene(
   }
 
   const [index, name] = row;
-  const unselected = placeParts(readUnselectedPlace());
+  const unselectedPlace = readUnselectedPlace();
+  const unselected = placeParts(unselectedPlace);
 
   if (Option.isNone(unselected) || unselected.value.first === "") {
     return unknown;
@@ -653,26 +921,24 @@ const readScene = Effect.fnUntraced(function* readScene(
   const { first: city, second: region } = unselected.value;
   const started = yield* Clock.currentTimeMillis;
   let area: string | undefined;
-  let place = scene.unselectedPlace;
 
   if (select) {
     tapRow(index);
 
-    const selected = yield* selectedPlaceFor(scene, city);
+    if (scene.liveMapReads === undefined) {
+      const observedArea = yield* readSelectedArea(
+        scene,
+        city,
+        unselectedPlace,
+        started
+      );
 
-    if (Option.isNone(selected)) {
-      return unknown;
+      if (Option.isNone(observedArea)) {
+        return unknown;
+      }
+
+      area = observedArea.value;
     }
-
-    place = selected.value;
-
-    const parts = placeParts(place);
-
-    if (Option.isNone(parts) || !matchesPeopleRow(parts.value.second, city)) {
-      return unknown;
-    }
-
-    area = parts.value.first;
   }
 
   const matchingPins = scene.pins.filter(({ label }) =>
@@ -699,7 +965,11 @@ const readScene = Effect.fnUntraced(function* readScene(
 
   const afterPlace = yield* Clock.currentTimeMillis;
 
-  if (select && scene.liveAfterMs !== undefined) {
+  if (
+    select &&
+    scene.liveMapReads === undefined &&
+    scene.liveAfterMs !== undefined
+  ) {
     const ready = yield* waitForTransition(
       Math.max(0, scene.deadlineMs - (afterPlace - started)),
       Math.max(0, scene.liveAfterMs - (afterPlace - started)),
@@ -719,8 +989,11 @@ const readScene = Effect.fnUntraced(function* readScene(
     const observed = yield* observeLiveMap(
       scene,
       scene.liveMapReads,
-      { name, place },
-      scene.deadlineMs - elapsed,
+      {
+        row: { name, place: scene.selectedPlace ?? `, ${city}` },
+        city,
+        unselectedPlace,
+      },
       recordTreeRead
     );
 
@@ -732,12 +1005,14 @@ const readScene = Effect.fnUntraced(function* readScene(
       streets: capturedStreets,
       features: capturedFeatures,
       capturedAfterMs,
+      area: capturedArea,
       stability,
     } = observed.value;
 
     streets = capturedStreets;
     features = capturedFeatures;
-    elapsed += capturedAfterMs;
+    area = capturedArea;
+    elapsed = capturedAfterMs;
     labelStability.push(stability);
   }
 
