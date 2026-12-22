@@ -13,12 +13,10 @@ import * as Arbitrary from "effect/Arbitrary";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import {
-  HelpUnavailable,
-  NotAnAttendee,
-  ReportNotFound,
-  Unauthorized,
-} from "../src/tokenmaxx-help-contracts.js";
-import { emailHashOf } from "../src/tokenmaxx-help-handlers.js";
+  noise,
+  plantedSecret,
+  windowsOf,
+} from "../../core/test/fixtures/help-secrets.js";
 import {
   HelpCaller,
   SetupHelpAccess,
@@ -29,9 +27,15 @@ import {
   reportSetupProblem,
   setupHelpStatus,
   setupProblemStatus,
-} from "../src/tokenmaxx-help.js";
+} from "../src/workshop-help/capabilities.js";
+import {
+  HelpUnavailable,
+  NotAnAttendee,
+  ReportNotFound,
+  Unauthorized,
+} from "../src/workshop-help/contracts.js";
+import { emailHashOf } from "../src/workshop-help/handlers.js";
 import { memoryHelpDesk } from "./fixtures/help-desk-memory.js";
-import { noise, plantedSecret, windowsOf } from "./fixtures/help-secrets.js";
 
 const code = "synthetic-workshop-code";
 

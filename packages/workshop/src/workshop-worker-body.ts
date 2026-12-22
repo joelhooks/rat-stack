@@ -1,10 +1,10 @@
-import { readSetupHelpSettings } from "@rat-stack/core/tokenmaxx-help";
 import { Effect } from "effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import type { WorkshopBindings } from "./bindings.js";
 import { defineLegacyMcp } from "./workshop-durable-object.js";
+import { readSetupHelpSettings } from "./workshop-help/capabilities.js";
 import { HELP_DESK_INSTANCE } from "./workshop-help/desk.js";
 import { WorkshopHelpDesk } from "./workshop-help/help-desk-durable-object.js";
 import { workshopHelpLayer } from "./workshop-help/live.js";

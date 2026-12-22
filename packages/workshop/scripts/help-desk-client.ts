@@ -10,16 +10,9 @@ export class HelpDeskCallFailed extends Schema.TaggedError<
   status: Schema.Finite,
 }) {
   override get message() {
-    return `${this.capability} returned ${String(this.status)}: ${this.detail}. The help desk refused or could not answer the operator call. Fix: check \`TOKENMAXX_HELP_OPERATOR_TOKEN\` and the origin, then rerun \`pnpm --filter @rat-stack/site help:reports <origin>\`.`;
+    return `${this.capability} returned ${String(this.status)}: ${this.detail}. The help desk refused or could not answer the operator call. Fix: check \`TOKENMAXX_HELP_OPERATOR_TOKEN\` and the origin, then rerun \`pnpm --filter @rat-stack/workshop help:reports <origin>\`.`;
   }
 }
-
-export const Origin = Schema.String.check(
-  Schema.isPattern(/^https:\/\/[^\s/]+$/u, {
-    message:
-      "The origin must be an https origin with no path, such as https://ratstack.sh. Operator calls send the bearer token, so plain http is refused.",
-  })
-);
 
 const Refusal = Schema.fromJsonString(
   Schema.Struct({

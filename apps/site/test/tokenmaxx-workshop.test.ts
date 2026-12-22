@@ -1,20 +1,12 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Workshop, publishWorkshop } from "@rat-stack/core/tokenmaxx-workshop";
-import { UnknownExercise } from "@rat-stack/core/workshop-contracts";
-import {
-  WorkshopDirectory,
-  listExercises,
-  readExercise,
-  workshopLinks,
-  workshopPrep,
-} from "@rat-stack/core/workshop-directory";
 import { Effect, FileSystem, Path, Schema } from "effect";
 
 import { resolveSourcePath } from "../scripts/content-specs.ts";
 import { emitAssets } from "../scripts/emit-assets.ts";
 import { syncExercises } from "../scripts/tokenmaxx-sync.ts";
 import { buildWorkshop } from "../scripts/tokenmaxx-workshop.ts";
+import { Workshop, publishWorkshop } from "../scripts/workshop-editorial.ts";
 
 it.effect(
   "publishes only reviewed public links and gates the starter separately",
@@ -101,7 +93,7 @@ it.effect(
 );
 
 it.effect(
-  "publishes the approved seven setup steps through the workshop prep tool",
+  "publishes the approved seven setup steps in the workshop prep data",
   () =>
     Effect.gen(function* approvedWorkshopPrep() {
       const path = yield* Path.Path;
@@ -110,9 +102,7 @@ it.effect(
         path.resolve(import.meta.dirname, "../../..")
       );
 
-      const prep = yield* workshopPrep
-        .handler({})
-        .pipe(Effect.provide(WorkshopDirectory.layer(workshop.data)));
+      const { prep } = workshop.data;
 
       expect(prep.status).toBe("published");
       expect(prep.items.map((item) => item.item)).toEqual(
@@ -158,122 +148,95 @@ const fixture = {
 
 it.layer(NodeServices.layer)((nodeIt) => {
   describe("workshop publication boundary", () => {
-    nodeIt.effect(
-      "never emits drafts into pages, assets or capability answers",
-      () =>
-        Effect.gen(function* verifyDraftBoundary() {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped();
-          yield* fs.makeDirectory(path.join(root, ".brain/data/tokenmaxx"), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            path.join(root, ".brain/data/tokenmaxx/workshop.json"),
-            JSON.stringify(fixture)
-          );
+    nodeIt.effect("never emits drafts into pages, data or assets", () =>
+      Effect.gen(function* verifyDraftBoundary() {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped();
+        yield* fs.makeDirectory(path.join(root, ".brain/data/tokenmaxx"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          path.join(root, ".brain/data/tokenmaxx/workshop.json"),
+          JSON.stringify(fixture)
+        );
 
-          const directory = path.join(
-            root,
-            ".brain/resources/tokenmaxx/exercises"
-          );
+        const directory = path.join(
+          root,
+          ".brain/resources/tokenmaxx/exercises"
+        );
 
-          yield* fs.makeDirectory(directory, { recursive: true });
-          yield* fs.writeFileString(
-            path.join(directory, "draft.svx"),
-            `---\nid: draft\nsection: awakes\ntitle: ${unpublished}\nstatus: draft\n---\n${unpublished}`
-          );
-          yield* fs.writeFileString(
-            path.join(directory, "live.svx"),
-            "---\nid: live\nsection: awakes\ntitle: Live exercise\nstatus: published\n---\n# Live exercise\n\nA published explanation."
-          );
-          const workshop = yield* buildWorkshop(root);
-          expect(workshop.pages.map((page) => page.routePath)).not.toContain(
-            "/tokenmaxx/exercises/draft"
-          );
-          expect(
-            workshop.pages.find((page) => page.routePath === "/tokenmaxx/prep")
-              ?.source
-          ).toContain("Coming soon.");
-          expect(JSON.stringify(workshop)).not.toContain(unpublished);
+        yield* fs.makeDirectory(directory, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(directory, "draft.svx"),
+          `---\nid: draft\nsection: awakes\ntitle: ${unpublished}\nstatus: draft\n---\n${unpublished}`
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "live.svx"),
+          "---\nid: live\nsection: awakes\ntitle: Live exercise\nstatus: published\n---\n# Live exercise\n\nA published explanation."
+        );
+        const workshop = yield* buildWorkshop(root);
+        expect(workshop.pages.map((page) => page.routePath)).not.toContain(
+          "/tokenmaxx/exercises/draft"
+        );
+        expect(
+          workshop.pages.find((page) => page.routePath === "/tokenmaxx/prep")
+            ?.source
+        ).toContain("Coming soon.");
+        expect(JSON.stringify(workshop)).not.toContain(unpublished);
 
-          const answers = yield* Effect.all({
-            exercises: listExercises.handler({}),
-            links: workshopLinks.handler({}),
-            prep: workshopPrep.handler({}),
-            read: readExercise.handler({ id: "live" }),
-          }).pipe(Effect.provide(WorkshopDirectory.layer(workshop.data)));
+        const { exercises, links, prep } = workshop.data;
 
-          expect(
-            answers.exercises.exercises.map((exercise) => exercise.id)
-          ).toStrictEqual(["live"]);
-          expect(answers.links).toStrictEqual({
-            links: [],
-            status: "not-yet-published",
-          });
-          expect(answers.prep).toStrictEqual({
-            items: [],
-            status: "not-yet-published",
-          });
-          expect(JSON.stringify(answers)).not.toContain(unpublished);
+        expect(exercises.map((exercise) => exercise.id)).toStrictEqual([
+          "live",
+        ]);
+        expect(links).toStrictEqual({ links: [], status: "not-yet-published" });
+        expect(prep).toStrictEqual({ items: [], status: "not-yet-published" });
 
-          const refused = yield* readExercise
-            .handler({ id: "draft" })
-            .pipe(
-              Effect.provide(WorkshopDirectory.layer(workshop.data)),
-              Effect.flip
-            );
+        const assets = path.join(root, "assets");
 
-          expect(Schema.is(UnknownExercise)(refused)).toBe(true);
-          const assets = path.join(root, "assets");
+        const manifest = yield* emitAssets({
+          data: [
+            {
+              path: "/_content/workshop.json",
+              value: yield* Schema.decodeUnknownEffect(Schema.Json)(
+                workshop.data
+              ),
+            },
+          ],
+          directory: assets,
+          images: [],
+          pages: workshop.pages.map((page) => ({
+            documentHtml: page.source,
+            routePath: page.routePath,
+            text: page.source,
+          })),
+        });
 
-          const manifest = yield* emitAssets({
-            data: [
-              {
-                path: "/_content/workshop.json",
-                value: yield* Schema.decodeUnknownEffect(Schema.Json)(
-                  workshop.data
-                ),
-              },
-            ],
-            directory: assets,
-            images: [],
-            pages: workshop.pages.map((page) => ({
-              documentHtml: page.source,
-              routePath: page.routePath,
-              text: page.source,
-            })),
-          });
-
-          for (const page of manifest.pages) {
-            expect(
-              yield* fs.readFileString(
-                path.join(assets, "assets", manifest.generation, page.markdown)
-              )
-            ).not.toContain(unpublished);
-            expect(
-              yield* fs.readFileString(
-                path.join(
-                  assets,
-                  "documents",
-                  manifest.generation,
-                  page.document
-                )
-              )
-            ).not.toContain(unpublished);
-          }
-
+        for (const page of manifest.pages) {
           expect(
             yield* fs.readFileString(
-              path.join(
-                assets,
-                "assets",
-                manifest.generation,
-                "_content/workshop.json"
-              )
+              path.join(assets, "assets", manifest.generation, page.markdown)
             )
           ).not.toContain(unpublished);
-        })
+          expect(
+            yield* fs.readFileString(
+              path.join(assets, "documents", manifest.generation, page.document)
+            )
+          ).not.toContain(unpublished);
+        }
+
+        expect(
+          yield* fs.readFileString(
+            path.join(
+              assets,
+              "assets",
+              manifest.generation,
+              "_content/workshop.json"
+            )
+          )
+        ).not.toContain(unpublished);
+      })
     );
 
     nodeIt.effect(

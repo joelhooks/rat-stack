@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { carriesJoinDetails } from "@rat-stack/core/tokenmaxx-help-guide";
+import { carriesJoinDetails } from "@rat-stack/core/workshop-content";
 import { Effect, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 

@@ -7,7 +7,7 @@ import {
   reportSetupProblemContract,
   setupHelpStatusContract,
   setupProblemStatusContract,
-} from "./tokenmaxx-help-contracts.js";
+} from "./contracts.js";
 
 export {
   EmailHashList,
@@ -15,17 +15,17 @@ export {
   SetupHelpAccess,
   signInReady,
   unconfiguredHelp,
-} from "./tokenmaxx-help-access.js";
+} from "./access.js";
 
-export type { SetupHelpSettings } from "./tokenmaxx-help-access.js";
+export type { SetupHelpSettings } from "./access.js";
 
-export { HelpCaller } from "./tokenmaxx-help-caller.js";
+export { HelpCaller } from "./caller.js";
 
-export { SetupHelpDesk } from "./tokenmaxx-help-desk.js";
+export { SetupHelpDesk } from "./desk-service.js";
 
-export { SetupHelpGuide } from "./tokenmaxx-help-guide-source.js";
+export { SetupHelpGuide } from "./guide-service.js";
 
-const handlers = Effect.promise(() => import("./tokenmaxx-help-handlers.js"));
+const handlers = Effect.promise(() => import("./handlers.js"));
 
 export const reportSetupProblem = implement(
   reportSetupProblemContract,

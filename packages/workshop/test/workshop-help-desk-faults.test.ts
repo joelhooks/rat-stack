@@ -1,9 +1,9 @@
 import { expect, it } from "@effect/vitest";
-import { SetupHelpDesk } from "@rat-stack/core/tokenmaxx-help";
-import { HelpUnavailable } from "@rat-stack/core/tokenmaxx-help-contracts";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { SetupHelpDesk } from "../src/workshop-help/capabilities.js";
+import { HelpUnavailable } from "../src/workshop-help/contracts.js";
 import { helpDeskLayer } from "../src/workshop-help/desk.js";
 import type { HelpDeskStub } from "../src/workshop-help/desk.js";
 

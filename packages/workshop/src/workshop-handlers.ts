@@ -1,12 +1,12 @@
+import type { WorkshopPublicData } from "@rat-stack/core/workshop-content";
 import { Clock, Effect } from "effect";
 
 import {
   currentWorkshopExercise,
   exerciseSummary,
-} from "./tokenmaxx-workshop.js";
-import type { WorkshopPublicData } from "./tokenmaxx-workshop.js";
+} from "./current-exercise.js";
+import { WorkshopDirectory } from "./workshop-capabilities.js";
 import { UnknownExercise } from "./workshop-contracts.js";
-import { WorkshopDirectory } from "./workshop-directory.js";
 
 const withData = <A>(select: (data: typeof WorkshopPublicData.Type) => A) =>
   WorkshopDirectory.use((directory) => directory.data.pipe(Effect.map(select)));

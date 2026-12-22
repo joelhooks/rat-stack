@@ -10,7 +10,7 @@ it.effect("rejects Workshop entry points and lazy modules in Mischief", () =>
       "../../packages/workshop/dist/cloudflare.js",
       "../../packages/workshop/src/workshop-mcp-runtime.ts",
       "../../node_modules/@rat-stack/workshop/dist/index.js",
-      "../../packages/core/src/workshop-directory.ts",
+      "../../packages/core/src/workshop-content.ts",
     ];
 
     const error = yield* assertWorkshopIsolation([

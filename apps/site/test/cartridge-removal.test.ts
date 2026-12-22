@@ -168,12 +168,12 @@ const retiredSuites = new Map<string, readonly string[]>([
   [
     "workshop",
     [
+      "fixtures/help-desk-protocol.ts",
       "fixtures/help-desk-worker.ts",
       "fixtures/workshop-help-worker.ts",
       "fixtures/workshop-help.ts",
       "workshop-help-desk-runtime.test.ts",
       "workshop-help-legacy-runtime.test.ts",
-      "workshop-help.test.ts",
       "workshop-mcp-sessions.test.ts",
       "workshop-worker.test.ts",
     ],

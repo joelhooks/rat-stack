@@ -1,27 +1,24 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { OperatorOrigin } from "@rat-stack/core/operator-origin";
 import {
   SetupHelpStatus,
   SetupProblemFiled,
   SetupProblemPage,
   SetupProblemReport,
   SetupProblemState,
-} from "@rat-stack/core/tokenmaxx-help-contracts";
+} from "@rat-stack/workshop/help-contracts";
 import { Config, Console, Effect, Layer, Redacted, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
-import {
-  HelpDeskCallFailed,
-  Origin,
-  operatorCall,
-} from "./help-desk-client.ts";
+import { HelpDeskCallFailed, operatorCall } from "./help-desk-client.ts";
 
 class HelpProofFailed extends Schema.TaggedError<
   HelpProofFailed,
   { readonly brand: unique symbol }
 >()("HelpProofFailed", { check: Schema.String, saw: Schema.String }) {
   override get message() {
-    return `Help proof failed at ${this.check}: ${this.saw}. The deployed help desk did not behave as the contract says. Fix: read the step above, then rerun \`pnpm --filter @rat-stack/site help:proof <origin> <test-email> --expect-attendees <count>\`.`;
+    return `Help proof failed at ${this.check}: ${this.saw}. The deployed help desk did not behave as the contract says. Fix: read the step above, then rerun \`pnpm --filter @rat-stack/workshop help:proof <origin> <test-email> --expect-attendees <count>\`.`;
   }
 }
 
@@ -31,7 +28,7 @@ const Arguments = Schema.Struct({
     Schema.decodeTo(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))
   ),
   flag: Schema.Literal("--expect-attendees"),
-  origin: Origin,
+  origin: OperatorOrigin,
 });
 
 const attendeeCall = Effect.fnUntraced(function* attendeeCall<

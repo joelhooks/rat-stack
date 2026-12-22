@@ -1,11 +1,5 @@
 import { toHttpApi } from "@rat-stack/capability/http-api";
 import { toRpc } from "@rat-stack/capability/rpc";
-import {
-  HelpCaller,
-  attendeeHelpCapabilities,
-  operatorHelpCapabilities,
-} from "@rat-stack/core/tokenmaxx-help";
-import { workshopCapabilities } from "@rat-stack/core/workshop-directory";
 import * as AlchemyHttp from "alchemy/Http";
 import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -14,7 +8,13 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { workshopCapabilities } from "./workshop-capabilities.js";
 import { workshopDirectoryForGeneration } from "./workshop-directory.js";
+import {
+  HelpCaller,
+  attendeeHelpCapabilities,
+  operatorHelpCapabilities,
+} from "./workshop-help/capabilities.js";
 import type { WorkshopHelpServices } from "./workshop-help/live.js";
 import { lazyWorkshopMcpHandler } from "./workshop-mcp-loader.js";
 
