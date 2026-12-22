@@ -30,6 +30,10 @@ import { runPoll } from "./poll-machine.js";
 import type { PollOptions } from "./poll-machine.js";
 import { logSafeDeployFailure } from "./safe-failure-log.js";
 
+const decodeRetryDeadline = Schema.decodeEffect(
+  Schema.Int.check(Schema.isBetween({ maximum: 600_000, minimum: 0 }))
+);
+
 const ToolsResponse = Schema.Struct({
   result: Schema.Struct({
     tools: Schema.Array(Schema.Struct({ name: Schema.String })),
@@ -809,9 +813,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
       ),
     };
 
-    yield* Schema.decodeEffect(
-      Schema.Int.check(Schema.isBetween({ maximum: 600_000, minimum: 0 }))
-    )(retry.deadlineMs);
+    yield* decodeRetryDeadline(retry.deadlineMs);
 
     const thirdPartyClient = yield* HttpClient.HttpClient;
     const budget = yield* rateLimitBudget(rateLimit);

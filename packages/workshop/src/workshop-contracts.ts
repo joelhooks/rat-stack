@@ -1,15 +1,38 @@
 import { defineContract } from "@rat-stack/capability/contract";
-import { Schema } from "effect";
-
-import { AssetReadError } from "./asset-read-error.js";
+import { AssetReadError } from "@rat-stack/core/contracts";
 import {
-  CurrentExercise,
-  ExerciseList,
   PublishedExercise,
+  WorkshopBlock,
+  WorkshopItemId,
   WorkshopLinks,
   WorkshopPrep,
-  WorkshopSchedule,
-} from "./tokenmaxx-workshop-contracts.js";
+  WorkshopRun,
+} from "@rat-stack/core/workshop-content";
+import { Schema } from "effect";
+
+const ExerciseSummary = Schema.Struct({
+  id: WorkshopItemId,
+  section: WorkshopItemId,
+  title: Schema.String,
+});
+
+const WorkshopSchedule = Schema.Struct({ runs: Schema.Array(WorkshopRun) });
+
+const ExerciseList = Schema.Struct({
+  exercises: Schema.Array(ExerciseSummary),
+});
+
+export const CurrentExercise = Schema.Union([
+  Schema.Struct({
+    block: WorkshopBlock,
+    exercises: Schema.Array(ExerciseSummary),
+    status: Schema.Literal("running"),
+  }),
+  Schema.Struct({
+    nextStart: Schema.NullOr(Schema.String),
+    status: Schema.Literal("not-running"),
+  }),
+]);
 
 export class UnknownExercise extends Schema.TaggedError<
   UnknownExercise,

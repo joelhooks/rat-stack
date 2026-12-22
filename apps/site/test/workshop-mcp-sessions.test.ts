@@ -1,16 +1,19 @@
 import { expect, it } from "@effect/vitest";
 import { openLegacySession } from "@rat-stack/capability/legacy-mcp";
 import type { StoredSession } from "@rat-stack/capability/legacy-mcp";
-import {
-  Exercise,
-  publishWorkshop,
-  Workshop,
-} from "@rat-stack/core/tokenmaxx-workshop";
-import { WorkshopDirectory } from "@rat-stack/core/workshop-directory";
 import { Arbitrary, Effect, Layer, Match, Schema, Scope } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 
-import { workshopMcpForward, workshopRoutesFor } from "../src/workshop.js";
+import {
+  Exercise,
+  Workshop,
+  publishWorkshop,
+} from "../scripts/workshop-editorial.ts";
+import {
+  WorkshopDirectory,
+  workshopMcpForward,
+  workshopRoutesFor,
+} from "../src/workshop.js";
 import type { workshopRoutes } from "../src/workshop.js";
 import { workshopHelpWithoutAssets } from "./fixtures/workshop-help.js";
 

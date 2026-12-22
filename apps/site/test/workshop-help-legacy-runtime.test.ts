@@ -3,13 +3,13 @@ import * as Test from "@alchemy.run/test/Vitest";
 import { expect } from "@effect/vitest";
 import { ConfigProvider, Effect, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import { Hex } from "effect/encoding";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { emailHashOf } from "../../../packages/core/src/tokenmaxx-help-handlers.js";
+import { plantedOpenAiKey as leakedKey } from "../../../packages/core/test/fixtures/planted-key.js";
 import { durableObjectValues } from "../../../packages/spec/test/fixtures/local-storage.js";
 import { localServices } from "../../../packages/spec/test/fixtures/runtime-services.js";
 import { deployScratch } from "../../../packages/spec/test/fixtures/scratch-deploy.js";
-import { plantedOpenAiKey as leakedKey } from "./fixtures/planted-key.js";
 import WorkshopHelpWorker from "./fixtures/workshop-help-worker.js";
 
 const { test } = Test.make({
@@ -22,6 +22,11 @@ const { test } = Test.make({
 const code = "synthetic-legacy-code";
 
 const operatorToken = "synthetic-legacy-operator";
+
+const sha256Hex = (text: string) =>
+  Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
+  ).pipe(Effect.map((digest) => Hex.encode(new Uint8Array(digest))));
 
 const ToolReply = Schema.fromJsonString(
   Schema.Struct({
@@ -60,7 +65,7 @@ test.provider(
             ConfigProvider.layer(
               ConfigProvider.fromUnknown({
                 TOKENMAXX_ATTENDEE_HASHES: JSON.stringify([
-                  yield* emailHashOf(email),
+                  yield* sha256Hex(email),
                 ]),
                 TOKENMAXX_HELP_OPERATOR_TOKEN: operatorToken,
                 TOKENMAXX_WORKSHOP_CODE: code,

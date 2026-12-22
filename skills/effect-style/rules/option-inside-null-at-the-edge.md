@@ -4,7 +4,7 @@
 
 Inside the application, carry possible absence as `Option<A>` and describe it with `Schema.Option(A)`. Where data crosses a boundary that speaks `null` or `undefined`, convert once: `Schema.OptionFromNullOr` or `Schema.OptionFromUndefinedOr` in the schema that decodes it, or `Option.fromNullishOr` at the call that receives it. Don't assert that a lookup found something; return the `Option` and let the caller decide.
 
-When a miss means something to the caller, such as "this report does not exist" against "you may not see it", name the outcomes as variants instead. `HelpLookup` in `packages/core/src/tokenmaxx-help-store.ts` returns `Found` or `Missing`.
+When a miss means something to the caller, such as "this report does not exist" against "you may not see it", name the outcomes as variants instead. `HelpLookup` in `packages/workshop/src/workshop-help/store.ts` returns `Found` or `Missing`.
 
 **Why:** `Option` puts the missing case in the type, so `Option.match` and `Option.getOrElse` make every reader handle it. A `null` that leaks inward becomes one more check that the next reader forgets.
 

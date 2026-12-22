@@ -21,6 +21,20 @@ import { commitEvent } from "./commit-machine.js";
 import { LearnEventWriter } from "./event-writer.js";
 import { Learner } from "./learner.js";
 
+const LearnEventJson = Schema.fromJsonString(LearnEventSchema);
+
+const decodeEventLine = Schema.decodeEffect(LearnEventJson);
+
+const encodeEventLine = Schema.encodeEffect(LearnEventJson);
+
+const encodeCardRow = Schema.encodeEffect(
+  Schema.fromJsonString(ConceptProgressRowSchema)
+);
+
+const encodeTaskRow = Schema.encodeEffect(
+  Schema.fromJsonString(LearnTaskSchema)
+);
+
 const storeInstructions = `# Local learning progress\n\nOnly learn capabilities write this folder.\n\n- log.jsonl: append-only version 1 LearnEvent values. This is the source.\n- cards.jsonl: version 1 concept progress rows, rebuilt from the log.\n- tasks.jsonl: version 1 concept ids and depths, rebuilt from the log.\n- README.md: this description.\n- preferences.json: display width, visual style and snippet terseness. learnSetPreferences writes it; it is never sent anywhere.\n\nNo code, file paths, names or prompts belong in these records.\nNew concepts get one walkthrough. Introduced concepts get a line, or a paragraph after seven days. Familiar concepts get a line after seven days. Fluent concepts stay silent unless asked, or after ninety days of inactivity. Dismissed concepts stay silent.\n\nlearnNext selects; only an explicit shown event records a presentation.\nDuplicate identical events are ignored. The log is validated before every operation. Derived files are replaced atomically and are never read as authority. A failed derived write is repaired on the next call.\n\nThe writer lock fails closed if another process owns it. After a crash, confirm that no learning process runs before removing writer.lock. Never truncate a malformed log: preserve it and recover the complete events separately.\n\nThe initial read budget is 16 MiB. It is a local safety limit, not a measured filesystem capacity. Archive support is required before that limit is reached.\n`;
 
 const READ_BUDGET = 16 * 1024 * 1024;
@@ -67,8 +81,7 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
 
         return yield* Effect.forEach(
           text.split("\n").filter((line) => line !== ""),
-          (line) =>
-            Schema.decodeEffect(Schema.fromJsonString(LearnEventSchema))(line)
+          (line) => decodeEventLine(line)
         );
       });
 
@@ -102,9 +115,7 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
       ) {
         const cardRows = yield* Effect.forEach(
           (concept: Progress["concepts"][number]) =>
-            Schema.encodeEffect(
-              Schema.fromJsonString(ConceptProgressRowSchema)
-            )({
+            encodeCardRow({
               ...concept,
               version: 1,
             })
@@ -119,7 +130,7 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
 
         const taskRows = yield* Effect.forEach(
           ({ card, depth }: (typeof selected.cards)[number]) =>
-            Schema.encodeEffect(Schema.fromJsonString(LearnTaskSchema))({
+            encodeTaskRow({
               depth,
               id: card.id,
               version: 1,
@@ -185,9 +196,7 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
             const events = yield* readEvents;
             const before = yield* replay(events);
 
-            const encoded = yield* Schema.encodeEffect(
-              Schema.fromJsonString(LearnEventSchema)
-            )(decoded);
+            const encoded = yield* encodeEventLine(decoded);
 
             if (
               events.some((previous) => JSON.stringify(previous) === encoded)
@@ -202,9 +211,7 @@ export const localLearnerProgressLayer = (defaultDirectory: string) =>
               Effect.provideService(LearnEventWriter, {
                 append: Effect.fn("LearnEventWriter.append")(
                   function* append(entry: LearnEvent) {
-                    const line = yield* Schema.encodeEffect(
-                      Schema.fromJsonString(LearnEventSchema)
-                    )(entry);
+                    const line = yield* encodeEventLine(entry);
 
                     const file = yield* fs.open(log, {
                       flag: "a",

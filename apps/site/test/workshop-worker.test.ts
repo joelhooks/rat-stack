@@ -1,14 +1,14 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import {
-  Exercise,
-  Workshop,
-  publishWorkshop,
-} from "@rat-stack/core/tokenmaxx-workshop";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
 import { emitAssets } from "../scripts/emit-assets.ts";
+import {
+  Exercise,
+  Workshop,
+  publishWorkshop,
+} from "../scripts/workshop-editorial.ts";
 import { contentAssetsForBuild } from "../src/asset-deployment.js";
 import { AssetReadError } from "../src/static-assets-error.js";
 import {

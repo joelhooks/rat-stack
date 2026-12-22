@@ -61,6 +61,21 @@ import {
   workerVersionRetryDefaults,
 } from "./worker-version-readback.js";
 
+const decodeContentGeneration = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ generation: Schema.NonEmptyString }))
+);
+
+const decodeRemovalResource = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    FQN: Schema.String,
+    RemovalPolicy: Schema.Literals(["retain", "destroy"]),
+  })
+);
+
+const decodeVersionDeadline = Schema.decodeEffect(
+  Schema.Int.check(Schema.isBetween({ maximum: 600_000, minimum: 0 }))
+);
+
 type NativeCredential = typeof NativeCredentialSchema.Type;
 
 const ZoneList = Schema.Struct({
@@ -630,13 +645,7 @@ export const localLayer = (
           const manifest = yield* fs
             .readFileString("../../apps/site/dist/content/manifest.json")
             .pipe(
-              Effect.flatMap(
-                Schema.decodeEffect(
-                  Schema.fromJsonString(
-                    Schema.Struct({ generation: Schema.NonEmptyString })
-                  )
-                )
-              ),
+              Effect.flatMap(decodeContentGeneration),
               Effect.mapError(() =>
                 stepError(
                   "preflight",
@@ -854,13 +863,7 @@ export const localLayer = (
           Object.values(value.native.resources).filter(
             (node) => node.action === "replace"
           ),
-          (node) =>
-            Schema.decodeUnknownEffect(
-              Schema.Struct({
-                FQN: Schema.String,
-                RemovalPolicy: Schema.Literals(["retain", "destroy"]),
-              })
-            )(node.resource)
+          (node) => decodeRemovalResource(node.resource)
         ).pipe(
           Effect.mapError(() =>
             stepError("apply", "replacement-removal-policy-invalid")
@@ -884,9 +887,7 @@ export const localLayer = (
           )
         );
 
-        yield* Schema.decodeEffect(
-          Schema.Int.check(Schema.isBetween({ maximum: 600_000, minimum: 0 }))
-        )(versionDeadline).pipe(
+        yield* decodeVersionDeadline(versionDeadline).pipe(
           Effect.mapError(() =>
             stepError("apply", "worker-version-deadline-invalid", [
               "DEPLOY_WORKER_VERSION_DEADLINE_MS",

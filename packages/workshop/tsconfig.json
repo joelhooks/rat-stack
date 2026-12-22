@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -17,9 +18,25 @@
           "effect/http/HttpServerResponse",
           "effect/rpc/RpcSerialization",
           "effect/rpc/RpcServer"
+        ],
+        "overrides": [
+          {
+            "include": ["scripts/help-*.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "@effect/platform-node/NodeRuntime",
+                "@effect/platform-node/NodeServices",
+                "effect/FileSystem",
+                "effect/crypto/SecureRandom",
+                "effect/http/FetchHttpClient",
+                "effect/http/HttpClient",
+                "effect/http/HttpClientRequest"
+              ]
+            }
+          }
         ]
       }
     ]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["scripts/**/*.ts", "src/**/*.ts", "test/**/*.ts"]
 }

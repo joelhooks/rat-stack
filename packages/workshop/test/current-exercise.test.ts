@@ -1,12 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
+import {
+  ScheduledRun,
+  WorkshopPublicData,
+} from "@rat-stack/core/workshop-content";
 import { Arbitrary, DateTime, Effect, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
-import { WorkshopPublicData, WorkshopRun } from "../src/tokenmaxx-workshop.js";
 import {
   WorkshopDirectory,
   currentExercise,
-} from "../src/workshop-directory.js";
+} from "../src/workshop-capabilities.js";
 
 const segment = Schema.Struct({
   duration: Schema.Int.check(Schema.isBetween({ maximum: 1200, minimum: 1 })),
@@ -47,7 +50,7 @@ describe("workshop current exercise", () => {
           });
         }
 
-        const run = yield* Schema.decodeUnknownEffect(WorkshopRun)({
+        const run = yield* Schema.decodeUnknownEffect(ScheduledRun)({
           blocks: intervals.map((interval, index) => ({
             end: iso(interval.end),
             id: interval.id,

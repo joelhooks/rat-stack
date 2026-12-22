@@ -14,40 +14,20 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./tokenmaxx-workshop": {
-      "types": "./src/tokenmaxx-workshop.ts",
-      "import": "./dist/tokenmaxx-workshop.js",
-      "default": "./dist/tokenmaxx-workshop.js"
+    "./workshop-content": {
+      "types": "./src/workshop-content.ts",
+      "import": "./dist/workshop-content.js",
+      "default": "./dist/workshop-content.js"
     },
-    "./tokenmaxx-help": {
-      "types": "./src/tokenmaxx-help.ts",
-      "import": "./dist/tokenmaxx-help.js",
-      "default": "./dist/tokenmaxx-help.js"
+    "./operator-origin": {
+      "types": "./src/operator-origin.ts",
+      "import": "./dist/operator-origin.js",
+      "default": "./dist/operator-origin.js"
     },
-    "./tokenmaxx-help-contracts": {
-      "types": "./src/tokenmaxx-help-contracts.ts",
-      "import": "./dist/tokenmaxx-help-contracts.js",
-      "default": "./dist/tokenmaxx-help-contracts.js"
-    },
-    "./tokenmaxx-help-guide": {
-      "types": "./src/tokenmaxx-help-guide.ts",
-      "import": "./dist/tokenmaxx-help-guide.js",
-      "default": "./dist/tokenmaxx-help-guide.js"
-    },
-    "./tokenmaxx-help-store": {
-      "types": "./src/tokenmaxx-help-store.ts",
-      "import": "./dist/tokenmaxx-help-store.js",
-      "default": "./dist/tokenmaxx-help-store.js"
-    },
-    "./workshop-contracts": {
-      "types": "./src/workshop-contracts.ts",
-      "import": "./dist/workshop-contracts.js",
-      "default": "./dist/workshop-contracts.js"
-    },
-    "./workshop-directory": {
-      "types": "./src/workshop-directory.ts",
-      "import": "./dist/workshop-directory.js",
-      "default": "./dist/workshop-directory.js"
+    "./secret-scrub": {
+      "types": "./src/secret-scrub.ts",
+      "import": "./dist/secret-scrub.js",
+      "default": "./dist/secret-scrub.js"
     },
     "./community-graph": {
       "types": "./src/community-graph.ts",

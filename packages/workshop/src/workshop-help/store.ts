@@ -1,6 +1,5 @@
+import { SetupStep } from "@rat-stack/core/workshop-content";
 import { Schema } from "effect";
-
-import { SetupStep } from "./tokenmaxx-help-contracts.js";
 
 export const HELP_RETENTION_MILLIS = 14 * 24 * 60 * 60 * 1000;
 

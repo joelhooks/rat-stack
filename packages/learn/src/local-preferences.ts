@@ -10,6 +10,10 @@ import {
 } from "@rat-stack/core/learn";
 import { Config, Effect, FileSystem, Layer, Path, Schema } from "effect";
 
+const decodePreferences = Schema.decodeEffect(
+  Schema.fromJsonString(LearnPreferencesSchema)
+);
+
 export const PREFERENCES_FILE = "preferences.json";
 
 export const localLearnerPreferencesLayer = (defaultDirectory: string) =>
@@ -24,16 +28,13 @@ export const localLearnerPreferencesLayer = (defaultDirectory: string) =>
       );
 
       const file = path.join(directory, PREFERENCES_FILE);
-      const codec = Schema.fromJsonString(LearnPreferencesSchema);
 
       const read = Effect.gen(function* readPreferences() {
         if (!(yield* fs.exists(file))) {
           return defaultPreferences;
         }
 
-        return yield* Schema.decodeEffect(codec)(
-          yield* fs.readFileString(file)
-        );
+        return yield* decodePreferences(yield* fs.readFileString(file));
       }).pipe(
         Effect.mapError(
           (cause) =>

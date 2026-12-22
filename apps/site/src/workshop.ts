@@ -24,12 +24,23 @@ import { StaticAssets } from "./static-assets.js";
 import { workerAssetsLayer } from "./worker-content.js";
 
 export {
+  HelpFileOutcome,
+  HelpListQuery,
+  HelpLookup,
+  HelpPage,
+  NewHelpReport,
+  helpDeskLayer,
+  helpGuideForGeneration,
+  readSetupHelpSettings,
+  SetupHelpAccess,
+  SetupHelpGuide,
+  unconfiguredHelp,
   workshopAssets,
   WorkshopAssets,
-  workshopRoutes,
+  WorkshopDirectory,
   workshopDirectoryForGeneration,
-  helpGuideForGeneration,
   workshopMcpForward,
+  workshopRoutes,
 } from "@rat-stack/workshop";
 
 export { defineHelpDesk } from "@rat-stack/workshop/cloudflare";

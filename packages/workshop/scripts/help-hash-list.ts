@@ -1,4 +1,4 @@
-import { EmailHashList } from "@rat-stack/core/tokenmaxx-help";
+import { EmailHashList } from "@rat-stack/workshop/help-access";
 import { Effect, Schema, SchemaIssue } from "effect";
 
 export class HashListRejected extends Schema.TaggedError<
@@ -6,7 +6,7 @@ export class HashListRejected extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("HashListRejected", { file: Schema.String, problems: Schema.String }) {
   override get message() {
-    return `${this.file} is not a valid hash list: ${this.problems}. A set but invalid TOKENMAXX_ATTENDEE_HASHES turns workshop help off. Fix: write a JSON array of sha256 hex digests of trimmed, lowercased emails, then rerun \`pnpm --filter @rat-stack/site help:check-hashes ${this.file}\`.`;
+    return `${this.file} is not a valid hash list: ${this.problems}. A set but invalid TOKENMAXX_ATTENDEE_HASHES turns workshop help off. Fix: write a JSON array of sha256 hex digests of trimmed, lowercased emails, then rerun \`pnpm --filter @rat-stack/workshop help:check-hashes ${this.file}\`.`;
   }
 }
 
