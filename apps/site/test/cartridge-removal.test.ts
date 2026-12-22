@@ -166,6 +166,10 @@ const retiredSuites = new Map<string, readonly string[]>([
   ["observability", ["request-incidents.test.ts", "request-log.test.ts"]],
   ["swag", ["swag.test.ts", "swag-limits.test.ts"]],
   [
+    "tarpit",
+    ["fixtures/tarpit-worker.ts", "tarpit-runtime.test.ts", "tarpit.test.ts"],
+  ],
+  [
     "workshop",
     [
       "fixtures/help-desk-protocol.ts",
@@ -466,6 +470,16 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
                 yield* declareSwagLimit;
                 expect(rateLimitNamespaceIds("prod").INTEREST_PER_IP).toBe(1004);
                 expect(Option.isNone(yield* siteSwag({}, () => Effect.die("unexpected intake")))).toBe(true);
+              })
+            );`,
+            tarpit: `import {expect, it} from "@effect/vitest";
+            import {Effect} from "effect";
+            import {siteTarpit} from "../src/tarpit.js";
+            it.effect("removal hands back the site's own app and declares nothing", () =>
+              Effect.gen(function* removedTarpit() {
+                const app = Effect.succeed("site");
+                const protect = yield* siteTarpit;
+                expect(protect(app)).toBe(app);
               })
             );`,
             "agent-front-door": 'import "./fixtures/agent-front-door-off.js";',

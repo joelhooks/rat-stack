@@ -2,7 +2,7 @@
 
 `@rat-stack/tarpit` answers scanners and AI agents that probe a site for leaked secrets. It serves small synthetic decoys, plants a traceable canary in some of them, and records when a canary comes back. Every reply is capped at 8,192 bytes.
 
-Rat-stack does not mount this package. It imports no other `@rat-stack` package, so a project outside this repo can take it alone. The core needs only `effect`. The `./cloudflare` entry also needs `alchemy` and `@alchemy.run/cloudflare`.
+Rat-stack mounts it on `ratstack.sh` in the `observe` stage, through `apps/site/src/tarpit.ts`. It imports no other `@rat-stack` package, so a project outside this repo can take it alone. The core needs only `effect`. The `./cloudflare` entry also needs `alchemy` and `@alchemy.run/cloudflare`.
 
 ## What it answers
 
@@ -49,7 +49,7 @@ return { fetch: protect(app.fetch) };
 
 List every route the host serves in `routes`. Exact routes and prefixes are literal text, not patterns. If a decoy covers one, the mount fails with `DecoyCollision` and names every clash, so the deploy stops. A `/` prefix covers everything and is always refused. If the host really serves `/v1/`, leave those decoys out with `decoys`.
 
-The adapter declares three things on the host's Stack: a random HMAC key, a D1 ledger and a daily cron that deletes hits older than 30 days. `defineTarpitWorker({ main: import.meta.url, stage })` builds a separate Worker that serves only decoys, for use behind specific zone routes.
+The adapter declares two resources on the host's Stack: a random HMAC key (`TarpitHmacKey`) and a D1 ledger (`TarpitLedger`). It also adds a daily cron trigger to the host Worker, which deletes hits older than 30 days. In rat-stack, the deploy driver lists four creates: the key, the ledger, and the Worker's new D1 and cron bindings. `defineTarpitWorker({ main: import.meta.url, stage })` builds a separate Worker that serves only decoys, for use behind specific zone routes.
 
 ## Mount it on Vercel
 
@@ -100,8 +100,8 @@ The host's own request logs and traces are separate and may record addresses. Th
 
 ## Remove the cartridge
 
-- **Disabled**: keep the package installed and re-export `tarpit` from `@rat-stack/tarpit/off`. It returns the host's own app, declares nothing and reads nothing. The next deploy deletes the key, the ledger and the cron.
-- **Removed**: replace the seam with the block below, remove the dependency and delete `packages/tarpit`. In rat-stack, also remove its entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `turbo.json`, `tools/oxlint/landmines/baseline.json` and `SPEC.md`, and lower the vector counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`. On Vercel, delete the rewrites and the function.
+- **Disabled**: keep the package installed and import `tarpit` from `@rat-stack/tarpit/off` in the seam. It returns the host's own app, declares nothing and reads nothing. The next deploy deletes the key, the ledger and the cron.
+- **Removed**: replace the seam with the block below, remove the dependency and delete `packages/tarpit`. In rat-stack the seam is `apps/site/src/tarpit.ts` and the dependency is in `apps/site/package.json`. Delete `apps/site/test/tarpit.test.ts`, `apps/site/test/tarpit-runtime.test.ts` and `apps/site/test/fixtures/tarpit-worker.ts`. Also remove its entries from `scripts/cartridge-seams.ts`, `scripts/oxlint-plugin-boundaries.ts`, `packages/core/test/boundaries-rule.test.ts`, `scripts/turbo-inputs-source.ts`, `turbo.json`, `tools/oxlint/landmines/baseline.json` and `SPEC.md`, and lower the vector counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`. On Vercel, delete the rewrites and the function.
 - **Destroyed**: deploying without the declaration destroys the D1 ledger and the HMAC key. Nothing is retained. Planted canaries can no longer be recognized. Deleted rows stay in D1 Time Travel as described above. Export the hits first if you need them.
 
 ```ts
@@ -117,6 +117,13 @@ interface TarpitOptions {
 
 export const tarpit = (_options: TarpitOptions) =>
   Effect.succeed(<App>(app: App) => app);
+
+export const siteTarpit = tarpit({
+  routes: { exact: [], prefixes: [] },
+  stage: "observe",
+});
 ```
 
-The [removal test](./test/removal.test.ts) runs this block in a disposable host. It checks that the host's own pages are unchanged and that no decoy answers.
+`siteTarpit` is the name rat-stack's Worker imports. Leave it out in other hosts.
+
+The [removal test](./test/removal.test.ts) runs this block in a disposable host. It checks that the host's own pages are unchanged and that no decoy answers. The [site removal suite](../../apps/site/test/cartridge-removal.test.ts) puts the same block in rat-stack's seam and runs the site and CLI without the package.
