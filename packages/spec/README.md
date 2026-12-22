@@ -45,4 +45,4 @@ packages/spec/node_modules/.bin/spock prove packages/core/spec/DeliveryReplay.sp
 packages/spec/node_modules/.bin/spock x types packages/core/spec/DeliveryReplay.spock --model recipient
 ```
 
-The [evidence ledger](../../SPEC.md) and site telemetry also use this package. Removing the checker would require replacing the protocol suites and runtime trace checks while preserving those readers.
+The [evidence ledger](../../SPEC.md) and site telemetry also use this package. `pnpm spec:telemetry` finds every `packages/*/spec/*.spock` model and the latest version of every `packages/*/vectors/<name>.v<N>.json` suite. Cite a new model in section 5 of the ledger, and run a new suite from its package's `test/conformance.test.ts`. The report fails until you do. Removing the checker would require replacing the protocol suites and runtime trace checks while preserving those readers.

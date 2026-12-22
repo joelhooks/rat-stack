@@ -340,8 +340,14 @@ const parameterizedReadBoundaries = new Map(
         "apps/web/test/production-bundle.test.ts",
         "packages/*/README.md",
         "packages/*/src/**",
-        "packages/capability/vectors/**",
-        "packages/core/spec/**",
+        "packages/*/vectors/**",
+        "packages/*/spec/**",
+        "packages/*/test/acts.test.ts",
+        "packages/*/test/conformance.test.ts",
+        "packages/*/test/reads.test.ts",
+        "packages/judge-router/test/admission-spec.test.ts",
+        "packages/mailwatch/test/**",
+        "packages/swag/test/lean-availability.test.ts",
         "packages/core/test/**",
         "packages/capability/test/**",
         "packages/catalog/test/Feedback.property.test.ts",
@@ -379,6 +385,10 @@ const parameterizedReadBoundaries = new Map(
     "packages/judge-router/test/admission-spec.test.ts": hashed(
       "packages/judge-router/spec/JudgeAdmission.spock"
     ),
+    "packages/mailwatch/test/mailwatch-spec.test.ts": hashed(
+      "packages/mailwatch/spec/Mailwatch.spock"
+    ),
+    "packages/swag/test/lean-availability.test.ts": temporary(),
     "packages/judge-router/test/removal.test.ts": [
       ...hashed("packages/judge-router/README.md"),
       ...temporary(),

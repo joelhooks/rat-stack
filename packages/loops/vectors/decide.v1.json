@@ -1,0 +1,1833 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "noise-never-acts-at-full-confidence",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "noise",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Noise"
+        }
+      }
+    },
+    {
+      "id": "below-the-ambiguous-floor-is-ignored",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.4375
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Ignore",
+          "action": "advance"
+        }
+      }
+    },
+    {
+      "id": "exactly-at-the-ambiguous-floor-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.5
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "advance-at-its-bar-updates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.7
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Update",
+          "loopId": "loop-a",
+          "action": "advance"
+        }
+      }
+    },
+    {
+      "id": "waiting-below-its-bar-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.7
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "waiting",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "waiting",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "waiting-at-its-bar-updates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.75
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "waiting",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Update",
+          "loopId": "loop-a",
+          "action": "waiting"
+        }
+      }
+    },
+    {
+      "id": "close-below-its-higher-bar-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.9375
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "close",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "close",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "close-at-its-bar-updates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.95
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "close",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Update",
+          "loopId": "loop-a",
+          "action": "close"
+        }
+      }
+    },
+    {
+      "id": "the-weakest-score-decides-fit",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 0.4375,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Ignore",
+          "action": "advance"
+        }
+      }
+    },
+    {
+      "id": "the-weakest-score-decides-action",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 0.625,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "an-unscored-target-is-ignored",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "close",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Ignore",
+          "action": "close"
+        }
+      }
+    },
+    {
+      "id": "an-unknown-target-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-z",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-z",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "an-update-aimed-at-new-is-ignored-without-a-score",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 1,
+          "chosen": "new",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Ignore",
+          "action": "advance"
+        }
+      }
+    },
+    {
+      "id": "open-uses-only-its-action-score",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 0.75,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Open",
+          "loopId": "[\"event\",\"event-1\"]",
+          "title": "synthetic trail marker"
+        }
+      }
+    },
+    {
+      "id": "open-below-its-bar-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 0.625,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "open",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "open-that-fits-an-existing-loop-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0.5,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "open",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "open-aimed-at-an-existing-loop-escalates",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Escalate",
+          "action": "open",
+          "candidateIds": ["loop-a"]
+        }
+      }
+    },
+    {
+      "id": "open-prefers-the-proposed-title",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0,
+          "title": "Proposed synthetic title"
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Open",
+          "loopId": "[\"event\",\"event-1\"]",
+          "title": "Proposed synthetic title"
+        }
+      }
+    },
+    {
+      "id": "open-title-drops-link-query-and-fragment",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": ["https://example.test/trail?token=synthetic#part"],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Open",
+          "loopId": "[\"event\",\"event-1\"]",
+          "title": "example.test/trail"
+        }
+      }
+    },
+    {
+      "id": "open-title-ignores-an-invalid-link",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": ["not a link"],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Open",
+          "loopId": "[\"event\",\"event-1\"]",
+          "title": "synthetic trail marker"
+        }
+      }
+    },
+    {
+      "id": "open-title-collapses-space-and-trims-to-sixty",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "  synthetic \n aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa tail",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Open",
+          "loopId": "[\"event\",\"event-1\"]",
+          "title": "synthetic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "id": "open-title-falls-back-when-text-is-blank",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "   ",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [],
+          "fits": 0,
+          "chosen": "new",
+          "action": "open",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Open",
+          "loopId": "[\"event\",\"event-1\"]",
+          "title": "Untitled loop"
+        }
+      }
+    },
+    {
+      "id": "another-person-is-never-a-candidate",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-b",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": [],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": []
+        }
+      }
+    },
+    {
+      "id": "another-scope-is-never-a-candidate",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "family",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": [],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": []
+        }
+      }
+    },
+    {
+      "id": "a-closed-loop-is-never-a-candidate",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "closed",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": [],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": []
+        }
+      }
+    },
+    {
+      "id": "a-loop-updated-after-the-event-is-never-a-candidate",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 101
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": [],
+        "decision": {
+          "kind": "Escalate",
+          "action": "advance",
+          "candidateIds": []
+        }
+      }
+    },
+    {
+      "id": "a-loop-updated-with-the-event-is-a-candidate",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "waiting",
+            "opened": 1,
+            "updated": 100
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "advance",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Update",
+          "loopId": "loop-a",
+          "action": "advance"
+        }
+      }
+    },
+    {
+      "id": "candidates-rank-by-distinct-title-hits-then-recency-then-id",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "tie-b",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          },
+          {
+            "loopId": "tie-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          },
+          {
+            "loopId": "recent",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 50
+          },
+          {
+            "loopId": "one-hit",
+            "person": "person-a",
+            "scope": "work",
+            "title": "TRAIL trail trail",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          },
+          {
+            "loopId": "two-hits",
+            "person": "person-a",
+            "scope": "work",
+            "title": "Trail, marker!",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "noise",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": ["two-hits", "one-hit", "recent", "tie-a", "tie-b"],
+        "decision": {
+          "kind": "Noise"
+        }
+      }
+    },
+    {
+      "id": "at-most-twenty-candidates-survive",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-01",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 1
+          },
+          {
+            "loopId": "loop-02",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 2
+          },
+          {
+            "loopId": "loop-03",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 3
+          },
+          {
+            "loopId": "loop-04",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 4
+          },
+          {
+            "loopId": "loop-05",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 5
+          },
+          {
+            "loopId": "loop-06",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 6
+          },
+          {
+            "loopId": "loop-07",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 7
+          },
+          {
+            "loopId": "loop-08",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 8
+          },
+          {
+            "loopId": "loop-09",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 9
+          },
+          {
+            "loopId": "loop-10",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          },
+          {
+            "loopId": "loop-11",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 11
+          },
+          {
+            "loopId": "loop-12",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 12
+          },
+          {
+            "loopId": "loop-13",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 13
+          },
+          {
+            "loopId": "loop-14",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 14
+          },
+          {
+            "loopId": "loop-15",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 15
+          },
+          {
+            "loopId": "loop-16",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 16
+          },
+          {
+            "loopId": "loop-17",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 17
+          },
+          {
+            "loopId": "loop-18",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 18
+          },
+          {
+            "loopId": "loop-19",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 19
+          },
+          {
+            "loopId": "loop-20",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 20
+          },
+          {
+            "loopId": "loop-21",
+            "person": "person-a",
+            "scope": "work",
+            "title": "other",
+            "state": "open",
+            "opened": 1,
+            "updated": 21
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 1
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "noise",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.5,
+          "open": 0.75,
+          "advance": 0.7,
+          "waiting": 0.75,
+          "close": 0.95
+        }
+      },
+      "expect": {
+        "candidateIds": [
+          "loop-21",
+          "loop-20",
+          "loop-19",
+          "loop-18",
+          "loop-17",
+          "loop-16",
+          "loop-15",
+          "loop-14",
+          "loop-13",
+          "loop-12",
+          "loop-11",
+          "loop-10",
+          "loop-09",
+          "loop-08",
+          "loop-07",
+          "loop-06",
+          "loop-05",
+          "loop-04",
+          "loop-03",
+          "loop-02"
+        ],
+        "decision": {
+          "kind": "Noise"
+        }
+      }
+    },
+    {
+      "id": "custom-thresholds-replace-the-defaults",
+      "input": {
+        "event": {
+          "eventId": "event-1",
+          "surface": "synthetic",
+          "person": "person-a",
+          "scope": "work",
+          "at": 100,
+          "text": "synthetic trail marker",
+          "links": [],
+          "context": []
+        },
+        "loops": [
+          {
+            "loopId": "loop-a",
+            "person": "person-a",
+            "scope": "work",
+            "title": "synthetic loop",
+            "state": "open",
+            "opened": 1,
+            "updated": 10
+          }
+        ],
+        "score": {
+          "candidates": [
+            {
+              "loopId": "loop-a",
+              "p": 0.8125
+            }
+          ],
+          "fits": 1,
+          "chosen": "loop-a",
+          "action": "close",
+          "pAction": 1,
+          "model": "synthetic-1",
+          "latencyMs": 0
+        },
+        "thresholds": {
+          "ambiguous": 0.25,
+          "open": 0.5,
+          "advance": 0.5,
+          "waiting": 0.5,
+          "close": 0.75
+        }
+      },
+      "expect": {
+        "candidateIds": ["loop-a"],
+        "decision": {
+          "kind": "Update",
+          "loopId": "loop-a",
+          "action": "close"
+        }
+      }
+    }
+  ]
+}

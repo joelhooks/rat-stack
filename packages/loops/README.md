@@ -26,6 +26,10 @@ The native `LoopsApi` projects `ImportLoop` and `LoopHistory` to Domain HTTP, MC
 
 Check with `pnpm --filter @rat-stack/loops test`.
 
+## Conformance vectors
+
+[`vectors/decide.v1.json`](vectors/decide.v1.json) holds 30 synthetic decisions. Decode them with `LoopDecisionVectors` and pass them to `runLoopDecisionVectors(vectors, evaluate)` from [`src/conformance.ts`](src/conformance.ts). `evaluate` receives the event, all loops, the classifier score and the thresholds. It returns the ranked candidate IDs and the decision. The [reference test](test/conformance.test.ts) uses `selectCandidates` and `decide`.
+
 ## Remove the cartridge
 
 Rat-stack itself does not depend on the cartridge. Remove its workspace directory and refresh the lockfile; there is no Stack binding or resource to destroy here. In a downstream composition, disconnect the private API and runner layers before removing the package and handle retained data under the downstream privacy policy.

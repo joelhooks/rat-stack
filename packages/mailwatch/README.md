@@ -38,6 +38,10 @@ Each match is a literal, case-insensitive substring, anywhere in that field. Emp
 
 `src/ports.ts`, `src/mailbox-sources.ts` and `src/delivery.ts` are the contract for adapter implementers. Test with the fake layers first; do not copy a production inbox into a fixture.
 
+## Conformance vectors
+
+[`vectors/replay.v1.json`](vectors/replay.v1.json) holds 33 synthetic mailboxes. Decode them with `MailwatchReplayVectors` and pass them to `runMailwatchReplayVectors(vectors, open)` from [`src/conformance.ts`](src/conformance.ts). `open` receives one mailbox and returns the host's `MailboxSource` over it. Load each message `body` into the mirror, where only `bodyContains` can read it. The runner replays the watch at the case's fixed time and compares the notices or the refusal. The [reference test](test/conformance.test.ts) uses the fake mailbox. These cases do not cover live cursors or delivery.
+
 ## Remove the cartridge
 
 To disable, stop the timer, or replace its CLI seam with `@rat-stack/mailwatch/off`. To remove the package, copy `src/off.ts` to the host after dropping the cartridge dependency, remove the host registry entry, and remove the Mailwatch source from the capability Lean check. Retain the SQLite file and sidecars until pending fires and retention have been reviewed. There is no site Worker binding to remove.
