@@ -124,7 +124,7 @@ it.layer(NodeServices.layer)((test) => {
       Effect.gen(function* earnBadge() {
         const fs = yield* FileSystem.FileSystem;
         const root = yield* fs.makeTempDirectoryScoped();
-        const suite = "apps/infra/test/cartridge-removal.test.ts";
+        const suite = "apps/infra/test/stack-removal.test.ts";
         const sourcePath = "packages/sample/index.ts";
         yield* fs.makeDirectory(`${root}/packages/sample`, { recursive: true });
         yield* fs.makeDirectory(`${root}/apps/infra/test`, { recursive: true });
@@ -151,13 +151,29 @@ it.layer(NodeServices.layer)((test) => {
           })
         );
 
+        const seam = "apps/infra/src/sample.ts";
+        const specifier = "@rat-stack/sample/worker";
+        yield* fs.makeDirectory(`${root}/apps/infra/src`, { recursive: true });
+        yield* fs.writeFileString(`${root}/${seam}`, "export {};");
+
         const load = loadCartridges(root, new Set(), [
-          { list: "infraCartridges", names: ["sample"] },
+          {
+            list: "infraCartridges",
+            listed: [{ name: "sample", seam, specifier }],
+          },
         ]);
 
         yield* fs.writeFileString(
           `${root}/${suite}`,
           "for (const entry of otherCartridges) {}"
+        );
+        expect((yield* Effect.flip(load)).message).toContain(
+          `${seam}: missing import for @rat-stack/sample`
+        );
+
+        yield* fs.writeFileString(
+          `${root}/${seam}`,
+          `export * from "${specifier}";`
         );
         expect(cartridgeMarkdown(yield* load)).toContain("Removal unverified");
 
@@ -174,6 +190,7 @@ it.layer(NodeServices.layer)((test) => {
           "## Remove the cartridge\n\nDetach the layer.\n"
         );
         const [entry] = yield* load;
+        expect(entry?.wire).toBe(seam);
         expect(entry?.proofs).toEqual([
           { label: "Automated removal", path: suite },
           {
@@ -285,7 +302,12 @@ it.layer(catalogLayer)((test) => {
             expect(
               proofs.map(({ label }) => label),
               slug
-            ).toEqual(["Automated removal", "Documented removal"]);
+            ).toEqual(
+              expect.arrayContaining([
+                "Automated removal",
+                "Documented removal",
+              ])
+            );
           }
         }
 

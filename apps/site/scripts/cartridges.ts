@@ -41,21 +41,27 @@ const removal = "packages/core/test/cartridge-removal.test.ts";
 const removalSuites = [
   removal,
   "apps/site/test/cartridge-removal.test.ts",
-  "apps/infra/test/cartridge-removal.test.ts",
+  "apps/infra/test/stack-removal.test.ts",
 ];
+
+const listedCartridge = Schema.Struct({
+  name: text,
+  seam: Schema.optionalKey(text),
+  specifier: text,
+});
 
 export interface RemovalGroup {
   readonly list: string;
-  readonly names: readonly string[];
+  readonly listed: readonly (typeof listedCartridge.Type)[];
 }
 
-const isCartridgeList = Schema.is(Schema.Array(Schema.Struct({ name: text })));
+const isCartridgeList = Schema.is(Schema.Array(listedCartridge));
 
 const removalGroups: readonly RemovalGroup[] = Object.entries(
   cartridgeSeams
-).flatMap(([list, entries]) =>
-  list.endsWith("Cartridges") && isCartridgeList(entries)
-    ? [{ list, names: entries.map(({ name }) => name) }]
+).flatMap(([list, listed]) =>
+  list.endsWith("Cartridges") && isCartridgeList(listed)
+    ? [{ list, listed }]
     : []
 );
 
@@ -219,7 +225,10 @@ export const loadCartridges = Effect.fn("loadCartridges")(
         );
       }
 
-      const seam = siteCartridges.find((item) => item.name === slug);
+      const seam = groups
+        .flatMap(({ listed }) => listed)
+        .find((item) => item.name === slug && item.seam !== undefined);
+
       const wire = seam?.seam ?? data.provision ?? resource.sourcePath;
 
       if (
@@ -235,8 +244,8 @@ export const loadCartridges = Effect.fn("loadCartridges")(
     const findRemovalSuite = Effect.fnUntraced(function* findRemovalSuite(
       slug: string
     ) {
-      for (const { list, names } of groups) {
-        if (!names.includes(slug)) {
+      for (const { list, listed } of groups) {
+        if (!listed.some(({ name }) => name === slug)) {
           continue;
         }
 
