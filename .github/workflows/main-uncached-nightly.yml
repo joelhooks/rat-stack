@@ -45,7 +45,7 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
           TURBO_CACHE: local:w,remote:w
-        run: pnpm turbo run check test build --concurrency=1
+        run: pnpm turbo run check test build eval:replay --concurrency=1
       - name: Report Turbo cache story
         if: always()
         continue-on-error: true
