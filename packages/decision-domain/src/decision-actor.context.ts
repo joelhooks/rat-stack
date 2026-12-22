@@ -1,0 +1,18 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
+
+import { DecisionId, DeskName, PersonId, Reference } from "./values.ts";
+
+export const DecisionActor = Schema.TaggedUnion({
+  Desk: { deskName: DeskName },
+  Switchboard: {},
+  SideChatAgent: { decisionId: DecisionId, threadId: Reference },
+  Person: { personId: PersonId },
+});
+
+export type DecisionActorTag = (typeof DecisionActor.Type)["_tag"];
+
+export class DecisionActorPrincipal extends Domain.RequestContext<DecisionActorPrincipal>()(
+  "DecisionDomain/DecisionActorPrincipal",
+  DecisionActor
+) {}
