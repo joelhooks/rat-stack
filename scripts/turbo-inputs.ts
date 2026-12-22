@@ -95,7 +95,7 @@ const compilerTask = (task: Task) =>
   task.command
     .split(/&&|;/u)
     .some((command) =>
-      /^(?:pnpm(?:\s+exec)?\s+)?(?:tsc|tsrs|effect-tsrs)(?:\s|$)/u.test(
+      /^(?:pnpm(?:\s+exec)?\s+)?(?:tsc|tsrs|effect-tsgo\s+tsrs)(?:\s|$)/u.test(
         command.trim()
       )
     );

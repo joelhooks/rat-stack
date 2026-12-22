@@ -103,32 +103,25 @@ const normalize = (
 
 const compile = (
   workspace: string,
-  compiler: "tsc" | "effect-tsrs" | "tsrs"
+  compiler: "tsc" | "effect-tsgo" | "tsrs"
 ): CompilerResult => {
   const started = performance.now();
 
   const result = spawnSync(
     path.join(repoRoot, "node_modules/.bin", compiler),
-    compiler === "effect-tsrs"
-      ? [
-          "diagnostics",
-          "--project",
-          "tsconfig.json",
-          "--strict",
-          "--type-check",
-        ]
-      : ["--noEmit", "-p", "tsconfig.json", "--pretty", "false"],
+    [
+      ...(compiler === "effect-tsgo" ? ["tsrs"] : []),
+      "--noEmit",
+      "-p",
+      "tsconfig.json",
+      "--pretty",
+      "false",
+    ],
     { cwd: path.join(repoRoot, workspace), encoding: "utf-8" }
   );
 
   if (result.error !== undefined) {
     throw result.error;
-  }
-
-  if (compiler === "effect-tsrs" && result.status === 2) {
-    throw new Error(
-      `effect-tsrs invocation failed: ${result.stdout}${result.stderr}`
-    );
   }
 
   return {
@@ -239,7 +232,7 @@ describe("workspace compiler parity", () => {
     try {
       writeFileSync(source, "export const value: string = 1;\n");
 
-      for (const compiler of ["effect-tsrs", "tsc", "tsrs"] as const) {
+      for (const compiler of ["effect-tsgo", "tsc", "tsrs"] as const) {
         const result = compile(workspace, compiler);
         expect(result.status, result.output).not.toBe(0);
         expect(normalize(result, workspace).errors).toEqual([
@@ -249,7 +242,7 @@ describe("workspace compiler parity", () => {
 
       writeFileSync(source, 'export const value: string = "valid";\n');
 
-      for (const compiler of ["effect-tsrs", "tsc", "tsrs"] as const) {
+      for (const compiler of ["effect-tsgo", "tsc", "tsrs"] as const) {
         const result = compile(workspace, compiler);
         expect(normalize(result, workspace), result.output).toEqual({
           errors: [],
@@ -266,16 +259,16 @@ describe("workspace compiler parity", () => {
   });
 
   for (const workspace of workspaces) {
-    it(`${workspace}: effect-tsrs and tsc agree on errors and exit verdict`, () => {
-      const effectTsrs = compile(workspace, "effect-tsrs");
+    it(`${workspace}: effect-tsgo tsrs and tsc agree on errors and exit verdict`, () => {
+      const effectTsrs = compile(workspace, "effect-tsgo");
       const tsc = compile(workspace, "tsc");
       const tsrs = compile(workspace, "tsrs");
       process.stdout.write(
-        `${workspace}: effect-tsrs=${effectTsrs.milliseconds.toFixed(0)}ms tsc=${tsc.milliseconds.toFixed(0)}ms tsrs=${tsrs.milliseconds.toFixed(0)}ms\n`
+        `${workspace}: effect-tsgo-tsrs=${effectTsrs.milliseconds.toFixed(0)}ms tsc=${tsc.milliseconds.toFixed(0)}ms tsrs=${tsrs.milliseconds.toFixed(0)}ms\n`
       );
       expect(
         normalize(effectTsrs, workspace),
-        `${workspace}\neffect-tsrs (${effectTsrs.status}):\n${effectTsrs.output}\ntsc (${tsc.status}):\n${tsc.output}`
+        `${workspace}\neffect-tsgo tsrs (${effectTsrs.status}):\n${effectTsrs.output}\ntsc (${tsc.status}):\n${tsc.output}`
       ).toEqual(normalize(tsc, workspace));
       expect(
         normalize(tsrs, workspace, true),

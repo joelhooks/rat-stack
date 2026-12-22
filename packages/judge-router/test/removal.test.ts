@@ -200,14 +200,8 @@ describe("L6 cartridge push-in, off seam, and pull-out removal proof", () => {
           const runCheck = Effect.fnUntraced(function* runCheck() {
             const child = yield* spawner.spawn(
               ChildProcess.make(
-                path.join(root, "node_modules/.bin/effect-tsrs"),
-                [
-                  "diagnostics",
-                  "--project",
-                  "tsconfig.json",
-                  "--strict",
-                  "--type-check",
-                ],
+                path.join(root, "node_modules/.bin/effect-tsgo"),
+                ["tsrs", "--noEmit", "-p", "tsconfig.json"],
                 { cwd: consumerDir }
               )
             );
@@ -252,7 +246,7 @@ describe("L6 cartridge push-in, off seam, and pull-out removal proof", () => {
           );
 
           const retained = yield* runCheck();
-          expect(retained.status, retained.output).toBe(1);
+          expect(retained.status, retained.output).not.toBe(0);
           expect(retained.output).toContain(
             "Cannot find module '@rat-stack/judge-router'"
           );

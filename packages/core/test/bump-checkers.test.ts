@@ -18,8 +18,8 @@ import { fenceMessage } from "./fixtures/fence-message.ts";
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
 interface Scenario {
+  readonly bundledTsrs?: string;
   readonly effectVersion?: string;
-  readonly ghExit?: number;
   readonly npmExit?: number;
   readonly parityExit?: number;
   readonly tsrsVersion?: string;
@@ -50,7 +50,7 @@ const fixture = (scenario: Scenario = {}) => {
   );
   writeFileSync(
     path.join(directory, "package.json"),
-    `${JSON.stringify({ devDependencies: { "@yielded/effect-tsrs": "0.2.2", tsrs: "0.20.0-ts7.1.0-beta" }, type: "module" }, null, 2)}\n`
+    `${JSON.stringify({ devDependencies: { "@effect/tsgo": "0.2.2", tsrs: "0.20.0-ts7.1.0-beta" }, type: "module" }, null, 2)}\n`
   );
   writeFileSync(
     path.join(directory, "packages/example/package.json"),
@@ -58,7 +58,7 @@ const fixture = (scenario: Scenario = {}) => {
   );
   writeFileSync(
     path.join(directory, "pnpm-workspace.yaml"),
-    'minimumReleaseAgeExclude:\n  - "@yielded/effect-tsrs@0.2.2"\n  - "@yielded/effect-tsrs-linux-x64@0.2.2"\n'
+    'minimumReleaseAgeExclude:\n  - "@effect/tsgo@0.2.2"\n  - "@effect/tsgo-linux-x64@0.2.2"\n'
   );
   writeFileSync(
     path.join(bin, "pnpm"),
@@ -73,7 +73,7 @@ if (args[0] === "view") {
     const name = args[1].slice(0, delimiter);
     const version = args[1].slice(delimiter + 1);
     const fresh = args[1] === ${JSON.stringify(scenario.youngPin ?? "")};
-    const platform = name === "tsrs" ? "@tsrs/win32-arm64" : name === "@yielded/effect-tsrs" ? "@yielded/effect-tsrs-linux-x64" : undefined;
+    const platform = name === "tsrs" ? "@tsrs/win32-arm64" : name === "@effect/tsgo" ? "@effect/tsgo-linux-x64" : undefined;
     console.log(JSON.stringify({
       optionalDependencies: platform === undefined ? undefined : { [platform]: version },
       time: { [version]: fresh ? new Date().toISOString() : "2026-01-01T00:00:00.000Z" },
@@ -84,18 +84,10 @@ if (args[0] === "view") {
 } else if (args[0] === "config") {
   console.log("{}");
 } else if (args[0] === "exec") {
-  console.log("effect-tsrs 0.2.2 (tsrs 8f135f106a63)");
+  console.log(${JSON.stringify(`Version 7.1.0-beta+effect-tsgo.0.2.2 (tsrs ${scenario.bundledTsrs ?? scenario.tsrsVersion ?? "0.20.0-ts7.1.0-beta"}, microsoft/TypeScript@3e9236361fa9)`)});
 } else if (args[0] === "typecheck:parity") {
   process.exit(${scenario.parityExit ?? 0});
 }
-`,
-    { mode: 0o755 }
-  );
-  writeFileSync(
-    path.join(bin, "gh"),
-    `#!${process.execPath}
-console.log('{"ahead_by":0,"behind_by":4}');
-process.exit(${scenario.ghExit ?? 0});
 `,
     { mode: 0o755 }
   );
@@ -185,17 +177,21 @@ describe("checker bump CLI", () => {
         expect(calls).toContain(
           '["install","--frozen-lockfile","--ignore-scripts"]'
         );
-        expect(calls.indexOf('"install"')).toBeLessThan(
-          calls.indexOf('"typecheck:parity"')
+
+        const patched = calls.indexOf('["exec","effect-tsgo","patch"]');
+
+        expect(patched).toBeGreaterThan(
+          calls.indexOf('["install","--frozen-lockfile","--ignore-scripts"]')
         );
+        expect(patched).toBeLessThan(calls.indexOf('"typecheck:parity"'));
         expect(result.stdout).toContain("0.2.2 -> 0.3.0");
       }
     );
   });
 
   it.each([
-    "@yielded/effect-tsrs@0.3.0",
-    "@yielded/effect-tsrs-linux-x64@0.3.0",
+    "@effect/tsgo@0.3.0",
+    "@effect/tsgo-linux-x64@0.3.0",
     "@tsrs/win32-arm64@0.21.0",
   ])(
     "refuses young %s before changing either pin or installing",
@@ -237,7 +233,7 @@ describe("checker bump CLI", () => {
 
   it("bumps a moving pin without aging the unchanged checker", () => {
     withFixture(
-      { tsrsVersion: "0.21.0", youngPin: "@yielded/effect-tsrs@0.2.2" },
+      { tsrsVersion: "0.21.0", youngPin: "@effect/tsgo@0.2.2" },
       ({ directory, run }) => {
         const result = run();
 
@@ -247,20 +243,26 @@ describe("checker bump CLI", () => {
         ).toContain('"tsrs": "0.21.0"');
         expect(
           readFileSync(path.join(directory, "calls.jsonl"), "utf-8")
-        ).not.toContain('"@yielded/effect-tsrs@0.2.2"');
+        ).not.toContain('"@effect/tsgo@0.2.2"');
         expect(result.stdout).toContain("parity: pass");
       }
     );
   });
 
-  it("treats unavailable GitHub comparison as unknown and still checks parity", () => {
-    withFixture({ ghExit: 1 }, ({ run }) => {
-      const result = run();
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toContain("alignment: unknown");
-      expect(result.stdout).toContain("parity: pass");
-    });
-  });
+  it.each([
+    { alignment: "not aligned", bundledTsrs: "0.19.0" },
+    { alignment: "unknown", bundledTsrs: "" },
+  ])(
+    "reports $alignment tsrs versions and still checks parity",
+    ({ alignment, bundledTsrs }) => {
+      withFixture({ bundledTsrs }, ({ run }) => {
+        const result = run();
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain(`alignment: ${alignment}`);
+        expect(result.stdout).toContain("parity: pass");
+      });
+    }
+  );
 
   it("names a failed npm invocation and its next command", () => {
     withFixture({ npmExit: 3 }, ({ run }) => {

@@ -22,7 +22,7 @@ interface Change {
 
 const root = path.resolve(import.meta.dirname, "..");
 
-const checkers = ["tsrs", "@yielded/effect-tsrs"];
+const checkers = ["tsrs", "@effect/tsgo"];
 
 const Dependencies = Schema.optional(
   Schema.Record(Schema.String, Schema.String)
@@ -53,15 +53,6 @@ const decodeReleaseMetadata = Schema.decodeSync(
 );
 
 const decodeReleaseAge = Schema.decodeSync(ReleaseAgeConfigJson);
-
-const decodeComparison = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      ahead_by: Schema.Int,
-      behind_by: Schema.Int,
-    })
-  )
-);
 
 class CheckerBumpError extends Schema.TaggedError<
   CheckerBumpError,
@@ -126,35 +117,19 @@ const alignment = (plainVersion: string) => {
   try {
     const version = invoke(
       "pnpm",
-      ["exec", "effect-tsrs", "--version"],
-      "read bundled tsrs revision"
+      ["exec", "effect-tsgo", "tsrs", "--version"],
+      "read bundled tsrs version"
     );
 
-    const revision = /\btsrs (?<sha>[\da-f]{12,40})\b/u.exec(version)?.groups
-      ?.sha;
+    const bundled = /\(tsrs (?<tsrs>[\w.-]+)/u.exec(version)?.groups?.tsrs;
 
-    if (revision === undefined) {
-      return "unknown (effect-tsrs did not report its bundled tsrs revision)";
+    if (bundled === undefined) {
+      return "unknown (effect-tsgo did not report its bundled tsrs version)";
     }
 
-    const tag = `v${plainVersion.split("-ts")[0]}`;
-
-    const output = invoke(
-      "gh",
-      [
-        "api",
-        `repos/oxc-project/tsrs/compare/${tag}...${revision}`,
-        "--jq",
-        "{ahead_by,behind_by}",
-      ],
-      "compare tsrs revisions"
-    );
-
-    const comparison = decodeComparison(output);
-
-    return comparison.ahead_by === 0
-      ? `aligned (${revision} is contained in ${tag})`
-      : `not aligned (${tag} is ${comparison.ahead_by} commits behind bundled ${revision}; behind_by=${comparison.behind_by})`;
+    return bundled === plainVersion
+      ? `aligned (effect-tsgo runs tsrs ${bundled})`
+      : `not aligned (effect-tsgo runs tsrs ${bundled}; the plain pin is ${plainVersion})`;
   } catch (error) {
     return `unknown (${String(error)})`;
   }
@@ -309,6 +284,11 @@ const run = () => {
         "pnpm",
         ["install", "--frozen-lockfile", "--ignore-scripts"],
         "install checker pins"
+      );
+      invoke(
+        "pnpm",
+        ["exec", "effect-tsgo", "patch"],
+        "patch tsc with the bumped effect-tsgo"
       );
     }
 

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This compiler seam test plants scratch sources and runs the installed effect-tsrs binary.
+// @effect-diagnostics nodeBuiltinImport:off -- This compiler seam test plants scratch sources and runs the installed effect-tsgo binary.
 import { spawnSync } from "node:child_process";
 import {
   globSync,
@@ -31,8 +31,7 @@ const canaryFile = "packages/core/test/effect-fence-canary.test.ts";
 
 const waivers: Readonly<Record<string, string>> = {};
 
-const strictCheck =
-  "effect-tsrs diagnostics --project tsconfig.json --strict --type-check";
+const strictCheck = "effect-tsgo tsrs --noEmit -p tsconfig.json";
 
 const childSeverityWaivers = new Map([
   [
@@ -372,7 +371,7 @@ const runStrict = (
     }
 
     const result = spawnSync(
-      path.join(repoRoot, "node_modules/.bin/effect-tsrs"),
+      path.join(repoRoot, "node_modules/.bin/effect-tsgo"),
       strictCheck.split(" ").slice(1),
       { cwd: directory, encoding: "utf-8" }
     );
@@ -470,7 +469,7 @@ describe("Effect diagnostic fence canary", () => {
       ),
     });
 
-    expect(status, output).toBe(1);
+    expect(status, output).not.toBe(0);
     expect(failures, output).toEqual(
       Object.fromEntries(rules.map((rule) => [rule, [`error:${rule}`]]))
     );
@@ -489,7 +488,7 @@ describe("Effect diagnostic fence canary", () => {
       ...warningPlants,
     });
 
-    expect(status, output).toBe(1);
+    expect(status, output).not.toBe(0);
     expect(failures, output).toEqual(
       Object.fromEntries(
         Object.keys(warningPlants).map((rule) => [rule, [`warning:${rule}`]])
@@ -503,7 +502,7 @@ describe("Effect diagnostic fence canary", () => {
       ...missingSpanPlants,
     });
 
-    expect(status, output).toBe(1);
+    expect(status, output).not.toBe(0);
     expect(failures, output).toEqual(
       Object.fromEntries(
         Object.keys(missingSpanPlants).map((plant) => [
@@ -596,7 +595,7 @@ export const stamp = () => Date.now();
       ]
     );
 
-    expect(status, output).toBe(1);
+    expect(status, output).not.toBe(0);
     expect(failures, output).toEqual({ waived: ["error:globalDate"] });
   });
 
