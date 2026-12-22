@@ -38,17 +38,19 @@ An admitted read still produces one receipt. Its optional `pacing` entries recor
 
 `@rat-stack/x/ports` declares these operations, all returning an Effect with a `ProviderFailure` error channel and no service requirements:
 
-| Operation        | Input              | Receipt                  |
-| ---------------- | ------------------ | ------------------------ |
-| `post`           | `{ text }`         | `{ postId }`             |
-| `reply`          | `{ postId, text }` | `{ postId }`             |
-| `like`           | `{ postId }`       | `{ liked }`              |
-| `follow`         | `{ userId }`       | `{ following, pending }` |
-| `dm`             | `{ userId, text }` | `{ eventId }`            |
-| `articleDraft`   | `{ title, body }`  | `{ draftId }`            |
-| `articlePublish` | `{ draftId }`      | `{ articleId }`          |
+| Operation | Input | Receipt |
+| --- | --- | --- |
+| `mediaUpload` | `{ media, mediaType, mediaCategory }` | `{ mediaId }` |
+| `mediaMetadata` | `{ mediaId, altText }` | `{ mediaId }` |
+| `post` | `{ text, mediaIds? }` | `{ postId }` |
+| `reply` | `{ postId, text, mediaIds? }` | `{ postId }` |
+| `like` | `{ postId }` | `{ liked }` |
+| `follow` | `{ userId }` | `{ following, pending }` |
+| `dm` | `{ userId, text }` | `{ eventId }` |
+| `articleDraft` | `{ title, body }` | `{ draftId }` |
+| `articlePublish` | `{ draftId }` | `{ articleId }` |
 
-There is no production writer or write capability. The fake refuses every write. When writes are added, reuse the desk decision-record guard with `desk.answer`'s `specificsHash`; do not add another approval path.
+`mediaIds` is an optional ordered non-empty list of 1–20 X media IDs (`^[0-9]{1,19}$`, attached in array order on `POST /2/tweets`). `mediaUpload` covers `POST /2/media/upload` across the X API v2 `media_category` enum (`tweet_image`, `tweet_video`, `tweet_gif`, `dm_image`, `dm_video`, `dm_gif`, `subtitles`); `mediaMetadata` covers `POST /2/media/metadata` alt text (1–1,000 characters). There is no production writer or write capability. The fake refuses every write. When writes are added, reuse the desk decision-record guard with `desk.answer`'s `specificsHash` (including ordered `mediaIds`); do not add another approval path.
 
 ## Conformance and removal
 

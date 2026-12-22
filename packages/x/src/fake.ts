@@ -190,6 +190,8 @@ export const makeFakeX = ({
   });
 
   const writer = XWriter.of({
+    mediaUpload: refuseWrite,
+    mediaMetadata: refuseWrite,
     post: refuseWrite,
     reply: refuseWrite,
     like: refuseWrite,
