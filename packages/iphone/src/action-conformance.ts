@@ -84,6 +84,7 @@ const sameLabelStability = Schema.toEquivalence(LabelStabilityTrace);
 const Vector = Schema.Struct({
   id: Schema.String,
   fixture: Schema.String,
+  simulationOnly: Schema.optionalKey(Schema.Literal(true)),
   servedPerson: PersonId,
   steps: Schema.NonEmptyArray(
     Schema.Struct({ step: Step, expect: Expectation })
@@ -112,6 +113,7 @@ export const IphoneActionVectors = Schema.Struct({
 
 export interface IphoneActionVectorHost {
   readonly verification: "atomic" | "post";
+  readonly includeSimulationOnly?: boolean;
 }
 
 export interface IphoneActionVectorFixture<R = never> {
@@ -309,7 +311,10 @@ export const runIphoneActionVectors = Effect.fn("Iphone.conformance.actions")(
     const verified = host.verification === "atomic" ? "Atomic" : "PostVerified";
 
     return yield* Effect.forEach(
-      vectors.cases,
+      vectors.cases.filter(
+        (vector) =>
+          host.includeSimulationOnly !== false || vector.simulationOnly !== true
+      ),
       Effect.fnUntraced(function* checkVector(vector) {
         const duplicate = ids.has(vector.id);
         ids.add(vector.id);

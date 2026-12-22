@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { layerSubprocess } from "@rat-stack/capability/sandbox-node";
-import { Effect, Exit, Layer, Option, Predicate, Tracer } from "effect";
+import { Effect, Exit, Layer, Option, Predicate, Result, Tracer } from "effect";
 
 import {
   makeMcpClient,
@@ -13,6 +13,7 @@ import {
   ClassifiedPersonLocation,
   ForegroundCommand,
   IphoneDriver,
+  IncompletePeopleTree,
   LocationFreshness,
   NonPersonal,
   Owned,
@@ -48,7 +49,7 @@ const sandbox = layerSubprocess().pipe(Layer.provide(NodeServices.layer));
 const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
   let live = true;
   let sensitive = false;
-  let ambiguousLocation = false;
+  let locationFailure: AmbiguousElement | IncompletePeopleTree | undefined;
   const records: (typeof IphoneAuditRecord.Type)[] = [];
 
   const observedLocation = {
@@ -108,9 +109,9 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
       IphoneDriver.of({
         ...fake.driver,
         personLocation: Effect.fn("TestDriver.personLocation")((input) =>
-          ambiguousLocation
-            ? Effect.fail(new AmbiguousElement())
-            : fake.driver.personLocation(input)
+          locationFailure === undefined
+            ? fake.driver.personLocation(input)
+            : Effect.fail(locationFailure)
         ),
         commitAct: Effect.fn("TestDriver.commitAct")(
           function* commitAct(input) {
@@ -198,8 +199,8 @@ const setup = (revokeDuringRead = false, revokeAfterIdentify = false) => {
     surfaces,
     app,
     runtime,
-    makeLocationAmbiguous: () => {
-      ambiguousLocation = true;
+    failLocation: (failure: AmbiguousElement | IncompletePeopleTree) => {
+      locationFailure = failure;
     },
     revoke: () => {
       live = false;
@@ -384,10 +385,86 @@ it.effect(
 );
 
 it.effect(
+  "incomplete People trees refuse on both projections and record the reason",
+  () =>
+    Effect.gen(function* incompleteTree() {
+      const { full, records, runtime, failLocation } = setup();
+      const spans: Tracer.NativeSpan[] = [];
+
+      const tracer = Tracer.make({
+        span(options) {
+          const span = new Tracer.NativeSpan(options);
+          spans.push(span);
+
+          return span;
+        },
+      });
+
+      const mount = full
+        .mcp(serverLayer)
+        .pipe(
+          Layer.provide(runtime),
+          Layer.provide(Layer.succeed(Tracer.Tracer, tracer))
+        );
+
+      const mcp = yield* makeMcpClient(mount, () => allowed);
+      failLocation(new IncompletePeopleTree());
+
+      const name = "iphone_person_location";
+
+      const mcpFailure = yield* mcp["tools/call"]({
+        name,
+        arguments: { personId: "owner", select: true },
+      }).pipe(Effect.withTracerEnabled(false));
+
+      const codeFailure = yield* full.codeMode
+        .execute(allowed, {
+          code: `return await tools.${name}({ personId: 'owner', select: true });`,
+        })
+        .pipe(
+          Effect.provide(runtime),
+          Effect.withTracer(tracer),
+          Effect.result
+        );
+
+      expect(mcpFailure.isError).toBe(true);
+      expect
+        .soft(JSON.stringify(mcpFailure), "MCP failure encoding")
+        .toContain("IncompletePeopleTree");
+      expect(Result.isFailure(codeFailure)).toBe(true);
+      expect
+        .soft(JSON.stringify(codeFailure), "Code Mode failure encoding")
+        .toContain("IncompletePeopleTree");
+      expect(JSON.stringify(codeFailure)).not.toContain("Sampleton");
+      expect(JSON.stringify(mcpFailure)).not.toContain("Sampleton");
+      expect(records.map(({ action, outcome }) => [action, outcome])).toEqual([
+        ["personLocation", "IncompletePeopleTree"],
+        ["personLocation", "IncompletePeopleTree"],
+      ]);
+      expect(
+        spans.flatMap(({ name: spanName, attributes, status }) =>
+          spanName === "Iphone.personLocation.audit"
+            ? [
+                [
+                  [...attributes],
+                  Predicate.isTagged(status, "Ended") &&
+                    Exit.isFailure(status.exit),
+                ],
+              ]
+            : []
+        )
+      ).toEqual([
+        [[["outcome", "IncompletePeopleTree"]], true],
+        [[["outcome", "IncompletePeopleTree"]], true],
+      ]);
+    }).pipe(Effect.provide(sandbox))
+);
+
+it.effect(
   "the full mount admits session acts and location on both projections without leaking into spans",
   () =>
     Effect.gen(function* projectActs() {
-      const { full, records, runtime, calls, makeLocationAmbiguous } = setup();
+      const { full, records, runtime, calls, failLocation } = setup();
       const launch = "iphone_launch_app";
       const tap = "iphone_tap_element";
       const loc = "iphone_person_location";
@@ -515,7 +592,7 @@ it.effect(
         )
       ).toContain("PrivateContent");
 
-      makeLocationAmbiguous();
+      failLocation(new AmbiguousElement());
 
       const ambiguousMcp = yield* mcp["tools/call"]({
         name: loc,
