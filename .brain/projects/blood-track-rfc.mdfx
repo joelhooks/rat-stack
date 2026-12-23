@@ -1,0 +1,81 @@
+---
+title: "Blood track RFC: a future alternative to Effect and Alchemy"
+type: "project"
+status: "draft"
+created_at: "2026-12-22"
+privacy: "public"
+---
+
+# Blood track RFC: a future alternative to Effect and Alchemy
+
+Status: **Draft proposal.** Effect 4.2 + Alchemy `2.0.0-beta.87` remains the only production stack in `rat-stack`. Zero production services or cartridges migrate while Blood is pre-alpha (`0.0.19`).
+
+This RFC maps `rat-stack`'s architecture onto pure [Blood](https://github.com/anomalyco/blood) (`0.0.19`, verified against its bundled `pkg/` tree and two local spikes run on 2026-12-22), names three open-sourceable Blood foundation packages to build first, sets hard promotion gates, and recommends one zero-revenue-risk internal service to prove the full stack end-to-end.
+
+## Why evaluate Blood alongside Effect + Alchemy
+
+`rat-stack` exists to give agents a tight, enforceable feedback loop: explicit capabilities, typed errors, formal state-machine proofs, and zero-ceremony fakes. Two spikes on Blood `0.0.19` showed that Blood puts those same primitives directly in the language and ships them with no garbage collector and no Node runtime:
+
+- **Spike 1 (`@rat-stack/decision-domain` rules in Blood):** 46 ms incremental `blood check` on a 1-line edit; 47,764 reachable states proved directly against the shipped `decide`/`apply` code (not a separate Spock copy); 10/10 planted rule bugs caught; 413 KB native binary (2.1 MB RSS, 0.52 ms start-to-exit, links only libc); 26 KB gzipped zero-import WebAssembly module (0.13 ms load, 2–3 µs round-trip) with byte-for-byte SHA-256 content-digest parity against TypeScript.
+- **Spike 2 (fitness-logging domain core + `pkg/ui` + `ios-arm64` staticlib):** 183,770 states proved in release mode; 1.45M parity checks (1.09M WASM + 364K native) against shipped TypeScript with zero divergences; caught two real bugs in the existing TypeScript implementation; `pkg/ui` screen ran in headless Chromium and native macOS with 6,561 press-order proofs; `ios-arm64` static library added 579 KB to an iOS executable and ran at 4.5–6.9 µs per call in the iOS Simulator.
+
+At the same time, Blood `0.0.19` is genuinely pre-alpha: we hit four concrete compiler/test-runner bugs in one day, and Blood's own READMEs explicitly mark `std.crypto`, `pkg/tls`, `pkg/jwt`, and `pkg/http` WebSocket handshakes as **unaudited and not for production**.
+
+## Primitive mapping: Effect + Alchemy → pure Blood
+
+| `rat-stack` primitive | Current production (`Effect 4.2 + Alchemy`) | Pure Blood (`0.0.19+`) | Measured status & gap |
+|---|---|---|---|
+| **DI, effects & capabilities** | `Context.Tag` / `Layer`, `Effect<A, E, R>`, lint fences | `service` / `layer` / `provide { ... }`, `needs { S }` / `fails { E }`, manifest `caps: [...]` & `Grant`, private-field capability tokens | **Stronger compile-time authority:** 1-line fake swap; unforgeable tokens (`Tap` with private field + `needs { PersonSession }`); `caps: []` proves zero I/O at the package boundary. **Gap:** `blood check` passes while `blood build` rejects `view_escapes` on `try` over a `view str` layer. |
+| **Contracts & projections** | `defineContract` + Effect `Schema` → CLI, HTTP, MCP, RPC, OpenAPI, code mode | `@derive(std.Json)`, `@derive(http.Route)`, `@derive(http.Api)` (typed handlers, clients, OpenAPI in `pkg/http`), `@derive(sql.Row)`, `@derive(sql.Table)` | **Effect still wins on multi-surface projection:** Blood covers JSON, SQL, HTTP, and OpenAPI, but has no unified capability projector to CLI, MCP, RPC, and sandboxed code mode yet. |
+| **Domain rules & formal verification** | `@alchemy.run/domain` aggregates/sagas + separate `.spock` Z3/BFS specs | Pure Blood `decide`/`evolve` + `pkg/verify` (`explore`, `liveness`, `conform`, `refine_out`, `linearizable`, `breaks`, `property` with ShortLex shrinking & `bt1_` replay tokens) + `Tasks.Deterministic` + `SimClock` | **Zero spec drift:** `pkg/verify` checks the shipped code directly instead of a hand-maintained copy. **Gaps:** no unbounded Z3 solver (bounded state spaces only); adding `dbg()` silently moves a `Tasks.Deterministic` + `SimClock` test off the deterministic VM without warning; no built-in distributed DO/saga host yet. |
+| **Storage & SQL** | Cloudflare D1, Durable Object SQLite, Hyperdrive Postgres, Drizzle | `pkg/sql` (`sql"..."` bound templates, `@derive(sql.Table)`, forward migrations, `sql.Recorder`, `ReadOnly`/`QueryBudget`/`SlowLog` layers) over `pkg/bsqlite` (pure-Blood SQLite 3 + WAL + external-content FTS5, zero C FFI) or `pkg/pg` (Postgres v3, pipelining, `COPY`, `LISTEN/NOTIFY`), plus `pkg/kv` | **Great local-first story:** `sql.sqlite.Memory` gives 1-line in-memory tests with zero native SQLite bindings. **Gaps:** `bsqlite` defaults to a frozen wall clock (`2026-12-15T16:00:00Z`) unless set explicitly; `synchronous = FULL` must be opted in for power-loss durability; `pkg/sql` has no MySQL adapter; `pkg/pg` TLS/SCRAM uses unaudited `std.crypto`; no edge D1/DO replication. |
+| **HTTP, SSE, WS & Auth** | Effect `HttpRouter`, Cloudflare Workers, Hibernatable WS, Cloudflare Access (`jose`) | `pkg/http` (HTTP/1.1 + HTTP/2 client/server, routing, OpenAPI, `SseHub` / `sse_writer`, cookies, `Client.Stub`, `BoundServer`), `pkg/jwt` (HS256–512, Ed25519, strict RFC 8725), `pkg/ratelimit` | **Hard prod blocker for internet-facing auth:** `pkg/tls`, `pkg/jwt`, and WS handshakes depend on unaudited `std.crypto`. `pkg/jwt` omits RSA (`RS256`), NIST ECDSA (`ES256`), and JWKS fetching, so it cannot directly verify Cloudflare Access RSA JWTs. Client dialer is IPv4-only. |
+| **Observability** | `Effect.fn` spans, `privateTracer`, recording-Tracer tests | `pkg/otel` (W3C `traceparent`/Baggage, zero-alloc head samplers, `MemoryExporter`, OTLP/HTTP Protobuf & JSON verified against Go OTel collector), `pkg/metrics` (Prometheus), `pkg/log` / `pkg/log.otlp` | **Ready for tested telemetry contracts:** `pkg/otel` + `MemoryExporter` fits `rat-stack`'s telemetry-as-a-tested-contract rule directly with zero `unsafe`. OTLP metrics/logs signals are not implemented yet. |
+| **UI & portable cores** | `effect/ui` + Tailwind CSS (web), QuickJS/RN (mobile) | `pkg/ui` (macOS/Linux/Windows/iOS/Android + browser WASM), `pkg/tui`, `--emit cdylib` (`wasm32-unknown-unknown`), `--emit staticlib` (`ios-arm64`, `macos-arm64`) | **Best near-term wedge:** freestanding zero-import `.wasm` rule engines and native `staticlib` mobile cores work today. **Gaps:** `--dev --target wasm32` emits invalid WASM while printing `ok`; native Linux `pkg/ui` fails as a fetched dep due to inline-assembly bans on fetched C code; browser text width is approximate. |
+| **Deploy & runtime** | Alchemy (`Infrastructure as Effects` → Cloudflare Workers, DOs, D1, Cron, Workflows) | Single static binary (400 KB–1 MB, ~2 MB RSS, sub-millisecond start, libc-only) under systemd/container/buildpack, or zero-import `.wasm` embedded in an existing Worker | **Complementary models:** Alchemy remains superior for serverless Cloudflare edge topologies; Blood excels for single-binary local/host daemons, CLIs, and portable verified cores. |
+
+## Three open-sourceable Blood packages to build
+
+Rather than porting `rat-stack` wholesale, build three small, MIT-licensed Blood packages that fill the concrete gaps uncovered in our spikes and establish the Blood-track foundation:
+
+1. **`blood-domain` — Event-sourced aggregates + `bsqlite` journal + `pkg/verify` harness**
+   - Pure Blood `Aggregate` contract (`decide`/`evolve`), append-only event table + atomic snapshot/projection layer over `pkg/sql` (`sql.sqlite` / `sql.pg`), idempotency ledger, and a one-call `verify_aggregate` runner that executes `pkg/verify`'s `explore`, `liveness` (with mandatory `Idle` step), `refine_out` against `sql.sqlite.Memory`, and `breaks` mutation gate directly on the shipped rules.
+   - Replaces the hand-written Spock mirror with zero-drift verification of real code.
+2. **`blood-worker` — Freestanding WASM ABI + Cloudflare Worker / Node host bridge**
+   - Standardized linear-memory JSON/CBOR request-response ABI for `caps: []` Blood rule engines compiled with `--target wasm32-unknown-unknown --emit cdylib --opt z`, paired with a tiny zero-dependency JS/TS adapter for Cloudflare Workers (`workerd`) and Node, plus a CI check that instantiates the built `.wasm` and refuses invalid `--dev` output.
+   - Lets existing Effect + Alchemy Workers embed formally verified Blood rule cores today without exposing Blood's unaudited TLS or JWT stack.
+3. **`blood-fence` — Agent-grade verification harness & CI gate**
+   - Encodes every trap found in Blood `0.0.19` as a fail-closed check: verifies `blood check`, `blood lint`, and `blood build` agree (catching `check`-green/`build`-red divergence), asserts virtual time actually advanced in every `Tasks.Deterministic` + `SimClock` race test (catching silent native fallback via `dbg()`), enforces `caps: []` purity on domain packages, runs `verify.assert_all_break` mutation gates, and outputs compact JSON verdicts for agent loops.
+
+*(Phase 2 follow-on once `blood-domain` lands: `blood-mcp`, a thin MCP server over `pkg/jsonrpc` + `pkg/http` SSE/stdio so Blood services expose `rat-stack`'s agent front door.)*
+
+## Promotion gates (before any production cutover)
+
+No production `rat-stack` app or cartridge moves off Effect + Alchemy until all five gates pass:
+
+1. **Compiler soundness (`check` ≡ `build`):** `blood check` and `blood build` agree on `view_escapes` across `try` + service layers; `blood build --dev --target wasm32` produces valid loadable WASM or exits non-zero.
+2. **Deterministic VM integrity:** `dbg()` (or any unsupported construct) inside `Tasks.Deterministic` + `SimClock` either runs on the VM or fails loudly—never silently executing `fiber_sleep` as a no-op.
+3. **Security & TLS boundary:** Either `std.crypto`, `pkg/tls`, and `pkg/jwt` pass an independent security audit (and `pkg/jwt` adds RS256/ES256 + JWKS for Cloudflare Access), **or** the Blood service is strictly deployed behind an external TLS/Access terminator (localhost, private tailnet, or edge proxy) with zero direct exposure of `pkg/tls` or `pkg/jwt` to untrusted traffic.
+4. **Toolchain & packaging:** Signed, checksummed Blood releases for both Linux x86_64 and macOS arm64, deterministic lockfiles, and a documented pre-1.0 deprecation/migration policy (plus native Linux `pkg/ui` build fix if shipping desktop UI).
+5. **30-day live soak:** At least one real internal pure-Blood service runs continuously for 30 days on `pkg/bsqlite` (`synchronous = FULL`) + `pkg/http` + `pkg/otel`/`pkg/metrics` with zero data loss, zero undetected corruption, and a verified export/rollback path.
+
+## First pure-Blood proof-of-concept service
+
+Prove the end-to-end Blood server stack on **one read-only, zero-revenue-risk internal service** before building larger applications:
+
+- **Service shape (`decision-vault`):** A single-binary pure-Blood local archive, full-text search, and differential audit daemon.
+  - **Ingests** cold-export JSON snapshots produced by the live decision store (reading local backup files on disk—zero `pkg/tls` or `pkg/jwt` required).
+  - **Persists** every card revision, ruling, receipt, note, and bulletin in `pkg/bsqlite` via `pkg/sql` (`PRAGMA synchronous = FULL`, external-content FTS5 search index).
+  - **Continuously audits** every ingested snapshot by running Spike 1's formally verified pure-Blood decision rules (`decide`/`evolve` + SHA-256 content-digest parity) as an independent differential oracle against the production TypeScript Worker.
+  - **Serves** a local `pkg/http` API (`GET /healthz`, `GET /cards`, `GET /search?q=`, `GET /audit`, `GET /events` SSE, `GET /metrics` Prometheus) plus a sub-millisecond CLI (`audit`, `search`, `export`).
+  - **Proves itself** with `pkg/verify` (`explore`, `liveness`, `refine_out` over `sql.sqlite.Memory`, `breaks` mutation gate) and `pkg/otel` `MemoryExporter` span assertions.
+- **Why this service first:** Zero unaudited TLS/auth exposure, zero production blast radius, immediate daily operational value (searchable decision history + independent Blood-vs-TS oracle), and direct reuse of Spike 1's verified rules.
+
+## Concrete `0.0.19` compiler bugs tracked from spikes
+
+Minimized repros verified on `blood 0.0.19 (#5e13f0cd)`:
+
+1. **`check` passes, `build` fails (`view_escapes`):** `try inner(n)` where `inner` returns an error carrying a string from a `view str` layer passes `blood check` and fails `blood build`. Workaround: own the string (`move name: str`).
+2. **`dbg()` disables the deterministic VM silently:** Adding `dbg(x)` inside `provide { Tasks.Deterministic, SimClock }` auto-selects the native engine without triggering the `--engine native` refusal, turning `fiber_sleep` into a no-op and flipping `race` winners. Workaround: ban `dbg()` in race tests and assert virtual time moved.
+3. **`--dev --target wasm32` writes an invalid module:** Cloning a heap string in `--dev` WASM prints `ok` and outputs a module Node refuses to instantiate. Workaround: release builds only + instantiate in CI.
+4. **Misleading `mut_place_empty` & `match try` parse error:** Comparing an `Option` with `.Some(items[i].field)` in a loop reports `mut_place_empty` on the return line (workaround: `.clone()`); `match try f(x)` requires parentheses (`match (try f(x))`).
