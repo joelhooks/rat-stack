@@ -43,6 +43,8 @@ If a hook fails, fix the failure. Do not disable the fence.
 
 Preserve existing work. Inspect status before editing, stage only files changed for the current task, and do not commit generated output, secrets, or populated `.agent_sources/github.com/` trees. Use the repository's existing source-control tool; do not initialize or migrate one without approval. Never pass `--no-verify` to git.
 
+**Land through Caboose. Never merge to `main` yourself.** Main takes PRs only when `checks` passed on an up-to-date branch, so direct merges from parallel sessions keep knocking each other behind. Caboose, the fleet merge train, composes main with each PR, runs `checks` on that, and merges in order (Joel, 2026-12-22: "no merge queue is enterprise only and we have caboose"). When your PR's `checks` are green, mail `ratstack/ratstack-desk` over Rat King with the PR number and its full head sha. The desk reviews it and sends Caboose the GO. Do not run `gh pr merge`, `shitrat merge-pr` or the GitHub merge button on this repo, and do not keep syncing a PR with main just to merge it.
+
 - When `.brain/data/git-snapshot.json` conflicts on a merge, run `pnpm install --frozen-lockfile`, then regenerate it with `pnpm git-snapshot`; never pick a side.
 - Full-history checkouts derive Git-backed content history directly from Git. A committed snapshot that is behind the checkout is ignored for those reads, so merges, deploys, hooks, and fresh full clones do not need a snapshot refresh commit.
 - Shallow and historyless checkouts keep using the committed snapshot. They fail with a clear missing-entry fence when the file cannot supply a required query or source.
