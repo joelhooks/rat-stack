@@ -178,17 +178,11 @@ export const makeFakePhone = (phone: FakePhone) => {
       return yield* read("currentApp", foreground)(input);
     }),
     listApps: read("listApps", [phone.currentApp]),
-    tap: disabled("tap"),
     tapElement: disabled("tapElement"),
-    longPress: disabled("longPress"),
-    swipe: disabled("swipe"),
-    typeText: disabled("typeText"),
     pressButton: disabled("pressButton"),
     launchApp: disabled("launchApp"),
     terminateApp: disabled("terminateApp"),
-    openUrl: disabled("openUrl"),
     unlock: disabled("unlock"),
-    batch: disabled("batch"),
     inspectAct: Effect.fnUntraced(function* inspectAct(input) {
       const [alert] = alerts;
 
