@@ -235,37 +235,28 @@ const pruneReceipts = (now: number) => {
   }
 };
 
-const readProcessPath = (
-  processPath: string,
-  read: () => string,
-  owner: number
-) => {
+const unreadableProcessCodes: ReadonlySet<unknown> = new Set([
+  "EACCES",
+  "ENOENT",
+  "EPERM",
+  "ESRCH",
+]);
+
+const readProcessPath = (read: () => string) => {
   try {
     return read();
   } catch (error) {
     const code = error instanceof Error && "code" in error ? error.code : null;
 
-    if (code === "ENOENT" || code === "ESRCH") {
+    if (unreadableProcessCodes.has(code)) {
       return "";
-    }
-
-    if (code === "EACCES" || code === "EPERM") {
-      const info = lstatSync(processPath, { throwIfNoEntry: false });
-
-      if (info === undefined || info.uid !== owner) {
-        return "";
-      }
     }
 
     throw error;
   }
 };
 
-const findHeldTrees = (
-  roots: ReadonlySet<string>,
-  owner: number,
-  procRoot: string
-) => {
+const findHeldTrees = (roots: ReadonlySet<string>, procRoot: string) => {
   if (process.platform !== "linux") {
     throw new Error("tree holder checks require Linux /proc");
   }
@@ -279,12 +270,10 @@ const findHeldTrees = (
   )) {
     const proc = path.join(procRoot, pid);
 
-    const cwd = readProcessPath(proc, () => readlinkSync(`${proc}/cwd`), owner);
+    const cwd = readProcessPath(() => readlinkSync(`${proc}/cwd`));
 
-    const args = readProcessPath(
-      proc,
-      () => readFileSync(`${proc}/cmdline`, "utf-8"),
-      owner
+    const args = readProcessPath(() =>
+      readFileSync(`${proc}/cmdline`, "utf-8")
     );
 
     for (const root of roots) {
@@ -336,11 +325,7 @@ const pruneTrees = (now: number, namedRoot: string, procRoot: string) => {
     throw new Error("tree holder checks require a process owner");
   }
 
-  const held = findHeldTrees(
-    new Set([process.cwd(), namedRoot]),
-    owner,
-    procRoot
-  );
+  const held = findHeldTrees(new Set([process.cwd(), namedRoot]), procRoot);
 
   for (const { name, info } of candidates) {
     const current = lstatSync(name, { throwIfNoEntry: false });
