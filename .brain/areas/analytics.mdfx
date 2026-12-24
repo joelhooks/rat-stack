@@ -286,7 +286,9 @@ Local tests prove projection and archive writes; they do not prove Cloudflare de
 
 A delete from `events_raw` writes a new Iceberg snapshot. Older snapshots keep their Parquet files, and those files still hold the deleted rows.
 
-Snapshot expiry and compaction remove the old files. Cloudflare runs this maintenance on its own schedule. In one test run, no snapshot expired within 38 minutes.
+Snapshots expire after 7 days, and only the newest is always kept. Compaction and expiry remove the old files. Cloudflare runs both on its own schedule. In one test run, no snapshot expired within 38 minutes.
+
+Expiry never removes a current row. An older snapshot can't be queried or restored once it expires.
 
 The cartridge does not prove that a delete physically erases a row by a known time. Consider this before you enable capture for visitors who can request erasure, for example under GDPR in the EU or UK:
 
