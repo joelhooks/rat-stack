@@ -44,7 +44,7 @@ export interface FakePhone {
 const isDismissAlert = Schema.is(DismissAlert);
 
 export const makeFakePhone = (phone: FakePhone) => {
-  const calls: (keyof IphoneDriverService)[] = [];
+  const calls: (keyof IphoneDriverService | "unlock")[] = [];
   let { locked } = phone;
   let foreground = phone.currentApp;
   let revision = 0;
@@ -72,13 +72,6 @@ export const makeFakePhone = (phone: FakePhone) => {
       calls.push(action);
 
       return value;
-    });
-
-  const disabled = (action: keyof IphoneDriverService) =>
-    Effect.fnUntraced(function* refuseAct() {
-      calls.push(action);
-
-      return yield* new Unavailable();
     });
 
   const commitAct = Effect.fnUntraced(function* commitAct(
@@ -178,11 +171,6 @@ export const makeFakePhone = (phone: FakePhone) => {
       return yield* read("currentApp", foreground)(input);
     }),
     listApps: read("listApps", [phone.currentApp]),
-    tapElement: disabled("tapElement"),
-    pressButton: disabled("pressButton"),
-    launchApp: disabled("launchApp"),
-    terminateApp: disabled("terminateApp"),
-    unlock: disabled("unlock"),
     inspectAct: Effect.fnUntraced(function* inspectAct(input) {
       const [alert] = alerts;
 

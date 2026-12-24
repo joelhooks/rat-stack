@@ -143,20 +143,6 @@ export const ListAppsInput = Schema.Struct({
 
 export const Apps = Schema.Array(ClassifiedApp);
 
-export const TapElement = Schema.Struct({
-  text: Schema.String,
-  id: Schema.optionalKey(Schema.String),
-  kind: Schema.optionalKey(Schema.String),
-  index: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  match: Schema.optionalKey(Schema.Literals(["auto", "exact", "contains"])),
-});
-
-export const PressButton = Schema.Struct({
-  button: Schema.Literals(["home", "volume_up", "volume_down", "lock"]),
-});
-
-export const AppInput = Schema.Struct({ app: Schema.String });
-
 export const ActVerification = Schema.Literals([
   "Atomic",
   "PostVerified",
@@ -340,11 +326,6 @@ export interface IphoneDriverService {
   readonly elements: DriverCall<typeof ReadInput, typeof ClassifiedElements>;
   readonly currentApp: DriverCall<typeof ReadInput, typeof ClassifiedApp>;
   readonly listApps: DriverCall<typeof ListAppsInput, typeof Apps>;
-  readonly tapElement: DriverCall<typeof TapElement, typeof ActReceipt>;
-  readonly pressButton: DriverCall<typeof PressButton, typeof ActReceipt>;
-  readonly launchApp: DriverCall<typeof AppInput, typeof ActReceipt>;
-  readonly terminateApp: DriverCall<typeof AppInput, typeof ActReceipt>;
-  readonly unlock: () => Effect.Effect<typeof ActReceipt.Type, DriverFailure>;
   readonly inspectAct: DriverCall<typeof ActInspection, typeof ActObservation>;
   readonly commitAct: (
     input: typeof ActCommit.Type
