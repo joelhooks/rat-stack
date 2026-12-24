@@ -36,7 +36,19 @@ const privateSegments = [
   "0199a3b2-6f1e-7c3d-8a4b-1c2d3e4f5a6b",
   "3f9c0a6e1b2d4c5e8f7a",
   "dGhpc0lzQVRva2VuMTIz",
+  "ada%40example.test%ZZ",
+  "%E0%A4%A%61da%40example.test",
+  "40213.pdf",
+  "0199a3b2-6f1e-7c3d-8a4b-1c2d3e4f5a6b.json",
 ] as const;
+
+const maskOf = (secret: string) => {
+  if (secret.includes("example.test")) {
+    return ":email";
+  }
+
+  return `:id${/\.(?:json|pdf)$/u.exec(secret)?.[0] ?? ""}`;
+};
 
 describe("request facts", () => {
   it.prop(
@@ -60,18 +72,22 @@ describe("request facts", () => {
   it.prop(
     "an email never reaches an event, even under a listed key",
     {
+      broken: Arbitrary.schema(Schema.Boolean),
       encoded: Arbitrary.schema(Schema.Boolean),
       key: campaignKey,
       name: word,
       pairs: queryPairs,
     },
-    ({ encoded, key, name, pairs }) => {
+    ({ broken, encoded, key, name, pairs }) => {
       const email = `${name}@example.test`;
 
       const captured = capturedQuery(
         new URLSearchParams([
           ...pairs,
-          [key, `list-${encoded ? encodeURIComponent(email) : email}`],
+          [
+            key,
+            `list-${encoded ? encodeURIComponent(email) : email}${broken ? "%ZZ" : ""}`,
+          ],
         ])
       );
 
@@ -87,7 +103,7 @@ describe("request facts", () => {
       secret: Arbitrary.schema(Schema.Literals(privateSegments)),
     },
     ({ after, before, secret }) => {
-      const mask = secret.includes("example.test") ? ":email" : ":id";
+      const mask = maskOf(secret);
 
       expect(maskedPath(`/${before}/${secret}/${after}`)).toBe(
         `/${before}/${mask}/${after}`
