@@ -59,26 +59,22 @@ fi
 
 step="rename workspace"
 acceptance_scope="@acceptance-$((RANDOM * 32768 + RANDOM))"
-replace_refs() {
-  local file="$1"
-  if sed --version >/dev/null 2>&1; then
-    sed -i "s|@rat-stack/|${acceptance_scope}/|g" "$file"
-  else
-    sed -i '' "s|@rat-stack/|${acceptance_scope}/|g" "$file"
-  fi
-}
-while IFS= read -r -d '' file; do
-  replace_refs "$file"
-done < <(
-  rg --hidden --files-with-matches --null -F '@rat-stack/' \
+scope_pattern='@rat-stack([^[:alnum:]_.~-]|$)'
+scope_files() {
+  rg --hidden --files-with-matches "$@" "$scope_pattern" \
     -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' \
-    -g '!.brain/data/git-snapshot.json' . || true
-)
-remaining="$(rg --hidden --files-with-matches -F '@rat-stack/' \
-  -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' \
-  -g '!.brain/data/git-snapshot.json' . || true)"
+    -g '!.brain/data/git-snapshot.json' . || [[ $? == 1 ]]
+}
+sed_in_place=(-i)
+if ! sed --version >/dev/null 2>&1; then
+  sed_in_place=(-i '')
+fi
+scope_files --null | while IFS= read -r -d '' file; do
+  sed -E "${sed_in_place[@]}" "s#${scope_pattern}#${acceptance_scope}\\1#g" "$file"
+done
+remaining="$(scope_files)"
 if [[ -n "$remaining" ]]; then
-  printf 'remaining @rat-stack/ references:\n%s\n' "$remaining" >&2
+  printf 'remaining @rat-stack references:\n%s\n' "$remaining" >&2
   fail "workspace rename left old package references"
 fi
 printf 'renamed workspace scope to %s\n' "$acceptance_scope"
