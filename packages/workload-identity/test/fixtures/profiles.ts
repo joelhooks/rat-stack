@@ -52,6 +52,7 @@ export const supabaseSettings = {
   accountIds: ["0b5e6c1a-7a1e-4f0c-9d57-2f0f6f1f5a11"],
   algorithm: "ES256",
   audience: "authenticated",
+  clientIds: ["9a8b7c6d-5e4f-4a2b-8c0d-9e8f7a6b5c4d"],
   projectRef: "syntheticprojectref",
 } as const;
 
@@ -105,9 +106,12 @@ export const github: ProfileCase = {
   algorithm: "RS256",
   caller: {
     caller: "example-deploy",
+    jobWorkflowRef:
+      "example/shop/.github/workflows/deploy.yml@refs/heads/trunk",
     jti: "synthetic-token-id",
     runAttempt: "2",
     runId: "9100200300",
+    sha: "3f1c9a7e5b2d4f6081a3c5e7092b4d6f8a1c3e50",
   },
   claims: {
     ...times,
@@ -116,6 +120,8 @@ export const github: ProfileCase = {
     environment: "live site",
     event_name: "push",
     iss: "https://token.actions.githubusercontent.com",
+    job_workflow_ref:
+      "example/shop/.github/workflows/deploy.yml@refs/heads/trunk",
     jti: "synthetic-token-id",
     ref: "refs/heads/trunk",
     repository: "example/shop",
@@ -123,6 +129,7 @@ export const github: ProfileCase = {
     repository_owner_id: "583231",
     run_attempt: "2",
     run_id: "9100200300",
+    sha: "3f1c9a7e5b2d4f6081a3c5e7092b4d6f8a1c3e50",
     sub: "repo:example/shop:environment:live site",
     workflow_ref: "example/shop/.github/workflows/deploy.yml@refs/heads/trunk",
   },
@@ -147,6 +154,7 @@ export const github: ProfileCase = {
     "repository_owner_id",
     "run_attempt",
     "run_id",
+    "sha",
     "workflow_ref",
   ],
   span: "GithubIdentity.identify",

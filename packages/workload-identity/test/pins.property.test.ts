@@ -6,6 +6,7 @@ import type { JWTPayload } from "jose";
 
 import {
   authorizeGithub,
+  authorizeSupabase,
   authorizeVercel,
   GithubIdentity,
   IdentityRefused,
@@ -60,6 +61,13 @@ const refusedEvents = [
   "workflow_run",
 ].map((value) => ({ claim: "event_name", value }));
 
+const JobWorkflow = Schema.Literals([
+  "claim missing",
+  "same file",
+  "shared at a branch",
+  "shared at a commit",
+]);
+
 const Pick = Schema.Int.check(Schema.isBetween({ maximum: 9999, minimum: 0 }));
 
 const pickOne = <A>(items: readonly A[], pick: number) =>
@@ -68,7 +76,7 @@ const pickOne = <A>(items: readonly A[], pick: number) =>
 const expectRefused = Effect.fnUntraced(function* expectRefused<A>(
   outcome: Effect.Effect<A, IdentityRefused | IssuerKeysUnavailable>,
   claim: string,
-  value: string
+  value: string | undefined
 ) {
   const exit = yield* Effect.exit(outcome);
 
@@ -92,6 +100,7 @@ it.effect.prop(
         environment: Slug,
         event: GithubEvent,
         file: Slug,
+        jobWorkflow: JobWorkflow,
         ownerId: Id,
         repositoryId: Id,
       })
@@ -111,6 +120,22 @@ it.effect.prop(
       workflowRef: `example/shop/.github/workflows/${facts.file}.yml@${ref}`,
     } as const;
 
+    const shared = `example/tools/.github/workflows/${facts.file}.yml`;
+
+    const sharedRef = {
+      "claim missing": undefined,
+      "same file": undefined,
+      "shared at a branch": `${shared}@${ref}`,
+      "shared at a commit": `${shared}@10040c56a8c0253d69db7c1f26a0d227275512e2`,
+    }[facts.jobWorkflow];
+
+    const jobWorkflowRef = sharedRef ?? chosen.workflowRef;
+
+    const jobClaim =
+      facts.jobWorkflow === "claim missing"
+        ? {}
+        : { job_workflow_ref: jobWorkflowRef };
+
     const neighbour = {
       caller: "neighbour",
       environment: `${chosen.environment}-next`,
@@ -121,9 +146,15 @@ it.effect.prop(
       workflowRef: `${chosen.workflowRef}-next`,
     } as const;
 
-    const grants = [neighbour, chosen];
+    const grants = [
+      neighbour,
+      sharedRef === undefined
+        ? chosen
+        : { ...chosen, jobWorkflowRef: sharedRef },
+    ];
 
     const claims = {
+      ...jobClaim,
       environment: chosen.environment,
       event_name: facts.event,
       jti: "synthetic-token-id",
@@ -132,19 +163,27 @@ it.effect.prop(
       repository_owner_id: chosen.repositoryOwnerId,
       run_attempt: "2",
       run_id: "9100200300",
+      sha: "10040c56a8c0253d69db7c1f26a0d227275512e2",
       workflow_ref: chosen.workflowRef,
     };
 
-    const run = {
+    const plainRun = {
       caller: "chosen",
       jti: "synthetic-token-id",
       runAttempt: "2",
       runId: "9100200300",
+      sha: "10040c56a8c0253d69db7c1f26a0d227275512e2",
     };
+
+    const run =
+      facts.jobWorkflow === "claim missing"
+        ? plainRun
+        : { ...plainRun, jobWorkflowRef };
 
     const misses = [
       ...missesOf([
         ["environment", chosen.environment, neighbour.environment],
+        ["job_workflow_ref", jobWorkflowRef, neighbour.workflowRef],
         ["ref", chosen.ref, neighbour.ref],
         ["repository_id", chosen.repositoryId, neighbour.repositoryId],
         [
@@ -154,6 +193,12 @@ it.effect.prop(
         ],
         ["workflow_ref", chosen.workflowRef, neighbour.workflowRef],
       ]),
+      ...(sharedRef === undefined
+        ? []
+        : [undefined, chosen.workflowRef].map((value) => ({
+            claim: "job_workflow_ref",
+            value,
+          }))),
       ...refusedEvents,
       {
         claim: "event_name",
@@ -175,9 +220,12 @@ it.effect.prop(
       const identity = yield* GithubIdentity;
 
       const present = (changes: JWTPayload) =>
-        signToken("RS256", { ...github.claims, ...claims, ...changes }).pipe(
-          Effect.flatMap(identity.identify)
-        );
+        signToken("RS256", {
+          ...github.claims,
+          job_workflow_ref: undefined,
+          ...claims,
+          ...changes,
+        }).pipe(Effect.flatMap(identity.identify));
 
       expect(yield* present({})).toEqual(run);
 
@@ -292,6 +340,7 @@ it.effect("every near miss of one fixed grant is refused once signed", () =>
         misses: [
           ...pinnedClaims(github.claims, [
             "environment",
+            "job_workflow_ref",
             "ref",
             "repository_id",
             "repository_owner_id",
@@ -309,6 +358,10 @@ it.effect("every near miss of one fixed grant is refused once signed", () =>
         ]),
         profile: vercel,
       },
+      {
+        misses: pinnedClaims(supabaseElliptic.claims, ["client_id", "sub"]),
+        profile: supabaseElliptic,
+      },
     ]) {
       for (const { claim, value } of misses) {
         const token = yield* signToken(profile.algorithm, {
@@ -323,44 +376,64 @@ it.effect("every near miss of one fixed grant is refused once signed", () =>
 );
 
 it.effect.prop(
-  "Supabase: only a listed account passes, whichever client asks",
+  "Supabase: only a listed account using a listed app passes",
   {
     facts: Arbitrary.schema(
-      Schema.Struct({ clientId: Slug, first: Id, second: Id })
+      Schema.Struct({ app: Slug, first: Id, second: Id })
     ),
+    pick: Pick,
   },
-  ({ facts }) => {
-    const accountIds = [account(facts.first)];
+  ({ facts, pick }) => {
+    const claims = {
+      client_id: `app-${facts.app}`,
+      sub: account(facts.first),
+    };
+
+    const neighbour = {
+      client_id: `${claims.client_id}7`,
+      sub: account(facts.first + facts.second),
+    };
+
+    const lists = {
+      accountIds: [claims.sub],
+      clientIds: [`${claims.client_id}-other`, claims.client_id],
+    } as const;
+
+    const granted = { accountId: claims.sub, clientId: claims.client_id };
+
+    const misses = missesOf([
+      ["client_id", claims.client_id, neighbour.client_id],
+      ["sub", claims.sub, neighbour.sub],
+    ]);
 
     return Effect.gen(function* supabasePins() {
+      expect(authorizeSupabase(claims, lists)).toEqual(Option.some(granted));
+
+      for (const { claim, value } of misses) {
+        expect(
+          authorizeSupabase({ ...claims, [claim]: value }, lists),
+          `${claim} = ${JSON.stringify(value)}`
+        ).toEqual(Option.none());
+      }
+
       yield* atNow;
       const identity = yield* SupabaseIdentity;
 
       const present = (changes: JWTPayload) =>
         signToken("ES256", {
           ...supabaseElliptic.claims,
-          client_id: facts.clientId,
-          sub: account(facts.first),
+          ...claims,
           ...changes,
         }).pipe(Effect.flatMap(identity.identify));
 
-      expect(yield* present({})).toEqual({
-        accountId: account(facts.first),
-        clientId: facts.clientId,
-      });
+      expect(yield* present({})).toEqual(granted);
 
-      for (const changed of nearMisses(
-        account(facts.first),
-        account(facts.first + facts.second)
-      )) {
-        yield* expectRefused(present({ sub: changed }), "sub", changed);
+      for (const { claim, value } of pickOne(misses, pick)) {
+        yield* expectRefused(present({ [claim]: value }), claim, value);
       }
     }).pipe(
       Effect.provide(
-        SupabaseIdentity.layer(
-          { ...supabaseSettings, accountIds },
-          publishedKeys
-        )
+        SupabaseIdentity.layer({ ...supabaseSettings, ...lists }, publishedKeys)
       )
     );
   }

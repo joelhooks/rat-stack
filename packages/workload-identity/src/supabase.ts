@@ -16,6 +16,7 @@ const SupabaseSettings = Schema.Struct({
   ),
   algorithm: Schema.Literals(["ES256", "RS256"]),
   audience: ExactToken,
+  clientIds: Schema.NonEmptyArray(ExactToken),
   projectRef: Schema.String.check(Schema.isPattern(/^[a-z0-9]+$/u)),
 });
 
@@ -35,9 +36,12 @@ export interface SupabaseAccount {
 
 export const authorizeSupabase = (
   claims: typeof SupabaseClaims.Type,
-  accountIds: readonly string[]
+  {
+    accountIds,
+    clientIds,
+  }: Pick<typeof SupabaseSettings.Type, "accountIds" | "clientIds">
 ): Option.Option<SupabaseAccount> =>
-  accountIds.includes(claims.sub)
+  accountIds.includes(claims.sub) && clientIds.includes(claims.client_id)
     ? Option.some({ accountId: claims.sub, clientId: claims.client_id })
     : Option.none();
 
@@ -48,12 +52,12 @@ const make = Effect.fnUntraced(function* make(
   settings: typeof SupabaseSettings.Encoded,
   keys: JWTVerifyGetKey
 ) {
-  const { accountIds, algorithm, audience, projectRef } =
+  const { accountIds, algorithm, audience, clientIds, projectRef } =
     yield* readSettings(settings);
 
   const check = {
     authorize: (claims: typeof SupabaseClaims.Type) =>
-      authorizeSupabase(claims, accountIds),
+      authorizeSupabase(claims, { accountIds, clientIds }),
     keys,
     profile: {
       algorithm,

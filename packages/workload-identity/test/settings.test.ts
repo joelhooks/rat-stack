@@ -33,6 +33,7 @@ const refusedPaths = <Service>(
 
 type GithubPin =
   | "environment"
+  | "jobWorkflowRef"
   | "ref"
   | "repositoryId"
   | "repositoryOwnerId"
@@ -67,14 +68,15 @@ const vercelPaths = (
   );
 
 const supabasePaths = (
-  settings: Partial<Readonly<Record<"audience" | "projectRef", string>>>,
-  accountIds: readonly string[] = supabaseSettings.accountIds
+  settings: Partial<
+    Readonly<Record<"audience" | "projectRef", string>> & {
+      readonly accountIds: readonly string[];
+      readonly clientIds: readonly [string, ...string[]];
+    }
+  >
 ) =>
   refusedPaths(
-    SupabaseIdentity.layer(
-      { ...supabaseSettings, ...settings, accountIds },
-      publishedKeys
-    )
+    SupabaseIdentity.layer({ ...supabaseSettings, ...settings }, publishedKeys)
   );
 
 const spoiler = (symbol: string, place: number) => (value: string) => {
@@ -105,6 +107,10 @@ it.effect.prop(
         ).toEqual([`grants.0.${pin}`]);
       }
 
+      expect(
+        yield* githubPaths({ jobWorkflowRef: spoiled(githubGrant.workflowRef) })
+      ).toEqual(["grants.0.jobWorkflowRef"]);
+
       for (const [pin, value] of [
         ["environment", "preview"],
         ["ownerId", vercelGrant.ownerId],
@@ -132,8 +138,16 @@ it.effect.prop(
       }
 
       expect(
-        yield* supabasePaths({}, supabaseSettings.accountIds.map(spoiled))
+        yield* supabasePaths({
+          accountIds: supabaseSettings.accountIds.map(spoiled),
+        })
       ).toEqual(["accountIds.0"]);
+
+      expect(
+        yield* supabasePaths({
+          clientIds: [spoiled(supabaseSettings.clientIds[0])],
+        })
+      ).toEqual(["clientIds.0"]);
     })
 );
 
@@ -164,6 +178,17 @@ it.effect("refuses half-named refs, workflows, ids and blank pins", () =>
     expect(yield* githubPaths({ workflowRef: "deploy.yml" })).toEqual([
       "grants.0.workflowRef",
     ]);
+
+    for (const jobWorkflowRef of [
+      "",
+      "deploy.yml",
+      "example/shop/.github/workflows/deploy.yml",
+      "example/shop/.github/workflows/deploy.yml@",
+    ]) {
+      expect(yield* githubPaths({ jobWorkflowRef })).toEqual([
+        "grants.0.jobWorkflowRef",
+      ]);
+    }
 
     expect(yield* githubPaths({ repositoryId: "example/shop" })).toEqual([
       "grants.0.repositoryId",
@@ -221,6 +246,28 @@ it.effect(
         )
       ).toEqual(["algorithm"]);
 
+      const { clientIds: _clientIds, ...withoutApps } = supabaseSettings;
+
+      expect(
+        yield* refusedPaths(
+          // @ts-expect-error -- every service has to name the apps it trusts
+          SupabaseIdentity.layer(withoutApps, publishedKeys)
+        )
+      ).toEqual(["clientIds"]);
+
+      expect(
+        yield* refusedPaths(
+          SupabaseIdentity.layer(
+            {
+              ...supabaseSettings,
+              // @ts-expect-error -- an empty app list can never let anyone in
+              clientIds: [],
+            },
+            publishedKeys
+          )
+        )
+      ).toEqual(["clientIds.0"]);
+
       const misspelled = { ...vercelGrant, enviroment: "preview" };
 
       expect(
@@ -244,6 +291,25 @@ it.effect("refuses two grants that pin the same caller", () =>
             grants: [
               { ...githubGrant, eventNames: ["push"] },
               { ...githubGrant, caller: "second" },
+            ],
+          },
+          publishedKeys
+        )
+      )
+    ).toEqual(["grants"]);
+
+    expect(
+      yield* refusedPaths(
+        GithubIdentity.layer(
+          {
+            ...githubSettings,
+            grants: [
+              githubGrant,
+              {
+                ...githubGrant,
+                caller: "second",
+                jobWorkflowRef: githubGrant.workflowRef,
+              },
             ],
           },
           publishedKeys

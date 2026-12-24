@@ -4,11 +4,12 @@ import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 import { base64url } from "jose";
 
-import { IdentityRefused } from "../src/index.ts";
+import { GithubIdentity, IdentityRefused } from "../src/index.ts";
 import { faultsFor } from "./fixtures/faults.ts";
-import { signToken } from "./fixtures/issuer.ts";
+import { publishedKeys, signToken } from "./fixtures/issuer.ts";
 import {
   github,
+  githubSettings,
   nowSeconds,
   profiles,
   supabaseElliptic,
@@ -142,6 +143,94 @@ it.effect("accepts Vercel and Supabase tokens for their whole lives", () =>
       const { exit } = yield* attempt(profile, token);
       expect(exit).toEqual(Exit.succeed(profile.caller));
     }
+  })
+);
+
+it.effect("allows a clock to be five seconds out, either way", () =>
+  Effect.gen(function* drift() {
+    for (const profile of profiles) {
+      for (const changes of [
+        { exp: nowSeconds - 4 },
+        { nbf: nowSeconds + 5 },
+        { iat: nowSeconds + 5 },
+      ]) {
+        const token = yield* signToken(profile.algorithm, {
+          ...profile.claims,
+          ...changes,
+        });
+
+        const { exit } = yield* attempt(profile, token);
+
+        expect(exit, `${profile.name} ${JSON.stringify(changes)}`).toEqual(
+          Exit.succeed(profile.caller)
+        );
+      }
+    }
+  })
+);
+
+it.effect("grants a reusable workflow only by its exact name", () =>
+  Effect.gen(function* reusable() {
+    const [grant] = githubSettings.grants;
+
+    const shared =
+      "example/tools/.github/workflows/deploy.yml@10040c56a8c0253d69db7c1f26a0d227275512e2";
+
+    const grants = {
+      direct: { ...grant, caller: "direct" },
+      shared: { ...grant, caller: "shared", jobWorkflowRef: shared },
+    };
+
+    const callerOf = Effect.fnUntraced(function* callerOf(
+      callers: readonly ("direct" | "shared")[],
+      jobWorkflowRef?: string
+    ) {
+      yield* TestClock.setTime(nowSeconds * 1000);
+
+      const token = yield* signToken("RS256", {
+        ...github.claims,
+        job_workflow_ref: jobWorkflowRef,
+      });
+
+      return yield* GithubIdentity.use((identity) =>
+        identity.identify(token)
+      ).pipe(
+        Effect.map((run) => [run.caller, run.jobWorkflowRef]),
+        Effect.catchTag("IdentityRefused", ({ reason }) =>
+          Effect.succeed([reason])
+        ),
+        Effect.provide(
+          GithubIdentity.layer(
+            {
+              ...githubSettings,
+              grants: callers.map((caller) => grants[caller]),
+            },
+            publishedKeys
+          )
+        )
+      );
+    });
+
+    const own = grant.workflowRef;
+    const stranger = shared.replace("example/", "stranger/");
+
+    expect(yield* callerOf(["direct"])).toEqual(["direct", undefined]);
+    expect(yield* callerOf(["direct"], own)).toEqual(["direct", own]);
+    expect(yield* callerOf(["direct"], shared)).toEqual(["not-granted"]);
+
+    expect(yield* callerOf(["shared"], shared)).toEqual(["shared", shared]);
+    expect(yield* callerOf(["shared"])).toEqual(["not-granted"]);
+    expect(yield* callerOf(["shared"], own)).toEqual(["not-granted"]);
+    expect(yield* callerOf(["shared"], stranger)).toEqual(["not-granted"]);
+
+    expect(yield* callerOf(["direct", "shared"], own)).toEqual(["direct", own]);
+    expect(yield* callerOf(["direct", "shared"], shared)).toEqual([
+      "shared",
+      shared,
+    ]);
+    expect(yield* callerOf(["direct", "shared"], stranger)).toEqual([
+      "not-granted",
+    ]);
   })
 );
 

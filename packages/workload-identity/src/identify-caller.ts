@@ -22,6 +22,8 @@ export interface CallerCheck<Claims, Caller> {
   readonly profile: IssuerProfile<Claims>;
 }
 
+const clockDrift = Duration.seconds(5);
+
 const refuseToken = (reason: Reason) =>
   new IdentityRefused({ reason, stage: "token" });
 
@@ -83,6 +85,7 @@ const verifyToken = Effect.fnUntraced(function* verifyToken<Claims>(
       jwtVerify(token, keys, {
         algorithms: [profile.algorithm],
         audience: profile.audience,
+        clockTolerance: Duration.toSeconds(clockDrift),
         currentDate: DateTime.toDateUtc(now),
         issuer: profile.issuer,
         requiredClaims: [...profile.requiredTimes],
@@ -103,7 +106,7 @@ const verifyToken = Effect.fnUntraced(function* verifyToken<Claims>(
 
   const age = DateTime.toEpochMillis(now) - payload.iat * 1000;
 
-  if (age < 0) {
+  if (age < -Duration.toMillis(clockDrift)) {
     return yield* refuseToken("not-yet-valid");
   }
 

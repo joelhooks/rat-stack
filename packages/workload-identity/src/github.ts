@@ -27,6 +27,13 @@ const GithubGrant = Schema.Struct({
   eventNames: Schema.NonEmptyArray(
     Schema.Literals(["push", "workflow_dispatch"])
   ),
+  jobWorkflowRef: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(
+        /^[^\s*?/@]+\/[^\s*?/@]+\/\.github\/workflows\/[^*?/@]+\.ya?ml@[^\s*?]+$/u
+      )
+    )
+  ),
   ref: Schema.String.check(
     Schema.isPattern(/^refs\/(?:heads|tags)\/[^\s*?]+$/u)
   ),
@@ -51,6 +58,7 @@ const GithubSettings = Schema.Struct({
               grant.repositoryId,
               grant.ref,
               grant.workflowRef,
+              grant.jobWorkflowRef ?? grant.workflowRef,
               grant.environment,
             ])
           )
@@ -62,12 +70,14 @@ const GithubSettings = Schema.Struct({
 const GithubClaims = Schema.Struct({
   environment: Schema.String,
   event_name: Schema.String,
+  job_workflow_ref: Schema.optionalKey(Schema.String),
   jti: Schema.NonEmptyString,
   ref: Schema.String,
   repository_id: NumericId,
   repository_owner_id: NumericId,
   run_attempt: NumericId,
   run_id: NumericId,
+  sha: Schema.NonEmptyString,
   workflow_ref: Schema.String,
 });
 
@@ -77,10 +87,20 @@ const readSettings = settingsReader("github", GithubSettings);
 
 export interface GithubRun {
   readonly caller: string;
+  readonly jobWorkflowRef?: string;
   readonly jti: string;
   readonly runAttempt: string;
   readonly runId: string;
+  readonly sha: string;
 }
+
+const runsGrantedJob = (
+  claims: typeof GithubClaims.Type,
+  grant: typeof GithubGrant.Type
+) =>
+  claims.job_workflow_ref === grant.jobWorkflowRef ||
+  (grant.jobWorkflowRef === undefined &&
+    claims.job_workflow_ref === grant.workflowRef);
 
 export const authorizeGithub = (
   claims: typeof GithubClaims.Type,
@@ -93,15 +113,23 @@ export const authorizeGithub = (
       grant.repositoryId === claims.repository_id &&
       grant.ref === claims.ref &&
       grant.workflowRef === claims.workflow_ref &&
+      runsGrantedJob(claims, grant) &&
       grant.environment === claims.environment &&
       grant.eventNames.some((name) => name === claims.event_name)
   ).pipe(
-    Option.map(({ caller }) => ({
-      caller,
-      jti: claims.jti,
-      runAttempt: claims.run_attempt,
-      runId: claims.run_id,
-    }))
+    Option.map(({ caller }) => {
+      const run = {
+        caller,
+        jti: claims.jti,
+        runAttempt: claims.run_attempt,
+        runId: claims.run_id,
+        sha: claims.sha,
+      };
+
+      return claims.job_workflow_ref === undefined
+        ? run
+        : { ...run, jobWorkflowRef: claims.job_workflow_ref };
+    })
   );
 
 const make = Effect.fnUntraced(function* make(

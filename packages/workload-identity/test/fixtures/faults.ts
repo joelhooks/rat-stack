@@ -99,16 +99,20 @@ export const commonFaults = ({
       "audience",
       altered({ aud: [String(claims.aud), "https://other.example"] })
     ),
-    tokenFault("an expired token", "expired", altered({ exp: nowSeconds })),
     tokenFault(
-      "a token that is not valid yet",
-      "not-yet-valid",
-      altered({ nbf: nowSeconds + 1 })
+      "a token five seconds past its end",
+      "expired",
+      altered({ exp: nowSeconds - 5 })
     ),
     tokenFault(
-      "a token issued in the future",
+      "a token that starts in six seconds",
       "not-yet-valid",
-      altered({ iat: nowSeconds + 1 })
+      altered({ nbf: nowSeconds + 6 })
+    ),
+    tokenFault(
+      "a token issued six seconds ahead",
+      "not-yet-valid",
+      altered({ iat: nowSeconds + 6 })
     ),
     ...required.map((name) =>
       tokenFault(
@@ -158,6 +162,20 @@ const githubFaults: readonly Fault[] = [
     "too-old",
     alteredGithub({ iat: nowSeconds - 601 })
   ),
+  tokenFault(
+    "job_workflow_ref sent as a list",
+    "claims",
+    alteredGithub({ job_workflow_ref: [String(github.claims.workflow_ref)] })
+  ),
+  {
+    name: "a job from a stranger's reusable workflow",
+    reason: "not-granted",
+    stage: "grant",
+    token: alteredGithub({
+      job_workflow_ref:
+        "stranger/tools/.github/workflows/deploy.yml@refs/heads/trunk",
+    }),
+  },
   {
     name: "a pull request",
     reason: "not-granted",
@@ -192,6 +210,15 @@ const supabaseFaults = ({
     "claims",
     signToken(algorithm, { ...claims, client_id: "" })
   ),
+  {
+    name: "another app's client id",
+    reason: "not-granted",
+    stage: "grant",
+    token: signToken(algorithm, {
+      ...claims,
+      client_id: "9a8b7c6d-5e4f-4a2b-8c0d-9e8f7a6b5c4e",
+    }),
+  },
   {
     name: "an account off the list",
     reason: "not-granted",

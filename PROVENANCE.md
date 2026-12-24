@@ -179,7 +179,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 `packages/workload-identity/src/github.ts` and `src/identify-caller.ts` adapt the GitHub check in [ericclemmons/effect-ci](https://github.com/ericclemmons/effect-ci/blob/81e9dbd849b4889528391e51efd3bb104be5ecf2/packages/cloudflare-oidc/src/auth.ts) `packages/cloudflare-oidc/src/auth.ts` at `81e9dbd849b4889528391e51efd3bb104be5ecf2`. Taken from it: `RS256` only, a ten-minute maximum age, the required claims, grants that pin GitHub's numeric owner and repository ids with the ref and workflow file, and errors made of fixed words.
 
-Changed here: no wildcard repositories, refs or workflows; an allow-list of events instead of a deny-list; the environment is pinned too; and an unreachable issuer is reported apart from a refusal. The Cloudflare token calls were not copied. The Vercel and Supabase checks are ours.
+Changed here: no wildcard repositories, refs or workflows; an allow-list of events instead of a deny-list; the environment is pinned too; a reusable workflow is refused unless the grant names it; and an unreachable issuer is reported apart from a refusal. The Cloudflare token calls were not copied. The Vercel and Supabase checks are ours.
 
 Copyright (c) 2026 Eric Clemmons
 
