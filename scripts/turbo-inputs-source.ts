@@ -321,7 +321,9 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(),
     ],
     "packages/core/test/patterns-rule.test.ts": hashed(
-      ".brain/data/learn-cards/*.ts"
+      ".brain/data/learn-cards/*.ts",
+      "apps/site/scripts/source-regex-policy.ts",
+      "scripts/oxlint-plugin-patterns.ts"
     ),
     "packages/core/test/precommit-retention.test.ts": temporary(
       "<test-created precommit-retention directory>/**"

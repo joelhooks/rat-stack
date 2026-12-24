@@ -438,6 +438,7 @@
         "$TURBO_ROOT$/packages/capability/formal/**",
         "$TURBO_ROOT$/packages/capability/scripts/check-lean.ts",
         "$TURBO_ROOT$/packages/auth/test/database-auth.test.ts",
+        "$TURBO_ROOT$/apps/site/scripts/source-regex-policy.ts",
         "$TURBO_ROOT$/apps/site/scripts/startup-report.ts",
         "$TURBO_ROOT$/packages/spec/test/telemetry.test.ts",
         "$TURBO_ROOT$/.brain/resources/lore/epistemic-telemetry.mdfx",
