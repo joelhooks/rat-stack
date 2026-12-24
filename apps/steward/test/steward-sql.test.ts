@@ -33,7 +33,7 @@ it.effect(
             {
               packageName: "effect",
               actual: "4.1.0",
-              expected: "4.2.0",
+              expected: "4.2.2",
             },
           ],
           metrics: {

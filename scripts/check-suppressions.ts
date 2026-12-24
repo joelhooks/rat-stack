@@ -474,6 +474,7 @@ const configFindings = (diff: ParsedDiff): Suppression[] => {
 const listKeys = new Map([
   ["ignorePatterns", oxlintConfig],
   ["allowedUnstableApis", tsConfig],
+  ["allowedExperimentalApis", tsConfig],
 ]);
 
 const withoutStrings = (text: string) =>

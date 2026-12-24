@@ -174,7 +174,7 @@ describe("cartridge push-in and pull-out removal proof", () => {
               dependencies: {
                 "@rat-stack/capability": "workspace:*",
                 "@rat-stack/private-wiki": "workspace:*",
-                effect: "4.2.0",
+                effect: "4.2.2",
               },
               name: "private-wiki-consumer-fixture",
               private: true,

@@ -100,7 +100,7 @@ describe("L6 cartridge push-in, off seam, and pull-out removal proof", () => {
               dependencies: {
                 "@rat-stack/capability": "workspace:*",
                 "@rat-stack/judge-router": "workspace:*",
-                effect: "4.2.0",
+                effect: "4.2.2",
               },
               name: "judge-router-consumer-fixture",
               private: true,

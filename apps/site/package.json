@@ -81,13 +81,13 @@
     "@rat-stack/tarpit": "workspace:*",
     "@rat-stack/workshop": "workspace:*",
     "alchemy": "2.0.0-beta.87",
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   },
   "devDependencies": {
     "@alchemy.run/test": "2.0.0-beta.87",
-    "@effect/platform-browser": "4.2.0",
-    "@effect/platform-node": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-browser": "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
     "@rat-stack/auth": "workspace:*",
     "@rat-stack/code-snippets": "workspace:*",
     "@rat-stack/og": "workspace:*",

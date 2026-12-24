@@ -20,13 +20,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@effect/platform-node": "4.2.0",
-    "effect": "4.2.0",
+    "@effect/platform-node": "4.2.2",
+    "effect": "4.2.2",
     "spock-cli": "0.18.0"
   },
   "devDependencies": {
     "@alchemy.run/test": "2.0.0-beta.87",
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.2.2",
     "@types/node": "24.19.4",
     "alchemy": "2.0.0-beta.87",
     "typescript": "7.0.2",

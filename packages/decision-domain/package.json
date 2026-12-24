@@ -23,11 +23,11 @@
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.87",
     "@rat-stack/decision": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
     "@rat-stack/spec": "workspace:*",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",

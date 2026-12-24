@@ -280,7 +280,7 @@ describe("check-suppressions config", () => {
     ]);
   });
 
-  it("reports new ignorePatterns and allowedUnstableApis entries by their enclosing list", () => {
+  it("reports new ignore patterns and Effect API allowances by their enclosing list", () => {
     const oxlint = [
       "export default {",
       "  ignorePatterns: [",
@@ -298,6 +298,9 @@ describe("check-suppressions config", () => {
       '      "allowedUnstableApis": [',
       '        "effect/FileSystem",',
       '        "effect/Path"',
+      "      ],",
+      '      "allowedExperimentalApis": [',
+      '        "effect/ui/html/Html#component"',
       "      ]",
       "    }",
       "  ]",
@@ -314,7 +317,12 @@ describe("check-suppressions config", () => {
           file: "oxlint.config.ts",
         },
         {
-          added: [[6, `        "effect/Path"`]],
+          added: [
+            [6, `        "effect/Path"`],
+            [7, "      ],"],
+            [8, '      "allowedExperimentalApis": ['],
+            [9, `        "effect/ui/html/Html#component"`],
+          ],
           file: "packages/x/tsconfig.json",
         }
       ),
@@ -333,6 +341,10 @@ describe("check-suppressions config", () => {
       },
       {
         directive: 'allowedUnstableApis += "effect/Path"',
+        file: "packages/x/tsconfig.json",
+      },
+      {
+        directive: 'allowedExperimentalApis += "effect/ui/html/Html#component"',
         file: "packages/x/tsconfig.json",
       },
     ]);

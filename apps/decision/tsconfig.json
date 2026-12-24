@@ -24,7 +24,9 @@
           "effect/http/HttpRouter",
           "effect/http/HttpServer",
           "effect/http/HttpServerRequest",
-          "effect/http/HttpServerResponse",
+          "effect/http/HttpServerResponse"
+        ],
+        "allowedExperimentalApis": [
           "effect/ui",
           "effect/ui/html",
           "effect/ui/html/testing",

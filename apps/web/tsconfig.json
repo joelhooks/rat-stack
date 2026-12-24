@@ -62,7 +62,7 @@
           {
             "include": ["src/client/all-stars-effect-ui/component.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/html/Html#component",
                 "effect/ui/Command#make"
               ]
@@ -76,7 +76,7 @@
               "src/client/reader-effect-ui/component.ts"
             ],
             "options": {
-              "allowedUnstableApis": ["effect/ui/html/Html#component"]
+              "allowedExperimentalApis": ["effect/ui/html/Html#component"]
             }
           },
           {
@@ -88,7 +88,7 @@
               "src/client/reader-effect-ui/hydration.ts"
             ],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/html/HtmlHydrate#hydrateEffect"
               ]
             }
@@ -96,7 +96,7 @@
           {
             "include": ["src/client/directory-effect-ui/component.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/Component#noop",
                 "effect/ui/html/Html#component",
                 "effect/ui/html/HtmlCommand#focus"
@@ -106,7 +106,7 @@
           {
             "include": ["src/client/tube/component.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/Component#noop",
                 "effect/ui/html/Html#component",
                 "effect/ui/html/HtmlCommand#focus",
@@ -120,7 +120,7 @@
               "src/client/tube/effect-ui-model.ts"
             ],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/UiSchema#TaggedEnum",
                 "effect/ui/html/Html#ref"
               ]
@@ -129,7 +129,7 @@
           {
             "include": ["src/client/docs/command.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/Command#Service",
                 "effect/ui/Command#make"
               ]
@@ -138,7 +138,7 @@
           {
             "include": ["src/client/docs/location.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/Subscription#make"]
+              "allowedExperimentalApis": ["effect/ui/Subscription#make"]
             }
           },
           {
@@ -152,25 +152,25 @@
               "src/features/route.ts"
             ],
             "options": {
-              "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
+              "allowedExperimentalApis": ["effect/ui/UiSchema#TaggedEnum"]
             }
           },
           {
             "include": ["src/client/docs/read-command.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/Command#Service"]
+              "allowedExperimentalApis": ["effect/ui/Command#Service"]
             }
           },
           {
             "include": ["src/client/reader-effect-ui/command.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/Command#make"]
+              "allowedExperimentalApis": ["effect/ui/Command#make"]
             }
           },
           {
             "include": ["src/dev/client/component.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/html/Html#component",
                 "effect/ui/html/HtmlSubscription#shortcuts"
               ]
@@ -183,16 +183,18 @@
                 "effect/http/FetchHttpClient#layer",
                 "effect/rpc/RpcClient#layerProtocolHttp",
                 "effect/rpc/RpcClient#make",
-                "effect/rpc/RpcSerialization#layerJson",
-                "effect/ui/Command#make"
-              ]
+                "effect/rpc/RpcSerialization#layerJson"
+              ],
+              "allowedExperimentalApis": ["effect/ui/Command#make"]
             }
           },
           {
             "include": ["src/dev/client/entry.ts"],
             "options": {
-              "allowedExperimentalApis": ["@effect/ui-devtools/DevTools#layer"],
-              "allowedUnstableApis": ["effect/ui/html/BrowserHost#mount"]
+              "allowedExperimentalApis": [
+                "@effect/ui-devtools/DevTools#layer",
+                "effect/ui/html/BrowserHost#mount"
+              ]
             }
           },
           {
@@ -202,7 +204,7 @@
               "src/features/reader-effect-ui/view.ts"
             ],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/View#Input",
                 "effect/ui/html/Html#H"
               ]
@@ -220,13 +222,13 @@
               "src/features/tube/view.ts"
             ],
             "options": {
-              "allowedUnstableApis": ["effect/ui/html/Html#H"]
+              "allowedExperimentalApis": ["effect/ui/html/Html#H"]
             }
           },
           {
             "include": ["src/features/directory-effect-ui/toggle.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/html/Html#H",
                 "effect/ui/kit/Toggle#Toggle"
               ]
@@ -241,13 +243,15 @@
               "src/server/reader-effect-ui-page.ts"
             ],
             "options": {
-              "allowedUnstableApis": ["effect/ui/html/HtmlServer#renderToHtml"]
+              "allowedExperimentalApis": [
+                "effect/ui/html/HtmlServer#renderToHtml"
+              ]
             }
           },
           {
             "include": ["src/server/reader-effect-ui.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/html/Html#component",
                 "effect/ui/html/HtmlServer#renderToHtml",
                 "effect/ui/html/HtmlServer#serializeState"
@@ -261,7 +265,9 @@
                 "@effect/platform-node/NodeServices#layer",
                 "@effect/vitest#it",
                 "effect/FileSystem#FileSystem",
-                "effect/Path#Path",
+                "effect/Path#Path"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/testing#ssr",
                 "effect/ui/testing/TestHost#layer",
                 "effect/ui/testing/TestHost#settle"
@@ -275,7 +281,9 @@
                 "@effect/platform-node/NodeServices#layer",
                 "@effect/vitest#it",
                 "effect/FileSystem#FileSystem",
-                "effect/Path#Path",
+                "effect/Path#Path"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/HtmlCommand#Focus",
                 "effect/ui/html/HtmlServer#renderToHtml",
                 "effect/ui/html/testing#ssr",
@@ -290,8 +298,8 @@
           {
             "include": ["test/docs.scene.test.ts"],
             "options": {
-              "allowedUnstableApis": [
-                "@effect/vitest#it",
+              "allowedUnstableApis": ["@effect/vitest#it"],
+              "allowedExperimentalApis": [
                 "effect/ui/html/testing/HtmlLocator#role",
                 "effect/ui/html/testing/HtmlScene#make",
                 "effect/ui/testing/Locator#text"
@@ -305,7 +313,9 @@
                 "@effect/platform-node/NodeServices#layer",
                 "@effect/vitest#it",
                 "effect/FileSystem#FileSystem",
-                "effect/Path#Path",
+                "effect/Path#Path"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/testing#ssr",
                 "effect/ui/testing/TestHost#layer",
                 "effect/ui/testing/TestHost#settle"
@@ -315,8 +325,8 @@
           {
             "include": ["test/docs.story.test.ts"],
             "options": {
-              "allowedUnstableApis": [
-                "@effect/vitest#it",
+              "allowedUnstableApis": ["@effect/vitest#it"],
+              "allowedExperimentalApis": [
                 "effect/ui/testing/Story#make",
                 "effect/ui/testing/Story#start"
               ]
@@ -325,8 +335,8 @@
           {
             "include": ["test/motion.scene.test.ts"],
             "options": {
-              "allowedUnstableApis": [
-                "@effect/vitest#it",
+              "allowedUnstableApis": ["@effect/vitest#it"],
+              "allowedExperimentalApis": [
                 "effect/ui/html/testing/HtmlLocator#role",
                 "effect/ui/html/testing/HtmlScene#make",
                 "effect/ui/testing/Locator#attr",
@@ -339,9 +349,9 @@
             "options": {
               "allowedUnstableApis": [
                 "@effect/vitest#it",
-                "effect/Arbitrary#schema",
-                "effect/ui/testing/Story#make"
-              ]
+                "effect/Arbitrary#schema"
+              ],
+              "allowedExperimentalApis": ["effect/ui/testing/Story#make"]
             }
           },
           {
@@ -352,7 +362,9 @@
                 "@effect/vitest#it",
                 "effect/Arbitrary#schema",
                 "effect/FileSystem#FileSystem",
-                "effect/Path#Path",
+                "effect/Path#Path"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/testing#ssr",
                 "effect/ui/html/testing/HtmlLocator#role",
                 "effect/ui/html/testing/HtmlScene#make",
@@ -366,7 +378,9 @@
             "options": {
               "allowedUnstableApis": [
                 "@effect/vitest#it",
-                "effect/Arbitrary#schema",
+                "effect/Arbitrary#schema"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/testing/HtmlLocator#role",
                 "effect/ui/html/testing/HtmlScene#make"
               ]
@@ -377,7 +391,9 @@
             "options": {
               "allowedUnstableApis": [
                 "@effect/vitest#it",
-                "effect/Arbitrary#schema",
+                "effect/Arbitrary#schema"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/BrowserHost#mountEffect",
                 "effect/ui/html/testing#ssr",
                 "effect/ui/html/testing/HtmlLocator#getByRole",
@@ -394,7 +410,9 @@
               "allowedUnstableApis": [
                 "@effect/platform-node/NodeServices#layer",
                 "@effect/vitest#it",
-                "effect/Arbitrary#schema",
+                "effect/Arbitrary#schema"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/testing/Story#Steps",
                 "effect/ui/testing/Story#make"
               ]
@@ -407,7 +425,9 @@
                 "@effect/platform-node/NodeServices#layer",
                 "@effect/vitest#it",
                 "effect/FileSystem#FileSystem",
-                "effect/Path#Path",
+                "effect/Path#Path"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/BrowserHost#mountEffect",
                 "effect/ui/html/HtmlServer#renderToHtml",
                 "effect/ui/html/testing#ssr",
@@ -422,8 +442,8 @@
           {
             "include": ["test/tube.scene.test.ts"],
             "options": {
-              "allowedUnstableApis": [
-                "@effect/vitest#it",
+              "allowedUnstableApis": ["@effect/vitest#it"],
+              "allowedExperimentalApis": [
                 "effect/ui/html/HtmlCommand#Focus",
                 "effect/ui/html/testing#ssr",
                 "effect/ui/html/testing/HtmlLocator#role",
@@ -440,7 +460,9 @@
               "allowedUnstableApis": [
                 "@effect/vitest#it",
                 "effect/Arbitrary#array",
-                "effect/Arbitrary#schema",
+                "effect/Arbitrary#schema"
+              ],
+              "allowedExperimentalApis": [
                 "effect/ui/html/HtmlCommand#Focus",
                 "effect/ui/testing/Story#make"
               ]

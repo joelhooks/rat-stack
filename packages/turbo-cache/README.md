@@ -1,12 +1,12 @@
 # Turbo remote cache
 
-This package is rat-stack's declaration of [alchemy-turbo-cache](https://github.com/joelhooks/alchemy-turbo-cache/tree/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8), version `0.1.0`. The external package owns the protocol adapter, Worker, R2 bucket, generated team credentials and read-only token handoff. This package keeps only the project configuration and an adoption seam test.
+This package is rat-stack's declaration of [alchemy-turbo-cache](https://github.com/joelhooks/alchemy-turbo-cache/tree/1350143b26b880513dfdae9a7f09e22b836dca04), version `0.1.0`. The external package owns the protocol adapter, Worker, R2 bucket, generated team credentials and read-only token handoff. This package keeps only the project configuration and an adoption seam test.
 
 ## Declaration and installation
 
 `src/index.ts` default-exports the cartridge so Alchemy loads the same declaration inside the Worker runtime. `apps/infra/src/turbo-cache.ts` is the only file that imports the package, and the Stack includes it with `yield* turboCache`.
 
-The dependency is `github:joelhooks/alchemy-turbo-cache#f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`, version `0.1.0`. It is not on npm. pnpm builds its exports during Git dependency preparation. The `allowBuilds` entry authorizes prepare only for this exact Git tarball. Update the entry together with the pin. No tarball is vendored. A fresh install needs GitHub access as well as the existing registry access.
+The dependency is `github:joelhooks/alchemy-turbo-cache#1350143b26b880513dfdae9a7f09e22b836dca04`, version `0.1.0`. It is not on npm. pnpm builds its exports during Git dependency preparation. The `allowBuilds` entry authorizes prepare only for this exact Git tarball. Update the entry together with the pin. No tarball is vendored. A fresh install needs GitHub access as well as the existing registry access.
 
 The configuration preserves these logical resource identities:
 
@@ -25,7 +25,7 @@ R2 stores disposable CI outputs under `team/hash`. Each generated bearer authori
 
 Readers may GET or HEAD artifacts, GET status, and POST bulk metadata queries. Other calls, including PUT and event acknowledgement, return 403. Use readers for pull request CI, deploy builds and worker gates that reuse CI artifacts without permission to replace them. CI on `main` and the uncached nightly keep the writer role.
 
-A reader can see the team's artifacts, so it is not a confidentiality boundary within the team. Turbo owns signature generation and verification; the Worker preserves the signature tag. A reader with the signing key can verify signed artifacts but cannot upload them. The [upstream README](https://github.com/joelhooks/alchemy-turbo-cache/blob/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8/README.md) records the routes, authentication, streaming behavior and trust limits.
+A reader can see the team's artifacts, so it is not a confidentiality boundary within the team. Turbo owns signature generation and verification; the Worker preserves the signature tag. A reader with the signing key can verify signed artifacts but cannot upload them. The [upstream README](https://github.com/joelhooks/alchemy-turbo-cache/blob/1350143b26b880513dfdae9a7f09e22b836dca04/README.md) records the routes, authentication, streaming behavior and trust limits.
 
 ## Credentials
 
