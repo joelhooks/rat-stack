@@ -143,13 +143,6 @@ export const ListAppsInput = Schema.Struct({
 
 export const Apps = Schema.Array(ClassifiedApp);
 
-export const Tap = Schema.Struct({
-  point: Point,
-  count: Schema.optionalKey(
-    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 }))
-  ),
-});
-
 export const TapElement = Schema.Struct({
   text: Schema.String,
   id: Schema.optionalKey(Schema.String),
@@ -158,53 +151,11 @@ export const TapElement = Schema.Struct({
   match: Schema.optionalKey(Schema.Literals(["auto", "exact", "contains"])),
 });
 
-export const LongPress = Schema.Struct({
-  point: Point,
-  seconds: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
-});
-
-export const Swipe = Schema.Struct({
-  from: Point,
-  to: Point,
-  seconds: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
-  hold: Schema.optionalKey(
-    Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
-  ),
-});
-
-export const TypeText = Schema.Struct({
-  text: Schema.String,
-  secret: Schema.optionalKey(Schema.Boolean),
-  replace: Schema.optionalKey(Schema.Boolean),
-  submit: Schema.optionalKey(Schema.Boolean),
-});
-
 export const PressButton = Schema.Struct({
   button: Schema.Literals(["home", "volume_up", "volume_down", "lock"]),
 });
 
 export const AppInput = Schema.Struct({ app: Schema.String });
-
-export const OpenUrl = Schema.Struct({ url: Schema.String });
-
-export const BatchStep = Schema.Union([
-  Schema.TaggedStruct("tap", Tap.fields),
-  Schema.TaggedStruct("tapElement", TapElement.fields),
-  Schema.TaggedStruct("longPress", LongPress.fields),
-  Schema.TaggedStruct("swipe", Swipe.fields),
-  Schema.TaggedStruct("typeText", TypeText.fields),
-  Schema.TaggedStruct("pressButton", PressButton.fields),
-  Schema.TaggedStruct("launchApp", AppInput.fields),
-  Schema.TaggedStruct("terminateApp", AppInput.fields),
-  Schema.TaggedStruct("openUrl", OpenUrl.fields),
-]);
-
-export const Batch = Schema.Struct({
-  steps: Schema.Array(BatchStep).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(20)
-  ),
-});
 
 export const ActVerification = Schema.Literals([
   "Atomic",
@@ -389,17 +340,11 @@ export interface IphoneDriverService {
   readonly elements: DriverCall<typeof ReadInput, typeof ClassifiedElements>;
   readonly currentApp: DriverCall<typeof ReadInput, typeof ClassifiedApp>;
   readonly listApps: DriverCall<typeof ListAppsInput, typeof Apps>;
-  readonly tap: DriverCall<typeof Tap, typeof ActReceipt>;
   readonly tapElement: DriverCall<typeof TapElement, typeof ActReceipt>;
-  readonly longPress: DriverCall<typeof LongPress, typeof ActReceipt>;
-  readonly swipe: DriverCall<typeof Swipe, typeof ActReceipt>;
-  readonly typeText: DriverCall<typeof TypeText, typeof ActReceipt>;
   readonly pressButton: DriverCall<typeof PressButton, typeof ActReceipt>;
   readonly launchApp: DriverCall<typeof AppInput, typeof ActReceipt>;
   readonly terminateApp: DriverCall<typeof AppInput, typeof ActReceipt>;
-  readonly openUrl: DriverCall<typeof OpenUrl, typeof ActReceipt>;
   readonly unlock: () => Effect.Effect<typeof ActReceipt.Type, DriverFailure>;
-  readonly batch: DriverCall<typeof Batch, typeof ActReceipt>;
   readonly inspectAct: DriverCall<typeof ActInspection, typeof ActObservation>;
   readonly commitAct: (
     input: typeof ActCommit.Type
