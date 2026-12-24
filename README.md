@@ -251,10 +251,10 @@ Rename the workspace package names before you build on the example. These are ex
 - `packages/capability/package.json`: `@rat-stack/capability`
 - `packages/core/package.json`: `@rat-stack/core`
 
-Rename the `bin` entry in `apps/cli/package.json`, the root command in `apps/cli/src/command.ts`, and the version in `apps/cli/src/version.ts`. Then change every matching import and workspace manifest reference. Find the current `@rat-stack/` names with:
+Rename the `bin` entry in `apps/cli/package.json`, the root command in `apps/cli/src/command.ts`, and the version in `apps/cli/src/version.ts`. Replace the scope `@rat-stack` in imports, manifests, the lockfile, scripts and tests. Include bare directories like `node_modules/@rat-stack` and escaped paths like `@rat-stack\/database`. Leave longer names like `@rat-stack-tools` and repository URLs alone. Run this search before and after the rename:
 
 ```sh
-rg -n '@rat-stack/' --glob '*.json' --glob '*.ts' -l
+rg --hidden -l '@rat-stack([^[:alnum:]_.~-]|$)' -g '!.git/**' -g '!node_modules/**' -g '!.agent_sources/**' -g '!.brain/data/git-snapshot.json' .
 ```
 
 A new scope changes line lengths, so run the formatter once after the rename:
