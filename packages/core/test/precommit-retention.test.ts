@@ -266,6 +266,7 @@ describe.skipIf(process.platform !== "linux")("Linux tree holders", () => {
         mkdirSync(holder, { recursive: true });
         symlinkSync(holder, join(proc, "self"), "dir");
         symlinkSync(join(home, "tree-cwd"), join(holder, "cwd"), "dir");
+        mkdirSync(join(proc, "320"), { mode: 0o600 });
         writeFileSync(
           join(holder, "cmdline"),
           trees
