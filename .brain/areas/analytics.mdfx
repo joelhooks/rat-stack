@@ -126,12 +126,12 @@ Each event holds:
 - The HTTP request body never reaches an event.
 - Every query key outside that list is dropped.
 - In paths and referrers, an email address becomes `:email`. A UUID, a number of four or more digits that isn't a year, and a long random-looking token become `:id`. Every page the site publishes is recorded as itself.
-- Basin stores an IP address only as a salted hash.
+- Basin stores an IP address only as a salted hash, with a new salt each day. The permanent salt is never used on an event directly.
 - Geography comes from `request.cf`, which Cloudflare derives in its data centers. The capture code never derives it from the IP.
 - Latitude, longitude, postal code, and metro code are never stored. The site Worker sets `captureCity` to store city.
 - A missing or malformed `request.cf` field is left out; it never fails the request.
 - In `persistent` mode, the server sets a first-party HttpOnly cookie, which browser scripts cannot read. A browser keeps one id across visits.
-- In `daily` mode, no cookie is set. An id never repeats on a later day. Visitor ids and IP hashes use a salt made for that day, never the permanent one.
+- In `daily` mode, no cookie is set. An id never repeats on a later day. Visitor ids use a salt made for that day.
 - Each row is `{ "value": <event> }`. The unstructured stream requires the `value` column.
 - Ingest accepts events without `value`, but the pipeline drops them as `missing_field`.
 - The sink token is read only during deployment. It is never bound into the Worker.
@@ -295,7 +295,9 @@ The cartridge does not prove that a delete physically erases a row by a known ti
 
 - `persistent` mode sets a cookie that lasts 400 days. Some jurisdictions require consent for it.
 - `daily` mode sets no cookie, and its visitor ids do not repeat on a later day.
-- In persistent mode the IP hash salt does not rotate, so the same IP always gives the same hash. In daily mode the salt changes each day.
+- In both modes the IP hash uses a salt made for that day, so one address has a different hash each day. Don't count addresses across days. Visitor counts by cookie are not affected.
+- Rows stored before this change keep an older hash: in persistent mode, the same one every day. They stay until something deletes them. Snapshot expiry never removes a current row.
+- The hashes are not anonymous. The day's salt is worked out from the stored one, so whoever holds the stored salt can test every address against any day.
 - `EVENTS_ENABLED=false` records nothing.
 
 ## Switches
