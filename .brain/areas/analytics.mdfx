@@ -117,20 +117,21 @@ Each event holds:
 - A request block: method, path, status, duration, accept type, and content type.
 - Whether the request carries a signed agent header.
 - The referrer's origin and path.
-- The query string, with credential, email, code, and session keys removed.
+- Six query keys: `ref`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term`. A value that holds an email address is dropped.
 
 ## The standard
 
 - Each HTTP response gets exactly one event when capture is enabled. Secret probes are the exception: the tarpit records those.
 - Capture preserves the response body and status. Persistent HTML responses may add a visitor cookie.
 - The HTTP request body never reaches an event.
-- Credential, email, code, and session query keys are removed.
+- Every query key outside that list is dropped.
+- In paths and referrers, an email address becomes `:email`. A UUID, a number of four or more digits that isn't a year, and a long random-looking token become `:id`. Every page the site publishes is recorded as itself.
 - Basin stores an IP address only as a salted hash.
 - Geography comes from `request.cf`, which Cloudflare derives in its data centers. The capture code never derives it from the IP.
 - Latitude, longitude, postal code, and metro code are never stored. The site Worker sets `captureCity` to store city.
 - A missing or malformed `request.cf` field is left out; it never fails the request.
 - In `persistent` mode, the server sets a first-party HttpOnly cookie, which browser scripts cannot read. A browser keeps one id across visits.
-- In `daily` mode, no cookie is set. An id never repeats on a later day.
+- In `daily` mode, no cookie is set. An id never repeats on a later day. Visitor ids and IP hashes use a salt made for that day, never the permanent one.
 - Each row is `{ "value": <event> }`. The unstructured stream requires the `value` column.
 - Ingest accepts events without `value`, but the pipeline drops them as `missing_field`.
 - The sink token is read only during deployment. It is never bound into the Worker.
@@ -292,7 +293,7 @@ The cartridge does not prove that a delete physically erases a row by a known ti
 
 - `persistent` mode sets a cookie that lasts 400 days. Some jurisdictions require consent for it.
 - `daily` mode sets no cookie, and its visitor ids do not repeat on a later day.
-- The IP hash salt does not rotate. In persistent mode the same IP gives the same hash. In daily mode the hash includes the request day, so the IP hash rotates daily.
+- In persistent mode the IP hash salt does not rotate, so the same IP always gives the same hash. In daily mode the salt changes each day.
 - `EVENTS_ENABLED=false` records nothing.
 
 ## Switches
@@ -346,7 +347,8 @@ Properties cover:
 - Preserved response body and status.
 - Persistent cookies.
 - No HTTP request body in events.
-- No sensitive query keys.
+- Only the listed query keys, and no email address under them.
+- Masked ids in paths, and every published route unchanged.
 
 The visitor model follows ids across devices, cookies, and days.
 The observability test checks every application Worker declaration under `apps/` against a named privacy policy (`privateObservability` for HTTP Workers).

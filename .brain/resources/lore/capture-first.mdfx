@@ -58,7 +58,7 @@ It sends one JSON event record per request to an unstructured Basin stream. A pi
 
 Size and rate limits still apply. The stream also requires the `{ "value": <event> }` row wrapper; omitting it drops rows during processing. [Analytics](/systems/analytics) documents that boundary.
 
-Capture first keeps only permitted request facts. The event record holds method, path, status, and referrer origin and path. Its query string has credential, email, code, and session keys removed.
+Capture first keeps only permitted request facts. The event record holds method, path, status, and referrer origin and path. It keeps six campaign keys from the query string and drops the rest. Ids and email addresses in a path are masked.
 
 The request body is never read. The IP is stored only as a salted hash, computed with an additional secret value.
 

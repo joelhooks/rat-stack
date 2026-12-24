@@ -6,7 +6,7 @@ Carry only the data the next boundary needs. Redact credentials and remove sensi
 
 **Why:** Logs and derived data can outlive the request that exposed them. Backups and exports can outlive a deleted row.
 
-**Example:** `packages/database/src/hyperdrive-postgres.ts` wraps connection strings in `Redacted`. Request capture excludes bodies and sensitive query keys.
+**Example:** `packages/database/src/hyperdrive-postgres.ts` wraps connection strings in `Redacted`. Request capture excludes bodies and every query key it doesn't list.
 
 In telemetry, prefer redaction to disabling. Name server spans `METHOD /route/:template` and redact sensitive headers and params. Turn tracing off only where forwarding telemetry would create more of it. A templated, redacted span still shows latency and failure on the routes where incidents start; a disabled span shows nothing ([Effect Days 2026 workshop](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/apps/workshop/src/server/HttpTracing.ts#L17-L87), [naming](https://github.com/Effect-TS/effect-days-2026-workshop/blob/cb92574c/docs/agents/telemetry.md#L9-L18)).
 
