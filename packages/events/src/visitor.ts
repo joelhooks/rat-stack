@@ -22,8 +22,8 @@ export const saltedHash = Effect.fnUntraced(function* saltedHash(
   );
 });
 
-export const identitySalt = (salt: string, mode: IdentityMode, day: string) =>
-  mode === "daily" ? saltedHash(salt, ["day", day]) : Effect.succeed(salt);
+export const daySalt = (salt: string, day: string) =>
+  saltedHash(salt, ["day", day]);
 
 export interface VisitorInput {
   readonly cookie: string | undefined;

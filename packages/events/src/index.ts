@@ -30,7 +30,7 @@ export type { RequestBody } from "./schemas.js";
 
 export {
   VISITOR_COOKIE,
-  identitySalt,
+  daySalt,
   resolveVisitor,
   saltedHash,
 } from "./visitor.js";
