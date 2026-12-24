@@ -1,5 +1,84 @@
 [
   {
+    "kind": "release",
+    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.15",
+    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.15",
+    "title": "XState 6 beta.15 fixes a wait that could last forever",
+    "summary": "If the work has already stopped, waitFor and toPromise now finish instead of waiting for a result that may never arrive.",
+    "date": "2026-12-24",
+    "repo": "statelyai/xstate",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "xstate-v6",
+      "why": "A late wait no longer hangs the caller"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/statelyai/xstate/releases/tag/%40xstate/effect%401.0.0-beta.7",
+    "source": "https://github.com/statelyai/xstate/releases/tag/%40xstate/effect%401.0.0-beta.7",
+    "title": "@xstate/effect beta.7 loads fewer modules in development",
+    "summary": "The XState adapter now loads only the parts of Effect it uses, even when the build keeps unused code.",
+    "date": "2026-12-24",
+    "repo": "statelyai/xstate",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "xstate-effect",
+      "why": "Development servers can skip unused parts of Effect"
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.2",
+    "source": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.2",
+    "title": "Effect 4.2.2 keeps keyboard controls working when menus change",
+    "summary": "Effect 4.2 includes Effect UI in the main package. In 4.2.2, keyboard navigation still works when the focused menu item disappears.",
+    "date": "2026-12-23",
+    "repo": "Effect-TS/effect",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "effect-release",
+      "why": "A changing menu no longer strands keyboard users"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/sbking/forkscript/tree/main/packages/alchemy",
+    "source": "https://github.com/sbking/forkscript/tree/main/packages/alchemy",
+    "title": "ForkScript for Alchemy can try both answers to a question",
+    "summary": "Pause a TypeScript program while it waits for approval. From the same saved point, run it once with approval and once without.",
+    "date": "2026-12-22",
+    "repo": "sbking/forkscript",
+    "author": {
+      "github": "sbking",
+      "x": null
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "forkscript-alchemy",
+      "why": "Compare two outcomes without repeating earlier work"
+    },
+    "engagement": {
+      "stars": 9
+    }
+  },
+  {
     "kind": "post",
     "url": "https://x.com/RhysSullivan/status/2135307399112405210",
     "source": "https://x.com/RhysSullivan/status/2135307399112405210",
@@ -20,6 +99,129 @@
   },
   {
     "kind": "launch",
+    "url": "https://github.com/xpdustry/ox-mutator",
+    "source": "https://github.com/xpdustry/ox-mutator",
+    "title": "ox-mutator checks whether tests catch mistakes in Effect code",
+    "summary": "The tool changes code on purpose, then runs Vitest. One change removes a step from an Effect program to see whether tests notice.",
+    "date": "2026-12-18",
+    "repo": "xpdustry/ox-mutator",
+    "author": {
+      "github": "xpdustry",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 2,
+      "topic": "ox-mutator",
+      "why": "Find missing tests by skipping a step on purpose"
+    },
+    "engagement": {
+      "stars": 0
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/nikhilsnayak/broadside",
+    "source": "https://github.com/nikhilsnayak/broadside",
+    "title": "Broadside turns Effect UI components into emails and PDFs",
+    "summary": "The email package produces both HTML and plain text. A second package creates PDF files.",
+    "date": "2026-12-18",
+    "repo": "nikhilsnayak/broadside",
+    "author": {
+      "github": "nikhilsnayak",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "broadside",
+      "why": "One email template covers both formats"
+    },
+    "engagement": {
+      "stars": 0
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/",
+    "source": "https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/",
+    "title": "TypeScript 7.1 opens its compiler to tool builders",
+    "summary": "Tools can use the new TypeScript API to read the structure of a program and check its types.",
+    "date": "2026-12-17",
+    "repo": null,
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 2,
+      "topic": "typescript",
+      "why": "Tools can use the same checks as the compiler"
+    }
+  },
+  {
+    "kind": "post",
+    "url": "https://github.com/statelyai/xstate-python/pull/62",
+    "source": "https://github.com/statelyai/xstate-python/pull/62",
+    "title": "XState for Python checks its behavior against JavaScript",
+    "summary": "The Python project added 124 tests from XState and checks 110 rows of expected behavior against the JavaScript version.",
+    "date": "2026-12-17",
+    "repo": "statelyai/xstate-python",
+    "author": {
+      "github": "statelyai",
+      "x": null
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 1,
+      "topic": "xstate-python",
+      "why": "Catch differences between the two languages"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/Manzanita-Research/terrarium",
+    "source": "https://github.com/Manzanita-Research/terrarium",
+    "title": "Terrarium lets agents try the same simulated job",
+    "summary": "Define the rules of a shop or support desk in Alchemy Domain. Run different agents in that world and replay their decisions offline.",
+    "date": "2026-12-15",
+    "repo": "Manzanita-Research/terrarium",
+    "author": {
+      "github": "Manzanita-Research",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 2,
+      "topic": "terrarium",
+      "why": "Compare agents under the same rules"
+    },
+    "engagement": {
+      "stars": 2
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/pierskarsenbarg/effect-pulumi/releases/tag/v0.4.0",
+    "source": "https://github.com/pierskarsenbarg/effect-pulumi/releases/tag/v0.4.0",
+    "title": "effect-pulumi 0.4.0 cancels work when Effect stops",
+    "summary": "Interrupting an Effect now cancels the operation it started in Pulumi.",
+    "date": "2026-12-15",
+    "repo": "pierskarsenbarg/effect-pulumi",
+    "author": {
+      "github": "pierskarsenbarg",
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "effect-pulumi",
+      "why": "Stopping the caller also stops the work"
+    }
+  },
+  {
+    "kind": "launch",
     "url": "https://degoes.net/shem/",
     "source": "https://x.com/jdegoes/status/2132959497047994488",
     "title": "Shem brings durable actors and functions to Effect",
@@ -31,13 +233,101 @@
       "x": "jdegoes"
     },
     "engagement": {
-      "stars": 70
+      "stars": 78
     },
     "interest": {
       "substance": "tool",
       "editorial": 2,
       "topic": "shem",
       "why": "The same actor runs in memory, on SQLite or on Cloudflare"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/adeptus-org/adeptus",
+    "source": "https://github.com/adeptus-org/adeptus",
+    "title": "Adeptus keeps pages usable while the next page loads",
+    "summary": "This web framework uses Effect and Vite. When you follow a link, the current page stays interactive until the next one is ready.",
+    "date": "2026-12-14",
+    "repo": "adeptus-org/adeptus",
+    "author": {
+      "github": "adeptus-org",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "adeptus",
+      "why": "A slow page load leaves the current page usable"
+    },
+    "engagement": {
+      "stars": 5
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=DlLc_McVRe4",
+    "source": "https://www.youtube.com/watch?v=DlLc_McVRe4",
+    "title": "Build a coffee shop with Effect, Alchemy and Cloudflare",
+    "summary": "The shop sells one limited roast a month. The walkthrough shows how to avoid overselling it and put order confirmations in a queue.",
+    "date": "2026-12-14",
+    "repo": null,
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "engagement": {
+      "views": 254
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 2,
+      "topic": "ember-roasters",
+      "why": "See how a real order limit works in code"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/joelhooks/ratbox",
+    "source": "https://github.com/joelhooks/ratbox",
+    "title": "Ratbox passes files between agents on different computers",
+    "summary": "One agent saves a file and shares a reference to that version. Another can download it and verify that the contents match.",
+    "date": "2026-12-12",
+    "repo": "joelhooks/ratbox",
+    "author": {
+      "github": "joelhooks",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "ratbox",
+      "why": "Agents can exchange files without a shared drive"
+    },
+    "engagement": {
+      "stars": 29
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/joelhooks/ratcast",
+    "source": "https://github.com/joelhooks/ratcast",
+    "title": "Ratcast publishes a podcast and a searchable website together",
+    "summary": "Host a podcast on your own Cloudflare account. An agent can prepare an episode, but you decide when to publish it.",
+    "date": "2026-12-10",
+    "repo": "joelhooks/ratcast",
+    "author": {
+      "github": "joelhooks",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "ratcast",
+      "why": "One release updates both the feed and the website"
+    },
+    "engagement": {
+      "stars": 3
     }
   },
   {
@@ -53,7 +343,7 @@
       "x": "Vjeux"
     },
     "engagement": {
-      "stars": 35
+      "stars": 174
     },
     "interest": {
       "substance": "technique",
@@ -75,7 +365,7 @@
       "x": "EffectTS_"
     },
     "engagement": {
-      "stars": 5
+      "stars": 17
     },
     "interest": {
       "substance": "demo",
@@ -97,7 +387,7 @@
       "x": "acoyfellow"
     },
     "engagement": {
-      "stars": 7
+      "stars": 15
     },
     "interest": {
       "substance": "tool",
@@ -119,7 +409,7 @@
       "x": "fayimora"
     },
     "engagement": {
-      "stars": 2
+      "stars": 4
     },
     "interest": {
       "substance": "tool",
@@ -201,7 +491,7 @@
       "x": "danieljvdm"
     },
     "engagement": {
-      "stars": 0
+      "stars": 1
     },
     "interest": {
       "substance": "tool",
@@ -223,7 +513,7 @@
       "x": "davidnussio"
     },
     "engagement": {
-      "stars": 0
+      "stars": 3
     },
     "interest": {
       "substance": "demo",
@@ -249,25 +539,9 @@
       "editorial": 2,
       "topic": "effect-ui-video",
       "why": "Effect UI draws video frames, not just pages"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.12",
-    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.12",
-    "title": "XState 6 beta.12 reports refused events",
-    "summary": "XState now reports each event it refuses, with the reasons, and a parent can react when a child refuses one.",
-    "date": "2026-12-08",
-    "repo": "statelyai/xstate",
-    "author": {
-      "github": null,
-      "x": null
     },
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "xstate-v6",
-      "why": "See why an event was ignored, not just that it was"
+    "engagement": {
+      "stars": 45
     }
   },
   {
@@ -287,6 +561,9 @@
       "editorial": 1,
       "topic": "stately-pr-review",
       "why": "Review behavior changes, not just code diffs"
+    },
+    "engagement": {
+      "stars": 1
     }
   },
   {
@@ -302,7 +579,7 @@
       "x": "jdegoes"
     },
     "engagement": {
-      "stars": 1
+      "stars": 3
     },
     "interest": {
       "substance": "technique",
@@ -328,6 +605,9 @@
       "editorial": 1,
       "topic": "effect-ui-react",
       "why": "Use React's component libraries from Effect UI"
+    },
+    "engagement": {
+      "stars": 10
     }
   },
   {
@@ -343,7 +623,7 @@
       "x": null
     },
     "engagement": {
-      "stars": 27
+      "stars": 29
     },
     "interest": {
       "substance": "proof",
@@ -369,6 +649,31 @@
       "editorial": 1,
       "topic": "supervillain",
       "why": "Effect UI and Alchemy behind a terminal game"
+    },
+    "engagement": {
+      "stars": 1
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/jpowersdev/effect-ui-qt",
+    "source": "https://github.com/jpowersdev/effect-ui-qt",
+    "title": "effect-ui-qt brings Effect UI to the desktop",
+    "summary": "Build desktop apps for Linux, macOS and Windows with Qt 6, including menus, dialogs and icons in the system tray.",
+    "date": "2026-12-04",
+    "repo": "jpowersdev/effect-ui-qt",
+    "author": {
+      "github": "jpowersdev",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-ui-qt",
+      "why": "One desktop toolkit covers three operating systems"
+    },
+    "engagement": {
+      "stars": 8
     }
   },
   {
@@ -407,6 +712,9 @@
       "editorial": 2,
       "topic": "effect-ui-workspace",
       "why": "See Effect UI in a live open-source editor"
+    },
+    "engagement": {
+      "stars": 34
     }
   },
   {
@@ -429,25 +737,6 @@
     }
   },
   {
-    "kind": "release",
-    "url": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0",
-    "source": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0",
-    "title": "Effect 4.2.0 ships Effect UI in the main package",
-    "summary": "Effect now ships its own UI library, with server rendering, accessible controls and test helpers. The new UI APIs can change in minor releases.",
-    "date": "2026-12-02",
-    "repo": "Effect-TS/effect",
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 3,
-      "topic": "effect-release",
-      "why": "Build and test Effect UI without a preview package"
-    }
-  },
-  {
     "kind": "launch",
     "url": "https://www.effectcn.com/",
     "source": "https://github.com/Effect-TS/effectcn",
@@ -464,6 +753,9 @@
       "editorial": 2,
       "topic": "effect-ui-kit",
       "why": "Styled Effect UI parts without writing them yourself"
+    },
+    "engagement": {
+      "stars": 24
     }
   },
   {
@@ -483,6 +775,9 @@
       "editorial": 1,
       "topic": "effect-files",
       "why": "PDF and archive work that runs inside a Worker"
+    },
+    "engagement": {
+      "stars": 7
     }
   },
   {
@@ -498,7 +793,7 @@
       "x": null
     },
     "engagement": {
-      "stars": 99
+      "stars": 100
     },
     "interest": {
       "substance": "demo",
@@ -580,7 +875,7 @@
     },
     "source": "https://github.com/Manzanita-Research/pleat/pull/41",
     "engagement": {
-      "stars": 60
+      "stars": 75
     },
     "interest": {
       "substance": "release",
@@ -624,7 +919,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127033803084538140",
     "engagement": {
-      "stars": 38
+      "stars": 46
     },
     "interest": {
       "substance": "demo",
@@ -646,7 +941,7 @@
     },
     "source": "https://x.com/acoyfellow/status/2127129252772339838",
     "engagement": {
-      "stars": 15
+      "stars": 16
     },
     "interest": {
       "substance": "tool",
@@ -668,7 +963,7 @@
     },
     "source": "https://x.com/DavidKPiano/status/2127059214644154855",
     "engagement": {
-      "stars": 752
+      "stars": 1313
     },
     "interest": {
       "substance": "tool",
@@ -690,7 +985,7 @@
     },
     "source": "https://x.com/maxwellbrown/status/2126724021798731832",
     "engagement": {
-      "stars": 451
+      "stars": 501
     },
     "interest": {
       "substance": "tool",
@@ -778,7 +1073,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 171
+      "stars": 190
     },
     "interest": {
       "substance": "tool",
@@ -800,7 +1095,7 @@
     },
     "source": "https://github.com/nstudio/ns-effect-ui",
     "engagement": {
-      "stars": 26
+      "stars": 31
     },
     "interest": {
       "substance": "tool",
@@ -822,7 +1117,7 @@
     },
     "source": "https://ui.effect.website",
     "engagement": {
-      "stars": 451
+      "stars": 501
     },
     "interest": {
       "substance": "tool",
@@ -907,7 +1202,7 @@
     },
     "source": "https://x.com/tim_smart/status/2125536797413556397",
     "engagement": {
-      "stars": 69
+      "stars": 77
     },
     "interest": {
       "substance": "tool",
@@ -929,7 +1224,7 @@
     },
     "source": "https://github.com/dmmulroy/shaledb",
     "engagement": {
-      "stars": 47
+      "stars": 48
     },
     "interest": {
       "substance": "tool",
@@ -951,7 +1246,7 @@
     },
     "source": "https://github.com/ankurmans/caldrin-search-oss",
     "engagement": {
-      "stars": 646
+      "stars": 943
     },
     "interest": {
       "substance": "tool",
@@ -1014,290 +1309,13 @@
     },
     "source": "https://github.com/southpolesteve/postgres-please",
     "engagement": {
-      "stars": 21
+      "stars": 20
     },
     "interest": {
       "substance": "demo",
       "editorial": 2,
       "topic": "do-postgres-wasm",
       "why": "Real Postgres over TCP with no database server"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=BA1lV8JgUqM",
-    "title": "Devin Jameson: Frontend for Agents & Humans",
-    "summary": "Foldkit's author, who has just joined Effect, gives a 39-minute talk at Effect Miami #3.",
-    "date": "2026-11-23",
-    "repo": null,
-    "author": {
-      "github": "devinjameson",
-      "x": "devinjameson"
-    },
-    "source": "https://www.youtube.com/watch?v=BA1lV8JgUqM",
-    "engagement": {
-      "views": 1289
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "foldkit-effect-ui",
-      "why": "Foldkit's author on frontends for agents"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/dmmulroy/rex-sdk",
-    "title": "rex-sdk: an Effect-native SDK for the Rex server API",
-    "summary": "Every Rex method is a typed Effect with Schema codecs generated from the server's JSON Schemas; live events and terminal output are Streams.",
-    "date": "2026-11-23",
-    "repo": "dmmulroy/rex-sdk",
-    "author": {
-      "github": "dmmulroy",
-      "x": "dillon_mulroy"
-    },
-    "source": "https://github.com/dmmulroy/rex-sdk",
-    "engagement": {
-      "stars": 88
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "rex-sdk",
-      "why": "SDK generated from JSON Schemas"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/rivet-dev/rivet-effect-cluster",
-    "title": "Effect Cluster runs on Rivet Actors",
-    "summary": "Experimental: Effect Cluster entities, workflows, queues and singletons run as Rivet Actors, each with its own SQLite database, with no Postgres or shard ring.",
-    "date": "2026-11-22",
-    "repo": "rivet-dev/rivet-effect-cluster",
-    "author": {
-      "github": "rivet-dev",
-      "x": "NathanFlurry"
-    },
-    "source": "https://x.com/NathanFlurry/status/2124538395682853187",
-    "engagement": {
-      "stars": 4
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "cluster-rivet",
-      "why": "Effect Cluster entities as Rivet Actors"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/potion-run/emulate",
-    "title": "@potion.run/emulate runs third-party APIs as Effect layers",
-    "summary": "Local GitHub, Vercel, Google, Slack and Stripe emulators as Effect platform layers with typed errors, plus an Alchemy resource for alchemy dev.",
-    "date": "2026-11-22",
-    "repo": "potion-run/emulate",
-    "author": {
-      "github": "potion-run",
-      "x": "NFS__21"
-    },
-    "source": "https://x.com/NFS__21/status/2124510714358276399",
-    "engagement": {
-      "stars": 6
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "emulate",
-      "why": "Third-party APIs as local Effect layers"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/sshkeda/minecraft-server-on-orange-cloud",
-    "title": "A Minecraft server that runs entirely on Cloudflare",
-    "summary": "Spectrum hands player TCP to a Worker and Durable Object that wakes a Paper container; the world saves to R2. Deployed with Alchemy.",
-    "date": "2026-11-21",
-    "repo": "sshkeda/minecraft-server-on-orange-cloud",
-    "author": {
-      "github": "sshkeda",
-      "x": null
-    },
-    "source": "https://github.com/sshkeda/minecraft-server-on-orange-cloud",
-    "engagement": {
-      "stars": 449
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "workers-tcp",
-      "why": "Minecraft on Workers TCP and Containers"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/southpolesteve/workers-dns-tcp",
-    "title": "workers-dns-tcp answers DNS queries from a Worker",
-    "summary": "An authoritative DNS server on the Workers TCP handler; an optional Workers AI mode answers questions asked with dig, in TXT records.",
-    "date": "2026-11-20",
-    "repo": "southpolesteve/workers-dns-tcp",
-    "author": {
-      "github": "southpolesteve",
-      "x": null
-    },
-    "source": "https://github.com/southpolesteve/workers-dns-tcp",
-    "engagement": {
-      "stars": 53
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 0,
-      "topic": "workers-tcp",
-      "why": "A DNS server on Workers TCP"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=xB3YKYwoqxM",
-    "title": "Effect Module of the Week 8: HttpApi",
-    "summary": "HttpApi writes the HTTP protocol first, as Effect Schemas, and derives both the server and the client from it, so they change together.",
-    "date": "2026-11-20",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "source": "https://www.youtube.com/watch?v=xB3YKYwoqxM",
-    "engagement": {
-      "views": 826
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "effect-motw",
-      "why": "Protocol-first HTTP with HttpApi"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/bjacobso/effect-datastar",
-    "title": "effect-datastar: a Datastar app with an all-Effect server",
-    "summary": "Schema-driven CRUD with live updates across tabs, sign-in and organizations; the form widgets derive from the schemas, and the server is Effect 4 throughout.",
-    "date": "2026-11-20",
-    "repo": "bjacobso/effect-datastar",
-    "author": {
-      "github": "bjacobso",
-      "x": "bjacobso"
-    },
-    "source": "https://github.com/bjacobso/effect-datastar",
-    "engagement": {
-      "stars": 0
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 0,
-      "topic": "datastar",
-      "why": "A full app with an all-Effect server"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://foldkit.dev/blog/foldkit-joins-effect",
-    "title": "Foldkit joins Effect as its full-stack framework",
-    "summary": "Devin Jameson joins Effectful full time; Foldkit moves under Effect, becomes its full-stack framework on a rebuilt frontend foundation; current feature work pauses.",
-    "date": "2026-11-19",
-    "repo": "foldkit/foldkit",
-    "author": {
-      "github": "devinjameson",
-      "x": "devinjameson"
-    },
-    "source": "https://x.com/devinjameson/status/2123473797848424931",
-    "interest": {
-      "substance": "announcement",
-      "editorial": 3,
-      "topic": "foldkit-effect-ui",
-      "why": "Foldkit becomes Effect's frontend"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://developers.cloudflare.com/changelog/post/2026-11-19-inbound-tcp/",
-    "title": "Workers can accept inbound TCP connections",
-    "summary": "Public beta: Workers accept raw TCP connections through Spectrum and can hand them to Durable Objects, and Containers gain two-way gRPC.",
-    "date": "2026-11-19",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": "cfchangelog"
-    },
-    "source": "https://x.com/cfchangelog/status/2123899414255394834",
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "workers-tcp",
-      "why": "Workers accept raw TCP"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://github.com/alchemy-run/alchemy/pull/3506",
-    "title": "Alchemy Domain example serves one board to people and agents",
-    "summary": "Open PR: one Domain model on Durable Objects serves a Vercel Board-style board to people in Foldkit and to agents over MCP and CLI.",
-    "date": "2026-11-19",
-    "repo": "alchemy-run/alchemy",
-    "author": {
-      "github": "sam-goodwin",
-      "x": "samgoodwin89"
-    },
-    "source": "https://x.com/samgoodwin89/status/2123851816505111035",
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "domain-example",
-      "why": "One Domain model serves people and agents"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/rivet-dev/code-mode-language-benchmark",
-    "title": "Rivet measures scripting runtimes for code mode",
-    "summary": "Memory, startup and tool-call cost per instance for embedded runtimes and processes: embedded Starlark takes 6.82 KiB, a V8 isolate 1.11 MiB.",
-    "date": "2026-11-19",
-    "repo": "rivet-dev/code-mode-language-benchmark",
-    "author": {
-      "github": "rivet-dev",
-      "x": null
-    },
-    "source": "https://github.com/rivet-dev/code-mode-language-benchmark",
-    "engagement": {
-      "stars": 13
-    },
-    "interest": {
-      "substance": "proof",
-      "editorial": 1,
-      "topic": "code-mode",
-      "why": "Measured cost of code-mode runtimes"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/ismailkarsli/TypeSQL",
-    "title": "TypeSQL types raw SQL queries for Effect",
-    "summary": "@typesql/effect runs type-checked raw SQL as Effects on an Effect SqlClient; rows and parameters are typed from the query, with no codegen or database connection.",
-    "date": "2026-11-18",
-    "repo": "ismailkarsli/TypeSQL",
-    "author": {
-      "github": "ismailkarsli",
-      "x": "ismailkarsli54"
-    },
-    "source": "https://x.com/ismailkarsli54/status/2123062328664920190",
-    "engagement": {
-      "stars": 63
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "typesql",
-      "why": "Typed raw SQL as Effects"
     }
   },
   {
@@ -1320,50 +1338,6 @@
       "editorial": 1,
       "topic": "foldkit-release",
       "why": "Breaking: result Message schemas"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/timhanlon/fluid-functionalism-foldkit",
-    "title": "Fluid Functionalism ported to Foldkit",
-    "summary": "A port of the Fluid Functionalism component set to Foldkit and Foldkit UI, with a live demo; smooth animation needs a pending Foldkit patch.",
-    "date": "2026-11-16",
-    "repo": "timhanlon/fluid-functionalism-foldkit",
-    "author": {
-      "github": "timhanlon",
-      "x": "timhnln"
-    },
-    "source": "https://x.com/timhnln/status/2122383624993694038",
-    "engagement": {
-      "stars": 13
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 0,
-      "topic": "foldkit-ui",
-      "why": "A component set ported to Foldkit"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://stately.ai/blog/2026-11-05-xstate-v6-beta",
-    "title": "XState 6 beta and @xstate/effect 1.0 beta",
-    "summary": "XState v6 enters beta: no more breaking changes planned for @public APIs; snapshot restore moves to restoreActor in xstate/persist.",
-    "date": "2026-11-06",
-    "repo": "statelyai/xstate",
-    "author": {
-      "github": "statelyai",
-      "x": "DavidKPiano"
-    },
-    "source": "https://github.com/statelyai/xstate/releases/tag/xstate%406.0.0-beta.1",
-    "engagement": {
-      "stars": 30476
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 2,
-      "topic": "xstate-v6",
-      "why": "XState v6 beta freezes the API"
     }
   },
   {
