@@ -22,16 +22,8 @@ export const saltedHash = Effect.fnUntraced(function* saltedHash(
   );
 });
 
-export const ipHashOf = (input: {
-  readonly day: string;
-  readonly ip: string;
-  readonly mode: IdentityMode;
-  readonly salt: string;
-}) =>
-  saltedHash(
-    input.salt,
-    input.mode === "daily" ? ["ip", input.day, input.ip] : ["ip", input.ip]
-  );
+export const identitySalt = (salt: string, mode: IdentityMode, day: string) =>
+  mode === "daily" ? saltedHash(salt, ["day", day]) : Effect.succeed(salt);
 
 export interface VisitorInput {
   readonly cookie: string | undefined;

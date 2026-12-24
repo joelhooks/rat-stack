@@ -10,13 +10,19 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import {
   capturedQuery,
+  maskedPath,
   referrerOf,
   withoutUndefined,
 } from "./request-facts.js";
 import { requestGeoOf } from "./request-geo.js";
 import { RequestBodySchema } from "./schemas.js";
 import { VisitorSalt } from "./visitor-salt.js";
-import { VISITOR_COOKIE, ipHashOf, resolveVisitor } from "./visitor.js";
+import {
+  VISITOR_COOKIE,
+  identitySalt,
+  resolveVisitor,
+  saltedHash,
+} from "./visitor.js";
 
 export type CaptureOptions<RB> = RequestCaptureSettings<RB>;
 
@@ -39,7 +45,7 @@ const recordRequest = Effect.fnUntraced(function* recordRequest<RB>(
   finishedAt: number
 ) {
   const sink = yield* EventSink;
-  const salt = yield* (yield* VisitorSalt).salt;
+  const permanentSalt = yield* (yield* VisitorSalt).salt;
   const crypto = yield* SecureRandom.SecureRandom;
   const { headers } = request;
   const ip = headers["cf-connecting-ip"];
@@ -53,6 +59,7 @@ const recordRequest = Effect.fnUntraced(function* recordRequest<RB>(
   });
 
   const day = receivedAt.slice(0, 10);
+  const salt = yield* identitySalt(permanentSalt, options.identityMode, day);
 
   const visitor = yield* resolveVisitor({
     cookie: request.cookies[VISITOR_COOKIE],
@@ -69,7 +76,7 @@ const recordRequest = Effect.fnUntraced(function* recordRequest<RB>(
       contentType: response.headers["content-type"],
       durationMs: finishedAt - startedAt,
       method: request.method,
-      path: url.pathname,
+      path: maskedPath(url.pathname),
       query: capturedQuery(url.searchParams),
       referrer: referrerOf(headers.referer),
       signedAgent: headers["signature-agent"] !== undefined,
@@ -88,9 +95,7 @@ const recordRequest = Effect.fnUntraced(function* recordRequest<RB>(
       country: isGeoLabel(country) ? country : geo.country,
       host: headers.host ?? url.host,
       ipHash:
-        ip === undefined
-          ? undefined
-          : yield* ipHashOf({ day, ip, mode: options.identityMode, salt }),
+        ip === undefined ? undefined : yield* saltedHash(salt, ["ip", ip]),
       receivedAt,
       userAgent,
     }),
