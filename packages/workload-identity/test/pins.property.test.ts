@@ -1,10 +1,12 @@
 import { expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import { TestClock } from "effect/testing";
 import type { JWTPayload } from "jose";
 
 import {
+  authorizeGithub,
+  authorizeVercel,
   GithubIdentity,
   IdentityRefused,
   SupabaseIdentity,
@@ -40,6 +42,29 @@ const nearMisses = (value: string, neighbour: string) => [
   neighbour,
 ];
 
+const missesOf = (
+  pins: readonly (readonly [claim: string, value: string, neighbour: string])[]
+) =>
+  pins.flatMap(([claim, value, neighbour]) =>
+    nearMisses(value, neighbour).map((changed) => ({ claim, value: changed }))
+  );
+
+const refusedEvents = [
+  "",
+  "*",
+  "dynamic",
+  "issue_comment",
+  "pull_request",
+  "pull_request_target",
+  "schedule",
+  "workflow_run",
+].map((value) => ({ claim: "event_name", value }));
+
+const Pick = Schema.Int.check(Schema.isBetween({ maximum: 9999, minimum: 0 }));
+
+const pickOne = <A>(items: readonly A[], pick: number) =>
+  items.slice(pick % items.length).slice(0, 1);
+
 const expectRefused = Effect.fnUntraced(function* expectRefused<A>(
   outcome: Effect.Effect<A, IdentityRefused | IssuerKeysUnavailable>,
   claim: string,
@@ -71,117 +96,100 @@ it.effect.prop(
         repositoryId: Id,
       })
     ),
+    pick: Pick,
   },
-  ({ facts }) =>
-    Effect.gen(function* githubPins() {
+  ({ facts, pick }) => {
+    const ref = `refs/heads/${facts.branch}`;
+
+    const chosen = {
+      caller: "chosen",
+      environment: facts.environment,
+      eventNames: [facts.event],
+      ref,
+      repositoryId: String(facts.repositoryId),
+      repositoryOwnerId: String(facts.ownerId),
+      workflowRef: `example/shop/.github/workflows/${facts.file}.yml@${ref}`,
+    } as const;
+
+    const neighbour = {
+      caller: "neighbour",
+      environment: `${chosen.environment}-next`,
+      eventNames: [facts.event],
+      ref: `${chosen.ref}-next`,
+      repositoryId: `${chosen.repositoryId}7`,
+      repositoryOwnerId: `${chosen.repositoryOwnerId}7`,
+      workflowRef: `${chosen.workflowRef}-next`,
+    } as const;
+
+    const grants = [neighbour, chosen];
+
+    const claims = {
+      environment: chosen.environment,
+      event_name: facts.event,
+      jti: "synthetic-token-id",
+      ref: chosen.ref,
+      repository_id: chosen.repositoryId,
+      repository_owner_id: chosen.repositoryOwnerId,
+      run_attempt: "2",
+      run_id: "9100200300",
+      workflow_ref: chosen.workflowRef,
+    };
+
+    const run = {
+      caller: "chosen",
+      jti: "synthetic-token-id",
+      runAttempt: "2",
+      runId: "9100200300",
+    };
+
+    const misses = [
+      ...missesOf([
+        ["environment", chosen.environment, neighbour.environment],
+        ["ref", chosen.ref, neighbour.ref],
+        ["repository_id", chosen.repositoryId, neighbour.repositoryId],
+        [
+          "repository_owner_id",
+          chosen.repositoryOwnerId,
+          neighbour.repositoryOwnerId,
+        ],
+        ["workflow_ref", chosen.workflowRef, neighbour.workflowRef],
+      ]),
+      ...refusedEvents,
+      {
+        claim: "event_name",
+        value: facts.event === "push" ? "workflow_dispatch" : "push",
+      },
+    ];
+
+    return Effect.gen(function* githubPins() {
+      expect(authorizeGithub(claims, grants)).toEqual(Option.some(run));
+
+      for (const { claim, value } of misses) {
+        expect(
+          authorizeGithub({ ...claims, [claim]: value }, grants),
+          `${claim} = ${JSON.stringify(value)}`
+        ).toEqual(Option.none());
+      }
+
       yield* atNow;
-      const ref = `refs/heads/${facts.branch}`;
-
-      const grant = {
-        caller: "chosen",
-        environment: facts.environment,
-        eventNames: [facts.event],
-        ref,
-        repositoryId: String(facts.repositoryId),
-        repositoryOwnerId: String(facts.ownerId),
-        workflowRef: `example/shop/.github/workflows/${facts.file}.yml@${ref}`,
-      } as const;
-
-      const neighbour = {
-        ...grant,
-        caller: "neighbour",
-        environment: `${grant.environment}-next`,
-        ref: `${grant.ref}-next`,
-        repositoryId: `${grant.repositoryId}7`,
-        repositoryOwnerId: `${grant.repositoryOwnerId}7`,
-        workflowRef: `${grant.workflowRef}-next`,
-      } as const;
-
-      const claims: JWTPayload = {
-        ...github.claims,
-        environment: grant.environment,
-        event_name: facts.event,
-        ref: grant.ref,
-        repository_id: grant.repositoryId,
-        repository_owner_id: grant.repositoryOwnerId,
-        workflow_ref: grant.workflowRef,
-      };
-
       const identity = yield* GithubIdentity;
 
       const present = (changes: JWTPayload) =>
-        signToken("RS256", { ...claims, ...changes }).pipe(
+        signToken("RS256", { ...github.claims, ...claims, ...changes }).pipe(
           Effect.flatMap(identity.identify)
         );
 
-      expect(yield* present({})).toEqual({
-        ...github.caller,
-        caller: "chosen",
-      });
+      expect(yield* present({})).toEqual(run);
 
-      for (const [claim, value, next] of [
-        ["environment", grant.environment, neighbour.environment],
-        ["ref", grant.ref, neighbour.ref],
-        ["repository_id", grant.repositoryId, neighbour.repositoryId],
-        [
-          "repository_owner_id",
-          grant.repositoryOwnerId,
-          neighbour.repositoryOwnerId,
-        ],
-        ["workflow_ref", grant.workflowRef, neighbour.workflowRef],
-      ] as const) {
-        for (const changed of nearMisses(value, next)) {
-          yield* expectRefused(present({ [claim]: changed }), claim, changed);
-        }
-      }
-
-      for (const event of [
-        "",
-        "*",
-        "dynamic",
-        "issue_comment",
-        "pull_request",
-        "pull_request_target",
-        "schedule",
-        "workflow_run",
-        facts.event === "push" ? "workflow_dispatch" : "push",
-      ]) {
-        yield* expectRefused(
-          present({ event_name: event }),
-          "event_name",
-          event
-        );
+      for (const { claim, value } of pickOne(misses, pick)) {
+        yield* expectRefused(present({ [claim]: value }), claim, value);
       }
     }).pipe(
       Effect.provide(
-        GithubIdentity.layer(
-          {
-            ...githubSettings,
-            grants: [
-              {
-                caller: "neighbour",
-                environment: `${facts.environment}-next`,
-                eventNames: [facts.event],
-                ref: `refs/heads/${facts.branch}-next`,
-                repositoryId: `${facts.repositoryId}7`,
-                repositoryOwnerId: `${facts.ownerId}7`,
-                workflowRef: `example/shop/.github/workflows/${facts.file}.yml@refs/heads/${facts.branch}-next`,
-              },
-              {
-                caller: "chosen",
-                environment: facts.environment,
-                eventNames: [facts.event],
-                ref: `refs/heads/${facts.branch}`,
-                repositoryId: String(facts.repositoryId),
-                repositoryOwnerId: String(facts.ownerId),
-                workflowRef: `example/shop/.github/workflows/${facts.file}.yml@refs/heads/${facts.branch}`,
-              },
-            ],
-          },
-          publishedKeys
-        )
+        GithubIdentity.layer({ ...githubSettings, grants }, publishedKeys)
       )
-    )
+    );
+  }
 );
 
 it.effect.prop(
@@ -194,50 +202,60 @@ it.effect.prop(
         project: Slug,
       })
     ),
+    pick: Pick,
   },
-  ({ facts }) => {
-    const ownerId = `team_${facts.owner}`;
-    const projectId = `prj_${facts.project}`;
-
-    const pins =
-      facts.environment === "production"
-        ? { ownerId, projectId }
-        : { environment: facts.environment, ownerId, projectId };
-
-    const neighbour = {
-      environment: `${facts.environment}-next`,
-      ownerId: `${ownerId}7`,
-      projectId: `${projectId}7`,
+  ({ facts, pick }) => {
+    const chosen = {
+      caller: "chosen",
+      environment: facts.environment,
+      ownerId: `team_${facts.owner}`,
+      projectId: `prj_${facts.project}`,
     };
 
+    const { environment: _environment, ...withoutEnvironment } = chosen;
+
+    const neighbour = {
+      caller: "neighbour",
+      environment: `${chosen.environment}-next`,
+      ownerId: `${chosen.ownerId}7`,
+      projectId: `${chosen.projectId}7`,
+    };
+
+    const claims = {
+      environment: chosen.environment,
+      owner_id: chosen.ownerId,
+      project_id: chosen.projectId,
+    };
+
+    const misses = missesOf([
+      ["environment", chosen.environment, neighbour.environment],
+      ["owner_id", chosen.ownerId, neighbour.ownerId],
+      ["project_id", chosen.projectId, neighbour.projectId],
+    ]);
+
     return Effect.gen(function* vercelPins() {
+      const grants = [neighbour, chosen];
+      expect(authorizeVercel(claims, grants)).toEqual(Option.some(chosen));
+
+      for (const { claim, value } of misses) {
+        expect(
+          authorizeVercel({ ...claims, [claim]: value }, grants),
+          `${claim} = ${JSON.stringify(value)}`
+        ).toEqual(Option.none());
+      }
+
       yield* atNow;
       const identity = yield* VercelIdentity;
 
       const present = (changes: JWTPayload) =>
-        signToken("RS256", {
-          ...vercel.claims,
-          environment: facts.environment,
-          owner_id: ownerId,
-          project_id: projectId,
-          ...changes,
-        }).pipe(Effect.flatMap(identity.identify));
+        signToken("RS256", { ...vercel.claims, ...claims, ...changes }).pipe(
+          Effect.flatMap(identity.identify)
+        );
 
-      expect(yield* present({})).toEqual({
-        caller: "chosen",
-        environment: facts.environment,
-        ownerId,
-        projectId,
-      });
+      expect(yield* present({})).toEqual(chosen);
 
-      for (const [claim, value, next] of [
-        ["environment", facts.environment, neighbour.environment],
-        ["owner_id", ownerId, neighbour.ownerId],
-        ["project_id", projectId, neighbour.projectId],
-      ] as const) {
-        for (const changed of nearMisses(value, next)) {
-          yield* expectRefused(present({ [claim]: changed }), claim, changed);
-        }
+      for (const { claim, value } of pickOne(misses, pick)) {
+        yield* expectRefused(present({ [claim]: value }), claim, value);
       }
     }).pipe(
       Effect.provide(
@@ -245,8 +263,8 @@ it.effect.prop(
           {
             ...vercelSettings,
             grants: [
-              { caller: "neighbour", ...neighbour },
-              { caller: "chosen", ...pins },
+              neighbour,
+              facts.environment === "production" ? withoutEnvironment : chosen,
             ],
           },
           publishedKeys
@@ -254,6 +272,54 @@ it.effect.prop(
       )
     );
   }
+);
+
+const pinnedClaims = (claims: JWTPayload, names: readonly string[]) =>
+  missesOf(
+    names.map((name) => {
+      const value = String(claims[name]);
+
+      return [name, value, `${value}7`];
+    })
+  );
+
+it.effect("every near miss of one fixed grant is refused once signed", () =>
+  Effect.gen(function* signedSweep() {
+    yield* atNow;
+
+    for (const { misses, profile } of [
+      {
+        misses: [
+          ...pinnedClaims(github.claims, [
+            "environment",
+            "ref",
+            "repository_id",
+            "repository_owner_id",
+            "workflow_ref",
+          ]),
+          ...refusedEvents,
+        ],
+        profile: github,
+      },
+      {
+        misses: pinnedClaims(vercel.claims, [
+          "environment",
+          "owner_id",
+          "project_id",
+        ]),
+        profile: vercel,
+      },
+    ]) {
+      for (const { claim, value } of misses) {
+        const token = yield* signToken(profile.algorithm, {
+          ...profile.claims,
+          [claim]: value,
+        });
+
+        yield* expectRefused(profile.identify(token), claim, value);
+      }
+    }
+  })
 );
 
 it.effect.prop(
