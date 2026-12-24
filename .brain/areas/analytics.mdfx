@@ -134,7 +134,7 @@ Each event holds:
 - In `daily` mode, no cookie is set. An id never repeats on a later day. Visitor ids use a salt made for that day.
 - Each row is `{ "value": <event> }`. The unstructured stream requires the `value` column.
 - Ingest accepts events without `value`, but the pipeline drops them as `missing_field`.
-- The sink token is read only during deployment. It is never bound into the Worker.
+- The sink and catalog tokens are read only during deployment. They are never bound into the Worker.
 
 ## Balance and labels
 
@@ -308,12 +308,15 @@ The cartridge does not prove that a delete physically erases a row by a known ti
 - **`EVENTS_SINK_TOKEN`**:
   - Default: unset
   - What it does: Requires R2 Admin Read & Write when capture is on. Export it in the deploy shell.
+- **`EVENTS_CATALOG_TOKEN`**:
+  - Default: unset, so the catalog gets the sink token
+  - What it does: Cloudflare keeps it to run compaction and snapshot expiry. It needs to read and write only the events bucket and its catalog. With its own token, clean-up doesn't depend on the sink token.
 - **`EVENTS_IDENTITY_MODE`**:
   - Default: `persistent` in the site schema
   - What it does: `persistent` or `daily` visitor ids. The Worker falls back to `daily` when absent.
 
-The sink token is read from the process environment. A value in `.env` or an `--env-file` is not seen.
-The deploy credential cannot create API tokens, so the sink token is supplied separately.
+Both tokens are read from the process environment. A value in `.env` or an `--env-file` is not seen.
+The deploy credential cannot create API tokens, so both are supplied separately.
 See [Basin Catalog sink](https://developers.cloudflare.com/basin-pipelines/sinks/available-sinks/r2-data-catalog/).
 
 ## How to check

@@ -3,7 +3,7 @@ import * as Output from "alchemy/Output";
 import "alchemy/Phase";
 import { retain } from "alchemy/RemovalPolicy";
 import { Stage } from "alchemy/Stage";
-import { Config, ConfigProvider, Effect } from "effect";
+import { Config, ConfigProvider, Effect, Option } from "effect";
 import { identity } from "effect/Function";
 
 const retainInProd =
@@ -29,6 +29,14 @@ const sinkToken = Config.Redacted("EVENTS_SINK_TOKEN").pipe(
   Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv())
 );
 
+const optionalToken = (variable: string) =>
+  Config.option(Config.Redacted(variable)).pipe(
+    Effect.provideService(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromEnv()
+    )
+  );
+
 export type CatalogMaintenance = Pick<
   Cloudflare.R2.DataCatalogProps,
   "compaction" | "snapshotExpiration"
@@ -36,6 +44,7 @@ export type CatalogMaintenance = Pick<
 
 export interface IcebergSinkOptions {
   readonly bucketName: Output.Output<string>;
+  readonly catalogTokenVariable?: string | undefined;
   readonly maintenance?: CatalogMaintenance;
   readonly name: string;
   readonly streamName: Output.Output<string>;
@@ -45,6 +54,7 @@ export interface IcebergSinkOptions {
 // @effect-diagnostics-next-line effectFnOpportunity:off -- a module-level Effect.fn call cannot tree-shake, and Mischief imports this module for basinStream
 export const icebergSink = ({
   bucketName,
+  catalogTokenVariable,
   maintenance = {},
   name,
   streamName,
@@ -53,10 +63,15 @@ export const icebergSink = ({
   Effect.gen(function* declareIcebergSink() {
     const token = yield* sinkToken;
 
+    const catalogToken =
+      catalogTokenVariable === undefined
+        ? Option.none()
+        : yield* optionalToken(catalogTokenVariable);
+
     const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
       ...maintenance,
       bucketName,
-      token,
+      token: Option.getOrElse(catalogToken, () => token),
     }).pipe(retainInProd);
 
     const sink = yield* Cloudflare.Pipelines.Sink(`${name}Sink`, {

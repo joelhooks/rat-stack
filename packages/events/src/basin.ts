@@ -23,6 +23,8 @@ export interface BasinOptions {
 
 export const EVENTS_TABLE = "events_raw";
 
+export const EVENTS_CATALOG_TOKEN_VARIABLE = "EVENTS_CATALOG_TOKEN";
+
 export const EVENTS_CATALOG_MAINTENANCE: CatalogMaintenance = {
   snapshotExpiration: {
     maxSnapshotAge: "7d",
@@ -58,6 +60,7 @@ export const Basin = ({ id }: BasinOptions) =>
       if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
         yield* icebergSink({
           bucketName: bucket.bucketName,
+          catalogTokenVariable: EVENTS_CATALOG_TOKEN_VARIABLE,
           maintenance: EVENTS_CATALOG_MAINTENANCE,
           name: `${id}Events`,
           streamName: stream.name,
