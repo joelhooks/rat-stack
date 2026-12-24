@@ -8,7 +8,7 @@ packages:
   - "packages/*"
 
 allowBuilds:
-  alchemy-turbo-cache@https://codeload.github.com/joelhooks/alchemy-turbo-cache/tar.gz/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8: true
+  alchemy-turbo-cache@https://codeload.github.com/joelhooks/alchemy-turbo-cache/tar.gz/1350143b26b880513dfdae9a7f09e22b836dca04: true
   "@google/genai": true
   esbuild: true
   lefthook: true

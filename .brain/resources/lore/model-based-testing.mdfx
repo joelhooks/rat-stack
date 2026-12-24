@@ -48,11 +48,11 @@ sources:
     publisher: "npm via UNPKG"
     note: "Required XState peer and optional Vitest peer."
     accessed: "2026-12-05"
-  - url: https://unpkg.com/@effect/vitest@4.2.0/package.json
-    title: "Published @effect/vitest 4.2.0 manifest"
+  - url: https://unpkg.com/@effect/vitest@4.2.2/package.json
+    title: "Published @effect/vitest 4.2.2 manifest"
     publisher: "npm via UNPKG"
     note: "The Effect test harness requires Vitest 5."
-    accessed: "2026-12-05"
+    accessed: "2026-12-24"
   - url: https://github.com/Effect-TS/effect/blob/67ba4e46a11ccda0b6761578bfd22c04ae00167d/packages/effect/src/Arbitrary.ts
     title: "Effect contributors. 2026. Arbitrary. Effect 4.0.0."
     publisher: "GitHub Effect-TS/effect"
@@ -92,7 +92,7 @@ When a generated sequence fails, [Effect](/lore/effect-basics)'s generator shrin
 The [Stately v5 graph guide](https://stately.ai/docs/xstate/v5/graph) shows `createTestModel` in `xstate/graph`. For v6, the official [`@xstate/test` package](https://github.com/statelyai/xstate/blob/4461bb69b02f0c2360c0af64e7f50ddf3361ce9c/packages/xstate-test/src/index.ts) exports `createTestModel` and `testPaths`.
 
 The [published test package manifest](https://unpkg.com/@xstate/test@2.0.0-beta.6/package.json) for `2.0.0-beta.6` requires XState `^6.0.0-beta.9`. Its optional Vitest peer accepts only Vitest 3 or 4.
-The [Effect test harness](https://unpkg.com/@effect/vitest@4.2.0/package.json) requires Vitest `>=5.0.0 <6.0.0`. Rat-stack pins Vitest `5.1.2` and XState `6.0.0-beta.8`.
+The [Effect test harness](https://unpkg.com/@effect/vitest@4.2.2/package.json) requires Vitest `>=5.0.0 <6.0.0`. Rat-stack pins Vitest `5.1.2` and XState `6.0.0-beta.8`.
 
 Under those pins, `xstate/graph` is the fallback. It exports `getShortestPaths`, `getSimplePaths`, and `getPathsFromEvents`.
 

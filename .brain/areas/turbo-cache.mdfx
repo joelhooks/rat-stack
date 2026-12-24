@@ -16,11 +16,11 @@ terms:
   - "Turbo remote cache"
   - "artifact retention"
 sources:
-  - url: https://github.com/joelhooks/alchemy-turbo-cache/tree/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8
+  - url: https://github.com/joelhooks/alchemy-turbo-cache/tree/1350143b26b880513dfdae9a7f09e22b836dca04
     title: "alchemy-turbo-cache v0.1.0"
     publisher: "Joel Hooks"
     note: "The extracted cartridge owns the Worker, bucket, writer and reader credentials, protocol tests and read-only handoff."
-    accessed: "2026-11-15"
+    accessed: "2026-12-24"
   - url: https://github.com/vercel/turborepo/blob/v2.11.9/crates/turborepo-api-client/src/lib.rs
     title: "Turbo 2.11.9 API client"
     publisher: "Vercel"
@@ -40,12 +40,12 @@ sources:
 
 ## What it does
 
-[alchemy-turbo-cache v0.1.0](https://github.com/joelhooks/alchemy-turbo-cache/tree/f7991f6e2693ce5b39fcafd1322f0b70caacb4b8) owns a separate Worker, a dedicated R2 bucket, and generated team credentials.
+[alchemy-turbo-cache v0.1.0](https://github.com/joelhooks/alchemy-turbo-cache/tree/1350143b26b880513dfdae9a7f09e22b836dca04) owns a separate Worker, a dedicated R2 bucket, and generated team credentials.
 `packages/turbo-cache` supplies rat-stack's configuration and adoption test.
 The Stack includes the [cartridge](/lore/cartridges) with `yield* turboCache`.
 The local README describes configuration and removal.
 
-The dependency pins Git commit `f7991f6e2693ce5b39fcafd1322f0b70caacb4b8`.
+The dependency pins Git commit `1350143b26b880513dfdae9a7f09e22b836dca04`.
 pnpm prepares its compiled exports during installation through the package-specific `allowBuilds` entry.
 No protocol or credential-handoff implementation remains in rat-stack.
 

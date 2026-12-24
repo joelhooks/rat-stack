@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
-    "@effect/platform-browser": "4.2.0",
+    "@effect/platform-browser": "4.2.2",
     "@rat-stack/auth": "workspace:*",
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/core": "workspace:*",
@@ -34,13 +34,13 @@
     "@rat-stack/observability": "workspace:*",
     "@rat-stack/site": "workspace:*",
     "alchemy": "2.0.0-beta.87",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
-    "@effect/ui-devtools": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.2",
+    "@effect/ui-devtools": "4.2.2",
+    "@effect/vitest": "4.2.2",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.4",
     "htmlparser2": "12.0.0",

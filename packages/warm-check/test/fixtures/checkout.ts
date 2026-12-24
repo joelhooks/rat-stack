@@ -112,7 +112,7 @@ export const makeCheckout = Effect.gen(function* makeCheckout() {
   yield* write(".gitignore", "node_modules\n");
   yield* write(
     "package.json",
-    JSON.stringify({ dependencies: { effect: "4.2.0" }, name: "checkout" })
+    JSON.stringify({ dependencies: { effect: "4.2.2" }, name: "checkout" })
   );
   yield* write("node_modules/.pnpm/lock.yaml", "lockfileVersion: '9.0'\n");
 
@@ -120,7 +120,7 @@ export const makeCheckout = Effect.gen(function* makeCheckout() {
     yield* write(
       `packages/${name}/package.json`,
       JSON.stringify({
-        dependencies: { "@effect/platform-node": "4.2.0", effect: "4.2.0" },
+        dependencies: { "@effect/platform-node": "4.2.2", effect: "4.2.2" },
         name: `@fixture/${name}`,
         type: "module",
       })

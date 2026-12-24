@@ -246,4 +246,4 @@ The DDIA and Newman’s Building Microservices excerpts returned fragments or he
 
 ## Effect source
 
-Effect contributors. _Effect_. The map was drafted against `effect@4.0.5` (commit `7f524e25cfb49a71ac39b0f44278d08d40dda5de`) and checked against `effect@4.0.0`, the template's pin at that time. Its symbols were found again in `effect@4.2.0`, the current pin. See [the Effect map](effect-map.md). All mappings and proposed checks are our reading, not claims that the book authors use or endorse this library.
+Effect contributors. _Effect_. The map was drafted against `effect@4.0.5` (commit `7f524e25cfb49a71ac39b0f44278d08d40dda5de`) and checked against `effect@4.0.0`, the template's pin at that time. On 2026-12-24 we checked the map’s names against the installed `effect@4.2.2` and `@effect/vitest@4.2.2` declarations. See [the Effect map](effect-map.md). All mappings and proposed checks are our reading, not claims that the book authors use or endorse this library.

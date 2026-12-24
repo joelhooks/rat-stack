@@ -14,13 +14,15 @@
           {
             "include": ["src/easing.pure.ts"],
             "options": {
-              "diagnosticSeverity": { "extendsNativeError": "off" }
+              "diagnosticSeverity": {
+                "extendsNativeError": "off"
+              }
             }
           },
           {
             "include": ["src/effect-ui.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/UiSchema#TaggedEnum",
                 "effect/ui/html/HtmlSubscription#onAnimationFrame",
                 "effect/ui/html/HtmlSubscription#onMediaQuery"

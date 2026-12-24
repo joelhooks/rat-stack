@@ -19,13 +19,13 @@
           {
             "include": ["src/ui/command.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/Command#Service"]
+              "allowedExperimentalApis": ["effect/ui/Command#Service"]
             }
           },
           {
             "include": ["src/ui/component.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/Component#noop",
                 "effect/ui/Subscription#make",
                 "effect/ui/html/Html#component",
@@ -36,19 +36,19 @@
           {
             "include": ["src/ui/message.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
+              "allowedExperimentalApis": ["effect/ui/UiSchema#TaggedEnum"]
             }
           },
           {
             "include": ["src/ui/model.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/html/Html#ref"]
+              "allowedExperimentalApis": ["effect/ui/html/Html#ref"]
             }
           },
           {
             "include": ["src/ui/view.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/View#Input",
                 "effect/ui/html/Html#H"
               ]
@@ -57,8 +57,8 @@
           {
             "include": ["test/ui.test.ts"],
             "options": {
-              "allowedUnstableApis": [
-                "@effect/vitest#it",
+              "allowedUnstableApis": ["@effect/vitest#it"],
+              "allowedExperimentalApis": [
                 "effect/ui/Component#noop",
                 "effect/ui/Component#provide",
                 "effect/ui/html/testing/HtmlLocator#role",

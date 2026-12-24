@@ -37,9 +37,9 @@
   "dependencies": {
     "@rat-stack/core": "workspace:*",
     "@types/mdast": "4.0.4",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "htmlparser2": "12.0.0",
-    "mdfx": "github:joelhooks/mdfx#524f7e24ba7a14a65481ad31c24e14df3d59dba6",
+    "mdfx": "github:joelhooks/mdfx#713c614d801f8a2dad4657188324f10337389926",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "remark-stringify": "11.0.0",
@@ -48,8 +48,8 @@
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
-    "@effect/platform-node": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }

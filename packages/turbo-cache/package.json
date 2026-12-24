@@ -26,13 +26,13 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "alchemy": "2.0.0-beta.87",
-    "alchemy-turbo-cache": "github:joelhooks/alchemy-turbo-cache#f7991f6e2693ce5b39fcafd1322f0b70caacb4b8",
-    "effect": "4.2.0"
+    "alchemy-turbo-cache": "github:joelhooks/alchemy-turbo-cache#1350143b26b880513dfdae9a7f09e22b836dca04",
+    "effect": "4.2.2"
   },
   "devDependencies": {
     "@alchemy.run/test": "2.0.0-beta.87",
     "@cloudflare/workers-types": "5.20261129.1",
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.2.2",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

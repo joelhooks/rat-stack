@@ -160,8 +160,8 @@ Code mode is another projection. The model gets `search` for ranked matches with
 ## What is in the stack?
 
 - **pnpm workspaces + Turborepo `2.11.13`**: cached `typecheck` / `test` / `build` across packages from day one.
-- **Effect `4.2.0`**: typed runtime, errors, filesystem service, and the three surfaces the capabilities project onto: `effect/cli`, `effect/http-api` (with `OpenApi.fromApi`), and `effect/ai` (`Toolkit` + `McpServer`).
-- **`@effect/platform-node` `4.2.0`**: Node-backed services; keep adapter and core pins matched.
+- **Effect `4.2.2`**: typed runtime, errors, filesystem service, and the three surfaces the capabilities project onto: `effect/cli`, `effect/http-api` (with `OpenApi.fromApi`), and `effect/ai` (`Toolkit` + `McpServer`).
+- **`@effect/platform-node` `4.2.2`**: Node-backed services; keep adapter and core pins matched.
 - **TypeScript `7.0.2`**: strict module and index-access checks.
 - **tsrs `7.1.0-beta.tsrs6`**: experimental compiler targeting TypeScript `7.1.0-beta` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
 - **XState `6.0.0-beta.12`**: real lifecycle states; do not replace those with boolean soup.
@@ -170,7 +170,7 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **Cloudflare Tunnel cartridge ([`@rat-stack/tunnel`](https://github.com/joelhooks/rat-stack/tree/main/packages/tunnel))**: optional Alchemy declaration for one loopback origin, with ordered ingress, a host-specific cache bypass, and proxied DNS. The connector token stays out of Alchemy state. Rat-stack does not deploy a tunnel.
 - **Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`)**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. See [Web](https://ratstack.sh/systems/web).
 - **Oxlint + Ultracite + Oxfmt**: native lint and format.
-- **Vitest `5.1.2` + `@effect/vitest` `4.2.0`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
+- **Vitest `5.1.2` + `@effect/vitest` `4.2.2`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
 - **`@effect/tsgo` `0.74.1`**: runs TypeScript and Effect diagnostics in `typecheck` and `check` through `effect-tsgo tsrs`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. It also patches TypeScript 7 in `prepare` for `typecheck:tsc`. Patched `tsc` runs through parity on checker bumps, not on every CI run. Report any checker disagreement.
 - **varlock `1.25.0`**: `.env.schema` declares every variable with `@env-spec` decorators; `pnpm check` runs `varlock load`, secrets stay in gitignored `.env.local`.
 - **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), and [Better Auth](https://github.com/better-auth/better-auth) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).

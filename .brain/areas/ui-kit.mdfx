@@ -16,11 +16,11 @@ sources:
     publisher: "effectcn"
     note: "The copyable wrapper for the headless Toggle."
     accessed: "2026-11-29"
-  - url: https://github.com/Effect-TS/effect/blob/b16fde22dd9ade441a56c0b05006b171cf3a31a8/packages/effect/src/ui/kit/Toggle.ts
-    title: "Toggle in Effect 4.2.0"
+  - url: https://github.com/Effect-TS/effect/blob/41ae3ce37fa43400c9ec758dfaaaa07ee7708e82/packages/effect/src/ui/kit/Toggle.ts
+    title: "Toggle in Effect 4.2.2"
     publisher: "Effect"
     note: "The native button and its pressed state."
-    accessed: "2026-12-03"
+    accessed: "2026-12-24"
 ---
 
 Joel chose effectcn components as written on Tailwind v4, using rat-stack’s existing CSS tokens.

@@ -74,9 +74,7 @@ The server forwards `/rpc` to `RpcBackend`, the private Worker that handles RPC 
 
 [Effect UI](/glossary#e) continues the work of Foldkit 0.x. The [announcement](https://ui.effect.website/article.md) says the future full-stack Foldkit will use Effect UI as its frontend.
 
-[Effect 4.2.0](https://github.com/Effect-TS/effect/releases/tag/effect%404.2.0) ships `effect/ui`, `effect/ui/html`, and `effect/ui/kit`. These exports are marked unstable. Rat-stack uses the HTML export for server rendering and hydration, and the testing exports for Stories and Scenes. The separate `@effect/ui-devtools` package matches the Effect version and stays out of the production bundle.
-
-Rat-stack pins the snapshot `e2cb60ec`. A cold install depends on pkg.pr.new retaining those artifacts.
+[Effect 4.2.2](https://github.com/Effect-TS/effect/releases/tag/effect%404.2.2) ships `effect/ui`, `effect/ui/html`, and `effect/ui/kit`. These exports are marked experimental. Rat-stack uses the HTML export for server rendering and hydration, and the testing exports for Stories and Scenes. The separate `@effect/ui-devtools` package matches the Effect version and stays out of the production bundle.
 
 The reader uses generated MDFX content. Build tests check the prerendered excerpts and the public Markdown response. Bundle checks guard against reintroducing Foldkit.
 

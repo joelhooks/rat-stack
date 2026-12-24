@@ -55,7 +55,7 @@
           {
             "include": ["../web/src/client/directory-effect-ui/model.ts"],
             "options": {
-              "allowedUnstableApis": [
+              "allowedExperimentalApis": [
                 "effect/ui/UiSchema#TaggedEnum",
                 "effect/ui/html/Html#ref"
               ]
@@ -64,13 +64,13 @@
           {
             "include": ["../web/src/client/motion/effect-ui-model.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
+              "allowedExperimentalApis": ["effect/ui/UiSchema#TaggedEnum"]
             }
           },
           {
             "include": ["../web/src/client/all-stars-effect-ui/model.ts"],
             "options": {
-              "allowedUnstableApis": ["effect/ui/UiSchema#TaggedEnum"]
+              "allowedExperimentalApis": ["effect/ui/UiSchema#TaggedEnum"]
             }
           },
           {

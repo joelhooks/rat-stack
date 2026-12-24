@@ -54,13 +54,13 @@
     "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/tarpit... run --silent build"
   },
   "dependencies": {
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@alchemy.run/test": "2.0.0-beta.87",
-    "@effect/platform-node": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
     "@types/node": "24.19.4",
     "alchemy": "2.0.0-beta.87",
     "typescript": "7.0.2",
