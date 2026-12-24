@@ -12,6 +12,7 @@ import { INTAKE_TABLE } from "./intake-rows.js";
 export { IntakeBackfill } from "./basin-intake-events.js";
 
 export interface IntakeBasinOptions {
+  readonly catalogTokenVariable?: string | undefined;
   readonly name: string;
 }
 
@@ -24,7 +25,10 @@ export const INTAKE_CATALOG_MAINTENANCE: CatalogMaintenance = {
   },
 };
 
-export const IntakeBasin = ({ name }: IntakeBasinOptions) =>
+export const IntakeBasin = ({
+  catalogTokenVariable,
+  name,
+}: IntakeBasinOptions) =>
   Layer.unwrap(
     Effect.gen(function* buildIntakeBasin() {
       const { bucket, stream } = yield* basinStream(name);
@@ -32,6 +36,7 @@ export const IntakeBasin = ({ name }: IntakeBasinOptions) =>
       if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
         yield* icebergSink({
           bucketName: bucket.bucketName,
+          catalogTokenVariable,
           maintenance: INTAKE_CATALOG_MAINTENANCE,
           name,
           streamName: stream.name,
