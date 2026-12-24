@@ -380,7 +380,7 @@ describe("request capture", () => {
   });
 
   it.effect.prop(
-    "daily mode rotates the IP hash with the day and persistent mode keeps it",
+    "in either mode an address hashes the same all day and differently on another day",
     {
       dayNumber: Arbitrary.schema(
         Schema.Int.check(Schema.isBetween({ maximum: 30_000, minimum: 1 }))
@@ -415,12 +415,8 @@ describe("request capture", () => {
           "203.0.113.7",
         ]);
 
-        if (generated.scenario.mode === "daily") {
-          expect(later).not.toBe(first);
-          expect([first, later]).not.toContain(permanent);
-        } else {
-          expect(later).toBe(first);
-        }
+        expect(later).not.toBe(first);
+        expect([first, later]).not.toContain(permanent);
       }).pipe(
         Effect.provide(
           Layer.merge(memoryEventsLayer("property-salt"), webCryptoLayer)

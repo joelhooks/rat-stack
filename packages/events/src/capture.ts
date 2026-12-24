@@ -19,7 +19,7 @@ import { RequestBodySchema } from "./schemas.js";
 import { VisitorSalt } from "./visitor-salt.js";
 import {
   VISITOR_COOKIE,
-  identitySalt,
+  daySalt,
   resolveVisitor,
   saltedHash,
 } from "./visitor.js";
@@ -59,7 +59,7 @@ const recordRequest = Effect.fnUntraced(function* recordRequest<RB>(
   });
 
   const day = receivedAt.slice(0, 10);
-  const salt = yield* identitySalt(permanentSalt, options.identityMode, day);
+  const salt = yield* daySalt(permanentSalt, day);
 
   const visitor = yield* resolveVisitor({
     cookie: request.cookies[VISITOR_COOKIE],
