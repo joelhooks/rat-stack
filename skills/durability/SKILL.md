@@ -105,7 +105,7 @@ If no durable record exists, call the work best-effort. A running fiber, an in-m
 
 ## Principles, ranked
 
-Rank by risk of lost work, repeated effects, and cascading failure. The numbers are this skill's priorities, not a ranking from the books. Every Effect answer below exists in the pinned 4.2.2; the Effect map shows the check.
+Rank by risk of lost work, repeated effects, and cascading failure. The numbers are this skill's priorities, not a ranking from the books. The Effect map records which API names we checked against the 4.2.2 declarations on 2026-12-24.
 
 1. **Persist accepted intent and recovery progress. Name the backend.**
    - Failure prevented: A healthy restarted worker silently loses accepted work.

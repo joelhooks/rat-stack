@@ -76,8 +76,6 @@ The server forwards `/rpc` to `RpcBackend`, the private Worker that handles RPC 
 
 [Effect 4.2.2](https://github.com/Effect-TS/effect/releases/tag/effect%404.2.2) ships `effect/ui`, `effect/ui/html`, and `effect/ui/kit`. These exports are marked experimental. Rat-stack uses the HTML export for server rendering and hydration, and the testing exports for Stories and Scenes. The separate `@effect/ui-devtools` package matches the Effect version and stays out of the production bundle.
 
-Rat-stack pins the snapshot `e2cb60ec`. A cold install depends on pkg.pr.new retaining those artifacts.
-
 The reader uses generated MDFX content. Build tests check the prerendered excerpts and the public Markdown response. Bundle checks guard against reintroducing Foldkit.
 
 ## The standard
