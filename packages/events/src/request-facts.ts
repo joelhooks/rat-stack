@@ -1,5 +1,3 @@
-import { Result } from "effect";
-
 export const CAPTURED_QUERY_KEYS: ReadonlySet<string> = new Set([
   "ref",
   "utm_campaign",
@@ -13,7 +11,7 @@ const MAX_VALUES_PER_KEY = 10;
 
 const MAX_VALUE_LENGTH = 512;
 
-const EMAIL = /[^\s/]+@[^\s@/]+\.[^\s@/]+/u;
+const EMAIL = /[^\s/]@[^\s@/]+\.[^\s@/]/u;
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
@@ -33,10 +31,11 @@ const DIGITS = /\d/gu;
 
 const TOKEN_MIN_LENGTH = 16;
 
+const ASCII_ESCAPE = /%[0-7][\da-f]/giu;
+
 const decoded = (text: string) =>
-  Result.getOrElse(
-    Result.try(() => decodeURIComponent(text)),
-    () => text
+  text.replaceAll(ASCII_ESCAPE, (escape) =>
+    String.fromCodePoint(Number.parseInt(escape.slice(1), 16))
   );
 
 const holdsEmail = (text: string) =>
@@ -80,11 +79,14 @@ const maskSegment = (raw: string) => {
     return ":email";
   }
 
-  return UUID.test(segment) ||
-    (NUMERIC_ID.test(segment) && !YEAR.test(segment)) ||
-    isToken(segment)
-    ? ":id"
-    : raw;
+  const ending = FILE_EXTENSION.exec(segment)?.[0] ?? "";
+  const name = segment.slice(0, segment.length - ending.length);
+
+  if (UUID.test(name) || (NUMERIC_ID.test(name) && !YEAR.test(name))) {
+    return `:id${ending}`;
+  }
+
+  return isToken(segment) ? ":id" : raw;
 };
 
 export const maskedPath = (path: string) =>
