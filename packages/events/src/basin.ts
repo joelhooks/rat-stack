@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { basinStream, icebergSink } from "@rat-stack/basin";
+import type { CatalogMaintenance } from "@rat-stack/basin";
 import {
   EventSink,
   EventSinkError,
@@ -21,6 +22,14 @@ export interface BasinOptions {
 }
 
 export const EVENTS_TABLE = "events_raw";
+
+export const EVENTS_CATALOG_MAINTENANCE: CatalogMaintenance = {
+  snapshotExpiration: {
+    maxSnapshotAge: "7d",
+    minSnapshotsToKeep: 1,
+    state: "enabled",
+  },
+};
 
 const encodeRawEvent = Schema.encodeEffect(RawEventSchema);
 
@@ -49,6 +58,7 @@ export const Basin = ({ id }: BasinOptions) =>
       if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
         yield* icebergSink({
           bucketName: bucket.bucketName,
+          maintenance: EVENTS_CATALOG_MAINTENANCE,
           name: `${id}Events`,
           streamName: stream.name,
           table: EVENTS_TABLE,
