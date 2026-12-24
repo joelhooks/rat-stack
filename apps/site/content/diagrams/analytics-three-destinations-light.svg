@@ -25,7 +25,7 @@
     <rect x="480" y="179" width="458" height="190" rx="9" fill="none" stroke="#1e293b" stroke-width="2.5" />
     <path transform="translate(506 196)" d="M4 15H16V4H29 M16 15V27H29 M24 0L29 4L24 8 M24 23L29 27L24 31" fill="none" stroke="#b20f60" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" />
     <text x="556" y="222" font-size="29" fill="#1e293b" font-weight="bold">withEventCapture</text>
-    <text x="506" y="264" font-size="25" fill="#1e293b">Strip sensitive query keys</text>
+    <text x="506" y="264" font-size="25" fill="#1e293b">Keep only six query keys</text>
     <text x="506" y="305" font-size="25" fill="#1e293b">Coarse geo · salted IP hash</text>
     <text x="506" y="346" font-size="25" fill="#b20f60">EventSink</text>
   </g>

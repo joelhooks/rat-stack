@@ -1,6 +1,6 @@
 # Events cartridge
 
-`@rat-stack/events` records one `request` event for each HTTP request. It owns request capture and its privacy rules: visitor ids, the visitor salt, the `daily` and `persistent` identity modes, query redaction, and geography limits.
+`@rat-stack/events` records one `request` event for each HTTP request. It owns request capture and its privacy rules: visitor ids, the visitor salt, the `daily` and `persistent` identity modes, the list of query keys it keeps, path masking, and geography limits.
 
 The rest of the repo sees only ports in `@rat-stack/core`:
 

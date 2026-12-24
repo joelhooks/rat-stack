@@ -5,6 +5,7 @@ import {
   RawEventSchema,
 } from "@rat-stack/core/event-sink";
 import type { IdentityMode, RawEvent } from "@rat-stack/core/event-sink";
+import { webCryptoLayer } from "@rat-stack/core/web-crypto";
 import { Effect, Layer, Option, Schema } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 import * as Cookies from "effect/http/Cookies";
@@ -18,6 +19,7 @@ import {
   UNCAPTURED_PATHS,
   VISITOR_COOKIE,
   VisitorSalt,
+  saltedHash,
   withEventCapture,
 } from "../src/index.js";
 import { EventSinkMemory, memoryEventsLayer } from "../src/memory.js";
@@ -324,6 +326,33 @@ describe("request capture", () => {
   );
 
   it.effect.prop(
+    "a private id in the address or the referrer never lands in an event",
+    {
+      generated: exchange,
+      secret: Arbitrary.schema(
+        Schema.Literals([
+          "ada@example.test",
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "dGhpc0lzQVRva2VuMTIz",
+        ])
+      ),
+    },
+    ({ generated, secret }) =>
+      Effect.gen(function* maskPath() {
+        yield* respond({ ...generated, path: ["orders", secret, "edit"] });
+
+        const event = yield* onlyEvent(yield* (yield* EventSinkMemory).events);
+
+        const body = yield* Schema.decodeUnknownEffect(RequestBodySchema)(
+          event.body
+        );
+
+        expect(body.path).toMatch(/^\/orders\/:(?:email|id)\/edit$/u);
+        expect(JSON.stringify(event)).not.toContain(secret);
+      }).pipe(Effect.provide(memoryEventsLayer("property-salt")))
+  );
+
+  it.effect.prop(
     "a failing sink never changes the response",
     { generated: exchange },
     ({ generated }) =>
@@ -381,11 +410,21 @@ describe("request capture", () => {
         expect(later).toBeDefined();
         expect(sameDay).toBe(first);
 
+        const permanent = yield* saltedHash("property-salt", [
+          "ip",
+          "203.0.113.7",
+        ]);
+
         if (generated.scenario.mode === "daily") {
           expect(later).not.toBe(first);
+          expect([first, later]).not.toContain(permanent);
         } else {
           expect(later).toBe(first);
         }
-      }).pipe(Effect.provide(memoryEventsLayer("property-salt")))
+      }).pipe(
+        Effect.provide(
+          Layer.merge(memoryEventsLayer("property-salt"), webCryptoLayer)
+        )
+      )
   );
 });
