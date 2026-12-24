@@ -743,6 +743,12 @@
       "reason": "Suite test allowance for public source reads and lore graph traversal."
     }
   ],
+  "packages/mailwatch/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for generated watch histories that reopen a SQLite store at every step; one passes five seconds on a loaded machine."
+    }
+  ],
   "packages/motion/vitest.config.ts": [
     {
       "budget": ["config", ["test"], "testTimeout", "30000"],
