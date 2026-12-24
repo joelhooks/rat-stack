@@ -5,11 +5,11 @@ group: system
 terms:
   - "mdfx"
 sources:
-  - url: https://github.com/joelhooks/mdfx/tree/1324c5614cf0ea35a318058e0ecc6260d713743e
-    title: "MDFX v0.3.5 compiler source and tests"
+  - url: https://github.com/joelhooks/mdfx/tree/40ee6a561f77cd6933f9cdb1a6920a63b1af7eab
+    title: "MDFX v0.3.6 compiler source and tests"
     publisher: "GitHub joelhooks/mdfx"
     note: "The grammar, parser, registry, markup emission, and migration contract."
-    accessed: "2026-11-28"
+    accessed: "2026-12-24"
 ---
 
 ## What it does
@@ -30,7 +30,7 @@ MDFX is Markdown with YAML frontmatter, GitHub-style alerts, and registered comp
 
 Existing MCP resource keys keep their `.svx` suffix. The keys identify published resources; the `.mdfx` path identifies the file to edit.
 
-Rat-stack pins the [built MDFX release](https://github.com/joelhooks/mdfx/tree/524f7e24ba7a14a65481ad31c24e14df3d59dba6). Each version bump pins a new release commit.
+Rat-stack pins the [built MDFX release](https://github.com/joelhooks/mdfx/tree/713c614d801f8a2dad4657188324f10337389926). Each version bump pins a new release commit.
 
 - Run `pnpm --filter @rat-stack/site build` to compile the site corpus with that pin.
 - Run `pnpm --filter @rat-stack/site exec vitest run test/component-registry.test.ts test/reference-components.test.ts` to check the active registry and reader references.

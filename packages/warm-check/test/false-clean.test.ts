@@ -142,7 +142,7 @@ it.layer(platformLayer)("false-clean traps", (test) => {
         yield* checkout.remove("node_modules/effect");
         yield* checkout.write(
           "node_modules/effect/package.json",
-          JSON.stringify({ name: "effect", version: "4.2.0" })
+          JSON.stringify({ name: "effect", version: "4.2.2" })
         );
         yield* checkout.write(
           "node_modules/effect/dist/index.d.ts",

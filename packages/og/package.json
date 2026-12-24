@@ -17,12 +17,12 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "satori": "0.64.3"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
     "vitest": "5.1.2"
   }
 }

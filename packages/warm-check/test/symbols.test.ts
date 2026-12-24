@@ -42,7 +42,7 @@ it.layer(platformLayer)("pinned declarations", (test) => {
             kind: "const",
             package: "effect",
             stability: "stable",
-            version: "4.2.0",
+            version: "4.2.2",
           });
           expect(path.resolve(checkout.root, read.location)).toBe(
             `${file}:${lineOf(installed, "export declare const retry: {")}`
@@ -95,7 +95,7 @@ it.layer(platformLayer)("pinned declarations", (test) => {
           {
             kind: "const",
             module: "@effect/platform-node/NodeSocket",
-            version: "4.2.0",
+            version: "4.2.2",
           },
         ]);
 
@@ -152,7 +152,7 @@ it.layer(platformLayer)("pinned declarations", (test) => {
         yield* checkout.write(
           "package.json",
           JSON.stringify({
-            dependencies: { effect: "4.2.0", mixed: "1.0.0" },
+            dependencies: { effect: "4.2.2", mixed: "1.0.0" },
             name: "checkout",
           })
         );
