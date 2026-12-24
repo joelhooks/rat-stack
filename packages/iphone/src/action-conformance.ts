@@ -165,17 +165,11 @@ const checkStep = Effect.fnUntraced(function* checkStep(
     elements: driver.elements.bind(driver),
     currentApp: driver.currentApp.bind(driver),
     listApps: driver.listApps.bind(driver),
-    tap: driver.tap.bind(driver),
     tapElement: driver.tapElement.bind(driver),
-    longPress: driver.longPress.bind(driver),
-    swipe: driver.swipe.bind(driver),
-    typeText: driver.typeText.bind(driver),
     pressButton: driver.pressButton.bind(driver),
     launchApp: driver.launchApp.bind(driver),
     terminateApp: driver.terminateApp.bind(driver),
-    openUrl: driver.openUrl.bind(driver),
     unlock: driver.unlock.bind(driver),
-    batch: driver.batch.bind(driver),
     inspectAct: driver.inspectAct.bind(driver),
     commitAct: Effect.fnUntraced(function* observeReceipt(input) {
       const receipt = yield* driver.commitAct(input);
