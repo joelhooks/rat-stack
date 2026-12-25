@@ -743,6 +743,12 @@
       "reason": "Suite test allowance for public source reads and lore graph traversal."
     }
   ],
+  "packages/mailwatch-gmail-mirror/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for generated mailboxes that each build a SQLite mirror on disk; 40 runs pass five seconds on a loaded machine."
+    }
+  ],
   "packages/mailwatch/vitest.config.ts": [
     {
       "budget": ["config", ["test"], "testTimeout", "30000"],

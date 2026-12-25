@@ -128,7 +128,7 @@ A child project replaces this section on day one with its own product rules. The
 Workspace `package.json` files declare the pinned stack. [README.md](./README.md#what-is-in-the-stack) summarizes it. Keep dependencies exact. Repo-local config wins. Record drift instead of silently migrating the project.
 
 - pnpm workspaces + Turborepo (`apps/*`, `packages/*`)
-- Node `>=24.18.0` and pnpm `11.29.0`; do not replace pnpm with Bun or npm for installs
+- Node `>=24.22.1` and pnpm `11.29.0`; do not replace pnpm with Bun or npm for installs
 - Effect `4.2.2` and `@effect/platform-node` `4.2.2`. Every Effect package resolves to one runtime. Crypto lives in `effect/crypto/*`: `SecureRandom` and `Digest` replace the removed `effect/Crypto`, and `NodeServices` no longer provides them.
 - XState `6.0.0-beta.15` for finite lifecycles, retries, cancellation, and resumability
 - `@xstate/effect` `1.0.0-beta.7` bridges the two: machines run as scoped Effects via `createEffectActor`, side effects are declared `createEffectLogic` actors. `vendor/README.md` keeps the rules for the next unpublished pin
