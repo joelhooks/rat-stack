@@ -11,11 +11,11 @@ terms:
   - "lifecycles are machines"
   - "lifecycle machine"
 sources:
-  - url: https://unpkg.com/@xstate/effect@1.0.0-beta.4/dist/xstate-effect-oxlint.js
-    title: "@xstate/effect 1.0.0-beta.4 oxlint plugin"
+  - url: https://unpkg.com/@xstate/effect@1.0.0-beta.7/dist/xstate-effect-oxlint.js
+    title: "@xstate/effect 1.0.0-beta.7 oxlint plugin"
     publisher: "unpkg"
     note: "no-inline-effect reports Effects returned from inline enq callbacks and inline Effect logic passed to enq.spawn."
-    accessed: "2026-11-16"
+    accessed: "2026-12-25"
   - url: https://github.com/joelhooks/rat-stack/blob/main/AGENTS.md
     title: "rat-stack/AGENTS.md at main · joelhooks/rat-stack · GitHub"
     publisher: "GitHub joelhooks/rat-stack"

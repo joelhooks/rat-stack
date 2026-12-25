@@ -165,8 +165,8 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **pnpm workspaces + Turborepo `2.11.13`**: cached `typecheck` / `test` / `build` across packages from day one.
 - **Effect `4.2.2`**: typed runtime, errors, filesystem service, and the three surfaces the capabilities project onto: `effect/cli`, `effect/http-api` (with `OpenApi.fromApi`), and `effect/ai` (`Toolkit` + `McpServer`).
 - **`@effect/platform-node` `4.2.2`**: Node-backed services; keep adapter and core pins matched.
-- **TypeScript `7.0.2`**: strict module and index-access checks.
-- **tsrs `7.1.0-beta.tsrs6`**: experimental compiler targeting TypeScript `7.1.0-beta` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
+- **TypeScript `7.1.2`**: strict module and index-access checks.
+- **tsrs `7.1.0`**: experimental compiler targeting TypeScript `7.1.2` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
 - **XState `6.0.0-beta.15`**: real lifecycle states; do not replace those with boolean soup.
 - **`@xstate/effect` `1.0.0-beta.7`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
 - **Alchemy `2.0.0-beta.87`**: [Infrastructure as Effects](https://alchemy.run): `apps/infra/alchemy.run.ts` is the Stack; cloud providers come from `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql`; `pnpm infra:plan` / `infra:deploy` / `infra:destroy`; auth via `pnpm alchemy profile edit`.
@@ -174,7 +174,7 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`)**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. See [Web](https://ratstack.sh/systems/web).
 - **Oxlint + Ultracite + Oxfmt**: native lint and format.
 - **Vitest `5.1.2` + `@effect/vitest` `4.2.2`**: `it.effect` and `it.layer` for every Effect test; running Effects by hand in a test file is a lint error.
-- **`@effect/tsgo` `0.74.1`**: runs TypeScript and Effect diagnostics in `typecheck` and `check` through `effect-tsgo tsrs`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. It also patches TypeScript 7 in `prepare` for `typecheck:tsc`. Patched `tsc` runs through parity on checker bumps, not on every CI run. Report any checker disagreement.
+- **`@effect/tsgo` `0.79.0`**: runs TypeScript and Effect diagnostics in `typecheck` and `check` through `effect-tsgo tsrs`. Effect warnings fail because `ignoreEffectWarningsInTscExitCode` stays false. It also patches TypeScript 7 in `prepare` for `typecheck:tsc`. Patched `tsc` runs through parity on checker bumps, not on every CI run. Report any checker disagreement.
 - **varlock `1.25.0`**: `.env.schema` declares every variable with `@env-spec` decorators; `pnpm check` runs `varlock load`, secrets stay in gitignored `.env.local`.
 - **Vendored agent sources**: Effect, [effect-solutions](https://github.com/kitlangton/effect-solutions), XState, [Alchemy](https://github.com/alchemy-run/alchemy), and [Better Auth](https://github.com/better-auth/better-auth) via `./scripts/vendor-agent-sources.sh`, each at the ref its workspace pin names (not x-algorithm; that stays app-specific).
 - **Agent fence**: Lefthook checks the staged tree before a commit. Pi, Cursor and Claude hooks block `git … --no-verify`.
@@ -184,7 +184,7 @@ Every dependency is pinned exactly. Review pin upgrades as stack changes.
 ## Commands
 
 - **`pnpm typecheck`**: Check TypeScript and Effect diagnostics with `effect-tsgo tsrs`
-- **`pnpm typecheck:tsc`**: Run patched TypeScript `7.0.2` / `@effect/tsgo` `0.74.1`; runs at checker bumps, not in CI
+- **`pnpm typecheck:tsc`**: Run patched TypeScript `7.1.2` / `@effect/tsgo` `0.79.0`; runs at checker bumps, not in CI
 - **`pnpm typecheck:fast`**: Fast feedback with tsrs; no Effect diagnostics; `pnpm check` stays the gate
 - **`pnpm typecheck:parity`**: Compare `effect-tsgo tsrs` and patched `tsc` errors and exit verdicts, including `TS377xxx`; also compare plain tsrs with Effect-only codes excluded
 - **`pnpm bump:checkers`**: Bump both exact checker pins to npm latest, report whether the bundled and plain tsrs versions match, and run both parity pairs

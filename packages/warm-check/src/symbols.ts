@@ -1,12 +1,12 @@
 import { Effect, FileSystem, Option, Path } from "effect";
-import { SyntaxKind } from "typescript/unstable/ast";
-import type { Node, SourceFile } from "typescript/unstable/ast";
-import { SymbolFlags } from "typescript/unstable/async";
+import { SyntaxKind } from "typescript/ast";
+import type { Node, SourceFile } from "typescript/ast";
+import { SymbolFlags } from "typescript/async";
 import type {
   Project,
   Snapshot,
   Symbol as CompilerSymbol,
-} from "typescript/unstable/async";
+} from "typescript/async";
 
 import { scanCheckout } from "./checkout.js";
 import type { CompilerLink } from "./compiler-link.js";
