@@ -1,16 +1,18 @@
 ---
-title: "Wide events: one row per unit of work, in Basin"
+title: "Spoor: one wide event per unit of work"
 type: "project"
 status: "approved"
 created_at: "2026-12-24"
 privacy: "public"
 ---
 
-# Wide events: one row per unit of work, in Basin
+# Spoor: one wide event per unit of work
 
-Request analytics already lands in Basin. This project adds a second kind of row: one wide event for each unit of work an app does, such as an MCP tool call, a consent check or a delivery between nodes. Someone asking "why was this agent refused?" gets the answer from one SQL query.
+**Spoor** is our analytics package. **Basin** is the Cloudflare service it stores events in: Basin Pipelines, Catalog and SQL.
 
-The goal is a cartridge any app can add in a few lines: a durable store, private by its types, with its loss visible. It serves our own sites and the customers of our products alike, so nothing in it names one app.
+Request analytics already lands there. This project adds a second kind of row: one wide event for each unit of work an app does, such as an MCP tool call, a consent check or a delivery between nodes. Someone asking "why was this agent refused?" gets the answer from one SQL query.
+
+The goal is a package any app can add in a few lines: a durable store, private by its types, with its loss visible. It serves our own sites and the customers of our products alike, so nothing in it names one app.
 
 ## Where it stands
 
@@ -20,13 +22,15 @@ As of December 24, 2026, the package is built and merged: the contract, sender, 
 
 ## Where it lives
 
-The contract goes in [`alchemy-analytics`](https://github.com/joelhooks/alchemy-analytics), as the entry point `alchemy-analytics/wide`. That package already has the Basin layer, the ingest route, the Node sink and the in-memory sink. It is public and installs from any repo. A `packages/*` cartridge here would not reach an app outside this workspace.
+The contract is in Spoor, as the entry point `@rat-stack/spoor/wide`. The package used to be called `alchemy-analytics`, and [its repository](https://github.com/joelhooks/alchemy-analytics) still is. It already has the storage layer, `Spoor({ id })`, the ingest route, the Node sink and the in-memory sink. It is public and installs from any repo. A `packages/*` cartridge here would not reach an app outside this workspace.
 
-`packages/events` and `packages/basin` keep their resource IDs and table.
+`packages/events` and `packages/basin` keep their names, resource IDs and table. `packages/basin` declares Cloudflare Basin storage, so its name is right.
 
-## What Basin is for
+Storage is named from the `id` an app passes in, never from the product. Changing the product's name moved nothing.
 
-- **Basin** answers questions asked later. Rows are readable a few minutes after the work.
+## What Spoor is for
+
+- **Spoor** answers questions asked later. Rows are readable a few minutes after the work.
 - **Effect spans** show one trace while someone debugs it.
 - **Metrics and logs** drive live alerts. Metric labels carry only dashboard filters, never ids.
 
@@ -38,8 +42,8 @@ This is not an audit log. An app can die before it sends. A permission system ke
 
 - **Accepted is kept.** The collector answers "accepted" only after Cloudflare confirms the stream holds the rows. A stream is a [durable queue](https://developers.cloudflare.com/basin-pipelines/streams/), so a slow or failed pipeline behind it does not lose them.
 - **Before that, the app tries again** a fixed number of times within a deadline. Every try carries the same `messageId`, so a repeat counts once.
-- **A fact nobody may lose does not start here.** Its owner writes it to its own database first. Basin gets a copy that can be rebuilt.
-- **Storage outlives the code.** Removing the cartridge keeps the bucket, stream and table.
+- **A fact nobody may lose does not start here.** Its owner writes it to its own database first. Spoor gets a copy that can be rebuilt.
+- **Storage outlives the code.** Removing the package keeps the bucket, stream and table.
 - **Loss shows.** The counts under "Loss" say how much and where.
 
 ## The event
@@ -162,10 +166,10 @@ It cannot see events lost at either end of the window. The first version of the 
 
 ## Delivery speed over time
 
-A creator wants to see whether their email is getting faster. Basin is not where that is worked out. A percentile with rows missing is wrong and does not look wrong.
+A creator wants to see whether their email is getting faster. Spoor is not where that is worked out. A percentile with rows missing is wrong and does not look wrong.
 
 - **The email engine owns it.** Its database holds every delivery event. It keeps a daily total past the 90 days it holds raw events, and answers one read with counts only.
-- **Basin may hold a copy** of each finished daily total, for wider questions. The copy can always be rebuilt from the engine.
+- **Spoor may hold a copy** of each finished daily total, for wider questions. The copy can always be rebuilt from the engine.
 - **Totals store counts in fixed time buckets**, not percentiles. Percentiles from two days cannot be averaged; bucket counts can be added.
 
 The words mean the same thing in the engine, the copy and what a creator reads:
@@ -180,7 +184,7 @@ The words mean the same thing in the engine, the copy and what a creator reads:
 
 ## Tenants
 
-Cloudflare allows [20 streams, 20 sinks and 20 pipelines per account](https://developers.cloudflare.com/basin-pipelines/platform/limits/), shared by every project and stage. One set per customer would stop there, so the cartridge has two shapes with one contract:
+Cloudflare allows [20 streams, 20 sinks and 20 pipelines per account](https://developers.cloudflare.com/basin-pipelines/platform/limits/), shared by every project and stage. One set per customer would stop there, so Spoor has two shapes with one contract:
 
 - **Shared, for a product's customers.** The product runs one set. The collector sets `tenant` from the credential. No customer gets a Basin token: each reads through the product's own API, which adds the tenant from the caller's credential. Every customer still has their own hash keys.
 - **Dedicated, for a tenant who queries the table directly.** It has its own bucket, stream, catalog, sink, pipeline and tokens. Storage reads can be limited [to one bucket, not one table](https://developers.cloudflare.com/basin-catalog/platform/role-based-access-control/#r2-storage-permissions). Basin SQL can't be limited to a bucket, so this tenant reads through an Iceberg engine with a one-bucket token. If they need Basin SQL, they need their own Cloudflare account.
@@ -189,9 +193,9 @@ Moving a tenant from shared to dedicated copies their rows and changes one crede
 
 ### Keeping customers apart in the shared shape
 
-A separate bucket cannot be read by mistake. A shared one can, so the cartridge guards it:
+A separate bucket cannot be read by mistake. A shared one can, so Spoor guards it:
 
-1. **One reader.** The cartridge exports the only function that queries the table. App code never writes SQL against it, and a boundary test holds that.
+1. **One reader.** Spoor exports the only function that queries the table. App code never writes SQL against it, and a boundary test holds that.
 2. **The scope comes from a credential,** never from a parameter. A customer's own credential names the customer. A product's credential sends for all of them, so the product names the customer from the caller it has just authenticated, and the collector checks that the customer is the product's. A missing or empty tenant is refused. "All tenants" is a separate scope that only an operator's credential can make.
 3. **Two checks.** The query filters by tenant before it removes repeats, so one customer's `messageId` cannot hide another's row. Then every returned row, coverage rows included, is checked against the scope, so every report groups by tenant and returns it. One wrong row fails the whole read and raises an alarm.
 4. **The tenant is in every key and hash,** so a missed filter still cannot merge two customers.
@@ -252,21 +256,22 @@ With no collector URL or secret, the sink does nothing and the app runs unchange
 
 Done:
 
-1. `alchemy-analytics` runs on Effect 4.2.
+1. The package runs on Effect 4.2.
 2. The contract, `observe`, the off switch and property tests.
 3. The once-per-request sender, and the collector.
 4. The guarded reader and its crossing test.
 5. The delete tool, the sweep and the daily clean-up job.
 6. The resource plan for the first shared table, approved by the owner on December 24, 2026.
+7. The name. The owner picked Spoor the same day.
 
 Next:
 
-7. Make the bucket and its clean-up token. Then review the rest of the stack before it is created.
-8. After 7: create the table, read its clean-up settings back, and send one marked event.
-9. After 8: start the made-up customer's erase. It takes about 10 days, and only the promise in "When an erase is finished" waits for it.
-10. After 8: put the daily job on a timer, and see its alarm go off.
-11. After 10: switch the first outside app on, and check its counts for a day. Then offer it to others.
-12. After 11: one setup guide and one check command, tried by someone who has not seen this page.
+8. Make the bucket and its clean-up token. Then review the rest of the stack before it is created.
+9. After 8: create the table, read its clean-up settings back, and send one marked event.
+10. After 9: start the made-up customer's erase. It takes about 10 days. The promise in "When an erase is finished" waits for it, and so does any public website. The first outside app does not.
+11. After 9: put the daily job on a timer, and see its alarm go off.
+12. After 11: switch the first outside app on, and check its counts for a day. Then offer it to others.
+13. After 12: one setup guide and one check command, tried by someone who has not seen this page.
 
 In this repo, `events_raw` now expires old snapshots, keeps only listed query keys, masks private values in stored paths, and hashes IP addresses with a new salt each day. Its sweep has been run by hand. The daily timer is still to do.
 
