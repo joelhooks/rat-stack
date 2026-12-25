@@ -33,7 +33,9 @@ Set these where you deploy. `.env.schema` describes each one.
 - **Desks:** `DECISION_DESK_TOKENS`, a comma-separated list of `<deskName>:<token>`. List a desk twice while you rotate its token.
 - **Side chat:** a signed token for one card and one thread. Mint it with `mintSideChatToken` from `@rat-stack/decision-server/side-chat-token` and `DECISION_SIDE_CHAT_SECRET`. It is an HS256 JWT with `decisionId`, `threadId`, `iat`, `exp` and the audience `decision-side-chat`. It stops working at `exp`, or after 24 hours if that is sooner.
 
-Every secret needs at least 32 characters, and no two roles may share one. A bad setting stops the deploy. If one reaches a running Worker, every private route answers `401`.
+To rotate T3 Server's logins without a gap, put the new values in `DECISION_PERSON_ACTION_TOKEN_NEXT` and `DECISION_SIDE_CHAT_SECRET_NEXT` and deploy. The Worker then accepts the old and new value for each role. Move T3 Server to the new values and check a card. Then put the new values in the main settings, empty the `_NEXT` ones and deploy again. Side chats opened with the old secret end at that point.
+
+Every secret needs at least 32 characters, and no value may be set twice. A bad setting stops the deploy. If one reaches a running Worker, every private route answers `401`.
 
 The stack does not create the Access application. If Access covers the whole host, T3 Server, Switchboard and the desks also need an Access service token to reach the Worker. An Access sign-in is ignored on requests from another origin, and it never opens `/ws` by itself. Browsers use a ticket.
 
