@@ -48,9 +48,9 @@ export const access = {
 export const credentials: DecisionCredentials = {
   ...noCredentials,
   access: Option.some(access),
-  personAction: Option.some(Redacted.make(tokens.personAction)),
+  personAction: [Redacted.make(tokens.personAction)],
   switchboard: Option.some(Redacted.make(tokens.switchboard)),
-  sideChat: Option.some(Redacted.make(tokens.sideChat)),
+  sideChat: [Redacted.make(tokens.sideChat)],
   desks: [
     { deskName: "press", token: Redacted.make(tokens.press) },
     { deskName: "studio", token: Redacted.make(tokens.studio) },

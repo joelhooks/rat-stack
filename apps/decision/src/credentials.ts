@@ -7,7 +7,8 @@ const problems = {
   incomplete: "Its partner settings are missing, so nothing can be checked",
   malformed: "It does not have the expected form",
   short: `A secret under ${String(minimumSecretLength)} characters can be guessed`,
-  shared: "One secret used for two roles gives both callers the wider role",
+  shared:
+    "One secret set twice gives two roles the wider access, or rotates nothing",
 } as const;
 
 export class InvalidCredentials extends Schema.TaggedError<
@@ -24,8 +25,10 @@ export class InvalidCredentials extends Schema.TaggedError<
 
 const names = {
   personAction: "DECISION_PERSON_ACTION_TOKEN",
+  personActionNext: "DECISION_PERSON_ACTION_TOKEN_NEXT",
   switchboard: "DECISION_SWITCHBOARD_TOKEN",
   sideChat: "DECISION_SIDE_CHAT_SECRET",
+  sideChatNext: "DECISION_SIDE_CHAT_SECRET_NEXT",
   desks: "DECISION_DESK_TOKENS",
   wakeHmac: "DECISION_WAKE_HMAC_SECRET",
   audience: "CF_ACCESS_AUD",
@@ -47,8 +50,10 @@ const textSetting = (name: string) =>
 
 const decisionSettings = Effect.all({
   personAction: secretSetting(names.personAction),
+  personActionNext: secretSetting(names.personActionNext),
   switchboard: secretSetting(names.switchboard),
   sideChat: secretSetting(names.sideChat),
+  sideChatNext: secretSetting(names.sideChatNext),
   desks: secretSetting(names.desks),
   wakeHmac: secretSetting(names.wakeHmac),
   audience: textSetting(names.audience),
@@ -79,18 +84,18 @@ export interface WakeEndpoint {
 
 export interface DecisionCredentials {
   readonly access: Option.Option<AccessCredential>;
-  readonly personAction: Secret;
+  readonly personAction: readonly Redacted.Redacted[];
   readonly switchboard: Secret;
-  readonly sideChat: Secret;
+  readonly sideChat: readonly Redacted.Redacted[];
   readonly desks: readonly DeskCredential[];
   readonly wake: Option.Option<WakeEndpoint>;
 }
 
 export const noCredentials: DecisionCredentials = {
   access: Option.none(),
-  personAction: Option.none(),
+  personAction: [],
   switchboard: Option.none(),
-  sideChat: Option.none(),
+  sideChat: [],
   desks: [],
   wake: Option.none(),
 };
@@ -213,7 +218,14 @@ const refuseUnsafeSecrets = Effect.fnUntraced(function* refuseUnsafeSecrets(
 
 export const parseCredentials = Effect.fn("DecisionCredentials.parse")(
   function* parseCredentials(settings: Settings) {
-    const { personAction, sideChat, switchboard, wakeHmac } = settings;
+    const {
+      personAction,
+      personActionNext,
+      sideChat,
+      sideChatNext,
+      switchboard,
+      wakeHmac,
+    } = settings;
 
     const desks = yield* Effect.forEach(
       Option.match(settings.desks, {
@@ -225,8 +237,10 @@ export const parseCredentials = Effect.fn("DecisionCredentials.parse")(
 
     yield* refuseUnsafeSecrets([
       { setting: names.personAction, secret: personAction },
+      { setting: names.personActionNext, secret: personActionNext },
       { setting: names.switchboard, secret: switchboard },
       { setting: names.sideChat, secret: sideChat },
+      { setting: names.sideChatNext, secret: sideChatNext },
       { setting: names.wakeHmac, secret: wakeHmac },
       ...desks.map(({ token }) => ({
         setting: names.desks,
@@ -236,9 +250,9 @@ export const parseCredentials = Effect.fn("DecisionCredentials.parse")(
 
     const credentials: DecisionCredentials = {
       access: yield* parseAccess(settings),
-      personAction,
+      personAction: [personAction, personActionNext].flatMap(Option.toArray),
       switchboard,
-      sideChat,
+      sideChat: [sideChat, sideChatNext].flatMap(Option.toArray),
       desks,
       wake: yield* parseWake(settings),
     };
