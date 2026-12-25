@@ -33,21 +33,21 @@ sources:
     publisher: "David Khourshid · Stately docs"
     note: "Graph traversal concepts and the v5 createTestModel example."
     accessed: "2026-12-05"
-  - url: https://github.com/statelyai/xstate/blob/b40d5a7830da41a46ae658702832883e5ceae0b8/packages/core/src/graph/index.ts
-    title: "XState 6.0.0-beta.8 graph exports"
+  - url: https://github.com/statelyai/xstate/blob/a431abd579c0f709bd230816ecf9cc85391ddf6e/packages/core/src/graph/index.ts
+    title: "XState 6.0.0-beta.15 graph exports"
     publisher: "GitHub statelyai/xstate"
     note: "The pinned graph entry exports path functions without createTestModel."
-    accessed: "2026-12-05"
-  - url: https://github.com/statelyai/xstate/blob/4461bb69b02f0c2360c0af64e7f50ddf3361ce9c/packages/xstate-test/src/index.ts
-    title: "Official XState model-testing exports"
-    publisher: "GitHub statelyai/xstate"
-    note: "The official v6 test package exports createTestModel and testPaths."
-    accessed: "2026-12-05"
-  - url: https://unpkg.com/@xstate/test@2.0.0-beta.6/package.json
-    title: "Published @xstate/test 2.0.0-beta.6 manifest"
+    accessed: "2026-12-24"
+  - url: https://unpkg.com/@statelyai/test@2.0.0-beta.9/dist/index.d.ts
+    title: "Published @statelyai/test 2.0.0-beta.9 exports"
     publisher: "npm via UNPKG"
-    note: "Required XState peer and optional Vitest peer."
-    accessed: "2026-12-05"
+    note: "The official v6 test package exports createTestModel and testPaths."
+    accessed: "2026-12-24"
+  - url: https://unpkg.com/@statelyai/test@2.0.0-beta.9/package.json
+    title: "Published @statelyai/test 2.0.0-beta.9 manifest"
+    publisher: "npm via UNPKG"
+    note: "Required XState version and optional Vitest peer."
+    accessed: "2026-12-24"
   - url: https://unpkg.com/@effect/vitest@4.2.2/package.json
     title: "Published @effect/vitest 4.2.2 manifest"
     publisher: "npm via UNPKG"
@@ -89,10 +89,10 @@ When a generated sequence fails, [Effect](/lore/effect-basics)'s generator shrin
 
 ## Generate routes, then test behavior
 
-The [Stately v5 graph guide](https://stately.ai/docs/xstate/v5/graph) shows `createTestModel` in `xstate/graph`. For v6, the official [`@xstate/test` package](https://github.com/statelyai/xstate/blob/4461bb69b02f0c2360c0af64e7f50ddf3361ce9c/packages/xstate-test/src/index.ts) exports `createTestModel` and `testPaths`.
+The [Stately v5 graph guide](https://stately.ai/docs/xstate/v5/graph) shows `createTestModel` in `xstate/graph`. For v6, the official [`@statelyai/test` package](https://unpkg.com/@statelyai/test@2.0.0-beta.9/dist/index.d.ts) exports `createTestModel` and `testPaths`. It used to be called `@xstate/test`.
 
-The [published test package manifest](https://unpkg.com/@xstate/test@2.0.0-beta.6/package.json) for `2.0.0-beta.6` requires XState `^6.0.0-beta.9`. Its optional Vitest peer accepts only Vitest 3 or 4.
-The [Effect test harness](https://unpkg.com/@effect/vitest@4.2.2/package.json) requires Vitest `>=5.0.0 <6.0.0`. Rat-stack pins Vitest `5.1.2` and XState `6.0.0-beta.8`.
+The [published test package manifest](https://unpkg.com/@statelyai/test@2.0.0-beta.9/package.json) for `2.0.0-beta.9` requires XState `^6.0.0-beta.13`. Its optional Vitest peer accepts only Vitest 3 or 4.
+The [Effect test harness](https://unpkg.com/@effect/vitest@4.2.2/package.json) requires Vitest `>=5.0.0 <6.0.0`. Rat-stack pins Vitest `5.1.2` and XState `6.0.0-beta.15`.
 
 Under those pins, `xstate/graph` is the fallback. It exports `getShortestPaths`, `getSimplePaths`, and `getPathsFromEvents`.
 
