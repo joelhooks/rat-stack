@@ -533,8 +533,8 @@ describe("GitHub workflow credentials", () => {
     {
       name: "an unlisted secret passed through a step input",
       file: ci,
-      from: "          fetch-depth: 0\n      - name: Use Node.js 24.18.0\n",
-      to: `          fetch-depth: 0\n          token: ${expression("secrets.DEPLOY_KEY")}\n      - name: Use Node.js 24.18.0\n`,
+      from: "          fetch-depth: 0\n      - name: Use Node.js 24.22.3\n",
+      to: `          fetch-depth: 0\n          token: ${expression("secrets.DEPLOY_KEY")}\n      - name: Use Node.js 24.22.3\n`,
       fails: "references `secrets.DEPLOY_KEY`",
     },
     {
