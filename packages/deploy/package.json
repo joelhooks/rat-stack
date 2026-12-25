@@ -33,7 +33,7 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@effect/vitest": "4.2.2",
     "@types/node": "24.19.4",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }

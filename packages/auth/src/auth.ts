@@ -1,5 +1,6 @@
 import { BetterAuth, Memory } from "@alchemy.run/better-auth";
 import type { BetterAuthProps } from "@alchemy.run/better-auth";
+import type { Worker, WorkerEnvironment } from "@alchemy.run/cloudflare";
 import { DatabaseVendor } from "@rat-stack/database";
 import { Effect, Layer, Match } from "effect";
 
@@ -20,9 +21,15 @@ export interface MemoryLayerOptions {
   readonly baseURL?: string;
 }
 
+export type AuthLayer = Layer.Layer<
+  AuthService,
+  never,
+  DatabaseVendor | Worker | WorkerEnvironment
+>;
+
 // @effect-diagnostics-next-line leakingRequirements:off -- Better Auth methods intentionally retain per-request RuntimeContext requirements.
 export class Auth extends AuthService {
-  static layer(options: AuthLayerOptions = {}) {
+  static layer(options: AuthLayerOptions = {}): AuthLayer {
     return Layer.unwrap(
       Effect.gen(function* buildAuthLayer() {
         const vendor = yield* DatabaseVendor;

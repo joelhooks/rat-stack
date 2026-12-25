@@ -70,7 +70,7 @@ export const icebergSink = ({
 
     const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
       ...maintenance,
-      bucketName,
+      bucket: bucketName,
       token: Option.getOrElse(catalogToken, () => token),
     }).pipe(retainInProd);
 

@@ -1,6 +1,6 @@
 import { Clock, Effect, FileSystem, Option, Path, Ref } from "effect";
-import { DiagnosticCategory } from "typescript/unstable/async";
-import type { Diagnostic, Project } from "typescript/unstable/async";
+import { DiagnosticCategory } from "typescript/async";
+import type { Diagnostic, Project } from "typescript/async";
 
 import { runCanary } from "./canary.js";
 import { effectPatchMarker, scanCheckout } from "./checkout.js";
@@ -16,12 +16,12 @@ import { diagnosticOf } from "./report.js";
 
 const pulledFiles = 16;
 
-const severityOf = {
-  [DiagnosticCategory.Error]: "error",
-  [DiagnosticCategory.Message]: "message",
-  [DiagnosticCategory.Suggestion]: "suggestion",
-  [DiagnosticCategory.Warning]: "warning",
-} as const;
+const severities = new Map<number, CheckDiagnostic["severity"]>([
+  [DiagnosticCategory.Error, "error"],
+  [DiagnosticCategory.Message, "message"],
+  [DiagnosticCategory.Suggestion, "suggestion"],
+  [DiagnosticCategory.Warning, "warning"],
+]);
 
 const flattenText = (diagnostic: Diagnostic, depth = 0): string =>
   [
@@ -191,9 +191,11 @@ export const openSession = Effect.fn("WarmCheck.openSession")(
       ask("diagnostics", work);
 
     const collect = Effect.fnUntraced(function* collect(
-      { compilerOptions, program }: Project,
+      { program }: Project,
       files: readonly string[]
     ) {
+      const compilerOptions = program.getCompilerOptions();
+
       const emitsDeclarations =
         compilerOptions.declaration === true ||
         compilerOptions.composite === true;
@@ -240,7 +242,8 @@ export const openSession = Effect.fn("WarmCheck.openSession")(
     });
 
     const describe = Effect.fnUntraced(function* describe(
-      { configFileName, program }: Project,
+      config: string,
+      { program }: Project,
       diagnostic: Diagnostic
     ) {
       const { category, code, fileName, pos } = diagnostic;
@@ -255,9 +258,9 @@ export const openSession = Effect.fn("WarmCheck.openSession")(
           ? { col: 1, line: 1 }
           : positionIn(source.text, pos)),
         code,
-        file: path.relative(root, fileName ?? configFileName),
+        file: path.relative(root, fileName ?? config),
         message: flattenText(diagnostic),
-        severity: severityOf[category],
+        severity: severities.get(category) ?? "error",
       });
     });
 
@@ -269,7 +272,7 @@ export const openSession = Effect.fn("WarmCheck.openSession")(
       const roots = yield* rootsOf(config);
       const pulled = yield* pull(files.length === 0 ? roots : files, events);
       const snapshot = yield* link.snapshot({ openProjects: [config] });
-      const project = snapshot.getProject(config);
+      const project = snapshot.getConfiguredProject(config);
 
       if (project === undefined) {
         return yield* new StaleSnapshot({
@@ -277,7 +280,7 @@ export const openSession = Effect.fn("WarmCheck.openSession")(
         });
       }
 
-      const loaded = new Set(project.rootFiles);
+      const loaded = new Set<string>(project.program.getRootFileNames());
       const absent = [...roots, ...files].filter((file) => !loaded.has(file));
 
       if (absent.length > 0 || loaded.size !== new Set(roots).size) {
@@ -310,7 +313,7 @@ export const openSession = Effect.fn("WarmCheck.openSession")(
       return yield* Effect.forEach(
         found,
         (item): Effect.Effect<CheckDiagnostic, CompilerSessionFailed> =>
-          describe(project, item),
+          describe(config, project, item),
         { concurrency: 16 }
       );
     }, Effect.scoped);

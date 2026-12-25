@@ -66,7 +66,7 @@
     "@types/sql.js": "1.16.1",
     "drizzle-kit": "1.0.0-rc.5",
     "sql.js": "1.17.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "ratStack": {

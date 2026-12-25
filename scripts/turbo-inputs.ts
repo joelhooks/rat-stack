@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import { API } from "typescript/unstable/sync";
-import type { Snapshot } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
+import type { Snapshot } from "typescript/sync";
 
 import {
   execFileSync,
@@ -651,7 +651,7 @@ const roots = (
   const configFiles = new Set<string>();
 
   if (existsSync(config) && compilerTask(task)) {
-    const project = snapshot.getProject(config);
+    const project = snapshot.getConfiguredProject(config);
 
     if (project) {
       pending.push(
@@ -1291,7 +1291,7 @@ export const audit = (root: string, graph: Graph) => {
       })
       .filter((file) => existsSync(file));
 
-    const snapshot = api.updateSnapshot({
+    const snapshot = api.createSnapshot({
       openProjects: projectFiles(root, graph),
       openFiles: [
         ...openFiles,
