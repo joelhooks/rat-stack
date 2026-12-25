@@ -1,0 +1,278 @@
+---
+title: "Wide events: one row per unit of work, in Basin"
+type: "project"
+status: "approved"
+created_at: "2026-12-24"
+privacy: "public"
+---
+
+# Wide events: one row per unit of work, in Basin
+
+Request analytics already lands in Basin. This project adds a second kind of row: one wide event for each unit of work an app does, such as an MCP tool call, a consent check or a delivery between nodes. Someone asking "why was this agent refused?" gets the answer from one SQL query.
+
+The goal is a cartridge any app can add in a few lines: a durable store, private by its types, with its loss visible. It serves our own sites and the customers of our products alike, so nothing in it names one app.
+
+## Where it stands
+
+As of December 24, 2026, the package is built and merged: the contract, sender, collector, guarded reader, delete tool, sweep and daily clean-up job. No app sends wide events yet. The first shared table is approved and not created.
+
+"Tested" on this page says where: on local tables, or on Cloudflare.
+
+## Where it lives
+
+The contract goes in [`alchemy-analytics`](https://github.com/joelhooks/alchemy-analytics), as the entry point `alchemy-analytics/wide`. That package already has the Basin layer, the ingest route, the Node sink and the in-memory sink. It is public and installs from any repo. A `packages/*` cartridge here would not reach an app outside this workspace.
+
+`packages/events` and `packages/basin` keep their resource IDs and table.
+
+## What Basin is for
+
+- **Basin** answers questions asked later. Rows are readable a few minutes after the work.
+- **Effect spans** show one trace while someone debugs it.
+- **Metrics and logs** drive live alerts. Metric labels carry only dashboard filters, never ids.
+
+A wide event carries `traceId`, so a row leads back to its trace.
+
+This is not an audit log. An app can die before it sends. A permission system keeps its own record of who was refused.
+
+## What durable means here
+
+- **Accepted is kept.** The collector answers "accepted" only after Cloudflare confirms the stream holds the rows. A stream is a [durable queue](https://developers.cloudflare.com/basin-pipelines/streams/), so a slow or failed pipeline behind it does not lose them.
+- **Before that, the app tries again** a fixed number of times within a deadline. Every try carries the same `messageId`, so a repeat counts once.
+- **A fact nobody may lose does not start here.** Its owner writes it to its own database first. Basin gets a copy that can be rebuilt.
+- **Storage outlives the code.** Removing the cartridge keeps the bucket, stream and table.
+- **Loss shows.** The counts under "Loss" say how much and where.
+
+## The event
+
+| Group | Fields |
+| --- | --- |
+| Where | `event`, `tenant`, `service`, `release`, `operation` |
+| Who | `callerKind`, `actorRef`, `role`, `clientRef`, `verified` |
+| Decision | `decision` (`allow`, `deny`, `hold`), `denyReason`, `rule` |
+| Result | `outcome` (`ok`, `denied`, `held`, `error`), `errorTag`, `status`, `upstreamStatus`, `durationMs` |
+| Join | `requestRef`, `traceId`, `spanId` |
+| Loss | `dropped`, the number of values left out because they did not fit |
+| Detail | `steps`, the inner calls in the order they finished, and `stepsDropped` |
+
+`event`, `operation`, `callerKind`, `role`, `rule`, `denyReason`, `errorTag`, `upstreamStatus` and step names are labels. `tenant` is an opaque id, never a customer's name. `service` and `release` are set once, by the app's own settings.
+
+An app registers each of its events once, with its extra fields and their kinds. A step carries typed fields too, so an answer that succeeded still shows which inner read failed and why.
+
+A failure has `outcome: "error"` and no `decision`. Nobody decided anything.
+
+### The envelope
+
+A wide event travels as the body of the existing `RawEvent`, with `type: "wide"`. The envelope was made for visitors, so each of its fields is fixed here:
+
+| Envelope field | Value in a wide event |
+| --- | --- |
+| `anonymousId` | The constant `none`. A visitor id beside an `actorRef` would link a person to their browsing. |
+| `identityMode` | The constant `daily`. It means nothing here. |
+| `server.host` | The service label, from a closed list. Never the request's host header. |
+| `server.receivedAt` | The time the event was written |
+| `messageId` | A fresh UUIDv7 |
+| `userAgent`, `ipHash`, geography | Always absent |
+
+The collector builds this envelope again from its own constants. It does not copy the one it was sent.
+
+## Privacy by construction
+
+Stored rows are hard to remove, so the types keep private values out. A field takes one of these kinds. There is no plain string kind.
+
+- **Label:** one of a closed list written in code. Anything else is stored as `unlisted`.
+- **Count, duration, measure, time, flag:** a bounded number, a UTC time or a boolean.
+- **Machine id:** only `traceId`, `spanId`, `messageId` and `release`, each checked by its full pattern. An app cannot add one.
+- **Ref:** every other identifier, stored as a keyed hash. This includes DIDs, UUIDs and content ids. A DID or a UUID can name a person, and the content id of a short message can be guessed.
+- **Person ref:** a ref that points at a person. The contract can list every person field of every event, so an erase does not miss the ones that are not called `actorRef`.
+
+Further rules:
+
+- `denyReason`, `errorTag` and `rule` are labels. Error messages, causes and tool arguments have no field.
+- A value that does not fit is dropped, and `dropped` counts it. A log line names a declared field, never its value, and never an undeclared field's name.
+- A caller that has not proved who it is leaves no person, no `clientRef`, and no trace id of its own choosing. An account's UUID fits the shape of a trace id.
+- The collector checks the same contract again. A Worker that writes directly checks it before writing.
+- The general ingest route takes any body, so it refuses wide events. The two routes have different secrets.
+- Logs name the kind of failure and how many events it touched. They never quote an error's message, which can hold the value that was refused.
+
+### Refs and their keys
+
+A ref reads `r2_` and then 32 hex digits. The number is the key's version. The hash covers the kind of identifier and its value, so an actor and a client never share a ref by accident.
+
+- Each tenant has its own keys. The same person has unrelated refs in two tenants.
+- New refs use the newest key. Finding or erasing one person computes a ref with every version still held.
+- The tenant's operator keeps an old key until every row that used it has been deleted, then destroys it.
+
+## Never in the way
+
+- `observe` runs the work, then writes one event when it succeeds, is refused, fails, throws or is interrupted. A host that kills the process first leaves no event.
+- A broken sink, a slow sink or a bad field never changes the work's result. Handing over an event has a short deadline.
+- Strangers cannot run up the bill. The collector limits each tenant's rate and counts what it refuses. A limit inside one process is only sampling, since every new process starts a fresh one.
+
+## Getting rows from an app that is not a Worker
+
+A Cloudflare Worker writes through its stream binding. An app on another host cannot, so it posts to a collector.
+
+```text
+app on another host
+  │ one POST after the response
+  ▼
+collector Worker
+  │ checks secret, then contract
+  ▼
+stream → pipeline → table
+```
+
+The Node sink flushes on a timer. A serverless host can freeze the process before the timer fires, so this needs a sink that sends once per request inside the host's "run after the response" hook.
+
+## Loss
+
+The main check compares three counts for the same hour, by event time:
+
+1. **Sent:** the app's own log lines, one per event.
+2. **Accepted:** a counter the collector keeps outside Basin.
+3. **Landed:** distinct `messageId` values in the table.
+
+Sent above accepted means the network or the app lost some. Accepted above landed means the pipeline did. The alarm warns and never blocks.
+
+Direct writes from a Worker skip the collector, so that Worker counts what it sent and what the stream confirmed.
+
+A long-lived process can also number its events. That names the process that lost one. It says nothing when each request is its own process, because a lost event leaves no gap. The query counts distinct numbers, so a repeat cannot hide a loss. It leaves 15 minutes for late rows, and starts at the lowest number present because old rows are deleted:
+
+```sql
+WITH w AS (
+  SELECT json_get_str(value, 'body', 'emitterId') AS emitter,
+         json_get_int(value, 'body', 'emitterSeq') AS seq,
+         json_get_str(value, 'messageId') AS id
+  FROM default.events_raw
+  WHERE json_get_str(value, 'body', 'type') = 'wide'
+    AND __ingest_ts >= '2026-01-01T00:00:00Z'
+    AND __ingest_ts < '2026-01-01T23:45:00Z'
+)
+SELECT emitter,
+       max(seq) - min(seq) + 1 - count(DISTINCT seq) AS missing,
+       count(*) - count(DISTINCT id) AS repeated
+FROM w
+WHERE emitter IS NOT NULL
+GROUP BY emitter
+HAVING max(seq) - min(seq) + 1 <> count(DISTINCT seq)
+LIMIT 100;
+```
+
+It cannot see events lost at either end of the window. The first version of the contract leaves this out, until a long-lived process adopts it.
+
+## Delivery speed over time
+
+A creator wants to see whether their email is getting faster. Basin is not where that is worked out. A percentile with rows missing is wrong and does not look wrong.
+
+- **The email engine owns it.** Its database holds every delivery event. It keeps a daily total past the 90 days it holds raw events, and answers one read with counts only.
+- **Basin may hold a copy** of each finished daily total, for wider questions. The copy can always be rebuilt from the engine.
+- **Totals store counts in fixed time buckets**, not percentiles. Percentiles from two days cannot be averaged; bucket counts can be added.
+
+The words mean the same thing in the engine, the copy and what a creator reads:
+
+- **The clock starts at the reader's confirm or click** when that is what they are waiting on. For scheduled mail and newsletters it starts when the message was due.
+- **Our wait** ends when the receiving provider is first tried. **The provider's wait** ends when it accepts. The two are never merged.
+- **A message with no recorded start** is counted as unknown, not given a guess.
+- **Missing days show.** The answer names gaps in the record and the first complete day.
+- **Accepted is not inbox.** The provider took the message. Nobody can see the folder from here.
+- **Deferral rate** counts messages deferred at least once, not deferral events.
+- **Small groups** show counts only. Under 20 messages a percentile is noise, and could describe one reader.
+
+## Tenants
+
+Cloudflare allows [20 streams, 20 sinks and 20 pipelines per account](https://developers.cloudflare.com/basin-pipelines/platform/limits/), shared by every project and stage. One set per customer would stop there, so the cartridge has two shapes with one contract:
+
+- **Shared, for a product's customers.** The product runs one set. The collector sets `tenant` from the credential. No customer gets a Basin token: each reads through the product's own API, which adds the tenant from the caller's credential. Every customer still has their own hash keys.
+- **Dedicated, for a tenant who queries the table directly.** It has its own bucket, stream, catalog, sink, pipeline and tokens. Storage reads can be limited [to one bucket, not one table](https://developers.cloudflare.com/basin-catalog/platform/role-based-access-control/#r2-storage-permissions). Basin SQL can't be limited to a bucket, so this tenant reads through an Iceberg engine with a one-bucket token. If they need Basin SQL, they need their own Cloudflare account.
+
+Moving a tenant from shared to dedicated copies their rows and changes one credential. Track the account's remaining streams across all projects.
+
+### Keeping customers apart in the shared shape
+
+A separate bucket cannot be read by mistake. A shared one can, so the cartridge guards it:
+
+1. **One reader.** The cartridge exports the only function that queries the table. App code never writes SQL against it, and a boundary test holds that.
+2. **The scope comes from a credential,** never from a parameter. A customer's own credential names the customer. A product's credential sends for all of them, so the product names the customer from the caller it has just authenticated, and the collector checks that the customer is the product's. A missing or empty tenant is refused. "All tenants" is a separate scope that only an operator's credential can make.
+3. **Two checks.** The query filters by tenant before it removes repeats, so one customer's `messageId` cannot hide another's row. Then every returned row, coverage rows included, is checked against the scope, so every report groups by tenant and returns it. One wrong row fails the whole read and raises an alarm.
+4. **The tenant is in every key and hash,** so a missed filter still cannot merge two customers.
+5. **Limits per tenant at the collector,** so one busy customer cannot crowd out the rest.
+6. **The reader's token is the one that sees everyone.** Basin SQL is granted for the whole Cloudflare account, so treat this token as able to read every Basin table there. It stays in the product's API, and no customer ever holds it. The hash keys are kept where that token cannot reach them.
+7. **Scan totals stay with operators.** Bytes and files read hint at how busy everyone else is.
+
+A test generates several tenants, with quotes, different letter case and names that begin with another's name. No read returns, counts or hints at another tenant's rows, in totals or in error text. Removing either check makes the test fail. One run uses the real engine, with the same `messageId` in two tenants.
+
+When a customer leaves, the delete job removes their rows, and then their hash keys are destroyed. The shared shape opens to customers only once the daily clean-up runs on that table, with an alarm someone has seen go off.
+
+## Retention and erasure
+
+- **Snapshot expiry is on at 7 days, keeping 1 snapshot.** Without expiry, a deleted row stays in old files. Set both numbers: a catalog's own default can keep 100 snapshots, and on a quiet table those can still hold deleted rows.
+- **Expiry does not delete current rows.** Old rows go only when a job deletes them through an [Iceberg engine](https://developers.cloudflare.com/basin-catalog/deleting-data/). The proposed limit is 90 days.
+- **To erase one person,** compute their ref with each key version, and delete the rows where any person field holds it. Do it again a day later, after late rows have landed.
+- **Erase here first,** before the account itself is deleted. Computing the ref needs the original id.
+- Hashed people are still personal data. They belong in every retention promise.
+
+### Expiry leaves some files behind
+
+Expiry removes only files that a snapshot once used. A refused write leaves files that none ever did, and our own delete tool did this too. They can hold whole rows. An index file can also hold a whole event, because Iceberg keeps the lowest and highest value of each column.
+
+On the site's own table, 87 such files were left after the first clean-up, and nine index files held events. A sweep removed all 87 on December 24, and no rows were lost.
+
+So clean-up is a daily job. It applies the age limit, sweeps unused files that are at least 3 days old, and checks that expiry is keeping up. A separate hourly check fails when the job is late, failing or only counting.
+
+### When an erase is finished
+
+It is finished when a search of every file finds nothing, index files included. The delete returning is not enough.
+
+The aim is 10 days: a second delete after one day, 7 days of expiry, then clean-up and the sweep. **No one is promised that yet.** First, one made-up customer goes through the whole path on the shared table.
+
+## Tokens
+
+We tested what each one can reach on Cloudflare.
+
+| Token | Reach | Where it lives |
+| --- | --- | --- |
+| Sink | Every bucket in the account. Cloudflare refused one limited to a bucket. | The deploy step, never an app |
+| Clean-up, stored on the catalog | One bucket | Cloudflare, with a copy in the secret store |
+| Basin SQL | Every Basin table in the account | The product's API |
+
+If the clean-up token is not set, the catalog gets the sink's token without a warning. A product's deploy should stop instead.
+
+A one-bucket token has to name a bucket that exists. So the first deploy makes the bucket and stream, and the second adds the catalog, sink and pipeline.
+
+## Off
+
+With no collector URL or secret, the sink does nothing and the app runs unchanged. Tests use the in-memory sink.
+
+## Out of scope
+
+- Linking a visit to a sign-up or a sale. The system that owns contacts owns that link and its erasure.
+- Replacing traces, alerts, audit records or the crash archive.
+
+## Order of work
+
+Done:
+
+1. `alchemy-analytics` runs on Effect 4.2.
+2. The contract, `observe`, the off switch and property tests.
+3. The once-per-request sender, and the collector.
+4. The guarded reader and its crossing test.
+5. The delete tool, the sweep and the daily clean-up job.
+6. The resource plan for the first shared table, approved by the owner on December 24, 2026.
+
+Next:
+
+7. Make the bucket and its clean-up token. Then review the rest of the stack before it is created.
+8. After 7: create the table, read its clean-up settings back, and send one marked event.
+9. After 8: start the made-up customer's erase. It takes about 10 days, and only the promise in "When an erase is finished" waits for it.
+10. After 8: put the daily job on a timer, and see its alarm go off.
+11. After 10: switch the first outside app on, and check its counts for a day. Then offer it to others.
+12. After 11: one setup guide and one check command, tried by someone who has not seen this page.
+
+In this repo, `events_raw` now expires old snapshots, keeps only listed query keys, masks private values in stored paths, and hashes IP addresses with a new salt each day. Its sweep has been run by hand. The daily timer is still to do.
+
+## Proof each slice needs
+
+- A property test plants secrets, emails and message text in every input, including failures. None appears in an event, a span or a log line.
+- A model test runs work against sinks that fail, throw and hang. The work's result and its failure never change, and each unit makes at most one bounded handoff.
+- Each guard is broken once on purpose, and a test fails.
+- The saved queries run against the live engine.
