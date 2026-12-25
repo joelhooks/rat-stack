@@ -120,9 +120,9 @@ The alarm reports and never blocks.
 
 The [fence](/lore/the-fence) keeps side effects in declared actors. `oxlint.config.ts` loads the lint plugin that `@xstate/effect` ships and sets `xstate-effect/no-inline-effect` to `error`.
 
-That rule matches two cases. It flags an Effect returned from an inline `enq` or `enqueue` callback. It flags inline Effect logic passed to `enq.spawn`. [Rule source](https://unpkg.com/@xstate/effect@1.0.0-beta.4/dist/xstate-effect-oxlint.js)
+That rule matches two cases. It flags an Effect returned from an inline `enq` or `enqueue` callback. It flags inline Effect logic passed to `enq.spawn`. [Rule source](https://unpkg.com/@xstate/effect@1.0.0-beta.7/dist/xstate-effect-oxlint.js)
 
-The stack pins XState `6.0.0-beta.8` and `@xstate/effect` `1.0.0-beta.4` together.
+The stack pins XState `6.0.0-beta.15` and `@xstate/effect` `1.0.0-beta.7` together.
 The [migration note](https://github.com/joelhooks/rat-stack/blob/main/.brain/archives/resources/xstate-alpha69-migration.svx#beta3-and-bridge-beta2) records the beta API changes and persistence audit.
 
 ## Next
