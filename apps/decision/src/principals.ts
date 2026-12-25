@@ -50,7 +50,7 @@ const make = (
     readonly actor: Actor;
     readonly secret: Redacted.Redacted;
   }[] = [
-    ...Option.toArray(personAction).map((secret) => ({
+    ...personAction.map((secret) => ({
       actor: DecisionActor.cases.Person.make({ personId: personActionId }),
       secret,
     })),
@@ -88,9 +88,11 @@ const make = (
       return Option.some(match.actor);
     }
 
-    return Option.isSome(sideChat)
-      ? yield* verifySideChatToken(sideChat.value, token)
-      : Option.none();
+    const sideChats = yield* Effect.all(
+      sideChat.map((secret) => verifySideChatToken(secret, token))
+    );
+
+    return Option.firstSomeOf(sideChats);
   });
 
   const fromAccess = Effect.fnUntraced(function* fromAccess(

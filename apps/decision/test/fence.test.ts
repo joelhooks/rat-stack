@@ -659,7 +659,82 @@ it.effect("reads every credential from its own setting", () =>
   })
 );
 
+it.effect("accepts the old and new T3 logins only while they rotate", () =>
+  Effect.gen(function* rotateLogins() {
+    const next = {
+      personAction: "synthetic-next-person-action-token-01",
+      sideChat: "synthetic-next-side-chat-secret-00001",
+    };
+
+    const statuses = Effect.fnUntraced(function* statuses(
+      values: Record<string, string>
+    ) {
+      const server = yield* startServer({
+        credentials: yield* loadCredentials.pipe(withSettings(values)),
+      });
+
+      yield* server.send("POST", "/switchboard/OpenDecision", {
+        headers: as.switchboard,
+        body: openCard("card-1"),
+      });
+
+      const callers = [
+        ["person", as.person],
+        ["person", bearer(next.personAction)],
+        ["side-chat", yield* sideChatHeaders("card-1")],
+        [
+          "side-chat",
+          yield* sideChatHeaders("card-1", { secret: next.sideChat }),
+        ],
+        [
+          "side-chat",
+          yield* sideChatHeaders("card-1", { secret: tokens.wake }),
+        ],
+        ["person", bearer(next.sideChat)],
+      ] as const;
+
+      return yield* Effect.all(
+        callers.map(([owner, headers]) =>
+          server
+            .send("QUERY", `/${owner}/GetDecision`, {
+              headers,
+              body: { input: { decisionId: "card-1" } },
+            })
+            .pipe(Effect.map(({ status }) => status))
+        )
+      );
+    }, Effect.scoped);
+
+    expect(yield* statuses(settings)).toEqual([200, 401, 200, 401, 401, 401]);
+
+    expect(
+      yield* statuses({
+        ...settings,
+        DECISION_PERSON_ACTION_TOKEN_NEXT: next.personAction,
+        DECISION_SIDE_CHAT_SECRET_NEXT: next.sideChat,
+      })
+    ).toEqual([200, 200, 200, 200, 401, 401]);
+
+    expect(
+      yield* statuses({
+        ...settings,
+        DECISION_PERSON_ACTION_TOKEN: next.personAction,
+        DECISION_PERSON_ACTION_TOKEN_NEXT: "",
+        DECISION_SIDE_CHAT_SECRET: next.sideChat,
+        DECISION_SIDE_CHAT_SECRET_NEXT: "",
+      })
+    ).toEqual([401, 200, 401, 200, 401, 401]);
+  })
+);
+
 for (const [name, change] of Object.entries({
+  "a next login already used by another role": {
+    DECISION_PERSON_ACTION_TOKEN_NEXT: tokens.switchboard,
+  },
+  "a next login that repeats the current one": {
+    DECISION_SIDE_CHAT_SECRET_NEXT: tokens.sideChat,
+  },
+  "a short next login": { DECISION_PERSON_ACTION_TOKEN_NEXT: "short-secret" },
   "a secret shared by two roles": {
     DECISION_SWITCHBOARD_TOKEN: tokens.personAction,
   },
