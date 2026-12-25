@@ -879,8 +879,8 @@ importers:
         specifier: 1.0.13
         version: 1.0.13(acorn@8.19.0)
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       acorn:
         specifier: 8.19.0
         version: 8.19.0
@@ -888,8 +888,8 @@ importers:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.2
@@ -1013,14 +1013,14 @@ importers:
         specifier: workspace:*
         version: link:../capability
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       effect:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.2
@@ -1139,14 +1139,14 @@ importers:
         specifier: workspace:*
         version: link:../capability
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       effect:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.2
@@ -1216,8 +1216,8 @@ importers:
         specifier: workspace:*
         version: link:../core
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       alchemy:
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(@effect/platform-bun@4.2.2(effect@4.2.2))(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
@@ -1225,8 +1225,8 @@ importers:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.87
@@ -1312,8 +1312,8 @@ importers:
         specifier: workspace:*
         version: link:../core
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       alchemy:
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(@effect/platform-bun@4.2.2(effect@4.2.2))(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
@@ -1321,8 +1321,8 @@ importers:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@alchemy.run/test':
         specifier: 2.0.0-beta.87
@@ -1485,14 +1485,14 @@ importers:
         specifier: workspace:*
         version: link:../core
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       effect:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.2
@@ -1630,14 +1630,14 @@ importers:
         specifier: workspace:*
         version: link:../capability
       '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)
+        specifier: 1.0.0-beta.7
+        version: 1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)
       effect:
         specifier: 4.2.2
         version: 4.2.2
       xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
+        specifier: 6.0.0-beta.15
+        version: 6.0.0-beta.15
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.2
@@ -4256,12 +4256,12 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@xstate/effect@1.0.0-beta.5':
-    resolution: {integrity: sha512-HyJ/Jn37jKpR230hjgDOj6+GFtd3rOWm0DfctcPaSPukXYJCz+8ohFEnEVJLkJpr8/itWL0Suyvuhuqd46fZMg==}
+  '@xstate/effect@1.0.0-beta.7':
+    resolution: {integrity: sha512-pmH+NZ1XvTX4pzZjM/oAGadxRrreiuRCLlFuyc7OJyWxgqgLoEraa1bW1WbmJDjm1nOvD864+zxiDW6yFAzJQA==}
     peerDependencies:
       '@oxlint/plugins': ^1.76.0
       effect: ^4.0.0
-      xstate: ^6.0.0-beta.11
+      xstate: ^6.0.0-beta.15
     peerDependenciesMeta:
       '@oxlint/plugins':
         optional: true
@@ -6142,8 +6142,8 @@ packages:
   xmlchars@2.2.0:
     resolution: {integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==}
 
-  xstate@6.0.0-beta.12:
-    resolution: {integrity: sha512-ivs4Ke/Fs5bGKrSumv1xkWj9RY83sMehvDYKl6DsperkGuT0o5mqiu9PK4vaKBYThdEeqLWQbTW1zWVJnCwxNg==}
+  xstate@6.0.0-beta.15:
+    resolution: {integrity: sha512-iKwNKilTT/GQN3sw1eDH+Nxz9PeM4fRG3/B+Het441cGPXm8vidqqIcESFHVSTFsrTf11P4NijPBFnXfK08dLQ==}
     hasBin: true
 
   xtend@4.0.2:
@@ -7801,10 +7801,10 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@xstate/effect@1.0.0-beta.5(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.12)':
+  '@xstate/effect@1.0.0-beta.7(@oxlint/plugins@1.96.0)(effect@4.2.2)(xstate@6.0.0-beta.15)':
     dependencies:
       effect: 4.2.2
-      xstate: 6.0.0-beta.12
+      xstate: 6.0.0-beta.15
     optionalDependencies:
       '@oxlint/plugins': 1.96.0
 
@@ -9660,7 +9660,7 @@ snapshots:
 
   xmlchars@2.2.0: {}
 
-  xstate@6.0.0-beta.12: {}
+  xstate@6.0.0-beta.15: {}
 
   xtend@4.0.2: {}
 

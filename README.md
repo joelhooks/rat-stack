@@ -127,6 +127,8 @@ A private host or downstream project composes these.
 - **`packages/wiki`**: revisioned public wiki model
 - **`packages/x`**: read-only X lookups
 
+The [Ratcam cartridge](https://github.com/joelhooks/ratcam/tree/main/packages/ratcam) lives in Ratcam's own repo and drives its on-camera puppet from the CLI, MCP and code mode. It isn't on npm. With `produce`, the permission that changes the set, it's meant for one trusted computer.
+
 `.agent_sources/` holds shallow upstream mirrors after you run `pnpm vendor:agent-sources`. Git ignores the clones.
 
 ## Try the example CLI
@@ -165,8 +167,8 @@ Code mode is another projection. The model gets `search` for ranked matches with
 - **`@effect/platform-node` `4.2.2`**: Node-backed services; keep adapter and core pins matched.
 - **TypeScript `7.0.2`**: strict module and index-access checks.
 - **tsrs `7.1.0-beta.tsrs6`**: experimental compiler targeting TypeScript `7.1.0-beta` for `typecheck:fast`. It still has no Effect diagnostics; use `typecheck` or `check` for those.
-- **XState `6.0.0-beta.12`**: real lifecycle states; do not replace those with boolean soup.
-- **`@xstate/effect` `1.0.0-beta.5`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
+- **XState `6.0.0-beta.15`**: real lifecycle states; do not replace those with boolean soup.
+- **`@xstate/effect` `1.0.0-beta.7`**: the official XState v6 to Effect 4 bridge: `createEffectActor` runs a machine as a scoped Effect, `createEffectLogic` makes Effects into actors with typed failures and requirements. `packages/core/src/inspect-machine.ts` is the example.
 - **Alchemy `2.0.0-beta.87`**: [Infrastructure as Effects](https://alchemy.run): `apps/infra/alchemy.run.ts` is the Stack; cloud providers come from `@alchemy.run/cloudflare`, `@alchemy.run/drizzle`, and `@alchemy.run/sql`; `pnpm infra:plan` / `infra:deploy` / `infra:destroy`; auth via `pnpm alchemy profile edit`.
 - **Cloudflare Tunnel cartridge ([`@rat-stack/tunnel`](https://github.com/joelhooks/rat-stack/tree/main/packages/tunnel))**: optional Alchemy declaration for one loopback origin, with ordered ingress, a host-specific cache bypass, and proxied DNS. The connector token stays out of Alchemy state. Rat-stack does not deploy a tunnel.
 - **Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`)**: the web UI. Vite builds browser entries, bundles the Worker `fetch` entry, and prerenders public HTML through it. Alchemy's `Cloudflare.Website.Vite` deploys both. Each document ships its own hydration props and state. See [Web](https://ratstack.sh/systems/web).
