@@ -870,5 +870,17 @@
       ],
       "reason": "Replays 50 generated qualified-request histories through the Shelf Domain and an independent model, on a runner shared with other suites."
     }
+  ],
+  "apps/web/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for content and page tests; two passed five seconds in the pre-commit hook on 2026-12-25, when every package's suite ran at once."
+    }
+  ],
+  "packages/swag/vitest.lean.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for generated inventory histories replayed through the Lean oracle process; one passed five seconds in the pre-commit hook on 2026-12-25."
+    }
   ]
 }
