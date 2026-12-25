@@ -109,6 +109,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 ### Domain models with a server
 
 - **`packages/catalog`**: Catalog items, suggestions, and feedback
+- **`packages/decision-domain`**: a person's decision inbox, with one table of who may propose, open, and answer
 - **`packages/memes`**: meme template lore, rights, and takedowns
 - **`packages/standards`**: repository standards parity and recovery drills
 - **`packages/swag`**: Swag requests, Shelf inventory, and Lean proofs
