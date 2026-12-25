@@ -81,7 +81,7 @@ export const runCanary = Effect.fn("WarmCheck.canary")(function* runCanary({
     yield* server.notify([{ file, type }]);
     const pulled = yield* server.pullErrors(file);
     const snapshot = yield* link.snapshot({ openProjects: [config] });
-    const project = snapshot.getProject(config);
+    const project = snapshot.getConfiguredProject(config);
 
     const checked =
       project === undefined

@@ -1,10 +1,9 @@
 import { Effect } from "effect";
-import { API } from "typescript/unstable/async";
+import { API } from "typescript/async";
+import type { LanguageServerSnapshotChanges } from "typescript/async";
 
 import { CompilerSessionFailed } from "./errors/compiler-session-failed.js";
 import type { LanguageServer } from "./language-server.js";
-
-type SnapshotRequest = Parameters<API<true>["updateSnapshot"]>[0];
 
 export const attachCompiler = Effect.fnUntraced(function* attachCompiler({
   pipe,
@@ -31,10 +30,12 @@ export const attachCompiler = Effect.fnUntraced(function* attachCompiler({
     api.clearSourceFileCache();
   });
 
-  const snapshot = (request: SnapshotRequest) =>
+  const snapshot = (request: LanguageServerSnapshotChanges) =>
     Effect.acquireRelease(
       forgetHeldSources.pipe(
-        Effect.andThen(ask("snapshot", () => api.updateSnapshot(request)))
+        Effect.andThen(
+          ask("snapshot", () => api.getCurrentLanguageServerSnapshot(request))
+        )
       ),
       (taken) =>
         ask("snapshot release", () => taken.dispose()).pipe(Effect.ignore)
