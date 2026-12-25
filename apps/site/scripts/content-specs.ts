@@ -57,7 +57,8 @@ export const lawSpecs: readonly SourceSpec[] = [
     title: "Agent rules for rat-stack (AGENTS.md)",
   },
   {
-    description: "What this starter is for and what a useful copy should keep.",
+    description:
+      "What this reference implementation is for and what a project should keep from it.",
     routePath: "/VISION.md",
     sourcePath: "VISION.md",
     title: "Purpose and boundaries of rat-stack (VISION.md)",
