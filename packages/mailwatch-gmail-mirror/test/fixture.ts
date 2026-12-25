@@ -70,6 +70,7 @@ export const makeMirror = Effect.fnUntraced(function* makeMirror(
     yield* fs.makeDirectory(path.join(root, account), { recursive: true });
     const database = new DatabaseSync(file(account));
     database.exec("PRAGMA journal_mode = WAL");
+    database.exec("PRAGMA synchronous = OFF");
     database.exec(schema);
     handles.set(account, database);
   }
