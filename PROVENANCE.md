@@ -175,6 +175,20 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Workload identity (`packages/workload-identity`, MIT)
+
+`packages/workload-identity/src/github.ts` and `src/identify-caller.ts` adapt the GitHub check in [ericclemmons/effect-ci](https://github.com/ericclemmons/effect-ci/blob/81e9dbd849b4889528391e51efd3bb104be5ecf2/packages/cloudflare-oidc/src/auth.ts) `packages/cloudflare-oidc/src/auth.ts` at `81e9dbd849b4889528391e51efd3bb104be5ecf2`. Taken from it: `RS256` only, a ten-minute maximum age, the required claims, grants that pin GitHub's numeric owner and repository ids with the ref and workflow file, and errors made of fixed words.
+
+Changed here: no wildcard repositories, refs or workflows; an allow-list of events instead of a deny-list; the environment is pinned too; a reusable workflow is refused unless the grant names it; and an unreachable issuer is reported apart from a refusal. The Cloudflare token calls were not copied. The Vercel and Supabase checks are ours.
+
+Copyright (c) 2026 Eric Clemmons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Judge Router cartridge (`packages/judge-router`)
 
 `packages/judge-router` generalizes the rules-first bounded-decision routing pattern proven in Joel's Front-Desk router (`Judge` service shape, `canonical-reverse-mean-v1` option averaging, claim-before-spend atomic admission with zero retry on `pending` or `429`, pinned `jev-1.13.0` verification, and separated cohort scorecards with exact Clopper–Pearson intervals and planted-bug mutation checks). Rewritten from scratch for Rat Stack's Effect 4.2, Spock 0.18.0, and L1–L7 cartridge laws with synthetic fixtures only.

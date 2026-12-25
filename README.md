@@ -48,7 +48,7 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
 
 ## Workspace layout
 
-There are 8 apps and 43 packages. Each is named `@rat-stack/<directory>`, except the four server apps: `catalog-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
+There are 9 apps and 45 packages. Each is named `@rat-stack/<directory>`, except the five server apps: `catalog-server`, `decision-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
 
 ### Apps
 
@@ -92,6 +92,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 - **`packages/intake-live`**: live tickets, sealed answers, erasure, and abuse scoring for intake
 - **`packages/subscriber-delivery`**: external subscriber intake and confirmation adapter
 - **`packages/judge-router`**: rules-first decision routing with a shadow judge, admission ledger, recorded-answer replay, and eval check
+- **`packages/workload-identity`**: checks which GitHub run, Vercel project, or Supabase account is calling, from a signed token
 - **`packages/turbo-cache`**: remote Turbo cache declaration
 - **`packages/tunnel`**: Cloudflare Tunnel for one loopback origin; the Stack does not deploy it
 - **`packages/devtools`**: local recording, replay, and diffing of capability calls
@@ -340,6 +341,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Change: remove the memes entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, and `tools/oxlint/landmines/baseline.json`
   - Proof: `apps/infra/test/stack-removal.test.ts` typechecks the Stack without `@rat-stack/memes-server`, checks its declared resources, and rejects a leftover import
   - Keep: production retains the Worker and the image bucket. Read the [recovery notes](https://github.com/joelhooks/rat-stack/blob/main/apps/memes/README.md#check-and-recover) before changing a live deployment
+- **No signed-token caller check (`packages/workload-identity`)**. Delete the package and its entries in `AGENTS.md`, this file, and `PROVENANCE.md`, then run `pnpm install`. No other workspace depends on it.
 - **No remote Turbo cache**. Follow [the removal steps](https://github.com/joelhooks/rat-stack/blob/main/packages/turbo-cache/README.md#remove-the-cartridge).
 - **No social cards**. Follow [the cut recipe](https://github.com/joelhooks/rat-stack/blob/main/packages/og/README.md#keep-or-cut) for `packages/og`.
 - **No deployment driver (`deploy`)**:
