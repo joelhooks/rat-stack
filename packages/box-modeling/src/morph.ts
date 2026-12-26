@@ -399,7 +399,13 @@ export const marksOn = (
   for (const { revision, patch, by } of log) {
     if (revision > checked) {
       for (const { id, was } of patch.points) {
-        moved.set(id, { from: moved.get(id)?.from ?? was, by, revision });
+        const known = moved.get(id);
+
+        moved.set(id, {
+          from: known === undefined ? was : known.from,
+          by,
+          revision,
+        });
       }
     }
   }

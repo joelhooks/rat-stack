@@ -375,7 +375,17 @@ export const askFor = Effect.fnUntraced(function* askFor({
   const bench = yield* Workbench;
   const { ledger } = bench;
   const open = yield* bench.whole();
-  const request = [kind, about, ledger.agent, open.revision].join(":");
+  const { requests } = yield* ledger.facts;
+  const first = [kind, about, ledger.agent, open.revision].join(":");
+  let request = first;
+
+  for (
+    let again = 2;
+    (requests[request]?.closed ?? null) !== null;
+    again += 1
+  ) {
+    request = `${first}:${again}`;
+  }
 
   yield* ledger
     .ask(request, kind, about)

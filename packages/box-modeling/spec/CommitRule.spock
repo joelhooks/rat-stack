@@ -5,6 +5,7 @@ type Bug =
     | UndoOthers
     | UndoHidesChange
     | OneSideAgrees
+    | RevivesClaim
 
 const BUG: Bug;
 const BOUNDED: Bool;
@@ -19,7 +20,8 @@ struct State {
     beneath: Int,
     ann_saw: Int,
     bea_saw: Int,
-    holder: Int,
+    ann_claim: Int,
+    bea_claim: Int,
     ann_agrees: Bool,
     bea_agrees: Bool,
     seam: Int,
@@ -40,7 +42,8 @@ impl State {
             beneath: 0,
             ann_saw: 0,
             bea_saw: 0,
-            holder: 0,
+            ann_claim: 0,
+            bea_claim: 0,
             ann_agrees: false,
             bea_agrees: false,
             seam: 0,
@@ -56,7 +59,11 @@ impl State {
     }
 
     fn walled(self, who: Int) -> Bool {
-        self.holder != 0 && self.holder != who
+        if who == 1 { self.bea_claim == 1 } else { self.ann_claim == 1 }
+    }
+
+    fn after_a_move(self, claim: Int) -> Int {
+        if BUG == RevivesClaim && claim == 2 { 1 } else { claim }
     }
 
     action look(self, who: Int) -> State {
@@ -83,6 +90,8 @@ impl State {
             owner: who,
             beneath: self.owner,
             overwritten: self.overwritten || self.truly_changed > self.saw(who),
+            ann_claim: if who == 1 { self.after_a_move(self.ann_claim) } else { self.ann_claim },
+            bea_claim: if who == 2 { self.after_a_move(self.bea_claim) } else { self.bea_claim },
             trespassed: self.trespassed || self.walled(who),
         }
     }
@@ -103,6 +112,8 @@ impl State {
             owner: self.beneath,
             beneath: 0,
             robbed: self.robbed || self.owner != who,
+            ann_claim: if who == 1 { self.after_a_move(self.ann_claim) } else { self.ann_claim },
+            bea_claim: if who == 2 { self.after_a_move(self.bea_claim) } else { self.bea_claim },
             trespassed: self.trespassed || self.walled(who),
         }
     }
@@ -112,16 +123,18 @@ impl State {
         Self {
             ..self,
             actor: who,
-            holder: who,
+            ann_claim: if who == 1 { 1 } else { self.ann_claim },
+            bea_claim: if who == 2 { 1 } else { self.bea_claim },
         }
     }
 
-    action lapse(self) -> State {
-        require self.holder != 0;
+    action lapse(self, who: Int) -> State {
+        require if who == 1 { self.ann_claim == 1 } else { self.bea_claim == 1 };
         Self {
             ..self,
             actor: 0,
-            holder: 0,
+            ann_claim: if who == 1 { 2 } else { self.ann_claim },
+            bea_claim: if who == 2 { 2 } else { self.bea_claim },
         }
     }
 
@@ -154,6 +167,8 @@ impl State {
             revision: self.revision + 1,
             seam: self.revision + 1,
             forced: self.forced || !(self.ann_agrees && self.bea_agrees),
+            ann_claim: if who == 1 { self.after_a_move(self.ann_claim) } else { self.ann_claim },
+            bea_claim: if who == 2 { self.after_a_move(self.bea_claim) } else { self.bea_claim },
         }
     }
 
@@ -163,7 +178,7 @@ impl State {
             self.commit(who),
             self.undo(who),
             self.claim(who),
-            self.lapse(),
+            self.lapse(who),
             self.agree(who),
             self.withdraw(),
             self.move_seam(who),
@@ -188,6 +203,10 @@ impl State {
         !self.trespassed
     }
 
+    fn one_holder(self) -> Bool {
+        !(self.ann_claim == 1 && self.bea_claim == 1)
+    }
+
     fn undo_is_your_own(self) -> Bool {
         !self.robbed
     }
@@ -208,6 +227,7 @@ model safe {
         State::in_step,
         State::nothing_overwritten,
         State::claims_hold,
+        State::one_holder,
         State::undo_is_your_own,
         State::seams_need_both,
     ];
@@ -215,6 +235,7 @@ model safe {
         State::in_step,
         State::nothing_overwritten,
         State::claims_hold,
+        State::one_holder,
         State::undo_is_your_own,
         State::seams_need_both,
     ];
@@ -255,4 +276,10 @@ model OneSideAgrees {
     ..safe;
     const BUG = OneSideAgrees;
     expect = invariant(State::seams_need_both);
+}
+
+model RevivesClaim {
+    ..safe;
+    const BUG = RevivesClaim;
+    expect = invariant(State::one_holder);
 }

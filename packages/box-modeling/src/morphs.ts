@@ -81,6 +81,7 @@ interface Judged {
   readonly verdict: InputOf<typeof boxJudgeMorphContract>["verdict"];
   readonly why: string;
   readonly seen: number | undefined;
+  readonly points: readonly string[];
   readonly unseen: readonly string[];
   readonly lookFirst: string;
   readonly where: string;
@@ -92,6 +93,7 @@ export const judged = Effect.fnUntraced(function* judged({
   verdict,
   why,
   seen: looked,
+  points,
   unseen,
   lookFirst,
   where,
@@ -116,7 +118,7 @@ export const judged = Effect.fnUntraced(function* judged({
 
   const send = Match.value(verdict).pipe(
     Match.when("reopen", () => ledger.reopenMorph(name, why)),
-    Match.when("approve", () => ledger.approveMorph(name, seen)),
+    Match.when("approve", () => ledger.approveMorph(name, seen, points)),
     Match.when("still_right", () => ledger.checkMorph(name, seen)),
     Match.exhaustive
   );
@@ -126,6 +128,10 @@ export const judged = Effect.fnUntraced(function* judged({
       NotYours: ({ what, belongsTo }) =>
         refuse(`${what} belongs to ${belongsTo}.`),
       Unknown: ({ what }) => refuse(`there is no ${what}.`),
+      StaleRevision: ({ by, did, revision }) =>
+        refuse(
+          `you looked at version ${seen}, and ${by} changed it in version ${revision} ("${did}"). Look again first.`
+        ),
     })
   );
 
@@ -160,6 +166,7 @@ export const judgeMorph = Effect.fnUntraced(function* judgeMorph({
     verdict,
     why,
     seen: known.seen,
+    points: known.points,
     unseen: known.unseen,
     lookFirst: `look at it first, with box_look and mix {"${morph}": 1}.`,
     where: where ?? "the model",

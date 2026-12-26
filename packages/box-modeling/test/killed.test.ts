@@ -66,7 +66,7 @@ it.live(
 
       yield* Effect.gen(function* after() {
         const ledger = yield* Ledger;
-        const moves = yield* ledger.fresh;
+        const { moves } = yield* ledger.since(0);
         const { revision, points } = yield* ledger.facts;
 
         expect(moves.length).toBeGreaterThanOrEqual(8);

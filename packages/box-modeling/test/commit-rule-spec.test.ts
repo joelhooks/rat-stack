@@ -23,6 +23,7 @@ import {
   AgreeSeam,
   CurrentSpeaker,
   ModelName,
+  RULES,
   SharedModel,
   SharedModels,
 } from "../src/shared-model.js";
@@ -71,6 +72,7 @@ interface Person {
   readonly ledger: Ledger["Service"];
   readonly mine: LandedMove[];
   saw: number;
+  position: number;
   height: number;
 }
 
@@ -88,6 +90,7 @@ const openFile = Effect.gen(function* openFile() {
         ledger: Context.get(context, Ledger),
         mine: [],
         saw: 0,
+        position: 0,
         height: 0,
       }))
     )
@@ -96,7 +99,7 @@ const openFile = Effect.gen(function* openFile() {
   const models = yield* Layer.build(
     SharedModels.layer(Layer.empty).pipe(
       Layer.provide(sqlitePlatform),
-      Layer.provide(EventFile.layer(file)),
+      Layer.provide(EventFile.layer({ file, rules: RULES, writer: "all" })),
       Layer.provide(SecureRandom.layerWebCrypto)
     )
   );
@@ -117,7 +120,11 @@ const openFile = Effect.gen(function* openFile() {
 });
 
 const look = Effect.fnUntraced(function* look(person: Person) {
-  for (const move of yield* person.ledger.fresh) {
+  const news = yield* person.ledger.since(person.position);
+
+  person.position = news.position;
+
+  for (const move of news.moves) {
     const height = move.patch.points.find(({ id }) => id === "1.0")?.now?.[2];
 
     person.saw = move.revision;
@@ -210,7 +217,7 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
     Effect.gen(function* safe() {
       expect(yield* check("safe")).toMatchObject({
         kind: "checked",
-        distinct: 15_744,
+        distinct: 41_652,
       });
     })
   );
@@ -232,6 +239,17 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
 
       expect(result).toMatchObject({ kind: "proved", missing: 0, omitted: 0 });
     })
+  );
+
+  test.effect(
+    "a move that brought an ended claim back would give a point two holders",
+    () =>
+      Effect.gen(function* revived() {
+        expect(yield* check("RevivesClaim")).toMatchObject({
+          kind: "counterexample",
+          violated: "State::one_holder",
+        });
+      })
   );
 
   for (const [model, violated, refusal] of [

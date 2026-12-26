@@ -1,8 +1,10 @@
 import type { Patch, Form } from "./patch.js";
+import { partStamp, SETTINGS } from "./shared-model.js";
 import { item } from "./vector.js";
 
 export const readsOf = (
   form: Form,
+  part: string | null,
   patch: typeof Patch.Type,
   looked: readonly number[]
 ) => {
@@ -34,6 +36,6 @@ export const readsOf = (
   return {
     points: [...around].map((vertex) => item(form.points, vertex)),
     faces: beside.map((face) => item(form.faces, face)),
-    names: [],
+    names: [part === null ? SETTINGS : partStamp(part)],
   };
 };

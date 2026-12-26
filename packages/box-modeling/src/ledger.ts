@@ -1,13 +1,4 @@
-import {
-  Cause,
-  Context,
-  Effect,
-  Layer,
-  Option,
-  Ref,
-  Result,
-  Schema,
-} from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { Patch } from "./patch.js";
@@ -24,6 +15,7 @@ import {
   ModelName,
   PinNote,
   ReopenMorph,
+  RULES,
   SharedModel,
   SharedModels,
 } from "./shared-model.js";
@@ -38,7 +30,8 @@ import type {
   Unknown,
 } from "./shared-model.js";
 import { EventFile, sqlitePlatform } from "./sqlite-host.js";
-import { StoreBroken, StoreBusy } from "./store-failures.js";
+import { namedStoreFailures } from "./store-failures.js";
+import type { StoreFailure } from "./store-failures.js";
 import { Vector } from "./vector.js";
 import { View } from "./view.js";
 
@@ -56,7 +49,7 @@ export type LandedMove = typeof LandedEvent.Type;
 
 const decodeMove = Schema.decodeUnknownOption(LandedEvent);
 
-export type LedgerFailure = StoreBusy | StoreBroken;
+export type LedgerFailure = typeof StoreFailure.Type;
 
 export type CommitRefusal =
   | BuiltOn
@@ -77,6 +70,12 @@ export interface Draft {
   };
   readonly undoes: number | null;
   readonly place: typeof Vector.Type | null;
+  readonly replaces?: number;
+}
+
+export interface News {
+  readonly moves: readonly LandedMove[];
+  readonly position: number;
 }
 
 export const LedgerConfig = Schema.Struct({
@@ -100,7 +99,7 @@ export class Ledger extends Context.Service<
     readonly review: readonly (typeof View.Type)[];
     readonly name: string;
     readonly shared: boolean;
-    readonly fresh: Effect.Effect<readonly LandedMove[], LedgerFailure>;
+    readonly since: (position: number) => Effect.Effect<News, LedgerFailure>;
     readonly commit: (
       draft: Draft
     ) => Effect.Effect<number, CommitRefusal | LedgerFailure>;
@@ -132,8 +131,12 @@ export class Ledger extends Context.Service<
     ) => Effect.Effect<void, NotYours | Unknown | LedgerFailure>;
     readonly approveMorph: (
       morph: string,
-      seen: number
-    ) => Effect.Effect<void, NotYours | Unknown | LedgerFailure>;
+      seen: number,
+      points: readonly string[]
+    ) => Effect.Effect<
+      void,
+      NotYours | StaleRevision | Unknown | LedgerFailure
+    >;
     readonly reopenMorph: (
       morph: string,
       why: string
@@ -144,26 +147,14 @@ export class Ledger extends Context.Service<
   }
 >()("@rat-stack/box-modeling/ledger") {}
 
-const isBusy = Schema.is(StoreBusy);
-
-const isBroken = Schema.is(StoreBroken);
-
-const namedStoreFailures = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-  work.pipe(
-    Effect.catchCause((cause) => {
-      const defect = Cause.findDefect(cause);
-      const found = Result.isSuccess(defect) ? defect.success : undefined;
-
-      return isBusy(found) || isBroken(found)
-        ? Effect.fail<E | LedgerFailure>(found)
-        : Effect.failCause<E | LedgerFailure>(cause);
-    })
-  );
-
 const MEMORY = ":memory:";
 
 export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
-  const events = EventFile.layer(config.file);
+  const events = EventFile.layer({
+    file: config.file,
+    rules: RULES,
+    writer: config.agent,
+  });
 
   const models = SharedModels.layer(Layer.empty).pipe(
     Layer.provide(sqlitePlatform),
@@ -175,7 +166,6 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
     Effect.gen(function* makeLedger() {
       const shared = yield* SharedModel;
       const file = yield* EventFile;
-      const seen = yield* Ref.make(0);
       const id = ModelName.make(config.model);
       const ref = SharedModel.ref(id);
       const directs = config.directs ?? false;
@@ -188,22 +178,23 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
           })
         );
 
+      yield* Effect.exit(speak(shared.get(ref)));
+
       return Ledger.of({
         agent: config.agent,
         directs,
         review: config.review ?? [],
         name: config.model,
         shared: config.file !== MEMORY,
-        fresh: Effect.gen(function* fresh() {
-          const last = yield* Ref.get(seen);
-          const rows = yield* file.since(`SharedModel/${id}`, last);
-          const newest = rows.at(-1);
+        since: Effect.fn("Ledger.since")(function* since(position) {
+          const rows = yield* file.since(`SharedModel/${id}`, position);
 
-          if (newest !== undefined) {
-            yield* Ref.set(seen, newest.sequence);
-          }
-
-          return rows.flatMap(({ event }) => Option.toArray(decodeMove(event)));
+          return {
+            moves: rows.flatMap(({ event }) =>
+              Option.toArray(decodeMove(event))
+            ),
+            position: rows.at(-1)?.sequence ?? position,
+          };
         }),
         commit: Effect.fn("Ledger.commit")(function* commit(draft) {
           const { reply } = yield* speak(
@@ -246,10 +237,14 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
             shared.send(ref, new CheckMorph({ morph, seen: version }))
           ).pipe(Effect.asVoid)
         ),
-        approveMorph: Effect.fn("Ledger.approveMorph")((morph, version) =>
-          speak(
-            shared.send(ref, new ApproveMorph({ morph, seen: version }))
-          ).pipe(Effect.asVoid)
+        approveMorph: Effect.fn("Ledger.approveMorph")(
+          (morph, version, points) =>
+            speak(
+              shared.send(
+                ref,
+                new ApproveMorph({ morph, seen: version, points })
+              )
+            ).pipe(Effect.asVoid)
         ),
         reopenMorph: Effect.fn("Ledger.reopenMorph")((morph, why) =>
           speak(shared.send(ref, new ReopenMorph({ morph, why }))).pipe(

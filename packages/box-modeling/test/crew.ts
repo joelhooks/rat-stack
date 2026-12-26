@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect } from "@effect/vitest";
 import { Approval, Authorize } from "@rat-stack/capability";
-import { Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Clock, Effect, FileSystem, Layer, Path, Schema } from "effect";
 
 import {
   // oxlint-disable-next-line anti-slop-effect/no-service-constructor-imports -- The shared test client is a scoped factory, one for each agent in a story.
@@ -63,7 +63,10 @@ export const pipeAt = (
 const Reply = Schema.Struct({
   isError: Schema.optionalKey(Schema.Boolean),
   content: Schema.Array(
-    Schema.Struct({ text: Schema.optionalKey(Schema.String) })
+    Schema.Struct({
+      text: Schema.optionalKey(Schema.String),
+      data: Schema.optionalKey(Schema.Uint8Array),
+    })
   ),
 });
 
@@ -80,6 +83,11 @@ export const decodeTouched = Schema.decodeUnknownEffect(
   )
 );
 
+export const bare = ({
+  version: _,
+  ...part
+}: Partial<typeof SavedPart.Type> = {}) => part;
+
 export const agentIn = Effect.fnUntraced(function* agentIn(
   file: string,
   agent: string,
@@ -87,6 +95,8 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
   review?: (typeof LedgerConfig.Type)["review"]
 ) {
   const files = memoryFiles(new Map());
+  const engine = fakeEngine();
+  const clock = yield* Clock.clockWith(Effect.succeed);
   const messenger = memoryMessenger();
 
   const config: typeof LedgerConfig.Type = {
@@ -103,7 +113,7 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
   const support = Layer.mergeAll(
     Workbench.layer.pipe(
       Layer.provide(
-        Layer.mergeAll(fakeEngine().layer, files.layer, ledgerLayer(config))
+        Layer.mergeAll(engine.layer, files.layer, ledgerLayer(config))
       )
     ),
     messenger.layer,
@@ -115,7 +125,8 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
     Layer.mergeAll(boxToolServer, sharingTools(config)).pipe(
       Layer.provide(serverLayer),
       Layer.provide(support),
-      Layer.provide(NodeServices.layer)
+      Layer.provide(NodeServices.layer),
+      Layer.provideMerge(Layer.succeed(Clock.Clock, clock))
     )
   );
 
@@ -130,6 +141,7 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
     return {
       refused: reply.isError === true,
       said: reply.content.map(({ text = "" }) => text).join(" "),
+      picture: reply.content.find(({ data }) => data !== undefined)?.data,
     };
   });
 
@@ -153,7 +165,16 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
     return files.models.get(`now-${part}`);
   });
 
-  return { agent, call, must, answer, models: files.models, saved, messenger };
+  return {
+    agent,
+    call,
+    must,
+    answer,
+    models: files.models,
+    saved,
+    messenger,
+    engine,
+  };
 });
 
 export const openFolder = Effect.gen(function* openFolder() {

@@ -107,6 +107,7 @@ export const judgeWeights = Effect.fnUntraced(function* judgeWeights({
         verdict,
         why,
         seen: known.seen,
+        points: known.points,
         unseen: [],
         lookFirst: "look at a pose first, with box_look and pose.",
         where: where ?? "the model",

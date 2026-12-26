@@ -8,12 +8,12 @@ import {
   Random,
   Schema,
   Semaphore,
-  Stream,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
 
 import { Cage, positionOf } from "./cage.js";
 import type { Edge } from "./cage.js";
+import { runChild } from "./child.js";
 import {
   Edited,
   EngineMove,
@@ -185,8 +185,6 @@ export const programFor = (source: string, root: string, job: string) =>
 
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-const MAX_COMPLAINT = 64 * 1024;
-
 const sameCage = (one: typeof Cage.Type, two: typeof Cage.Type) =>
   one.positions.length === two.positions.length &&
   one.faces.length === two.faces.length &&
@@ -307,52 +305,22 @@ export const bakuEngine = (config: typeof BakuConfig.Type) =>
       const tag = yield* Random.nextIntBetween(0, 2 ** 48);
       const session = `box-${tag.toString(36)}`;
 
-      const launch = Effect.fnUntraced(
-        function* launch(args: readonly string[], input: string) {
-          const handle = yield* spawner.spawn(
-            ChildProcess.make(
-              command,
-              [...first, "--session", session, ...args],
-              {
-                stdin: Stream.make(input).pipe(Stream.encodeText),
-                forceKillAfter: Duration.seconds(2),
-              }
-            )
-          );
-
-          const [output, complaint] = yield* Effect.all(
-            [
-              handle.stdout.pipe(
-                Stream.decodeText,
-                Stream.runFoldEffect(
-                  () => "",
-                  (all: string, part) =>
-                    all.length + part.length > MAX_OUTPUT
-                      ? Effect.fail(
-                          unavailable("it sent back more than 64 MB.")
-                        )
-                      : Effect.succeed(all + part)
-                )
-              ),
-              handle.stderr.pipe(
-                Stream.decodeText,
-                Stream.runFold(
-                  () => "",
-                  (all: string, part) => `${all}${part}`.slice(-MAX_COMPLAINT)
-                )
-              ),
-              handle.exitCode,
-            ],
-            { concurrency: 3 }
-          );
-
-          return { output, complaint };
-        },
-        Effect.scoped,
-        Effect.catchTag("PlatformError", ({ message }) =>
-          Effect.fail(unavailable(message))
-        )
-      );
+      const launch = (args: readonly string[], input: string) =>
+        runChild({
+          command: [command, ...first, "--session", session, ...args],
+          input,
+          mostOutput: MAX_OUTPUT,
+        }).pipe(
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            spawner
+          ),
+          Effect.catchTags({
+            PlatformError: ({ message }) => Effect.fail(unavailable(message)),
+            SaidTooMuch: () =>
+              Effect.fail(unavailable("it sent back more than 64 MB.")),
+          })
+        );
 
       yield* Effect.addFinalizer(() =>
         started.yes

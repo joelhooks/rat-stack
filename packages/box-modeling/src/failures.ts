@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/max-classes-per-file -- One tag per reason; together they are the cartridge's failure vocabulary. */
 import { Schema } from "effect";
 
-import { StoreBroken, StoreBusy } from "./store-failures.js";
+import { CommandReused, StoreBroken, StoreBusy } from "./store-failures.js";
 
 export class NoModel extends Schema.TaggedError<
   NoModel,
@@ -179,6 +179,15 @@ export class BuiltOn extends Schema.TaggedError<
   }
 }
 
+export class MoveIsIn extends Schema.TaggedError<
+  MoveIsIn,
+  { readonly brand: unique symbol }
+>()("MoveIsIn", { revision: Schema.Int, why: Schema.String }) {
+  override get message() {
+    return `The move is in, as version ${this.revision}, but your view of the model couldn't catch up: ${this.why} Don't send the move again. Fix: call \`box_who\`, which catches up.`;
+  }
+}
+
 export class NameTaken extends Schema.TaggedError<
   NameTaken,
   { readonly brand: unique symbol }
@@ -235,6 +244,8 @@ export const BoxFailure = Schema.Union([
   BuiltOn,
   StoreBusy,
   StoreBroken,
+  CommandReused,
+  MoveIsIn,
   NoModel,
   NothingThere,
   TwoAnswers,

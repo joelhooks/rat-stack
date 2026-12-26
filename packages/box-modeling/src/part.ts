@@ -19,6 +19,7 @@ export const SavedPart = Schema.Struct({
   locked: Schema.optionalKey(Schema.Array(Schema.String)),
   mirror: Schema.optionalKey(Schema.Boolean),
   ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  version: Schema.optionalKey(Schema.Natural),
   weights: Schema.optionalKey(Schema.Record(Schema.String, Pulls)),
 }).check(
   Schema.makeFilter(({ verts, faces, rings = {}, groups = {} }) => {

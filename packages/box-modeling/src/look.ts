@@ -98,6 +98,12 @@ export const LookOptions = Schema.Struct({
     })
   ),
   pose: Schema.optionalKey(Pose),
+  influence: Schema.optionalKey(
+    Schema.NonEmptyString.annotate({
+      description:
+        "Colour the solid surface by how strongly this joint pulls: clay where it doesn't, pale yellow for a touch, orange for half, dark red for all of it.",
+    })
+  ),
   see_through: Schema.optionalKey(
     Schema.Boolean.annotate({
       description: "Also draw the wires hidden behind the surface, faintly.",
@@ -131,6 +137,7 @@ export interface Scene {
   readonly marks: readonly Mark[];
   readonly trust: readonly (typeof Trust.Type)[];
   readonly tint: Tint;
+  readonly heat: readonly number[];
 }
 
 const paper: Colour = [236, 236, 238];
@@ -148,6 +155,30 @@ const landmarkColour: Colour = [0, 122, 92];
 const pictureRim: Colour = [0, 150, 80];
 
 const clay: Colour = [206, 196, 186];
+
+const heatStops: readonly (readonly [number, Colour])[] = [
+  [0, clay],
+  [0.02, [250, 232, 150]],
+  [0.5, [240, 130, 30]],
+  [1, [135, 10, 30]],
+];
+
+const heatColour = (share: number): Colour => {
+  const above = Math.max(
+    1,
+    heatStops.findIndex(([stop]) => share <= stop)
+  );
+
+  const [low, from] = item(heatStops, above - 1);
+  const [high, to] = item(heatStops, above);
+  const along = Math.min(1, Math.max(0, (share - low) / (high - low)));
+
+  return [
+    from[0] + (to[0] - from[0]) * along,
+    from[1] + (to[1] - from[1]) * along,
+    from[2] + (to[2] - from[2]) * along,
+  ];
+};
 
 const PANEL = 460;
 
@@ -362,7 +393,7 @@ const layCage = (
 const drawSurface = (
   canvas: Canvas,
   view: typeof View.Type,
-  surface: typeof Cage.Type,
+  { surface, heat }: Pick<Scene, "surface" | "heat">,
   project: (point: Vec3) => Vec3,
   strength: number
 ) => {
@@ -384,6 +415,7 @@ const drawSurface = (
 
   for (const { corners } of triangles(surface)) {
     const lit = corners.map((vertex) => item(shades, vertex));
+    const warm = corners.map((vertex) => heat[vertex] ?? 0);
 
     fillTriangle(
       canvas,
@@ -396,7 +428,11 @@ const drawSurface = (
         const shade =
           item(lit, 0) * first + item(lit, 1) * second + item(lit, 2) * third;
 
-        return [clay[0] * shade, clay[1] * shade, clay[2] * shade];
+        const base = heatColour(
+          item(warm, 0) * first + item(warm, 1) * second + item(warm, 2) * third
+        );
+
+        return [base[0] * shade, base[1] * shade, base[2] * shade];
       },
       strength,
       1e-3
@@ -690,14 +726,14 @@ const drawPanel = (
         drawSurface(
           canvas,
           view,
-          scene.surface,
+          scene,
           project,
           plate === undefined ? 1 : 0.6
         );
         drawCage(canvas, topology, scene, project, options, slack * 3, true);
       }),
       Match.when("solid", () => () => {
-        drawSurface(canvas, view, scene.surface, project, 1);
+        drawSurface(canvas, view, scene, project, 1);
       }),
       Match.when("cage_outline", () => () => {
         drawRim(
@@ -739,7 +775,11 @@ const drawPanel = (
     style === "smooth" || style === "smooth_outline" ? "smooth" : "cage";
 
   const gap = gaps.find((one) => one.view === view && one.form === form);
-  const title = `${view.replace("_", " ")} ${style.replace("_", " ")}`;
+
+  const title = [view, style, options.influence ?? ""]
+    .map((word) => word.replaceAll("_", " "))
+    .join(" ")
+    .trim();
 
   writeTag(
     canvas,
@@ -768,7 +808,10 @@ export const drawLook = (
   gaps: readonly (typeof OutlineGap.Type)[]
 ): Canvas => {
   const views = options.views ?? defaultViews;
-  const styles = options.styles ?? ["cage"];
+
+  const styles =
+    options.styles ?? (options.influence === undefined ? ["cage"] : ["solid"]);
+
   const topology = topologyOf(scene.model.cage);
 
   const panels = styles.flatMap((style) =>

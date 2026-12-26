@@ -55,10 +55,21 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
     return yield* refuse(`there is no saved model ${input.name}.`);
   }
 
-  const { ids } = found.value;
+  const { ids, version } = found.value;
+  const madeOn = input.made_on ?? version;
   const { cage, names } = fromPart(found.value);
 
-  return yield* bench.change(input.picture, (model: Model) => {
+  return yield* bench.change(input.picture, (model: Model, _, { revision }) => {
+    if (madeOn === undefined && bench.ledger.shared) {
+      return refuse(
+        "the file doesn't say which version it was made on. Give made_on, so nobody's later work is overwritten."
+      );
+    }
+
+    if (madeOn !== undefined && madeOn > revision) {
+      return refuse(`the model is only at version ${revision}.`);
+    }
+
     const listed = ids ?? [];
     const place = new Map(model.points.map((id, vertex) => [id, vertex]));
     const stranger = listed.find((id) => id !== "new" && !place.has(id));
@@ -111,6 +122,7 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
       did: `Put in ${input.name}: ${added} points added, ${removed} removed, ${cage.faces.length} faces`,
       movesLocked: true,
       alone: true,
+      ...(madeOn === undefined ? undefined : { replaces: madeOn }),
       model: {
         ...next,
         names: new Map(

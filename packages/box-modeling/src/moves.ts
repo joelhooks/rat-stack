@@ -379,6 +379,7 @@ export const loadReferences = Effect.fnUntraced(function* loadReferences(
       marks,
       trust,
       tint: { vertices: new Map(), faces: new Map() },
+      heat: [],
     },
     { views: [...plates.keys()].slice(0, 4), styles: ["cage_outline"] },
     []
@@ -1342,6 +1343,7 @@ export const saveCheckpoint = Effect.fnUntraced(function* saveCheckpoint({
       bench: {
         ...open,
         checkpoints: new Map(open.checkpoints).set(name, open.model),
+        keptOn: new Map(open.keptOn).set(name, open.revision),
       },
       change: { did: `Saved checkpoint ${name}` },
     })
@@ -1371,6 +1373,7 @@ export const undoMoves = Effect.fnUntraced(function* undoMoves(
       : Effect.succeed({
           did: `Went back to checkpoint ${to}`,
           movesLocked: true,
+          replaces: open.keptOn.get(to) ?? 0,
           model: { ...saved, selected: nothing },
         });
   });
@@ -1450,12 +1453,26 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
     const files = yield* Effect.forEach(model.parts.keys(), (part) =>
       bench.files.writeModel(
         `${input.name}-${part}`,
-        withWeights(model, part, toPart(pieceOf(model, part))),
+        withWeights(model, part, {
+          ...toPart(pieceOf(model, part)),
+          version: revision,
+        }),
         input.replace ?? false
       )
     );
 
-    return { revision, files: files.flat() };
+    const loose = pieceOf(model, null);
+
+    const rest =
+      model.parts.size === 0 || loose.cage.faces.length === 0
+        ? []
+        : yield* bench.files.writeModel(
+            `${input.name}-in-no-part`,
+            { ...toPart(loose), version: revision },
+            input.replace ?? false
+          );
+
+    return { revision, files: [...files.flat(), ...rest] };
   }
 
   const { model, revision } = yield* bench.current();
@@ -1470,7 +1487,10 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
 
   const saved = yield* bench.files.writeModel(
     input.name,
-    withWeights(whole.model, whole.inside, toPart(model)),
+    withWeights(whole.model, whole.inside, {
+      ...toPart(model),
+      version: revision,
+    }),
     input.replace ?? false
   );
 

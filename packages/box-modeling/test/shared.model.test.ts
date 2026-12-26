@@ -134,6 +134,7 @@ interface Agent {
   readonly ledger: Ledger["Service"];
   form: Form;
   revision: number;
+  position: number;
   readonly mine: LandedMove[];
 }
 
@@ -144,16 +145,18 @@ const openAgents = (file: string) =>
         ledger: Context.get(context, Ledger),
         form: emptyForm(false, 0),
         revision: 0,
+        position: 0,
         mine: [],
       }))
     )
   );
 
 const look = Effect.fnUntraced(function* look(agent: Agent) {
-  const moves = yield* agent.ledger.fresh;
+  const { moves, position } = yield* agent.ledger.since(agent.position);
 
   agent.form = fold(agent.form, moves);
   agent.revision = moves.at(-1)?.revision ?? agent.revision;
+  agent.position = position;
 
   return moves;
 });
@@ -218,7 +221,8 @@ it.effect.prop(
                 base: agent.revision,
                 did: turn.does,
                 patch,
-                reads: undone === undefined ? readsOf(base, patch, []) : all,
+                reads:
+                  undone === undefined ? readsOf(base, null, patch, []) : all,
                 undoes: undone?.revision ?? null,
                 place: null,
               })
@@ -363,7 +367,7 @@ const send = Effect.fnUntraced(function* send(
       base: agent.revision,
       did: "a move",
       patch,
-      reads: undoes === null ? readsOf(base, patch, []) : all,
+      reads: undoes === null ? readsOf(base, null, patch, []) : all,
       undoes,
       place: null,
     })

@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import type { SavedPart } from "../src/part.js";
 import { Pick } from "../src/select.js";
 import { item } from "../src/vector.js";
-import { crew, crewed, decodeTouched, pipeAt, tube } from "./crew.js";
+import { bare, crew, crewed, decodeTouched, pipeAt, tube } from "./crew.js";
 
 const joint = [Pick.cases.Named.make({ name: "joint" })];
 
@@ -31,7 +31,7 @@ it.effect("a part comes back out exactly as it went in", () =>
   crewed(
     Effect.gen(function* roundTrip() {
       const { ann } = yield* crew;
-      const { ids, ...upper } = (yield* ann.saved("upper")) ?? {};
+      const { ids, ...upper } = bare(yield* ann.saved("upper"));
 
       expect(ids).toHaveLength(tube.positions.length);
       expect(upper).toEqual(pipeAt(6, 0));
@@ -189,7 +189,7 @@ it.effect("a move says every point it touched, and undo is only your own", () =>
       expect((yield* ann.call("box_undo", { picture: false })).refused).toBe(
         false
       );
-      expect(yield* ann.saved("upper")).toEqual(before);
+      expect(bare(yield* ann.saved("upper"))).toEqual(bare(before));
     })
   )
 );

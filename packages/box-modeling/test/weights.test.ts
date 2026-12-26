@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
+import { decode } from "fast-png";
 
 import type { SavedPart } from "../src/part.js";
 import { Pick } from "../src/select.js";
@@ -160,6 +161,19 @@ it("a new point keeps the four strongest pulls, adding up to 1", () => {
   expect(pulls.map(([joint]) => joint)).toEqual(["a", "b", "c", "d"]);
   expect(total).toBeCloseTo(1, 12);
 });
+
+const redIn = (picture: Uint8Array = new Uint8Array()) => {
+  const { data, channels } = decode(picture);
+  let red = 0;
+
+  for (let cell = 0; cell < data.length; cell += channels) {
+    if ((data[cell] ?? 0) - (data[cell + 1] ?? 0) > 60) {
+      red += 1;
+    }
+  }
+
+  return red;
+};
 
 const decodeSaid = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -385,6 +399,36 @@ it.effect(
 
         expect(look.said).toContain("isn't the final deformation");
         expect(pipeAt(6, 0).verts).toHaveLength(32);
+      })
+    )
+);
+
+it.effect(
+  "a joint's influence is coloured, and a joint nobody has is refused",
+  () =>
+    crewed(
+      Effect.gen(function* influence() {
+        const { ann, put } = yield* skinned;
+
+        yield* put(ann, "upper", ramp);
+
+        const cold = yield* ann.must("box_look", {
+          around: true,
+          influence: "tip",
+        });
+
+        const warm = yield* ann.must("box_look", {
+          around: true,
+          influence: "bend",
+        });
+
+        expect(cold.said).toContain("0 points follow it, the strongest by 0.");
+        expect(warm.said).toContain("32 points follow it, the strongest by 1.");
+        expect(redIn(cold.picture)).toBe(0);
+        expect(redIn(warm.picture)).toBeGreaterThan(200);
+        expect(
+          (yield* ann.call("box_look", { influence: "elbow" })).said
+        ).toContain("no joint elbow");
       })
     )
 );

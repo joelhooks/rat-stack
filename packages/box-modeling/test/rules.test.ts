@@ -1,0 +1,539 @@
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
+import { NodeServices } from "@effect/platform-node";
+import { expect, it } from "@effect/vitest";
+import { Clock, Context, Effect, Layer } from "effect";
+import { TestClock } from "effect/testing";
+
+import { commandMessenger } from "../src/command-messenger.js";
+import { Ledger, ledgerLayer } from "../src/ledger.js";
+import type { CommitRefusal, Draft, LedgerFailure } from "../src/ledger.js";
+import { Message, Messenger } from "../src/messenger.js";
+import type { MessageUnconfirmed } from "../src/messenger.js";
+import { Pick } from "../src/select.js";
+import { RULES } from "../src/shared-model.js";
+import { EventFile } from "../src/sqlite-host.js";
+import { agentIn, crewed, openFolder } from "./crew.js";
+
+const open = (file: string, agent: string, directs = false) =>
+  Layer.build(ledgerLayer({ file, model: "m", agent, directs })).pipe(
+    Effect.map((context) => Context.get(context, Ledger))
+  );
+
+const refusedAs = (
+  failure: CommitRefusal | LedgerFailure | MessageUnconfirmed,
+  tag: string,
+  by?: string
+) => {
+  expect(failure).toHaveProperty("_tag", tag);
+
+  if (by !== undefined) {
+    expect(failure).toHaveProperty("by", by);
+  }
+};
+
+const nothing = { points: [], faces: [], names: [] };
+
+const draft = (base: number, patch: Partial<Draft["patch"]>): Draft => ({
+  base,
+  did: "a move",
+  patch: { ...nothing, ...patch },
+  reads: nothing,
+  undoes: null,
+  place: null,
+});
+
+const square = ["1.0", "1.1", "1.2", "1.3"];
+
+const quad = Effect.gen(function* quad() {
+  const file = yield* openFolder;
+  const ann = yield* open(file, "ann");
+  const bea = yield* open(file, "bea");
+
+  yield* ann.commit(
+    draft(0, {
+      points: [...square, "1.4"].map((id, at) => ({
+        id: id.replace("1.", "+."),
+        was: null,
+        now: [at, at % 2, 0],
+      })),
+    })
+  );
+
+  return { file, ann, bea };
+});
+
+const face = (count: number, corners: readonly string[]) => ({
+  id: `+.${count}`,
+  was: null,
+  now: corners,
+});
+
+it.effect("two agents can't both fill the same hole", () =>
+  crewed(
+    Effect.gen(function* filled() {
+      const { ann, bea } = yield* quad;
+
+      yield* ann.commit(draft(1, { faces: [face(0, square)] }));
+
+      const second = yield* Effect.flip(
+        bea.commit(draft(1, { faces: [face(0, square.toReversed())] }))
+      );
+
+      refusedAs(second, "StaleRevision", "ann");
+    })
+  )
+);
+
+it.effect("three faces can't end up on one edge by racing", () =>
+  crewed(
+    Effect.gen(function* crowdedEdge() {
+      const { ann, bea } = yield* quad;
+
+      yield* ann.commit(draft(1, { faces: [face(0, ["1.0", "1.1", "1.2"])] }));
+      yield* ann.commit(draft(2, { faces: [face(0, ["1.1", "1.0", "1.3"])] }));
+
+      const third = yield* Effect.flip(
+        bea.commit(draft(1, { faces: [face(0, ["1.0", "1.1", "1.4"])] }))
+      );
+
+      refusedAs(third, "StaleRevision", "ann");
+    })
+  )
+);
+
+it.effect("a move made before a point was locked doesn't land on it", () =>
+  crewed(
+    Effect.gen(function* locked() {
+      const { ann, bea } = yield* quad;
+
+      yield* ann.commit(
+        draft(1, {
+          names: [
+            {
+              name: "eye",
+              was: null,
+              now: { kind: "group", locked: true, points: ["1.0"] },
+            },
+          ],
+        })
+      );
+
+      const late = yield* Effect.flip(
+        bea.commit(
+          draft(1, { points: [{ id: "1.0", was: [0, 0, 0], now: [5, 0, 0] }] })
+        )
+      );
+
+      refusedAs(late, "StaleRevision", "ann");
+    })
+  )
+);
+
+it.effect("a move made on an older version of what it read is refused", () =>
+  crewed(
+    Effect.gen(function* checked() {
+      const { ann, bea } = yield* quad;
+
+      yield* ann.commit(
+        draft(1, {
+          faces: [face(0, square)],
+          names: [
+            {
+              name: "eye",
+              was: null,
+              now: { kind: "group", locked: false, points: ["1.0"] },
+            },
+          ],
+          parts: [{ name: "low", was: null, now: { mirror: false } }],
+          morphs: [
+            {
+              name: "low/smile",
+              points: [{ id: "1.0", was: null, now: [0, 0, 1] }],
+            },
+          ],
+          settings: {
+            was: { mirror: true, levels: 2 },
+            now: { mirror: false, levels: 0 },
+          },
+        })
+      );
+
+      const eye = { kind: "group", locked: false, points: ["1.1"] } as const;
+
+      const free = {
+        points: [
+          { id: "1.3", was: [3, 1, 0] as const, now: [3, 2, 0] as const },
+        ],
+      };
+
+      yield* bea.commit({
+        ...draft(1, free),
+        reads: { ...nothing, points: ["1.3"] },
+      });
+
+      for (const late of [
+        { ...draft(1, {}), reads: { ...nothing, faces: ["2.0"] } },
+        { ...draft(1, {}), reads: { ...nothing, names: ["eye"] } },
+        { ...draft(1, {}), reads: { ...nothing, names: ["part:low"] } },
+        { ...draft(1, {}), reads: { ...nothing, names: ["settings:"] } },
+        draft(1, { names: [{ name: "eye", was: eye, now: eye }] }),
+        draft(1, {
+          parts: [{ name: "low", was: null, now: { mirror: true } }],
+        }),
+        draft(1, {
+          morphs: [
+            {
+              name: "low/smile",
+              points: [{ id: "1.1", was: null, now: [0, 0, 1] }],
+            },
+          ],
+        }),
+        draft(1, {
+          settings: {
+            was: { mirror: true, levels: 2 },
+            now: { mirror: true, levels: 1 },
+          },
+        }),
+        draft(1, { points: [{ id: "1.0", was: [0, 0, 0], now: null }] }),
+      ]) {
+        refusedAs(yield* Effect.flip(bea.commit(late)), "StaleRevision", "ann");
+      }
+    })
+  )
+);
+
+it.effect(
+  "asking twice is one request, until the region has a new holder",
+  () =>
+    crewed(
+      Effect.gen(function* reopened() {
+        const { file, ann, bea } = yield* quad;
+        const director = yield* open(file, "director", true);
+
+        yield* ann.claim("top", ["1.0"], 5);
+        yield* bea.ask("r", "region", "top");
+        yield* ann.commit(
+          draft(1, { points: [{ id: "1.0", was: [0, 0, 0], now: [1, 0, 0] }] })
+        );
+        expect((yield* bea.facts).requests.r?.closed).toBeNull();
+        yield* bea.confirmSent("r");
+        yield* bea.ask("r", "region", "top");
+        expect((yield* bea.facts).requests.r?.sent).toBe(true);
+
+        yield* TestClock.adjust("6 minutes");
+        yield* director.claim("top", ["1.0"], 5);
+        yield* bea.ask("r", "region", "top");
+        expect((yield* bea.facts).requests.r).toMatchObject({
+          to: "director",
+          sent: false,
+        });
+        refusedAs(
+          yield* Effect.flip(director.ask("s", "region", "top")),
+          "Unknown"
+        );
+        refusedAs(
+          yield* Effect.flip(director.ask("s", "region", "nowhere")),
+          "Unknown"
+        );
+      })
+    )
+);
+
+const judge = (verdict: string) => ({ morph: "smile", verdict });
+
+const studio = Effect.gen(function* studio() {
+  const file = yield* openFolder;
+  const ann = yield* agentIn(file, "team/ann", "member");
+  const bea = yield* agentIn(file, "team/bea", "member");
+  const director = yield* agentIn(file, "team/director", "director");
+
+  yield* ann.must("box_open", { mirror: false, levels: 0 });
+  yield* ann.must("box_import", {
+    name: "upper",
+    part: "head",
+    mirror: false,
+    picture: false,
+  });
+
+  for (const { must } of [ann, bea, director]) {
+    yield* must("box_open", { part: "head" });
+  }
+
+  const [id = ""] = (yield* ann.saved("head"))?.ids?.slice(-1) ?? [];
+
+  const smile = (by: number, more: { readonly made_on?: number } = {}) =>
+    ann.must("box_put_morph", {
+      morph: "smile",
+      offsets: [{ id, by: [0, 0, by] }],
+      picture: false,
+      ...more,
+    });
+
+  const push = (by: number) =>
+    bea.must("box_move", {
+      on: [Pick.cases.Ids.make({ kind: "vertices", ids: [id] })],
+      by: { x: by },
+      picture: false,
+    });
+
+  const needs = bea
+    .must("box_morphs", {})
+    .pipe(
+      Effect.map(({ said }) =>
+        Number(/"needsLook":(?<count>\d+)/u.exec(said)?.groups?.count)
+      )
+    );
+
+  return { ann, bea, director, id, smile, push, needs };
+});
+
+const mix = { mix: { smile: 1 } };
+
+it.effect("nobody approves a version they haven't seen", () =>
+  crewed(
+    Effect.gen(function* unseen() {
+      const { ann, director, smile, push } = yield* studio;
+
+      yield* smile(1);
+      yield* director.must("box_look", mix);
+      yield* smile(2);
+
+      const late = yield* director.call("box_judge_morph", judge("approve"));
+
+      expect(late.refused).toBe(true);
+      expect(late.said).toContain("team/ann changed it in version 4");
+
+      yield* director.must("box_look", mix);
+      yield* push(1);
+      expect(
+        (yield* director.call("box_judge_morph", judge("approve"))).said
+      ).toContain("team/bea changed it");
+
+      yield* director.must("box_look", mix);
+      yield* director.must("box_judge_morph", judge("approve"));
+      expect((yield* ann.call("box_undo", { picture: false })).refused).toBe(
+        true
+      );
+    })
+  )
+);
+
+it.effect("a mark goes only when its owner has seen the morph", () =>
+  crewed(
+    Effect.gen(function* seen() {
+      const { ann, smile, push, needs } = yield* studio;
+
+      yield* smile(1);
+      yield* push(1);
+      expect(yield* needs).toBe(1);
+
+      yield* ann.must("box_look", { mix: { smile: 0 } });
+      expect(
+        (yield* ann.call("box_judge_morph", judge("still_right"))).refused
+      ).toBe(true);
+
+      yield* ann.must("box_open", { part: "head", morph: "smile" });
+      yield* push(2);
+      yield* ann.must("box_move", {
+        on: [Pick.cases.Near.make({ kind: "vertices", at: { x: 5, z: 12 } })],
+        by: { z: 0.1 },
+        picture: false,
+      });
+      yield* ann.must("box_judge_morph", judge("still_right"));
+      expect(yield* needs).toBeGreaterThan(0);
+
+      yield* ann.must("box_look", mix);
+      yield* ann.must("box_judge_morph", judge("still_right"));
+      expect(yield* needs).toBe(0);
+    })
+  )
+);
+
+it.effect("undoing a morph brings its marks back too", () =>
+  crewed(
+    Effect.gen(function* marks() {
+      const { ann, bea, smile, push, needs } = yield* studio;
+
+      yield* smile(1);
+      yield* push(1);
+      yield* smile(2, { made_on: 4 });
+      expect(yield* needs).toBe(0);
+      yield* ann.must("box_undo", { picture: false });
+      expect(yield* needs).toBe(1);
+      yield* ann.must("box_undo", { picture: false });
+      expect((yield* bea.must("box_morphs", {})).said).toContain('"morphs":[]');
+    })
+  )
+);
+
+it.effect(
+  "a point added under a morph stays marked however little it moves",
+  () =>
+    crewed(
+      Effect.gen(function* added() {
+        const { ann, bea, id, needs } = yield* studio;
+
+        yield* ann.must("box_put_morph", {
+          morph: "smile",
+          offsets: ((yield* ann.saved("head"))?.ids ?? []).map((one) => ({
+            id: one,
+            by: [0, 0, 1],
+          })),
+          picture: false,
+        });
+        yield* bea.must("box_extrude", {
+          on: [
+            Pick.cases.Near.make({ kind: "faces", at: { x: 5, y: 2, z: 10 } }),
+          ],
+          by: { x: 3 },
+          picture: false,
+        });
+
+        const before = yield* needs;
+
+        const fresh = ((yield* bea.saved("head"))?.ids ?? []).filter((one) =>
+          one.startsWith("4.")
+        );
+
+        expect(before).toBeGreaterThanOrEqual(fresh.length);
+        yield* bea.must("box_move", {
+          on: [Pick.cases.Ids.make({ kind: "vertices", ids: fresh })],
+          by: { x: 0.01 },
+          picture: false,
+        });
+        expect(yield* needs).toBe(before);
+        expect(id).not.toBe("");
+      })
+    )
+);
+
+it.effect("putting a morph in doesn't take you into it", () =>
+  crewed(
+    Effect.gen(function* outside() {
+      const { ann, bea, id, smile } = yield* studio;
+      const before = (yield* bea.saved("head"))?.verts;
+
+      yield* smile(1);
+      yield* ann.must("box_move", {
+        on: [Pick.cases.Ids.make({ kind: "vertices", ids: [id] })],
+        by: { x: 1 },
+        picture: false,
+      });
+      expect((yield* bea.saved("head"))?.verts).not.toEqual(before);
+    })
+  )
+);
+
+it.effect(
+  "a file written under older rules is worked out again from its history",
+  () =>
+    crewed(
+      Effect.gen(function* older() {
+        const { file, ann } = yield* quad;
+
+        yield* ann.commit(
+          draft(1, {
+            names: [
+              {
+                name: "eye",
+                was: null,
+                now: { kind: "group", locked: false, points: ["1.0"] },
+              },
+            ],
+          })
+        );
+
+        const wanted = yield* ann.facts;
+        const database = new DatabaseSync(file);
+
+        database.exec(
+          `UPDATE states SET state = '{"revision":1}'; PRAGMA user_version = ${RULES - 1}`
+        );
+
+        const cyd = yield* open(file, "cyd");
+
+        expect(yield* cyd.facts).toEqual(wanted);
+        expect(
+          yield* cyd.commit(
+            draft(2, {
+              points: [{ id: "1.3", was: [3, 1, 0], now: [3, 2, 0] }],
+            })
+          )
+        ).toBe(3);
+
+        database.exec(`PRAGMA user_version = ${RULES + 1}`);
+        database.close();
+        refusedAs(yield* Effect.flip(open(file, "dov")), "StoreBroken");
+      })
+    )
+);
+
+it.effect("a commit that fails lets the next one through", () =>
+  crewed(
+    Effect.gen(function* recovers() {
+      const file = yield* openFolder;
+
+      const context = yield* Layer.build(
+        ledgerLayer({ file, model: "m", agent: "ann" }).pipe(
+          Layer.provideMerge(
+            EventFile.layer({ file, rules: RULES, writer: "ann" })
+          )
+        )
+      );
+
+      const ledger = Context.get(context, Ledger);
+      const blocker = new DatabaseSync(file);
+
+      blocker.exec(
+        "CREATE TABLE parents (id INTEGER PRIMARY KEY); CREATE TABLE children (parent INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER stop AFTER INSERT ON events BEGIN INSERT INTO children VALUES (99); END"
+      );
+
+      const first = yield* Effect.flip(ledger.commit(draft(0, {})));
+
+      refusedAs(first, "StoreBroken");
+      blocker.exec("DROP TRIGGER stop");
+      blocker.close();
+      expect(yield* ledger.commit(draft(0, {}))).toBe(1);
+    })
+  )
+);
+
+const rude = fileURLToPath(new URL("fixtures/messenger.mjs", import.meta.url));
+
+it.live.each([
+  ["floods", "stopped with code 1"],
+  ["ignores", "took too long"],
+] as const)("a messenger that %s is an unconfirmed message", ([mode, why]) =>
+  Effect.gen(function* unconfirmed() {
+    const began = yield* Clock.currentTimeMillis;
+
+    const context = yield* Layer.build(
+      commandMessenger({
+        command: [process.execPath, rude, mode],
+        seconds: 1,
+      })
+    );
+
+    const failure = yield* Effect.flip(
+      Context.get(context, Messenger).send(
+        Message.make({
+          to: "team/bea",
+          from: "team/ann",
+          request: "one",
+          summary: "top",
+          body: "",
+          model: "m",
+          revision: 1,
+          place: "",
+          picture: null,
+        })
+      )
+    );
+
+    refusedAs(failure, "MessageUnconfirmed");
+    expect(failure.message).toContain(why);
+    expect((yield* Clock.currentTimeMillis) - began).toBeLessThan(5000);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+);

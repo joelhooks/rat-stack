@@ -280,13 +280,40 @@ export const weightGaps = (whole: Model, part: string) => {
   });
 };
 
-export const assembled = (
+interface Source {
+  readonly part: string | null;
+  readonly id: string;
+}
+
+export const pullsOf = (
+  whole: Model,
+  sources: readonly Source[],
+  joint: string
+): readonly number[] => {
+  const known = new Map(
+    [...whole.weights].map(([part, stored]) => [
+      part,
+      settledWeights(bothSides(pieceOf(whole, part)), stored),
+    ])
+  );
+
+  return sources.map(
+    ({ part, id }) =>
+      known
+        .get(part)
+        ?.get(id)
+        ?.find(([name]) => name === joint)?.[1] ?? 0
+  );
+};
+
+export const joined = (
   whole: Model,
   mix: Mix = {},
   only?: readonly string[],
   moves?: Moves
-): Model => {
+) => {
   const positions: Vec3[] = [];
+  const sources: Source[] = [];
   const faces: (readonly number[])[] = [];
   const met = new Map<string, number>();
   const names = new Map<string, Named>();
@@ -299,7 +326,7 @@ export const assembled = (
     const piece = pieceOf(whole, part);
     const { twins } = bothSides(piece);
 
-    const { cage } = posed(
+    const { cage, points } = posed(
       whole,
       part,
       morphed(whole, part, piece, mix),
@@ -322,6 +349,7 @@ export const assembled = (
       }
 
       positions.push(point);
+      sources.push({ part, id: item(points, vertex) });
 
       if (seams.has(vertex)) {
         met.set(key, positions.length - 1);
@@ -344,12 +372,17 @@ export const assembled = (
     }
   }
 
-  return {
+  const model: Model = {
     ...emptyModel(false, whole.levels),
     cage: { positions, faces },
     names,
   };
+
+  return { model, sources };
 };
+
+export const assembled = (...given: Parameters<typeof joined>) =>
+  joined(...given).model;
 
 const seamSpots = (whole: Model, part: string) => {
   const piece = pieceOf(whole, part);

@@ -624,7 +624,16 @@ export const boxPutMeshContract = defineContract("box_put_mesh", {
   ...move,
   description:
     'Put a saved file in place of the part you are in, such as one re-cut by a script. Its ids list names each point: an old name keeps that point\'s history, morphs and claims, and "new" makes a new point. It is one move, so one undo takes it back.',
-  input: Schema.Struct({ name: FileName, ...quiet }),
+  input: Schema.Struct({
+    name: FileName,
+    made_on: Schema.optionalKey(
+      Schema.Natural.annotate({
+        description:
+          "The model's version the file was made on. A file from box_save says it itself. The file is refused if somebody else has changed what it would replace since then.",
+      })
+    ),
+    ...quiet,
+  }),
 });
 
 export const boxPutSkeletonContract = defineContract("box_put_skeleton", {

@@ -1,5 +1,5 @@
-/* oxlint-disable eslint/max-classes-per-file -- The two ways the shared file fails. */
-import { Schema } from "effect";
+/* oxlint-disable eslint/max-classes-per-file -- The ways the shared file fails. */
+import { Cause, Effect, Result, Schema } from "effect";
 
 export class StoreBusy extends Schema.TaggedError<
   StoreBusy,
@@ -17,3 +17,32 @@ export class StoreBroken extends Schema.TaggedError<
   override readonly message =
     "The shared file can't be read or written. Nothing was changed. Fix: check the host's file path and permissions.";
 }
+
+export class CommandReused extends Schema.TaggedError<
+  CommandReused,
+  { readonly brand: unique symbol }
+>()("CommandReused", { command: Schema.String }) {
+  override get message() {
+    return `The command id ${this.command} was already used for something else. Nothing was changed. Fix: leave the id out, or use a new one.`;
+  }
+}
+
+export const StoreFailure = Schema.Union([
+  StoreBusy,
+  StoreBroken,
+  CommandReused,
+]);
+
+const isStoreFailure = Schema.is(StoreFailure);
+
+export const namedStoreFailures = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  work.pipe(
+    Effect.catchCause((cause) => {
+      const defect = Cause.findDefect(cause);
+      const found = Result.isSuccess(defect) ? defect.success : undefined;
+
+      return isStoreFailure(found)
+        ? Effect.fail<E | typeof StoreFailure.Type>(found)
+        : Effect.failCause<E | typeof StoreFailure.Type>(cause);
+    })
+  );

@@ -73,11 +73,12 @@ Give every agent's host config the same file and model, and its own name:
 
 There is no server between them. Each agent runs its own process, and they meet in one SQLite file on one machine.
 
-- **One line of versions.** A move lands for everybody at once, or is refused with a reason and a fresh picture. It is refused when somebody changed a point it read or wrote after the version it was made on.
+- **One line of versions.** A move lands for everybody at once, or is refused with a reason and a fresh picture. It is refused when somebody changed a point it read or wrote after the version it was made on, locked one, or filled the same hole. If a move lands but its picture can't be drawn, the reply says the move is in.
 - **Parts.** `box_import` adds a saved file as a named part with its own points, names and mirror. `box_open` with `part` goes into one: picks, moves, checks and pictures then see only that part. `box_look` with `around` draws them all, joined.
-- **Regions.** `box_claim` keeps others out of an area while you work. It grows with your moves and ends after a quiet time, 20 minutes unless you say, so an agent that dies blocks nobody for long.
-- **Seams.** `box_share_seam` puts points in the care of two agents. They move only while both agree, or for a host with `"directs": true`. Rings that coincide in two parts move together.
-- **Undo** takes back your own last move, unless somebody has built on it.
+- **Regions.** `box_claim` keeps others out of an area while you work. It grows with your moves and with those of anyone you lend it to. It ends after a quiet time, 20 minutes unless you say, so an agent that dies blocks nobody for long, and nothing brings it back but claiming it again. The director can work in any region.
+- **Seams.** `box_share_seam` puts points in the care of two agents. They move only while both agree, or for a host with `"directs": true`. A point cut into a seam joins it. Rings that coincide in two parts move together.
+- **Undo** takes back your own last move, unless somebody has built on it. A name, a morph or a change of settings counts as building. If only some of several steps can go, the reply says how many went.
+- **Older versions never win silently.** Going back to a checkpoint, or handing in a file with `box_put_mesh`, is refused if somebody else has changed what it would replace since that version. A file from `box_save` says its own version; for any other, give `made_on`.
 - **`touched`** in each reply lists every point that moved, soft falloff included. Claims, seams and version checks look at all of them.
 
 `model_ReleaseRegion_send`, `model_LendRegion_send`, `model_AgreeSeam_send`, `model_DeclineRequest_send`, `model_CloseNote_send` and `model_CheckIn_send` come straight from the shared model.
@@ -86,6 +87,7 @@ There is no server between them. Each agent runs its own process, and they meet 
 
 - A morph remembers the version it was made on. When the part changes underneath, points that moved against their neighbours by more than 0.05 mm are marked, with who did it. Nothing is corrected and nothing is blocked. A mark clears when the owner has looked and says `still_right`.
 - Points added later take their movement from the old points around them. That is an estimate, so they are marked too.
+- `box_put_morph` leaves you where you were, outside the morph.
 - The director can approve a morph, and then nobody changes it until its owner reopens it with a reason. `"review": ["left", "front"]` in the shared config refuses an approval until those views have been drawn, in order, of the rest pose and of the morph alone.
 - `box_morphs` says how far a morph's seam rings end up from the neighbour's, and when the neighbour has no such morph.
 
@@ -94,15 +96,16 @@ There is no server between them. Each agent runs its own process, and they meet 
 - Weights behave like a morph: they remember the version they were made on, are marked when points under them move or are re-cut, and are claimed, undone, approved and reopened the same way.
 - A joint whose rest or parent changes marks every point it pulls. A joint that is new marks nothing.
 - `box_look` with `pose` bends the model by a plain blend of the joints. Each joint takes angles about its own axes, turned x, then z, then y, or a whole local transform. It is for checking weights, and the reply says it isn't the final deformation.
+- `box_look` with `influence` colours the surface by how strongly one joint pulls.
 - `box_weights` says where two parts pull a shared seam differently, which would open it in a pose.
 
 **Messages.** The cartridge has no mailbox. `box_ask` saves the request, then hands one message to the `Messenger` port. `./messenger` has the port, a fake and a disabled version. The `messenger.command` adapter runs your program with one JSON message on stdin, and exit code 0 means delivered. An unconfirmed message stays owed and goes out again on the next `box_who`, so the same request may arrive twice. The answer is never read out of mail: the other agent runs its own command.
 
 **Names prevent mistakes, not attacks.** The host says who is speaking, never a tool call. Anyone who can write the file can write anything in it.
 
-**What it keeps.** Every move and claim is an event in the file, and a newcomer rebuilds the model by replaying them. Back it up with SQLite's own backup, not a file copy.
+**What it keeps.** Every move and claim is an event in the file, and a newcomer rebuilds the model by replaying them. When a newer version of this package changes the rules, it works the current state out again from those events, and an older version then refuses the file. Back it up with SQLite's own backup, not a file copy.
 
-`spec/CommitRule.spock` models the commit rule for two agents, one point, one claim and one seam. Five weakened versions each break it, and the tests play those five stories against a real file, which refuses them.
+`spec/CommitRule.spock` models the commit rule for two agents, one point, a claim each and one seam. Six weakened versions each break it. The tests play five of those stories against a real file, which refuses them; the sixth, a move that brings an ended claim back, has its own test. `test/replay.model.test.ts` plays random commands from three agents, and after each one a newcomer must replay the file to the same model.
 
 ## How it's built
 
@@ -127,7 +130,9 @@ It ships no listener. These tools start programs and write files, so the contrac
 ## Known limits
 
 - Everyone sharing a model has to be on one machine. SQLite's locks aren't safe on a network drive.
-- The commit rule is modelled for one point, one claim and one seam. Growing claims, lent claims and the director are only covered by tests.
+- The commit rule is modelled for one point, a claim each and one seam. Growing claims, lent claims, names, settings and the director are only covered by tests.
+- Every commit rewrites the whole state, with up to 200 undo steps for each agent. Around 2,000 points all moving at once, 160 times over, a commit takes about 2 seconds.
+- Saying a morph is `still_right` counts for the version you saw, on this file. It doesn't travel with a saved part.
 - Shares in a mix simply add up. Nothing stops lids or lips crossing.
 - A pose has no correctives, volume preservation or contacts, and leaves out parts without weights. Joints carry no limits here.
 - A review checks that the pictures were drawn, not that anyone judged them.

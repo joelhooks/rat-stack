@@ -5,7 +5,7 @@ import { settledOffsets } from "../src/morph.js";
 import { Pick } from "../src/select.js";
 import { build, halfOf, Primitive } from "../src/shapes.js";
 import { item } from "../src/vector.js";
-import { agentIn, crew, crewed, openFolder } from "./crew.js";
+import { agentIn, bare, crew, crewed, openFolder } from "./crew.js";
 
 const half =
   halfOf(
@@ -132,7 +132,7 @@ it.effect(
           points: 2,
           needsLook: 0,
         });
-        expect(yield* bea.saved("box")).toEqual(before);
+        expect(bare(yield* bea.saved("box"))).toEqual(bare(before));
 
         yield* ann.must("box_undo", { picture: false });
         expect(yield* morph()).toMatchObject({ points: 1 });
@@ -501,9 +501,13 @@ it.effect(
           ids: [...ids, ...inner.map(() => "new")],
           groups: { inner: inner.map((_, corner) => size + corner) },
         });
+        expect(
+          (yield* bea.call("box_put_mesh", { name: "recut" })).said
+        ).toContain("which version");
 
         const put = yield* bea.must("box_put_mesh", {
           name: "recut",
+          made_on: before?.version ?? 0,
           picture: false,
         });
 
@@ -516,7 +520,7 @@ it.effect(
         expect(yield* morph()).toMatchObject({ points: size + 8 });
 
         yield* bea.must("box_undo", { picture: false });
-        expect(yield* bea.saved("box")).toEqual(before);
+        expect(bare(yield* bea.saved("box"))).toEqual(bare(before));
 
         bea.models.set("broken", {
           units: "mm",
@@ -525,7 +529,10 @@ it.effect(
           ids,
         });
         expect(
-          (yield* bea.call("box_put_mesh", { name: "broken" })).said
+          (yield* bea.call("box_put_mesh", {
+            name: "broken",
+            made_on: before?.version ?? 0,
+          })).said
         ).toContain("3 or more faces");
         expect(director).toBeDefined();
       })

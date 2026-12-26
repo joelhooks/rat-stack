@@ -5,6 +5,7 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
 import { PartId, Patch } from "./patch.js";
 import { weightsName } from "./skin.js";
+import { StoreFailure } from "./store-failures.js";
 import { Vector } from "./vector.js";
 
 export const ModelName = Schema.NonEmptyString.pipe(
@@ -40,7 +41,9 @@ export class Unspoken extends Domain.Rejection(
 export class RequireSpeaker extends RpcMiddleware.Service<
   RequireSpeaker,
   { provides: CurrentSpeaker }
->()("BoxModeling/RequireSpeaker", { error: Unspoken }) {}
+>()("BoxModeling/RequireSpeaker", {
+  error: Schema.Union([Unspoken, StoreFailure]),
+}) {}
 
 const Stamp = Schema.Struct({
   changed: Schema.Natural,
@@ -48,6 +51,18 @@ const Stamp = Schema.Struct({
   corners: Parts,
   by: AgentName,
   gone: Schema.Boolean,
+  part: Schema.optionalKey(Schema.String),
+  locked: Schema.optionalKey(Schema.Boolean),
+  other: Schema.optionalKey(
+    Schema.Struct({ by: AgentName, changed: Schema.Natural })
+  ),
+});
+
+const Morph = Schema.Struct({
+  by: AgentName,
+  checked: Schema.Natural,
+  approvedBy: Schema.NullOr(AgentName),
+  reopened: Schema.String,
 });
 
 const Stamps = Schema.Record(Schema.String, Stamp);
@@ -59,6 +74,8 @@ const Landed = Schema.Struct({
     points: Schema.Record(Schema.String, Schema.NullOr(Stamp)),
     faces: Schema.Record(Schema.String, Schema.NullOr(Stamp)),
     names: Schema.Record(Schema.String, Schema.NullOr(Stamp)),
+    morphs: Schema.Record(Schema.String, Schema.NullOr(Morph)),
+    settings: Schema.optionalKey(Stamp),
   }),
 });
 
@@ -77,13 +94,6 @@ const Claim = Schema.Struct({
   quietMs: Schema.Natural,
   lentTo: Schema.Array(AgentName),
   morph: Schema.optionalKey(Schema.String),
-});
-
-const Morph = Schema.Struct({
-  by: AgentName,
-  checked: Schema.Natural,
-  approvedBy: Schema.NullOr(AgentName),
-  reopened: Schema.String,
 });
 
 const Seam = Schema.Struct({
@@ -128,10 +138,10 @@ export const SharedState = Schema.Struct({
   seams: Schema.Record(Schema.String, Seam),
   notes: Schema.Record(Schema.String, Note),
   requests: Schema.Record(Schema.String, Request),
-  morphs: Schema.Record(Schema.String, Morph).pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed({}))
-  ),
+  morphs: Schema.Record(Schema.String, Morph),
 });
+
+export const RULES = 2;
 
 type State = typeof SharedState.Type;
 
@@ -234,6 +244,12 @@ export class CommitMove extends Domain.Command(
       reads: Reads,
       undoes: Schema.NullOr(Schema.Natural),
       place: Schema.NullOr(Vector),
+      replaces: Schema.optionalKey(
+        Schema.Natural.annotate({
+          description:
+            "The move puts back something made on this older version. What others changed since then stops it.",
+        })
+      ),
     },
     events: [MoveLanded],
     rejects: [
@@ -508,9 +524,9 @@ export class ApproveMorph extends Domain.Command(
   "ApproveMorph",
   {
     target: ModelName,
-    input: { morph: Schema.String, seen: Schema.Natural },
+    input: { morph: Schema.String, seen: Schema.Natural, points: Parts },
     events: [MorphSettled],
-    rejects: [NotYours, Unknown],
+    rejects: [NotYours, StaleRevision, Unknown],
     middleware: [RequireSpeaker],
   },
   { description: "For the director: approve a morph, so nobody changes it." }
@@ -551,11 +567,16 @@ const newest = (stamps: readonly (StampOf | undefined)[]) =>
 
 type Written = typeof Patch.Type;
 
-const partStamp = (name: string) => `part:${name}`;
+export const partStamp = (name: string) => `part:${name}`;
 
 const morphStamp = (name: string) => `morph:${name}`;
 
 const SKELETON = "skeleton:";
+
+export const SETTINGS = "settings:";
+
+const namedStamp = (state: State, id: string) =>
+  id === SETTINGS ? state.settings : state.names[id];
 
 const layersIn = (patch: typeof Patch.Type) => [
   ...(patch.morphs ?? []).map(({ name, madeOn }) => ({ name, madeOn })),
@@ -579,7 +600,10 @@ const writes = (patch: Written) => ({
 const isNew = (id: string) => id.startsWith("+.");
 
 const leansOn = (patch: Written) => [
-  ...new Set(patch.faces.flatMap(({ now }) => now ?? [])),
+  ...new Set([
+    ...patch.faces.flatMap(({ now }) => now ?? []),
+    ...patch.names.flatMap(({ now }) => now?.points ?? []),
+  ]),
 ];
 
 const removed = (patch: Written) =>
@@ -597,22 +621,110 @@ const lostGround = (state: State, patch: Written) => {
   });
 };
 
+const removedParts = (patch: Written) =>
+  new Set(
+    (patch.parts ?? []).flatMap(({ name, now }) => (now === null ? [name] : []))
+  );
+
+const inPart = (name: string, parts: ReadonlySet<string>) =>
+  [...parts].some(
+    (part) =>
+      name.startsWith(`${part}/`) || name.startsWith(morphStamp(`${part}/`))
+  );
+
 const stillStandingOn = (state: State, patch: Written) => {
   const doomed = new Set(removed(patch));
+  const parts = removedParts(patch);
+  const wrote = writes(patch);
+  const rewritten = new Set([...wrote.faces, ...wrote.names]);
+
+  if (doomed.size === 0 && parts.size === 0) {
+    return [];
+  }
 
   const leaving = new Set(
     patch.faces.flatMap(({ id, now }) => (now === null ? [id] : []))
   );
 
-  return doomed.size === 0
-    ? []
-    : Object.entries(state.faces).flatMap(([id, stamp]) =>
-        !stamp.gone &&
-        !leaving.has(id) &&
-        stamp.corners.some((corner) => doomed.has(corner))
-          ? [{ id, stamp }]
-          : []
-      );
+  return [
+    ...Object.entries(state.faces).flatMap(([id, stamp]) =>
+      !stamp.gone &&
+      !leaving.has(id) &&
+      stamp.corners.some((corner) => doomed.has(corner))
+        ? [{ id, stamp }]
+        : []
+    ),
+    ...Object.entries(state.names).flatMap(([id, stamp]) =>
+      !stamp.gone &&
+      !rewritten.has(id) &&
+      (inPart(id, parts) || stamp.corners.some((corner) => doomed.has(corner)))
+        ? [{ id, stamp }]
+        : []
+    ),
+  ];
+};
+
+const pairsOf = (corners: readonly string[]) =>
+  corners.map((corner, at) =>
+    [corner, corners[(at + 1) % corners.length] ?? corner].toSorted().join("|")
+  );
+
+const holeOf = (corners: readonly string[]) => corners.toSorted().join("|");
+
+const crowded = (state: State, base: number, patch: Written) => {
+  const wrote = new Set(patch.faces.map(({ id }) => id));
+
+  const standing = Object.entries(state.faces).filter(
+    ([id, { gone }]) => !gone && !wrote.has(id)
+  );
+
+  const newer = standing.filter(([, { changed }]) => changed > base);
+
+  if (newer.length === 0) {
+    return [];
+  }
+
+  const uses = new Map<string, number>();
+
+  const sides = [
+    ...standing.map(([, { corners }]) => corners),
+    ...patch.faces.flatMap(({ now }) => (now === null ? [] : [now])),
+  ].flatMap(pairsOf);
+
+  for (const side of sides) {
+    uses.set(side, (uses.get(side) ?? 0) + 1);
+  }
+
+  const mine = new Set(patch.faces.flatMap(({ now }) => pairsOf(now ?? [])));
+
+  const filled = new Set(
+    patch.faces.flatMap(({ now }) => (now === null ? [] : [holeOf(now)]))
+  );
+
+  return newer.flatMap(([id, stamp]) =>
+    filled.has(holeOf(stamp.corners)) ||
+    pairsOf(stamp.corners).some(
+      (side) => mine.has(side) && (uses.get(side) ?? 0) > 2
+    )
+      ? [{ id, stamp }]
+      : []
+  );
+};
+
+const lockedSince = (state: State, base: number, patch: Written) => {
+  const wrote = writes(patch);
+  const moved = new Set(wrote.points);
+  const rewritten = new Set(wrote.names);
+
+  return Object.entries(state.names).flatMap(([id, stamp]) =>
+    stamp.locked === true &&
+    !stamp.gone &&
+    stamp.changed > base &&
+    !rewritten.has(id) &&
+    stamp.corners.some((point) => moved.has(point))
+      ? [{ id, stamp }]
+      : []
+  );
 };
 
 const stale = (
@@ -634,11 +746,11 @@ const stale = (
     })),
     ...[...wrote.names, ...reads.names].map((id) => ({
       id,
-      stamp: state.names[id],
+      stamp: namedStamp(state, id),
     })),
     ...(patch.settings === undefined
       ? []
-      : [{ id: "settings", stamp: state.settings }]),
+      : [{ id: SETTINGS, stamp: state.settings }]),
   ];
 
   const changed = [
@@ -647,6 +759,8 @@ const stale = (
     ),
     ...lostGround(state, patch),
     ...stillStandingOn(state, patch),
+    ...crowded(state, base, patch),
+    ...lockedSince(state, base, patch),
   ];
 
   const latest = newest(changed.map(({ stamp }) => stamp));
@@ -661,12 +775,69 @@ const stale = (
       });
 };
 
+const changedBySomeoneElse = (stamp: StampOf | undefined, name: string) =>
+  stamp === undefined || stamp.by === name ? stamp?.other : stamp;
+
+const erases = (
+  state: State,
+  since: number,
+  { name }: typeof Speaker.Type,
+  patch: Written
+) => {
+  const wrote = writes(patch);
+
+  const theirs = [
+    ...wrote.points.map((id) => ({ id, stamp: state.points[id] })),
+    ...wrote.faces.map((id) => ({ id, stamp: state.faces[id] })),
+    ...wrote.names.map((id) => ({ id, stamp: state.names[id] })),
+  ]
+    .flatMap(({ id, stamp }) => {
+      const change = changedBySomeoneElse(stamp, name);
+
+      return change === undefined || change.changed <= since
+        ? []
+        : [{ id, by: change.by, changed: change.changed }];
+    })
+    .toSorted((a, b) => b.changed - a.changed);
+
+  const [latest] = theirs;
+
+  return latest === undefined
+    ? undefined
+    : new StaleRevision({
+        by: latest.by,
+        did: didAt(state, latest.changed),
+        revision: latest.changed,
+        parts: theirs.slice(0, 20).map(({ id }) => id),
+      });
+};
+
 const cornersOf = (patch: Written) =>
   patch.faces.flatMap(({ was, now }) => [...(was ?? []), ...(now ?? [])]);
 
+const renamed = ({ was, now }: Written["names"][number]) => {
+  const old = was?.points ?? [];
+  const next = now?.points ?? [];
+
+  if (was?.locked !== now?.locked) {
+    return [...old, ...next];
+  }
+
+  const [before, after] = [new Set(old), new Set(next)];
+
+  return [
+    ...old.filter((id) => !after.has(id)),
+    ...next.filter((id) => !before.has(id)),
+  ];
+};
+
 const touchedPoints = (patch: Written) =>
   new Set(
-    [...writes(patch).points, ...cornersOf(patch)].filter((id) => !isNew(id))
+    [
+      ...writes(patch).points,
+      ...cornersOf(patch),
+      ...patch.names.flatMap(renamed),
+    ].filter((id) => !isNew(id))
   );
 
 const trespass = (
@@ -750,11 +921,43 @@ const numbered = (patch: Written, revision: number): Written => {
   };
 };
 
-const builtOn = (state: State, move: typeof Landed.Type, patch: Written) => {
+const newerUnderneath = (
+  state: State,
+  revision: number,
+  name: string,
+  patch: Written
+) => {
+  const turned = new Set((patch.parts ?? []).map(({ name: part }) => part));
+
+  if (patch.settings === undefined && turned.size === 0) {
+    return [];
+  }
+
+  const faces = Object.values(state.faces).filter(
+    ({ gone, part }) =>
+      !gone &&
+      (part === undefined ? patch.settings !== undefined : turned.has(part))
+  );
+
+  const corners = new Set(faces.flatMap((face) => face.corners));
+
+  return [
+    ...faces,
+    ...[...corners].flatMap((id) => state.points[id] ?? []),
+  ].filter(({ changed, by }) => changed > revision && by !== name);
+};
+
+const builtOn = (
+  state: State,
+  { name }: typeof Speaker.Type,
+  move: typeof Landed.Type,
+  patch: Written
+) => {
   const owned = [
     ...Object.keys(move.before.points).map((id) => state.points[id]),
     ...Object.keys(move.before.faces).map((id) => state.faces[id]),
     ...Object.keys(move.before.names).map((id) => state.names[id]),
+    ...(move.before.settings === undefined ? [] : [state.settings]),
   ];
 
   const later = newest([
@@ -763,6 +966,7 @@ const builtOn = (state: State, move: typeof Landed.Type, patch: Written) => {
     ),
     ...lostGround(state, patch).map(({ stamp }) => stamp),
     ...stillStandingOn(state, patch).map(({ stamp }) => stamp),
+    ...newerUnderneath(state, move.revision, name, patch),
   ]);
 
   return later === undefined
@@ -774,21 +978,26 @@ const builtOn = (state: State, move: typeof Landed.Type, patch: Written) => {
       });
 };
 
+interface Stamped {
+  readonly id: string;
+  readonly gone: boolean;
+  readonly corners: readonly string[];
+  readonly part?: string | undefined;
+  readonly locked?: boolean | undefined;
+}
+
 const stampAll = (
   stamps: typeof Stamps.Type,
-  ids: readonly {
-    readonly id: string;
-    readonly gone: boolean;
-    readonly corners: readonly string[];
-  }[],
+  ids: readonly Stamped[],
   revision: number,
   by: string,
   restored: Readonly<Record<string, StampOf | null>> | undefined
 ) => {
   const next = { ...stamps };
 
-  for (const { id, gone, corners } of ids) {
+  for (const { id, gone, corners, part, locked = false } of ids) {
     const earlier = restored?.[id];
+    const other = changedBySomeoneElse(stamps[id], by);
 
     next[id] = {
       changed: revision,
@@ -797,6 +1006,11 @@ const stampAll = (
       corners,
       by,
       gone,
+      ...(part === undefined ? undefined : { part }),
+      ...(locked ? { locked } : undefined),
+      ...(other === undefined
+        ? undefined
+        : { other: { by: other.by, changed: other.changed } }),
     };
   }
 
@@ -805,6 +1019,110 @@ const stampAll = (
 
 const beforeOf = (stamps: typeof Stamps.Type, ids: readonly string[]) =>
   Object.fromEntries(ids.map((id) => [id, stamps[id] ?? null]));
+
+const dated = (state: State, patch: Written, base: number): Written => {
+  const first = <Layer extends { readonly madeOn?: number }>(
+    layer: Layer,
+    name: string
+  ) =>
+    state.morphs[name] === undefined && layer.madeOn === undefined
+      ? { ...layer, madeOn: base }
+      : layer;
+
+  return {
+    ...patch,
+    ...(patch.morphs === undefined
+      ? undefined
+      : { morphs: patch.morphs.map((one) => first(one, one.name)) }),
+    ...(patch.weights === undefined
+      ? undefined
+      : {
+          weights: patch.weights.map((one) =>
+            first(one, weightsName(one.part))
+          ),
+        }),
+  };
+};
+
+const linksOf = (faces: readonly (readonly string[] | null)[]) =>
+  new Set(faces.flatMap((corners) => pairsOf(corners ?? [])));
+
+const wayAcross = (
+  from: string,
+  to: string,
+  fresh: ReadonlySet<string>,
+  beside: ReadonlyMap<string, readonly string[]>
+) => {
+  let paths: (readonly string[])[] = [[]];
+  const met = new Set<string>();
+
+  for (let steps = 0; steps <= fresh.size; steps += 1) {
+    const next: (readonly string[])[] = [];
+
+    for (const path of paths) {
+      for (const id of beside.get(path.at(-1) ?? from) ?? []) {
+        if (id === to && path.length > 0) {
+          return path;
+        }
+
+        if (fresh.has(id) && !met.has(id)) {
+          met.add(id);
+          next.push([...path, id]);
+        }
+      }
+    }
+
+    paths = next;
+  }
+
+  return [];
+};
+
+const bornOnSeams = (
+  seams: State["seams"],
+  { faces }: Written,
+  fresh: readonly string[]
+): State["seams"] => {
+  if (fresh.length === 0) {
+    return seams;
+  }
+
+  const now = linksOf(faces.map((face) => face.now));
+
+  const cut = [...linksOf(faces.map(({ was }) => was))].filter(
+    (link) => !now.has(link)
+  );
+
+  const beside = new Map<string, string[]>();
+
+  for (const link of now) {
+    const [a = "", b = ""] = link.split("|");
+
+    beside.set(a, [...(beside.get(a) ?? []), b]);
+    beside.set(b, [...(beside.get(b) ?? []), a]);
+  }
+
+  return Object.fromEntries(
+    Object.entries(seams).map(([name, seam]) => {
+      const held = new Set(seam.points);
+
+      const born = cut.flatMap((link) => {
+        const [a = "", b = ""] = link.split("|");
+
+        return held.has(a) && held.has(b)
+          ? wayAcross(a, b, new Set(fresh), beside)
+          : [];
+      });
+
+      return [
+        name,
+        born.length === 0
+          ? seam
+          : { ...seam, points: [...new Set([...seam.points, ...born])] },
+      ];
+    })
+  );
+};
 
 const MOVES_KEPT = 200;
 
@@ -872,7 +1190,8 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     ) {
       const now = DateTime.toEpochMillis(moment);
       const speaker = yield* CurrentSpeaker;
-      const { base, did, patch, reads, undoes, place } = move;
+      const { base, did, reads, undoes, place, replaces } = move;
+      const patch = dated(state, move.patch, base);
       const mine = agentIn(state, speaker.name).moves;
       const target = mine.at(-1);
 
@@ -883,7 +1202,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
           });
         }
 
-        const later = builtOn(state, target, patch);
+        const later = builtOn(state, speaker, target, patch);
 
         if (later !== undefined) {
           return yield* later;
@@ -892,6 +1211,9 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
 
       const refusal =
         (undoes === null ? stale(state, base, patch, reads) : undefined) ??
+        (replaces === undefined
+          ? undefined
+          : erases(state, replaces, speaker, patch)) ??
         approvedBlock(state, patch) ??
         trespass(state, speaker, patch, now) ??
         seamBlock(state, speaker, patch, now);
@@ -1051,21 +1373,42 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     }),
     AskFor: Effect.fnUntraced(function* decideAsk(
       state,
-      { request, kind, about }
+      { request, kind, about },
+      { now: moment }
     ) {
+      const now = DateTime.toEpochMillis(moment);
       const speaker = yield* CurrentSpeaker;
+      const claim = state.claims[about];
+      const seam = state.seams[about];
 
-      if (state.requests[request] !== undefined) {
-        return [];
-      }
+      const others = (seam?.sides ?? []).filter(
+        (side) => side !== speaker.name
+      );
+
+      const willing = new Set(
+        (seam?.agreed ?? []).flatMap(({ by, until }) =>
+          until > now ? [by] : []
+        )
+      );
+
+      const holder =
+        claim !== undefined && live(claim, now) && claim.by !== speaker.name
+          ? claim.by
+          : undefined;
 
       const to =
         kind === "region"
-          ? state.claims[about]?.by
-          : state.seams[about]?.sides.find((side) => side !== speaker.name);
+          ? holder
+          : (others.find((side) => !willing.has(side)) ?? others[0]);
 
-      return to === undefined
-        ? yield* new Unknown({ what: `${kind} ${about}` })
+      if (to === undefined) {
+        return yield* new Unknown({ what: `${kind} ${about}` });
+      }
+
+      const known = state.requests[request];
+
+      return known?.closed === null && known.to === to
+        ? []
         : [
             new RequestOpened({
               request,
@@ -1154,13 +1497,30 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     }),
     ApproveMorph: Effect.fnUntraced(function* decideApprove(
       state,
-      { morph, seen }
+      { morph, seen, points }
     ) {
       const speaker = yield* CurrentSpeaker;
 
       if (state.morphs[morph] === undefined || seen > state.revision) {
         return yield* new Unknown({
           what: `morph ${morph} at version ${seen}`,
+        });
+      }
+
+      const since = newest(
+        [
+          state.names[morphStamp(morph)],
+          ...(morph.endsWith(weightsName(null)) ? [state.names[SKELETON]] : []),
+          ...points.map((id) => state.points[id]),
+        ].filter((stamp) => stamp !== undefined && stamp.changed > seen)
+      );
+
+      if (since !== undefined) {
+        return yield* new StaleRevision({
+          by: since.by,
+          did: didAt(state, since.changed),
+          revision: since.changed,
+          parts: [morph],
         });
       }
 
@@ -1217,6 +1577,15 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
           points: beforeOf(state.points, wrote.points),
           faces: beforeOf(state.faces, wrote.faces),
           names: beforeOf(state.names, wrote.names),
+          morphs: Object.fromEntries(
+            layersIn(patch).map(({ name }) => [
+              name,
+              state.morphs[name] ?? null,
+            ])
+          ),
+          ...(patch.settings === undefined
+            ? undefined
+            : { settings: state.settings }),
         },
       };
 
@@ -1239,10 +1608,11 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         ),
         faces: stampAll(
           state.faces,
-          patch.faces.map(({ id, now }) => ({
+          patch.faces.map(({ id, now, part }) => ({
             id,
             gone: now === null,
             corners: now ?? [],
+            part: part ?? undefined,
           })),
           revision,
           by,
@@ -1251,45 +1621,65 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         names: stampAll(
           state.names,
           [
-            ...patch.names,
+            ...patch.names.map(({ name, now }) => ({
+              id: name,
+              gone: now === null,
+              corners: now?.points ?? [],
+              locked: now?.locked,
+            })),
             ...(patch.parts ?? []).map(({ name, now }) => ({
-              name: partStamp(name),
-              now,
+              id: partStamp(name),
+              gone: now === null,
+              corners: [],
             })),
             ...layersIn(patch).map(({ name }) => ({
-              name: morphStamp(name),
-              now: name,
+              id: morphStamp(name),
+              gone: undone?.before.names[morphStamp(name)] === null,
+              corners: [],
             })),
             ...(patch.skeleton === undefined
               ? []
-              : [{ name: SKELETON, now: patch.skeleton.now }]),
-          ].map(({ name, now }) => ({
-            id: name,
-            gone: now === null,
-            corners: [],
-          })),
+              : [
+                  {
+                    id: SKELETON,
+                    gone: patch.skeleton.now === null,
+                    corners: [],
+                  },
+                ]),
+          ],
           revision,
           by,
           undone?.before.names
         ),
-        morphs: {
-          ...state.morphs,
-          ...Object.fromEntries(
-            layersIn(patch).map(({ name, madeOn }) => [
-              name,
-              {
-                by: state.morphs[name]?.by ?? by,
-                checked: madeOn ?? state.morphs[name]?.checked ?? revision,
-                approvedBy: null,
-                reopened: state.morphs[name]?.reopened ?? "",
-              },
-            ])
-          ),
-        },
+        morphs: Object.fromEntries(
+          Object.entries({
+            ...state.morphs,
+            ...Object.fromEntries(
+              layersIn(patch).map(({ name, madeOn }) => [
+                name,
+                undone === undefined
+                  ? {
+                      by: state.morphs[name]?.by ?? by,
+                      checked:
+                        madeOn ?? state.morphs[name]?.checked ?? revision,
+                      approvedBy: null,
+                      reopened: state.morphs[name]?.reopened ?? "",
+                    }
+                  : (undone.before.morphs[name] ?? null),
+              ])
+            ),
+          }).flatMap(([name, morph]) => (morph === null ? [] : [[name, morph]]))
+        ),
+        seams: bornOnSeams(state.seams, patch, fresh),
         settings:
           patch.settings === undefined
             ? state.settings
-            : { ...nobody, changed: revision, owner: revision, by },
+            : {
+                ...nobody,
+                changed: revision,
+                owner: undone?.before.settings?.owner ?? revision,
+                by,
+              },
         agents: {
           ...state.agents,
           [by]: {
@@ -1304,7 +1694,9 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         },
         claims: Object.fromEntries(
           Object.entries(state.claims).map(([region, claim]) => {
-            if (claim.by !== by) {
+            const lent = claim.lentTo.includes(by);
+
+            if (!live(claim, at) || (claim.by !== by && !lent)) {
               return [region, claim];
             }
 
@@ -1314,7 +1706,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
               region,
               {
                 ...claim,
-                until: at + claim.quietMs,
+                until: claim.by === by ? at + claim.quietMs : claim.until,
                 points: grows ? [...claim.points, ...fresh] : claim.points,
               },
             ];
