@@ -11,6 +11,7 @@ export interface Annotations {
   readonly destructive: boolean;
   readonly idempotent: boolean;
   readonly openWorld: boolean;
+  readonly strict?: boolean;
   readonly title?: string;
 }
 

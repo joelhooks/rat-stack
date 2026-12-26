@@ -119,6 +119,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 
 A private host or downstream project composes these.
 
+- **`packages/box-modeling`**: box modelling over reference pictures, in typed, undoable moves
 - **`packages/decision`**: one decision card, from a person's choice to a receipt, with undo and safe retry
 - **`packages/iphone`**: private phone reads and guarded acts
 - **`packages/loops`**: open-loop decisions and replay
@@ -334,7 +335,7 @@ Choose a feature cut below. Combined package names mean the dependent features g
   - Proof: `packages/core/test/cartridge-removal.test.ts` typechecks the site without each cartridge and rejects a leftover import
   - Keep: `packages/catalog` and `packages/swag` can stay without their servers. Swag's operator scripts and Lean proofs use the model directly
 - **No unmounted cartridge (choose any)**:
-  - Delete: `packages/decision`, `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
+  - Delete: `packages/box-modeling`, `packages/decision`, `packages/iphone`, `packages/loops`, `packages/private-wiki`, `packages/tunnel`, `packages/wiki`, `packages/x`, or `packages/mailwatch-gmail-mirror`. No other workspace depends on them. Delete `packages/mailwatch` only after its Gmail mirror adapter
   - Change: remove the package's entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `oxlint.config.ts`, and `tools/oxlint/landmines/baseline.json` where present. For Mailwatch, also remove its step from `packages/capability/scripts/check-lean.ts`. For Tunnel, remove its entry from `apps/site/scripts/cartridges.ts`. For Decision, remove its `SPEC.md` entries and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`
 - **No steward (`steward`, `standards`, and `vendor-watch` together)**:
   - Delete: `apps/steward`, `packages/standards`, `packages/vendor-watch`, and `.brain/areas/steward.mdfx`. The Stack does not deploy them

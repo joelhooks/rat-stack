@@ -146,7 +146,7 @@ it.effect(
                   schemaVersion: 1,
                   ledger: { principles: 41, laws: 7 },
                   leanTheorems: { count: 26 },
-                  spockSpecifications: { count: 11 },
+                  spockSpecifications: { count: 12 },
                   portableVectors: {
                     authorityBoundary: 858,
                     verdictLattice: 112,

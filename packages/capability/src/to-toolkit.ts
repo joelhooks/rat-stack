@@ -101,7 +101,8 @@ const toTool = (entry: Projectable<"mcp">) => {
     .annotate(Tool.Readonly, contract.annotations.readOnly)
     .annotate(Tool.Destructive, contract.annotations.destructive)
     .annotate(Tool.Idempotent, contract.annotations.idempotent)
-    .annotate(Tool.OpenWorld, contract.annotations.openWorld);
+    .annotate(Tool.OpenWorld, contract.annotations.openWorld)
+    .annotate(Tool.Strict, contract.annotations.strict);
 };
 
 const projectToolkit = <const Caps extends readonly Projectable<"mcp">[]>(

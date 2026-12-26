@@ -1,0 +1,77 @@
+{
+  "name": "@rat-stack/box-modeling",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "engine",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./engine": {
+      "types": "./src/engine.ts",
+      "default": "./dist/engine.js"
+    },
+    "./fake": {
+      "types": "./src/fake.ts",
+      "default": "./dist/fake.js"
+    },
+    "./baku": {
+      "types": "./src/baku.ts",
+      "default": "./dist/baku.js"
+    },
+    "./stdio": {
+      "types": "./src/stdio.ts",
+      "default": "./dist/stdio.js"
+    },
+    "./messenger": {
+      "types": "./src/messenger.ts",
+      "default": "./dist/messenger.js"
+    },
+    "./shared-model": {
+      "types": "./src/shared-model.ts",
+      "default": "./dist/shared-model.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/box-modeling... run --silent build"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.2",
+    "@rat-stack/capability": "workspace:*",
+    "effect": "4.2.2",
+    "fast-png": "8.0.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.2",
+    "@rat-stack/spec": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Let an agent box-model over flat reference pictures in small, typed, undoable moves.",
+      "resources": {
+        "summary": "ModelEngine and BenchFiles service ports; no provisioned resources",
+        "sourcePath": "packages/box-modeling/src/engine.ts",
+        "exportName": "ModelEngine"
+      },
+      "pullOut": "Omit the surfaces and the engine layer, remove the dependency, and delete the package. The site and CLI have no mount."
+    }
+  }
+}
