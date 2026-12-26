@@ -20,6 +20,7 @@ import { ModelEngine } from "./engine.js";
 import {
   BuiltOn,
   CannotDo,
+  MorphApproved,
   NoModel,
   NothingToUndo,
   RegionClaimed,
@@ -32,10 +33,21 @@ import type { BoxFailure } from "./failures.js";
 import { AUTOSAVE, BenchFiles } from "./files.js";
 import { Ledger } from "./ledger.js";
 import type { CommitRefusal, Draft, LandedMove } from "./ledger.js";
-import { drawLook, gapsOf, noTint } from "./look.js";
+import { defaultViews, drawLook, gapsOf, noTint } from "./look.js";
 import type { Landmark, LookOptions, Mark, Scene } from "./look.js";
 import { absorb, emptyModel } from "./model.js";
 import type { Model } from "./model.js";
+import {
+  bothSides,
+  marksOf,
+  morphChange,
+  morphed,
+  morphName,
+  movingIn,
+  settledOffsets,
+  withZeros,
+} from "./morph.js";
+import type { Mix } from "./morph.js";
 import type { OutlineGap, Trust } from "./outline.js";
 import { toPart } from "./part.js";
 import { applyAll, invert } from "./patch.js";
@@ -59,9 +71,105 @@ import { boundsOf, distance, fine, item, mean, roundVec } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 import type { PlateView, View } from "./view.js";
 
+export interface Looked {
+  readonly revision: number;
+  readonly parts: readonly (string | null)[];
+  readonly morph: string | null;
+  readonly views: readonly (typeof View.Type)[];
+}
+
+const LOOKS_KEPT = 200;
+
+const lastTouched = (open: Bench, part: string | null, name: string) => {
+  const mine = new Set(pieceOf(open.model, part).points);
+
+  return (
+    open.log.findLast(
+      ({ patch }) =>
+        patch.points.some(({ id }) => mine.has(id)) ||
+        (patch.morphs ?? []).some((morph) => morph.name === name)
+    )?.revision ?? 0
+  );
+};
+
+const unseen = (
+  open: Bench,
+  part: string | null,
+  morph: string,
+  wanted: readonly (typeof View.Type)[]
+) => {
+  const since = lastTouched(open, part, morphName(part, morph));
+
+  return ([null, morph] as const).flatMap((what) => {
+    const views = open.looks.flatMap((look) =>
+      look.morph === what && look.revision >= since && look.parts.includes(part)
+        ? [...look.views]
+        : []
+    );
+
+    let next = 0;
+
+    for (const view of views) {
+      next += view === wanted[next] ? 1 : 0;
+    }
+
+    const missing = wanted.slice(next);
+
+    return missing.length === 0
+      ? []
+      : [`${what ?? "the rest pose"} from ${missing.join(", then ")}`];
+  });
+};
+
+const remembering = (
+  open: Bench,
+  options: typeof LookOptions.Type,
+  around: boolean,
+  mixed: Mix
+): Bench => {
+  const { mix: _, ...look } = options;
+
+  const parts = around
+    ? (options.parts ?? [null, ...open.model.parts.keys()])
+    : [open.inside];
+
+  const names = new Set(
+    parts.flatMap((part) =>
+      Object.keys(mixed).map((morph) => morphName(part, morph))
+    )
+  );
+
+  const shares = Object.entries(mixed).filter(([, share]) => share !== 0);
+  const [first] = shares;
+  const alone = shares.length < 2 && (first?.[1] ?? 1) === 1;
+
+  const looked: Looked = {
+    revision: open.revision,
+    parts,
+    morph: first?.[0] ?? null,
+    views: options.views ?? defaultViews,
+  };
+
+  return {
+    ...open,
+    look,
+    seen: new Map([
+      ...open.seen,
+      ...[...open.model.morphs.keys()].flatMap((name) =>
+        names.has(name) ? [[name, open.revision] as const] : []
+      ),
+    ]),
+    looks: alone ? [...open.looks, looked].slice(-LOOKS_KEPT) : open.looks,
+  };
+};
+
 export interface Bench {
   readonly revision: number;
   readonly inside: string | null;
+  readonly morph: string | null;
+  readonly morphChoice: NamedSelection;
+  readonly seen: ReadonlyMap<string, number>;
+  readonly looks: readonly Looked[];
   readonly model: Model;
   readonly log: readonly LandedMove[];
   readonly mine: readonly LandedMove[];
@@ -88,6 +196,7 @@ export interface Change {
   readonly model: Model;
   readonly furthest?: number;
   readonly movesLocked?: boolean;
+  readonly alone?: boolean;
   readonly notes?: readonly string[];
 }
 
@@ -121,6 +230,7 @@ const isStill = (patch: LandedMove["patch"]) =>
   patch.faces.length === 0 &&
   patch.names.length === 0 &&
   patch.parts === undefined &&
+  patch.morphs === undefined &&
   patch.settings === undefined;
 
 interface CaughtUp {
@@ -228,6 +338,17 @@ const touchedBy = (before: Model, after: Model, seam: number) => {
 const entered = (open: Bench): Bench => {
   const { inside, model } = open;
 
+  if (open.morph !== null) {
+    const shown = morphed(model, inside, pieceOf(model, inside), {
+      [open.morph]: 1,
+    });
+
+    return {
+      ...open,
+      model: { ...shown, selected: findNamed(shown, open.morphChoice) },
+    };
+  }
+
   if (inside === null && model.parts.size === 0) {
     return open;
   }
@@ -292,11 +413,12 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
   const keep = Effect.fnUntraced(function* keep(next: Bench) {
     yield* Ref.set(bench, Option.some(next));
 
-    if (next.model.cage.faces.length > 0 && !ledger.shared) {
-      yield* files
-        .writeModel(AUTOSAVE, toPart(next.model), true)
-        .pipe(Effect.ignore);
-    }
+    return next.model.cage.faces.length === 0 || ledger.shared
+      ? true
+      : yield* files.writeModel(AUTOSAVE, toPart(next.model), true).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false)
+        );
   });
 
   const toPicture = Effect.fnUntraced(function* toPicture(
@@ -438,9 +560,17 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       began ?? next.revision
     );
 
-    yield* keep(next);
+    const kept = yield* keep(next);
 
-    return answer;
+    return kept
+      ? answer
+      : {
+          ...answer,
+          notes: [
+            ...answer.notes,
+            "The move is in, but the autosave file couldn't be written. Save the model yourself.",
+          ],
+        };
   });
 
   const catchUp = Effect.fnUntraced(function* catchUp(open: Bench) {
@@ -494,6 +624,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         Effect.fail(new SeamNeedsBoth({ seam, waitingFor, picture })),
       BuiltOn: ({ by, did, revision }) =>
         Effect.fail(new BuiltOn({ by, did, revision, picture })),
+      MorphApproved: ({ morph, by }) =>
+        Effect.fail(new MorphApproved({ morph, by })),
       Unknown: ({ what }) =>
         Effect.fail(
           new CannotDo({ move: "The move", why: `there is no ${what}.` })
@@ -522,6 +654,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
             "RegionClaimed",
             "SeamNeedsBoth",
             "BuiltOn",
+            "MorphApproved",
             "Unknown",
           ],
           (refusal) => refused(open, refusal)
@@ -532,7 +665,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
   const commitChange = Effect.fnUntraced(function* commitChange(
     open: Bench,
     before: Model,
-    { did, model, movesLocked = false }: Change
+    { did, model, movesLocked = false, alone = false }: Change
   ) {
     const shifted = movesLocked ? undefined : shiftedLock(before, model);
 
@@ -543,12 +676,31 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       });
     }
 
-    const patch = pieceChange(open.model, open.inside, before, model);
+    const patch =
+      open.morph === null
+        ? pieceChange(open.model, open.inside, before, model, alone)
+        : morphChange(
+            open.model,
+            open.inside,
+            pieceOf(open.model, open.inside),
+            open.morph,
+            before,
+            model
+          );
+
+    if (patch === undefined) {
+      return yield* new CannotDo({
+        move: did,
+        why: `${open.morph ?? "a morph"} only moves points. Go back to the part with box_open to change its faces.`,
+      });
+    }
+
     const chosen = namesOf(model, model.selected);
 
     if (isStill(patch)) {
       return {
         ...open,
+        morphChoice: chosen,
         model: { ...open.model, selected: findNamed(open.model, chosen) },
       };
     }
@@ -561,6 +713,17 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
 
     const next = yield* catchUp(open);
 
+    if (open.morph !== null) {
+      return {
+        ...next,
+        morphChoice: chosen,
+        seen: new Map(next.seen).set(
+          morphName(open.inside, open.morph),
+          revision
+        ),
+      };
+    }
+
     return {
       ...next,
       model: {
@@ -572,6 +735,45 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         namesOf(open.model, open.model.selected)
       ),
     };
+  });
+
+  const strandedBy = Effect.fnUntraced(function* strandedBy(
+    open: Bench,
+    next: Bench
+  ) {
+    const touched = [...next.model.morphs].filter(
+      ([name]) =>
+        name.startsWith(morphName(open.inside, "")) &&
+        (open.inside !== null || !name.includes("/"))
+    );
+
+    if (open.morph !== null || touched.length === 0) {
+      return [];
+    }
+
+    const facts = yield* ledger.facts;
+    const piece = pieceOf(next.model, open.inside);
+
+    const stranded = touched.flatMap(([name, offsets]) => {
+      const count = marksOf(
+        piece,
+        offsets,
+        next.log,
+        facts.morphs[name]?.checked ?? 0
+      ).filter(({ revision }) => revision === next.revision).length;
+
+      return count === 0
+        ? []
+        : [
+            `${name} (${count} points, ${facts.morphs[name]?.by ?? "nobody"}'s)`,
+          ];
+    });
+
+    return stranded.length === 0
+      ? []
+      : [
+          `This changed the shape under ${stranded.length} ${stranded.length === 1 ? "morph" : "morphs"}, which now need a look: ${stranded.join(", ")}`,
+        ];
   });
 
   const change = Effect.fn("Workbench.change")(function* change(
@@ -594,13 +796,113 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
 
     const made = yield* run(inner.model, topologyOf(inner.model.cage), inner);
 
+    const next = yield* commitChange(open, inner.model, made);
+    const stranded = yield* strandedBy(open, next);
+
     return yield* land(
       inner.model,
-      yield* commitChange(open, inner.model, made),
-      made,
+      next,
+      { ...made, notes: [...(made.notes ?? []), ...stranded] },
       picture,
       open.revision
     );
+  }, turnstile.withPermits(1));
+
+  const putMorph = Effect.fn("Workbench.putMorph")(function* putMorph(
+    morph: string,
+    given: ReadonlyMap<string, Vec3>,
+    madeOn: number | undefined,
+    picture: boolean | undefined
+  ) {
+    const open: Bench = { ...(yield* newest()), morph };
+    const { model, inside } = open;
+    const { points: all } = bothSides(pieceOf(model, inside));
+    const known = new Set(all);
+    const stranger = [...given.keys()].find((id) => !known.has(id));
+    const offsets = withZeros(all, given, madeOn ?? open.revision);
+
+    if (stranger !== undefined || given.size === 0) {
+      return yield* new CannotDo({
+        move: `Putting in ${morph}`,
+        why:
+          stranger === undefined
+            ? "it has no offsets."
+            : `${inside ?? "this model"} has no point ${stranger}.`,
+      });
+    }
+
+    if (madeOn !== undefined && madeOn > open.revision) {
+      return yield* new CannotDo({
+        move: `Putting in ${morph}`,
+        why: `the model is only at version ${open.revision}.`,
+      });
+    }
+
+    const name = morphName(inside, morph);
+    const stored = model.morphs.get(name) ?? new Map<string, Vec3>();
+
+    const points = [...new Set([...stored.keys(), ...offsets.keys()])].map(
+      (id) => ({
+        id,
+        was: stored.get(id) ?? null,
+        now: offsets.get(id) ?? null,
+      })
+    );
+
+    const did = `Put in ${morph}: ${given.size} points`;
+    const before = entered(open).model;
+
+    const entry =
+      madeOn === undefined ? { name, points } : { name, points, madeOn };
+
+    yield* commit(
+      open,
+      {
+        did,
+        patch: { points: [], faces: [], names: [], morphs: [entry] },
+        undoes: null,
+        place: null,
+      },
+      []
+    );
+
+    return yield* land(
+      before,
+      yield* catchUp(open),
+      { did },
+      picture,
+      open.revision
+    );
+  }, turnstile.withPermits(1));
+
+  const morphs = Effect.fn("Workbench.morphs")(function* morphs() {
+    const open = yield* newest();
+    const facts = yield* ledger.facts;
+
+    return [...open.model.morphs].map(([name, offsets]) => {
+      const cut = name.indexOf("/");
+      const part = cut === -1 ? null : name.slice(0, cut);
+      const fact = facts.morphs[name];
+
+      return {
+        name,
+        part,
+        morph: name.slice(cut + 1),
+        offsets,
+        moving: movingIn(
+          settledOffsets(bothSides(pieceOf(open.model, part)), offsets)
+        ).length,
+        fact,
+        seen: open.seen.get(name),
+        unseen: unseen(open, part, name.slice(cut + 1), ledger.review),
+        marks: marksOf(
+          pieceOf(open.model, part),
+          offsets,
+          open.log,
+          fact?.checked ?? 0
+        ),
+      };
+    });
   }, turnstile.withPermits(1));
 
   const reading = <A, E, R>(
@@ -646,6 +948,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
 
     const next: Bench = {
       ...made.bench,
+      morphChoice: chosen,
       model: { ...open.model, selected: findNamed(open.model, chosen) },
       checkpoints: new Map(
         [...made.bench.checkpoints].map(([name, form]) => [
@@ -786,14 +1089,55 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     const { parts } = open.model;
     const around = options.around ?? (parts.size > 0 && open.inside === null);
 
+    const { mix } = options;
+
+    const stranger = options.parts?.find((part) => !parts.has(part));
+
+    if (stranger !== undefined) {
+      return yield* new CannotDo({
+        move: "Looking",
+        why: `there is no part ${stranger}. The parts are ${[...parts.keys()].join(", ")}.`,
+      });
+    }
+
+    const shown =
+      mix === undefined
+        ? entered(open).model
+        : morphed(
+            open.model,
+            open.inside,
+            pieceOf(open.model, open.inside),
+            mix
+          );
+
+    const mixed = mix ?? (open.morph === null ? {} : { [open.morph]: 1 });
+
+    const unknown = Object.keys(mixed).find(
+      (morph) =>
+        morph !== open.morph &&
+        ![...open.model.morphs.keys()].some(
+          (name) => name.split("/").at(-1) === morph
+        )
+    );
+
+    if (unknown !== undefined) {
+      return yield* new CannotDo({
+        move: "Looking",
+        why: `there is no morph ${unknown}. box_morphs lists them.`,
+      });
+    }
+
     const scene = yield* sceneOf(
-      around ? assembled(open.model) : entered(open).model
+      around ? assembled(open.model, mix, options.parts) : shown
     );
 
     const gaps = gapsOf(scene, GAP_CELLS);
     const picture = yield* toPicture(drawLook(scene, options, gaps), "look");
 
-    yield* Ref.set(bench, Option.some({ ...open, look: options }));
+    yield* Ref.set(
+      bench,
+      Option.some(remembering(open, options, around, mixed))
+    );
 
     return { revision: open.revision, gaps, picture };
   }, turnstile.withPermits(1));
@@ -802,7 +1146,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     model: Model,
     did: string,
     joins: boolean,
-    part?: string
+    part?: string,
+    morph?: string
   ) {
     const before = yield* Ref.get(bench);
     const blank = emptyModel(model.mirror, model.levels);
@@ -811,6 +1156,10 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       Option.getOrElse(before, (): Bench => ({
         revision: 0,
         inside: null,
+        morph: null,
+        morphChoice: { kind: "vertices", names: [] },
+        seen: new Map(),
+        looks: [],
         model: beginning,
         log: [],
         mine: [],
@@ -821,11 +1170,18 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     );
 
     if (part !== undefined) {
-      const inside: Bench = { ...open, inside: part };
+      const inside: Bench = {
+        ...open,
+        inside: part,
+        morph: morph ?? null,
+        morphChoice: { kind: "vertices", names: [] },
+      };
+
+      const into = morph === undefined ? part : `${morph} on ${part}`;
 
       return open.model.parts.has(part)
         ? yield* land(blank, inside, {
-            did: `Went into ${part}, at revision ${open.revision}`,
+            did: `Went into ${into}, at revision ${open.revision}`,
           })
         : yield* new CannotDo({
             move: `Going into ${part}`,
@@ -850,7 +1206,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
           });
     }
 
-    const whole: Bench = { ...open, inside: null };
+    const whole: Bench = { ...open, inside: null, morph: null };
 
     return yield* land(
       blank,
@@ -875,7 +1231,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     }
 
     const blank = emptyModel(model.mirror, model.levels);
-    const inside: Bench = { ...open, inside: part };
+    const inside: Bench = { ...open, inside: part, morph: null };
 
     return yield* land(
       blank,
@@ -894,6 +1250,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     current: () => newest().pipe(Effect.map(entered)),
     whole: newest,
     addPart,
+    putMorph,
+    morphs,
     toPicture,
     sceneOf,
     change,

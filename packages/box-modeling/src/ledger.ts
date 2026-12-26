@@ -13,7 +13,9 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Patch } from "./patch.js";
 import {
   AgentName,
+  ApproveMorph,
   AskFor,
+  CheckMorph,
   ClaimRegion,
   CommitMove,
   ConfirmSent,
@@ -21,11 +23,13 @@ import {
   DeclareSeam,
   ModelName,
   PinNote,
+  ReopenMorph,
   SharedModel,
   SharedModels,
 } from "./shared-model.js";
 import type {
   BuiltOn,
+  MorphApproved,
   NotYours,
   RegionClaimed,
   SeamNeedsBoth,
@@ -36,6 +40,7 @@ import type {
 import { EventFile, sqlitePlatform } from "./sqlite-host.js";
 import { StoreBroken, StoreBusy } from "./store-failures.js";
 import { Vector } from "./vector.js";
+import { View } from "./view.js";
 
 const LandedEvent = Schema.TaggedStruct("MoveLanded", {
   revision: Schema.Natural,
@@ -55,6 +60,7 @@ export type LedgerFailure = StoreBusy | StoreBroken;
 
 export type CommitRefusal =
   | BuiltOn
+  | MorphApproved
   | RegionClaimed
   | SeamNeedsBoth
   | StaleRevision
@@ -78,6 +84,12 @@ export const LedgerConfig = Schema.Struct({
   model: Schema.NonEmptyString,
   agent: AgentName,
   directs: Schema.optionalKey(Schema.Boolean),
+  review: Schema.optionalKey(
+    Schema.NonEmptyArray(View).annotate({
+      description:
+        "The views the director must have looked at, in this order, on the rest pose and on the morph alone at full share, before approving it.",
+    })
+  ),
 });
 
 export class Ledger extends Context.Service<
@@ -85,6 +97,7 @@ export class Ledger extends Context.Service<
   {
     readonly agent: string;
     readonly directs: boolean;
+    readonly review: readonly (typeof View.Type)[];
     readonly name: string;
     readonly shared: boolean;
     readonly fresh: Effect.Effect<readonly LandedMove[], LedgerFailure>;
@@ -95,7 +108,8 @@ export class Ledger extends Context.Service<
     readonly claim: (
       region: string,
       points: readonly string[],
-      quietMinutes: number
+      quietMinutes: number,
+      morph?: string
     ) => Effect.Effect<void, RegionClaimed | Unknown | LedgerFailure>;
     readonly pin: (
       note: string,
@@ -112,6 +126,18 @@ export class Ledger extends Context.Service<
       kind: "region" | "seam",
       about: string
     ) => Effect.Effect<void, Unknown | LedgerFailure>;
+    readonly checkMorph: (
+      morph: string,
+      seen: number
+    ) => Effect.Effect<void, NotYours | Unknown | LedgerFailure>;
+    readonly approveMorph: (
+      morph: string,
+      seen: number
+    ) => Effect.Effect<void, NotYours | Unknown | LedgerFailure>;
+    readonly reopenMorph: (
+      morph: string,
+      why: string
+    ) => Effect.Effect<void, NotYours | Unknown | LedgerFailure>;
     readonly confirmSent: (
       request: string
     ) => Effect.Effect<void, LedgerFailure>;
@@ -165,6 +191,7 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
       return Ledger.of({
         agent: config.agent,
         directs,
+        review: config.review ?? [],
         name: config.model,
         shared: config.file !== MEMORY,
         fresh: Effect.gen(function* fresh() {
@@ -186,10 +213,18 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
           return reply.revision;
         }),
         facts: speak(shared.get(ref)),
-        claim: Effect.fn("Ledger.claim")((region, points, quietMinutes) =>
-          speak(
-            shared.send(ref, new ClaimRegion({ region, points, quietMinutes }))
-          ).pipe(Effect.asVoid)
+        claim: Effect.fn("Ledger.claim")(
+          (region, points, quietMinutes, morph) =>
+            speak(
+              shared.send(
+                ref,
+                new ClaimRegion(
+                  morph === undefined
+                    ? { region, points, quietMinutes }
+                    : { region, points, quietMinutes, morph }
+                )
+              )
+            ).pipe(Effect.asVoid)
         ),
         pin: Effect.fn("Ledger.pin")((note, text, points) =>
           speak(shared.send(ref, new PinNote({ note, text, points }))).pipe(
@@ -203,6 +238,21 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
         ),
         ask: Effect.fn("Ledger.ask")((request, kind, about) =>
           speak(shared.send(ref, new AskFor({ request, kind, about }))).pipe(
+            Effect.asVoid
+          )
+        ),
+        checkMorph: Effect.fn("Ledger.checkMorph")((morph, version) =>
+          speak(
+            shared.send(ref, new CheckMorph({ morph, seen: version }))
+          ).pipe(Effect.asVoid)
+        ),
+        approveMorph: Effect.fn("Ledger.approveMorph")((morph, version) =>
+          speak(
+            shared.send(ref, new ApproveMorph({ morph, seen: version }))
+          ).pipe(Effect.asVoid)
+        ),
+        reopenMorph: Effect.fn("Ledger.reopenMorph")((morph, why) =>
+          speak(shared.send(ref, new ReopenMorph({ morph, why }))).pipe(
             Effect.asVoid
           )
         ),

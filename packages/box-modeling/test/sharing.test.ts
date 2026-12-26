@@ -1,198 +1,10 @@
-import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Approval, Authorize } from "@rat-stack/capability";
-import { Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Effect } from "effect";
 
-import {
-  makeMcpClient,
-  serverLayer,
-} from "../../capability/test/mcp-harness.js";
-import type { Cage } from "../src/cage.js";
-import { fakeEngine } from "../src/fake.js";
-import { ledgerLayer } from "../src/ledger.js";
-import type { LedgerConfig } from "../src/ledger.js";
-import { memoryMessenger } from "../src/messenger.js";
 import type { SavedPart } from "../src/part.js";
 import { Pick } from "../src/select.js";
-import { build, Primitive } from "../src/shapes.js";
-import { sharingTools } from "../src/sharing-tools.js";
-import { boxToolServer } from "../src/stdio.js";
 import { item } from "../src/vector.js";
-import { Workbench } from "../src/workbench.js";
-import { memoryFiles } from "./bench.js";
-
-const tube = build(
-  Primitive.cases.Tube.make({
-    along: "z",
-    radius: 5,
-    length: 12,
-    sides: 8,
-    segments: 3,
-  })
-);
-
-const pipeAt = (height: number, seamAt: number): typeof SavedPart.Type => {
-  const cage: typeof Cage.Type = {
-    ...tube,
-    positions: tube.positions.map(([x, y, z]) => [x, y, z + height]),
-  };
-
-  const levels = cage.positions.map((point) => Math.round(point[2]));
-  const beside = seamAt + Math.sign(height) * 4;
-
-  return {
-    units: "mm",
-    verts: cage.positions,
-    faces: cage.faces,
-    rings: {
-      joint: levels.flatMap((z, vertex) => (z === seamAt ? [vertex] : [])),
-    },
-    groups: {
-      "joint.support": levels.flatMap((z, vertex) =>
-        z === beside ? [vertex] : []
-      ),
-    },
-    locked: ["joint", "joint.support"],
-    mirror: false,
-  };
-};
-
-const Reply = Schema.Struct({
-  isError: Schema.optionalKey(Schema.Boolean),
-  content: Schema.Array(
-    Schema.Struct({ text: Schema.optionalKey(Schema.String) })
-  ),
-});
-
-const decodeReply = Schema.decodeUnknownEffect(Reply);
-
-const decodeTouched = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(
-    Schema.Struct({
-      touched: Schema.Struct({
-        furthest: Schema.Array(Schema.Struct({ id: Schema.String })),
-        rest: Schema.Array(Schema.String),
-      }),
-    })
-  )
-);
-
-const agentIn = Effect.fnUntraced(function* agentIn(
-  file: string,
-  agent: string,
-  role: "member" | "director"
-) {
-  const files = memoryFiles(new Map());
-  const messenger = memoryMessenger();
-
-  const config: typeof LedgerConfig.Type = {
-    file,
-    model: "pipe",
-    agent,
-    directs: role === "director",
-  };
-
-  files.models.set("upper", pipeAt(6, 0));
-  files.models.set("lower", pipeAt(-6, 0));
-
-  const support = Layer.mergeAll(
-    Workbench.layer.pipe(
-      Layer.provide(
-        Layer.mergeAll(fakeEngine().layer, files.layer, ledgerLayer(config))
-      )
-    ),
-    messenger.layer,
-    Authorize.allowAll,
-    Approval.denyAll
-  );
-
-  const client = yield* makeMcpClient(
-    Layer.mergeAll(boxToolServer, sharingTools(config)).pipe(
-      Layer.provide(serverLayer),
-      Layer.provide(support),
-      Layer.provide(NodeServices.layer)
-    )
-  );
-
-  const call = Effect.fnUntraced(function* call(
-    name: string,
-    input: Schema.JsonObject
-  ) {
-    const reply = yield* decodeReply(
-      yield* client["tools/call"]({ name, arguments: input })
-    );
-
-    return {
-      refused: reply.isError === true,
-      said: reply.content.map(({ text = "" }) => text).join(" "),
-    };
-  });
-
-  const must = Effect.fnUntraced(function* must(
-    name: string,
-    input: Schema.JsonObject
-  ) {
-    const reply = yield* call(name, input);
-
-    expect(reply.refused, reply.said).toBe(false);
-
-    return reply;
-  });
-
-  const answer = (command: string, input: Schema.JsonObject) =>
-    call(`model_${command}_send`, { target: "pipe", input });
-
-  const saved = Effect.fnUntraced(function* saved(part: string) {
-    yield* call("box_save", { name: "now", every_part: true, replace: true });
-
-    return files.models.get(`now-${part}`);
-  });
-
-  return { agent, call, must, answer, saved, messenger };
-});
-
-const crew = Effect.gen(function* crew() {
-  const files = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const folder = yield* files.makeTempDirectoryScoped();
-  const file = path.join(folder, "pipe.sqlite");
-  const director = yield* agentIn(file, "team/director", "director");
-
-  yield* director.must("box_open", { mirror: false, levels: 0 });
-
-  for (const part of ["upper", "lower"]) {
-    yield* director.must("box_import", {
-      name: part,
-      part,
-      mirror: false,
-      picture: false,
-    });
-    yield* director.must("box_share_seam", {
-      seam: "joint",
-      add: part === "lower",
-      on: ["joint", "joint.support"].map((name) =>
-        Pick.cases.Named.make({ name })
-      ),
-      sides: ["team/ann", "team/bea"],
-    });
-  }
-
-  const ann = yield* agentIn(file, "team/ann", "member");
-  const bea = yield* agentIn(file, "team/bea", "member");
-
-  yield* ann.must("box_open", { part: "upper" });
-  yield* bea.must("box_open", { part: "lower" });
-
-  return {
-    director,
-    ann,
-    bea,
-    join: (agent: string) => agentIn(file, agent, "member"),
-  };
-});
-
-const crewed = <A, E, R>(story: Effect.Effect<A, E, R>) =>
-  story.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+import { crew, crewed, decodeTouched, pipeAt, tube } from "./crew.js";
 
 const joint = [Pick.cases.Named.make({ name: "joint" })];
 
@@ -436,4 +248,47 @@ it.effect("notes pinned at the same moment are all kept", () =>
       }
     })
   )
+);
+
+const turnedOne = (part: typeof SavedPart.Type | undefined) => {
+  const ring = part?.rings?.joint ?? [];
+  const verts = [...(part?.verts ?? [])];
+
+  for (const [slot, vertex] of ring.entries()) {
+    verts[vertex] = item(
+      part?.verts ?? [],
+      item(ring, (slot + 1) % ring.length)
+    );
+  }
+
+  return { ...pipeAt(6, 0), ...part, verts };
+};
+
+it.effect(
+  "handing in a part never moves its neighbour, even where an old place meets a new one",
+  () =>
+    crewed(
+      Effect.gen(function* handedIn() {
+        const { director } = yield* crew;
+
+        const upper = turnedOne(yield* director.saved("upper"));
+        const lower = turnedOne(yield* director.saved("lower"));
+
+        director.models.set("upper-in", upper);
+        director.models.set("lower-in", lower);
+        yield* director.must("box_open", { part: "upper" });
+        yield* director.must("box_put_mesh", {
+          name: "upper-in",
+          picture: false,
+        });
+        yield* director.must("box_open", { part: "lower" });
+        yield* director.must("box_put_mesh", {
+          name: "lower-in",
+          picture: false,
+        });
+
+        expect((yield* director.saved("upper"))?.verts).toEqual(upper.verts);
+        expect((yield* director.saved("lower"))?.verts).toEqual(lower.verts);
+      })
+    )
 );

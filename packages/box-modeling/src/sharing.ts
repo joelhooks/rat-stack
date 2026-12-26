@@ -1,6 +1,6 @@
 import { Clock, Effect, Option } from "effect";
 
-import { positionOf } from "./cage.js";
+import { CENTRE, positionOf } from "./cage.js";
 import type {
   boxAskContract,
   boxClaimContract,
@@ -14,6 +14,8 @@ import { CannotDo, RegionClaimed } from "./failures.js";
 import { Messenger } from "./messenger.js";
 import { emptyModel, rebuild, sameOrigins } from "./model.js";
 import type { Model } from "./model.js";
+import { morphName } from "./morph.js";
+import { halved } from "./moves.js";
 import { lockedPoints } from "./names.js";
 import { fromPart } from "./part.js";
 import { seamMates } from "./piece.js";
@@ -245,6 +247,30 @@ export const claimRegion = Effect.fnUntraced(function* claimRegion({
 }: InputOf<typeof boxClaimContract>) {
   const bench = yield* Workbench;
   const { open, points: chosen } = yield* chosenPoints(on);
+
+  if (open.morph !== null) {
+    const morph = morphName(open.inside, open.morph);
+
+    yield* bench.ledger.claim(region, [], quietMinutes ?? 20, morph).pipe(
+      Effect.catchTags({
+        RegionClaimed: (clash) =>
+          Effect.fail(
+            new RegionClaimed({
+              region: clash.region,
+              by: clash.by,
+              until: clash.until,
+              picture: null,
+            })
+          ),
+        Unknown: ({ what }) => refuse("box_claim", `there is no ${what} yet.`),
+      })
+    );
+
+    return {
+      did: `Claimed ${region}: the morph ${morph}, until ${quietMinutes ?? 20} quiet minutes pass`,
+    };
+  }
+
   const seams = lockedPoints(open.model.names);
 
   const held = new Set(
@@ -384,9 +410,13 @@ export const importPart = Effect.fnUntraced(function* importPart(
     sameOrigins(0, part.cage.positions.length)
   );
 
+  const added = { ...model, names: part.names };
+
   return yield* bench.addPart(
     input.part,
-    { ...model, names: part.names },
+    added.mirror && part.cage.positions.some(([x]) => x < -CENTRE)
+      ? (yield* halved("Adding it with the mirror on", added)).model
+      : added,
     `Added ${input.part}: ${part.cage.faces.length} faces`,
     input.picture
   );

@@ -47,6 +47,15 @@ export class WrongSelection extends Schema.TaggedError<
   }
 }
 
+export class MorphApproved extends Schema.TaggedError<
+  MorphApproved,
+  { readonly brand: unique symbol }
+>()("MorphApproved", { morph: Schema.String, by: Schema.String }) {
+  override get message() {
+    return `${this.morph} has been approved by ${this.by}, so it doesn't change. Nothing changed. Fix: its owner or the director can reopen it with \`box_judge_morph\` and a reason.`;
+  }
+}
+
 export class CannotDo extends Schema.TaggedError<
   CannotDo,
   { readonly brand: unique symbol }
@@ -152,7 +161,7 @@ export class SeamNeedsBoth extends Schema.TaggedError<
   picture: Picture,
 }) {
   override get message() {
-    return `The seam "${this.seam}" moves only when both sides agree, and ${this.waitingFor.join(" and ")} hasn't. Nothing changed. Fix: leave the seam's points out, or ask with \`box_ask\`.${seeIt(this.picture)}`;
+    return `The seam "${this.seam}" moves only when both sides agree, and ${this.waitingFor.join(" and ")} ${this.waitingFor.length === 1 ? "hasn't" : "haven't"}. Nothing changed. Fix: leave the seam's points out, or ask with \`box_ask\`.${seeIt(this.picture)}`;
   }
 }
 
@@ -232,6 +241,7 @@ export const BoxFailure = Schema.Union([
   GoneIds,
   WrongSelection,
   CannotDo,
+  MorphApproved,
   NoSuchCheckpoint,
   NothingToUndo,
   BadPicture,

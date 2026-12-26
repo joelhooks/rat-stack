@@ -22,6 +22,13 @@ const Settings = Schema.Struct({
   levels: Schema.Int,
 });
 
+export const MorphPoint = Schema.String.check(
+  Schema.isPattern(/^[1-9]\d*\.(?:0|[1-9]\d*)R?$/u)
+).annotate({
+  description:
+    "A point's name. An R at the end means the same point on the mirrored side, the subject's right.",
+});
+
 const PartSettings = Schema.Struct({ mirror: Schema.Boolean });
 
 const changeOf = <S extends Schema.Top>(value: S) => ({
@@ -42,6 +49,17 @@ export const Patch = Schema.Struct({
     Schema.Struct({ name: Schema.String, ...changeOf(NamedParts) })
   ),
   settings: Schema.optionalKey(Schema.Struct({ was: Settings, now: Settings })),
+  morphs: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        madeOn: Schema.optionalKey(Schema.Natural),
+        points: Schema.Array(
+          Schema.Struct({ id: MorphPoint, ...changeOf(Vector) })
+        ),
+      })
+    )
+  ),
   parts: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({ name: Schema.String, ...changeOf(PartSettings) })
@@ -55,6 +73,7 @@ export interface Form {
   readonly faces: readonly string[];
   readonly homes: readonly (string | null)[];
   readonly parts: ReadonlyMap<string, typeof PartSettings.Type>;
+  readonly morphs: ReadonlyMap<string, ReadonlyMap<string, Vec3>>;
   readonly names: Names;
   readonly mirror: boolean;
   readonly levels: number;
@@ -66,6 +85,7 @@ export const emptyForm = (mirror: boolean, levels: number): Form => ({
   faces: [],
   homes: [],
   parts: new Map(),
+  morphs: new Map(),
   names: new Map(),
   mirror,
   levels,
@@ -191,6 +211,7 @@ export const label = (before: Form, after: Unlabelled): Labelled => {
       faces: faces.ids,
       homes: faces.ids.map((id) => homes.get(id) ?? null),
       parts: before.parts,
+      morphs: before.morphs,
       names: new Map(
         [...after.names].map(([name, entry]) => [
           name,
@@ -299,10 +320,21 @@ export const invert = (patch: typeof Patch.Type): typeof Patch.Type => {
     names: patch.names.map(turned),
   };
 
-  const whole =
+  const settled =
     patch.parts === undefined
       ? parts
       : { ...parts, parts: patch.parts.map(turned) };
+
+  const whole =
+    patch.morphs === undefined
+      ? settled
+      : {
+          ...settled,
+          morphs: patch.morphs.map(({ name, points }) => ({
+            name,
+            points: points.map(turned),
+          })),
+        };
 
   return patch.settings === undefined
     ? whole
@@ -387,6 +419,7 @@ export const applyAll = (
   const homes = new Map(before.homes);
   const clashes: Clash[] = [];
   const lost = new Set<string>();
+  const morphs = new Map(form.morphs);
   let { points, faces, names, parts } = before;
 
   let settings: typeof Settings.Type = {
@@ -434,6 +467,18 @@ export const applyAll = (
       ...landedParts.clashes.map(clash("settings"))
     );
 
+    for (const { name, points: offsets } of patch.morphs ?? []) {
+      const held = landed(morphs.get(name) ?? new Map<string, Vec3>(), offsets);
+
+      clashes.push(...held.clashes.map(clash("name")));
+
+      if (held.next.size === 0) {
+        morphs.delete(name);
+      } else {
+        morphs.set(name, held.next);
+      }
+    }
+
     if (patch.settings !== undefined) {
       if (!same(patch.settings.was, settings)) {
         clashes.push(clash("settings")("mirror"));
@@ -469,6 +514,7 @@ export const applyAll = (
     faces: faceIds,
     homes: faceIds.map((id) => homes.get(id) ?? null),
     parts: new Map([...parts].toSorted(([a], [b]) => (a < b ? -1 : 1))),
+    morphs,
     names: new Map(
       [...names]
         .toSorted(([a], [b]) => (a < b ? -1 : 1))

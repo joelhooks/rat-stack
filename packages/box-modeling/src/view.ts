@@ -16,9 +16,10 @@ export const View = Schema.Literals([
   ...PlateView.literals,
   "three_quarter",
   "back_quarter",
+  "below",
 ]).annotate({
   description:
-    "front looks from -Y; left looks at the subject's own left side, from +X; top looks down with the front at the bottom of the picture.",
+    "front looks from -Y; left looks at the subject's own left side, from +X; top looks down with the front at the bottom of the picture; below stands in front, low down, and looks up at 35 degrees.",
 });
 
 export interface Camera {
@@ -43,6 +44,10 @@ const camera = (right: Vec3, up: Vec3, forward: Vec3): Camera => ({
 
 const slant = Math.SQRT1_2;
 
+const low = Math.sin((35 * Math.PI) / 180);
+
+const high = Math.cos((35 * Math.PI) / 180);
+
 const cameras = {
   front: camera([1, 0, 0], [0, 0, 1], [0, 1, 0]),
   back: camera([-1, 0, 0], [0, 0, 1], [0, -1, 0]),
@@ -55,6 +60,7 @@ const cameras = {
     unit([-0.25, 0.25, 0.935]),
     unit([-0.661, 0.661, -0.3535])
   ),
+  below: camera([1, 0, 0], [0, -low, high], [0, high, low]),
   back_quarter: camera(
     [-slant, slant, 0],
     unit([-0.25, -0.25, 0.935]),

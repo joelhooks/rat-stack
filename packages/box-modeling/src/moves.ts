@@ -133,6 +133,31 @@ const finish = (
   });
 };
 
+const isWhole = ({ cage }: Model) =>
+  cage.positions.some(([x]) => x < 0 && !onCentre([x, 0, 0]));
+
+export const halved = Effect.fnUntraced(function* halved(
+  move: string,
+  model: Model
+) {
+  const half = halfOf(model.cage);
+
+  if (half === undefined) {
+    return yield* refuse(
+      move,
+      "some faces cross the middle line. Cut a loop at x 0 and place it there first."
+    );
+  }
+
+  const { model: next, lost } = rebuild(
+    model,
+    half,
+    sameOrigins(half.positions.length, half.positions.length)
+  );
+
+  return { model: { ...next, mirror: true }, lost };
+});
+
 export const openModel = Effect.fnUntraced(function* openModel(
   input: InputOf<typeof boxOpenContract>
 ) {
@@ -140,7 +165,13 @@ export const openModel = Effect.fnUntraced(function* openModel(
   const levels = input.levels ?? 2;
 
   if (input.part !== undefined) {
-    return yield* bench.start(emptyModel(true, levels), "", true, input.part);
+    return yield* bench.start(
+      emptyModel(true, levels),
+      "",
+      true,
+      input.part,
+      input.morph
+    );
   }
 
   if (input.name === undefined) {
@@ -166,8 +197,12 @@ export const openModel = Effect.fnUntraced(function* openModel(
     sameOrigins(0, found.cage.positions.length)
   );
 
+  const opened: Model = { ...model, names: found.names };
+
   return yield* bench.start(
-    { ...model, names: found.names },
+    opened.mirror && isWhole(opened)
+      ? (yield* halved("Opening it with the mirror on", opened)).model
+      : opened,
     `Opened ${input.name}`,
     false
   );
@@ -312,6 +347,22 @@ export const loadReferences = Effect.fnUntraced(function* loadReferences(
 
   if (loaded.length === 0) {
     return yield* refuse("box_reference", "no pictures are loaded yet.");
+  }
+
+  const blind = trust.find(
+    ({ axis, view }) =>
+      !plates.has(view) ||
+      Math.abs(item(cameraOf(view).forward, ["x", "y", "z"].indexOf(axis))) >
+        0.99
+  );
+
+  if (blind !== undefined) {
+    return yield* refuse(
+      "box_reference",
+      plates.has(blind.view)
+        ? `the ${blind.view} picture can't show ${blind.axis}, so it can't win there.`
+        : `it says the ${blind.view} picture wins on ${blind.axis}, but that picture isn't loaded.`
+    );
   }
 
   yield* bench.setPictures({ plates, landmarks, marks, trust });
@@ -1264,30 +1315,17 @@ export const setMirror = Effect.fnUntraced(function* setMirror(
       });
     }
 
-    const half = halfOf(model.cage);
-
-    if (half === undefined) {
-      return refuse(
-        "box_mirror",
-        "some faces cross the middle line. Cut a loop at x 0 and place it there first."
-      );
-    }
-
-    const { model: next, lost } = rebuild(
-      model,
-      half,
-      sameOrigins(half.positions.length, half.positions.length)
+    return halved("box_mirror", model).pipe(
+      Effect.map(({ model: next, lost }) => ({
+        movesLocked: true,
+        did: "Turned the mirror on and kept the +X half",
+        model: next,
+        notes: lost.map(
+          ({ name: ring, count }) =>
+            `${ring} lost its ${count} points on the -X side`
+        ),
+      }))
     );
-
-    return Effect.succeed({
-      movesLocked: true,
-      did: "Turned the mirror on and kept the +X half",
-      model: { ...next, mirror: true },
-      notes: lost.map(
-        ({ name: ring, count }) =>
-          `${ring} lost its ${count} points on the -X side`
-      ),
-    });
   });
 });
 

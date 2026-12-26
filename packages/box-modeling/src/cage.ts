@@ -42,7 +42,7 @@ export interface Topology {
   readonly edgeBetween: (a: number, b: number) => number | undefined;
 }
 
-export const topologyOf = (cage: typeof Cage.Type): Topology => {
+const connect = (cage: typeof Cage.Type): Topology => {
   const edges: Edge[] = [];
   const index = new Map<string, number>();
   const edgeFaces: number[][] = [];
@@ -80,6 +80,16 @@ export const topologyOf = (cage: typeof Cage.Type): Topology => {
     vertexFaces,
     edgeBetween: (a, b) => index.get(edgeKey(a, b)),
   };
+};
+
+const connected = new WeakMap<typeof Cage.Type, Topology>();
+
+export const topologyOf = (cage: typeof Cage.Type): Topology => {
+  const made = connected.get(cage) ?? connect(cage);
+
+  connected.set(cage, made);
+
+  return made;
 };
 
 export const positionOf = (cage: typeof Cage.Type, vertex: number) =>

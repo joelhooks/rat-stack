@@ -334,7 +334,7 @@ export const measureOutline = (
   const { nearest } = nearestRim(pictured, frame);
   const { right, up } = cameraOf(plate.view);
 
-  const countedGap = (place: number, goals: Int32Array = nearest) => {
+  const countedGap = (place: number, goals: Int32Array) => {
     const x = place % frame.width;
     const y = Math.floor(place / frame.width);
     const goal = item(goals, place);
@@ -351,10 +351,14 @@ export const measureOutline = (
       return owner === undefined || owner === plate.view ? 1 : 0;
     };
 
-    return Math.hypot(
-      ((goal % frame.width) - x) * counts(right),
-      (Math.floor(goal / frame.width) - y) * counts(up)
-    );
+    const [sideways, upward] = [counts(right), counts(up)];
+
+    return sideways + upward === 0
+      ? undefined
+      : Math.hypot(
+          ((goal % frame.width) - x) * sideways,
+          (Math.floor(goal / frame.width) - y) * upward
+        );
   };
 
   const openings = openingCells(cage, plate.view, frame);
@@ -377,12 +381,20 @@ export const measureOutline = (
 
   const ranked = (places: readonly number[], goals: Int32Array) =>
     places
-      .map((place) => ({
-        place,
-        x: place % frame.width,
-        y: Math.floor(place / frame.width),
-        gap: countedGap(place, goals),
-      }))
+      .flatMap((place) => {
+        const gap = countedGap(place, goals);
+
+        return gap === undefined
+          ? []
+          : [
+              {
+                place,
+                x: place % frame.width,
+                y: Math.floor(place / frame.width),
+                gap,
+              },
+            ];
+      })
       .toSorted((a, b) => b.gap - a.gap);
 
   type Ranked = ReturnType<typeof ranked>;
@@ -415,6 +427,10 @@ export const measureOutline = (
   };
 
   const spots = ranked(counted, nearest);
+
+  if (spots.length === 0) {
+    return undefined;
+  }
 
   const absent = ranked(pictured.filter(seen), nearestRim(own, frame).nearest);
 

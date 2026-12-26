@@ -81,6 +81,21 @@ export const LookOptions = Schema.Struct({
         "Draw every part of the model, joined at the seams with both halves, instead of only the part you are in.",
     })
   ),
+  parts: Schema.optionalKey(
+    Schema.Array(Schema.String).check(Schema.isMinLength(1)).annotate({
+      description:
+        "With around: draw only these parts, joined, such as a head without the body in front of it.",
+    })
+  ),
+  mix: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Finite.check(Schema.isBetween({ minimum: -2, maximum: 2 }))
+    ).annotate({
+      description:
+        'Show morphs on top of the model, each with a share, such as {"smile": 0.7, "jawOpen": 0.4}.',
+    })
+  ),
   see_through: Schema.optionalKey(
     Schema.Boolean.annotate({
       description: "Also draw the wires hidden behind the surface, faintly.",
@@ -738,7 +753,7 @@ const drawPanel = (
   return canvas;
 };
 
-const defaultViews: readonly (typeof View.Type)[] = [
+export const defaultViews: readonly (typeof View.Type)[] = [
   "front",
   "left",
   "top",

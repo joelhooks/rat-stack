@@ -75,6 +75,14 @@ const Claim = Schema.Struct({
   until: Moment,
   quietMs: Schema.Natural,
   lentTo: Schema.Array(AgentName),
+  morph: Schema.optionalKey(Schema.String),
+});
+
+const Morph = Schema.Struct({
+  by: AgentName,
+  checked: Schema.Natural,
+  approvedBy: Schema.NullOr(AgentName),
+  reopened: Schema.String,
 });
 
 const Seam = Schema.Struct({
@@ -119,6 +127,9 @@ export const SharedState = Schema.Struct({
   seams: Schema.Record(Schema.String, Seam),
   notes: Schema.Record(Schema.String, Note),
   requests: Schema.Record(Schema.String, Request),
+  morphs: Schema.Record(Schema.String, Morph).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({}))
+  ),
 });
 
 type State = typeof SharedState.Type;
@@ -174,6 +185,15 @@ export class BuiltOn extends Domain.Rejection(
   }
 ) {}
 
+export class MorphApproved extends Domain.Rejection(
+  "MorphApproved",
+  { morph: Schema.String, by: AgentName },
+  {
+    description:
+      "That morph has been approved. Its owner or the director can reopen it, and say why.",
+  }
+) {}
+
 export class NotYours extends Domain.Rejection(
   "NotYours",
   { what: Schema.String, belongsTo: AgentName },
@@ -215,7 +235,14 @@ export class CommitMove extends Domain.Command(
       place: Schema.NullOr(Vector),
     },
     events: [MoveLanded],
-    rejects: [StaleRevision, RegionClaimed, SeamNeedsBoth, BuiltOn, Unknown],
+    rejects: [
+      StaleRevision,
+      RegionClaimed,
+      SeamNeedsBoth,
+      BuiltOn,
+      MorphApproved,
+      Unknown,
+    ],
     reply: { revision: Schema.Natural },
     middleware: [RequireSpeaker],
   },
@@ -237,6 +264,7 @@ export class ClaimRegion extends Domain.Command(
     input: {
       region: RegionName,
       points: Parts,
+      morph: Schema.optionalKey(Schema.String),
       quietMinutes: Schema.Int.check(
         Schema.isBetween({ minimum: 1, maximum: 240 })
       ),
@@ -451,6 +479,60 @@ export class CheckIn extends Domain.Command(
   { description: "Say you're here and what you're doing." }
 ) {}
 
+class MorphChecked extends Domain.Event("MorphChecked", {
+  morph: Schema.String,
+  by: AgentName,
+  revision: Schema.Natural,
+}) {}
+
+export class CheckMorph extends Domain.Command(
+  "CheckMorph",
+  {
+    target: ModelName,
+    input: { morph: Schema.String, seen: Schema.Natural },
+    events: [MorphChecked],
+    rejects: [NotYours, Unknown],
+    middleware: [RequireSpeaker],
+  },
+  { description: "Say a morph still looks right on the version you saw." }
+) {}
+
+class MorphSettled extends Domain.Event("MorphSettled", {
+  morph: Schema.String,
+  by: AgentName,
+  revision: Schema.Natural,
+}) {}
+
+export class ApproveMorph extends Domain.Command(
+  "ApproveMorph",
+  {
+    target: ModelName,
+    input: { morph: Schema.String, seen: Schema.Natural },
+    events: [MorphSettled],
+    rejects: [NotYours, Unknown],
+    middleware: [RequireSpeaker],
+  },
+  { description: "For the director: approve a morph, so nobody changes it." }
+) {}
+
+class MorphReopened extends Domain.Event("MorphReopened", {
+  morph: Schema.String,
+  by: AgentName,
+  why: Schema.NonEmptyString,
+}) {}
+
+export class ReopenMorph extends Domain.Command(
+  "ReopenMorph",
+  {
+    target: ModelName,
+    input: { morph: Schema.String, why: Schema.NonEmptyString },
+    events: [MorphReopened],
+    rejects: [NotYours, Unknown],
+    middleware: [RequireSpeaker],
+  },
+  { description: "Open an approved morph again, and say why." }
+) {}
+
 const live = (claim: typeof Claim.Type, now: number) => claim.until > now;
 
 const has = (stamps: typeof Stamps.Type, id: string) =>
@@ -470,12 +552,15 @@ type Written = typeof Patch.Type;
 
 const partStamp = (name: string) => `part:${name}`;
 
+const morphStamp = (name: string) => `morph:${name}`;
+
 const writes = (patch: Written) => ({
   points: patch.points.map(({ id }) => id),
   faces: patch.faces.map(({ id }) => id),
   names: [
     ...patch.names.map(({ name }) => name),
     ...(patch.parts ?? []).map(({ name }) => partStamp(name)),
+    ...(patch.morphs ?? []).map(({ name }) => morphStamp(name)),
   ],
 });
 
@@ -579,13 +664,16 @@ const trespass = (
   now: number
 ) => {
   const touched = touchedPoints(patch);
+  const changing = new Set((patch.morphs ?? []).map(({ name }) => name));
 
   const wall = Object.entries(state.claims).find(
     ([, claim]) =>
       live(claim, now) &&
       claim.by !== speaker.name &&
       !claim.lentTo.includes(speaker.name) &&
-      claim.points.some((id) => touched.has(id))
+      (claim.morph === undefined
+        ? claim.points.some((id) => touched.has(id))
+        : changing.has(claim.morph))
   );
 
   const [region, claim] = wall ?? [];
@@ -594,6 +682,13 @@ const trespass = (
     ? undefined
     : new RegionClaimed({ region, by: claim.by, until: claim.until });
 };
+
+const approvedBlock = (state: State, patch: Written) =>
+  (patch.morphs ?? []).flatMap(({ name }) => {
+    const by = state.morphs[name]?.approvedBy ?? null;
+
+    return by === null ? [] : [new MorphApproved({ morph: name, by })];
+  })[0];
 
 const seamBlock = (
   state: State,
@@ -738,6 +833,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     seams: {},
     notes: {},
     requests: {},
+    morphs: {},
   },
   commands: [
     CommitMove,
@@ -752,6 +848,9 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     PinNote,
     CloseNote,
     CheckIn,
+    CheckMorph,
+    ApproveMorph,
+    ReopenMorph,
   ],
   decide: {
     CommitMove: Effect.fnUntraced(function* decideCommit(
@@ -781,6 +880,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
 
       const refusal =
         (undoes === null ? stale(state, base, patch, reads) : undefined) ??
+        approvedBlock(state, patch) ??
         trespass(state, speaker, patch, now) ??
         seamBlock(state, speaker, patch, now);
 
@@ -804,14 +904,21 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     }),
     ClaimRegion: Effect.fnUntraced(function* decideClaim(
       state,
-      { region, points, quietMinutes },
+      { region, points, quietMinutes, morph },
       { now: moment }
     ) {
       const now = DateTime.toEpochMillis(moment);
       const speaker = yield* CurrentSpeaker;
       const absent = missing(state, points);
 
-      if (absent !== undefined || points.length === 0) {
+      if (morph !== undefined && state.morphs[morph] === undefined) {
+        return yield* new Unknown({ what: `morph ${morph}` });
+      }
+
+      if (
+        absent !== undefined ||
+        (points.length === 0 && morph === undefined)
+      ) {
         return yield* new Unknown({
           what: `point ${absent ?? "(none given)"}`,
         });
@@ -823,7 +930,10 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         ([name, claim]) =>
           live(claim, now) &&
           claim.by !== speaker.name &&
-          (name === region || claim.points.some((id) => wanted.has(id)))
+          (name === region ||
+            (claim.morph === morph &&
+              (morph !== undefined ||
+                claim.points.some((id) => wanted.has(id)))))
       );
 
       if (clash !== undefined) {
@@ -842,6 +952,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
             until: now + quietMinutes * 60_000,
             quietMs: quietMinutes * 60_000,
             lentTo: [],
+            ...(morph === undefined ? undefined : { morph }),
           },
         }),
       ];
@@ -1009,6 +1120,63 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         ? [new NoteClosed({ note, by: speaker.name })]
         : yield* new Unknown({ what: `open note ${note}` });
     }),
+    CheckMorph: Effect.fnUntraced(function* decideCheckMorph(
+      state,
+      { morph, seen }
+    ) {
+      const speaker = yield* CurrentSpeaker;
+      const known = state.morphs[morph];
+
+      if (known === undefined || seen > state.revision) {
+        return yield* new Unknown({
+          what: `morph ${morph} at version ${seen}`,
+        });
+      }
+
+      return known.by === speaker.name || speaker.directs
+        ? [new MorphChecked({ morph, by: speaker.name, revision: seen })]
+        : yield* new NotYours({
+            what: `morph ${morph}`,
+            belongsTo: known.by,
+          });
+    }),
+    ApproveMorph: Effect.fnUntraced(function* decideApprove(
+      state,
+      { morph, seen }
+    ) {
+      const speaker = yield* CurrentSpeaker;
+
+      if (state.morphs[morph] === undefined || seen > state.revision) {
+        return yield* new Unknown({
+          what: `morph ${morph} at version ${seen}`,
+        });
+      }
+
+      return speaker.directs
+        ? [new MorphSettled({ morph, by: speaker.name, revision: seen })]
+        : yield* new NotYours({
+            what: `approving ${morph}`,
+            belongsTo: "the director",
+          });
+    }),
+    ReopenMorph: Effect.fnUntraced(function* decideReopen(
+      state,
+      { morph, why }
+    ) {
+      const speaker = yield* CurrentSpeaker;
+      const known = state.morphs[morph];
+
+      if (known === undefined || known.approvedBy === null) {
+        return yield* new Unknown({ what: `approved morph ${morph}` });
+      }
+
+      return known.by === speaker.name || speaker.directs
+        ? [new MorphReopened({ morph, by: speaker.name, why })]
+        : yield* new NotYours({
+            what: `morph ${morph}`,
+            belongsTo: known.by,
+          });
+    }),
     CheckIn: Effect.fnUntraced(function* decideCheckIn(
       _state,
       { doing, place },
@@ -1076,6 +1244,10 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
               name: partStamp(name),
               now,
             })),
+            ...(patch.morphs ?? []).map(({ name }) => ({
+              name: morphStamp(name),
+              now: name,
+            })),
           ].map(({ name, now }) => ({
             id: name,
             gone: now === null,
@@ -1085,6 +1257,20 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
           by,
           undone?.before.names
         ),
+        morphs: {
+          ...state.morphs,
+          ...Object.fromEntries(
+            (patch.morphs ?? []).map(({ name, madeOn }) => [
+              name,
+              {
+                by: state.morphs[name]?.by ?? by,
+                checked: madeOn ?? state.morphs[name]?.checked ?? revision,
+                approvedBy: null,
+                reopened: state.morphs[name]?.reopened ?? "",
+              },
+            ])
+          ),
+        },
         settings:
           patch.settings === undefined
             ? state.settings
@@ -1120,6 +1306,45 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
           })
         ),
       };
+    },
+    MorphChecked: (state, { morph, revision }) => {
+      const known = state.morphs[morph];
+
+      return known === undefined
+        ? state
+        : {
+            ...state,
+            morphs: {
+              ...state.morphs,
+              [morph]: { ...known, checked: revision },
+            },
+          };
+    },
+    MorphSettled: (state, { morph, by, revision }) => {
+      const known = state.morphs[morph];
+
+      return known === undefined
+        ? state
+        : {
+            ...state,
+            morphs: {
+              ...state.morphs,
+              [morph]: { ...known, checked: revision, approvedBy: by },
+            },
+          };
+    },
+    MorphReopened: (state, { morph, why }) => {
+      const known = state.morphs[morph];
+
+      return known === undefined
+        ? state
+        : {
+            ...state,
+            morphs: {
+              ...state.morphs,
+              [morph]: { ...known, approvedBy: null, reopened: why },
+            },
+          };
     },
     RegionTaken: (state, { region, claim }) => ({
       ...state,

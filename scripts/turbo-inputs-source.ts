@@ -390,7 +390,8 @@ const parameterizedReadBoundaries = new Map(
       ...temporary(),
     ],
     "packages/box-modeling/test/shared.model.test.ts": temporary(),
-    "packages/box-modeling/test/sharing.test.ts": temporary(),
+    "packages/box-modeling/test/crew.ts": temporary(),
+    "packages/box-modeling/test/promises.test.ts": temporary(),
     "packages/box-modeling/src/files.ts": unbounded(
       "The host chooses the pictures and models folders"
     ),

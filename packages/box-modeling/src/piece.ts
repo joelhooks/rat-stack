@@ -1,12 +1,12 @@
-import { mirrored } from "./cage.js";
-import type { Cage } from "./cage.js";
 import { emptyModel } from "./model.js";
 import type { Model } from "./model.js";
+import { bothSides, morphed, morphName, settledOffsets } from "./morph.js";
+import type { Mix } from "./morph.js";
 import type { Named } from "./names.js";
 import { lockedPoints } from "./names.js";
 import { diff } from "./patch.js";
 import type { Form, Patch } from "./patch.js";
-import { item, mirrorX } from "./vector.js";
+import { distance, fine, item, mirrorX } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 
 const prefixOf = (part: string | null) => (part === null ? "" : `${part}/`);
@@ -23,7 +23,7 @@ const ownName = (form: Form, part: string | null, name: string) => {
     : name;
 };
 
-export const pieceOf = (whole: Model, part: string | null): Model => {
+const cutOut = (whole: Model, part: string | null): Model => {
   if (whole.parts.size === 0 && part === null) {
     return whole;
   }
@@ -83,6 +83,18 @@ export const pieceOf = (whole: Model, part: string | null): Model => {
             }),
           },
   };
+};
+
+const pieces = new WeakMap<Model, Map<string | null, Model>>();
+
+export const pieceOf = (whole: Model, part: string | null): Model => {
+  const made = pieces.get(whole) ?? new Map<string | null, Model>();
+  const piece = made.get(part) ?? cutOut(whole, part);
+
+  made.set(part, piece);
+  pieces.set(whole, made);
+
+  return piece;
 };
 
 const spotKey = (point: Vec3) =>
@@ -163,16 +175,18 @@ export const pieceChange = (
   whole: Model,
   part: string | null,
   before: Model,
-  after: Model
+  after: Model,
+  alone = false
 ): typeof Patch.Type => {
   const change = diff(before, after);
+  const mates = alone ? [] : seamTwins(whole, part, change);
 
   if (part === null) {
     return whole.parts.size === 0
       ? change
       : {
           ...change,
-          points: [...change.points, ...seamTwins(whole, part, change)],
+          points: [...change.points, ...mates],
         };
   }
 
@@ -181,7 +195,7 @@ export const pieceChange = (
 
   const lifted = {
     ...parts,
-    points: [...change.points, ...seamTwins(whole, part, change)],
+    points: [...change.points, ...mates],
     faces: change.faces.map((face) => ({ ...face, part })),
     names: change.names.map(({ name, ...entry }) => ({
       ...entry,
@@ -199,33 +213,35 @@ export const pieceChange = (
       };
 };
 
-export const assembled = (whole: Model): Model => {
+export const assembled = (
+  whole: Model,
+  mix: Mix = {},
+  only?: readonly string[]
+): Model => {
   const positions: Vec3[] = [];
   const faces: (readonly number[])[] = [];
   const met = new Map<string, number>();
   const names = new Map<string, Named>();
 
-  for (const part of [null, ...whole.parts.keys()]) {
+  const shown = [null, ...whole.parts.keys()].filter(
+    (part) => only === undefined || (part !== null && only.includes(part))
+  );
+
+  for (const part of shown) {
     const piece = pieceOf(whole, part);
-    const locked = lockedPoints(piece.names);
+    const { twins } = bothSides(piece);
+    const { cage } = morphed(whole, part, piece, mix);
 
     const seams = new Set(
-      [...locked].flatMap((vertex) => {
-        const spot = item(piece.cage.positions, vertex);
-
-        return piece.mirror
-          ? [spotKey(spot), spotKey(mirrorX(spot))]
-          : [spotKey(spot)];
-      })
+      [...lockedPoints(piece.names)].flatMap((vertex) => [
+        vertex,
+        twins.get(vertex) ?? vertex,
+      ])
     );
 
-    const cage: typeof Cage.Type = piece.mirror
-      ? mirrored(piece.cage)
-      : piece.cage;
-
-    const homes = cage.positions.map((point) => {
+    const homes = cage.positions.map((point, vertex) => {
       const key = spotKey(point);
-      const known = seams.has(key) ? met.get(key) : undefined;
+      const known = seams.has(vertex) ? met.get(key) : undefined;
 
       if (known !== undefined) {
         return known;
@@ -233,7 +249,7 @@ export const assembled = (whole: Model): Model => {
 
       positions.push(point);
 
-      if (seams.has(key)) {
+      if (seams.has(vertex)) {
         met.set(key, positions.length - 1);
       }
 
@@ -258,5 +274,62 @@ export const assembled = (whole: Model): Model => {
     ...emptyModel(false, whole.levels),
     cage: { positions, faces },
     names,
+  };
+};
+
+const seamSpots = (whole: Model, part: string) => {
+  const piece = pieceOf(whole, part);
+  const { cage, points, twins } = bothSides(piece);
+
+  return new Map(
+    [...lockedPoints(piece.names)]
+      .flatMap((vertex) => [vertex, twins.get(vertex) ?? vertex])
+      .map((vertex) => [
+        spotKey(item(cage.positions, vertex)),
+        item(points, vertex),
+      ])
+  );
+};
+
+export const morphGaps = (whole: Model) => {
+  const parts = [...whole.parts.keys()];
+  const spots = new Map(parts.map((part) => [part, seamSpots(whole, part)]));
+
+  const offsetsOf = (part: string, morph: string) =>
+    settledOffsets(
+      bothSides(pieceOf(whole, part)),
+      whole.morphs.get(morphName(part, morph)) ?? new Map<string, Vec3>()
+    );
+
+  return (part: string, morph: string) => {
+    const mine = offsetsOf(part, morph);
+
+    return parts.flatMap((other) => {
+      if (other === part) {
+        return [];
+      }
+
+      const theirs = offsetsOf(other, morph);
+
+      const gaps = [...(spots.get(part) ?? [])].flatMap(([spot, id]) => {
+        const facing = spots.get(other)?.get(spot);
+
+        return facing === undefined
+          ? []
+          : [
+              distance(
+                mine.get(id) ?? [0, 0, 0],
+                theirs.get(facing) ?? [0, 0, 0]
+              ),
+            ];
+      });
+
+      const theyHaveIt = whole.morphs.has(morphName(other, morph));
+      const mm = fine(Math.max(0, ...gaps));
+
+      return gaps.length === 0 || (mm === 0 && !theyHaveIt)
+        ? []
+        : [{ with: other, mm, theyHaveIt }];
+    });
   };
 };

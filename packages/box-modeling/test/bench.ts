@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer, Option } from "effect";
 
+import { BadModel } from "../src/failures.js";
 import { fakeEngine } from "../src/fake.js";
 import { BenchFiles } from "../src/files.js";
 import { soloLedger } from "../src/ledger.js";
@@ -10,6 +11,7 @@ import { Workbench } from "../src/workbench.js";
 
 export const memoryFiles = (pictures: ReadonlyMap<string, Uint8Array>) => {
   const models = new Map<string, typeof SavedPart.Type>();
+  const state = { full: false };
 
   const layer = Layer.succeed(
     BenchFiles,
@@ -24,16 +26,22 @@ export const memoryFiles = (pictures: ReadonlyMap<string, Uint8Array>) => {
         Effect.succeed(Option.fromNullishOr(models.get(name)))
       ),
       writeModel: Effect.fn("MemoryFiles.writeModel")((name, part) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (state.full) {
+            return Effect.fail(
+              new BadModel({ model: name, why: "the disk is full." })
+            );
+          }
+
           models.set(name, part);
 
-          return [name];
+          return Effect.succeed([name]);
         })
       ),
     })
   );
 
-  return { layer, models };
+  return { layer, models, state };
 };
 
 export const makeBench = (

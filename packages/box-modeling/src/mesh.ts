@@ -1,0 +1,129 @@
+import { Effect, Option } from "effect";
+
+import { topologyOf } from "./cage.js";
+import type { Cage } from "./cage.js";
+import type { boxPutMeshContract } from "./contracts.js";
+import { CannotDo } from "./failures.js";
+import { rebuild } from "./model.js";
+import type { Model } from "./model.js";
+import { fromPart } from "./part.js";
+import { item } from "./vector.js";
+import { Workbench } from "./workbench.js";
+
+const refuse = (why: string) =>
+  Effect.fail(new CannotDo({ move: "box_put_mesh", why }));
+
+const faultIn = (cage: typeof Cage.Type) => {
+  const topology = topologyOf(cage);
+  const used = new Set(cage.faces.flat());
+  const loose = cage.positions.findIndex((_, vertex) => !used.has(vertex));
+
+  const crowded = topology.edgeFaces.some((faces) => faces.length > 2);
+
+  const turned = topology.edges.some(([a, b], edge) => {
+    const beside = item(topology.edgeFaces, edge);
+
+    const forward = beside.filter((id) => {
+      const face = item(cage.faces, id);
+
+      return item(face, (face.indexOf(a) + 1) % face.length) === b;
+    });
+
+    return beside.length === 2 && forward.length !== 1;
+  });
+
+  if (loose !== -1) {
+    return `point ${loose} in the file belongs to no face.`;
+  }
+
+  if (crowded) {
+    return "an edge in the file joins 3 or more faces.";
+  }
+
+  return turned
+    ? "two neighbouring faces in the file face opposite ways."
+    : undefined;
+};
+
+export const putMesh = Effect.fnUntraced(function* putMesh(
+  input: (typeof boxPutMeshContract)["input"]["Type"]
+) {
+  const bench = yield* Workbench;
+  const found = yield* bench.files.readModel(input.name);
+
+  if (Option.isNone(found)) {
+    return yield* refuse(`there is no saved model ${input.name}.`);
+  }
+
+  const { ids } = found.value;
+  const { cage, names } = fromPart(found.value);
+
+  return yield* bench.change(input.picture, (model: Model) => {
+    const listed = ids ?? [];
+    const place = new Map(model.points.map((id, vertex) => [id, vertex]));
+    const stranger = listed.find((id) => id !== "new" && !place.has(id));
+    const fault = faultIn(cage);
+
+    const doubled = listed.find(
+      (id, at) => id !== "new" && listed.indexOf(id) !== at
+    );
+
+    if (ids === undefined || ids.length !== cage.positions.length) {
+      return refuse(
+        "the file needs an ids list with one entry for each point: its name here, or new."
+      );
+    }
+
+    if (stranger !== undefined || doubled !== undefined) {
+      return refuse(
+        stranger === undefined
+          ? `${doubled ?? ""} is in the ids list twice.`
+          : `there is no point ${stranger} here.`
+      );
+    }
+
+    if (fault !== undefined) {
+      return refuse(fault);
+    }
+
+    const { model: next } = rebuild(
+      { ...model, names: new Map() },
+      cage,
+      ids.map((id) => place.get(id) ?? null)
+    );
+
+    const homes = new Map(next.points.map((id, vertex) => [id, vertex]));
+    const added = ids.filter((id) => id === "new").length;
+    const removed = model.points.length - (ids.length - added);
+    let fresh = 0;
+
+    const order = ids.map((id) => {
+      if (id !== "new") {
+        return homes.get(id) ?? 0;
+      }
+
+      fresh += 1;
+
+      return homes.get(`+.${fresh - 1}`) ?? 0;
+    });
+
+    return Effect.succeed({
+      did: `Put in ${input.name}: ${added} points added, ${removed} removed, ${cage.faces.length} faces`,
+      movesLocked: true,
+      alone: true,
+      model: {
+        ...next,
+        names: new Map(
+          [...names].map(([name, entry]) => [
+            name,
+            {
+              ...entry,
+              locked: model.names.get(name)?.locked ?? entry.locked,
+              vertices: entry.vertices.map((vertex) => item(order, vertex)),
+            },
+          ])
+        ),
+      },
+    });
+  });
+});

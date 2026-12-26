@@ -5,6 +5,10 @@ import {
   boxAddContract,
   boxAskContract,
   boxClaimContract,
+  boxJudgeMorphContract,
+  boxMorphsContract,
+  boxPutMeshContract,
+  boxPutMorphContract,
   boxImportContract,
   boxNoteContract,
   boxShareSeamContract,
@@ -31,6 +35,8 @@ import {
   boxSlideContract,
   boxUndoContract,
 } from "./contracts.js";
+import { putMesh } from "./mesh.js";
+import { judgeMorph, listMorphs, putMorph } from "./morphs.js";
 import {
   addPrimitive,
   bevelEdges,
@@ -128,6 +134,10 @@ export const boxCapabilities = [
   implement(boxUndoContract, undoMoves),
   implement(boxSaveContract, saveModel),
   implement(boxImportContract, importPart),
+  implement(boxPutMeshContract, putMesh),
+  implement(boxPutMorphContract, putMorph),
+  implement(boxMorphsContract, listMorphs),
+  implement(boxJudgeMorphContract, judgeMorph),
   implement(boxWhoContract, who),
   implement(boxClaimContract, claimRegion),
   implement(boxAskContract, askFor),

@@ -14,6 +14,8 @@ Every move is one typed contract, one undo step, and comes back with a small pic
 | `box_select` | Choose parts by place, by view, by loop or by name |
 | `box_add`, `box_extrude`, `box_inset`, `box_cut`, `box_bevel`, `box_join`, `box_remove` | Change the topology |
 | `box_move`, `box_place`, `box_tidy`, `box_slide` | Move what is there |
+| `box_put_mesh` | Hand in a part re-cut by your own script, with old points keeping their names |
+| `box_put_morph`, `box_morphs`, `box_judge_morph` | Keep faces, speech and poses as offsets on a part, and know which need a fresh look |
 | `box_name`, `box_seam`, `box_mirror`, `box_checkpoint`, `box_undo` | Name and lock parts, fit agreed seams, work in halves, go back |
 
 | `box_import`, `box_who`, `box_claim`, `box_ask`, `box_share_seam`, `box_note` | Work in one model with other agents: parts, who is where, regions, requests, seams and notes |
@@ -80,6 +82,13 @@ There is no server between them. Each agent runs its own process, and they meet 
 
 `model_ReleaseRegion_send`, `model_LendRegion_send`, `model_AgreeSeam_send`, `model_DeclineRequest_send`, `model_CloseNote_send` and `model_CheckIn_send` come straight from the shared model.
 
+**Morphs.** A morph is a named set of offsets on one part, for both sides of a mirrored one. `box_open` with `morph` goes inside it: moves then change the morph and leave the part alone. `box_look` with `mix` shows several at once.
+
+- A morph remembers the version it was made on. When the part changes underneath, points that moved against their neighbours by more than 0.05 mm are marked, with who did it. Nothing is corrected and nothing is blocked. A mark clears when the owner has looked and says `still_right`.
+- Points added later take their movement from the old points around them. That is an estimate, so they are marked too.
+- The director can approve a morph, and then nobody changes it until its owner reopens it with a reason. `"review": ["left", "front"]` in the shared config refuses an approval until those views have been drawn, in order, of the rest pose and of the morph alone.
+- `box_morphs` says how far a morph's seam rings end up from the neighbour's, and when the neighbour has no such morph.
+
 **Messages.** The cartridge has no mailbox. `box_ask` saves the request, then hands one message to the `Messenger` port. `./messenger` has the port, a fake and a disabled version. The `messenger.command` adapter runs your program with one JSON message on stdin, and exit code 0 means delivered. An unconfirmed message stays owed and goes out again on the next `box_who`, so the same request may arrive twice. The answer is never read out of mail: the other agent runs its own command.
 
 **Names prevent mistakes, not attacks.** The host says who is speaking, never a tool call. Anyone who can write the file can write anything in it.
@@ -108,6 +117,18 @@ Baku is GPL-3.0-or-later. This package runs the copy the host installed, as a se
 
 It ships no listener. These tools start programs and write files, so the contracts declare an `authorization` spec and no surface can be built without an `Authorize` policy. The stdio server supplies `allowAll`, because whoever started the process already has its rights. A host that serves these contracts over a network must bring its own policy.
 
+## Known limits
+
+- Everyone sharing a model has to be on one machine. SQLite's locks aren't safe on a network drive.
+- The commit rule is modelled for one point, one claim and one seam. Growing claims, lent claims and the director are only covered by tests.
+- Shares in a mix simply add up. Nothing stops lids or lips crossing.
+- A review checks that the pictures were drawn, not that anyone judged them.
+- `box_check`: symmetry lets a point be about 0.5 mm off its twin, and a flipped face can also name a neighbour. Ring counts don't say how far away the spot was.
+- Outline gaps fill see-through holes in the picture but not in the model, so a ring over a picture of the same ring reads too large.
+- With the mirror on, a `Seen` pick from the right searches only the half you model.
+- `Loop` and `Ring` picks go by the middle of an edge, so aim there. A cut lands on the nearest even step along the edge.
+- A ball with an odd number of segments is smaller than asked.
+
 ## Test it
 
 ```sh
@@ -119,7 +140,7 @@ The Baku tests are skipped, and say so, unless `BOX_MODELING_TEST_ENGINE` holds 
 ## Remove the cartridge
 
 1. Delete `packages/box-modeling`.
-2. Remove its entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `AGENTS.md`, `README.md`, `PROVENANCE.md` and `.env.schema`.
+2. Remove its entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `AGENTS.md`, `README.md`, `PROVENANCE.md`, `SPEC.md` and `.env.schema`, and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`.
 3. Run `pnpm install`, then `pnpm turbo run check test build`.
 
 Nothing else depends on it. Models it saved are plain `.json`, `.obj`, `.blend` and `.glb` files, and stay yours. A shared model is one SQLite file; save its parts with `box_save` and `every_part` first.

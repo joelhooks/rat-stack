@@ -7,6 +7,7 @@ import { CheckReport, Feature } from "./check.js";
 import { BoxFailure } from "./failures.js";
 import { Landmark, LookOptions } from "./look.js";
 import { OutlineGap, Trust } from "./outline.js";
+import { MorphPoint } from "./patch.js";
 import { PlateInput } from "./plate.js";
 import { Kind, Pick, Point, Selection } from "./select.js";
 import { Primitive } from "./shapes.js";
@@ -93,6 +94,10 @@ const FileName = Schema.String.check(
   description: "Letters, numbers, dashes and underscores. A name, not a path.",
 });
 
+const MorphName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/u)
+);
+
 const move = {
   authorization: boxAuthorization,
   annotations: strict,
@@ -110,6 +115,12 @@ export const boxOpenContract = defineContract("box_open", {
       Schema.NonEmptyString.annotate({
         description:
           "Go into one part of the open model. Picks, moves, pictures and checks then see only that part.",
+      })
+    ),
+    morph: Schema.optionalKey(
+      MorphName.annotate({
+        description:
+          "With part: go into one of its morphs, new or old. Moves then change only the morph's offsets, on both sides, and the part itself stays as it is.",
       })
     ),
     mirror: Schema.optionalKey(Schema.Boolean),
@@ -573,6 +584,100 @@ export const boxImportContract = defineContract("box_import", {
     part: PartName,
     mirror: Schema.optionalKey(Schema.Boolean),
     ...quiet,
+  }),
+});
+
+export const boxPutMorphContract = defineContract("box_put_morph", {
+  ...move,
+  description:
+    "Put in a morph for the part you are in: a named face, mouth or ear pose as offsets from the model, point by point. It replaces an older one by that name.",
+  input: Schema.Struct({
+    morph: MorphName,
+    offsets: Schema.Array(Schema.Struct({ id: MorphPoint, by: Vector })).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(20_000)
+    ),
+    made_on: Schema.optionalKey(
+      Schema.Natural.annotate({
+        description:
+          "The model's version the offsets were made on, if it isn't the newest. Later changes under them are marked.",
+      })
+    ),
+    ...quiet,
+  }),
+});
+
+export const boxPutMeshContract = defineContract("box_put_mesh", {
+  ...move,
+  description:
+    'Put a saved file in place of the part you are in, such as one re-cut by a script. Its ids list names each point: an old name keeps that point\'s history, morphs and claims, and "new" makes a new point. It is one move, so one undo takes it back.',
+  input: Schema.Struct({ name: FileName, ...quiet }),
+});
+
+export const boxMorphsContract = defineContract("box_morphs", {
+  ...share,
+  annotations: { ...strict, readOnly: true },
+  description:
+    "Every morph, whose it is, whether it's approved, and which of its points need a fresh look because the model changed under them.",
+  input: Schema.Struct({
+    points: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Also list the marked points, up to 200 for each morph.",
+      })
+    ),
+  }),
+  output: Schema.Struct({
+    revision: Schema.Int,
+    morphs: Schema.Array(
+      Schema.Struct({
+        morph: Schema.String,
+        part: Schema.NullOr(Schema.String),
+        by: Schema.String,
+        points: Schema.Int,
+        checkedOn: Schema.Int,
+        approvedBy: Schema.NullOr(Schema.String),
+        reopened: Schema.String,
+        needsLook: Schema.Int,
+        furthestMm: Schema.Finite,
+        because: Schema.Array(Schema.String),
+        marked: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              why: Schema.Literals(["moved", "new", "gone"]),
+              mm: Schema.Finite,
+            })
+          )
+        ),
+        seamGaps: Schema.Array(
+          Schema.Struct({
+            with: Schema.String,
+            mm: Schema.Finite,
+            theyHaveIt: Schema.Boolean,
+          })
+        ).annotate({
+          description:
+            "How far this morph's seam rings end up from the neighbour's under the same morph. theyHaveIt false means the neighbour has no such morph, so its ring stays where it is.",
+        }),
+      })
+    ),
+  }),
+});
+
+export const boxJudgeMorphContract = defineContract("box_judge_morph", {
+  ...share,
+  description:
+    "Say a morph still looks right, which clears its marks; approve it, for the director; or reopen an approved one with a reason. Look at it first. The host can ask for certain views, in order, of the rest pose and the morph alone, before an approval.",
+  input: Schema.Struct({
+    morph: MorphName,
+    part: Schema.optionalKey(
+      PartName.annotate({
+        description:
+          "Whose morph, when you aren't inside that part, such as after a joined look.",
+      })
+    ),
+    verdict: Schema.Literals(["still_right", "approve", "reopen"]),
+    why: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
   }),
 });
 
