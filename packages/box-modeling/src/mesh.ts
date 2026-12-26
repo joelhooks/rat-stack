@@ -4,6 +4,7 @@ import { topologyOf } from "./cage.js";
 import type { Cage } from "./cage.js";
 import type { boxPutMeshContract } from "./contracts.js";
 import { CannotDo } from "./failures.js";
+import type { Ledger } from "./ledger.js";
 import { rebuild } from "./model.js";
 import type { Model } from "./model.js";
 import { fromPart } from "./part.js";
@@ -12,6 +13,28 @@ import { Workbench } from "./workbench.js";
 
 const refuse = (why: string) =>
   Effect.fail(new CannotDo({ move: "box_put_mesh", why }));
+
+const missingPoint = Effect.fnUntraced(function* missingPoint(
+  ledger: Ledger["Service"],
+  id: string,
+  others: number
+) {
+  const stamp = yield* ledger.facts.pipe(
+    Effect.map(({ points }) => points[id]),
+    Effect.orElseSucceed(() => null)
+  );
+
+  if (stamp?.gone !== true) {
+    return yield* refuse(`there is no point ${id} here.`);
+  }
+
+  const who = stamp.by === ledger.agent ? "you" : stamp.by;
+  const more = others === 0 ? "" : ` ${others} more in the file are gone too.`;
+
+  return yield* refuse(
+    `${who} removed point ${id} in version ${stamp.changed}.${more} Leave out what was removed, or mark a point \`new\` in the ids list, which puts it back.`
+  );
+});
 
 const faultIn = (cage: typeof Cage.Type) => {
   const topology = topologyOf(cage);
@@ -72,7 +95,11 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
 
     const listed = ids ?? [];
     const place = new Map(model.points.map((id, vertex) => [id, vertex]));
-    const stranger = listed.find((id) => id !== "new" && !place.has(id));
+
+    const [stranger, ...strangers] = listed.filter(
+      (id) => id !== "new" && !place.has(id)
+    );
+
     const fault = faultIn(cage);
 
     const doubled = listed.find(
@@ -85,12 +112,12 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
       );
     }
 
-    if (stranger !== undefined || doubled !== undefined) {
-      return refuse(
-        stranger === undefined
-          ? `${doubled ?? ""} is in the ids list twice.`
-          : `there is no point ${stranger} here.`
-      );
+    if (stranger !== undefined) {
+      return missingPoint(bench.ledger, stranger, strangers.length);
+    }
+
+    if (doubled !== undefined) {
+      return refuse(`${doubled} is in the ids list twice.`);
     }
 
     if (fault !== undefined) {

@@ -858,3 +858,61 @@ it.effect("an older file doesn't fill a hole somebody made since", () =>
     })
   )
 );
+
+it.effect(
+  "a file with points somebody removed says who, and what new does",
+  () =>
+    crewed(
+      Effect.gen(function* removedPoints() {
+        const { ann, bea } = yield* together;
+
+        yield* ann.must("box_save", { name: "mine" });
+
+        const file = ann.models.get("mine");
+
+        const top = (file?.ids ?? []).filter(
+          (_, vertex) => (file?.verts[vertex]?.[2] ?? 0) > 11
+        );
+
+        const hand = (who: Agent, ids: readonly string[]) => {
+          who.models.set("mine", {
+            ...file,
+            units: "mm",
+            verts: file?.verts ?? [],
+            faces: file?.faces ?? [],
+            ids,
+          });
+
+          return who.call("box_put_mesh", { name: "mine", ...quiet });
+        };
+
+        yield* bea.must("box_remove", {
+          on: [Pick.cases.Ids.make({ kind: "vertices", ids: top })],
+          how: "delete",
+          ...quiet,
+        });
+
+        const saved = file?.ids ?? [];
+        const { said } = yield* hand(ann, saved);
+
+        expect(said).toContain(
+          `team/bea removed point ${top[0] ?? ""} in version 4`
+        );
+        expect(said).toContain(
+          `${top.length - 1} more in the file are gone too`
+        );
+        expect(said).toContain("mark a point `new` in the ids list");
+        expect((yield* hand(bea, saved)).said).toContain("you removed point");
+        expect((yield* hand(ann, ["9.9", ...saved.slice(1)])).said).toContain(
+          "there is no point 9.9 here"
+        );
+
+        const marked = yield* hand(
+          ann,
+          saved.map((id) => (top.includes(id) ? "new" : id))
+        );
+
+        expect(marked.refused, marked.said).toBe(false);
+      })
+    )
+);
