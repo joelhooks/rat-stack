@@ -9,6 +9,7 @@ import {
   lookAt,
   openModel,
   placePoints,
+  slideEdges,
   loadReferences,
   tidy,
 } from "../src/moves.js";
@@ -254,4 +255,25 @@ it.effect("whatever tool moves a locked point, the change is refused", () =>
     expect(refused._tag).toBe("SeamHeld");
     expect((yield* bench.current()).revision).toBe(revision);
   }).pipe(Effect.provide(makeBench().layer))
+);
+
+it.effect(
+  "with the mirror on, sliding towards his right slides the same way on his left",
+  () =>
+    Effect.gen(function* slide() {
+      const at = { x: -10, y: -20, z: 5 };
+
+      yield* boxed(true);
+      yield* slideEdges({
+        on: [Pick.cases.Loop.make({ at })],
+        towards: { x: -20, y: -20, z: 5 },
+        share: 0.5,
+        picture: false,
+      });
+
+      const { model } = yield* (yield* Workbench).current();
+      const across = new Set(model.cage.positions.map(([x]) => Math.round(x)));
+
+      expect([...across].toSorted((a, b) => a - b)).toEqual([0, 15, 20]);
+    }).pipe(Effect.provide(makeBench().layer))
 );

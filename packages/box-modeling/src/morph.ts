@@ -24,7 +24,7 @@ export type Mix = Readonly<Record<string, number>>;
 export const morphName = (part: string | null, morph: string) =>
   part === null ? morph : `${part}/${morph}`;
 
-interface BothSides {
+export interface BothSides {
   readonly cage: typeof Cage.Type;
   readonly points: readonly string[];
   readonly faces: readonly string[];
@@ -309,7 +309,7 @@ const NOTICED = 0.05;
 
 export interface Mark {
   readonly id: string;
-  readonly why: "moved" | "new" | "gone";
+  readonly why: "moved" | "new" | "gone" | "joint";
   readonly mm: number;
   readonly by: string;
   readonly revision: number;
@@ -318,6 +318,74 @@ export interface Mark {
 export const marksOf = (
   piece: Form,
   offsets: Offsets,
+  log: readonly LandedMove[],
+  checked: number
+) =>
+  marksOn(
+    piece,
+    new Set(movingIn(settledOffsets(bothSides(piece), offsets)).map(ownSide)),
+    log,
+    checked
+  );
+
+export type JointChanges = ReadonlyMap<string, LandedMove>;
+
+export const jointsChangedIn = (log: readonly LandedMove[]) => {
+  const swaps = log.flatMap((move) => {
+    const { skeleton } = move.patch;
+
+    return skeleton === undefined ? [] : [{ move, skeleton }];
+  });
+
+  const known = new Map<number, JointChanges>();
+
+  return (checked: number): JointChanges => {
+    const since = swaps.filter(({ move }) => move.revision > checked);
+    const [first] = since;
+
+    if (first === undefined) {
+      return new Map();
+    }
+
+    const { revision } = first.move;
+    const said = known.get(revision);
+
+    if (said !== undefined) {
+      return said;
+    }
+
+    const now = new Map(
+      since
+        .at(-1)
+        ?.skeleton.now?.map((joint) => [joint.name, JSON.stringify(joint)])
+    );
+
+    const changes = new Map(
+      (first.skeleton.was ?? []).flatMap((joint) => {
+        const old = JSON.stringify(joint);
+
+        const cause = since.findLast(
+          ({ skeleton }) =>
+            JSON.stringify(
+              skeleton.was?.find(({ name }) => name === joint.name)
+            ) === old
+        );
+
+        return now.get(joint.name) === old || cause === undefined
+          ? []
+          : [[joint.name, cause.move] as const];
+      })
+    );
+
+    known.set(revision, changes);
+
+    return changes;
+  };
+};
+
+export const marksOn = (
+  piece: Form,
+  touched: ReadonlySet<string>,
   log: readonly LandedMove[],
   checked: number
 ): readonly Mark[] => {
@@ -345,10 +413,6 @@ export const marksOf = (
       ? STILL
       : sub(item(piece.cage.positions, vertex), from);
   };
-
-  const touched = new Set(
-    movingIn(settledOffsets(bothSides(piece), offsets)).map(ownSide)
-  );
 
   return [...touched].flatMap((id): Mark[] => {
     const change = moved.get(id);

@@ -2,6 +2,8 @@ import { Schema } from "effect";
 
 import type { Cage } from "./cage.js";
 import type { Named, Names } from "./names.js";
+import { Pulls, Skeleton } from "./skin.js";
+import type { Weights } from "./skin.js";
 import { item, Vector } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 
@@ -60,6 +62,18 @@ export const Patch = Schema.Struct({
       })
     )
   ),
+  skeleton: Schema.optionalKey(Schema.Struct(changeOf(Skeleton))),
+  weights: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        part: Schema.NullOr(Schema.String),
+        madeOn: Schema.optionalKey(Schema.Natural),
+        points: Schema.Array(
+          Schema.Struct({ id: MorphPoint, ...changeOf(Pulls) })
+        ),
+      })
+    )
+  ),
   parts: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({ name: Schema.String, ...changeOf(PartSettings) })
@@ -74,6 +88,8 @@ export interface Form {
   readonly homes: readonly (string | null)[];
   readonly parts: ReadonlyMap<string, typeof PartSettings.Type>;
   readonly morphs: ReadonlyMap<string, ReadonlyMap<string, Vec3>>;
+  readonly skeleton: typeof Skeleton.Type | null;
+  readonly weights: ReadonlyMap<string | null, Weights>;
   readonly names: Names;
   readonly mirror: boolean;
   readonly levels: number;
@@ -86,6 +102,8 @@ export const emptyForm = (mirror: boolean, levels: number): Form => ({
   homes: [],
   parts: new Map(),
   morphs: new Map(),
+  skeleton: null,
+  weights: new Map(),
   names: new Map(),
   mirror,
   levels,
@@ -212,6 +230,8 @@ export const label = (before: Form, after: Unlabelled): Labelled => {
       homes: faces.ids.map((id) => homes.get(id) ?? null),
       parts: before.parts,
       morphs: before.morphs,
+      skeleton: before.skeleton,
+      weights: before.weights,
       names: new Map(
         [...after.names].map(([name, entry]) => [
           name,
@@ -336,9 +356,25 @@ export const invert = (patch: typeof Patch.Type): typeof Patch.Type => {
           })),
         };
 
+  const boned =
+    patch.skeleton === undefined
+      ? whole
+      : { ...whole, skeleton: turned(patch.skeleton) };
+
+  const weighted =
+    patch.weights === undefined
+      ? boned
+      : {
+          ...boned,
+          weights: patch.weights.map(({ part, points }) => ({
+            part,
+            points: points.map(turned),
+          })),
+        };
+
   return patch.settings === undefined
-    ? whole
-    : { ...whole, settings: turned(patch.settings) };
+    ? weighted
+    : { ...weighted, settings: turned(patch.settings) };
 };
 
 export const number = (
@@ -411,6 +447,22 @@ const clash =
   (what: Clash["what"]) =>
   (id: string): Clash => ({ what, id });
 
+const landedIn = <Name, Value extends Schema.Json>(
+  layers: Map<Name, ReadonlyMap<string, Value>>,
+  name: Name,
+  wanted: Parameters<typeof landed<Value>>[1]
+) => {
+  const held = landed(layers.get(name) ?? new Map<string, Value>(), wanted);
+
+  if (held.next.size === 0) {
+    layers.delete(name);
+  } else {
+    layers.set(name, held.next);
+  }
+
+  return held.clashes;
+};
+
 export const applyAll = (
   form: Form,
   patches: readonly (typeof Patch.Type)[]
@@ -420,6 +472,8 @@ export const applyAll = (
   const clashes: Clash[] = [];
   const lost = new Set<string>();
   const morphs = new Map(form.morphs);
+  const weights = new Map(form.weights);
+  let { skeleton } = form;
   let { points, faces, names, parts } = before;
 
   let settings: typeof Settings.Type = {
@@ -467,16 +521,23 @@ export const applyAll = (
       ...landedParts.clashes.map(clash("settings"))
     );
 
-    for (const { name, points: offsets } of patch.morphs ?? []) {
-      const held = landed(morphs.get(name) ?? new Map<string, Vec3>(), offsets);
+    const layers = [
+      ...(patch.morphs ?? []).flatMap(({ name, points: offsets }) =>
+        landedIn(morphs, name, offsets)
+      ),
+      ...(patch.weights ?? []).flatMap(({ part, points: pulled }) =>
+        landedIn(weights, part, pulled)
+      ),
+    ];
 
-      clashes.push(...held.clashes.map(clash("name")));
+    clashes.push(...layers.map(clash("name")));
 
-      if (held.next.size === 0) {
-        morphs.delete(name);
-      } else {
-        morphs.set(name, held.next);
+    if (patch.skeleton !== undefined) {
+      if (!same(patch.skeleton.was, skeleton)) {
+        clashes.push(clash("settings")("skeleton"));
       }
+
+      skeleton = patch.skeleton.now;
     }
 
     if (patch.settings !== undefined) {
@@ -515,6 +576,8 @@ export const applyAll = (
     homes: faceIds.map((id) => homes.get(id) ?? null),
     parts: new Map([...parts].toSorted(([a], [b]) => (a < b ? -1 : 1))),
     morphs,
+    skeleton,
+    weights,
     names: new Map(
       [...names]
         .toSorted(([a], [b]) => (a < b ? -1 : 1))

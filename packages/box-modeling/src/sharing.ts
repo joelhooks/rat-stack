@@ -22,6 +22,7 @@ import { seamMates } from "./piece.js";
 import { verticesOf } from "./select.js";
 import type { Picked } from "./select.js";
 import type { SharedState } from "./shared-model.js";
+import { weightsName } from "./skin.js";
 import { item, mean, roundVec } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 import { Workbench } from "./workbench.js";
@@ -243,14 +244,18 @@ export const who = Effect.fnUntraced(function* who({
 export const claimRegion = Effect.fnUntraced(function* claimRegion({
   region,
   on,
+  weights = false,
   quietMinutes,
 }: InputOf<typeof boxClaimContract>) {
   const bench = yield* Workbench;
-  const { open, points: chosen } = yield* chosenPoints(on);
+  const place = yield* bench.whole();
 
-  if (open.morph !== null) {
-    const morph = morphName(open.inside, open.morph);
+  const layer =
+    place.morph === null ? undefined : morphName(place.inside, place.morph);
 
+  const morph = weights ? weightsName(place.inside) : layer;
+
+  if (morph !== undefined) {
     yield* bench.ledger.claim(region, [], quietMinutes ?? 20, morph).pipe(
       Effect.catchTags({
         RegionClaimed: (clash) =>
@@ -267,10 +272,11 @@ export const claimRegion = Effect.fnUntraced(function* claimRegion({
     );
 
     return {
-      did: `Claimed ${region}: the morph ${morph}, until ${quietMinutes ?? 20} quiet minutes pass`,
+      did: `Claimed ${region}: ${morph}, until ${quietMinutes ?? 20} quiet minutes pass`,
     };
   }
 
+  const { open, points: chosen } = yield* chosenPoints(on);
   const seams = lockedPoints(open.model.names);
 
   const held = new Set(

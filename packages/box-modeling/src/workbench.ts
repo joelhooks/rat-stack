@@ -39,20 +39,23 @@ import { absorb, emptyModel } from "./model.js";
 import type { Model } from "./model.js";
 import {
   bothSides,
+  jointsChangedIn,
   marksOf,
+  marksOn,
   morphChange,
   morphed,
   morphName,
   movingIn,
+  ownSide,
   settledOffsets,
   withZeros,
 } from "./morph.js";
-import type { Mix } from "./morph.js";
+import type { Mark as Marked, Mix } from "./morph.js";
 import type { OutlineGap, Trust } from "./outline.js";
 import { toPart } from "./part.js";
 import { applyAll, invert } from "./patch.js";
 import type { Form } from "./patch.js";
-import { assembled, pieceChange, pieceOf } from "./piece.js";
+import { assembled, pieceChange, pieceOf, posed } from "./piece.js";
 import type { Plate } from "./plate.js";
 import { readsOf } from "./reads.js";
 import {
@@ -66,6 +69,14 @@ import {
   verticesOf,
 } from "./select.js";
 import type { Kind, NamedSelection, Pick as Picked, Point } from "./select.js";
+import {
+  faultInSkeleton,
+  faultInWeights,
+  movesOf,
+  settledWeights,
+  weightsName,
+} from "./skin.js";
+import type { Pose, Skeleton, Weights } from "./skin.js";
 import { StoreBroken } from "./store-failures.js";
 import { boundsOf, distance, fine, item, mean, roundVec } from "./vector.js";
 import type { Vec3 } from "./vector.js";
@@ -127,7 +138,7 @@ const remembering = (
   around: boolean,
   mixed: Mix
 ): Bench => {
-  const { mix: _, ...look } = options;
+  const { mix: _, pose, ...look } = options;
 
   const parts = around
     ? (options.parts ?? [null, ...open.model.parts.keys()])
@@ -158,8 +169,14 @@ const remembering = (
       ...[...open.model.morphs.keys()].flatMap((name) =>
         names.has(name) ? [[name, open.revision] as const] : []
       ),
+      ...(pose === undefined
+        ? []
+        : parts.map((part) => [weightsName(part), open.revision] as const)),
     ]),
-    looks: alone ? [...open.looks, looked].slice(-LOOKS_KEPT) : open.looks,
+    looks:
+      alone && pose === undefined
+        ? [...open.looks, looked].slice(-LOOKS_KEPT)
+        : open.looks,
   };
 };
 
@@ -225,12 +242,55 @@ const middleOfAll = (model: Model): Vec3 | null => {
   return points.length === 0 ? null : roundVec(mean(points));
 };
 
+const movesFor = Effect.fn("Workbench.movesFor")(function* movesFor(
+  { skeleton, weights }: Model,
+  pose: typeof Pose.Type,
+  inside: string | null,
+  wanted: readonly string[]
+) {
+  if (skeleton === null) {
+    return yield* new CannotDo({
+      move: "Looking",
+      why: "this model has no skeleton yet.",
+    });
+  }
+
+  const unjointed = Object.keys(pose).find((joint) =>
+    skeleton.every(({ name }) => name !== joint)
+  );
+
+  if (unjointed !== undefined) {
+    return yield* new CannotDo({
+      move: "Looking",
+      why: `the skeleton has no joint ${unjointed}.`,
+    });
+  }
+
+  if (!weights.has(inside) && wanted.every((part) => !weights.has(part))) {
+    return yield* new CannotDo({
+      move: "Looking",
+      why: "nothing here has weights yet, so a pose can't move it.",
+    });
+  }
+
+  return movesOf(skeleton, pose);
+});
+
+const notesOn = (bare: readonly string[]) => [
+  "A plain blend of the joints, for checking weights. It isn't the final deformation.",
+  ...(bare.length === 0
+    ? []
+    : [`Left out, because they have no weights: ${bare.join(", ")}`]),
+];
+
 const isStill = (patch: LandedMove["patch"]) =>
   patch.points.length === 0 &&
   patch.faces.length === 0 &&
   patch.names.length === 0 &&
   patch.parts === undefined &&
   patch.morphs === undefined &&
+  patch.skeleton === undefined &&
+  patch.weights === undefined &&
   patch.settings === undefined;
 
 interface CaughtUp {
@@ -875,6 +935,166 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     );
   }, turnstile.withPermits(1));
 
+  const putSkeleton = Effect.fn("Workbench.putSkeleton")(function* putSkeleton(
+    skeleton: typeof Skeleton.Type
+  ) {
+    const open = yield* newest();
+    const fault = faultInSkeleton(skeleton);
+    const names = new Set(skeleton.map(({ name }) => name));
+
+    const orphan = [...open.model.weights.values()]
+      .flatMap((weights) => [...weights.values()].flat())
+      .find(([joint]) => !names.has(joint));
+
+    if (fault !== null || orphan !== undefined) {
+      return yield* new CannotDo({
+        move: "Putting in the skeleton",
+        why:
+          fault ??
+          `points still follow ${orphan?.[0] ?? ""}, which it no longer has. Change their weights first.`,
+      });
+    }
+
+    const did = `Put in a skeleton of ${skeleton.length} joints`;
+
+    yield* commit(
+      open,
+      {
+        did,
+        patch: {
+          points: [],
+          faces: [],
+          names: [],
+          skeleton: { was: open.model.skeleton, now: skeleton },
+        },
+        undoes: null,
+        place: null,
+      },
+      []
+    );
+    yield* catchUp(open);
+
+    return { did };
+  }, turnstile.withPermits(1));
+
+  const putWeights = Effect.fn("Workbench.putWeights")(function* putWeights(
+    given: Weights,
+    madeOn: number | undefined,
+    keepOthers: boolean
+  ) {
+    const open = yield* newest();
+    const { model, inside } = open;
+    const points = new Set(bothSides(pieceOf(model, inside)).points);
+    const joints = new Set((model.skeleton ?? []).map(({ name }) => name));
+
+    const fault =
+      madeOn !== undefined && madeOn > open.revision
+        ? `the model is only at version ${open.revision}.`
+        : faultInWeights(given, points, joints);
+
+    if (fault !== null || given.size === 0) {
+      return yield* new CannotDo({
+        move: "Putting in weights",
+        why: fault ?? "there are none.",
+      });
+    }
+
+    const stored = model.weights.get(inside) ?? new Map<string, never>();
+
+    const ids = new Set([
+      ...given.keys(),
+      ...(keepOthers ? [] : stored.keys()),
+    ]);
+
+    const did = `Put in weights for ${given.size} points`;
+
+    const entry = {
+      part: inside,
+      points: [...ids].map((id) => ({
+        id,
+        was: stored.get(id) ?? null,
+        now: given.get(id) ?? null,
+      })),
+    };
+
+    yield* commit(
+      open,
+      {
+        did,
+        patch: {
+          points: [],
+          faces: [],
+          names: [],
+          weights: [madeOn === undefined ? entry : { ...entry, madeOn }],
+        },
+        undoes: null,
+        place: null,
+      },
+      []
+    );
+
+    yield* catchUp(open);
+
+    return { did, unweighted: points.size - given.size };
+  }, turnstile.withPermits(1));
+
+  const weighted = Effect.fn("Workbench.weighted")(function* weighted() {
+    const open = yield* newest();
+    const facts = yield* ledger.facts;
+    const changedSince = jointsChangedIn(open.log);
+
+    return [...open.model.weights].map(([part, stored]) => {
+      const name = weightsName(part);
+      const fact = facts.morphs[name];
+      const checked = fact?.checked ?? 0;
+      const piece = pieceOf(open.model, part);
+      const both = bothSides(piece);
+      const settled = settledWeights(both, stored);
+      const landedAt = new Map<string, number>();
+
+      for (const { patch, revision, undoes } of open.log) {
+        const put = patch.weights?.find((one) => one.part === part);
+
+        for (const { id } of undoes === null ? (put?.points ?? []) : []) {
+          landedAt.set(id, revision);
+        }
+      }
+
+      const under = marksOn(
+        piece,
+        new Set([...settled.keys()].map(ownSide)),
+        open.log,
+        checked
+      );
+
+      const already = new Set(under.map(({ id }) => id));
+
+      const jointed = [...settled].flatMap(([id, pulls]): Marked[] => {
+        const changes = changedSince(
+          Math.max(checked, landedAt.get(ownSide(id)) ?? 0)
+        );
+
+        const move = pulls
+          .map(([joint]) => changes.get(joint))
+          .find((one) => one !== undefined);
+
+        return move === undefined || already.has(ownSide(id))
+          ? []
+          : [{ id, why: "joint", mm: 0, by: move.by, revision: move.revision }];
+      });
+
+      return {
+        name,
+        part,
+        weights: settled,
+        unweighted: both.points.filter((id) => !settled.has(id)).length,
+        fact,
+        seen: open.seen.get(name),
+        marks: [...under, ...jointed],
+      };
+    });
+  }, turnstile.withPermits(1));
+
   const morphs = Effect.fn("Workbench.morphs")(function* morphs() {
     const open = yield* newest();
     const facts = yield* ledger.facts;
@@ -1127,8 +1347,39 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       });
     }
 
+    const { pose } = options;
+    const here = open.inside === null ? [] : [open.inside];
+    const wanted = around ? (options.parts ?? [...parts.keys()]) : here;
+    const bare = wanted.filter((part) => !open.model.weights.has(part));
+
+    const moves =
+      pose === undefined
+        ? undefined
+        : yield* movesFor(open.model, pose, open.inside, wanted);
+
     const scene = yield* sceneOf(
-      around ? assembled(open.model, mix, options.parts) : shown
+      around
+        ? assembled(
+            open.model,
+            mix,
+            pose === undefined
+              ? options.parts
+              : wanted.filter((part) => !bare.includes(part)),
+            moves
+          )
+        : posed(
+            open.model,
+            open.inside,
+            moves === undefined || mix !== undefined || open.morph !== null
+              ? shown
+              : morphed(
+                  open.model,
+                  open.inside,
+                  pieceOf(open.model, open.inside),
+                  {}
+                ),
+            moves
+          )
     );
 
     const gaps = gapsOf(scene, GAP_CELLS);
@@ -1139,7 +1390,12 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       Option.some(remembering(open, options, around, mixed))
     );
 
-    return { revision: open.revision, gaps, picture };
+    return {
+      revision: open.revision,
+      gaps,
+      notes: pose === undefined ? [] : notesOn(bare),
+      picture,
+    };
   }, turnstile.withPermits(1));
 
   const start = Effect.fn("Workbench.start")(function* start(
@@ -1252,6 +1508,9 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     addPart,
     putMorph,
     morphs,
+    putSkeleton,
+    putWeights,
+    weighted,
     toPicture,
     sceneOf,
     change,

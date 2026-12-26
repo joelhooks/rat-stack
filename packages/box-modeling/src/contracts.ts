@@ -11,6 +11,7 @@ import { MorphPoint } from "./patch.js";
 import { PlateInput } from "./plate.js";
 import { Kind, Pick, Point, Selection } from "./select.js";
 import { Primitive } from "./shapes.js";
+import { Skeleton } from "./skin.js";
 import { Motion, Path, Shaping } from "./transform.js";
 import { Vector } from "./vector.js";
 import { PlateView } from "./view.js";
@@ -414,6 +415,7 @@ export const boxLookContract = defineContract("box_look", {
   output: Schema.Struct({
     revision: Schema.Int,
     gaps: Schema.Array(OutlineGap),
+    notes: Schema.Array(Schema.String),
     picture: Picture,
   }),
 });
@@ -530,6 +532,11 @@ export const boxClaimContract = defineContract("box_claim", {
   input: Schema.Struct({
     region: Short,
     on: On,
+    weights: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Claim the part's weights instead of its points.",
+      })
+    ),
     quietMinutes: Schema.optionalKey(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 240 }))
     ),
@@ -587,6 +594,12 @@ export const boxImportContract = defineContract("box_import", {
   }),
 });
 
+const Marked = Schema.Struct({
+  id: Schema.String,
+  why: Schema.Literals(["moved", "new", "gone", "joint"]),
+  mm: Schema.Finite,
+});
+
 export const boxPutMorphContract = defineContract("box_put_morph", {
   ...move,
   description:
@@ -612,6 +625,89 @@ export const boxPutMeshContract = defineContract("box_put_mesh", {
   description:
     'Put a saved file in place of the part you are in, such as one re-cut by a script. Its ids list names each point: an old name keeps that point\'s history, morphs and claims, and "new" makes a new point. It is one move, so one undo takes it back.',
   input: Schema.Struct({ name: FileName, ...quiet }),
+});
+
+export const boxPutSkeletonContract = defineContract("box_put_skeleton", {
+  ...share,
+  description:
+    "Put in the skeleton the weights refer to, parents before children. Points that follow a joint whose rest changed are marked.",
+  input: Schema.Struct({
+    joints: Skeleton.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
+  }),
+});
+
+export const boxPutWeightsContract = defineContract("box_put_weights", {
+  ...share,
+  description:
+    "Put in skin weights for the part you are in, from the weights list in a saved file: for each point, up to 4 joints and how strongly each pulls. Painting and computing them belongs in other tools.",
+  input: Schema.Struct({
+    name: FileName,
+    made_on: Schema.optionalKey(
+      Schema.Natural.annotate({
+        description:
+          "The model's version they were made on, if it isn't the newest. Later changes under them are marked.",
+      })
+    ),
+    keep_others: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Change only the points in the file, and leave the part's other weights as they are.",
+      })
+    ),
+  }),
+  output: Schema.Struct({ did: Schema.String, unweighted: Schema.Int }),
+});
+
+export const boxWeightsContract = defineContract("box_weights", {
+  ...share,
+  annotations: { ...strict, readOnly: true },
+  description:
+    "Which parts have weights, whose they are, and which points need a fresh look because the model or a joint changed. box_save writes the weights themselves.",
+  input: Schema.Struct({
+    points: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Also list the marked points, up to 200 for each part.",
+      })
+    ),
+  }),
+  output: Schema.Struct({
+    revision: Schema.Int,
+    joints: Schema.Int,
+    parts: Schema.Array(
+      Schema.Struct({
+        part: Schema.NullOr(Schema.String),
+        by: Schema.String,
+        points: Schema.Int,
+        unweighted: Schema.Int,
+        checkedOn: Schema.Int,
+        approvedBy: Schema.NullOr(Schema.String),
+        needsLook: Schema.Int,
+        because: Schema.Array(Schema.String),
+        marked: Schema.optionalKey(Schema.Array(Marked)),
+        seamsApart: Schema.Array(
+          Schema.Struct({
+            with: Schema.String,
+            points: Schema.Int,
+            theyHaveIt: Schema.Boolean,
+          })
+        ).annotate({
+          description:
+            "Seam points whose weights differ from the neighbour's, so the seam would open in a pose",
+        }),
+      })
+    ),
+  }),
+});
+
+export const boxJudgeWeightsContract = defineContract("box_judge_weights", {
+  ...share,
+  description:
+    "Say a part's weights are still right, which clears their marks; approve them, for the director; or reopen approved ones with a reason. Look at a pose first.",
+  input: Schema.Struct({
+    part: Schema.optionalKey(PartName),
+    verdict: Schema.Literals(["still_right", "approve", "reopen"]),
+    why: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+  }),
 });
 
 export const boxMorphsContract = defineContract("box_morphs", {
@@ -640,15 +736,7 @@ export const boxMorphsContract = defineContract("box_morphs", {
         needsLook: Schema.Int,
         furthestMm: Schema.Finite,
         because: Schema.Array(Schema.String),
-        marked: Schema.optionalKey(
-          Schema.Array(
-            Schema.Struct({
-              id: Schema.String,
-              why: Schema.Literals(["moved", "new", "gone"]),
-              mm: Schema.Finite,
-            })
-          )
-        ),
+        marked: Schema.optionalKey(Schema.Array(Marked)),
         seamGaps: Schema.Array(
           Schema.Struct({
             with: Schema.String,

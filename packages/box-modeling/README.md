@@ -16,8 +16,8 @@ Every move is one typed contract, one undo step, and comes back with a small pic
 | `box_move`, `box_place`, `box_tidy`, `box_slide` | Move what is there |
 | `box_put_mesh` | Hand in a part re-cut by your own script, with old points keeping their names |
 | `box_put_morph`, `box_morphs`, `box_judge_morph` | Keep faces, speech and poses as offsets on a part, and know which need a fresh look |
+| `box_put_skeleton`, `box_put_weights`, `box_weights`, `box_judge_weights` | Keep a skeleton and skin weights with the model, and know which need a fresh look |
 | `box_name`, `box_seam`, `box_mirror`, `box_checkpoint`, `box_undo` | Name and lock parts, fit agreed seams, work in halves, go back |
-
 | `box_import`, `box_who`, `box_claim`, `box_ask`, `box_share_seam`, `box_note` | Work in one model with other agents: parts, who is where, regions, requests, seams and notes |
 
 There is no tool that runs code in the engine.
@@ -89,6 +89,13 @@ There is no server between them. Each agent runs its own process, and they meet 
 - The director can approve a morph, and then nobody changes it until its owner reopens it with a reason. `"review": ["left", "front"]` in the shared config refuses an approval until those views have been drawn, in order, of the rest pose and of the morph alone.
 - `box_morphs` says how far a morph's seam rings end up from the neighbour's, and when the neighbour has no such morph.
 
+**Skin weights.** `box_put_skeleton` takes joints with their rest transforms, parents first. `box_put_weights` takes up to 4 joints per point, for both sides of a mirrored part, from the `weights` list of a saved file. `box_save` writes them back unchanged. Painting and computing weights belongs in other tools.
+
+- Weights behave like a morph: they remember the version they were made on, are marked when points under them move or are re-cut, and are claimed, undone, approved and reopened the same way.
+- A joint whose rest or parent changes marks every point it pulls. A joint that is new marks nothing.
+- `box_look` with `pose` bends the model by a plain blend of the joints. Each joint takes angles about its own axes, turned x, then z, then y, or a whole local transform. It is for checking weights, and the reply says it isn't the final deformation.
+- `box_weights` says where two parts pull a shared seam differently, which would open it in a pose.
+
 **Messages.** The cartridge has no mailbox. `box_ask` saves the request, then hands one message to the `Messenger` port. `./messenger` has the port, a fake and a disabled version. The `messenger.command` adapter runs your program with one JSON message on stdin, and exit code 0 means delivered. An unconfirmed message stays owed and goes out again on the next `box_who`, so the same request may arrive twice. The answer is never read out of mail: the other agent runs its own command.
 
 **Names prevent mistakes, not attacks.** The host says who is speaking, never a tool call. Anyone who can write the file can write anything in it.
@@ -122,6 +129,7 @@ It ships no listener. These tools start programs and write files, so the contrac
 - Everyone sharing a model has to be on one machine. SQLite's locks aren't safe on a network drive.
 - The commit rule is modelled for one point, one claim and one seam. Growing claims, lent claims and the director are only covered by tests.
 - Shares in a mix simply add up. Nothing stops lids or lips crossing.
+- A pose has no correctives, volume preservation or contacts, and leaves out parts without weights. Joints carry no limits here.
 - A review checks that the pictures were drawn, not that anyone judged them.
 - `box_check`: symmetry lets a point be about 0.5 mm off its twin, and a flipped face can also name a neighbour. Ring counts don't say how far away the spot was.
 - Outline gaps fill see-through holes in the picture but not in the model, so a ring over a picture of the same ring reads too large.

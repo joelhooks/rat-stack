@@ -4,6 +4,7 @@ import { DateTime, Effect, Schema } from "effect";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
 import { PartId, Patch } from "./patch.js";
+import { weightsName } from "./skin.js";
 import { Vector } from "./vector.js";
 
 export const ModelName = Schema.NonEmptyString.pipe(
@@ -554,13 +555,24 @@ const partStamp = (name: string) => `part:${name}`;
 
 const morphStamp = (name: string) => `morph:${name}`;
 
+const SKELETON = "skeleton:";
+
+const layersIn = (patch: typeof Patch.Type) => [
+  ...(patch.morphs ?? []).map(({ name, madeOn }) => ({ name, madeOn })),
+  ...(patch.weights ?? []).map(({ part, madeOn }) => ({
+    name: weightsName(part),
+    madeOn,
+  })),
+];
+
 const writes = (patch: Written) => ({
   points: patch.points.map(({ id }) => id),
   faces: patch.faces.map(({ id }) => id),
   names: [
     ...patch.names.map(({ name }) => name),
     ...(patch.parts ?? []).map(({ name }) => partStamp(name)),
-    ...(patch.morphs ?? []).map(({ name }) => morphStamp(name)),
+    ...layersIn(patch).map(({ name }) => morphStamp(name)),
+    ...(patch.skeleton === undefined ? [] : [SKELETON]),
   ],
 });
 
@@ -664,7 +676,7 @@ const trespass = (
   now: number
 ) => {
   const touched = touchedPoints(patch);
-  const changing = new Set((patch.morphs ?? []).map(({ name }) => name));
+  const changing = new Set(layersIn(patch).map(({ name }) => name));
 
   const wall = Object.entries(state.claims).find(
     ([, claim]) =>
@@ -684,7 +696,7 @@ const trespass = (
 };
 
 const approvedBlock = (state: State, patch: Written) =>
-  (patch.morphs ?? []).flatMap(({ name }) => {
+  layersIn(patch).flatMap(({ name }) => {
     const by = state.morphs[name]?.approvedBy ?? null;
 
     return by === null ? [] : [new MorphApproved({ morph: name, by })];
@@ -1244,10 +1256,13 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
               name: partStamp(name),
               now,
             })),
-            ...(patch.morphs ?? []).map(({ name }) => ({
+            ...layersIn(patch).map(({ name }) => ({
               name: morphStamp(name),
               now: name,
             })),
+            ...(patch.skeleton === undefined
+              ? []
+              : [{ name: SKELETON, now: patch.skeleton.now }]),
           ].map(({ name, now }) => ({
             id: name,
             gone: now === null,
@@ -1260,7 +1275,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         morphs: {
           ...state.morphs,
           ...Object.fromEntries(
-            (patch.morphs ?? []).map(({ name, madeOn }) => [
+            layersIn(patch).map(({ name, madeOn }) => [
               name,
               {
                 by: state.morphs[name]?.by ?? by,

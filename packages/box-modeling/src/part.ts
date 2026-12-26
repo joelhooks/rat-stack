@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { Cage } from "./cage.js";
 import type { Names } from "./names.js";
 import type { Form } from "./patch.js";
+import { Pulls } from "./skin.js";
 import { Vector } from "./vector.js";
 
 const Ids = Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -18,6 +19,7 @@ export const SavedPart = Schema.Struct({
   locked: Schema.optionalKey(Schema.Array(Schema.String)),
   mirror: Schema.optionalKey(Schema.Boolean),
   ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  weights: Schema.optionalKey(Schema.Record(Schema.String, Pulls)),
 }).check(
   Schema.makeFilter(({ verts, faces, rings = {}, groups = {} }) => {
     const used = [

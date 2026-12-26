@@ -26,6 +26,25 @@ if (verb === "session.shutdown") {
     appendFileSync(log, `${session} ignored\n`);
   });
   await setTimeout(20_000);
+} else if (mode === "flood") {
+  const lump = "x".repeat(1024 * 1024);
+  let sent = 0;
+
+  const more = () => {
+    while (sent < 320) {
+      sent += 1;
+
+      if (!process.stderr.write(lump)) {
+        process.stderr.once("drain", more);
+
+        return;
+      }
+    }
+
+    process.exit(1);
+  };
+
+  more();
 } else if (mode === "broken") {
   process.stderr.write(
     JSON.stringify({

@@ -6,6 +6,8 @@ import type { Named } from "./names.js";
 import { lockedPoints } from "./names.js";
 import { diff } from "./patch.js";
 import type { Form, Patch } from "./patch.js";
+import { bent, settledWeights } from "./skin.js";
+import type { movesOf, Pulls } from "./skin.js";
 import { distance, fine, item, mirrorX } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 
@@ -213,10 +215,76 @@ export const pieceChange = (
       };
 };
 
+export type Moves = ReturnType<typeof movesOf>;
+
+export const posed = (
+  whole: Model,
+  part: string | null,
+  shown: Model,
+  moves: Moves | undefined
+): Model => {
+  const stored = whole.weights.get(part);
+
+  return moves === undefined || stored === undefined
+    ? shown
+    : {
+        ...shown,
+        cage: {
+          ...shown.cage,
+          positions: bent(
+            shown.cage.positions,
+            shown.points,
+            settledWeights(bothSides(pieceOf(whole, part)), stored),
+            moves
+          ),
+        },
+      };
+};
+
+export const weightGaps = (whole: Model, part: string) => {
+  const weightsOf = (one: string) =>
+    settledWeights(
+      bothSides(pieceOf(whole, one)),
+      whole.weights.get(one) ?? new Map<string, typeof Pulls.Type>()
+    );
+
+  const mine = weightsOf(part);
+  const spots = seamSpots(whole, part);
+
+  return [...whole.parts.keys()].flatMap((other) => {
+    if (other === part || mine.size === 0) {
+      return [];
+    }
+
+    const theirs = weightsOf(other);
+    const facing = seamSpots(whole, other);
+
+    const apart = [...spots].filter(([spot, id]) => {
+      const there = facing.get(spot);
+      const own = new Map(mine.get(id));
+      const next = there === undefined ? undefined : theirs.get(there);
+
+      return (
+        there !== undefined &&
+        (next === undefined ||
+          next.length !== own.size ||
+          next.some(
+            ([joint, share]) => Math.abs((own.get(joint) ?? 0) - share) > 1e-6
+          ))
+      );
+    }).length;
+
+    return apart === 0
+      ? []
+      : [{ with: other, points: apart, theyHaveIt: theirs.size > 0 }];
+  });
+};
+
 export const assembled = (
   whole: Model,
   mix: Mix = {},
-  only?: readonly string[]
+  only?: readonly string[],
+  moves?: Moves
 ): Model => {
   const positions: Vec3[] = [];
   const faces: (readonly number[])[] = [];
@@ -230,7 +298,13 @@ export const assembled = (
   for (const part of shown) {
     const piece = pieceOf(whole, part);
     const { twins } = bothSides(piece);
-    const { cage } = morphed(whole, part, piece, mix);
+
+    const { cage } = posed(
+      whole,
+      part,
+      morphed(whole, part, piece, mix),
+      moves
+    );
 
     const seams = new Set(
       [...lockedPoints(piece.names)].flatMap((vertex) => [

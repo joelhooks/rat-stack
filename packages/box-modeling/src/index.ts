@@ -6,7 +6,11 @@ import {
   boxAskContract,
   boxClaimContract,
   boxJudgeMorphContract,
+  boxJudgeWeightsContract,
   boxMorphsContract,
+  boxPutSkeletonContract,
+  boxPutWeightsContract,
+  boxWeightsContract,
   boxPutMeshContract,
   boxPutMorphContract,
   boxImportContract,
@@ -68,6 +72,12 @@ import {
   shareSeam,
   who,
 } from "./sharing.js";
+import {
+  judgeWeights,
+  listWeights,
+  putSkeleton,
+  putWeights,
+} from "./weights.js";
 
 export {
   boxAddContract,
@@ -136,6 +146,10 @@ export const boxCapabilities = [
   implement(boxImportContract, importPart),
   implement(boxPutMeshContract, putMesh),
   implement(boxPutMorphContract, putMorph),
+  implement(boxPutSkeletonContract, putSkeleton),
+  implement(boxPutWeightsContract, putWeights),
+  implement(boxWeightsContract, listWeights),
+  implement(boxJudgeWeightsContract, judgeWeights),
   implement(boxMorphsContract, listMorphs),
   implement(boxJudgeMorphContract, judgeMorph),
   implement(boxWhoContract, who),

@@ -35,6 +35,7 @@ import type { Form } from "./patch.js";
 import { colourAt, subjectBox, toPixel, toPlane } from "./plate.js";
 import type { Plate } from "./plate.js";
 import { itemsOf, Kind, middleOf, partName, Point } from "./select.js";
+import { Pose } from "./skin.js";
 import { add, dot, item, mirrorX, round, scale, unit } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 import { axisNames, cameraOf, View } from "./view.js";
@@ -96,6 +97,7 @@ export const LookOptions = Schema.Struct({
         'Show morphs on top of the model, each with a share, such as {"smile": 0.7, "jawOpen": 0.4}.',
     })
   ),
+  pose: Schema.optionalKey(Pose),
   see_through: Schema.optionalKey(
     Schema.Boolean.annotate({
       description: "Also draw the wires hidden behind the surface, faintly.",

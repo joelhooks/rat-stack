@@ -184,3 +184,26 @@ it("points merged in several places at once keep the name of a point that was th
     pairs
   );
 });
+
+it.live(
+  "an engine that floods its error output is drained, and only the end is kept",
+  () =>
+    Effect.gen(function* flood() {
+      const before = process.memoryUsage().rss;
+
+      let peak = 0;
+      const { running } = yield* withStandIn("flood", surface);
+
+      const watch = Effect.sync(() => {
+        peak = Math.max(peak, process.memoryUsage().rss);
+      }).pipe(Effect.repeat(Schedule.spaced("20 millis")));
+
+      const exit = yield* Effect.raceFirst(
+        Fiber.join(running),
+        watch.pipe(Effect.andThen(Effect.never))
+      );
+
+      expect(exit._tag).toBe("Failure");
+      expect(peak - before).toBeLessThan(260 * 1024 * 1024);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+);

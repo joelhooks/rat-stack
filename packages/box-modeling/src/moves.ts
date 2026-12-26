@@ -47,10 +47,12 @@ import { drawLook } from "./look.js";
 import type { Mark } from "./look.js";
 import { emptyModel, rebuild, sameOrigins } from "./model.js";
 import type { Model } from "./model.js";
+import { bothSides } from "./morph.js";
 import { holdLocked, noNames } from "./names.js";
 import { ownerOf } from "./outline.js";
 import type { Trust } from "./outline.js";
 import { fromPart, toPart } from "./part.js";
+import type { SavedPart } from "./part.js";
 import { pieceOf } from "./piece.js";
 import { preparePlate, readable, subjectSpans, toPlane } from "./plate.js";
 import type { Plate, PlateInput } from "./plate.js";
@@ -67,6 +69,7 @@ import {
 } from "./select.js";
 import type { Point, Selected } from "./select.js";
 import { build, halfOf, joinCages } from "./shapes.js";
+import { settledWeights } from "./skin.js";
 import {
   endPose,
   moveVertices,
@@ -1419,6 +1422,23 @@ export const checkModel = Effect.fnUntraced(function* checkModel(
   };
 });
 
+const withWeights = (
+  whole: Model,
+  part: string | null,
+  saved: typeof SavedPart.Type
+): typeof SavedPart.Type => {
+  const stored = whole.weights.get(part);
+
+  return stored === undefined
+    ? saved
+    : {
+        ...saved,
+        weights: Object.fromEntries(
+          settledWeights(bothSides(pieceOf(whole, part)), stored)
+        ),
+      };
+};
+
 export const saveModel = Effect.fnUntraced(function* saveModel(
   input: InputOf<typeof boxSaveContract>
 ) {
@@ -1430,7 +1450,7 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
     const files = yield* Effect.forEach(model.parts.keys(), (part) =>
       bench.files.writeModel(
         `${input.name}-${part}`,
-        toPart(pieceOf(model, part)),
+        withWeights(model, part, toPart(pieceOf(model, part))),
         input.replace ?? false
       )
     );
@@ -1446,9 +1466,11 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
 
   const { cage, mirror: twin, levels } = model;
 
+  const whole = yield* bench.whole();
+
   const saved = yield* bench.files.writeModel(
     input.name,
-    toPart(model),
+    withWeights(whole.model, whole.inside, toPart(model)),
     input.replace ?? false
   );
 
