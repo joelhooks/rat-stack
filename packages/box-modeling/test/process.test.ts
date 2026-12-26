@@ -2,9 +2,17 @@ import { fileURLToPath } from "node:url";
 
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, Exit, Fiber, FileSystem, Path, Schedule } from "effect";
+import {
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Path,
+  Schedule,
+} from "effect";
 
-import { bakuEngine } from "../src/baku.js";
+import { bakuEngine, originsOf } from "../src/baku.js";
 import type { Cage } from "../src/cage.js";
 import { EngineMove, ModelEngine } from "../src/engine.js";
 
@@ -136,3 +144,43 @@ it.live("a move naming a part the model lacks never starts the engine", () =>
     expect(yield* calls).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 );
+
+it.live(
+  "an engine that ignores being stopped is killed soon after its deadline",
+  () =>
+    Effect.gen(function* stubborn() {
+      const { running } = yield* withStandIn("stubborn", surface);
+      const [spent, exit] = yield* Effect.timed(Fiber.join(running));
+
+      expect(exit._tag).toBe("Failure");
+      expect(Duration.toMillis(spent)).toBeLessThan(8000);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+);
+
+it("points merged in several places at once keep the name of a point that was there", () => {
+  const positions = Array.from(
+    { length: 12 },
+    (_, place) =>
+      [Math.floor(place / 2) * 10 + (place % 2) * 0.05, 0, 0] as const
+  );
+
+  const pairs = [0, 1, 2, 3, 4, 5];
+
+  const origins = originsOf(
+    { positions, faces: [] },
+    {
+      cage: {
+        positions: pairs.map((pair) => [pair * 10 + 0.025, 0, 0] as const),
+        faces: [],
+      },
+      tags: pairs.map((pair) => 12 - pair),
+      vertices: pairs,
+      faces: [],
+    },
+    { vertices: positions.map((_, vertex) => vertex), reach: 0.1 }
+  );
+
+  expect(origins.map((origin) => Math.floor((origin ?? -2) / 2))).toEqual(
+    pairs
+  );
+});

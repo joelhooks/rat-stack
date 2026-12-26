@@ -16,6 +16,8 @@ Every move is one typed contract, one undo step, and comes back with a small pic
 | `box_move`, `box_place`, `box_tidy`, `box_slide` | Move what is there |
 | `box_name`, `box_seam`, `box_mirror`, `box_checkpoint`, `box_undo` | Name and lock parts, fit agreed seams, work in halves, go back |
 
+| `box_import`, `box_who`, `box_claim`, `box_ask`, `box_share_seam`, `box_note` | Work in one model with other agents: parts, who is where, regions, requests, seams and notes |
+
 There is no tool that runs code in the engine.
 
 **Units and axes:** millimetres. +X is the subject's left, -Y the front, +Z up. Saved `.blend` and `.glb` files are in metres.
@@ -50,14 +52,49 @@ That is an MCP server on stdin and stdout. Set `"codeMode": true` to add Code Mo
 
 - `engine.command` is the program and its first arguments. Put a remote shell or environment settings there if you need them; the adapter knows about neither. No tool can change it.
 - `engine.folder` must exist on the machine where Baku runs. Leave it out of reach of anything else.
-- Files are named, never given as paths. Replacing a model keeps the old one in `models/earlier`, and every move is kept in `models/autosave.json`.
+- Files are named, never given as paths. Replacing a model keeps the old one in `models/earlier`, and a model you work on alone is kept in `models/autosave.json` after every move.
 
-## Shape
+## Several agents in one model
+
+Give every agent's host config the same file and model, and its own name:
+
+```json
+{
+  "shared": {
+    "file": "/absolute/folder/model.sqlite",
+    "model": "chair",
+    "agent": "team/ann"
+  },
+  "messenger": { "command": ["/absolute/path/send-message"] }
+}
+```
+
+There is no server between them. Each agent runs its own process, and they meet in one SQLite file on one machine.
+
+- **One line of versions.** A move lands for everybody at once, or is refused with a reason and a fresh picture. It is refused when somebody changed a point it read or wrote after the version it was made on.
+- **Parts.** `box_import` adds a saved file as a named part with its own points, names and mirror. `box_open` with `part` goes into one: picks, moves, checks and pictures then see only that part. `box_look` with `around` draws them all, joined.
+- **Regions.** `box_claim` keeps others out of an area while you work. It grows with your moves and ends after a quiet time, 20 minutes unless you say, so an agent that dies blocks nobody for long.
+- **Seams.** `box_share_seam` puts points in the care of two agents. They move only while both agree, or for a host with `"directs": true`. Rings that coincide in two parts move together.
+- **Undo** takes back your own last move, unless somebody has built on it.
+- **`touched`** in each reply lists every point that moved, soft falloff included. Claims, seams and version checks look at all of them.
+
+`model_ReleaseRegion_send`, `model_LendRegion_send`, `model_AgreeSeam_send`, `model_DeclineRequest_send`, `model_CloseNote_send` and `model_CheckIn_send` come straight from the shared model.
+
+**Messages.** The cartridge has no mailbox. `box_ask` saves the request, then hands one message to the `Messenger` port. `./messenger` has the port, a fake and a disabled version. The `messenger.command` adapter runs your program with one JSON message on stdin, and exit code 0 means delivered. An unconfirmed message stays owed and goes out again on the next `box_who`, so the same request may arrive twice. The answer is never read out of mail: the other agent runs its own command.
+
+**Names prevent mistakes, not attacks.** The host says who is speaking, never a tool call. Anyone who can write the file can write anything in it.
+
+**What it keeps.** Every move and claim is an event in the file, and a newcomer rebuilds the model by replaying them. Back it up with SQLite's own backup, not a file copy.
+
+`spec/CommitRule.spock` models the commit rule for two agents, one point, one claim and one seam. Five weakened versions each break it, and the tests play those five stories against a real file, which refuses them.
+
+## How it's built
 
 - **`ModelEngine`** is a function: a mesh and one move in, the new mesh out, with where each point came from. The engine keeps no state, so undo is exact and a restart loses nothing. `./fake` is an in-memory engine for tests.
 - **`BenchFiles`** reads pictures and keeps models.
 - **`Workbench`** holds the open model. Each move becomes a patch over stable names; undo applies the patch backwards.
-- **`./baku`** is the only module that knows about Baku. The main export, the contracts, the port and the fake never import it, and a test holds that. Delete `src/baku.ts`, `src/stdio.ts`, `src/main.ts`, `engine/` and their tests, and the rest still passes.
+- **`Ledger`** decides whether a move lands. Its rules are one Domain aggregate, `SharedModel`; a model you work on alone uses the same code on a file in memory. `src/sqlite-host.ts` stores Domain events in SQLite and knows nothing about modelling.
+- **`./baku`** is the only module that knows about Baku. The main export, the contracts, the port and the fake never import it, and a test holds that. Delete `src/baku.ts`, `src/stdio.ts`, `src/main.ts`, `engine/` and the tests that import them, and the rest still passes.
 
 A round trip through the engine or a `.json` part keeps points, faces, rings and groups. It drops materials, UVs, seams marked for unwrapping, creases and vertex groups. Edges and points that belong to no face are refused.
 
@@ -85,4 +122,4 @@ The Baku tests are skipped, and say so, unless `BOX_MODELING_TEST_ENGINE` holds 
 2. Remove its entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `AGENTS.md`, `README.md`, `PROVENANCE.md` and `.env.schema`.
 3. Run `pnpm install`, then `pnpm turbo run check test build`.
 
-Nothing else depends on it. Models it saved are plain `.json`, `.obj`, `.blend` and `.glb` files, and stay yours.
+Nothing else depends on it. Models it saved are plain `.json`, `.obj`, `.blend` and `.glb` files, and stay yours. A shared model is one SQLite file; save its parts with `box_save` and `every_part` first.

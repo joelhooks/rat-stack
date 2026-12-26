@@ -51,7 +51,8 @@ import { holdLocked, noNames } from "./names.js";
 import { ownerOf } from "./outline.js";
 import type { Trust } from "./outline.js";
 import { fromPart, toPart } from "./part.js";
-import { preparePlate, subjectSpans, toPlane } from "./plate.js";
+import { pieceOf } from "./piece.js";
+import { preparePlate, readable, subjectSpans, toPlane } from "./plate.js";
 import type { Plate, PlateInput } from "./plate.js";
 import {
   border,
@@ -76,9 +77,9 @@ import {
   stationsOf,
 } from "./transform.js";
 import type { Motion, Moved, Path, Refused } from "./transform.js";
-import { add, dot, item, round } from "./vector.js";
+import { distance, add, dot, item, round } from "./vector.js";
 import { cameraOf } from "./view.js";
-import { foldPick, pairsOf, Workbench } from "./workbench.js";
+import { folded, foldPick, pairsOf, Workbench } from "./workbench.js";
 import type { Bench } from "./workbench.js";
 
 type InputOf<C extends { readonly input: { readonly Type: unknown } }> =
@@ -104,16 +105,27 @@ const finish = (
     return refuse(move, moved.why);
   }
 
-  if (moved.furthest < 1e-6) {
-    return refuse(move, "no point would move.");
-  }
-
   const { cage, held } = holdLocked(model.names, model.cage, moved.cage);
+
+  const furthest = Math.max(
+    ...cage.positions.map((point, vertex) =>
+      distance(point, positionOf(model.cage, vertex))
+    )
+  );
+
+  if (furthest < 1e-6) {
+    return refuse(
+      move,
+      held === 0
+        ? "no point would move."
+        : `all ${held} points it would move are locked, because they belong to a seam or its support loops. box_seam moves those, once both sides agree.`
+    );
+  }
 
   return Effect.succeed({
     did,
     model: { ...model, cage, selected },
-    furthest: moved.furthest,
+    furthest,
     notes: [
       ...moved.notes,
       ...(held > 0 ? [`${held} locked points stayed where they were`] : []),
@@ -127,10 +139,15 @@ export const openModel = Effect.fnUntraced(function* openModel(
   const bench = yield* Workbench;
   const levels = input.levels ?? 2;
 
+  if (input.part !== undefined) {
+    return yield* bench.start(emptyModel(true, levels), "", true, input.part);
+  }
+
   if (input.name === undefined) {
     return yield* bench.start(
       emptyModel(input.mirror ?? true, levels),
-      "Started an empty model"
+      "Started an empty model",
+      true
     );
   }
 
@@ -151,7 +168,8 @@ export const openModel = Effect.fnUntraced(function* openModel(
 
   return yield* bench.start(
     { ...model, names: found.names },
-    `Opened ${input.name}`
+    `Opened ${input.name}`,
+    false
   );
 });
 
@@ -162,7 +180,7 @@ const readPlate = Effect.fnUntraced(function* readPlate(
   const bytes = yield* bench.files.readPicture(input.file);
 
   return yield* Effect.try({
-    try: () => preparePlate(input, decode(bytes)),
+    try: () => preparePlate(input, readable(decode(bytes))),
     catch: () =>
       new BadPicture({
         file: input.file,
@@ -500,7 +518,13 @@ export const placePoints = Effect.fnUntraced(function* placePoints(
         Effect.fnUntraced(function* one({ pick, to }) {
           const found = yield* bench.pick(open, topology, [pick]);
 
-          return { vertices: verticesOf(topology, found), to };
+          const crosses =
+            "at" in pick && pick.at.x !== undefined && pick.at.x < 0;
+
+          return {
+            vertices: verticesOf(topology, found),
+            to: crosses ? folded(to, model.mirror) : to,
+          };
         })
       );
 
@@ -908,7 +932,7 @@ export const slideEdges = Effect.fnUntraced(function* slideEdges(
         slideLoop(
           topology,
           selected.ids,
-          input.towards,
+          folded(input.towards, model.mirror),
           input.share,
           model.mirror
         )
@@ -1226,6 +1250,7 @@ export const setMirror = Effect.fnUntraced(function* setMirror(
       const whole = withTwin(model.cage);
 
       return Effect.succeed({
+        movesLocked: true,
         did: "Turned the mirror off and made the other half real",
         model: {
           ...rebuild(
@@ -1255,6 +1280,7 @@ export const setMirror = Effect.fnUntraced(function* setMirror(
     );
 
     return Effect.succeed({
+      movesLocked: true,
       did: "Turned the mirror on and kept the +X half",
       model: { ...next, mirror: true },
       notes: lost.map(
@@ -1303,7 +1329,8 @@ export const undoMoves = Effect.fnUntraced(function* undoMoves(
         )
       : Effect.succeed({
           did: `Went back to checkpoint ${to}`,
-          model: saved,
+          movesLocked: true,
+          model: { ...saved, selected: nothing },
         });
   });
 });
@@ -1327,16 +1354,17 @@ export const checkModel = Effect.fnUntraced(function* checkModel(
     return yield* refuse("The check", "the model is empty.");
   }
 
-  const scene = yield* bench.sceneOf(model);
+  const joins = model.mirror && model.cage.positions.some(onCentre);
+  const scene = yield* bench.sceneOf({ ...model, mirror: joins });
 
   const { report, tint } = checkCage(
     model.cage,
     scene.surface,
     model.mirror,
     (input.rings ?? []).map(({ name, at: spot }) => {
-      const folded = foldPick(Pick.cases.Loop.make({ at: spot }), model.mirror);
+      const loop = foldPick(Pick.cases.Loop.make({ at: spot }), model.mirror);
 
-      return { name, at: "at" in folded ? folded.at : spot };
+      return { name, at: "at" in loop ? loop.at : spot };
     })
   );
 
@@ -1357,6 +1385,21 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
   input: InputOf<typeof boxSaveContract>
 ) {
   const bench = yield* Workbench;
+
+  if (input.every_part === true) {
+    const { model, revision } = yield* bench.whole();
+
+    const files = yield* Effect.forEach(model.parts.keys(), (part) =>
+      bench.files.writeModel(
+        `${input.name}-${part}`,
+        toPart(pieceOf(model, part)),
+        input.replace ?? false
+      )
+    );
+
+    return { revision, files: files.flat() };
+  }
+
   const { model, revision } = yield* bench.current();
 
   if (countsOf(model.cage).faces === 0) {

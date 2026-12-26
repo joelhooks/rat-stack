@@ -111,6 +111,12 @@ export const round = (value: number) => {
   return rounded === 0 ? 0 : rounded;
 };
 
+export const fine = (value: number) => {
+  const rounded = Math.round(value * 1e4) / 1e4;
+
+  return rounded === 0 ? 0 : rounded;
+};
+
 export const roundVec = (a: Vec3): Vec3 => [
   round(a[0]),
   round(a[1]),

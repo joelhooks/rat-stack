@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { CENTRE, onCentre, positionOf } from "./cage.js";
 import type { Topology } from "./cage.js";
 import type { boxNameContract, boxSeamContract } from "./contracts.js";
-import { CannotDo } from "./failures.js";
+import { CannotDo, SeamHeld } from "./failures.js";
 import type { Model } from "./model.js";
 import { chainOf, convert, verticesOf } from "./select.js";
 import { distance, item } from "./vector.js";
@@ -153,11 +153,26 @@ export const seam = Effect.fnUntraced(function* seam(
         item(chain.vertices, place)
       );
 
+      const elsewhere = [...model.names].find(
+        ([other, entry]) =>
+          entry.locked &&
+          other !== input.name &&
+          entry.vertices.some((vertex) => vertices.includes(vertex))
+      );
+
+      if (elsewhere !== undefined) {
+        return yield* new SeamHeld({
+          ring: elsewhere[0],
+          points: vertices.length,
+        });
+      }
+
       const targets = new Map(
         vertices.map((vertex, place) => [vertex, item(goals, place)])
       );
 
       return {
+        movesLocked: true,
         did: `Fitted ${vertices.length} points onto the ${input.name} seam`,
         furthest: Math.max(
           ...vertices.map((vertex, place) =>
@@ -174,7 +189,7 @@ export const seam = Effect.fnUntraced(function* seam(
           },
           selected,
           names: new Map(model.names).set(input.name, {
-            kind: "ring" as const,
+            kind: model.names.get(input.name)?.kind ?? ("ring" as const),
             vertices,
             locked: input.lock ?? true,
           }),

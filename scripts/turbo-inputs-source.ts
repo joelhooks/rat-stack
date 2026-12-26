@@ -379,6 +379,18 @@ const parameterizedReadBoundaries = new Map(
     "packages/box-modeling/src/baku.ts": hashed(
       "packages/box-modeling/engine/**"
     ),
+    "packages/box-modeling/src/sqlite-host.ts": unbounded(
+      "The host chooses the shared model's file"
+    ),
+    "packages/box-modeling/src/command-messenger.ts": unbounded(
+      "The host chooses the program that carries messages"
+    ),
+    "packages/box-modeling/test/commit-rule-spec.test.ts": [
+      ...hashed("packages/box-modeling/spec/**"),
+      ...temporary(),
+    ],
+    "packages/box-modeling/test/shared.model.test.ts": temporary(),
+    "packages/box-modeling/test/sharing.test.ts": temporary(),
     "packages/box-modeling/src/files.ts": unbounded(
       "The host chooses the pictures and models folders"
     ),

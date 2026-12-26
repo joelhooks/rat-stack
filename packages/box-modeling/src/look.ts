@@ -61,7 +61,9 @@ export const LookOptions = Schema.Struct({
   focus: Schema.optionalKey(
     Schema.Struct({
       at: Point,
-      width: Schema.Finite.check(Schema.isGreaterThan(0)),
+      width: Schema.Finite.check(
+        Schema.isBetween({ minimum: 0.1, maximum: 1e5 })
+      ),
     }).annotate({
       description:
         "Zoom in: the point to centre on and how many millimetres each panel spans.",
@@ -71,6 +73,12 @@ export const LookOptions = Schema.Struct({
     Kind.annotate({
       description:
         "Write each part's name beside it, for the Ids pick. Best with a focus.",
+    })
+  ),
+  around: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Draw every part of the model, joined at the seams with both halves, instead of only the part you are in.",
     })
   ),
   see_through: Schema.optionalKey(
@@ -264,6 +272,17 @@ const drawPicture = (canvas: Canvas, plate: Plate, frame: Frame) => {
 
 const label = (value: number) => String(round(value));
 
+const rulesBetween = (from: number, span: number, step: number) => {
+  const first = Math.ceil(from / step);
+
+  const count = Math.min(
+    200,
+    Math.max(0, Math.ceil((from + span) / step) - first)
+  );
+
+  return Array.from({ length: count }, (_, place) => (first + place) * step);
+};
+
 const drawGrid = (canvas: Canvas, view: typeof View.Type, frame: Frame) => {
   const [acrossName, upName] = axisNames(view);
 
@@ -277,11 +296,7 @@ const drawGrid = (canvas: Canvas, view: typeof View.Type, frame: Frame) => {
   const span = frame.width * frame.mmPerCell;
   const step = niceStep(span);
 
-  for (
-    let across = Math.ceil(frame.left / step) * step;
-    across < frame.left + span;
-    across += step
-  ) {
+  for (const across of rulesBetween(frame.left, span, step)) {
     const [x] = toCell(frame, across, 0);
     const middle = Math.abs(across) < step / 1000;
 
@@ -301,11 +316,7 @@ const drawGrid = (canvas: Canvas, view: typeof View.Type, frame: Frame) => {
     );
   }
 
-  for (
-    let height = Math.ceil((frame.top - span) / step) * step;
-    height < frame.top;
-    height += step
-  ) {
+  for (const height of rulesBetween(frame.top - span, span, step)) {
     const [, y] = toCell(frame, 0, height);
     const middle = Math.abs(height) < step / 1000;
 
@@ -717,7 +728,7 @@ const drawPanel = (
     canvas,
     gap === undefined || style === "solid"
       ? title
-      : `${title}  gap ${gap.meanMm} mm`,
+      : `${title}  gap ${gap.meanMm} mm, missing ${gap.missing.meanMm} mm`,
     2,
     2,
     ink,

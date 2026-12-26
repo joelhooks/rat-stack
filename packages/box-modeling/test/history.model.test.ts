@@ -197,11 +197,11 @@ it.effect.prop(
       // oxlint-disable-next-line unicorn/no-array-method-this-argument -- Effect.forEach is the Effect combinator, not Array#forEach with a thisArg.
       yield* Effect.forEach(history, (step) => attempt(step));
 
-      const { past, model } = yield* current;
+      const { log, model } = yield* current;
 
       let replayed = emptyForm(true, 2);
 
-      for (const { patch } of past) {
+      for (const { patch } of log) {
         const landed = apply(replayed, patch);
 
         expect(landed.clashes).toEqual([]);
@@ -234,7 +234,12 @@ it.effect.prop(
         for (const [spot, id] of was) {
           const later = now.get(spot);
 
-          if (id !== undefined && later !== undefined) {
+          const moved =
+            Step.guards.Move(step) &&
+            id !== undefined &&
+            after.points.includes(id);
+
+          if (id !== undefined && later !== undefined && !moved) {
             expect(later).toBe(id);
           }
         }

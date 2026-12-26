@@ -170,7 +170,11 @@ const nextInLoop = (
   if (isBoundary(topology, edge)) {
     const next = around.find((id) => id !== edge && isBoundary(topology, id));
 
-    return { next, end: "boundary" };
+    return next !== undefined &&
+      !edgeOnCentre(topology, edge) &&
+      edgeOnCentre(topology, next)
+      ? { next: undefined, end: "centre" }
+      : { next, end: "boundary" };
   }
 
   if (around.some((id) => isBoundary(topology, id))) {
@@ -418,6 +422,44 @@ export const triangles = (cage: typeof Cage.Type) =>
       ] as const,
     }))
   );
+
+export const flatThrough = (points: readonly Vec3[]) => {
+  const centre = mean(points);
+  let [xx, xy, xz, yy, yz, zz] = [0, 0, 0, 0, 0, 0];
+
+  for (const point of points) {
+    const [x, y, z] = sub(point, centre);
+
+    xx += x * x;
+    xy += x * y;
+    xz += x * z;
+    yy += y * y;
+    yz += y * z;
+    zz += z * z;
+  }
+
+  const across: readonly { readonly size: number; readonly normal: Vec3 }[] = [
+    {
+      size: yy * zz - yz * yz,
+      normal: [yy * zz - yz * yz, xz * yz - xy * zz, xy * yz - xz * yy],
+    },
+    {
+      size: xx * zz - xz * xz,
+      normal: [xz * yz - xy * zz, xx * zz - xz * xz, xy * xz - yz * xx],
+    },
+    {
+      size: xx * yy - xy * xy,
+      normal: [xy * yz - xz * yy, xy * xz - yz * xx, xx * yy - xy * xy],
+    },
+  ];
+
+  const [best] = across.toSorted((a, b) => b.size - a.size);
+  const spread = xx + yy + zz;
+
+  return best === undefined || best.size <= spread * spread * 1e-12
+    ? undefined
+    : { centre, normal: unit(best.normal) };
+};
 
 export const plane = (points: readonly Vec3[]) => {
   const centre = mean(points);

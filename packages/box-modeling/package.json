@@ -30,6 +30,14 @@
     "./stdio": {
       "types": "./src/stdio.ts",
       "default": "./dist/stdio.js"
+    },
+    "./messenger": {
+      "types": "./src/messenger.ts",
+      "default": "./dist/messenger.js"
+    },
+    "./shared-model": {
+      "types": "./src/shared-model.ts",
+      "default": "./dist/shared-model.js"
     }
   },
   "scripts": {
@@ -42,6 +50,7 @@
     "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/box-modeling... run --silent build"
   },
   "dependencies": {
+    "@alchemy.run/domain": "2.0.0-beta.87",
     "@effect/platform-node": "4.2.2",
     "@rat-stack/capability": "workspace:*",
     "effect": "4.2.2",
@@ -49,6 +58,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "4.2.2",
+    "@rat-stack/spec": "workspace:*",
     "@types/node": "24.19.4",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

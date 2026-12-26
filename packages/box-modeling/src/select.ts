@@ -10,6 +10,7 @@ import {
   loopThrough,
   positionOf,
   ringThrough,
+  topologyOf,
   triangles,
 } from "./cage.js";
 import type { Topology } from "./cage.js";
@@ -39,10 +40,14 @@ import { cameraOf, View } from "./view.js";
 
 export const Kind = Schema.Literals(["vertices", "edges", "faces"]);
 
+const Coordinate = Schema.Finite.check(
+  Schema.isBetween({ minimum: -1e6, maximum: 1e6 })
+);
+
 export const Point = Schema.Struct({
-  x: Schema.optionalKey(Schema.Finite),
-  y: Schema.optionalKey(Schema.Finite),
-  z: Schema.optionalKey(Schema.Finite),
+  x: Schema.optionalKey(Coordinate),
+  y: Schema.optionalKey(Coordinate),
+  z: Schema.optionalKey(Coordinate),
 }).annotate({
   description:
     "Millimetres. +X is the subject's left, -Y is the front, +Z is up. Leave out an axis that doesn't matter.",
@@ -580,7 +585,15 @@ export const resolvePick = Effect.fnUntraced(function* resolvePick(
     Current: () => Effect.succeed(current),
   });
 
-  return found.ids.length === 0 ? yield* new NothingThere({ looked }) : found;
+  if (found.ids.length > 0) {
+    return found;
+  }
+
+  return yield* new NothingThere({
+    looked: Pick.guards.Named(pick)
+      ? `${looked}. The names here are ${[...form.names.keys()].join(", ") || "none"}`
+      : looked,
+  });
 });
 
 export const resolvePicks = Effect.fnUntraced(function* resolvePicks(
@@ -693,3 +706,50 @@ export const reach = (topology: Topology, vertex: number, other: number) =>
 
 export const faceMiddle = (topology: Topology, face: number) =>
   mean(facePoints(topology.cage, face));
+
+export { Pick as Picked };
+
+export interface NamedSelection {
+  readonly kind: typeof Kind.Type;
+  readonly names: readonly string[];
+}
+
+export const namesOf = (
+  form: Form,
+  { kind, ids }: Selected
+): NamedSelection => {
+  const topology = topologyOf(form.cage);
+
+  return { kind, names: ids.map((id) => partName(form, topology, kind, id)) };
+};
+
+export const settledNames = (
+  { kind, names }: NamedSelection,
+  revision: number
+): NamedSelection => ({
+  kind,
+  names: names.map((name) => name.replaceAll("+.", `${revision}.`)),
+});
+
+export const findNamed = (
+  form: Form,
+  { kind, names }: NamedSelection
+): Selected => {
+  const topology = topologyOf(form.cage);
+
+  const known = new Map(
+    itemsOf(topology, kind).map((id) => [
+      partName(form, topology, kind, id),
+      id,
+    ])
+  );
+
+  return {
+    kind,
+    ids: names.flatMap((name) => {
+      const id = known.get(flipped(name, known));
+
+      return id === undefined ? [] : [id];
+    }),
+  };
+};

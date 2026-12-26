@@ -22,6 +22,8 @@ const Settings = Schema.Struct({
   levels: Schema.Int,
 });
 
+const PartSettings = Schema.Struct({ mirror: Schema.Boolean });
+
 const changeOf = <S extends Schema.Top>(value: S) => ({
   was: Schema.NullOr(value),
   now: Schema.NullOr(value),
@@ -29,17 +31,30 @@ const changeOf = <S extends Schema.Top>(value: S) => ({
 
 export const Patch = Schema.Struct({
   points: Schema.Array(Schema.Struct({ id: PartId, ...changeOf(Vector) })),
-  faces: Schema.Array(Schema.Struct({ id: PartId, ...changeOf(Corners) })),
+  faces: Schema.Array(
+    Schema.Struct({
+      id: PartId,
+      ...changeOf(Corners),
+      part: Schema.optionalKey(Schema.String),
+    })
+  ),
   names: Schema.Array(
     Schema.Struct({ name: Schema.String, ...changeOf(NamedParts) })
   ),
   settings: Schema.optionalKey(Schema.Struct({ was: Settings, now: Settings })),
+  parts: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ name: Schema.String, ...changeOf(PartSettings) })
+    )
+  ),
 });
 
 export interface Form {
   readonly cage: typeof Cage.Type;
   readonly points: readonly string[];
   readonly faces: readonly string[];
+  readonly homes: readonly (string | null)[];
+  readonly parts: ReadonlyMap<string, typeof PartSettings.Type>;
   readonly names: Names;
   readonly mirror: boolean;
   readonly levels: number;
@@ -49,6 +64,8 @@ export const emptyForm = (mirror: boolean, levels: number): Form => ({
   cage: { positions: [], faces: [] },
   points: [],
   faces: [],
+  homes: [],
+  parts: new Map(),
   names: new Map(),
   mirror,
   levels,
@@ -158,6 +175,10 @@ export const label = (before: Form, after: Unlabelled): Labelled => {
 
   const faces = sorted(faceIds);
 
+  const homes = new Map(
+    before.faces.map((id, face) => [id, item(before.homes, face)])
+  );
+
   return {
     form: {
       cage: {
@@ -168,6 +189,8 @@ export const label = (before: Form, after: Unlabelled): Labelled => {
       },
       points: points.ids,
       faces: faces.ids,
+      homes: faces.ids.map((id) => homes.get(id) ?? null),
+      parts: before.parts,
       names: new Map(
         [...after.names].map(([name, entry]) => [
           name,
@@ -186,8 +209,8 @@ const cornersOf = (form: Form, face: number) =>
 
 const partsOf = (form: Form, { kind, vertices, locked }: Named) => ({
   kind,
-  locked,
   points: vertices.map((vertex) => item(form.points, vertex)),
+  locked,
 });
 
 const same = (a: Schema.Json | undefined, b: Schema.Json | undefined) =>
@@ -196,6 +219,8 @@ const same = (a: Schema.Json | undefined, b: Schema.Json | undefined) =>
 interface Keyed {
   readonly points: ReadonlyMap<string, Vec3>;
   readonly faces: ReadonlyMap<string, readonly string[]>;
+  readonly homes: ReadonlyMap<string, string | null>;
+  readonly parts: ReadonlyMap<string, typeof PartSettings.Type>;
   readonly names: ReadonlyMap<string, typeof NamedParts.Type>;
 }
 
@@ -204,6 +229,8 @@ const keyed = (form: Form): Keyed => ({
     form.points.map((id, vertex) => [id, item(form.cage.positions, vertex)])
   ),
   faces: new Map(form.faces.map((id, face) => [id, cornersOf(form, face)])),
+  homes: new Map(form.faces.map((id, face) => [id, item(form.homes, face)])),
+  parts: form.parts,
   names: new Map(
     [...form.names].map(([name, entry]) => [name, partsOf(form, entry)])
   ),
@@ -225,9 +252,21 @@ export const diff = (before: Form, after: Form): typeof Patch.Type => {
   const two = keyed(after);
   const { mirror, levels } = before;
 
-  const parts = {
+  const homeOf = (id: string) => two.homes.get(id) ?? one.homes.get(id) ?? null;
+
+  const partChanges = changes(one.parts, two.parts).map(({ id, was, now }) => ({
+    name: id,
+    was,
+    now,
+  }));
+
+  const parts: typeof Patch.Type = {
     points: changes(one.points, two.points),
-    faces: changes(one.faces, two.faces),
+    faces: changes(one.faces, two.faces).map((face) => {
+      const part = homeOf(face.id);
+
+      return part === null ? face : { ...face, part };
+    }),
     names: changes(one.names, two.names).map(({ id, was, now }) => ({
       name: id,
       was,
@@ -235,10 +274,13 @@ export const diff = (before: Form, after: Form): typeof Patch.Type => {
     })),
   };
 
+  const whole =
+    partChanges.length === 0 ? parts : { ...parts, parts: partChanges };
+
   return mirror === after.mirror && levels === after.levels
-    ? parts
+    ? whole
     : {
-        ...parts,
+        ...whole,
         settings: {
           was: { mirror, levels },
           now: { mirror: after.mirror, levels: after.levels },
@@ -246,27 +288,25 @@ export const diff = (before: Form, after: Form): typeof Patch.Type => {
       };
 };
 
+const turned = <C extends { readonly was: unknown; readonly now: unknown }>(
+  change: C
+) => ({ ...change, was: change.now, now: change.was });
+
 export const invert = (patch: typeof Patch.Type): typeof Patch.Type => {
-  const parts = {
-    points: patch.points.map(({ id, was, now }) => ({
-      id,
-      was: now,
-      now: was,
-    })),
-    faces: patch.faces.map(({ id, was, now }) => ({ id, was: now, now: was })),
-    names: patch.names.map(({ name, was, now }) => ({
-      name,
-      was: now,
-      now: was,
-    })),
+  const parts: typeof Patch.Type = {
+    points: patch.points.map(turned),
+    faces: patch.faces.map(turned),
+    names: patch.names.map(turned),
   };
 
+  const whole =
+    patch.parts === undefined
+      ? parts
+      : { ...parts, parts: patch.parts.map(turned) };
+
   return patch.settings === undefined
-    ? parts
-    : {
-        ...parts,
-        settings: { was: patch.settings.now, now: patch.settings.was },
-      };
+    ? whole
+    : { ...whole, settings: turned(patch.settings) };
 };
 
 export const number = (
@@ -285,10 +325,11 @@ export const number = (
   return {
     ...patch,
     points: patch.points.map((one) => ({ ...one, id: settled(one.id) })),
-    faces: patch.faces.map(({ id, was, now }) => ({
-      id: settled(id),
-      was: all(was),
-      now: all(now),
+    faces: patch.faces.map((face) => ({
+      ...face,
+      id: settled(face.id),
+      was: all(face.was),
+      now: all(face.now),
     })),
     names: patch.names.map(({ name, was, now }) => ({
       name,
@@ -338,20 +379,73 @@ const clash =
   (what: Clash["what"]) =>
   (id: string): Clash => ({ what, id });
 
-export const apply = (form: Form, patch: typeof Patch.Type): Landed => {
+export const applyAll = (
+  form: Form,
+  patches: readonly (typeof Patch.Type)[]
+): Landed => {
   const before = keyed(form);
-  const points = landed(before.points, patch.points);
-  const faces = landed(before.faces, patch.faces);
-
-  const names = landed(
-    before.names,
-    patch.names.map(({ name, was, now }) => ({ id: name, was, now }))
-  );
-
-  const pointIds = [...points.next.keys()].toSorted(byId);
-  const faceIds = [...faces.next.keys()].toSorted(byId);
-  const index = new Map(pointIds.map((id, place) => [id, place]));
+  const homes = new Map(before.homes);
+  const clashes: Clash[] = [];
   const lost = new Set<string>();
+  let { points, faces, names, parts } = before;
+
+  let settings: typeof Settings.Type = {
+    mirror: form.mirror,
+    levels: form.levels,
+  };
+
+  for (const patch of patches) {
+    const landedPoints = landed(points, patch.points);
+    const landedFaces = landed(faces, patch.faces);
+
+    const landedNames = landed(
+      names,
+      patch.names.map(({ name, was, now }) => ({ id: name, was, now }))
+    );
+
+    const landedParts = landed(
+      parts,
+      (patch.parts ?? []).map(({ name, was, now }) => ({ id: name, was, now }))
+    );
+
+    points = landedPoints.next;
+    faces = landedFaces.next;
+    names = landedNames.next;
+    parts = landedParts.next;
+
+    for (const { id, now, part = null } of patch.faces) {
+      if (now === null) {
+        homes.delete(id);
+      } else {
+        homes.set(id, part);
+      }
+
+      for (const corner of now ?? []) {
+        if (!points.has(corner)) {
+          lost.add(corner);
+        }
+      }
+    }
+
+    clashes.push(
+      ...landedPoints.clashes.map(clash("point")),
+      ...landedFaces.clashes.map(clash("face")),
+      ...landedNames.clashes.map(clash("name")),
+      ...landedParts.clashes.map(clash("settings"))
+    );
+
+    if (patch.settings !== undefined) {
+      if (!same(patch.settings.was, settings)) {
+        clashes.push(clash("settings")("mirror"));
+      }
+
+      settings = patch.settings.now;
+    }
+  }
+
+  const pointIds = [...points.keys()].toSorted(byId);
+  const faceIds = [...faces.keys()].toSorted(byId);
+  const index = new Map(pointIds.map((id, place) => [id, place]));
 
   const placeAll = (ids: readonly string[]) =>
     ids.flatMap((id) => {
@@ -366,42 +460,34 @@ export const apply = (form: Form, patch: typeof Patch.Type): Landed => {
       return [place];
     });
 
-  const settingsClash =
-    patch.settings !== undefined &&
-    !same(patch.settings.was, { mirror: form.mirror, levels: form.levels });
-
-  const { mirror, levels } = patch.settings?.now ?? form;
-
   const next: Form = {
     cage: {
-      positions: pointIds.map((id): Vec3 => points.next.get(id) ?? [0, 0, 0]),
-      faces: faceIds.map((id) => placeAll(faces.next.get(id) ?? [])),
+      positions: pointIds.map((id): Vec3 => points.get(id) ?? [0, 0, 0]),
+      faces: faceIds.map((id) => placeAll(faces.get(id) ?? [])),
     },
     points: pointIds,
     faces: faceIds,
+    homes: faceIds.map((id) => homes.get(id) ?? null),
+    parts: new Map([...parts].toSorted(([a], [b]) => (a < b ? -1 : 1))),
     names: new Map(
-      [...names.next]
+      [...names]
         .toSorted(([a], [b]) => (a < b ? -1 : 1))
         .map(([name, { kind, locked, points: ids }]) => [
           name,
           { kind, locked, vertices: placeAll(ids) },
         ])
     ),
-    mirror,
-    levels,
+    ...settings,
   };
 
   return {
     form: next,
-    clashes: [
-      ...points.clashes.map(clash("point")),
-      ...[...lost].map(clash("point")),
-      ...faces.clashes.map(clash("face")),
-      ...names.clashes.map(clash("name")),
-      ...(settingsClash ? [clash("settings")("mirror")] : []),
-    ],
+    clashes: [...clashes, ...[...lost].map(clash("point"))],
   };
 };
+
+export const apply = (form: Form, patch: typeof Patch.Type): Landed =>
+  applyAll(form, [patch]);
 
 export const touched = (patch: typeof Patch.Type) => ({
   points: new Set(patch.points.map(({ id }) => id)),

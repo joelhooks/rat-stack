@@ -82,10 +82,63 @@ const Tagged = Schema.Struct({
 
 const decodeTagged = Schema.decodeUnknownEffect(Schema.fromJsonString(Tagged));
 
+export interface Merge {
+  readonly vertices: readonly number[];
+  readonly reach: number;
+}
+
+const survivors = (
+  before: typeof Cage.Type,
+  after: typeof Cage.Type,
+  known: readonly (number | null)[],
+  { vertices, reach }: Merge
+) => {
+  const claimed = new Set(known);
+  const gone = vertices.filter((vertex) => !claimed.has(vertex));
+
+  const pairs = known
+    .flatMap((origin, vertex) =>
+      origin === null
+        ? gone.map((old) => ({
+            vertex,
+            old,
+            gap: distance(
+              item(after.positions, vertex),
+              item(before.positions, old)
+            ),
+          }))
+        : []
+    )
+    .filter(({ gap }) => gap <= reach + 1e-3)
+    .toSorted((a, b) => a.gap - b.gap);
+
+  const found = new Map<number, number>();
+  const used = new Set<number>();
+
+  for (const { vertex, old } of pairs) {
+    if (!found.has(vertex) && !used.has(old)) {
+      found.set(vertex, old);
+      used.add(old);
+    }
+  }
+
+  return known.map((origin, vertex) => origin ?? found.get(vertex) ?? null);
+};
+
+const mergeOf = (move: typeof EngineMove.Type): Merge | undefined => {
+  if (EngineMove.guards.MergeToMiddle(move)) {
+    return { vertices: move.vertices, reach: Number.POSITIVE_INFINITY };
+  }
+
+  return EngineMove.guards.MergeClose(move)
+    ? { vertices: move.vertices, reach: move.distance }
+    : undefined;
+};
+
 export const originsOf = (
   before: typeof Cage.Type,
   { cage, tags, vertices }: typeof Tagged.Type,
-  merges: boolean
+  merge?: Merge
 ): readonly (number | null)[] => {
   const picked = new Set(vertices);
   const groups = new Map<number, number[]>();
@@ -104,12 +157,7 @@ export const originsOf = (
         (vertex) => distance(item(cage.positions, vertex), old) < 1e-3
       );
 
-      const [first] = group;
-
-      const home =
-        still.find((vertex) => !picked.has(vertex)) ??
-        still[0] ??
-        (merges && group.length === 1 ? first : undefined);
+      const home = still.find((vertex) => !picked.has(vertex)) ?? still[0];
 
       if (home !== undefined) {
         origins[home] = tag - 1;
@@ -117,7 +165,9 @@ export const originsOf = (
     }
   }
 
-  return origins;
+  return merge === undefined
+    ? origins
+    : survivors(before, cage, origins, merge);
 };
 
 const decodeCage = Schema.decodeUnknownEffect(Schema.fromJsonString(Cage));
@@ -134,6 +184,8 @@ export const programFor = (source: string, root: string, job: string) =>
   ].join("\n");
 
 const MAX_OUTPUT = 64 * 1024 * 1024;
+
+const MAX_COMPLAINT = 64 * 1024;
 
 const sameCage = (one: typeof Cage.Type, two: typeof Cage.Type) =>
   one.positions.length === two.positions.length &&
@@ -263,6 +315,7 @@ export const bakuEngine = (config: typeof BakuConfig.Type) =>
               [...first, "--session", session, ...args],
               {
                 stdin: Stream.make(input).pipe(Stream.encodeText),
+                forceKillAfter: Duration.seconds(2),
               }
             )
           );
@@ -281,7 +334,13 @@ export const bakuEngine = (config: typeof BakuConfig.Type) =>
                       : Effect.succeed(all + part)
                 )
               ),
-              handle.stderr.pipe(Stream.decodeText, Stream.mkString),
+              handle.stderr.pipe(
+                Stream.decodeText,
+                Stream.runFold(
+                  () => "",
+                  (all: string, part) => `${all}${part}`.slice(-MAX_COMPLAINT)
+                )
+              ),
               handle.exitCode,
             ],
             { concurrency: 3 }
@@ -391,11 +450,7 @@ export const bakuEngine = (config: typeof BakuConfig.Type) =>
             cage: tagged.cage,
             vertices: tagged.vertices,
             faces: tagged.faces,
-            origins: originsOf(
-              cage,
-              tagged,
-              EngineMove.isAnyOf(["MergeToMiddle", "MergeClose"])(move)
-            ),
+            origins: originsOf(cage, tagged, mergeOf(move)),
           };
 
           if (!EngineMove.guards.Cut(move)) {

@@ -32,6 +32,10 @@ export const ShortGap = Schema.Struct({
   view: PlateView,
   cageMm: Schema.NullOr(Schema.Finite),
   smoothMm: Schema.NullOr(Schema.Finite),
+  missingMm: Schema.NullOr(Schema.Finite).annotate({
+    description:
+      "The other way round: how far the picture's outline is from the model's. Large when the picture shows something the model lacks.",
+  }),
 });
 
 export const MoveReply = Schema.Struct({
@@ -40,6 +44,25 @@ export const MoveReply = Schema.Struct({
   counts: Counts,
   added: Schema.Struct({ vertices: Schema.Int, faces: Schema.Int }),
   furthestMm: Schema.optionalKey(Schema.Finite),
+  touched: Schema.optionalKey(
+    Schema.Struct({
+      points: Schema.Int,
+      from: Vector,
+      to: Vector,
+      seam: Schema.Int.annotate({
+        description: "How many of a neighbour's seam points moved along",
+      }),
+      furthest: Schema.Array(
+        Schema.Struct({ id: Schema.String, mm: Schema.Finite })
+      ),
+      rest: Schema.Array(Schema.String).annotate({
+        description: "The other touched points, up to 300 in all",
+      }),
+    }).annotate({
+      description:
+        "Every point whose place changed, soft falloff included. Claims, seams and stale checks look at all of these, not only the picked ones.",
+    })
+  ),
   selection: Schema.NullOr(Selection),
   gaps: Schema.Array(ShortGap),
   notes: Schema.Array(Schema.String),
@@ -83,6 +106,12 @@ export const boxOpenContract = defineContract("box_open", {
     "Start a new empty model, or open a saved one by name. Units are millimetres, +X is the subject's left, -Y the front, +Z up. The mirror is on for a new model, so you build the +X half.",
   input: Schema.Struct({
     name: Schema.optionalKey(FileName),
+    part: Schema.optionalKey(
+      Schema.NonEmptyString.annotate({
+        description:
+          "Go into one part of the open model. Picks, moves, pictures and checks then see only that part.",
+      })
+    ),
     mirror: Schema.optionalKey(Schema.Boolean),
     levels: Schema.optionalKey(
       Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })).annotate({
@@ -394,6 +423,159 @@ export const boxCheckContract = defineContract("box_check", {
   }),
 });
 
+export const Whereabouts = Schema.Struct({
+  model: Schema.String,
+  revision: Schema.Int,
+  you: Schema.String,
+  agents: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      doing: Schema.String,
+      place: Schema.NullOr(Vector),
+      quietMinutes: Schema.Int,
+    })
+  ),
+  regions: Schema.Array(
+    Schema.Struct({
+      region: Schema.String,
+      by: Schema.String,
+      points: Schema.Int,
+      middle: Schema.NullOr(Vector),
+      endsInMinutes: Schema.Int,
+      lentTo: Schema.Array(Schema.String),
+    })
+  ),
+  seams: Schema.Array(
+    Schema.Struct({
+      seam: Schema.String,
+      sides: Schema.Array(Schema.String),
+      agreed: Schema.Array(Schema.String),
+    })
+  ),
+  notes: Schema.Array(
+    Schema.Struct({
+      note: Schema.String,
+      text: Schema.String,
+      by: Schema.String,
+      middle: Schema.NullOr(Vector),
+      movedSince: Schema.Boolean,
+    })
+  ),
+  askedOfYou: Schema.Array(
+    Schema.Struct({
+      request: Schema.String,
+      from: Schema.String,
+      kind: Schema.String,
+      about: Schema.String,
+    })
+  ),
+  youAsked: Schema.Array(
+    Schema.Struct({
+      request: Schema.String,
+      to: Schema.String,
+      kind: Schema.String,
+      about: Schema.String,
+      told: Schema.Boolean,
+      answer: Schema.NullOr(Schema.String),
+    })
+  ),
+});
+
+const share = {
+  authorization: boxAuthorization,
+  annotations: strict,
+  failure: BoxFailure,
+  output: Schema.Struct({ did: Schema.String }),
+};
+
+const Short = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(120)
+);
+
+const PartName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u)
+);
+
+export const boxWhoContract = defineContract("box_who", {
+  ...share,
+  annotations: { ...strict, readOnly: true },
+  description:
+    "Who is in this model, where and doing what, with their regions, the seams, open notes, and requests to and from you.",
+  input: Schema.Struct({
+    answered: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Also list your requests that already have an answer.",
+      })
+    ),
+  }),
+  output: Whereabouts,
+});
+
+export const boxClaimContract = defineContract("box_claim", {
+  ...share,
+  description:
+    "Claim a part of a shared model so nobody else changes it while you work. It grows with your moves, and ends after the quiet minutes (20 unless you say).",
+  input: Schema.Struct({
+    region: Short,
+    on: On,
+    quietMinutes: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 240 }))
+    ),
+  }),
+});
+
+export const boxNoteContract = defineContract("box_note", {
+  ...share,
+  description:
+    "Pin a note to a place on the model, for whoever works there. It moves with the mesh until someone closes it.",
+  input: Schema.Struct({
+    text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
+    on: On,
+  }),
+});
+
+export const boxShareSeamContract = defineContract("box_share_seam", {
+  ...share,
+  description:
+    "Make chosen points a seam between two agents. After that it moves only while both agree, or for the director.",
+  input: Schema.Struct({
+    seam: Short,
+    on: On,
+    sides: Schema.Tuple([Schema.NonEmptyString, Schema.NonEmptyString]),
+    add: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Add these points to the seam, for the support loops beside it, instead of replacing the ones it has.",
+      })
+    ),
+  }),
+});
+
+export const boxAskContract = defineContract("box_ask", {
+  ...share,
+  annotations: { ...strict, openWorld: true },
+  description:
+    "Ask the agent who holds a region for it, or ask the other side of a seam to let it move. They get a message with the place and a picture.",
+  input: Schema.Struct({
+    kind: Schema.Literals(["region", "seam"]),
+    about: Short,
+    why: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+  }),
+});
+
+export const boxImportContract = defineContract("box_import", {
+  ...move,
+  description:
+    "Add a saved file to the open model as a new part, and go into it. Each part keeps its own points, names and mirror. Seam rings that coincide with a neighbour's move together from then on.",
+  input: Schema.Struct({
+    name: FileName,
+    part: PartName,
+    mirror: Schema.optionalKey(Schema.Boolean),
+    ...quiet,
+  }),
+});
+
 export const boxSaveContract = defineContract("box_save", {
   authorization: boxAuthorization,
   annotations: strict,
@@ -402,6 +584,12 @@ export const boxSaveContract = defineContract("box_save", {
     "Save the cage with its names as .json and .obj, in millimetres. Optionally also a .blend with live mirror and subdivision, and the smoothed surface as .glb, both in metres. Replacing keeps the old .json in the `earlier` folder. Every move is also kept in `autosave`.",
   input: Schema.Struct({
     name: FileName,
+    every_part: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Save every part to its own file, called name-part, at one revision.",
+      })
+    ),
     blend: Schema.optionalKey(Schema.Boolean),
     glb: Schema.optionalKey(Schema.Boolean),
     replace: Schema.optionalKey(Schema.Boolean),

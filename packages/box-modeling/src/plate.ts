@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import { convertIndexedToRgb } from "fast-png";
+import type { DecodedPng } from "fast-png";
 
 import type { Colour } from "./canvas.js";
 import { item } from "./vector.js";
@@ -67,6 +69,20 @@ export interface Mask {
   readonly height: number;
   readonly cells: Uint8Array;
 }
+
+export const readable = (image: DecodedPng): Raster => {
+  const { palette, width, height } = image;
+
+  return palette === undefined
+    ? image
+    : {
+        width,
+        height,
+        channels: palette[0]?.length ?? 3,
+        depth: 8,
+        data: convertIndexedToRgb(image),
+      };
+};
 
 export const toRgb = ({ width, height, channels, depth, data }: Raster) => {
   const shift = depth === 16 ? 257 : 1;

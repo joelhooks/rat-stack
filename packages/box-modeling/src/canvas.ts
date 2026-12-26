@@ -167,13 +167,61 @@ const seenAt = (
   return false;
 };
 
+const insideCanvas = (
+  { width, height }: Canvas,
+  a: Vec3,
+  b: Vec3
+): readonly [Vec3, Vec3] | undefined => {
+  let from = 0;
+  let to = 1;
+
+  for (const [axis, size] of [
+    [0, width],
+    [1, height],
+  ] as const) {
+    const start = a[axis];
+    const run = b[axis] - start;
+    const low = -4 - start;
+    const high = size + 4 - start;
+
+    if (run === 0) {
+      if (low > 0 || high < 0) {
+        return undefined;
+      }
+    } else {
+      from = Math.max(from, Math.min(low / run, high / run));
+      to = Math.min(to, Math.max(low / run, high / run));
+    }
+  }
+
+  const along = (share: number): Vec3 => [
+    a[0] + (b[0] - a[0]) * share,
+    a[1] + (b[1] - a[1]) * share,
+    a[2] + (b[2] - a[2]) * share,
+  ];
+
+  if (from > to) {
+    return undefined;
+  }
+
+  return from === 0 && to === 1 ? [a, b] : [along(from), along(to)];
+};
+
 export const drawLine = (
   canvas: Canvas,
-  a: Vec3,
-  b: Vec3,
+  start: Vec3,
+  end: Vec3,
   stroke: Stroke,
   slack: number
 ) => {
+  const kept = insideCanvas(canvas, start, end);
+
+  if (kept === undefined) {
+    return;
+  }
+
+  const [a, b] = kept;
+
   const steps = Math.max(
     1,
     Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])))

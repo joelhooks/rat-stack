@@ -1,6 +1,12 @@
 import { Match, Schema } from "effect";
 
-import { onCentre, plane, positionOf, vertexNormals } from "./cage.js";
+import {
+  flatThrough,
+  onCentre,
+  plane,
+  positionOf,
+  vertexNormals,
+} from "./cage.js";
 import type { Cage, Edge, Topology } from "./cage.js";
 import { chainOf, Point } from "./select.js";
 import {
@@ -211,17 +217,14 @@ export const moveVertices = (
   const weights = weightsOf(topology, vertices, motion.soft);
   const middle = mean(vertices.map((vertex) => positionOf(cage, vertex)));
 
-  const pivot: Vec3 = [
-    motion.about?.x ?? (mirror ? 0 : middle[0]),
+  const straddles =
+    mirror && vertices.some((vertex) => onCentre(positionOf(cage, vertex)));
+
+  const ownPivot: Vec3 = [
+    motion.about?.x ?? (straddles ? 0 : middle[0]),
     motion.about?.y ?? middle[1],
     motion.about?.z ?? middle[2],
   ];
-
-  const ownPivot: Vec3 =
-    motion.about === undefined &&
-    !vertices.some((vertex) => onCentre(positionOf(cage, vertex)))
-      ? middle
-      : pivot;
 
   const normals =
     motion.out === undefined ? undefined : vertexNormals(cage, mirror);
@@ -332,20 +335,28 @@ const relaxed = (
   );
 };
 
-const flattened = (cage: typeof Cage.Type, vertices: readonly number[]) => {
+const flattened = (
+  cage: typeof Cage.Type,
+  vertices: readonly number[],
+  mirror: boolean
+) => {
   const points = vertices.map((vertex) => positionOf(cage, vertex));
-  const { centre, normal } = plane(points);
+  const straddles = mirror && points.some(onCentre);
 
-  return new Map(
-    vertices.map((vertex, index) => {
-      const point = item(points, index);
-
-      return [
-        vertex,
-        sub(point, scale(normal, dot(sub(point, centre), normal))),
-      ] as const;
-    })
+  const fit = flatThrough(
+    straddles ? [...points, ...points.map(mirrorX)] : points
   );
+
+  return fit === undefined
+    ? undefined
+    : new Map(
+        vertices.map((vertex, index) => {
+          const point = item(points, index);
+          const off = dot(sub(point, fit.centre), fit.normal);
+
+          return [vertex, sub(point, scale(fit.normal, off))] as const;
+        })
+      );
 };
 
 const wholeRing = (
@@ -486,11 +497,15 @@ export const tidyVertices = (
 
   const goals = Match.value(how).pipe(
     Match.when("relax", () => relaxed(topology, vertices, mirror)),
-    Match.when("flatten", () => flattened(cage, vertices)),
+    Match.when("flatten", () => flattened(cage, vertices, mirror)),
     Match.when("circle", () => circled(cage, line, closed)),
     Match.when("even", () => evened(cage, line, closed)),
     Match.exhaustive
   );
+
+  if (goals === undefined) {
+    return { why: "those points sit on one line, so they fit many planes." };
+  }
 
   const positions = cage.positions.map((point, vertex) => {
     const goal = goals.get(vertex);

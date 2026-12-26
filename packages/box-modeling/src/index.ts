@@ -3,6 +3,12 @@ import { implement } from "@rat-stack/capability/implement";
 
 import {
   boxAddContract,
+  boxAskContract,
+  boxClaimContract,
+  boxImportContract,
+  boxNoteContract,
+  boxShareSeamContract,
+  boxWhoContract,
   boxBevelContract,
   boxCheckContract,
   boxCheckpointContract,
@@ -48,9 +54,23 @@ import {
   undoMoves,
 } from "./moves.js";
 import { name, seam } from "./seams.js";
+import {
+  askFor,
+  claimRegion,
+  importPart,
+  pinNote,
+  shareSeam,
+  who,
+} from "./sharing.js";
 
 export {
   boxAddContract,
+  boxAskContract,
+  boxClaimContract,
+  boxImportContract,
+  boxNoteContract,
+  boxShareSeamContract,
+  boxWhoContract,
   boxBevelContract,
   boxCheckContract,
   boxCheckpointContract,
@@ -107,6 +127,12 @@ export const boxCapabilities = [
   implement(boxCheckpointContract, saveCheckpoint),
   implement(boxUndoContract, undoMoves),
   implement(boxSaveContract, saveModel),
+  implement(boxImportContract, importPart),
+  implement(boxWhoContract, who),
+  implement(boxClaimContract, claimRegion),
+  implement(boxAskContract, askFor),
+  implement(boxShareSeamContract, shareSeam),
+  implement(boxNoteContract, pinNote),
 ] as const;
 
 export const boxTools = toToolkit(boxCapabilities);

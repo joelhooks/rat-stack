@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -14,6 +15,11 @@
           "effect/ai/McpServer#layerStdio",
           "effect/ai/McpServer#toolkit",
           "effect/Arbitrary",
+          "effect/crypto/SecureRandom#layerWebCrypto",
+          "effect/http/Etag#layerWeak",
+          "effect/http/HttpPlatform#layer",
+          "effect/http-api/HttpApiTest#groups",
+          "effect/rpc/RpcMiddleware#Service",
           "effect/FileSystem#FileSystem",
           "effect/Path#Path",
           "effect/PlatformError#PlatformError",

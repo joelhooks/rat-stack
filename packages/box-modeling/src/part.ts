@@ -17,6 +17,7 @@ export const SavedPart = Schema.Struct({
   groups: Schema.optionalKey(NamedIds),
   locked: Schema.optionalKey(Schema.Array(Schema.String)),
   mirror: Schema.optionalKey(Schema.Boolean),
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
 }).check(
   Schema.makeFilter(({ verts, faces, rings = {}, groups = {} }) => {
     const used = [
@@ -50,9 +51,11 @@ export const toPart = ({
   cage,
   names,
   mirror,
+  points,
 }: Form): typeof SavedPart.Type => ({
   units: "mm",
   mirror,
+  ids: points,
   verts: cage.positions,
   faces: cage.faces,
   rings: listed(names, "ring"),

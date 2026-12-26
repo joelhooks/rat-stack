@@ -5,6 +5,10 @@ import {
   countsOf,
   isBoundary,
   edgeOnCentre,
+  faceNormal,
+  facePoints,
+  mirrored,
+  newell,
   onCentre,
   positionOf,
   topologyOf,
@@ -59,6 +63,10 @@ export const CheckReport = Schema.Struct({
   ),
   badEdges: Schema.Array(Vector),
   flippedFaces: Schema.Array(Vector),
+  uselessFaces: Schema.Array(Vector).annotate({
+    description:
+      "Faces lying exactly on another, without area, or closing the middle line under a mirror",
+  }),
   rings: Schema.Array(RingReport),
   symmetry: Schema.String,
   crossings: Schema.Array(Crossing),
@@ -334,13 +342,24 @@ const segmentHits = (
 
 interface Tile {
   readonly corners: readonly [Vec3, Vec3, Vec3];
-  readonly names: readonly string[];
+  readonly spots: readonly number[];
   readonly min: Vec3;
   readonly max: Vec3;
 }
 
-const tilesOf = (cage: typeof Cage.Type): readonly Tile[] =>
-  triangles(cage).map(({ corners }) => {
+const tilesOf = (cage: typeof Cage.Type): readonly Tile[] => {
+  const known = new Map<string, number>();
+
+  const spots = cage.positions.map((point) => {
+    const key = roundVec(scale(point, 10)).join(":");
+    const spot = known.get(key) ?? known.size;
+
+    known.set(key, spot);
+
+    return spot;
+  });
+
+  return triangles(cage).map(({ corners }) => {
     const points = [
       positionOf(cage, corners[0]),
       positionOf(cage, corners[1]),
@@ -349,10 +368,11 @@ const tilesOf = (cage: typeof Cage.Type): readonly Tile[] =>
 
     return {
       corners: points,
-      names: points.map((point) => roundVec(scale(point, 10)).join(":")),
+      spots: corners.map((corner) => item(spots, corner)),
       ...boundsOf(points),
     };
   });
+};
 
 const gridOf = (tiles: readonly Tile[], cell: number) => {
   const cells = new Map<string, number[]>();
@@ -401,29 +421,55 @@ const crossingPoint = (one: Tile, two: Tile): Vec3 | undefined => {
 
 const REPORT_LIMIT = 8;
 
+const cellFor = (tiles: readonly Tile[]) => {
+  let total = 0;
+  let largest = 0;
+
+  for (const { min, max } of tiles) {
+    const size = distance(min, max);
+
+    total += size;
+    largest = Math.max(largest, size);
+  }
+
+  return Math.max((total / Math.max(1, tiles.length)) * 2, largest / 32, 1e-3);
+};
+
+const mayTouch = (one: Tile, two: Tile) =>
+  one.min[0] <= two.max[0] &&
+  two.min[0] <= one.max[0] &&
+  one.min[1] <= two.max[1] &&
+  two.min[1] <= one.max[1] &&
+  one.min[2] <= two.max[2] &&
+  two.min[2] <= one.max[2] &&
+  !one.spots.some((spot) => two.spots.includes(spot));
+
 export const crossingsOf = (surface: typeof Cage.Type) => {
   const tiles = tilesOf(surface);
   const { min, max } = boundsOf(surface.positions);
-  const cell = Math.max(distance(min, max) / 40, 1e-3);
+  const cell = cellFor(tiles);
+  const apart = Math.max(distance(min, max) / 40, 1e-3);
   const found: Vec3[] = [];
-  const checked = new Set<number>();
 
-  for (const ids of gridOf(tiles, cell).values()) {
+  const homeOf = (one: Tile, two: Tile) =>
+    ([0, 1, 2] as const)
+      .map((axis) => Math.floor(Math.max(one.min[axis], two.min[axis]) / cell))
+      .join(":");
+
+  for (const [home, ids] of gridOf(tiles, cell)) {
     for (const [place, a] of ids.entries()) {
-      for (const b of ids.slice(place + 1)) {
-        const key = a * tiles.length + b;
-        const one = item(tiles, a);
-        const two = item(tiles, b);
-        const touching = one.names.some((name) => two.names.includes(name));
+      const one = item(tiles, a);
 
-        if (!checked.has(key) && !touching) {
-          checked.add(key);
+      for (let next = place + 1; next < ids.length; next += 1) {
+        const two = item(tiles, item(ids, next));
+
+        if (mayTouch(one, two) && homeOf(one, two) === home) {
           const spot = crossingPoint(one, two);
 
           if (
             spot !== undefined &&
             found.length < REPORT_LIMIT &&
-            found.every((other) => distance(other, spot) > cell)
+            found.every((other) => distance(other, spot) > apart)
           ) {
             found.push(spot);
           }
@@ -438,40 +484,40 @@ export const crossingsOf = (surface: typeof Cage.Type) => {
 export const thinnestOf = (surface: typeof Cage.Type) => {
   const tiles = tilesOf(surface);
   const { min, max } = boundsOf(surface.positions);
-  const cell = Math.max(distance(min, max) / 30, 1e-3);
+  const cell = Math.max(cellFor(tiles), distance(min, max) / 400);
   const grid = gridOf(tiles, cell);
-  const stride = Math.max(1, Math.floor(tiles.length / 1500));
+  const normals = tiles.map(({ corners }) => triangleNormal(...corners));
   let best: { readonly mm: number; readonly at: Vec3 } | undefined;
 
-  for (let id = 0; id < tiles.length; id += stride) {
-    const tile = item(tiles, id);
-    const normal = triangleNormal(...tile.corners);
+  for (const [id, tile] of tiles.entries()) {
+    const normal = item(normals, id);
     const middle = mean(tile.corners);
     const start = sub(middle, scale(normal, 1e-4));
-    const seen = new Set<number>();
+    const reach = Math.min(best?.mm ?? Infinity, distance(min, max));
     let nearest = Infinity;
+    let last = "";
 
-    for (let step = 0; step < 60 && nearest === Infinity; step += 1) {
-      const here = sub(start, scale(normal, step * cell * 0.5));
-      const key = here.map((value) => Math.floor(value / cell)).join(":");
+    for (
+      let depth = 0;
+      depth <= reach + cell && nearest === Infinity;
+      depth += cell / 2
+    ) {
+      const here = sub(start, scale(normal, depth));
+      const key = `${Math.floor(here[0] / cell)}:${Math.floor(here[1] / cell)}:${Math.floor(here[2] / cell)}`;
 
-      for (const other of grid.get(key) ?? []) {
-        if (other !== id && !seen.has(other)) {
-          seen.add(other);
-
+      for (const other of key === last ? [] : (grid.get(key) ?? [])) {
+        if (other !== id && dot(item(normals, other), normal) < -0.3) {
           const share = segmentHits(
             start,
             sub(start, normal),
             item(tiles, other).corners
           );
 
-          const facing = triangleNormal(...item(tiles, other).corners);
-
-          if (share !== undefined && dot(facing, normal) < -0.3) {
-            nearest = Math.min(nearest, share);
-          }
+          nearest = Math.min(nearest, share ?? Infinity);
         }
       }
+
+      last = key;
     }
 
     if (nearest < (best?.mm ?? Infinity)) {
@@ -529,6 +575,100 @@ const flippedFaces = (topology: Topology) => {
   });
 };
 
+const cornersKey = (cage: typeof Cage.Type, face: readonly number[]) =>
+  face
+    .map((vertex) =>
+      positionOf(cage, vertex)
+        .map((value) => Math.round(value * 1e4))
+        .join(":")
+    )
+    .toSorted()
+    .join("|");
+
+const doubledFaces = (cage: typeof Cage.Type) => {
+  const met = new Set<string>();
+
+  return cage.faces.flatMap((face, id) => {
+    const key = cornersKey(cage, face);
+    const again = met.has(key);
+
+    met.add(key);
+
+    return again ? [id] : [];
+  });
+};
+
+const flatFaces = (cage: typeof Cage.Type) =>
+  cage.faces.flatMap((face, id) => {
+    const points = facePoints(cage, id);
+    const { min, max } = boundsOf(points);
+    const size = distance(min, max);
+
+    return Math.hypot(...newell(points)) <= size * size * 1e-6 ||
+      new Set(face).size < face.length
+      ? [id]
+      : [];
+  });
+
+const foldedEdges = (topology: Topology) =>
+  topology.edges.flatMap((_, edge) => {
+    const [one, two] = item(topology.edgeFaces, edge);
+
+    return one !== undefined &&
+      two !== undefined &&
+      item(topology.edgeFaces, edge).length === 2 &&
+      dot(faceNormal(topology.cage, one), faceNormal(topology.cage, two)) <
+        -0.9999
+      ? [edge]
+      : [];
+  });
+
+const insideOutShells = (topology: Topology) => {
+  const { cage } = topology;
+  const shellOf = new Map<number, number>();
+  const inverted: number[] = [];
+
+  for (const start of cage.faces.keys()) {
+    if (!shellOf.has(start)) {
+      const faces = [start];
+      let open = false;
+      let volume = 0;
+
+      shellOf.set(start, start);
+
+      for (const face of faces) {
+        const [first, ...others] = facePoints(cage, face);
+
+        for (const [place, point] of others.slice(0, -1).entries()) {
+          volume += dot(
+            first ?? [0, 0, 0],
+            cross(point, item(others, place + 1))
+          );
+        }
+
+        for (const edge of item(topology.faceEdges, face)) {
+          const beside = item(topology.edgeFaces, edge);
+
+          open ||= beside.length === 1;
+
+          for (const next of beside) {
+            if (!shellOf.has(next)) {
+              shellOf.set(next, start);
+              faces.push(next);
+            }
+          }
+        }
+      }
+
+      if (!open && volume < 0) {
+        inverted.push(...faces);
+      }
+    }
+  }
+
+  return inverted;
+};
+
 const some = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
@@ -560,7 +700,23 @@ export const checkCage = (
     item(topology.edgeFaces, edge).length > 2 ? [edge] : []
   );
 
-  const flipped = [...new Set(flippedFaces(topology))];
+  const whole = mirror ? topologyOf(mirrored(cage)) : topology;
+  const own = (id: number) => id < cage.faces.length;
+  const outside = [...new Set(insideOutShells(whole).filter(own))];
+
+  const flipped =
+    outside.length > 0 ? outside : [...new Set(flippedFaces(topology))];
+
+  const doubled = doubledFaces(cage);
+  const flat = flatFaces(cage);
+  const folded = foldedEdges(topology);
+
+  const walls = mirror
+    ? cage.faces.flatMap((face, id) =>
+        face.every((vertex) => onCentre(positionOf(cage, vertex))) ? [id] : []
+      )
+    : [];
+
   const open = borders(topology, mirror);
   const crossings = crossingsOf(surface);
   const counts = countsOf(cage);
@@ -590,6 +746,36 @@ export const checkCage = (
       : []),
     ...(flipped.length > 0
       ? [some(flipped.length, "face looks inside out", "faces look inside out")]
+      : []),
+    ...(doubled.length > 0
+      ? [
+          some(
+            doubled.length,
+            "face lies exactly on another",
+            "faces lie exactly on others"
+          ),
+        ]
+      : []),
+    ...(flat.length > 0
+      ? [some(flat.length, "face has no area", "faces have no area")]
+      : []),
+    ...(folded.length > 0
+      ? [
+          some(
+            folded.length,
+            "edge is folded flat, with one face lying on the next",
+            "edges are folded flat, with one face lying on the next"
+          ),
+        ]
+      : []),
+    ...(walls.length > 0
+      ? [
+          some(
+            walls.length,
+            "face is a wall on the middle line",
+            "faces are walls on the middle line"
+          ),
+        ]
       : []),
     ...(crossings.length > 0 ? ["the surface passes through itself"] : []),
   ];
@@ -622,6 +808,9 @@ export const checkCage = (
           )
         ),
       flippedFaces: flipped.slice(0, REPORT_LIMIT).map(middle),
+      uselessFaces: [...new Set([...doubled, ...flat, ...walls])]
+        .slice(0, REPORT_LIMIT)
+        .map(middle),
       rings: features.map((feature) => ringsRound(topology, feature, mirror)),
       symmetry: symmetryOf(cage, mirror),
       crossings: crossings.map((spot) => ({ at: roundVec(spot) })),
@@ -639,7 +828,13 @@ export const checkCage = (
         ])
       ),
       faces: new Map(
-        [...odd.map(({ id }) => id), ...flipped].map((id) => [id, badColour])
+        [
+          ...odd.map(({ id }) => id),
+          ...flipped,
+          ...doubled,
+          ...flat,
+          ...walls,
+        ].map((id) => [id, badColour])
       ),
     },
   };

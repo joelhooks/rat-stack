@@ -200,6 +200,15 @@ export const OutlineGap = Schema.Struct({
   meanMm: Schema.Finite,
   overlapPercent: Schema.Finite,
   worst: Schema.Array(Spot),
+  missing: Schema.Struct({
+    meanMm: Schema.Finite,
+    worst: Schema.Array(
+      Schema.Struct({ mm: Schema.Finite, at: Schema.String })
+    ),
+  }).annotate({
+    description:
+      "Measured the other way, from the picture's outline to the model's. This is where a part the model lacks shows up.",
+  }),
 }).annotate({
   description:
     "How far the model's outline sits from the picture's, in millimetres, and where it is worst.",
@@ -316,13 +325,19 @@ export const measureOutline = (
 ): typeof OutlineGap.Type | undefined => {
   const mine = cellsOf(cage, plate.view, frame);
   const theirs = plateCells(plate, frame);
-  const { nearest } = nearestRim(rimOf(theirs, frame), frame);
+  const pictured = rimOf(theirs, frame);
+
+  if (pictured.length === 0) {
+    return undefined;
+  }
+
+  const { nearest } = nearestRim(pictured, frame);
   const { right, up } = cameraOf(plate.view);
 
-  const countedGap = (place: number) => {
+  const countedGap = (place: number, goals: Int32Array = nearest) => {
     const x = place % frame.width;
     const y = Math.floor(place / frame.width);
-    const goal = item(nearest, place);
+    const goal = item(goals, place);
     const [across, height] = toWorld(frame, x, y);
 
     const known: typeof Point.Type = {
@@ -344,43 +359,64 @@ export const measureOutline = (
 
   const openings = openingCells(cage, plate.view, frame);
 
-  const counted = rimOf(mine, frame).filter((place) => {
-    if (openings[place] === 1) {
-      return false;
-    }
-
+  const seen = (place: number) => {
     const [px, py] = toPixel(
       plate,
       ...toWorld(frame, place % frame.width, Math.floor(place / frame.width))
     );
 
     return !isIgnored(plate, px, py);
-  });
+  };
+
+  const own = rimOf(mine, frame);
+  const counted = own.filter((place) => openings[place] !== 1 && seen(place));
 
   if (counted.length === 0) {
     return undefined;
   }
 
-  const spots = counted
-    .map((place) => ({
-      place,
-      x: place % frame.width,
-      y: Math.floor(place / frame.width),
-      gap: countedGap(place),
-    }))
-    .toSorted((a, b) => b.gap - a.gap);
+  const ranked = (places: readonly number[], goals: Int32Array) =>
+    places
+      .map((place) => ({
+        place,
+        x: place % frame.width,
+        y: Math.floor(place / frame.width),
+        gap: countedGap(place, goals),
+      }))
+      .toSorted((a, b) => b.gap - a.gap);
+
+  type Ranked = ReturnType<typeof ranked>;
 
   const apart = Math.max(frame.width, frame.height) / 8;
-  const worst: typeof spots = [];
 
-  for (const spot of spots) {
-    if (
-      worst.length < WORST &&
-      worst.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > apart)
-    ) {
-      worst.push(spot);
+  const worstOf = (all: Ranked) => {
+    const kept: Ranked[number][] = [];
+
+    for (const spot of all) {
+      if (
+        kept.length < WORST &&
+        kept.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > apart)
+      ) {
+        kept.push(spot);
+      }
     }
-  }
+
+    return kept;
+  };
+
+  const meanOf = (all: Ranked) => {
+    let total = 0;
+
+    for (const { gap } of all) {
+      total += gap;
+    }
+
+    return round((total / Math.max(1, all.length)) * frame.mmPerCell);
+  };
+
+  const spots = ranked(counted, nearest);
+
+  const absent = ranked(pictured.filter(seen), nearestRim(own, frame).nearest);
 
   let both = 0;
   let either = 0;
@@ -400,15 +436,19 @@ export const measureOutline = (
   return {
     view: plate.view,
     form,
-    meanMm: round(
-      (spots.reduce((total, { gap }) => total + gap, 0) / spots.length) *
-        frame.mmPerCell
-    ),
+    meanMm: meanOf(spots),
     overlapPercent: round((both / Math.max(1, either)) * 100),
-    worst: worst.map(({ x, y, gap, place }) => ({
+    worst: worstOf(spots).map(({ x, y, gap, place }) => ({
       mm: round(gap * frame.mmPerCell),
       side: theirs[place] === 1 ? "falls short" : "sticks out",
       at: labelSpot(plate.view, ...toWorld(frame, x, y)),
     })),
+    missing: {
+      meanMm: meanOf(absent),
+      worst: worstOf(absent).map(({ x, y, gap }) => ({
+        mm: round(gap * frame.mmPerCell),
+        at: labelSpot(plate.view, ...toWorld(frame, x, y)),
+      })),
+    },
   };
 };

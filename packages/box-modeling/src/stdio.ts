@@ -6,16 +6,24 @@ import { McpProtocol, McpServer } from "effect/ai";
 import { Base64 } from "effect/encoding";
 
 import { BakuConfig, bakuEngine } from "./baku.js";
+import { commandMessenger, MessengerConfig } from "./command-messenger.js";
 import type { Picture } from "./contracts.js";
 import type { ModelEngine } from "./engine.js";
 import { benchFilesLayer, FolderConfig } from "./files.js";
 import { boxCodeMode, boxTools } from "./index.js";
+import { LedgerConfig, ledgerLayer, soloLedger } from "./ledger.js";
+import type { Ledger } from "./ledger.js";
+import { noMessenger } from "./messenger.js";
+import type { Messenger } from "./messenger.js";
+import { sharingTools } from "./sharing-tools.js";
 import { Workbench } from "./workbench.js";
 
 export const HostConfig = Schema.Struct({
   engine: BakuConfig,
   folders: FolderConfig,
   codeMode: Schema.optionalKey(Schema.Boolean),
+  shared: Schema.optionalKey(LedgerConfig),
+  messenger: Schema.optionalKey(MessengerConfig),
 });
 
 const decodeHost = Schema.decodeUnknownEffect(
@@ -84,6 +92,12 @@ const content = {
   box_checkpoint: contentOf,
   box_undo: contentOf,
   box_save: textOf,
+  box_import: contentOf,
+  box_who: textOf,
+  box_claim: textOf,
+  box_ask: textOf,
+  box_share_seam: textOf,
+  box_note: textOf,
 } as const;
 
 export const boxToolServer = McpServer.toolkit(boxTools.toolkit, {
@@ -97,17 +111,23 @@ const codeServer = McpServer.toolkit(boxCodeMode.toolkit).pipe(
   )
 );
 
-export const boxBench = <E, R>(engine: Layer.Layer<ModelEngine, E, R>) =>
+export const boxBench = <E, R, E2, R2 = never>(
+  engine: Layer.Layer<ModelEngine, E, R>,
+  ledger: Layer.Layer<Ledger, E2>,
+  messenger: Layer.Layer<Messenger, never, R2>
+) =>
   Layer.mergeAll(
-    Workbench.layer.pipe(Layer.provide(engine)),
+    Workbench.layer.pipe(Layer.provide(engine), Layer.provide(ledger)),
+    messenger,
     Authorize.allowAll,
     Approval.denyAll
   );
 
 export const boxStdio = (config: typeof HostConfig.Type) =>
-  (config.codeMode === true
-    ? Layer.mergeAll(boxToolServer, codeServer)
-    : boxToolServer
+  Layer.mergeAll(
+    boxToolServer,
+    config.codeMode === true ? codeServer : Layer.empty,
+    config.shared === undefined ? Layer.empty : sharingTools(config.shared)
   ).pipe(
     Layer.provide(
       McpServer.layerStdio({
@@ -117,9 +137,13 @@ export const boxStdio = (config: typeof HostConfig.Type) =>
       })
     ),
     Layer.provide(
-      boxBench(bakuEngine(config.engine)).pipe(
-        Layer.provide(benchFilesLayer(config.folders))
-      )
+      boxBench(
+        bakuEngine(config.engine),
+        config.shared === undefined ? soloLedger : ledgerLayer(config.shared),
+        config.messenger === undefined
+          ? noMessenger
+          : commandMessenger(config.messenger)
+      ).pipe(Layer.provide(benchFilesLayer(config.folders)))
     ),
     Layer.provide(Layer.succeed(Logger.LogToStderr, true)),
     Layer.provide(NodeServices.layer)

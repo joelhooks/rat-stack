@@ -4,6 +4,8 @@ import { Approval, Authorize, toHttpApi } from "@rat-stack/capability";
 import { layerSubprocess } from "@rat-stack/capability/sandbox-node";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { McpServer } from "effect/ai";
+import { Etag, HttpPlatform } from "effect/http";
+import { HttpApiTest } from "effect/http-api";
 import { decode, encode } from "fast-png";
 
 import {
@@ -179,17 +181,51 @@ it.effect(
     }).pipe(Effect.scoped)
 );
 
-it.effect("HTTP can be projected, and every route asks the host's policy", () =>
-  Effect.sync(() => {
-    const http = toHttpApi("Box", boxCapabilities);
+const webServices = Layer.mergeAll(
+  Etag.layerWeak,
+  HttpPlatform.layer.pipe(Layer.provide(NodeServices.layer))
+).pipe(Layer.provideMerge(Etag.layerWeak));
 
-    expect(http.layer).toBeDefined();
-    expect(
-      boxCapabilities.every(
-        ({ contract }) => contract.authorization?.action === "box.model"
-      )
-    ).toBe(true);
-  })
+const overHttp = Effect.fnUntraced(function* overHttp(
+  policy: typeof Authorize.allowAll
+) {
+  const { bench, support } = mount(policy);
+  const http = toHttpApi("Box", boxCapabilities);
+
+  yield* Effect.gen(function* everyKind() {
+    const { capabilities: routes } = yield* HttpApiTest.groups(http.api, [
+      "capabilities",
+    ]);
+
+    const refusals = yield* Effect.all([
+      Effect.flip(routes.box_open({ payload: {} })),
+      Effect.flip(routes.box_add({ payload: box })),
+      Effect.flip(routes.box_save({ payload: { name: "taken" } })),
+      Effect.flip(routes.box_who({ payload: {} })),
+      Effect.flip(routes.box_undo({ payload: {} })),
+    ]);
+
+    expect(refusals.map(({ _tag }) => _tag)).toEqual(
+      refusals.map(() => "AuthorizationDenied")
+    );
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      http.layer.pipe(Layer.provideMerge(Layer.merge(support, webServices)))
+    )
+  );
+
+  expect(bench.engine.calls).toEqual([]);
+  expect(bench.files.models.size).toBe(0);
+});
+
+it.effect(
+  "over HTTP every call is refused, and nothing starts or is written",
+  () =>
+    Effect.gen(function* http() {
+      yield* overHttp(Authorize.denyAll);
+      yield* overHttp(Authorize.allowAll);
+    })
 );
 
 it.effect("the tools never reach the engine's adapter by import", () =>

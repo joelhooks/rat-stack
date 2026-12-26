@@ -21,6 +21,11 @@ if (verb === "session.shutdown") {
   say(JSON.stringify({ result: {} }));
 } else if (mode === "slow") {
   await setTimeout(60_000);
+} else if (mode === "stubborn") {
+  process.on("SIGTERM", () => {
+    appendFileSync(log, `${session} ignored\n`);
+  });
+  await setTimeout(20_000);
 } else if (mode === "broken") {
   process.stderr.write(
     JSON.stringify({

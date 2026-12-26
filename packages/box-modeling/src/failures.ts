@@ -1,6 +1,8 @@
 /* oxlint-disable eslint/max-classes-per-file -- One tag per reason; together they are the cartridge's failure vocabulary. */
 import { Schema } from "effect";
 
+import { StoreBroken, StoreBusy } from "./store-failures.js";
+
 export class NoModel extends Schema.TaggedError<
   NoModel,
   { readonly brand: unique symbol }
@@ -103,7 +105,68 @@ export class SeamHeld extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("SeamHeld", { ring: Schema.String, points: Schema.Int }) {
   override get message() {
-    return `That move would remove ${this.points} locked points of "${this.ring}". Nothing changed. Fix: leave those points out, or unlock the name with \`box_name\` if it is yours to change.`;
+    return `That move would move or remove ${this.points} locked points of "${this.ring}". Nothing changed. Fix: leave those points out, or unlock the name with \`box_name\` if it is yours to change.`;
+  }
+}
+
+const Picture = Schema.NullOr(Schema.String);
+
+const seeIt = (picture: string | null) =>
+  picture === null ? "" : ` The model as it is now: ${picture}`;
+
+export class StaleRevision extends Schema.TaggedError<
+  StaleRevision,
+  { readonly brand: unique symbol }
+>()("StaleRevision", {
+  by: Schema.String,
+  did: Schema.String,
+  revision: Schema.Int,
+  parts: Schema.Array(Schema.String),
+  picture: Picture,
+}) {
+  override get message() {
+    return `${this.by} got there first: "${this.did}", revision ${this.revision}, changed parts this move uses (${this.parts.slice(0, 6).join(", ")}). Nothing changed. Fix: look again, then redo the move on what is there now.${seeIt(this.picture)}`;
+  }
+}
+
+export class RegionClaimed extends Schema.TaggedError<
+  RegionClaimed,
+  { readonly brand: unique symbol }
+>()("RegionClaimed", {
+  region: Schema.String,
+  by: Schema.String,
+  until: Schema.Finite,
+  picture: Picture,
+}) {
+  override get message() {
+    return `${this.by} is working in "${this.region}". Nothing changed. Fix: work elsewhere, or ask them with \`box_ask\`.${seeIt(this.picture)}`;
+  }
+}
+
+export class SeamNeedsBoth extends Schema.TaggedError<
+  SeamNeedsBoth,
+  { readonly brand: unique symbol }
+>()("SeamNeedsBoth", {
+  seam: Schema.String,
+  waitingFor: Schema.Array(Schema.String),
+  picture: Picture,
+}) {
+  override get message() {
+    return `The seam "${this.seam}" moves only when both sides agree, and ${this.waitingFor.join(" and ")} hasn't. Nothing changed. Fix: leave the seam's points out, or ask with \`box_ask\`.${seeIt(this.picture)}`;
+  }
+}
+
+export class BuiltOn extends Schema.TaggedError<
+  BuiltOn,
+  { readonly brand: unique symbol }
+>()("BuiltOn", {
+  by: Schema.String,
+  did: Schema.String,
+  revision: Schema.Int,
+  picture: Picture,
+}) {
+  override get message() {
+    return `That can't be undone: ${this.by} has built on it since ("${this.did}", revision ${this.revision}). Nothing changed. Fix: ask them, or make a new move that puts it right.${seeIt(this.picture)}`;
   }
 }
 
@@ -157,6 +220,12 @@ export const PickFailure = Schema.Union([
 ]);
 
 export const BoxFailure = Schema.Union([
+  StaleRevision,
+  RegionClaimed,
+  SeamNeedsBoth,
+  BuiltOn,
+  StoreBusy,
+  StoreBroken,
   NoModel,
   NothingThere,
   TwoAnswers,

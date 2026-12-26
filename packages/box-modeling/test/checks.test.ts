@@ -69,6 +69,12 @@ describe("the topology check", () => {
     expect(check(apart).crossings).toEqual([]);
   });
 
+  it("copes with one far piece beside a dense part", () => {
+    const report = check(joinCages(cube(10, 24), shifted(cube(4, 1), 4000)));
+
+    expect(report.verdict).toContain("Clean");
+  });
+
   it("starts from a point where faces meet, and finds the four rings round a box's sides", () => {
     const { rings } = checkCage(cube(10, 4), cube(10, 4), false, [
       { name: "middle", at: { x: 0, y: -5, z: 0 } },
@@ -93,6 +99,65 @@ describe("the topology check", () => {
     ]).report;
 
     expect(rings.map(({ cleanRings }) => cleanRings)).toEqual([3]);
+  });
+});
+
+const turned = (cage: typeof Cage.Type): typeof Cage.Type => ({
+  ...cage,
+  faces: cage.faces.map((face) => face.toReversed()),
+});
+
+const halfSaid = (cage: typeof Cage.Type) =>
+  checkCage(cage, mirrored(cage), true, []).report.verdict;
+
+describe("what the check used to call clean", () => {
+  const box = cube(10, 2);
+
+  const strip: typeof Cage.Type = {
+    positions: [0, 1, 2, 1].flatMap((x) => [
+      [x, 0, 0] as const,
+      [x, 1, 0] as const,
+    ]),
+    faces: [
+      [0, 2, 3, 1],
+      [2, 4, 5, 3],
+      [4, 6, 7, 5],
+    ],
+  };
+
+  it.each([
+    ["the same box twice", joinCages(box, box), "lie exactly on others"],
+    ["a box turned inside out", turned(box), "24 faces look inside out"],
+    [
+      "one box of two turned inside out",
+      joinCages(box, turned(shifted(box, 30))),
+      "24 faces look inside out",
+    ],
+    [
+      "a squashed box",
+      {
+        ...box,
+        positions: box.positions.map(([x, y]) => [x, y, 0] as const),
+      },
+      "have no area",
+    ],
+    ["a strip folded back on itself", strip, "folded flat"],
+  ])("%s", (_, cage, said) => {
+    expect(check(cage).verdict).toContain(said);
+  });
+
+  it("a wall on the middle line, and a half that is inside out, under a mirror", () => {
+    const half = halfOf(box) ?? box;
+
+    const wall = half.positions.flatMap(([x], vertex) =>
+      x === 0 ? [vertex] : []
+    );
+
+    const closed = { ...half, faces: [...half.faces, wall.slice(0, 4)] };
+
+    expect(halfSaid(half)).toContain("Clean");
+    expect(halfSaid(closed)).toContain("wall on the middle line");
+    expect(halfSaid(turned(half))).toContain("look inside out");
   });
 });
 
