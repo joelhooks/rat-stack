@@ -13,6 +13,7 @@ import {
 } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
+import { notBy } from "../src/commit-rule.js";
 import { ModelEngine } from "../src/engine.js";
 import type { BoxFailure } from "../src/failures.js";
 import {
@@ -46,6 +47,7 @@ import { applyAll } from "../src/patch.js";
 import type { Form } from "../src/patch.js";
 import { name } from "../src/seams.js";
 import { Pick } from "../src/select.js";
+import type { SharedState } from "../src/shared-model.js";
 import { importPart } from "../src/sharing.js";
 import { item } from "../src/vector.js";
 import { putSkeleton, putWeights } from "../src/weights.js";
@@ -212,11 +214,11 @@ type Agent = Effect.Success<ReturnType<typeof openAgent>>;
 
 const readerOf = (file: string) =>
   Layer.build(ledgerLayer({ file, model: "m", agent: "reader" })).pipe(
-    Effect.map((context) =>
-      Context.get(context, Ledger)
-        .since(0)
-        .pipe(Effect.map(({ moves }) => moves))
-    )
+    Effect.map((context) => {
+      const { since, facts } = Context.get(context, Ledger);
+
+      return { read: since(0).pipe(Effect.map(({ moves }) => moves)), facts };
+    })
   );
 
 const at = (z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, z, 1];
@@ -389,6 +391,45 @@ const boneless = ({ points, skeleton, weights }: Form) => {
           )
         : []
     )
+  );
+};
+
+const misjudged = (
+  history: readonly LandedMove[],
+  stamps: (typeof SharedState.Type)["points"]
+) => {
+  const trails = new Map<string, readonly { by: string; revision: number }[]>();
+
+  const earlier = new Map<
+    string,
+    readonly { by: string; revision: number }[]
+  >();
+
+  for (const { patch, revision, by, undoes } of history) {
+    for (const { id } of patch.points) {
+      const trail = trails.get(id) ?? [];
+
+      earlier.set(`${id} ${revision}`, trail);
+      trails.set(
+        id,
+        undoes === null
+          ? [...trail, { by, revision }]
+          : (earlier.get(`${id} ${undoes}`) ?? [])
+      );
+    }
+  }
+
+  return [...trails].flatMap(([id, trail]) =>
+    trail.length === 0
+      ? []
+      : ["ann", "bea", "cyd"].flatMap((agent) => {
+          const real = trail.findLast(({ by }) => by !== agent)?.revision;
+          const said = notBy(stamps[id], agent)?.changed;
+
+          return real === said
+            ? []
+            : [`${id} for ${agent}: ${said ?? "none"}, not ${real ?? "none"}`];
+        })
   );
 };
 
@@ -584,7 +625,7 @@ it.effect.prop(
         yield* act(openModel({ part: "low" }));
       }
 
-      const read = yield* readerOf(file);
+      const { read, facts } = yield* readerOf(file);
       let landed = (yield* read).length;
 
       for (const [count, turn] of history.entries()) {
@@ -629,6 +670,7 @@ it.effect.prop(
           ...erased(moves),
           ...undermined(moves),
           ...boneless(newcomer.form),
+          ...misjudged(moves, (yield* facts).points),
         ];
 
         expect(wrongs, wrongs.join("; ")).toHaveLength(0);

@@ -78,7 +78,7 @@ const contentOf = (stamp: StampOf): Content =>
     ...(stamp.other === undefined ? undefined : { other: stamp.other }),
   };
 
-const notBy = (stamp: StampOf | undefined, name: string) => {
+export const notBy = (stamp: StampOf | undefined, name: string) => {
   const content = stamp === undefined ? undefined : contentOf(stamp);
 
   return content === undefined || content.by === name
