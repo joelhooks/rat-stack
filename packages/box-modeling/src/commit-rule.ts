@@ -153,12 +153,15 @@ const inPlaceAt = (stamp: StampOf, value: number, revision: number) => {
   );
 };
 
+const holeOf = (corners: readonly string[]) => corners.toSorted().join("|");
+
 interface Touch {
   readonly table: "points" | "faces" | "names";
   readonly id: string;
   readonly gone: boolean;
   readonly corners: readonly string[];
   readonly part?: string;
+  readonly hole?: string;
   readonly locked?: boolean;
   readonly joints?: Readonly<Record<string, readonly string[]>>;
 }
@@ -239,11 +242,12 @@ export const touchesOf = (state: State, patch: Written): readonly Touch[] => [
     gone: now === null,
     corners: [],
   })),
-  ...patch.faces.map(({ id, now, part }) => ({
+  ...patch.faces.map(({ id, was, now, part }) => ({
     table: "faces" as const,
     id,
     gone: now === null,
     corners: now ?? [],
+    ...(now === null && was !== null ? { hole: holeOf(was) } : undefined),
     ...(part === undefined ? undefined : { part }),
   })),
   ...patch.names.map(({ name, now }) => ({
@@ -428,90 +432,80 @@ const standingOn = (change: Change) => {
   };
 };
 
-const pairsOf = (corners: readonly string[]) =>
-  corners.map((corner, at) =>
-    [corner, corners[(at + 1) % corners.length] ?? corner].toSorted().join("|")
+const placesOf = (corners: readonly string[]) => [
+  `hole ${holeOf(corners)}`,
+  ...corners.map(
+    (corner, at) => `${corner}>${corners[(at + 1) % corners.length] ?? corner}`
+  ),
+];
+
+interface Placed {
+  readonly id: string;
+  readonly stamp: StampOf | undefined;
+  readonly value: number;
+  readonly comes: boolean;
+}
+
+const stoodTogether = (faces: readonly Placed[]) => {
+  const latestOf = Math.max(...faces.map(({ value }) => value));
+
+  return faces.every(
+    ({ stamp, value }) =>
+      stamp !== undefined && inPlaceAt(stamp, value, latestOf)
   );
-
-const holeOf = (corners: readonly string[]) => corners.toSorted().join("|");
-
-const metBefore = (
-  { state }: Change,
-  id: string,
-  stamp: StampOf,
-  { before }: typeof Landed.Type
-) => {
-  const mine = state.faces[id];
-  const was = before.faces[id];
-
-  if (mine === undefined || was === undefined || was === null) {
-    return false;
-  }
-
-  const [ours, theirs] = [valueOf(was), valueOf(stamp)];
-  const later = Math.max(ours, theirs);
-
-  return inPlaceAt(mine, ours, later) && inPlaceAt(stamp, theirs, later);
 };
 
 const crowdedSince = (
-  change: Change,
+  { state, patch }: Change,
   { name }: Who,
   { base, undoes }: Kind
 ): readonly Concern[] => {
-  const { state, patch } = change;
+  const wrote = new Set(patch.faces.map(({ id }) => id));
+  const places = new Map<string, Placed[]>();
 
-  const brought = patch.faces.flatMap(({ id, now }) =>
-    now === null ? [] : [{ id, corners: now }]
-  );
+  for (const { id, now } of patch.faces) {
+    const was = undoes?.before.faces[id];
 
-  if (brought.length === 0) {
+    for (const place of placesOf(now ?? [])) {
+      if (now !== null) {
+        places.set(place, [
+          ...(places.get(place) ?? []),
+          {
+            id,
+            stamp: state.faces[id],
+            value: was === undefined || was === null ? 0 : valueOf(was),
+            comes: true,
+          },
+        ]);
+      }
+    }
+  }
+
+  if (places.size === 0) {
     return [];
   }
 
-  const wrote = new Set(patch.faces.map(({ id }) => id));
-
-  const standing = Object.entries(state.faces).filter(
-    ([id, { gone }]) => !gone && !wrote.has(id)
-  );
-
-  const uses = new Map<string, number>();
-
-  for (const side of [
-    ...standing.map(([, { corners }]) => corners),
-    ...brought.map(({ corners }) => corners),
-  ].flatMap(pairsOf)) {
-    uses.set(side, (uses.get(side) ?? 0) + 1);
+  for (const [id, stamp] of Object.entries(state.faces)) {
+    if (!stamp.gone && !wrote.has(id)) {
+      for (const place of placesOf(stamp.corners)) {
+        places
+          .get(place)
+          ?.push({ id, stamp, value: valueOf(stamp), comes: false });
+      }
+    }
   }
 
-  const full = (corners: readonly string[]) =>
-    pairsOf(corners).filter((side) => (uses.get(side) ?? 0) > 2);
-
-  const mine = brought.map(({ id, corners }) => ({
-    id,
-    places: new Set([`hole ${holeOf(corners)}`, ...full(corners)]),
-  }));
-
-  const taken = new Set(mine.flatMap(({ places }) => [...places]));
-
-  return standing.flatMap(([id, stamp]) => {
-    const shared = [
-      `hole ${holeOf(stamp.corners)}`,
-      ...full(stamp.corners),
-    ].filter((place) => taken.has(place));
-
-    const crowds =
-      shared.length > 0 &&
-      (undoes === null
-        ? !isAsItWas(stamp, base)
-        : mine.some(
-            (one) =>
-              shared.some((place) => one.places.has(place)) &&
-              !metBefore(change, one.id, stamp, undoes)
-          ));
-
-    return crowds ? [blamed(id, stamp, name, undoes?.revision ?? base)] : [];
-  });
+  return [...places.values()].flatMap((faces) =>
+    undoes !== null && stoodTogether(faces)
+      ? []
+      : faces.flatMap(({ id, stamp, comes }) =>
+          comes ||
+          stamp === undefined ||
+          (undoes === null && isAsItWas(stamp, base))
+            ? []
+            : [blamed(id, stamp, name, undoes?.revision ?? base)]
+        )
+  );
 };
 
 const locksOn = ({ state, patch }: Change) => {
@@ -576,6 +570,22 @@ const underneath = (
   });
 };
 
+const openedHoles = ({ state, patch }: Change) => {
+  const filled = new Set(
+    patch.faces.flatMap(({ was, now }) =>
+      was === null && now !== null ? [holeOf(now)] : []
+    )
+  );
+
+  return filled.size === 0
+    ? []
+    : Object.entries(state.faces).flatMap(([id, stamp]) =>
+        stamp.hole !== undefined && filled.has(stamp.hole)
+          ? [{ id, stamp }]
+          : []
+      );
+};
+
 const replacedFrom = (
   change: Change,
   since: number,
@@ -587,6 +597,7 @@ const replacedFrom = (
       stamp: stampOf(change, touch),
     })),
     ...standingOn(change).layers,
+    ...openedHoles(change),
   ].flatMap(({ id, stamp }) => {
     const theirs = theirsSince(stamp, name, since);
 
@@ -849,7 +860,8 @@ export const objectionTo = (
   );
 };
 
-const optionalsOf = ({ part, joints }: Touch) => ({
+const optionalsOf = ({ part, joints, hole }: Touch) => ({
+  ...(hole === undefined ? undefined : { hole }),
   ...(part === undefined ? undefined : { part }),
   ...(joints === undefined ? undefined : { joints }),
 });
@@ -896,7 +908,7 @@ const holderOf = (
       ? undefined
       : last?.holders?.findLast(({ since }) => since <= replaces)?.by;
 
-  return locked === true ? (holding ?? then ?? by) : undefined;
+  return locked === true ? (then ?? holding ?? by) : undefined;
 };
 
 const lockedBy = (

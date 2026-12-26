@@ -795,16 +795,29 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
   const refused = Effect.fnUntraced(function* refused(
     open: Bench,
     refusal: CommitRefusal,
-    goingBack: boolean
+    backTo: number | null
   ) {
     const picture = yield* freshPicture(open).pipe(
       Effect.orElseSucceed(() => null)
     );
 
+    const yoursSince =
+      backTo === null
+        ? null
+        : yield* ledger.facts.pipe(
+            Effect.map(
+              ({ agents }) =>
+                (agents[ledger.agent]?.moves ?? []).filter(
+                  (move) => move.revision > backTo
+                ).length
+            ),
+            Effect.orElseSucceed(() => null)
+          );
+
     return yield* Match.valueTags(refusal, {
       StaleRevision: ({ by, did, revision, parts }) =>
         Effect.fail(
-          new StaleRevision({ by, did, revision, parts, goingBack, picture })
+          new StaleRevision({ by, did, revision, parts, yoursSince, picture })
         ),
       RegionClaimed: ({ by, region, until }) =>
         Effect.fail(new RegionClaimed({ by, region, until, picture })),
@@ -832,7 +845,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       "did" | "patch" | "undoes" | "place" | "replaces" | "blind"
     >,
     looked: readonly number[],
-    goingBack: boolean
+    backTo: number | null
   ) {
     return yield* ledger
       .commit({
@@ -855,7 +868,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
             "MorphApproved",
             "Unknown",
           ],
-          (refusal: CommitRefusal) => refused(open, refusal, goingBack)
+          (refusal: CommitRefusal) => refused(open, refusal, backTo)
         )
       );
   });
@@ -933,7 +946,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         ...(replaces === undefined ? undefined : { replaces }),
       },
       [],
-      goesBack
+      goesBack ? (replaces ?? null) : null
     );
 
     const next = yield* afterLanding(open, revision);
@@ -1086,7 +1099,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         ...(replaces === undefined ? { blind: true } : { replaces }),
       },
       [],
-      false
+      null
     );
 
     const next = yield* afterLanding(open, revision);
@@ -1158,7 +1171,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         ...(replaces === undefined ? { blind: true } : { replaces }),
       },
       [],
-      false
+      null
     );
 
     yield* afterLanding(open, revision);
@@ -1222,7 +1235,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         ...(replaces === undefined ? { blind: true } : { replaces }),
       },
       [],
-      false
+      null
     );
 
     const next = yield* afterLanding(open, revision);
@@ -1418,7 +1431,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
           place: null,
         },
         [],
-        false
+        null
       ).pipe(Effect.result);
 
       if (Result.isFailure(undone)) {

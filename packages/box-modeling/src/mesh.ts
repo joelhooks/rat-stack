@@ -136,15 +136,36 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
       staying.has(name) ? [] : [locked ? `${name} (it was locked)` : name]
     );
 
+    const regrouped = [...names].flatMap(([name, { vertices }]) => {
+      const was = model.names.get(name);
+      const held = new Set(vertices.map((vertex) => item(order, vertex)));
+
+      const same =
+        was?.vertices.length === held.size &&
+        was.vertices.every((vertex) =>
+          held.has(homes.get(item(model.points, vertex)) ?? -1)
+        );
+
+      return was?.locked !== true || same
+        ? []
+        : [held.size === 0 ? `${name} (no points now)` : name];
+    });
+
     return Effect.succeed({
       did: `Put in ${input.name}: ${added} points added, ${removed} removed, ${cage.faces.length} faces`,
       movesLocked: true,
-      notes:
-        dropped.length === 0
+      notes: [
+        ...(dropped.length === 0
           ? []
           : [
-              `This took away names the file doesn't have: ${dropped.join(", ")}. box_undo brings them back`,
-            ],
+              `This took away names the file doesn't have: ${dropped.join(", ")}. box_undo brings them back, if it is your very next move`,
+            ]),
+        ...(regrouped.length === 0
+          ? []
+          : [
+              `This changed which points these locked names hold: ${regrouped.join(", ")}`,
+            ]),
+      ],
       alone: true,
       ...(madeOn === undefined ? undefined : { replaces: madeOn }),
       model: {

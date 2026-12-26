@@ -91,6 +91,8 @@ const Turn = Schema.Struct({
     "guard",
     "try again",
     "take turns",
+    "old file",
+    "flap",
   ]),
   spot: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 400 })),
   yes: Schema.Boolean,
@@ -194,9 +196,35 @@ const openAgent = Effect.fnUntraced(function* openAgent(
   );
 
   const blamed: string[] = [];
+  const refused: Refusal[] = [];
+  const kept = { at: 0 };
 
   const act = <A, E>(work: Effect.Effect<A, E, Workbench>) =>
     work.pipe(
+      Effect.tapError((failure) =>
+        Effect.gen(function* note() {
+          const undo = Schema.is(BuiltOn)(failure);
+
+          if (
+            undo ||
+            (Schema.is(StaleRevision)(failure) && failure.yoursSince !== null)
+          ) {
+            const bench = yield* Workbench;
+
+            yield* Effect.ignore(bench.whole());
+
+            const { revision } = yield* bench.current();
+
+            refused.push({
+              by: agent,
+              undo,
+              at: revision,
+              since: kept.at,
+              said: String(failure),
+            });
+          }
+        })
+      ),
       Effect.provide(context),
       Effect.tapError((failure) =>
         Effect.sync(() => {
@@ -213,6 +241,8 @@ const openAgent = Effect.fnUntraced(function* openAgent(
     agent,
     models: files.models,
     blamed,
+    refused,
+    kept,
     blind: new Set<number>(),
     act,
     whole: act(
@@ -270,7 +300,30 @@ const face = (id: string) => [
 
 const bare = (id: string) => id.replace(/R$/u, "");
 
-const written = ({ patch }: LandedMove) => [
+const keyOf = (corners: readonly string[]) =>
+  `hole ${corners.toSorted().join(" ")}`;
+
+const holesIn = (faces: LandedMove["patch"]["faces"]) => {
+  const opened = new Set(
+    faces.flatMap(({ was }) => (was === null ? [] : [keyOf(was)]))
+  );
+
+  const filled = new Set(
+    faces.flatMap(({ now }) => (now === null ? [] : [keyOf(now)]))
+  );
+
+  return [
+    ...[...opened].flatMap((key) =>
+      filled.has(key) ? [] : [{ key, now: null }]
+    ),
+    ...[...filled].flatMap((key) =>
+      opened.has(key) ? [] : [{ key, now: "filled" }]
+    ),
+  ];
+};
+
+const written = ({ patch, undoes }: LandedMove) => [
+  ...(undoes === null ? holesIn(patch.faces) : []),
   ...patch.points.map(({ id, now }) => ({ key: id, now })),
   ...patch.faces.map(({ id, now }) => ({ key: `face ${id}`, now })),
   ...patch.names.map(({ name: key, now }) => ({ key: `name ${key}`, now })),
@@ -359,7 +412,7 @@ const erased = (history: readonly LandedMove[]) => {
 const undermined = (history: readonly LandedMove[]) => {
   const layers = new Map<string, { by: string; point: string }>();
   const values = new Map<string, Said[]>();
-  const locks = holdersOf(history);
+  const books = lockBooks(history);
 
   return history.flatMap((move) => {
     const gone = new Set(
@@ -378,14 +431,12 @@ const undermined = (history: readonly LandedMove[]) => {
         )
       : [];
 
-    const forced = [...locks].flatMap(([key, held]) => {
-      const lock = held.findLast(({ revision }) => revision < move.revision);
-      const by = lock?.by ?? move.by;
-
-      return by !== move.by && lock?.points.some((id) => moved.has(id)) === true
-        ? [`${move.did}, by ${move.by}, moved ${by}'s locked ${key}`]
-        : [];
-    });
+    const forced = [...locksAt(books, move.revision - 1)].flatMap(
+      ([key, { by, points }]) =>
+        by !== move.by && points.some((id) => moved.has(id))
+          ? [`${move.did}, by ${move.by}, moved ${by}'s locked ${key}`]
+          : []
+    );
 
     for (const { name: key, points } of [
       ...(move.patch.morphs ?? []),
@@ -547,30 +598,29 @@ const trampled = (history: readonly LandedMove[], blind: ReadonlySet<number>) =>
       : []
   );
 
+const tally = (all: Map<string, number>, ids: readonly string[]) => {
+  const key = ids.join(" ");
+
+  all.set(key, (all.get(key) ?? 0) + 1);
+};
+
 const crowded = ({ points, cage }: Form) => {
   const sides = new Map<string, number>();
   const holes = new Map<string, number>();
 
-  const count = (all: Map<string, number>, corners: readonly number[]) => {
-    const key = corners
-      .map((corner) => points[corner] ?? "")
-      .toSorted()
-      .join(" ");
+  for (const face_ of cage.faces) {
+    const corners = face_.map((corner) => points[corner] ?? "");
 
-    all.set(key, (all.get(key) ?? 0) + 1);
-  };
-
-  for (const corners of cage.faces) {
-    count(holes, corners);
+    tally(holes, corners.toSorted());
 
     for (const [at_, corner] of corners.entries()) {
-      count(sides, [corner, corners[(at_ + 1) % corners.length] ?? corner]);
+      tally(sides, [corner, corners[(at_ + 1) % corners.length] ?? corner]);
     }
   }
 
   return [
     ...[...sides].flatMap(([key, faces]) =>
-      faces > 2 ? [`the edge ${key} joins too many faces`] : []
+      faces > 1 ? [`${faces} faces run the same way along ${key}`] : []
     ),
     ...[...holes].flatMap(([key, faces]) =>
       faces > 1 ? [`there is more than one face on ${key}`] : []
@@ -597,48 +647,105 @@ const crowdWatch = () => {
   };
 };
 
-const holdersOf = (history: readonly LandedMove[]) => {
-  const held = new Map<
-    string,
-    { revision: number; by: string | null; points: readonly string[] }[]
-  >();
+interface Lock {
+  readonly by: string;
+  readonly points: readonly string[];
+}
+
+interface Book {
+  readonly revision: number;
+  readonly locks: ReadonlyMap<string, Lock>;
+}
+
+const locksAt = (books: readonly Book[], revision: number) =>
+  books.findLast((book) => book.revision <= revision)?.locks ??
+  new Map<string, Lock>();
+
+const lockBooks = (history: readonly LandedMove[]) => {
+  const books: Book[] = [];
 
   for (const { patch, revision, by, undoes, replaces } of history) {
+    const last = locksAt(books, revision);
+    const locks = new Map(last);
+
+    const source = locksAt(
+      books,
+      undoes === null ? (replaces ?? 0) : undoes - 1
+    );
+
     for (const { name: key, now } of patch.names) {
-      const before = held.get(key) ?? [];
+      if (now?.locked === true) {
+        const { points } = now;
+        const old = source.get(key);
 
-      const back =
-        undoes === null
-          ? before.findLast((one) => one.revision <= (replaces ?? 0))
-          : before.findLast((one) => one.revision < undoes);
+        const returned =
+          old !== undefined && old.points.join(" ") === points.join(" ")
+            ? old
+            : last.get(key);
 
-      const last = undoes === null ? before.at(-1)?.by : undefined;
-
-      held.set(key, [
-        ...before,
-        {
-          revision,
-          by: now?.locked === true ? (last ?? back?.by ?? by) : null,
-          points: now?.points ?? [],
-        },
-      ]);
+        locks.set(key, { by: returned?.by ?? by, points });
+      } else {
+        locks.delete(key);
+      }
     }
+
+    books.push({ revision, locks });
   }
 
-  return held;
+  return books;
 };
 
 const wrongHands = (
   history: readonly LandedMove[],
   names: (typeof SharedState.Type)["names"]
-) =>
-  [...holdersOf(history)].flatMap(([key, turns_]) => {
-    const real = turns_.at(-1)?.by ?? null;
-    const said = names[`name:${key}`]?.locked ?? null;
+) => {
+  const locks = locksAt(lockBooks(history), Number.MAX_SAFE_INTEGER);
 
-    return real === said
+  const keys = history.flatMap(({ patch }) =>
+    patch.names.map(({ name: key }) => key)
+  );
+
+  return [...new Set(keys)].flatMap((key) => {
+    const real = locks.get(key)?.by ?? "nobody";
+    const said = names[`name:${key}`]?.locked ?? "nobody";
+
+    return real === said ? [] : [`${key} is held by ${said}, not ${real}`];
+  });
+};
+
+interface Refusal {
+  readonly by: string;
+  readonly undo: boolean;
+  readonly at: number;
+  readonly since: number;
+  readonly said: string;
+}
+
+const needless = (
+  history: readonly LandedMove[],
+  refused: readonly Refusal[]
+) =>
+  refused.flatMap(({ by, undo, at: seen, since, said }) => {
+    const past = history.filter(({ revision }) => revision <= seen);
+    const touched = new Map<string, number>();
+
+    for (const move of past) {
+      for (const key of Object.values(keysOf(move)).flat()) {
+        touched.set(key, (touched.get(key) ?? 0) + 1);
+      }
+    }
+
+    const mine = standing(past, 0).findLast(
+      (move) => move.by === by && move.undoes === null
+    );
+
+    const from = undo ? (mine?.revision ?? 0) : since;
+    const theirs = standing(past, from).some((move) => move.by !== by);
+    const careful = [...touched.values()].some((times) => times > REMEMBERED);
+
+    return theirs || careful
       ? []
-      : [`${key} is held by ${said ?? "nobody"}, not ${real ?? "nobody"}`];
+      : [`${by} was refused with nothing in the way since ${from}: ${said}`];
   });
 
 const wronglySettled = (
@@ -699,7 +806,9 @@ const revived = (history: readonly LandedMove[]) => {
         { revision: move.revision, by: move.by, said },
       ]);
 
-      const source = before.findLast((one) => one.said === said);
+      const source = before.findLast(
+        (one) => one.said === said && one.revision <= (move.replaces ?? 0)
+      );
 
       return move.undoes === null &&
         putsBack(move) &&
@@ -729,6 +838,15 @@ const refusals = [
 ];
 
 type Work = Effect.Effect<unknown, typeof BoxFailure.Type, Workbench>;
+
+const keepFor = (me: Agent) =>
+  saveCheckpoint({ name: "c" }).pipe(
+    Effect.tap(({ revision }) =>
+      Effect.sync(() => {
+        me.kept.at = revision;
+      })
+    )
+  );
 
 interface Scene {
   readonly me: Agent;
@@ -776,7 +894,7 @@ const withdrawn = Effect.fnUntraced(function* withdrawn({
   yield* Effect.ignore(other.act(openModel({ part: inside ?? "low" })));
 
   const early = yes ? [] : [yield* Effect.result(other.act(act()))];
-  const kept = yield* Effect.result(me.act(saveCheckpoint({ name: "c" })));
+  const kept = yield* Effect.result(me.act(keepFor(me)));
 
   const late = yes ? [yield* Effect.result(other.act(act()))] : [];
   const back = yield* Effect.result(other.act(undoMoves(quiet)));
@@ -823,7 +941,7 @@ const turnedOver = Effect.fnUntraced(function* turnedOver({
   yes,
   mirror,
 }: Scene) {
-  const kept = yield* Effect.result(me.act(saveCheckpoint({ name: "c" })));
+  const kept = yield* Effect.result(me.act(keepFor(me)));
 
   const turnedOn = yield* Effect.result(
     me.act(setMirror({ mirror, ...quiet }))
@@ -949,15 +1067,16 @@ const guarded = Effect.fnUntraced(function* guarded({
       [lock(true), lock(false)],
       [lock(false, elsewhere ?? point), undoMoves(quiet)],
       [lock(true), undoMoves(quiet)],
+      [lock(true, elsewhere ?? point)],
     ],
-    spot % 4
+    spot % 5
   );
 
   const theirs = yield* Effect.result(other.act(lock(true)));
 
   const mine = yield* Effect.forEach(
     [
-      saveCheckpoint({ name: "c" }),
+      keepFor(me),
       lock(false),
       ...between,
       undoMoves(yes ? { to: "c", ...quiet } : quiet),
@@ -1056,6 +1175,88 @@ const tookTurns = Effect.fnUntraced(function* tookTurns({
   ];
 });
 
+const oldFile = Effect.fnUntraced(function* oldFile({
+  me,
+  other,
+  inside,
+  side,
+  yes,
+}: Scene) {
+  yield* Effect.ignore(other.act(openModel({ part: inside ?? "low" })));
+
+  const saved = yield* Effect.result(
+    me.act(saveModel({ name: "mine", replace: true }))
+  );
+
+  const opened = yield* Effect.result(
+    other.act(removeParts({ on: face(side), how: "delete", ...quiet }))
+  );
+
+  const back = yes ? [yield* Effect.result(other.act(undoMoves(quiet)))] : [];
+
+  return [
+    saved,
+    opened,
+    ...back,
+    yield* Effect.result(me.act(putMesh({ name: "mine", ...quiet }))),
+  ];
+});
+
+const flapped = Effect.fnUntraced(function* flapped({
+  me,
+  other,
+  inside,
+  side,
+  yes,
+}: Scene) {
+  yield* Effect.ignore(other.act(openModel({ part: inside ?? "low" })));
+
+  const { model: whole } = yield* me.act(here);
+
+  const edge = (whole.cage.faces[whole.faces.indexOf(side)] ?? [])
+    .slice(0, 2)
+    .map((corner) => whole.points[corner] ?? "");
+
+  const opened = yield* Effect.result(
+    me.act(removeParts({ on: face(side), how: "delete", ...quiet }))
+  );
+
+  const saved = yield* Effect.result(
+    other.act(saveModel({ name: "patch", replace: true }))
+  );
+
+  const file = Result.isSuccess(saved) ? other.models.get("patch") : undefined;
+  const ids = file?.ids ?? [];
+  const corners = edge.map((id) => ids.indexOf(id));
+
+  if (file === undefined || corners.length < 2 || corners.includes(-1)) {
+    return [opened, saved];
+  }
+
+  other.models.set("patch", {
+    ...file,
+    ids: [...ids, "new"],
+    verts: [...file.verts, [9, 9, 9]],
+    faces: [...file.faces, [...corners, ids.length]],
+  });
+
+  const added = yield* Effect.result(
+    other.act(putMesh({ name: "patch", ...quiet }))
+  );
+
+  const { model: flapping } = yield* other.act(here);
+  const flap = flapping.faces.find((id) => !whole.faces.includes(id)) ?? "0.0";
+
+  const cut = yield* Effect.result(
+    other.act(removeParts({ on: face(flap), how: "delete", ...quiet }))
+  );
+
+  const first = yield* Effect.result((yes ? me : other).act(undoMoves(quiet)));
+  const second = yield* Effect.result((yes ? other : me).act(undoMoves(quiet)));
+
+  return [opened, saved, added, cut, first, second];
+});
+
 const scenes: Partial<
   Record<
     (typeof Turn.Type)["does"],
@@ -1073,6 +1274,8 @@ const scenes: Partial<
   guard: guarded,
   "try again": triedAgain,
   "take turns": tookTurns,
+  "old file": oldFile,
+  flap: flapped,
 };
 
 const turned = Effect.fnUntraced(function* turned(
@@ -1117,7 +1320,7 @@ const turned = Effect.fnUntraced(function* turned(
         ...quiet,
       }),
     undo: () => undoMoves({ steps: yes ? 1 : 2, ...quiet }),
-    keep: () => saveCheckpoint({ name: "c" }),
+    keep: () => keepFor(me),
     "go back": () => undoMoves({ to: "c", ...quiet }),
     save: () => saveModel({ name: "mine", replace: true }),
     "hand in": () => putMesh({ name: "mine", ...quiet }),
@@ -1141,6 +1344,8 @@ const turned = Effect.fnUntraced(function* turned(
     guard: () => Effect.void,
     "try again": () => Effect.void,
     "take turns": () => Effect.void,
+    "old file": () => Effect.void,
+    flap: () => Effect.void,
     bones: () =>
       putSkeleton({
         joints: [
@@ -1361,6 +1566,7 @@ it.effect.prop(
           ...latest.flatMap(crowdsIn),
           ...wrongHands(moves, stored.names),
           ...crew.flatMap(({ blamed }) => blamed),
+          ...crew.flatMap(({ refused }) => needless(moves, refused.splice(0))),
           ...wronglySettled(moves, stored),
         ];
 

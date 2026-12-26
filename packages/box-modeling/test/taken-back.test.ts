@@ -536,6 +536,7 @@ it.effect.each([
 it.effect.each([
   "after another change was undone",
   "after somebody else held it",
+  "after somebody else held it on another point",
 ] as const)("a lock goes back to whoever held it then, %s", (when) =>
   crewed(
     Effect.gen(function* heldThen() {
@@ -548,9 +549,15 @@ it.effect.each([
       if (when === "after another change was undone") {
         yield* ann.must("box_name", { ...eye(false), on: near(8) });
         yield* ann.must("box_undo", quiet);
-      } else {
+      }
+
+      if (when === "after somebody else held it") {
         yield* ann.must("box_name", { name: "eye", lock: true, ...quiet });
         yield* ann.must("box_name", { name: "eye", lock: false, ...quiet });
+      }
+
+      if (when === "after somebody else held it on another point") {
+        yield* ann.must("box_name", { ...eye(true), on: near(8) });
       }
 
       yield* ann.must("box_undo", { to: "c", ...quiet });
@@ -691,15 +698,19 @@ it.effect("a refused checkpoint says what does work, and it works", () =>
         ...quiet,
       });
 
+      yield* ann.must("box_move", push(12, -5));
       yield* ann.must("box_checkpoint", { name: "c" });
       yield* ann.must("box_move", push(12));
       yield* bea.must("box_move", push(8));
 
       const back = yield* ann.call("box_undo", { to: "c", ...quiet });
 
-      expect(back.said).toContain("box_undo` and `steps`");
+      expect(back.said).toContain("`steps: 1`");
       expect(back.said).not.toContain("made_on");
       yield* ann.must("box_undo", { steps: 1, ...quiet });
+      expect(
+        (yield* ann.call("box_undo", { to: "c", ...quiet })).said
+      ).toContain("You have made no moves since the checkpoint");
     })
   )
 );
@@ -730,7 +741,22 @@ it.effect("a file says which names went with it", () =>
       expect(said).toContain("eye (it was locked)");
       expect(said).toContain("joint.support (it was locked)");
       yield* ann.must("box_undo", quiet);
-      expect((yield* bea.saved("upper"))?.locked).toContain("eye");
+
+      const back = yield* bea.saved("upper");
+
+      expect(back?.locked).toContain("eye");
+      ann.models.set("mine", {
+        ...back,
+        units: "mm",
+        verts: back?.verts ?? [],
+        faces: back?.faces ?? [],
+        groups: { ...back?.groups, eye: [] },
+      });
+      expect(
+        (yield* ann.must("box_put_mesh", { name: "mine", ...quiet })).said
+      ).toContain(
+        'This changed which points these locked names hold: eye (no points now)"'
+      );
     })
   )
 );
@@ -786,6 +812,49 @@ it.effect("your own old point on a seam still needs both sides to go", () =>
 
       expect(refused).toBe(true);
       expect(said).toContain('The seam "rim" moves only when both sides agree');
+    })
+  )
+);
+
+it.effect("an older file doesn't fill a hole somebody made since", () =>
+  crewed(
+    Effect.gen(function* oldHole() {
+      const { ann, bea } = yield* together;
+
+      const open = {
+        on: [
+          Pick.cases.Near.make({ kind: "faces", at: { x: 5, y: 2, z: 10 } }),
+        ],
+        how: "delete",
+        ...quiet,
+      };
+
+      const faces = Effect.map(
+        ann.saved("upper"),
+        (part) => part?.faces.length
+      );
+
+      const hand = (made_on?: number) =>
+        ann.call("box_put_mesh", {
+          name: "mine",
+          ...(made_on === undefined ? undefined : { made_on }),
+          ...quiet,
+        });
+
+      yield* ann.must("box_save", { name: "mine" });
+      yield* bea.must("box_remove", open);
+
+      const { refused, said } = yield* hand();
+
+      expect(refused).toBe(true);
+      expect(said).toContain('team/bea got there first: "Deleted 1 faces"');
+      expect(yield* faces).toBe(23);
+
+      yield* bea.must("box_undo", quiet);
+      expect((yield* hand()).refused).toBe(false);
+      yield* bea.must("box_remove", open);
+      expect((yield* hand(6)).refused).toBe(false);
+      expect(yield* faces).toBe(24);
     })
   )
 );

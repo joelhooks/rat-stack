@@ -226,6 +226,36 @@ it.effect("two undos don't put two faces in one hole", () =>
   )
 );
 
+const flip = (id: string, corners: readonly string[], back: boolean) => ({
+  faces: [{ id, was: back ? null : corners, now: back ? corners : null }],
+});
+
+it.effect("faces come back only if all of them stood together", () =>
+  crewed(
+    Effect.gen(function* allThree() {
+      const { ann, bea } = yield* quad;
+      const above = ["1.0", "1.1", "1.2"];
+      const below = ["1.1", "1.0", "1.3"];
+      const flap = ["1.0", "1.1", "1.4"];
+
+      yield* ann.commit(draft(1, { faces: [face(0, above), face(1, below)] }));
+      yield* ann.commit(draft(2, flip("2.0", above, false)));
+      yield* bea.commit(draft(3, { faces: [face(0, flap)] }));
+      yield* bea.commit(draft(4, flip("4.0", flap, false)));
+      yield* ann.commit({ ...draft(5, flip("2.0", above, true)), undoes: 3 });
+      yield* ann.commit(draft(6, flip("2.1", below, false)));
+      refusedAs(
+        yield* Effect.flip(
+          bea.commit({ ...draft(7, flip("4.0", flap, true)), undoes: 5 })
+        ),
+        "BuiltOn",
+        "ann"
+      );
+      yield* ann.commit({ ...draft(7, flip("2.1", below, true)), undoes: 7 });
+    })
+  )
+);
+
 it.effect("faces that already stood together can both come back", () =>
   crewed(
     Effect.gen(function* together() {

@@ -125,6 +125,11 @@ export class SeamHeld extends Schema.TaggedError<
 
 const Picture = Schema.NullOr(Schema.String);
 
+const wayBack = (yours: number) =>
+  yours === 0
+    ? "going back to the checkpoint would take that away, and looking again won't change it. You have made no moves since the checkpoint, so there is nothing of yours to take back. Leave it, or ask them to take theirs back."
+    : `going back to the checkpoint would take that away, and looking again won't change it. \`box_undo\` with \`steps: ${yours}\` takes back what you did since the checkpoint and leaves theirs alone. Or ask them.`;
+
 const seeIt = (picture: string | null) =>
   picture === null ? "" : ` The model as it is now: ${picture}`;
 
@@ -136,13 +141,14 @@ export class StaleRevision extends Schema.TaggedError<
   did: Schema.String,
   revision: Schema.Int,
   parts: Schema.Array(Schema.String),
-  goingBack: Schema.Boolean,
+  yoursSince: Schema.NullOr(Schema.Int),
   picture: Picture,
 }) {
   override get message() {
-    const fix = this.goingBack
-      ? "going back to the checkpoint would take that away, and looking again won't change it. Take back your own moves with `box_undo` and `steps`, which leaves theirs alone, or ask them."
-      : "look again, then redo the move on what is there now. For a file, a morph, weights or a skeleton: if you have seen that change and mean to replace it, give the newest version as `made_on` or `replaces`.";
+    const fix =
+      this.yoursSince === null
+        ? "look again, then redo the move on what is there now. For a file, a morph, weights or a skeleton: if you have seen that change and mean to replace it, give the newest version as `made_on` or `replaces`."
+        : wayBack(this.yoursSince);
 
     return `${this.by} got there first: "${this.did}", revision ${this.revision}, changed parts this move uses (${this.parts.slice(0, 6).join(", ")}). Nothing changed. Fix: ${fix}${seeIt(this.picture)}`;
   }

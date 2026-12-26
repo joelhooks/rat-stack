@@ -78,6 +78,7 @@ export const Stamp = Schema.Struct({
   by: AgentName,
   gone: Schema.Boolean,
   part: Schema.optionalKey(Schema.String),
+  hole: Schema.optionalKey(Schema.String),
   locked: Schema.optionalKey(AgentName),
   joints: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Array(Schema.String))
@@ -181,7 +182,7 @@ export const SharedState = Schema.Struct({
   morphs: Schema.Record(Schema.String, Morph),
 });
 
-export const RULES = 6;
+export const RULES = 7;
 
 type State = typeof SharedState.Type;
 
