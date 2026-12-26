@@ -376,6 +376,34 @@ const parameterizedReadBoundaries = new Map(
         "packages/spec/test/ledger.test.ts"
       ),
     ],
+    "packages/box-modeling/src/baku.ts": hashed(
+      "packages/box-modeling/engine/**"
+    ),
+    "packages/box-modeling/src/sqlite-host.ts": unbounded(
+      "The host chooses the shared model's file"
+    ),
+    "packages/box-modeling/src/command-messenger.ts": unbounded(
+      "The host chooses the program that carries messages"
+    ),
+    "packages/box-modeling/test/commit-rule-spec.test.ts": [
+      ...hashed("packages/box-modeling/spec/**"),
+      ...temporary(),
+    ],
+    "packages/box-modeling/test/shared.model.test.ts": temporary(),
+    "packages/box-modeling/test/crew.ts": temporary(),
+    "packages/box-modeling/test/killed.test.ts": temporary(),
+    "packages/box-modeling/test/replay.model.test.ts": temporary(),
+    "packages/box-modeling/test/promises.test.ts": temporary(),
+    "packages/box-modeling/src/files.ts": unbounded(
+      "The host chooses the pictures and models folders"
+    ),
+    "packages/box-modeling/src/stdio.ts": unbounded(
+      "The host passes its own config file"
+    ),
+    "packages/box-modeling/test/process.test.ts": temporary(),
+    "packages/box-modeling/test/surfaces.test.ts": hashed(
+      "packages/box-modeling/src/**"
+    ),
     "packages/core/test/workflow-credentials.test.ts": hashed(
       ".github/workflows/**"
     ),

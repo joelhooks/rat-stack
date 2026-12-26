@@ -23,6 +23,18 @@ rat-stack bans comments in code (see AGENTS.md). Credit for borrowed code lives 
 | `apps/site/scripts/document-html.ts` (`arrowIcon`) | [Heroicons](https://heroicons.com) v2 24px outline `arrow-right`, MIT, Copyright (c) Tailwind Labs, Inc. | The arrow path is inlined as SVG; the package is not a dependency. |
 | `apps/site/scripts/document-html.ts` (copy prompt) | [Hugeicons](https://hugeicons.com) `@hugeicons/core-free-icons@4.3.5`, `Tick02Icon`, MIT, Copyright (c) 2025 Hugeicons | The checkmark path is inlined as SVG; the package is not a dependency. |
 
+## Box modeling (`packages/box-modeling`)
+
+The package runs [Baku](https://github.com/anomalyco/baku) (GPL-3.0-or-later) as a separate program that the host installs. No Baku source is copied, bundled or downloaded. `engine/baku-program.js` is original and calls Blender's API through Baku.
+
+These projects were read, on 2026-12-25, for ideas only. No code or text was copied:
+
+- [mifsopo1/MifBlender](https://github.com/mifsopo1/MifBlender) at `1083f63`: naming an edge by the point nearest it, and saying why a loop stops. Its add-on is MIT; its server and book have their own terms.
+- [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) at `6b63c23`, GPL-3.0: why face numbers can't be trusted after an edit.
+- [sixtysevenlf/dsh-blender-plugin](https://github.com/sixtysevenlf/dsh-blender-plugin) at `7eebec7`, BSD-3-Clause: looking after every edit, and calibrating each view by itself.
+- [HoldMyBeer-gg/blenderwright](https://github.com/HoldMyBeer-gg/blenderwright) at `04b10e5`, MIT: raw code off by default.
+- [arjun988/blender-skills](https://github.com/arjun988/blender-skills) at `7b6c2b1`, MIT: the loops a face needs.
+
 ## Open Graph cards (`packages/og`)
 
 The bundled JetBrains Mono Regular and Bold fonts come from the [JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono) under the [SIL Open Font License](packages/og/assets/fonts/OFL.txt). The display face is [Inter Tight](https://github.com/google/fonts/tree/main/ofl/intertight), instantiated at weight 800 with FontTools under the [SIL Open Font License](packages/og/assets/fonts/InterTight-OFL.txt). The rat is a monochrome extraction of the NB3 ballpoint illustration on the approved Sheet 2 cover. The cartridge plate is a PNG rendition of [the local cartridge illustration](apps/site/content/cartridges/cartridges-hardware-light.webp).

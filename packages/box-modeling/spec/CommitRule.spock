@@ -1,0 +1,285 @@
+type Bug =
+    | Safe
+    | SkipStale
+    | IgnoreClaim
+    | UndoOthers
+    | UndoHidesChange
+    | OneSideAgrees
+    | RevivesClaim
+
+const BUG: Bug;
+const BOUNDED: Bool;
+const LIMIT: Int;
+
+struct State {
+    actor: Int,
+    revision: Int,
+    changed: Int,
+    truly_changed: Int,
+    owner: Int,
+    beneath: Int,
+    ann_saw: Int,
+    bea_saw: Int,
+    ann_claim: Int,
+    bea_claim: Int,
+    ann_agrees: Bool,
+    bea_agrees: Bool,
+    seam: Int,
+    overwritten: Bool,
+    trespassed: Bool,
+    robbed: Bool,
+    forced: Bool,
+}
+
+impl State {
+    action init() -> State {
+        Self {
+            actor: 0,
+            revision: 0,
+            changed: 0,
+            truly_changed: 0,
+            owner: 0,
+            beneath: 0,
+            ann_saw: 0,
+            bea_saw: 0,
+            ann_claim: 0,
+            bea_claim: 0,
+            ann_agrees: false,
+            bea_agrees: false,
+            seam: 0,
+            overwritten: false,
+            trespassed: false,
+            robbed: false,
+            forced: false,
+        }
+    }
+
+    fn saw(self, who: Int) -> Int {
+        if who == 1 { self.ann_saw } else { self.bea_saw }
+    }
+
+    fn walled(self, who: Int) -> Bool {
+        if who == 1 { self.bea_claim == 1 } else { self.ann_claim == 1 }
+    }
+
+    fn after_a_move(self, claim: Int) -> Int {
+        if BUG == RevivesClaim && claim == 2 { 1 } else { claim }
+    }
+
+    action look(self, who: Int) -> State {
+        Self {
+            ..self,
+            actor: who,
+            ann_saw: if who == 1 { self.revision } else { self.ann_saw },
+            bea_saw: if who == 2 { self.revision } else { self.bea_saw },
+        }
+    }
+
+    action commit(self, who: Int) -> State {
+        require !BOUNDED || self.revision < LIMIT;
+        require BUG == SkipStale || self.changed <= self.saw(who);
+        require BUG == IgnoreClaim || !self.walled(who);
+        Self {
+            ..self,
+            actor: who,
+            revision: self.revision + 1,
+            ann_saw: if who == 1 { self.revision + 1 } else { self.ann_saw },
+            bea_saw: if who == 2 { self.revision + 1 } else { self.bea_saw },
+            changed: self.revision + 1,
+            truly_changed: self.revision + 1,
+            owner: who,
+            beneath: self.owner,
+            overwritten: self.overwritten || self.truly_changed > self.saw(who),
+            ann_claim: if who == 1 { self.after_a_move(self.ann_claim) } else { self.ann_claim },
+            bea_claim: if who == 2 { self.after_a_move(self.bea_claim) } else { self.bea_claim },
+            trespassed: self.trespassed || self.walled(who),
+        }
+    }
+
+    action undo(self, who: Int) -> State {
+        require !BOUNDED || self.revision < LIMIT;
+        require self.owner != 0;
+        require self.owner == who || BUG == UndoOthers;
+        require BUG == IgnoreClaim || !self.walled(who);
+        Self {
+            ..self,
+            actor: who,
+            revision: self.revision + 1,
+            ann_saw: if who == 1 { self.revision + 1 } else { self.ann_saw },
+            bea_saw: if who == 2 { self.revision + 1 } else { self.bea_saw },
+            changed: if BUG == UndoHidesChange { self.changed } else { self.revision + 1 },
+            truly_changed: self.revision + 1,
+            owner: self.beneath,
+            beneath: 0,
+            robbed: self.robbed || self.owner != who,
+            ann_claim: if who == 1 { self.after_a_move(self.ann_claim) } else { self.ann_claim },
+            bea_claim: if who == 2 { self.after_a_move(self.bea_claim) } else { self.bea_claim },
+            trespassed: self.trespassed || self.walled(who),
+        }
+    }
+
+    action claim(self, who: Int) -> State {
+        require !self.walled(who);
+        Self {
+            ..self,
+            actor: who,
+            ann_claim: if who == 1 { 1 } else { self.ann_claim },
+            bea_claim: if who == 2 { 1 } else { self.bea_claim },
+        }
+    }
+
+    action lapse(self, who: Int) -> State {
+        require if who == 1 { self.ann_claim == 1 } else { self.bea_claim == 1 };
+        Self {
+            ..self,
+            actor: 0,
+            ann_claim: if who == 1 { 2 } else { self.ann_claim },
+            bea_claim: if who == 2 { 2 } else { self.bea_claim },
+        }
+    }
+
+    action agree(self, who: Int) -> State {
+        Self {
+            ..self,
+            actor: who,
+            ann_agrees: self.ann_agrees || who == 1,
+            bea_agrees: self.bea_agrees || who == 2,
+        }
+    }
+
+    action withdraw(self) -> State {
+        Self {
+            ..self,
+            actor: 0,
+            ann_agrees: false,
+            bea_agrees: false,
+        }
+    }
+
+    action move_seam(self, who: Int) -> State {
+        require !BOUNDED || self.revision < LIMIT;
+        require self.ann_agrees
+        && self.bea_agrees
+        || (BUG == OneSideAgrees && (self.ann_agrees || self.bea_agrees));
+        Self {
+            ..self,
+            actor: who,
+            revision: self.revision + 1,
+            seam: self.revision + 1,
+            forced: self.forced || !(self.ann_agrees && self.bea_agrees),
+            ann_claim: if who == 1 { self.after_a_move(self.ann_claim) } else { self.ann_claim },
+            bea_claim: if who == 2 { self.after_a_move(self.bea_claim) } else { self.bea_claim },
+        }
+    }
+
+    action next(self) -> State {
+        any who in {1, 2} {
+            self.look(who),
+            self.commit(who),
+            self.undo(who),
+            self.claim(who),
+            self.lapse(who),
+            self.agree(who),
+            self.withdraw(),
+            self.move_seam(who),
+        }
+    }
+
+    fn in_step(self) -> Bool {
+        self.changed == self.truly_changed
+        && 0 <= self.changed
+        && self.changed <= self.revision
+        && 0 <= self.ann_saw
+        && self.ann_saw <= self.revision
+        && 0 <= self.bea_saw
+        && self.bea_saw <= self.revision
+    }
+
+    fn nothing_overwritten(self) -> Bool {
+        !self.overwritten
+    }
+
+    fn claims_hold(self) -> Bool {
+        !self.trespassed
+    }
+
+    fn one_holder(self) -> Bool {
+        !(self.ann_claim == 1 && self.bea_claim == 1)
+    }
+
+    fn undo_is_your_own(self) -> Bool {
+        !self.robbed
+    }
+
+    fn seams_need_both(self) -> Bool {
+        !self.forced
+    }
+}
+
+model safe {
+    const BUG = Safe;
+    const BOUNDED = true;
+    const LIMIT = 4;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::in_step,
+        State::nothing_overwritten,
+        State::claims_hold,
+        State::one_holder,
+        State::undo_is_your_own,
+        State::seams_need_both,
+    ];
+    inductive = [
+        State::in_step,
+        State::nothing_overwritten,
+        State::claims_hold,
+        State::one_holder,
+        State::undo_is_your_own,
+        State::seams_need_both,
+    ];
+}
+
+model unbounded_proof {
+    ..safe;
+    const BOUNDED = false;
+}
+
+model SkipStale {
+    ..safe;
+    const BUG = SkipStale;
+    expect = invariant(State::nothing_overwritten);
+}
+
+model IgnoreClaim {
+    ..safe;
+    const BUG = IgnoreClaim;
+    expect = invariant(State::claims_hold);
+}
+
+model UndoOthers {
+    ..safe;
+    const BUG = UndoOthers;
+    expect = invariant(State::undo_is_your_own);
+}
+
+model UndoHidesChange {
+    ..safe;
+    const BUG = UndoHidesChange;
+    invariants = [State::nothing_overwritten];
+    inductive = [State::nothing_overwritten];
+    expect = invariant(State::nothing_overwritten);
+}
+
+model OneSideAgrees {
+    ..safe;
+    const BUG = OneSideAgrees;
+    expect = invariant(State::seams_need_both);
+}
+
+model RevivesClaim {
+    ..safe;
+    const BUG = RevivesClaim;
+    expect = invariant(State::one_holder);
+}
