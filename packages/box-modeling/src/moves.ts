@@ -1387,6 +1387,7 @@ export const undoMoves = Effect.fnUntraced(function* undoMoves(
           did: `Went back to checkpoint ${to}`,
           movesLocked: true,
           replaces: open.keptOn.get(to) ?? 0,
+          goesBack: true,
           model: { ...saved, selected: nothing },
         });
   });

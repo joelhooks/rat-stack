@@ -45,6 +45,7 @@ const LandedEvent = Schema.TaggedStruct("MoveLanded", {
   undoes: Schema.NullOr(Schema.Natural),
   place: Schema.NullOr(Vector),
   at: Schema.Natural,
+  replaces: Schema.optionalKey(Schema.Natural),
 });
 
 export type LandedMove = typeof LandedEvent.Type;

@@ -7,6 +7,7 @@ import { Clock, Context, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 
 import { commandMessenger } from "../src/command-messenger.js";
+import { isAsItWas } from "../src/commit-rule.js";
 import { Ledger, ledgerLayer } from "../src/ledger.js";
 import type { CommitRefusal, Draft, LedgerFailure } from "../src/ledger.js";
 import { Message, Messenger } from "../src/messenger.js";
@@ -15,6 +16,7 @@ import { applyAll, emptyForm } from "../src/patch.js";
 import { Pick } from "../src/select.js";
 import { RULES } from "../src/shared-model.js";
 import { EventFile } from "../src/sqlite-host.js";
+import { item } from "../src/vector.js";
 import { agentIn, crewed, openFolder } from "./crew.js";
 
 const open = (file: string, agent: string, directs = false) =>
@@ -189,9 +191,143 @@ it.effect("a hole that was filled again by an undo can't be filled twice", () =>
 
       yield* ann.commit({ ...draft(3, back), undoes: 3 });
       refusedAs(yield* Effect.flip(bea.commit(fill)), "StaleRevision", "ann");
-      yield* ann.commit(draft(4, gone));
-      yield* ann.commit({ ...draft(5, back), undoes: 5 });
-      refusedAs(yield* Effect.flip(bea.commit(fill)), "StaleRevision", "ann");
+
+      for (let base = 4; base < 20; base += 2) {
+        yield* ann.commit(draft(base, gone));
+        yield* ann.commit({ ...draft(base + 1, back), undoes: base + 1 });
+        refusedAs(yield* Effect.flip(bea.commit(fill)), "StaleRevision", "ann");
+      }
+    })
+  )
+);
+
+it.effect("two undos don't put two faces in one hole", () =>
+  crewed(
+    Effect.gen(function* twoUndos() {
+      const { ann, bea } = yield* quad;
+
+      const turn = (id: string, back: boolean) => ({
+        faces: [{ id, was: back ? null : square, now: back ? square : null }],
+      });
+
+      yield* ann.commit(draft(1, { faces: [face(0, square)] }));
+      yield* bea.commit(draft(2, turn("2.0", false)));
+      yield* ann.commit(draft(3, { faces: [face(0, square)] }));
+      yield* ann.commit(draft(4, turn("4.0", false)));
+      yield* bea.commit({ ...draft(5, turn("2.0", true)), undoes: 3 });
+      refusedAs(
+        yield* Effect.flip(
+          ann.commit({ ...draft(6, turn("4.0", true)), undoes: 5 })
+        ),
+        "BuiltOn",
+        "bea"
+      );
+    })
+  )
+);
+
+it.effect("faces that already stood together can both come back", () =>
+  crewed(
+    Effect.gen(function* together() {
+      const { ann, bea } = yield* quad;
+
+      const fans = ["1.2", "1.3", "1.4"].map(
+        (tip) => ["1.0", "1.1", tip] as const
+      );
+
+      const turn = (at: number, back: boolean) => {
+        const corners = fans[at] ?? [];
+
+        return {
+          faces: [
+            {
+              id: `2.${at}`,
+              was: back ? null : corners,
+              now: back ? corners : null,
+            },
+          ],
+        };
+      };
+
+      yield* ann.commit(
+        draft(1, { faces: fans.map((corners, at) => face(at, corners)) })
+      );
+      yield* ann.commit(draft(2, turn(0, false)));
+      yield* bea.commit(draft(3, turn(1, false)));
+      yield* ann.commit({ ...draft(4, turn(0, true)), undoes: 3 });
+      yield* bea.commit({ ...draft(5, turn(1, true)), undoes: 4 });
+    })
+  )
+);
+
+it.effect("a face that left and came back doesn't stop an older move", () =>
+  crewed(
+    Effect.gen(function* cameBack() {
+      const { ann, bea } = yield* quad;
+      const corners = ["1.0", "1.1", "1.3"];
+      const gone = { faces: [{ id: "2.0", was: corners, now: null }] };
+      const back = { faces: [{ id: "2.0", was: null, now: corners }] };
+
+      yield* ann.commit(
+        draft(1, {
+          faces: [face(0, corners), face(1, ["1.0", "1.1", "1.2"])],
+        })
+      );
+      yield* ann.commit(draft(2, gone));
+      yield* ann.commit({ ...draft(3, back), undoes: 3 });
+      yield* bea.commit(draft(2, { faces: [face(0, ["1.0", "1.1", "1.4"])] }));
+    })
+  )
+);
+
+it("steps that were dropped still count as change", () => {
+  const stamp = {
+    changed: 9,
+    owner: 2,
+    value: 2,
+    by: "ann",
+    corners: [],
+    gone: false,
+    past: [{ by: "ann", changed: 8 }],
+    forgot: { bea: 5 },
+  };
+
+  expect([3, 6].map((since) => isAsItWas(stamp, since))).toEqual([false, true]);
+});
+
+it.effect("an undo step stays small, however often its points have moved", () =>
+  crewed(
+    Effect.gen(function* small() {
+      const { file, ann } = yield* quad;
+      const database = new DatabaseSync(file);
+
+      const size = () =>
+        Number(
+          database.prepare("SELECT length(state) AS size FROM states").get()
+            ?.size
+        );
+
+      const sizes: number[] = [];
+
+      for (let base = 1; base < 60; base += 1) {
+        yield* ann.commit(
+          draft(base, {
+            points: [...square, "1.4"].map((id, at) => ({
+              id,
+              was: [at, at % 2, base - 1],
+              now: [at, at % 2, base],
+            })),
+          })
+        );
+        sizes.push(size());
+      }
+
+      database.close();
+
+      const each = (item(sizes, 58) - item(sizes, 28)) / 30;
+
+      expect(each).toBeGreaterThan(0);
+      expect(each).toBeLessThan(300);
     })
   )
 );

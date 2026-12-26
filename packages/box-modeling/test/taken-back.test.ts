@@ -453,3 +453,339 @@ it.effect("a cut that was taken back doesn't stop a seam from growing", () =>
     })
   )
 );
+
+it.effect.each(["morph", "weights", "deleted face"] as const)(
+  "going back to a checkpoint doesn't turn the mirror under somebody's %s",
+  (what) =>
+    crewed(
+      Effect.gen(function* turnedBack() {
+        const { ann, bea, right } = yield* mirrored;
+
+        yield* ann.must("box_checkpoint", { name: "c" });
+        yield* ann.must("box_mirror", { mirror: true, ...quiet });
+
+        const ids = yield* right;
+        const [first = ""] = ids;
+
+        const landed = yield* {
+          morph: () => bea.call("box_put_morph", smile(`${first}R`, 1)),
+          weights: () =>
+            weigh(bea, "bend", { keep_others: true }, [first, `${first}R`]),
+          "deleted face": () =>
+            bea.call("box_remove", {
+              on: [Pick.cases.Near.make({ kind: "faces", at: { x: 6 } })],
+              how: "delete",
+              ...quiet,
+            }),
+        }[what]();
+
+        expect(landed.refused, landed.said).toBe(false);
+
+        for (const back of [{ to: "c" }, {}]) {
+          const { refused, said } = yield* ann.call("box_undo", {
+            ...back,
+            ...quiet,
+          });
+
+          expect(refused).toBe(true);
+          expect(said).toContain("team/bea");
+        }
+      })
+    )
+);
+
+it.effect.each([
+  "after changing one point",
+  "after a put that was taken back",
+  "after many of them",
+] as const)("a layer stays somebody's %s", (when) =>
+  crewed(
+    Effect.gen(function* stays() {
+      const { director, ann, bea } = yield* together;
+
+      yield* director.must("box_put_skeleton", { joints });
+      yield* weigh(bea, "bend");
+
+      const [id = ""] = (yield* ann.saved("upper"))?.ids ?? [];
+
+      if (when === "after changing one point") {
+        yield* weigh(ann, "root", { keep_others: true, replaces: 5 }, [id]);
+      }
+
+      const rounds = {
+        "after changing one point": 0,
+        "after a put that was taken back": 1,
+        "after many of them": 7,
+      }[when];
+
+      for (let count = 0; count < rounds; count += 1) {
+        const put = yield* weigh(ann, "root", { replaces: 5 + count * 2 });
+
+        expect(put.refused, put.said).toBe(false);
+        yield* ann.must("box_undo", quiet);
+      }
+
+      const { refused, said } = yield* weigh(ann, "root");
+
+      expect(refused).toBe(true);
+      expect(said).toContain("which team/bea changed in version 5");
+    })
+  )
+);
+
+it.effect.each([
+  "after another change was undone",
+  "after somebody else held it",
+] as const)("a lock goes back to whoever held it then, %s", (when) =>
+  crewed(
+    Effect.gen(function* heldThen() {
+      const { ann, bea } = yield* together;
+
+      yield* bea.must("box_name", eye(true));
+      yield* ann.must("box_checkpoint", { name: "c" });
+      yield* ann.must("box_name", { name: "eye", lock: false, ...quiet });
+
+      if (when === "after another change was undone") {
+        yield* ann.must("box_name", { ...eye(false), on: near(8) });
+        yield* ann.must("box_undo", quiet);
+      } else {
+        yield* ann.must("box_name", { name: "eye", lock: true, ...quiet });
+        yield* ann.must("box_name", { name: "eye", lock: false, ...quiet });
+      }
+
+      yield* ann.must("box_undo", { to: "c", ...quiet });
+
+      const part = yield* ann.saved("upper");
+      const [spot] = part?.groups?.eye ?? [];
+
+      ann.models.set("mine", {
+        ...part,
+        units: "mm",
+        faces: part?.faces ?? [],
+        verts: (part?.verts ?? []).map((vertex, index) =>
+          index === spot ? [9, 9, 9] : vertex
+        ),
+      });
+
+      const { said } = yield* ann.call("box_put_mesh", {
+        name: "mine",
+        ...quiet,
+      });
+
+      expect(said).toContain('"upper/eye" is locked by team/bea');
+    })
+  )
+);
+
+it.effect("a lock let go and taken back doesn't stop an older undo", () =>
+  crewed(
+    Effect.gen(function* letGo() {
+      const { director, bea } = yield* together;
+
+      yield* director.must("box_open", { part: "upper" });
+      yield* bea.must("box_name", eye(true));
+
+      const part = yield* director.saved("upper");
+      const [spot] = part?.groups?.eye ?? [];
+
+      director.models.set("mine", {
+        ...part,
+        units: "mm",
+        faces: part?.faces ?? [],
+        verts: (part?.verts ?? []).map((vertex, index) =>
+          index === spot ? [6, 0, 12] : vertex
+        ),
+      });
+      yield* director.must("box_put_mesh", { name: "mine", ...quiet });
+      yield* bea.must("box_name", { name: "eye", lock: false, ...quiet });
+      yield* bea.must("box_undo", quiet);
+      yield* director.must("box_undo", quiet);
+    })
+  )
+);
+
+it.effect.each([true, false])(
+  "an undo names who put a name on its points, not who edited it last: locked %s",
+  (lock) =>
+    crewed(
+      Effect.gen(function* editedLast() {
+        const { ann, bea } = yield* together;
+        const { id } = yield* topOf(ann, "upper");
+
+        const moved = lock
+          ? yield* ann.must("box_move", {
+              on: only(id),
+              by: { x: 1 },
+              ...quiet,
+            })
+          : yield* ann.must("box_extrude", {
+              on: [
+                Pick.cases.Near.make({
+                  kind: "faces",
+                  at: { x: 5, y: 2, z: 10 },
+                }),
+              ],
+              by: { x: 3 },
+              ...quiet,
+            });
+
+        expect(moved.refused).toBe(false);
+
+        const on = lock ? only(id) : near(12, 9);
+
+        yield* bea.must("box_name", { ...eye(lock), on });
+        yield* ann.must("box_name", { ...eye(false), on: near(8) });
+        yield* ann.must("box_undo", quiet);
+        expect((yield* ann.call("box_undo", quiet)).said).toContain(
+          "team/bea has built on it"
+        );
+      })
+    )
+);
+
+it.effect("a few moves somebody took back don't stop a checkpoint", () =>
+  crewed(
+    Effect.gen(function* aFew() {
+      const { ann, bea } = yield* together;
+      const on = only((yield* topOf(ann, "upper")).id);
+
+      yield* ann.must("box_checkpoint", { name: "c" });
+
+      for (let count = 0; count < 5; count += 1) {
+        yield* bea.must("box_move", { on, by: { x: 1 }, ...quiet });
+        yield* bea.must("box_undo", quiet);
+      }
+
+      yield* ann.must("box_move", { on, by: { y: 1 }, ...quiet });
+      yield* ann.must("box_undo", { to: "c", ...quiet });
+    })
+  )
+);
+
+it.effect("an undo that is refused names somebody else", () =>
+  crewed(
+    Effect.gen(function* inTurn() {
+      const { ann, bea } = yield* together;
+      const on = only((yield* topOf(ann, "upper")).id);
+
+      for (const who of [ann, bea, ann]) {
+        yield* who.must("box_move", { on, by: { x: 1 }, ...quiet });
+      }
+
+      yield* ann.must("box_undo", quiet);
+      expect((yield* ann.call("box_undo", quiet)).said).toContain(
+        'team/bea has built on it since ("Moved 1 vertices"'
+      );
+    })
+  )
+);
+
+it.effect("a refused checkpoint says what does work, and it works", () =>
+  crewed(
+    Effect.gen(function* advised() {
+      const { ann, bea } = yield* together;
+
+      const push = (z: number, x = 5) => ({
+        on: near(z, x),
+        by: { x: 1 },
+        ...quiet,
+      });
+
+      yield* ann.must("box_checkpoint", { name: "c" });
+      yield* ann.must("box_move", push(12));
+      yield* bea.must("box_move", push(8));
+
+      const back = yield* ann.call("box_undo", { to: "c", ...quiet });
+
+      expect(back.said).toContain("box_undo` and `steps`");
+      expect(back.said).not.toContain("made_on");
+      yield* ann.must("box_undo", { steps: 1, ...quiet });
+    })
+  )
+);
+
+it.effect("a file says which names went with it", () =>
+  crewed(
+    Effect.gen(function* dropped() {
+      const { ann, bea } = yield* together;
+
+      yield* bea.must("box_name", eye(true));
+
+      const part = yield* ann.saved("upper");
+
+      ann.models.set("mine", {
+        ...part,
+        units: "mm",
+        verts: part?.verts ?? [],
+        faces: part?.faces ?? [],
+        groups: { brow: [0] },
+        locked: [],
+      });
+
+      const { said } = yield* ann.must("box_put_mesh", {
+        name: "mine",
+        ...quiet,
+      });
+
+      expect(said).toContain("eye (it was locked)");
+      expect(said).toContain("joint.support (it was locked)");
+      yield* ann.must("box_undo", quiet);
+      expect((yield* bea.saved("upper"))?.locked).toContain("eye");
+    })
+  )
+);
+
+it.effect("your own old point on a seam still needs both sides to go", () =>
+  crewed(
+    Effect.gen(function* oldPoint() {
+      const file = yield* openFolder;
+      const ann = yield* agentIn(file, "team/ann", "member");
+      const director = yield* agentIn(file, "team/director", "director");
+
+      yield* ann.must("box_open", { mirror: false, levels: 0 });
+      yield* ann.must("box_import", {
+        name: "upper",
+        part: "upper",
+        mirror: false,
+        ...quiet,
+      });
+      yield* ann.must("box_open", { part: "upper" });
+      yield* director.must("box_open", { part: "upper" });
+      yield* director.must("box_share_seam", {
+        seam: "rim",
+        on: near(12),
+        sides: ["team/ann", "team/bea"],
+      });
+      yield* ann.must("box_save", { name: "mine" });
+
+      const part = ann.models.get("mine");
+
+      const spot = (part?.verts ?? []).findIndex(
+        ([x, , z]) => x > 4.9 && z > 11
+      );
+
+      const later = (vertex: number) => (vertex > spot ? vertex - 1 : vertex);
+
+      ann.models.set("mine", {
+        units: "mm",
+        mirror: false,
+        ...(part?.version === undefined
+          ? undefined
+          : { version: part.version }),
+        ids: (part?.ids ?? []).filter((_, vertex) => vertex !== spot),
+        verts: (part?.verts ?? []).filter((_, vertex) => vertex !== spot),
+        faces: (part?.faces ?? [])
+          .filter((face) => !face.includes(spot))
+          .map((face) => face.map(later)),
+      });
+
+      const { refused, said } = yield* ann.call("box_put_mesh", {
+        name: "mine",
+        ...quiet,
+      });
+
+      expect(refused).toBe(true);
+      expect(said).toContain('The seam "rim" moves only when both sides agree');
+    })
+  )
+);

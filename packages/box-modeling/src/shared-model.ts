@@ -82,10 +82,22 @@ export const Stamp = Schema.Struct({
   joints: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Array(Schema.String))
   ),
-  keeper: Schema.optionalKey(AgentName),
+  holders: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ since: Schema.Natural, by: Schema.NullOr(AgentName) })
+    )
+  ),
   value: Schema.optionalKey(Schema.Natural),
   past: Schema.optionalKey(Schema.Array(Step)),
   forgot: Schema.optionalKey(Schema.Record(AgentName, Schema.Natural)),
+});
+
+export const Before = Schema.Struct({
+  changed: Schema.Natural,
+  owner: Schema.Natural,
+  gone: Schema.optionalKey(Schema.Literal(true)),
+  value: Schema.optionalKey(Schema.Natural),
+  locked: Schema.optionalKey(AgentName),
 });
 
 const Morph = Schema.Struct({
@@ -101,9 +113,9 @@ export const Landed = Schema.Struct({
   revision: Schema.Natural,
   did: Schema.String,
   before: Schema.Struct({
-    points: Schema.Record(Schema.String, Schema.NullOr(Stamp)),
-    faces: Schema.Record(Schema.String, Schema.NullOr(Stamp)),
-    names: Schema.Record(Schema.String, Schema.NullOr(Stamp)),
+    points: Schema.Record(Schema.String, Schema.NullOr(Before)),
+    faces: Schema.Record(Schema.String, Schema.NullOr(Before)),
+    names: Schema.Record(Schema.String, Schema.NullOr(Before)),
     morphs: Schema.Record(Schema.String, Schema.NullOr(Morph)),
   }),
 });
@@ -169,7 +181,7 @@ export const SharedState = Schema.Struct({
   morphs: Schema.Record(Schema.String, Morph),
 });
 
-export const RULES = 5;
+export const RULES = 6;
 
 type State = typeof SharedState.Type;
 
@@ -187,7 +199,7 @@ class MoveLanded extends Domain.Event("MoveLanded", {
   undoes: Schema.NullOr(Schema.Natural),
   place: Schema.NullOr(Vector),
   at: Moment,
-  goesBack: Schema.optionalKey(Schema.Literal(true)),
+  replaces: Schema.optionalKey(Schema.Natural),
 }) {}
 
 export class CommitMove extends Domain.Command(
@@ -771,7 +783,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
           undoes,
           place,
           at: now,
-          ...(replaces === undefined ? undefined : { goesBack: true }),
+          ...(replaces === undefined ? undefined : { replaces }),
         }),
       ];
     }),
@@ -1119,7 +1131,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
   evolve: {
     MoveLanded: (
       state,
-      { revision, by, did, patch, undoes, place, at, goesBack = false }
+      { revision, by, did, patch, undoes, place, at, replaces }
     ) => {
       const agent = agentIn(state, by);
       const touches = touchesOf(state, patch);
@@ -1152,7 +1164,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
       return {
         ...state,
         revision,
-        ...stamped(state, touches, { revision, by, goesBack }, undone),
+        ...stamped(state, touches, { revision, by, replaces }, undone),
         morphs: Object.fromEntries(
           Object.entries({
             ...state.morphs,

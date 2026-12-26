@@ -231,6 +231,7 @@ export interface Change {
   readonly movesLocked?: boolean;
   readonly alone?: boolean;
   readonly replaces?: number;
+  readonly goesBack?: boolean;
   readonly skin?: ReadonlyMap<string, typeof Pulls.Type>;
   readonly notes?: readonly string[];
 }
@@ -793,7 +794,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
 
   const refused = Effect.fnUntraced(function* refused(
     open: Bench,
-    refusal: CommitRefusal
+    refusal: CommitRefusal,
+    goingBack: boolean
   ) {
     const picture = yield* freshPicture(open).pipe(
       Effect.orElseSucceed(() => null)
@@ -801,7 +803,9 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
 
     return yield* Match.valueTags(refusal, {
       StaleRevision: ({ by, did, revision, parts }) =>
-        Effect.fail(new StaleRevision({ by, did, revision, parts, picture })),
+        Effect.fail(
+          new StaleRevision({ by, did, revision, parts, goingBack, picture })
+        ),
       RegionClaimed: ({ by, region, until }) =>
         Effect.fail(new RegionClaimed({ by, region, until, picture })),
       SeamNeedsBoth: ({ seam, waitingFor }) =>
@@ -827,7 +831,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       Draft,
       "did" | "patch" | "undoes" | "place" | "replaces" | "blind"
     >,
-    looked: readonly number[]
+    looked: readonly number[],
+    goingBack: boolean
   ) {
     return yield* ledger
       .commit({
@@ -850,7 +855,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
             "MorphApproved",
             "Unknown",
           ],
-          (refusal) => refused(open, refusal)
+          (refusal: CommitRefusal) => refused(open, refusal, goingBack)
         )
       );
   });
@@ -858,7 +863,15 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
   const commitChange = Effect.fnUntraced(function* commitChange(
     open: Bench,
     before: Model,
-    { did, model, movesLocked = false, alone = false, replaces, skin }: Change
+    {
+      did,
+      model,
+      movesLocked = false,
+      alone = false,
+      replaces,
+      goesBack = false,
+      skin,
+    }: Change
   ) {
     const shifted = movesLocked ? undefined : shiftedLock(before, model);
 
@@ -919,7 +932,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         place: middleOfAll(model),
         ...(replaces === undefined ? undefined : { replaces }),
       },
-      []
+      [],
+      goesBack
     );
 
     const next = yield* afterLanding(open, revision);
@@ -1071,7 +1085,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         place: null,
         ...(replaces === undefined ? { blind: true } : { replaces }),
       },
-      []
+      [],
+      false
     );
 
     const next = yield* afterLanding(open, revision);
@@ -1142,7 +1157,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         place: null,
         ...(replaces === undefined ? { blind: true } : { replaces }),
       },
-      []
+      [],
+      false
     );
 
     yield* afterLanding(open, revision);
@@ -1205,7 +1221,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         place: null,
         ...(replaces === undefined ? { blind: true } : { replaces }),
       },
-      []
+      [],
+      false
     );
 
     const next = yield* afterLanding(open, revision);
@@ -1400,7 +1417,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
           undoes: revision,
           place: null,
         },
-        []
+        [],
+        false
       ).pipe(Effect.result);
 
       if (Result.isFailure(undone)) {

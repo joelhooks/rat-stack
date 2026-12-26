@@ -136,10 +136,15 @@ export class StaleRevision extends Schema.TaggedError<
   did: Schema.String,
   revision: Schema.Int,
   parts: Schema.Array(Schema.String),
+  goingBack: Schema.Boolean,
   picture: Picture,
 }) {
   override get message() {
-    return `${this.by} got there first: "${this.did}", revision ${this.revision}, changed parts this move uses (${this.parts.slice(0, 6).join(", ")}). Nothing changed. Fix: look again, then redo the move on what is there now. For a file, a morph, weights or a skeleton: if you have seen that change and mean to replace it, give the newest version as \`made_on\` or \`replaces\`.${seeIt(this.picture)}`;
+    const fix = this.goingBack
+      ? "going back to the checkpoint would take that away, and looking again won't change it. Take back your own moves with `box_undo` and `steps`, which leaves theirs alone, or ask them."
+      : "look again, then redo the move on what is there now. For a file, a morph, weights or a skeleton: if you have seen that change and mean to replace it, give the newest version as `made_on` or `replaces`.";
+
+    return `${this.by} got there first: "${this.did}", revision ${this.revision}, changed parts this move uses (${this.parts.slice(0, 6).join(", ")}). Nothing changed. Fix: ${fix}${seeIt(this.picture)}`;
   }
 }
 
@@ -193,7 +198,7 @@ export class VersionNeeded extends Schema.TaggedError<
   picture: Picture,
 }) {
   override get message() {
-    return `This would replace ${this.what}, which ${this.by} made in version ${this.revision}, and it doesn't say which version it was made on. Nothing changed. Fix: give \`made_on\`. If you have seen theirs and mean to replace it, that is the newest version; a morph or weights can say so with \`replaces\` instead.${seeIt(this.picture)}`;
+    return `This would replace ${this.what}, which ${this.by} changed in version ${this.revision}, and it doesn't say which version it was made on. Nothing changed. Fix: give \`made_on\`. If you have seen theirs and mean to replace it, that is the newest version; a morph or weights can say so with \`replaces\` instead.${seeIt(this.picture)}`;
   }
 }
 

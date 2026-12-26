@@ -130,9 +130,21 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
         : [];
     });
 
+    const staying = new Set([...kept.map(([name]) => name), ...names.keys()]);
+
+    const dropped = [...model.names].flatMap(([name, { locked }]) =>
+      staying.has(name) ? [] : [locked ? `${name} (it was locked)` : name]
+    );
+
     return Effect.succeed({
       did: `Put in ${input.name}: ${added} points added, ${removed} removed, ${cage.faces.length} faces`,
       movesLocked: true,
+      notes:
+        dropped.length === 0
+          ? []
+          : [
+              `This took away names the file doesn't have: ${dropped.join(", ")}. box_undo brings them back`,
+            ],
       alone: true,
       ...(madeOn === undefined ? undefined : { replaces: madeOn }),
       model: {

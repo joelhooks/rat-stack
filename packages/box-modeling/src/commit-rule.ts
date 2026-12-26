@@ -9,6 +9,7 @@ import {
   VersionNeeded,
 } from "./refusals.js";
 import type {
+  Before,
   Claim,
   Landed,
   SharedState,
@@ -92,10 +93,10 @@ const forgets = ({ forgot = {} }: StampOf, since: number): readonly Step[] =>
     changed > since ? [{ by, changed }] : []
   );
 
-const standingSteps = (stamp: StampOf, since: number): readonly Step[] => {
+const standingOf = (all: readonly Step[], since: number): readonly Step[] => {
   const steps: Step[] = [];
 
-  for (const step of stepsOf(stamp)) {
+  for (const step of all) {
     const last = steps.at(-1);
 
     if (step.changed <= since) {
@@ -115,6 +116,9 @@ const standingSteps = (stamp: StampOf, since: number): readonly Step[] => {
 
   return steps;
 };
+
+const standingSteps = (stamp: StampOf, since: number) =>
+  standingOf(stepsOf(stamp), since);
 
 export const isAsItWas = (stamp: StampOf | undefined, since: number) =>
   stamp === undefined ||
@@ -136,13 +140,18 @@ export const theirsSince = (
   );
 };
 
-const stepsStanding = (stamp: StampOf) => {
-  const kept = standingSteps(stamp, 0);
+const valueOf = ({ value, changed }: Pick<StampOf, "value" | "changed">) =>
+  value ?? changed;
 
-  return kept.at(-1);
+const inPlaceAt = (stamp: StampOf, value: number, revision: number) => {
+  const until = stepsOf(stamp).filter(({ changed }) => changed <= revision);
+
+  return (
+    value <= revision &&
+    forgets(stamp, value).length === 0 &&
+    standingOf(until, value).length === 0
+  );
 };
-
-const valueOf = ({ value, changed }: StampOf) => value ?? changed;
 
 interface Touch {
   readonly table: "points" | "faces" | "names";
@@ -301,6 +310,13 @@ const concern = (
   { by, changed }: { readonly by: string; readonly changed: number }
 ): Concern => ({ id, by, changed });
 
+const blamed = (
+  id: string,
+  stamp: StampOf,
+  name: string,
+  since: number
+): Concern => concern(id, theirsSince(stamp, name, since) ?? stamp);
+
 interface Change {
   readonly state: State;
   readonly patch: Written;
@@ -419,50 +435,83 @@ const pairsOf = (corners: readonly string[]) =>
 
 const holeOf = (corners: readonly string[]) => corners.toSorted().join("|");
 
+const metBefore = (
+  { state }: Change,
+  id: string,
+  stamp: StampOf,
+  { before }: typeof Landed.Type
+) => {
+  const mine = state.faces[id];
+  const was = before.faces[id];
+
+  if (mine === undefined || was === undefined || was === null) {
+    return false;
+  }
+
+  const [ours, theirs] = [valueOf(was), valueOf(stamp)];
+  const later = Math.max(ours, theirs);
+
+  return inPlaceAt(mine, ours, later) && inPlaceAt(stamp, theirs, later);
+};
+
 const crowdedSince = (
-  { state, patch }: Change,
-  since: number,
-  undoing: boolean
+  change: Change,
+  { name }: Who,
+  { base, undoes }: Kind
 ): readonly Concern[] => {
+  const { state, patch } = change;
+
+  const brought = patch.faces.flatMap(({ id, now }) =>
+    now === null ? [] : [{ id, corners: now }]
+  );
+
+  if (brought.length === 0) {
+    return [];
+  }
+
   const wrote = new Set(patch.faces.map(({ id }) => id));
 
   const standing = Object.entries(state.faces).filter(
     ([id, { gone }]) => !gone && !wrote.has(id)
   );
 
-  const newer = standing.filter(([, stamp]) =>
-    undoing ? valueOf(stamp) > since : !isAsItWas(stamp, since)
-  );
-
-  if (newer.length === 0) {
-    return [];
-  }
-
   const uses = new Map<string, number>();
 
-  const sides = [
+  for (const side of [
     ...standing.map(([, { corners }]) => corners),
-    ...patch.faces.flatMap(({ now }) => (now === null ? [] : [now])),
-  ].flatMap(pairsOf);
-
-  for (const side of sides) {
+    ...brought.map(({ corners }) => corners),
+  ].flatMap(pairsOf)) {
     uses.set(side, (uses.get(side) ?? 0) + 1);
   }
 
-  const mine = new Set(patch.faces.flatMap(({ now }) => pairsOf(now ?? [])));
+  const full = (corners: readonly string[]) =>
+    pairsOf(corners).filter((side) => (uses.get(side) ?? 0) > 2);
 
-  const filled = new Set(
-    patch.faces.flatMap(({ now }) => (now === null ? [] : [holeOf(now)]))
-  );
+  const mine = brought.map(({ id, corners }) => ({
+    id,
+    places: new Set([`hole ${holeOf(corners)}`, ...full(corners)]),
+  }));
 
-  return newer.flatMap(([id, stamp]) =>
-    filled.has(holeOf(stamp.corners)) ||
-    pairsOf(stamp.corners).some(
-      (side) => mine.has(side) && (uses.get(side) ?? 0) > 2
-    )
-      ? [concern(id, stamp)]
-      : []
-  );
+  const taken = new Set(mine.flatMap(({ places }) => [...places]));
+
+  return standing.flatMap(([id, stamp]) => {
+    const shared = [
+      `hole ${holeOf(stamp.corners)}`,
+      ...full(stamp.corners),
+    ].filter((place) => taken.has(place));
+
+    const crowds =
+      shared.length > 0 &&
+      (undoes === null
+        ? !isAsItWas(stamp, base)
+        : mine.some(
+            (one) =>
+              shared.some((place) => one.places.has(place)) &&
+              !metBefore(change, one.id, stamp, undoes)
+          ));
+
+    return crowds ? [blamed(id, stamp, name, undoes?.revision ?? base)] : [];
+  });
 };
 
 const locksOn = ({ state, patch }: Change) => {
@@ -504,10 +553,8 @@ const underneath = (
     return [];
   }
 
-  const faces = Object.entries(state.faces).filter(
-    ([, { gone, part }]) =>
-      !gone &&
-      (part === undefined ? patch.settings !== undefined : turned.has(part))
+  const faces = Object.entries(state.faces).filter(([, { part }]) =>
+    part === undefined ? patch.settings !== undefined : turned.has(part)
   );
 
   const corners = new Set(faces.flatMap(([, face]) => face.corners));
@@ -622,26 +669,19 @@ export interface Kind {
   readonly replaces: number | undefined;
 }
 
-const ownBirths = (
-  { state, patch }: Change,
-  { name }: Who,
-  { undoes, replaces }: Kind
-) =>
+const newSince = ({ patch }: Change, { undoes, replaces }: Kind) =>
   new Set(
     patch.points.flatMap(({ id, now }) => {
       const since = undoes === null ? replaces : undoes.revision - 1;
 
-      return now === null &&
-        since !== undefined &&
-        bornIn(id) > since &&
-        theirsSince(state.points[id], name, 0) === undefined
+      return now === null && since !== undefined && bornIn(id) > since
         ? [id]
         : [];
     })
   );
 
 const seamBlock = (change: Change, speaker: Who, now: number, kind: Kind) => {
-  const mine = ownBirths(change, speaker, kind);
+  const mine = newSince(change, kind);
 
   const moved = change.patch.points.flatMap(({ id }) =>
     mine.has(id) ? [] : [id]
@@ -706,7 +746,7 @@ const builtOn = (
     const stamp = stampOf(change, touch);
 
     return stamp !== undefined && stamp.owner !== revision
-      ? [concern(touch.id, stamp)]
+      ? [blamed(touch.id, stamp, name, revision)]
       : [];
   }),
   ...standingOn(change).layers.flatMap(({ id, stamp }) => {
@@ -717,10 +757,10 @@ const builtOn = (
   ...underneath(change, revision, name),
 ];
 
-const lockedSince = (change: Change, since: number) =>
+const lockedSince = (change: Change, name: string, since: number) =>
   locksOn(change).flatMap(({ id, stamp }) =>
     !isAsItWas(stamp, since) && !change.touches.some((touch) => touch.id === id)
-      ? [concern(id, stamp)]
+      ? [blamed(id, stamp, name, since)]
       : []
   );
 
@@ -732,13 +772,12 @@ const layersSince = (change: Change, since: number) =>
 const versionBlock = (change: Change, { name }: Who, { blind }: Kind) => {
   const [theirs] = change.touches.flatMap((touch) => {
     const stamp = stampOf(change, touch);
-    const last = stamp === undefined ? undefined : stepsStanding(stamp);
+    const last = theirsSince(stamp, name, 0);
 
     return blind &&
       (isLayer(touch.id) || touch.id === SKELETON) &&
       stamp?.gone === false &&
-      last !== undefined &&
-      last.by !== name
+      last !== undefined
       ? [{ id: touch.id, last }]
       : [];
   });
@@ -766,15 +805,20 @@ export const objectionTo = (
 
   const concerns = [
     ...missingGround(change),
-    ...standingOn(change).firm.map(({ id, stamp }) => concern(id, stamp)),
-    ...crowdedSince(change, since, undoes !== null),
-    ...lockedSince(change, since),
+    ...standingOn(change).firm.map(({ id, stamp }) =>
+      blamed(id, stamp, speaker.name, since)
+    ),
+    ...crowdedSince(change, speaker, kind),
+    ...lockedSince(change, speaker.name, since),
     ...(undoes === null
       ? [...staleSince(change, base, reads), ...layersSince(change, base)]
       : builtOn(change, speaker, undoes)),
     ...(replaces === undefined
       ? []
-      : replacedFrom(change, replaces, speaker.name)),
+      : [
+          ...replacedFrom(change, replaces, speaker.name),
+          ...underneath(change, replaces, speaker.name),
+        ]),
   ];
 
   const first = latest(concerns);
@@ -815,7 +859,7 @@ const KEPT = 12;
 interface Move {
   readonly revision: number;
   readonly by: string;
-  readonly goesBack: boolean;
+  readonly replaces: number | undefined;
 }
 
 const pastOf = (last: StampOf | undefined) => {
@@ -843,37 +887,58 @@ const pastOf = (last: StampOf | undefined) => {
 const holderOf = (
   { locked }: Touch,
   last: StampOf | undefined,
-  { by, goesBack }: Move
+  { by, replaces }: Move
 ) => {
-  const was = last?.locked ?? last?.keeper;
+  const holding = last?.gone === false ? last.locked : undefined;
 
-  if (locked !== true) {
-    return was === undefined ? undefined : { keeper: was };
-  }
+  const then =
+    replaces === undefined
+      ? undefined
+      : last?.holders?.findLast(({ since }) => since <= replaces)?.by;
+
+  return locked === true ? (holding ?? then ?? by) : undefined;
+};
+
+const lockedBy = (
+  last: StampOf | undefined,
+  locked: string | undefined,
+  since: number
+) => {
+  const holders = last?.holders ?? [];
+
+  const turns =
+    (holders.at(-1)?.by ?? undefined) === locked
+      ? holders
+      : [...holders, { since, by: locked ?? null }];
 
   return {
-    locked:
-      (last?.gone === false ? last.locked : undefined) ??
-      (goesBack ? last?.keeper : undefined) ??
-      by,
+    ...(locked === undefined ? undefined : { locked }),
+    ...(turns.length === 0 ? undefined : { holders: turns }),
   };
 };
 
 const undoneStamp = (
   touch: Touch,
   last: StampOf | undefined,
-  before: StampOf | null | undefined,
+  before: typeof Before.Type | null | undefined,
   { revision, by }: Move
 ): StampOf => ({
   changed: revision,
   owner: before?.owner ?? revision,
   corners: touch.corners,
   by,
-  gone: touch.gone || (isLayer(touch.id) && (before?.gone ?? true)),
+  gone:
+    touch.gone ||
+    (isLayer(touch.id) &&
+      (before === null || before === undefined || before.gone === true)),
   value: before === undefined || before === null ? 0 : valueOf(before),
   ...optionalsOf(touch),
   ...pastOf(last),
-  ...(touch.locked === true ? { locked: before?.locked ?? by } : undefined),
+  ...lockedBy(
+    last,
+    touch.locked === true ? (before?.locked ?? by) : undefined,
+    revision
+  ),
 });
 
 const madeStamp = (
@@ -888,7 +953,7 @@ const madeStamp = (
   gone: touch.gone,
   ...optionalsOf(touch),
   ...pastOf(last),
-  ...holderOf(touch, last, move),
+  ...lockedBy(last, holderOf(touch, last, move), move.revision),
 });
 
 export const stamped = (
@@ -916,12 +981,28 @@ export const stamped = (
   return next;
 };
 
+const keptOf = (stamp: StampOf | undefined): typeof Before.Type | null => {
+  if (stamp === undefined) {
+    return null;
+  }
+
+  const { changed, owner, gone, value, locked } = stamp;
+
+  return {
+    changed,
+    owner,
+    ...(gone ? { gone } : undefined),
+    ...(value === undefined ? undefined : { value }),
+    ...(locked === undefined ? undefined : { locked }),
+  };
+};
+
 export const beforeOf = (state: State, touches: readonly Touch[]) => {
   const pick = (table: Touch["table"]) =>
     Object.fromEntries(
       touches.flatMap((touch) =>
         touch.table === table
-          ? [[touch.id, state[table][touch.id] ?? null] as const]
+          ? [[touch.id, keptOf(state[table][touch.id])] as const]
           : []
       )
     );
