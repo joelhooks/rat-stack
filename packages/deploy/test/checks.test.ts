@@ -10,6 +10,8 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import {
   contentVersionRetryDefaults,
   firstAttemptTimeoutMs,
+  firstPartyClient,
+  rateLimitBudget,
   postDeployChecks,
   protocolRetryDefaults,
   rateLimitWaitCapMs,
@@ -27,6 +29,36 @@ import {
 } from "./fixtures/site-fake.js";
 
 const noRetry = { deadlineMs: 0, initialDelayMs: 0, maximumDelayMs: 0 };
+
+it.effect.each([100, 3000])(
+  "a steady 503 delayed by %i ms remains a measured response after retries",
+  (delay) =>
+    Effect.gen(function* steadyFailure() {
+      const client = HttpClient.make((request) =>
+        Effect.sleep(delay).pipe(
+          Effect.as(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(null, { status: 503 })
+            )
+          )
+        )
+      );
+
+      const patient = firstPartyClient(
+        client,
+        protocolRetryDefaults,
+        yield* rateLimitBudget("hold")
+      );
+
+      const response = yield* runOnActorClock(
+        patient.get("https://example.com/healthz"),
+        30_000
+      );
+
+      expect(response.status).toBe(503);
+    })
+);
 
 const markdownCanonicalHeader = (path: string, absolute: boolean) =>
   `<${absolute ? "https://example.com" : ""}${path === "/log.md" ? "/log" : path}>; rel="canonical"`;
@@ -808,7 +840,7 @@ it.effect.prop(
 );
 
 it.effect.prop(
-  "a try that never answers is cut off at 15 s, a retry at the time left in its budget, and both hold",
+  "a try that never answers is cut off at 15 s, a stalled retry after 5 s, and both hold",
   { stall: Schema.Literals(["first-try", "retry"]) },
   ({ stall }) =>
     Effect.gen(function* boundedTries() {
@@ -855,7 +887,7 @@ it.effect.prop(
       expect(finished - started).toBe(
         stall === "first-try"
           ? firstAttemptTimeoutMs
-          : protocolRetryDefaults.deadlineMs
+          : protocolRetryDefaults.initialDelayMs + 5000
       );
     }).pipe(Effect.scoped),
   { arbitrary: { runs: 4 } }

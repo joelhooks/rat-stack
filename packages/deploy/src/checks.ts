@@ -114,6 +114,8 @@ export const rateLimitWaitCapMs = 65_000;
 
 export const firstAttemptTimeoutMs = 15_000;
 
+const minimumRetryTimeoutMs = 5000;
+
 export interface RateLimitBudget {
   readonly policy: "hold" | "wait-once";
   readonly waited: Ref.Ref<boolean>;
@@ -180,7 +182,7 @@ const sendPatiently = Effect.fn("firstPartyClient.send")(
                 duration:
                   earlier === 0
                     ? firstAttemptTimeoutMs
-                    : Math.max(1, remainingMs),
+                    : Math.max(minimumRetryTimeoutMs, remainingMs),
                 orElse: () =>
                   Effect.fail(
                     new HttpClientError.HttpClientError({
