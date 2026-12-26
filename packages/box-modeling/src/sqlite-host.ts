@@ -19,7 +19,12 @@ import {
 } from "effect";
 import { Hex } from "effect/encoding";
 
-import { CommandReused, StoreBroken, StoreBusy } from "./store-failures.js";
+import {
+  CommandReused,
+  OutdatedTools,
+  StoreBroken,
+  StoreBusy,
+} from "./store-failures.js";
 
 const StateRow = Schema.Struct({
   state: Schema.fromJsonString(Schema.Json),
@@ -68,31 +73,42 @@ const LOCKED = 5;
 const isLocked = (cause: unknown) =>
   Predicate.hasProperty(cause, "errcode") && cause.errcode === LOCKED;
 
+const isOutdated = Schema.is(OutdatedTools);
+
+const refusalOf = (cause: unknown) =>
+  isLocked(cause)
+    ? new StoreBusy({ waitedMs: BUSY_MS })
+    : new StoreBroken({ cause });
+
 const sql = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
-    catch: (cause) =>
-      isLocked(cause)
-        ? new StoreBusy({ waitedMs: BUSY_MS })
-        : new StoreBroken({ cause }),
+    catch: (cause) => (isOutdated(cause) ? cause : refusalOf(cause)),
   });
 
+const rulesOf = (database: DatabaseSync) =>
+  readRules(database.prepare("PRAGMA user_version").get()).user_version;
+
+const holdRules = (database: DatabaseSync, mine: number) => {
+  const file = rulesOf(database);
+
+  if (file !== mine) {
+    throw new OutdatedTools({ file, mine });
+  }
+};
+
 const underRules = (database: DatabaseSync, rules: number) => {
-  const known = () =>
-    readRules(database.prepare("PRAGMA user_version").get()).user_version;
-
-  if (known() > rules) {
-    throw new Error("A newer version of these tools has written this file.");
-  }
-
-  if (known() < rules) {
+  if (rulesOf(database) < rules) {
     database.exec("BEGIN IMMEDIATE");
-    database.exec(
-      known() < rules
-        ? `DELETE FROM states; PRAGMA user_version = ${rules}; COMMIT`
-        : "COMMIT"
-    );
+
+    if (rulesOf(database) < rules) {
+      database.exec(`DELETE FROM states; PRAGMA user_version = ${rules}`);
+    }
+
+    database.exec("COMMIT");
   }
+
+  holdRules(database, rules);
 };
 
 export interface FileUse {
@@ -125,11 +141,14 @@ export interface Recorded {
 export class EventFile extends Context.Service<
   EventFile,
   {
-    readonly writer: string;
+    readonly use: FileUse;
     readonly since: (
       stream: string,
       sequence: number
-    ) => Effect.Effect<readonly Recorded[], StoreBusy | StoreBroken>;
+    ) => Effect.Effect<
+      readonly Recorded[],
+      StoreBusy | StoreBroken | OutdatedTools
+    >;
     readonly database: DatabaseSync;
   }
 >()("@rat-stack/box-modeling/sqlite-host/EventFile") {
@@ -146,10 +165,16 @@ export class EventFile extends Context.Service<
         );
 
         return EventFile.of({
-          writer: use.writer,
+          use,
           database,
           since: Effect.fn("EventFile.since")((stream, sequence) =>
-            sql(() => readEvents(query.all(stream, sequence)))
+            sql(() => {
+              const rows = readEvents(query.all(stream, sequence));
+
+              holdRules(database, use.rules);
+
+              return rows;
+            })
           ),
         });
       })
@@ -157,13 +182,16 @@ export class EventFile extends Context.Service<
 }
 
 const inTransaction =
-  (database: DatabaseSync) =>
+  (database: DatabaseSync, rules: number) =>
   <A, E, R>(work: Effect.Effect<A, E, R>) =>
     Effect.acquireUseRelease(
       sql(() => {
         database.exec("BEGIN IMMEDIATE");
       }),
-      () => work,
+      () =>
+        sql(() => {
+          holdRules(database, rules);
+        }).pipe(Effect.andThen(work)),
       (_, exit) =>
         sql(() => {
           try {
@@ -188,9 +216,9 @@ const unsupported = (what: string) =>
 
 const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
   database: DatabaseSync,
-  writer: string,
+  { rules, writer }: FileUse,
   kit: AggregateKit
-): Effect.fn.Return<AggregateStore, StoreBusy | StoreBroken> {
+): Effect.fn.Return<AggregateStore, StoreBusy | StoreBroken | OutdatedTools> {
   const statements = yield* sql(() => ({
     state: database.prepare(
       "SELECT state, version FROM states WHERE stream = ?"
@@ -200,9 +228,6 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
     ),
     putState: database.prepare(
       "INSERT INTO states (stream, state, version) VALUES (?, ?, ?) ON CONFLICT(stream) DO UPDATE SET state = excluded.state, version = excluded.version"
-    ),
-    fillState: database.prepare(
-      "INSERT OR IGNORE INTO states (stream, state, version) VALUES (?, ?, ?)"
     ),
     putReceipt: database.prepare(
       "INSERT INTO receipts (stream, command, receipt) VALUES (?, ?, ?)"
@@ -245,7 +270,7 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
     const version = past.at(-1)?.sequence ?? 0;
 
     yield* sql(() =>
-      statements.fillState.run(streamOf(id), JSON.stringify(state), version)
+      statements.putState.run(streamOf(id), JSON.stringify(state), version)
     );
 
     return { state, version };
@@ -315,12 +340,28 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
   });
 
   return {
-    state: (id) => gate.withPermits(1)(Effect.orDie(load(id))),
+    state: Effect.fnUntraced(
+      function* state(id) {
+        const row = yield* sql(() => {
+          const found = statements.state.get(streamOf(id));
+
+          holdRules(database, rules);
+
+          return found;
+        });
+
+        return row === undefined
+          ? yield* load(id).pipe(inTransaction(database, rules))
+          : yield* sql(() => readState(row));
+      },
+      gate.withPermits(1),
+      Effect.orDie
+    ),
     send: Effect.fnUntraced(function* send(id, command, meta) {
       const digest = yield* digestOf(JSON.stringify([writer, command]));
 
       return yield* decide(id, command, meta, digest).pipe(
-        inTransaction(database),
+        inTransaction(database, rules),
         gate.withPermits(1),
         Effect.orDie
       );
@@ -335,14 +376,14 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
 export const sqlitePlatform = Layer.effect(
   Platform,
   Effect.gen(function* makeSqlitePlatform() {
-    const { database, writer } = yield* EventFile;
+    const { database, use } = yield* EventFile;
 
     return Platform.of({
       model: Effect.fn("EventFile.model")(function* host() {
         return yield* Effect.succeed<ModelHost>({
           aggregate: (_aggregate, kit) =>
             kit.targets.length === 0
-              ? Effect.orDie(aggregateStore(database, writer, kit))
+              ? Effect.orDie(aggregateStore(database, use, kit))
               : unsupported("views and projections"),
           view: () => unsupported("views"),
           policy: () => unsupported("policies"),

@@ -464,8 +464,17 @@ it.effect(
         ).toBe(3);
 
         database.exec(`PRAGMA user_version = ${RULES + 1}`);
+
+        for (const refusal of [
+          yield* Effect.flip(cyd.facts),
+          yield* Effect.flip(cyd.since(0)),
+          yield* Effect.flip(cyd.commit(draft(3, {}))),
+        ]) {
+          refusedAs(refusal, "OutdatedTools");
+        }
+
         database.close();
-        refusedAs(yield* Effect.flip(open(file, "dov")), "StoreBroken");
+        refusedAs(yield* Effect.flip(open(file, "dov")), "OutdatedTools");
       })
     )
 );

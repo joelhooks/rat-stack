@@ -8,6 +8,7 @@ import { Context, Effect, Layer } from "effect";
 
 import { Ledger, ledgerLayer } from "../src/ledger.js";
 import { Pick } from "../src/select.js";
+import { Primitive } from "../src/shapes.js";
 import { agentIn, crew, crewed, openFolder } from "./crew.js";
 
 const holder = fileURLToPath(new URL("fixtures/holder.mjs", import.meta.url));
@@ -109,6 +110,60 @@ it.effect("a move that lands but can't be read back says it is in", () =>
     })
   )
 );
+
+it.effect(
+  "once newer tools have the file, an older process neither writes nor answers",
+  () =>
+    crewed(
+      Effect.gen(function* outdated() {
+        const file = yield* openFolder;
+        const ann = yield* agentIn(file, "team/ann", "member");
+        const old = yield* agentIn(file, "team/bea", "member");
+
+        yield* ann.must("box_open", { mirror: false, levels: 0 });
+        yield* old.must("box_open", {});
+
+        const database = new DatabaseSync(file);
+
+        const held = () =>
+          JSON.stringify([
+            database.prepare("SELECT * FROM states").all(),
+            database.prepare("SELECT count(*) AS n FROM events").all(),
+            database.prepare("SELECT count(*) AS n FROM receipts").all(),
+          ]);
+
+        for (const change of [
+          "PRAGMA user_version = 99",
+          "DELETE FROM states",
+        ]) {
+          database.exec(change);
+
+          const before = held();
+
+          for (const [tool, input] of [
+            ["box_add", { form: tubeForm, picture: false }],
+            ["box_who", {}],
+            ["box_open", {}],
+          ] as const) {
+            const { refused, said } = yield* old.call(tool, input);
+
+            expect(refused, tool).toBe(true);
+            expect(said, tool).toContain("restart this tool server");
+          }
+
+          expect(
+            (yield* old.answer("CheckIn", { doing: "a look", place: null }))
+              .said
+          ).toContain("OutdatedTools");
+          expect(held()).toBe(before);
+        }
+
+        database.close();
+      })
+    )
+);
+
+const tubeForm = Primitive.cases.Box.make({ size: { x: 2, y: 2, z: 2 } });
 
 const studio = Effect.gen(function* studio() {
   const file = yield* openFolder;

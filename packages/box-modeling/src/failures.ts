@@ -1,7 +1,12 @@
 /* oxlint-disable eslint/max-classes-per-file -- One tag per reason; together they are the cartridge's failure vocabulary. */
 import { Schema } from "effect";
 
-import { CommandReused, StoreBroken, StoreBusy } from "./store-failures.js";
+import {
+  CommandReused,
+  OutdatedTools,
+  StoreBroken,
+  StoreBusy,
+} from "./store-failures.js";
 
 export class NoModel extends Schema.TaggedError<
   NoModel,
@@ -245,6 +250,7 @@ export const BoxFailure = Schema.Union([
   StoreBusy,
   StoreBroken,
   CommandReused,
+  OutdatedTools,
   MoveIsIn,
   NoModel,
   NothingThere,

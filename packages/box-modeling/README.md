@@ -103,7 +103,7 @@ There is no server between them. Each agent runs its own process, and they meet 
 
 **Names prevent mistakes, not attacks.** The host says who is speaking, never a tool call. Anyone who can write the file can write anything in it.
 
-**What it keeps.** Every move and claim is an event in the file, and a newcomer rebuilds the model by replaying them. When a newer version of this package changes the rules, it works the current state out again from those events, and an older version then refuses the file. Back it up with SQLite's own backup, not a file copy.
+**What it keeps.** Every move and claim is an event in the file, and a newcomer rebuilds the model by replaying them. When a newer version of this package changes the rules, it works the current state out again from those events, and an older version then refuses the file, even in a process that already had it open. Restart those. Back it up with SQLite's own backup, not a file copy.
 
 `spec/CommitRule.spock` models the commit rule for two agents, one point, a claim each and one seam. Six weakened versions each break it. The tests play five of those stories against a real file, which refuses them; the sixth, a move that brings an ended claim back, has its own test. `test/replay.model.test.ts` plays random commands from three agents, and after each one a newcomer must replay the file to the same model.
 

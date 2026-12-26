@@ -27,10 +27,20 @@ export class CommandReused extends Schema.TaggedError<
   }
 }
 
+export class OutdatedTools extends Schema.TaggedError<
+  OutdatedTools,
+  { readonly brand: unique symbol }
+>()("OutdatedTools", { file: Schema.Natural, mine: Schema.Natural }) {
+  override get message() {
+    return `A newer version of these tools has opened this file (rules ${this.file}, and this process knows ${this.mine}). Nothing was changed. Fix: restart this tool server with the newest version.`;
+  }
+}
+
 export const StoreFailure = Schema.Union([
   StoreBusy,
   StoreBroken,
   CommandReused,
+  OutdatedTools,
 ]);
 
 const isStoreFailure = Schema.is(StoreFailure);
