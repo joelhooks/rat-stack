@@ -376,6 +376,19 @@ const parameterizedReadBoundaries = new Map(
         "packages/spec/test/ledger.test.ts"
       ),
     ],
+    "packages/box-modeling/src/baku.ts": hashed(
+      "packages/box-modeling/engine/**"
+    ),
+    "packages/box-modeling/src/files.ts": unbounded(
+      "The host chooses the pictures and models folders"
+    ),
+    "packages/box-modeling/src/stdio.ts": unbounded(
+      "The host passes its own config file"
+    ),
+    "packages/box-modeling/test/process.test.ts": temporary(),
+    "packages/box-modeling/test/surfaces.test.ts": hashed(
+      "packages/box-modeling/src/**"
+    ),
     "packages/core/test/workflow-credentials.test.ts": hashed(
       ".github/workflows/**"
     ),

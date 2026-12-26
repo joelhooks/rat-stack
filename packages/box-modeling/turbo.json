@@ -1,0 +1,8 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "env": ["BOX_MODELING_TEST_ENGINE"]
+    }
+  }
+}

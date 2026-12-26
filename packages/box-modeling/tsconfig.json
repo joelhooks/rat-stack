@@ -1,0 +1,49 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/platform-node/NodeRuntime#runMain",
+          "@effect/platform-node/NodeServices#layer",
+          "@effect/vitest",
+          "effect/ai/McpProtocol#v2024_11_05",
+          "effect/ai/McpProtocol#v2025_03_26",
+          "effect/ai/McpProtocol#v2025_06_18",
+          "effect/ai/McpServer#layerStdio",
+          "effect/ai/McpServer#toolkit",
+          "effect/Arbitrary",
+          "effect/FileSystem#FileSystem",
+          "effect/Path#Path",
+          "effect/PlatformError#PlatformError",
+          "effect/process/ChildProcess#make",
+          "effect/process/ChildProcessSpawner#ChildProcessSpawner"
+        ],
+        "overrides": [
+          {
+            "include": ["../capability/test/mcp-harness.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/ai/McpProtocol#v2025_06_18",
+                "effect/ai/McpSchema#ClientCapabilities",
+                "effect/ai/McpSchema#ClientRpcs",
+                "effect/ai/McpServer#layerHttp",
+                "effect/http/FetchHttpClient#Fetch",
+                "effect/http/FetchHttpClient#layer",
+                "effect/http/HttpClient#mapRequest",
+                "effect/http/HttpClientRequest#setHeader",
+                "effect/http/HttpRouter#HttpRouter",
+                "effect/http/HttpRouter#toWebHandler",
+                "effect/rpc/RpcClient#layerProtocolHttp",
+                "effect/rpc/RpcClient#make",
+                "effect/rpc/RpcSerialization#layerJsonRpc"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

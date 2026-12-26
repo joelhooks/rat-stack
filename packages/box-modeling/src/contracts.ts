@@ -1,0 +1,413 @@
+import type { AuthorizationSpec } from "@rat-stack/capability/authorize";
+import { defineContract } from "@rat-stack/capability/contract";
+import { Schema } from "effect";
+
+import { Counts } from "./cage.js";
+import { CheckReport, Feature } from "./check.js";
+import { BoxFailure } from "./failures.js";
+import { Landmark, LookOptions } from "./look.js";
+import { OutlineGap, Trust } from "./outline.js";
+import { PlateInput } from "./plate.js";
+import { Kind, Pick, Point, Selection } from "./select.js";
+import { Primitive } from "./shapes.js";
+import { Motion, Path, Shaping } from "./transform.js";
+import { Vector } from "./vector.js";
+import { PlateView } from "./view.js";
+
+export const boxAuthorization = {
+  action: "box.model",
+  policyClass: "invoke",
+  surfaces: ["mcp", "code-mode", "session"],
+} as const satisfies AuthorizationSpec;
+
+const strict = { strict: true } as const;
+
+export const Picture = Schema.Struct({
+  mediaType: Schema.Literal("image/png"),
+  base64: Schema.String,
+  file: Schema.NullOr(Schema.String),
+});
+
+export const ShortGap = Schema.Struct({
+  view: PlateView,
+  cageMm: Schema.NullOr(Schema.Finite),
+  smoothMm: Schema.NullOr(Schema.Finite),
+});
+
+export const MoveReply = Schema.Struct({
+  did: Schema.String,
+  revision: Schema.Int,
+  counts: Counts,
+  added: Schema.Struct({ vertices: Schema.Int, faces: Schema.Int }),
+  furthestMm: Schema.optionalKey(Schema.Finite),
+  selection: Schema.NullOr(Selection),
+  gaps: Schema.Array(ShortGap),
+  notes: Schema.Array(Schema.String),
+  picture: Schema.optionalKey(Picture),
+});
+
+const On = Schema.optionalKey(
+  Schema.Array(Pick).annotate({
+    description:
+      "What to act on, as one or more picks added together. Leave it out to use the current selection.",
+  })
+);
+
+const quiet = {
+  picture: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "false skips the picture. Use it only for a run of moves you will look at together.",
+    })
+  ),
+};
+
+const Millimetres = Schema.Finite.check(Schema.isGreaterThan(0));
+
+const FileName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u)
+).annotate({
+  description: "Letters, numbers, dashes and underscores. A name, not a path.",
+});
+
+const move = {
+  authorization: boxAuthorization,
+  annotations: strict,
+  failure: BoxFailure,
+  output: MoveReply,
+};
+
+export const boxOpenContract = defineContract("box_open", {
+  ...move,
+  description:
+    "Start a new empty model, or open a saved one by name. Units are millimetres, +X is the subject's left, -Y the front, +Z up. The mirror is on for a new model, so you build the +X half.",
+  input: Schema.Struct({
+    name: Schema.optionalKey(FileName),
+    mirror: Schema.optionalKey(Schema.Boolean),
+    levels: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })).annotate({
+        description: "How many times the smooth preview subdivides. Default 2.",
+      })
+    ),
+  }),
+});
+
+export const boxReferenceContract = defineContract("box_reference", {
+  authorization: boxAuthorization,
+  annotations: strict,
+  failure: BoxFailure,
+  description:
+    "Load or replace flat reference pictures, each with its own origin and scale, and named landmarks. Call it again to nudge one picture or to say which view wins where; what you leave out stays as it is. The reply says where the views disagree with each other, in millimetres. Pictures from an image model usually do.",
+  input: Schema.Struct({
+    plates: Schema.optionalKey(Schema.Array(PlateInput)),
+    landmarks: Schema.optionalKey(Schema.Array(Landmark)),
+    nudge: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          view: PlateView,
+          by: Schema.optionalKey(Point),
+          scale: Schema.optionalKey(Millimetres),
+        })
+      ).annotate({
+        description:
+          "Shift a loaded picture by some millimetres, or scale it about the world's 0, 0, 0, without touching the others.",
+      })
+    ),
+    trust: Schema.optionalKey(Schema.Array(Trust)),
+  }),
+  output: Schema.Struct({
+    plates: Schema.Array(
+      Schema.Struct({
+        view: PlateView,
+        subject: Schema.String,
+      })
+    ),
+    disagreements: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        axis: Schema.String,
+        mm: Schema.Finite,
+        readings: Schema.String,
+        trusted: Schema.NullOr(PlateView),
+      })
+    ),
+    picture: Picture,
+  }),
+});
+
+export const boxAddContract = defineContract("box_add", {
+  ...move,
+  description:
+    "Add a simple shape made only of quads. Usually once, at the start.",
+  input: Schema.Struct({
+    form: Primitive,
+    at: Schema.optionalKey(Point),
+    ...quiet,
+  }),
+});
+
+export const boxSelectContract = defineContract("box_select", {
+  ...move,
+  annotations: { ...strict, idempotent: true },
+  description:
+    "Choose vertices, edges or faces, and see them lit up. Not an undo step.",
+  input: Schema.Struct({
+    on: Schema.Array(Pick),
+    how: Schema.optionalKey(Schema.Literals(["replace", "add", "take_away"])),
+    grow: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: -10, maximum: 10 }))
+    ),
+    border: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Turn chosen faces into the edges round them.",
+      })
+    ),
+    as: Schema.optionalKey(Kind),
+    ...quiet,
+  }),
+});
+
+export const boxMoveContract = defineContract("box_move", {
+  ...move,
+  description:
+    "Move, push out along the surface, turn or resize a selection, optionally with soft falloff. Points on the middle line stay on it while the mirror is on.",
+  input: Schema.Struct({ on: On, ...Motion.fields, ...quiet }),
+});
+
+export const boxPlaceContract = defineContract("box_place", {
+  ...move,
+  description:
+    "Put chosen points at exact coordinates read off the pictures. Leave out an axis to keep it. All of them make one undo step, so a whole loop can be fitted to an outline at once.",
+  input: Schema.Struct({
+    points: Schema.Array(Schema.Struct({ pick: Pick, to: Point })).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(200)
+    ),
+    ...quiet,
+  }),
+});
+
+export const boxTidyContract = defineContract("box_tidy", {
+  ...move,
+  description:
+    "Tidy a selection: relax it, flatten it, round a loop into a circle, or space a loop's points evenly.",
+  input: Schema.Struct({
+    on: On,
+    how: Shaping,
+    amount: Schema.optionalKey(
+      Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))
+    ),
+    times: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))
+    ),
+    ...quiet,
+  }),
+});
+
+export const boxExtrudeContract = defineContract("box_extrude", {
+  ...move,
+  description:
+    "Pull new geometry out of chosen faces, or out of an open border's edges, and move the new part in the same step. Give `path` instead to pull a limb, finger or tail through several places, turning and tapering as it goes.",
+  input: Schema.Struct({
+    on: On,
+    ...Motion.fields,
+    path: Schema.optionalKey(Path),
+    ...quiet,
+  }),
+});
+
+export const boxInsetContract = defineContract("box_inset", {
+  ...move,
+  description:
+    "Make a ring of faces inside the chosen faces. This is how an eye or a mouth gets its loops.",
+  input: Schema.Struct({
+    on: On,
+    width: Millimetres,
+    depth: Schema.optionalKey(Schema.Finite),
+    ...quiet,
+  }),
+});
+
+export const boxCutContract = defineContract("box_cut", {
+  ...move,
+  description:
+    "Cut new edge loops. Point at the spot on an edge where the new loop should cross, like clicking it. It runs across quads until they stop, and the reply says why it stopped.",
+  input: Schema.Struct({
+    at: Point,
+    cuts: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 }))
+    ),
+    even: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Cut halfway along instead of where you pointed.",
+      })
+    ),
+    ...quiet,
+  }),
+});
+
+export const boxSlideContract = defineContract("box_slide", {
+  ...move,
+  description:
+    "Slide an edge loop along the surface towards a point, by a share of the way to the next loop.",
+  input: Schema.Struct({
+    on: On,
+    towards: Point,
+    share: Schema.Finite.check(
+      Schema.isBetween({ minimum: 0.01, maximum: 0.95 })
+    ),
+    ...quiet,
+  }),
+});
+
+export const boxBevelContract = defineContract("box_bevel", {
+  ...move,
+  description:
+    "Replace chosen edges with a band of faces. On a loop this makes two loops, which holds a corner sharp when smoothed.",
+  input: Schema.Struct({
+    on: On,
+    width: Millimetres,
+    segments: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 }))
+    ),
+    ...quiet,
+  }),
+});
+
+export const boxJoinContract = defineContract("box_join", {
+  ...move,
+  description:
+    "bridge: faces between two open loops. fill: close an open loop with a grid of quads. cap: close it with one face. merge_middle: all chosen points become one. merge_close: join points nearer than a distance.",
+  input: Schema.Struct({
+    on: On,
+    how: Schema.Literals([
+      "bridge",
+      "fill",
+      "cap",
+      "merge_middle",
+      "merge_close",
+    ]),
+    cuts: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 16 }))
+    ),
+    distance: Schema.optionalKey(Millimetres),
+    ...quiet,
+  }),
+});
+
+export const boxRemoveContract = defineContract("box_remove", {
+  ...move,
+  annotations: { ...strict, destructive: true },
+  description:
+    "delete cuts faces out and leaves a hole. dissolve takes edges or points away and joins the faces round them.",
+  input: Schema.Struct({
+    on: On,
+    how: Schema.Literals(["delete", "dissolve"]),
+    ...quiet,
+  }),
+});
+
+export const boxMirrorContract = defineContract("box_mirror", {
+  ...move,
+  description:
+    "Turn the mirror off to make the other half real, before anything one-sided. Turn it on to throw away the -X half and mirror the +X one.",
+  input: Schema.Struct({ mirror: Schema.Boolean, ...quiet }),
+});
+
+export const boxCheckpointContract = defineContract("box_checkpoint", {
+  ...move,
+  annotations: { ...strict, idempotent: true },
+  description: "Name the model as it is now, to come back to with box_undo.",
+  input: Schema.Struct({ name: Schema.String }),
+});
+
+export const boxUndoContract = defineContract("box_undo", {
+  ...move,
+  description:
+    "Take back the last moves, or go back to a named checkpoint. Every move is exactly one step.",
+  input: Schema.Struct({
+    steps: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
+    ),
+    to: Schema.optionalKey(Schema.String),
+    ...quiet,
+  }),
+});
+
+export const boxNameContract = defineContract("box_name", {
+  ...move,
+  annotations: { ...strict, idempotent: true },
+  description:
+    "Name a loop (as a ring, kept in order) or a set of points (as a group). Names follow the model through later moves and are saved with it. Locked points can't be moved or removed.",
+  input: Schema.Struct({
+    name: Schema.String,
+    on: On,
+    as: Schema.optionalKey(Schema.Literals(["ring", "group"])),
+    lock: Schema.optionalKey(Schema.Boolean),
+    ...quiet,
+  }),
+});
+
+export const boxSeamContract = defineContract("box_seam", {
+  ...move,
+  description:
+    "Fit a loop exactly onto agreed seam points, in their order, then name and lock it. The loop needs the same number of points. With the mirror on, give the whole seam and its +X half is used.",
+  input: Schema.Struct({
+    name: Schema.String,
+    on: On,
+    points: Schema.Array(Vector).check(
+      Schema.isMinLength(3),
+      Schema.isMaxLength(256)
+    ),
+    lock: Schema.optionalKey(Schema.Boolean),
+    ...quiet,
+  }),
+});
+
+export const boxLookContract = defineContract("box_look", {
+  authorization: boxAuthorization,
+  failure: BoxFailure,
+  annotations: { ...strict, readOnly: true },
+  description:
+    "Look at the model over the reference pictures, with millimetre rulers. Moves after this repeat the same views and zoom in their small picture.",
+  input: LookOptions,
+  output: Schema.Struct({
+    revision: Schema.Int,
+    gaps: Schema.Array(OutlineGap),
+    picture: Picture,
+  }),
+});
+
+export const boxCheckContract = defineContract("box_check", {
+  authorization: boxAuthorization,
+  failure: BoxFailure,
+  annotations: { ...strict, readOnly: true },
+  description:
+    "Check the topology: faces that aren't quads, poles, open borders, clean rings round named spots, symmetry, the thinnest place, and where the surface passes through itself. In the picture, blue dots join 3 edges, red 5, purple more, and red faces need fixing.",
+  input: Schema.Struct({
+    rings: Schema.optionalKey(Schema.Array(Feature)),
+  }),
+  output: Schema.Struct({
+    revision: Schema.Int,
+    ...CheckReport.fields,
+    picture: Picture,
+  }),
+});
+
+export const boxSaveContract = defineContract("box_save", {
+  authorization: boxAuthorization,
+  annotations: strict,
+  failure: BoxFailure,
+  description:
+    "Save the cage with its names as .json and .obj, in millimetres. Optionally also a .blend with live mirror and subdivision, and the smoothed surface as .glb, both in metres. Replacing keeps the old .json in the `earlier` folder. Every move is also kept in `autosave`.",
+  input: Schema.Struct({
+    name: FileName,
+    blend: Schema.optionalKey(Schema.Boolean),
+    glb: Schema.optionalKey(Schema.Boolean),
+    replace: Schema.optionalKey(Schema.Boolean),
+  }),
+  output: Schema.Struct({
+    revision: Schema.Int,
+    files: Schema.Array(Schema.String),
+  }),
+});

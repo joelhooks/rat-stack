@@ -1,0 +1,114 @@
+import { toCodeMode, toToolkit } from "@rat-stack/capability";
+import { implement } from "@rat-stack/capability/implement";
+
+import {
+  boxAddContract,
+  boxBevelContract,
+  boxCheckContract,
+  boxCheckpointContract,
+  boxCutContract,
+  boxExtrudeContract,
+  boxInsetContract,
+  boxJoinContract,
+  boxLookContract,
+  boxMirrorContract,
+  boxMoveContract,
+  boxNameContract,
+  boxOpenContract,
+  boxPlaceContract,
+  boxReferenceContract,
+  boxRemoveContract,
+  boxSaveContract,
+  boxSeamContract,
+  boxSelectContract,
+  boxTidyContract,
+  boxSlideContract,
+  boxUndoContract,
+} from "./contracts.js";
+import {
+  addPrimitive,
+  bevelEdges,
+  checkModel,
+  saveCheckpoint,
+  cutLoops,
+  extrudeParts,
+  insetFaces,
+  joinParts,
+  lookAt,
+  setMirror,
+  moveParts,
+  openModel,
+  placePoints,
+  loadReferences,
+  removeParts,
+  saveModel,
+  selectParts,
+  tidy,
+  slideEdges,
+  undoMoves,
+} from "./moves.js";
+import { name, seam } from "./seams.js";
+
+export {
+  boxAddContract,
+  boxBevelContract,
+  boxCheckContract,
+  boxCheckpointContract,
+  boxCutContract,
+  boxExtrudeContract,
+  boxInsetContract,
+  boxJoinContract,
+  boxLookContract,
+  boxMirrorContract,
+  boxMoveContract,
+  boxNameContract,
+  boxOpenContract,
+  boxPlaceContract,
+  boxReferenceContract,
+  boxRemoveContract,
+  boxSaveContract,
+  boxSeamContract,
+  boxSelectContract,
+  boxTidyContract,
+  boxSlideContract,
+  boxUndoContract,
+  MoveReply,
+  Picture,
+} from "./contracts.js";
+
+export { ModelEngine } from "./engine.js";
+
+export { BenchFiles, benchFilesLayer, FolderConfig } from "./files.js";
+
+export { BoxFailure } from "./failures.js";
+
+export { Workbench } from "./workbench.js";
+
+export const boxCapabilities = [
+  implement(boxOpenContract, openModel),
+  implement(boxReferenceContract, loadReferences),
+  implement(boxLookContract, lookAt),
+  implement(boxCheckContract, checkModel),
+  implement(boxSelectContract, selectParts),
+  implement(boxAddContract, addPrimitive),
+  implement(boxMoveContract, moveParts),
+  implement(boxPlaceContract, placePoints),
+  implement(boxTidyContract, tidy),
+  implement(boxExtrudeContract, extrudeParts),
+  implement(boxInsetContract, insetFaces),
+  implement(boxCutContract, cutLoops),
+  implement(boxSlideContract, slideEdges),
+  implement(boxBevelContract, bevelEdges),
+  implement(boxJoinContract, joinParts),
+  implement(boxRemoveContract, removeParts),
+  implement(boxMirrorContract, setMirror),
+  implement(boxNameContract, name),
+  implement(boxSeamContract, seam),
+  implement(boxCheckpointContract, saveCheckpoint),
+  implement(boxUndoContract, undoMoves),
+  implement(boxSaveContract, saveModel),
+] as const;
+
+export const boxTools = toToolkit(boxCapabilities);
+
+export const boxCodeMode = toCodeMode(boxCapabilities);

@@ -301,6 +301,9 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
 - **`@rat-stack/iphone`**:
   - Path: `packages/iphone`
   - Role: Private phone cartridge. `iphoneReadSurfaces` projects three reads; `iphoneSurfaces` adds guarded acts and one composed location read. Both are caller MCP and Code Mode only, for authenticated `shitrat-session` principals. The host supplies the `IphoneDriver`, session, and audit ports. `./conformance` runs the versioned adapter vectors against synthetic fixtures. Not mounted on the site or CLI.
+- **`@rat-stack/box-modeling`**:
+  - Path: `packages/box-modeling`
+  - Role: Host cartridge that lets an agent box-model over flat reference pictures in small, typed, undoable moves. `ModelEngine` is a pure port, mesh and move in, mesh out; `BenchFiles` keeps pictures and models. `./baku` runs the host's own Baku as a child process and is the only module that knows it. Projects to MCP and Code Mode over stdio, ships no listener, and exposes no raw-code tool. Not mounted on the site or CLI.
 - **`@rat-stack/x`**:
   - Path: `packages/x`
   - Role: Seven read-only X lookups through caller MCP and Code Mode. The host supplies the reader, search, session, and audit ports; the cartridge makes no network calls and holds no credentials. `xPacingLayer` is optional. Write ports are declared, but no capability exposes them. Not mounted on the site or CLI.

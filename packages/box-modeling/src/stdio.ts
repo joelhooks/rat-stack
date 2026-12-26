@@ -1,0 +1,135 @@
+import { NodeServices } from "@effect/platform-node";
+import { Approval, Authorize } from "@rat-stack/capability";
+import { layerSubprocess } from "@rat-stack/capability/sandbox-node";
+import { Effect, FileSystem, Layer, Logger, Predicate, Schema } from "effect";
+import { McpProtocol, McpServer } from "effect/ai";
+import { Base64 } from "effect/encoding";
+
+import { BakuConfig, bakuEngine } from "./baku.js";
+import type { Picture } from "./contracts.js";
+import type { ModelEngine } from "./engine.js";
+import { benchFilesLayer, FolderConfig } from "./files.js";
+import { boxCodeMode, boxTools } from "./index.js";
+import { Workbench } from "./workbench.js";
+
+export const HostConfig = Schema.Struct({
+  engine: BakuConfig,
+  folders: FolderConfig,
+  codeMode: Schema.optionalKey(Schema.Boolean),
+});
+
+const decodeHost = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(HostConfig)
+);
+
+const protocols = [
+  McpProtocol.v2025_06_18,
+  McpProtocol.v2025_03_26,
+  McpProtocol.v2024_11_05,
+] as const;
+
+const withoutPicture = (picture: typeof Picture.Type | undefined) =>
+  picture === undefined || picture.file === null
+    ? {}
+    : { pictureFile: picture.file };
+
+const textOf = (value: Schema.Json) => [
+  { type: "text" as const, text: JSON.stringify(value) },
+];
+
+export const contentOf = (value: {
+  readonly picture?: typeof Picture.Type;
+}) => {
+  const { picture, ...rest } = value;
+
+  const text = {
+    type: "text" as const,
+    text: JSON.stringify({ ...rest, ...withoutPicture(picture) }),
+  };
+
+  if (picture === undefined) {
+    return [text];
+  }
+
+  const data = Base64.decode(picture.base64);
+
+  return Predicate.isTagged(data, "Success")
+    ? [
+        text,
+        { type: "image" as const, data: data.success, mimeType: "image/png" },
+      ]
+    : [text];
+};
+
+const content = {
+  box_open: contentOf,
+  box_reference: contentOf,
+  box_look: contentOf,
+  box_check: contentOf,
+  box_select: contentOf,
+  box_add: contentOf,
+  box_move: contentOf,
+  box_place: contentOf,
+  box_tidy: contentOf,
+  box_extrude: contentOf,
+  box_inset: contentOf,
+  box_cut: contentOf,
+  box_slide: contentOf,
+  box_bevel: contentOf,
+  box_join: contentOf,
+  box_remove: contentOf,
+  box_mirror: contentOf,
+  box_name: contentOf,
+  box_seam: contentOf,
+  box_checkpoint: contentOf,
+  box_undo: contentOf,
+  box_save: textOf,
+} as const;
+
+export const boxToolServer = McpServer.toolkit(boxTools.toolkit, {
+  content,
+}).pipe(Layer.provideMerge(boxTools.layer));
+
+const codeServer = McpServer.toolkit(boxCodeMode.toolkit).pipe(
+  Layer.provideMerge(boxCodeMode.layer),
+  Layer.provide(
+    layerSubprocess({ maxOutputBytes: 1_048_576, maxToolCalls: 64 })
+  )
+);
+
+export const boxBench = <E, R>(engine: Layer.Layer<ModelEngine, E, R>) =>
+  Layer.mergeAll(
+    Workbench.layer.pipe(Layer.provide(engine)),
+    Authorize.allowAll,
+    Approval.denyAll
+  );
+
+export const boxStdio = (config: typeof HostConfig.Type) =>
+  (config.codeMode === true
+    ? Layer.mergeAll(boxToolServer, codeServer)
+    : boxToolServer
+  ).pipe(
+    Layer.provide(
+      McpServer.layerStdio({
+        name: "box-modeling",
+        version: "0.1.0",
+        protocols,
+      })
+    ),
+    Layer.provide(
+      boxBench(bakuEngine(config.engine)).pipe(
+        Layer.provide(benchFilesLayer(config.folders))
+      )
+    ),
+    Layer.provide(Layer.succeed(Logger.LogToStderr, true)),
+    Layer.provide(NodeServices.layer)
+  );
+
+export const loadHost = Effect.fn("BoxHost.load")(function* loadHost(
+  file: string
+) {
+  const files = yield* FileSystem.FileSystem;
+  const text = yield* files.readFileString(file);
+
+  return yield* decodeHost(text);
+});
