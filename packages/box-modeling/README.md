@@ -77,8 +77,10 @@ There is no server between them. Each agent runs its own process, and they meet 
 - **Parts.** `box_import` adds a saved file as a named part with its own points, names and mirror. `box_open` with `part` goes into one: picks, moves, checks and pictures then see only that part. `box_look` with `around` draws them all, joined.
 - **Regions.** `box_claim` keeps others out of an area while you work. It grows with your moves and with those of anyone you lend it to. It ends after a quiet time, 20 minutes unless you say, so an agent that dies blocks nobody for long, and nothing brings it back but claiming it again. The director can work in any region.
 - **Seams.** `box_share_seam` puts points in the care of two agents. They move only while both agree, or for a host with `"directs": true`. A point cut into a seam joins it. Rings that coincide in two parts move together.
-- **Undo** takes back your own last move, unless somebody has built on it. A name, a morph or a change of settings counts as building. If only some of several steps can go, the reply says how many went.
-- **Older versions never win silently.** Going back to a checkpoint, or handing in a file with `box_put_mesh`, is refused if somebody else has changed what it would replace since that version. A file from `box_save` says its own version; for any other, give `made_on`.
+- **One question for every change.** An ordinary move, an undo, a checkpoint, a file, a morph and a set of weights all go through `src/commit-rule.ts`. It works out everything the change writes and everything it stands on: points, faces, names, parts, settings, joints, morphs and weights.
+- **Undo** takes back your own last move, unless somebody has built on it. A name, a lock, a morph, weights or a change of settings counts as building. Something they put there and took back again doesn't. If only some of several steps can go, the reply says how many went.
+- **Older versions never win silently.** Going back to a checkpoint, or handing in a file, a morph or weights made on an older version, is refused if somebody else has changed what it would replace since then. A file from `box_save` says its own version; for any other, give `made_on`. If you have seen a newer version of a morph or weights and mean to replace that one, say so with `replaces`.
+- **Locks.** Nobody moves points in a name that another agent has locked, by any tool. Points of a shared seam follow the seam's rule instead, and the director can move anything.
 - **`touched`** in each reply lists every point that moved, soft falloff included. Claims, seams and version checks look at all of them.
 
 `model_ReleaseRegion_send`, `model_LendRegion_send`, `model_AgreeSeam_send`, `model_DeclineRequest_send`, `model_CloseNote_send` and `model_CheckIn_send` come straight from the shared model.
@@ -94,6 +96,8 @@ There is no server between them. Each agent runs its own process, and they meet 
 **Skin weights.** `box_put_skeleton` takes joints with their rest transforms, parents first. `box_put_weights` takes up to 4 joints per point, for both sides of a mirrored part, from the `weights` list of a saved file. `box_save` writes them back unchanged. Painting and computing weights belongs in other tools.
 
 - Weights behave like a morph: they remember the version they were made on, are marked when points under them move or are re-cut, and are claimed, undone, approved and reopened the same way.
+- Points without weights of their own are blended from their neighbours, and every reply says how many. No weights ever follow a joint the skeleton has lost.
+- Turning the mirror off keeps what the other side had of its own. Turning it on is refused while the part has morphs or weights.
 - A joint whose rest or parent changes marks every point it pulls. A joint that is new marks nothing.
 - `box_look` with `pose` bends the model by a plain blend of the joints. Each joint takes angles about its own axes, turned x, then z, then y, or a whole local transform. It is for checking weights, and the reply says it isn't the final deformation.
 - `box_look` with `influence` colours the surface by how strongly one joint pulls.
@@ -134,6 +138,7 @@ It ships no listener. These tools start programs and write files, so the contrac
 - Every commit rewrites the whole state, with up to 200 undo steps for each agent. Around 2,000 points all moving at once, 160 times over, a commit takes about 2 seconds.
 - Saying a morph is `still_right` counts for the version you saw, on this file. It doesn't travel with a saved part.
 - Shares in a mix simply add up. Nothing stops lids or lips crossing.
+- After you move a point onto the middle line, its old right-side weights can still keep a joint from being dropped.
 - A pose has no correctives, volume preservation or contacts, and leaves out parts without weights. Joints carry no limits here.
 - A review checks that the pictures were drawn, not that anyone judged them.
 - `box_check`: symmetry lets a point be about 0.5 mm off its twin, and a flipped face can also name a neighbour. Ring counts don't say how far away the spot was.
@@ -153,7 +158,7 @@ The Baku tests are skipped, and say so, unless `BOX_MODELING_TEST_ENGINE` holds 
 ## Remove the cartridge
 
 1. Delete `packages/box-modeling`.
-2. Remove its entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `AGENTS.md`, `README.md`, `PROVENANCE.md`, `SPEC.md` and `.env.schema`, and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`.
+2. Remove its entries from `scripts/cartridge-seams.ts`, `scripts/turbo-inputs-source.ts`, `tools/oxlint/landmines/baseline.json`, `AGENTS.md`, `README.md`, `PROVENANCE.md`, `SPEC.md` and `.env.schema`, and lower the counts in `packages/core/test/spec-ledger.test.ts` and `apps/site/test/worker-runtime-init.test.ts`.
 3. Run `pnpm install`, then `pnpm turbo run check test build`.
 
 Nothing else depends on it. Models it saved are plain `.json`, `.obj`, `.blend` and `.glb` files, and stay yours. A shared model is one SQLite file; save its parts with `box_save` and `every_part` first.

@@ -18,12 +18,13 @@ import { morphName } from "./morph.js";
 import { halved } from "./moves.js";
 import { lockedPoints } from "./names.js";
 import { fromPart } from "./part.js";
-import { seamMates } from "./piece.js";
+import type { SavedPart } from "./part.js";
+import { exactSpot, seamMates } from "./piece.js";
 import { verticesOf } from "./select.js";
 import type { Picked } from "./select.js";
 import type { SharedState } from "./shared-model.js";
 import { weightsName } from "./skin.js";
-import { item, mean, roundVec } from "./vector.js";
+import { item, mean, roundVec, mirrorX } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 import { Workbench } from "./workbench.js";
 import type { Bench } from "./workbench.js";
@@ -267,7 +268,13 @@ export const claimRegion = Effect.fnUntraced(function* claimRegion({
               picture: null,
             })
           ),
-        Unknown: ({ what }) => refuse("box_claim", `there is no ${what} yet.`),
+        Unknown: () =>
+          refuse(
+            "box_claim",
+            weights
+              ? `${place.inside ?? "this model"} has no weights yet.`
+              : `there is no morph ${layer ?? ""} yet.`
+          ),
       })
     );
 
@@ -404,6 +411,23 @@ export const askFor = Effect.fnUntraced(function* askFor({
   };
 });
 
+const skinOf = ({ ids = [], verts, weights }: typeof SavedPart.Type) =>
+  weights === undefined
+    ? undefined
+    : new Map(
+        ids.flatMap((id, vertex) => {
+          const point = item(verts, vertex);
+          const [own, twin] = [weights[id], weights[`${id}R`]];
+
+          return [
+            ...(own === undefined ? [] : [[exactSpot(point), own] as const]),
+            ...(twin === undefined
+              ? []
+              : [[exactSpot(mirrorX(point)), twin] as const]),
+          ];
+        })
+      );
+
 export const importPart = Effect.fnUntraced(function* importPart(
   input: InputOf<typeof boxImportContract>
 ) {
@@ -434,6 +458,7 @@ export const importPart = Effect.fnUntraced(function* importPart(
       ? (yield* halved("Adding it with the mirror on", added)).model
       : added,
     `Added ${input.part}: ${part.cage.faces.length} faces`,
-    input.picture
+    input.picture,
+    skinOf(found.value)
   );
 });

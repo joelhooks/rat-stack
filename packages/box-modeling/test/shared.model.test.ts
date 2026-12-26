@@ -21,8 +21,8 @@ import type { Model } from "../src/model.js";
 import { apply, diff, emptyForm, invert } from "../src/patch.js";
 import type { Form } from "../src/patch.js";
 import { readsOf } from "../src/reads.js";
+import { BuiltOn } from "../src/refusals.js";
 import { build, Primitive } from "../src/shapes.js";
-import { BuiltOn } from "../src/shared-model.js";
 import { moveVertices } from "../src/transform.js";
 import { item } from "../src/vector.js";
 

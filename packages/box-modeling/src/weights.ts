@@ -27,12 +27,14 @@ export const putSkeleton = Effect.fnUntraced(function* putSkeleton({
 
 export const putWeights = Effect.fnUntraced(function* putWeights({
   name,
-  made_on: madeOn,
+  made_on: given,
+  replaces,
   keep_others: keepOthers = false,
 }: InputOf<typeof boxPutWeightsContract>) {
   const bench = yield* Workbench;
   const found = yield* bench.files.readModel(name);
-  const weights = Option.getOrUndefined(found)?.weights;
+  const { weights, version } = Option.getOrUndefined(found) ?? {};
+  const madeOn = given ?? version;
 
   return weights === undefined
     ? yield* new CannotDo({
@@ -42,6 +44,7 @@ export const putWeights = Effect.fnUntraced(function* putWeights({
     : yield* bench.putWeights(
         new Map(Object.entries(weights)),
         madeOn,
+        replaces ?? madeOn,
         keepOthers
       );
 });
@@ -56,12 +59,13 @@ export const listWeights = Effect.fnUntraced(function* listWeights({
   return {
     revision,
     joints: model.skeleton?.length ?? 0,
-    parts: all.map(({ part, weights, unweighted, fact, marks }) => {
+    parts: all.map(({ part, weights, unweighted, blended, fact, marks }) => {
       const facts = {
         part,
         by: fact?.by ?? "nobody",
         points: weights.size,
         unweighted,
+        blended,
         checkedOn: fact?.checked ?? 0,
         approvedBy: fact?.approvedBy ?? null,
         needsLook: marks.length,

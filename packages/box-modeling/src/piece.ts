@@ -11,6 +11,8 @@ import type { movesOf, Pulls } from "./skin.js";
 import { distance, fine, item, mirrorX } from "./vector.js";
 import type { Vec3 } from "./vector.js";
 
+const STILL: Vec3 = [0, 0, 0];
+
 const prefixOf = (part: string | null) => (part === null ? "" : `${part}/`);
 
 const ownName = (form: Form, part: string | null, name: string) => {
@@ -173,6 +175,103 @@ export const seamMates = (whole: Form, points: readonly string[]) => {
   ];
 };
 
+const layersOf = (whole: Form, part: string | null) =>
+  [...whole.morphs].filter(([name]) =>
+    part === null ? !name.includes("/") : name.startsWith(prefixOf(part))
+  );
+
+export const hasLayers = (whole: Form, part: string | null) =>
+  whole.weights.has(part) || layersOf(whole, part).length > 0;
+
+export const exactSpot = (point: Vec3) => point.join(",");
+
+const madeReal = (
+  whole: Form,
+  part: string | null,
+  before: Model,
+  patch: typeof Patch.Type
+): Pick<typeof Patch.Type, "morphs" | "weights"> => {
+  const both = bothSides(before);
+
+  const across = new Map(
+    before.points.map((id, vertex) => [
+      exactSpot(mirrorX(item(before.cage.positions, vertex))),
+      `${id}R`,
+    ])
+  );
+
+  const real = patch.points.flatMap(({ id, was, now }) => {
+    const twin =
+      was === null && now !== null ? across.get(exactSpot(now)) : undefined;
+
+    return twin === undefined ? [] : [{ id, twin }];
+  });
+
+  const morphs = layersOf(whole, part).map(([name, stored]) => {
+    const settled = settledOffsets(both, stored);
+
+    return {
+      name,
+      points: real.flatMap(({ id, twin }) => {
+        const old = stored.get(twin);
+        const now = settled.get(twin) ?? STILL;
+
+        return [
+          ...(old === undefined ? [] : [{ id: twin, was: old, now: null }]),
+          { id, was: null, now },
+        ];
+      }),
+    };
+  });
+
+  const held = whole.weights.get(part);
+  const settled = held === undefined ? undefined : settledWeights(both, held);
+
+  const pulled = real.flatMap(({ id, twin }) => {
+    const old = held?.get(twin);
+    const now = settled?.get(twin);
+
+    return [
+      ...(old === undefined ? [] : [{ id: twin, was: old, now: null }]),
+      ...(now === undefined ? [] : [{ id, was: null, now }]),
+    ];
+  });
+
+  return {
+    ...(morphs.length === 0 ? undefined : { morphs }),
+    ...(pulled.length === 0
+      ? undefined
+      : { weights: [{ part, points: pulled }] }),
+  };
+};
+
+export const dressed = (
+  patch: typeof Patch.Type,
+  part: string | null,
+  mirror: boolean,
+  skin: ReadonlyMap<string, typeof Pulls.Type> | undefined
+): typeof Patch.Type => {
+  const points = patch.points.flatMap(({ id, now }) => {
+    if (now === null) {
+      return [];
+    }
+
+    const own = skin?.get(exactSpot(now));
+
+    const twin =
+      mirror && now[0] > 1e-7 ? skin?.get(exactSpot(mirrorX(now))) : undefined;
+
+    return [
+      ...(own === undefined ? [] : [{ id, was: null, now: own }]),
+      ...(twin === undefined ? [] : [{ id: `${id}R`, was: null, now: twin }]),
+    ];
+  });
+
+  return points.length === 0
+    ? patch
+    : { ...patch, weights: [{ part, points }] };
+};
+
 export const pieceChange = (
   whole: Model,
   part: string | null,
@@ -180,8 +279,14 @@ export const pieceChange = (
   after: Model,
   alone = false
 ): typeof Patch.Type => {
-  const change = diff(before, after);
-  const mates = alone ? [] : seamTwins(whole, part, change);
+  const plain = diff(before, after);
+
+  const change =
+    before.mirror && !after.mirror
+      ? { ...plain, ...madeReal(whole, part, before, plain) }
+      : plain;
+
+  const mates = alone ? [] : seamTwins(whole, part, plain);
 
   if (part === null) {
     return whole.parts.size === 0

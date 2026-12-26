@@ -25,7 +25,7 @@ const Settings = Schema.Struct({
 });
 
 export const MorphPoint = Schema.String.check(
-  Schema.isPattern(/^[1-9]\d*\.(?:0|[1-9]\d*)R?$/u)
+  Schema.isPattern(/^(?:\+|[1-9]\d*)\.(?:0|[1-9]\d*)R?$/u)
 ).annotate({
   description:
     "A point's name. An R at the end means the same point on the mirrored side, the subject's right.",

@@ -150,6 +150,7 @@ export class EventFile extends Context.Service<
       StoreBusy | StoreBroken | OutdatedTools
     >;
     readonly database: DatabaseSync;
+    readonly gate: Semaphore.Semaphore;
   }
 >()("@rat-stack/box-modeling/sqlite-host/EventFile") {
   static readonly layer = (use: FileUse) =>
@@ -167,6 +168,7 @@ export class EventFile extends Context.Service<
         return EventFile.of({
           use,
           database,
+          gate: yield* Semaphore.make(1),
           since: Effect.fn("EventFile.since")((stream, sequence) =>
             sql(() => {
               const rows = readEvents(query.all(stream, sequence));
@@ -181,6 +183,11 @@ export class EventFile extends Context.Service<
     );
 }
 
+const withoutPause = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.contextWith((context: Context.Context<R>) =>
+    Effect.suspend(() => Effect.runSyncExitWith(context)(work))
+  );
+
 const inTransaction =
   (database: DatabaseSync, rules: number) =>
   <A, E, R>(work: Effect.Effect<A, E, R>) =>
@@ -191,7 +198,7 @@ const inTransaction =
       () =>
         sql(() => {
           holdRules(database, rules);
-        }).pipe(Effect.andThen(work)),
+        }).pipe(Effect.andThen(withoutPause(work))),
       (_, exit) =>
         sql(() => {
           try {
@@ -216,6 +223,7 @@ const unsupported = (what: string) =>
 
 const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
   database: DatabaseSync,
+  gate: Semaphore.Semaphore,
   { rules, writer }: FileUse,
   kit: AggregateKit
 ): Effect.fn.Return<AggregateStore, StoreBusy | StoreBroken | OutdatedTools> {
@@ -240,7 +248,6 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
     ),
   }));
 
-  const gate = yield* Semaphore.make(1);
   const streamOf = (id: string) => `${kit.name}/${id}`;
 
   const load = Effect.fnUntraced(function* load(id: string) {
@@ -376,14 +383,14 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
 export const sqlitePlatform = Layer.effect(
   Platform,
   Effect.gen(function* makeSqlitePlatform() {
-    const { database, use } = yield* EventFile;
+    const { database, gate, use } = yield* EventFile;
 
     return Platform.of({
       model: Effect.fn("EventFile.model")(function* host() {
         return yield* Effect.succeed<ModelHost>({
           aggregate: (_aggregate, kit) =>
             kit.targets.length === 0
-              ? Effect.orDie(aggregateStore(database, use, kit))
+              ? Effect.orDie(aggregateStore(database, gate, use, kit))
               : unsupported("views and projections"),
           view: () => unsupported("views"),
           policy: () => unsupported("policies"),

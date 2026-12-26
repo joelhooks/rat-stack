@@ -500,6 +500,12 @@
       "reason": "Suite test allowance for Basin resource declaration and binding inspection."
     }
   ],
+  "packages/box-modeling/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for random histories from three agents that each wait for real SQLite commits to reach the disk."
+    }
+  ],
   "packages/capability/test/execute-failure.test.ts": [
     {
       "budget": [

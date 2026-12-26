@@ -11,6 +11,7 @@ import { Ledger, ledgerLayer } from "../src/ledger.js";
 import type { CommitRefusal, Draft, LedgerFailure } from "../src/ledger.js";
 import { Message, Messenger } from "../src/messenger.js";
 import type { MessageUnconfirmed } from "../src/messenger.js";
+import { applyAll, emptyForm } from "../src/patch.js";
 import { Pick } from "../src/select.js";
 import { RULES } from "../src/shared-model.js";
 import { EventFile } from "../src/sqlite-host.js";
@@ -63,6 +64,13 @@ const quad = Effect.gen(function* quad() {
 
   return { file, ann, bea };
 });
+
+const many = (count: number) =>
+  Array.from({ length: count }, (_, place) => ({
+    id: `+.${place}`,
+    was: null,
+    now: [place, 0, 0] as const,
+  }));
 
 const face = (count: number, corners: readonly string[]) => ({
   id: `+.${count}`,
@@ -175,7 +183,7 @@ it.effect("a move made on an older version of what it read is refused", () =>
 
       for (const late of [
         { ...draft(1, {}), reads: { ...nothing, faces: ["2.0"] } },
-        { ...draft(1, {}), reads: { ...nothing, names: ["eye"] } },
+        { ...draft(1, {}), reads: { ...nothing, names: ["name:eye"] } },
         { ...draft(1, {}), reads: { ...nothing, names: ["part:low"] } },
         { ...draft(1, {}), reads: { ...nothing, names: ["settings:"] } },
         draft(1, { names: [{ name: "eye", was: eye, now: eye }] }),
@@ -475,6 +483,159 @@ it.effect(
 
         database.close();
         refusedAs(yield* Effect.flip(open(file, "dov")), "OutdatedTools");
+      })
+    )
+);
+
+it.effect("a move that can't be read is said, never skipped", () =>
+  crewed(
+    Effect.gen(function* damaged() {
+      const { file, ann, bea } = yield* quad;
+      const database = new DatabaseSync(file);
+
+      database.exec(
+        `UPDATE events SET event = replace(event, '"did":"a move"', '"did":7') WHERE sequence = 1`
+      );
+      database.close();
+
+      for (const { since } of [ann, bea]) {
+        refusedAs(yield* Effect.flip(since(0)), "StoreBroken");
+      }
+    })
+  )
+);
+
+it.effect("a long history is worked out again without holding anybody up", () =>
+  crewed(
+    Effect.gen(function* long() {
+      const file = yield* openFolder;
+      const ann = yield* open(file, "ann");
+
+      yield* ann.commit(draft(0, { points: many(2) }));
+
+      const database = new DatabaseSync(file);
+
+      database.exec("BEGIN");
+
+      for (let sequence = 2; sequence <= 2500; sequence += 1) {
+        database.exec(
+          `INSERT INTO events (stream, sequence, event) SELECT stream, ${sequence}, replace(replace(event, '"revision":1', '"revision":${sequence}'), '"1.', '"${sequence}.') FROM events WHERE sequence = 1`
+        );
+      }
+
+      database.exec("COMMIT");
+
+      const bea = yield* open(file, "bea");
+      const cyd = yield* open(file, "cyd");
+      database.exec("DELETE FROM states");
+      database.close();
+
+      const began = performance.now();
+
+      const landed = yield* Effect.all(
+        [bea, cyd].map((one) => one.commit(draft(2500, { points: many(1) }))),
+        { concurrency: "unbounded" }
+      );
+
+      expect(landed.toSorted((a, b) => a - b)).toEqual([2501, 2502]);
+      expect(performance.now() - began).toBeLessThan(5000);
+    })
+  )
+);
+
+it.effect(
+  "a first morph is dated by what it was made on, not when it lands",
+  () =>
+    crewed(
+      Effect.gen(function* dates() {
+        const { ann, bea } = yield* quad;
+
+        yield* ann.commit(
+          draft(1, { points: [{ id: "1.4", was: [4, 0, 0], now: [4, 1, 0] }] })
+        );
+        yield* bea.commit(
+          draft(1, {
+            morphs: [
+              {
+                name: "smile",
+                points: [{ id: "1.0", was: null, now: [0, 0, 1] }],
+              },
+            ],
+          })
+        );
+        expect((yield* bea.facts).morphs.smile?.checked).toBe(1);
+      })
+    )
+);
+
+it("a skeleton that isn't what a move expected is a clash", () => {
+  const bones = { was: [], now: null };
+
+  const { clashes } = applyAll(emptyForm(false, 0), [
+    { points: [], faces: [], names: [], skeleton: bones },
+  ]);
+
+  expect(clashes).toEqual([{ what: "settings", id: "skeleton" }]);
+});
+
+it.effect("nothing lands on ground that has gone", () =>
+  crewed(
+    Effect.gen(function* ground() {
+      const { ann, bea } = yield* quad;
+
+      yield* ann.commit(
+        draft(1, { points: [{ id: "1.4", was: [4, 0, 0], now: null }] })
+      );
+
+      for (const late of [
+        draft(2, { faces: [face(0, ["1.0", "1.1", "1.4"])] }),
+        draft(2, {
+          names: [
+            {
+              name: "eye",
+              was: null,
+              now: { kind: "group", locked: false, points: ["1.4"] },
+            },
+          ],
+        }),
+      ]) {
+        refusedAs(yield* Effect.flip(bea.commit(late)), "StaleRevision", "ann");
+      }
+    })
+  )
+);
+
+it.effect(
+  "putting something older back never takes another agent's name, face or part",
+  () =>
+    crewed(
+      Effect.gen(function* back() {
+        const { ann, bea } = yield* quad;
+        const eye = { kind: "group", locked: false, points: ["1.0"] } as const;
+
+        yield* bea.commit(
+          draft(1, {
+            faces: [face(0, square)],
+            names: [{ name: "eye", was: null, now: eye }],
+            parts: [{ name: "low", was: null, now: { mirror: false } }],
+          })
+        );
+
+        for (const patch of [
+          { faces: [{ id: "2.0", was: square, now: null }] },
+          { names: [{ name: "eye", was: eye, now: null }] },
+          { parts: [{ name: "low", was: { mirror: false }, now: null }] },
+        ]) {
+          refusedAs(
+            yield* Effect.flip(ann.commit({ ...draft(2, patch), replaces: 1 })),
+            "StaleRevision",
+            "bea"
+          );
+        }
+
+        yield* ann.commit(
+          draft(2, { faces: [{ id: "2.0", was: square, now: null }] })
+        );
       })
     )
 );

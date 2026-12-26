@@ -170,6 +170,19 @@ export class SeamNeedsBoth extends Schema.TaggedError<
   }
 }
 
+export class PointsLocked extends Schema.TaggedError<
+  PointsLocked,
+  { readonly brand: unique symbol }
+>()("PointsLocked", {
+  lock: Schema.String,
+  by: Schema.String,
+  picture: Picture,
+}) {
+  override get message() {
+    return `"${this.lock}" is locked by ${this.by}, and this would move its points. Nothing changed. Fix: ask them to unlock it, or have it shared between you with \`box_share_seam\`.${seeIt(this.picture)}`;
+  }
+}
+
 export class BuiltOn extends Schema.TaggedError<
   BuiltOn,
   { readonly brand: unique symbol }
@@ -247,6 +260,7 @@ export const BoxFailure = Schema.Union([
   RegionClaimed,
   SeamNeedsBoth,
   BuiltOn,
+  PointsLocked,
   StoreBusy,
   StoreBroken,
   CommandReused,

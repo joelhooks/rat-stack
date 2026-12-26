@@ -21,6 +21,7 @@ import {
   GoneIds,
   NoSuchCheckpoint,
   NothingToUndo,
+  PointsLocked,
   SeamHeld,
   StaleRevision,
   WrongSelection,
@@ -47,6 +48,7 @@ import { name } from "../src/seams.js";
 import { Pick } from "../src/select.js";
 import { importPart } from "../src/sharing.js";
 import { item } from "../src/vector.js";
+import { putSkeleton, putWeights } from "../src/weights.js";
 import { Workbench } from "../src/workbench.js";
 import { memoryFiles } from "./bench.js";
 
@@ -71,6 +73,12 @@ const Turn = Schema.Struct({
     "mirror",
     "overlap",
     "build on it",
+    "build on it",
+    "bones",
+    "weigh",
+    "weigh one",
+    "old weights",
+    "old morph",
   ]),
   spot: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 400 })),
   yes: Schema.Boolean,
@@ -95,6 +103,8 @@ const plain = (form: Form) => ({
   morphs: [...form.morphs].map(([morph, offsets]) => [morph, [...offsets]]),
   mirror: form.mirror,
   levels: form.levels,
+  skeleton: form.skeleton,
+  weights: [...form.weights].map(([part, pulls]) => [part, [...pulls]]),
 });
 
 const openAgent = Effect.fnUntraced(function* openAgent(
@@ -164,6 +174,7 @@ const openAgent = Effect.fnUntraced(function* openAgent(
 
   return {
     agent,
+    models: files.models,
     act,
     whole: act(
       Effect.gen(function* whole() {
@@ -208,6 +219,8 @@ const readerOf = (file: string) =>
     )
   );
 
+const at = (z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, z, 1];
+
 const vertex = (id: string) => [
   Pick.cases.Ids.make({ kind: "vertices", ids: [id] }),
 ];
@@ -216,21 +229,67 @@ const face = (id: string) => [
   Pick.cases.Ids.make({ kind: "faces", ids: [id] }),
 ];
 
+const bare = (id: string) => id.replace(/R$/u, "");
+
 const written = ({ patch }: LandedMove) => [
   ...patch.points.map(({ id, now }) => ({ key: id, now })),
+  ...patch.faces.map(({ id, now }) => ({ key: `face ${id}`, now })),
   ...patch.names.map(({ name: key, now }) => ({ key: `name ${key}`, now })),
+  ...(patch.parts ?? []).map(({ name: key, now }) => ({
+    key: `part ${key}`,
+    now,
+  })),
   ...(patch.morphs ?? []).flatMap(({ name: morph, points }) =>
     points.map(({ id, now }) => ({ key: `${morph} ${id}`, now }))
   ),
+  ...(patch.weights ?? []).flatMap(({ part, points }) =>
+    points.map(({ id, now }) => ({ key: `weights ${part ?? ""} ${id}`, now }))
+  ),
+  ...(patch.skeleton === undefined
+    ? []
+    : [{ key: "skeleton", now: patch.skeleton.now }]),
+  ...(patch.settings === undefined
+    ? []
+    : [{ key: "settings", now: patch.settings.now }]),
 ];
 
-const putsBack = ({ did, undoes }: LandedMove) =>
-  undoes !== null ||
-  did.startsWith("Went back to checkpoint") ||
-  did.startsWith("Put in mine");
+const seenUpTo = ({ patch, revision }: LandedMove) =>
+  Math.min(
+    ...[...(patch.morphs ?? []), ...(patch.weights ?? [])].map(
+      ({ madeOn = revision }) => madeOn
+    )
+  );
+
+const putsBack = (move: LandedMove) =>
+  move.undoes !== null ||
+  move.did.startsWith("Went back to checkpoint") ||
+  move.did.startsWith("Put in mine");
+
+interface Said {
+  readonly revision: number;
+  readonly by: string;
+  readonly made: number;
+  readonly said: string;
+}
+
+const spoken = (
+  before: readonly Said[],
+  { revision, by, undoes }: LandedMove,
+  said: string
+): Said => {
+  const place = before.findIndex((one) => one.revision === undoes);
+  const [earlier] = place > 0 ? before.slice(place - 1, place) : [];
+
+  return {
+    revision,
+    by: earlier?.by ?? by,
+    made: earlier?.made ?? revision,
+    said,
+  };
+};
 
 const erased = (history: readonly LandedMove[]) => {
-  const values = new Map<string, { by: string; said: string }[]>();
+  const values = new Map<string, Said[]>();
 
   return history.flatMap((move) =>
     written(move).flatMap(({ key, now }) => {
@@ -238,27 +297,105 @@ const erased = (history: readonly LandedMove[]) => {
       const said = JSON.stringify(now);
       const last = before.at(-1);
 
-      values.set(key, [...before, { by: move.by, said }]);
+      values.set(key, [...before, spoken(before, move, said)]);
 
-      const old =
-        before.length < 2
-          ? said === "null"
-          : before.slice(0, -1).some((one) => one.said === said);
+      const from =
+        before.findLast((one) => one.said === said)?.revision ??
+        (said === "null" ? 0 : undefined);
 
-      return putsBack(move) &&
-        last !== undefined &&
+      return last !== undefined &&
+        from !== undefined &&
+        (putsBack(move) || last.revision > seenUpTo(move)) &&
         last.by !== move.by &&
         last.said !== said &&
-        old
+        last.made > from
         ? [`${move.did}, by ${move.by}, erased ${last.by}'s change to ${key}`]
         : [];
     })
   );
 };
 
+const undermined = (history: readonly LandedMove[]) => {
+  const layers = new Map<string, { by: string; point: string }>();
+  const values = new Map<string, Said[]>();
+  const locks = new Map<string, { by: string; points: readonly string[] }>();
+
+  return history.flatMap((move) => {
+    const gone = new Set(
+      move.patch.points.flatMap(({ id, now }) => (now === null ? [id] : []))
+    );
+
+    const moved = new Set(
+      move.patch.points.flatMap(({ id, was }) => (was === null ? [] : [id]))
+    );
+
+    const lost = putsBack(move)
+      ? [...layers].flatMap(([key, { by, point }]) =>
+          by !== move.by && gone.has(point)
+            ? [`${move.did}, by ${move.by}, took ${key} from under ${by}`]
+            : []
+        )
+      : [];
+
+    const forced = [...locks].flatMap(([key, { by, points }]) =>
+      by !== move.by && points.some((id) => moved.has(id))
+        ? [`${move.did}, by ${move.by}, moved ${by}'s locked ${key}`]
+        : []
+    );
+
+    for (const { name: key, now } of move.patch.names) {
+      if (now?.locked === true) {
+        locks.set(key, { by: move.by, points: now.points });
+      } else {
+        locks.delete(key);
+      }
+    }
+
+    for (const { name: key, points } of [
+      ...(move.patch.morphs ?? []),
+      ...(move.patch.weights ?? []).map(({ part, points: pulled }) => ({
+        name: `weights ${part ?? ""}`,
+        points: pulled,
+      })),
+    ]) {
+      for (const { id, now } of points) {
+        const layer = `${key} ${id}`;
+        const before = values.get(layer) ?? [];
+        const mine = spoken(before, move, "");
+
+        values.set(layer, [...before, mine]);
+
+        if (now === null || now.every((value) => value === 0)) {
+          layers.delete(layer);
+        } else {
+          layers.set(layer, { by: mine.by, point: bare(id) });
+        }
+      }
+    }
+
+    return [...lost, ...forced];
+  });
+};
+
+const boneless = ({ points, skeleton, weights }: Form) => {
+  const joints = new Set((skeleton ?? []).map(({ name: joint }) => joint));
+  const living = new Set(points);
+
+  return [...weights.values()].flatMap((pulls) =>
+    [...pulls].flatMap(([id, shares]) =>
+      living.has(bare(id))
+        ? shares.flatMap(([joint]) =>
+            joints.has(joint) ? [] : [`${id} follows ${joint}`]
+          )
+        : []
+    )
+  );
+};
+
 const refusals = [
   Schema.is(StaleRevision),
   Schema.is(BuiltOn),
+  Schema.is(PointsLocked),
   Schema.is(NothingToUndo),
   Schema.is(NoSuchCheckpoint),
   Schema.is(SeamHeld),
@@ -283,6 +420,8 @@ const turned = Effect.fnUntraced(function* turned(
   const point = model.points[yes ? newest : spot % last] ?? "0.0";
   const side = model.faces[spot % Math.max(1, model.faces.length)] ?? "0.0";
   const morph = "smile";
+  const share = 1 / (count + 2);
+  const joint = spot % 2 === 0 ? "arm" : "tip";
 
   const work: Record<
     typeof does,
@@ -313,10 +452,62 @@ const turned = Effect.fnUntraced(function* turned(
     mirror: () => setMirror({ mirror: yes, ...quiet }),
     overlap: () => Effect.void,
     "build on it": () => Effect.void,
+    bones: () =>
+      putSkeleton({
+        joints: [
+          { name: "root", parent: null, rest: at(0) },
+          { name: "arm", parent: "root", rest: at(by.x) },
+          ...(yes ? [{ name: "tip", parent: "arm", rest: at(4) }] : []),
+        ],
+      }),
+    weigh: () => {
+      const { positions } = model.cage;
+
+      me.models.set("skin", {
+        units: "mm",
+        verts: [],
+        faces: [],
+        weights: Object.fromEntries(
+          model.points.map((id, place) => [
+            id,
+            (positions[place]?.[2] ?? 0) > 2
+              ? [[joint, share] as const, ["root", 1 - share] as const]
+              : [["root", 1] as const],
+          ])
+        ),
+      });
+
+      return putWeights({ name: "skin" });
+    },
+    "weigh one": () => {
+      me.models.set("skin", {
+        units: "mm",
+        verts: [],
+        faces: [],
+        weights: {
+          [point]: [
+            [joint, share],
+            ["root", 1 - share],
+          ],
+        },
+      });
+
+      return putWeights({ name: "skin", keep_others: true });
+    },
+    "old weights": () => putWeights({ name: "mine" }),
+    "old morph": () =>
+      putMorph({
+        morph,
+        offsets: [{ id: model.points[spot % last] ?? "0.0", by: [1, 0, 0] }],
+        made_on: me.models.get("mine")?.version ?? 1,
+        ...quiet,
+      }),
   };
 
   if (does === "build on it") {
-    const built = yield* Effect.result(me.act(work.extrude()));
+    const built = yield* Effect.result(
+      me.act(yes ? work.extrude() : work.move())
+    );
 
     yield* Effect.ignore(other.act(openModel({ part: inside ?? "low" })));
 
@@ -324,14 +515,29 @@ const turned = Effect.fnUntraced(function* turned(
       Workbench.pipe(Effect.flatMap((bench) => bench.current()))
     );
 
-    const on = vertex(now.points.at(-1 - (spot % 4)) ?? "0.0");
+    const fresh = now.points.at(-1 - (spot % 4)) ?? "0.0";
+    const on = vertex(fresh);
+
+    other.models.set("skin", {
+      units: "mm",
+      verts: [],
+      faces: [],
+      weights: { [fresh]: [["root", 1]] },
+    });
+
+    const building: readonly Effect.Effect<
+      unknown,
+      typeof BoxFailure.Type,
+      Workbench
+    >[] = [
+      name({ name: "knob", on, as: "group", lock: yes, ...quiet }),
+      moveParts({ on, by: { y: by.x }, ...quiet }),
+      putMorph({ morph, offsets: [{ id: fresh, by: [0, by.x, 0] }], ...quiet }),
+      putWeights({ name: "skin", keep_others: true }),
+    ];
 
     const theirs = yield* Effect.result(
-      other.act(
-        yes
-          ? name({ name: "knob", on, as: "group", ...quiet })
-          : moveParts({ on, by: { y: by.x }, ...quiet })
-      )
+      other.act(item(building, spot % building.length))
     );
 
     return [built, theirs, yield* Effect.result(me.act(work.undo()))];
@@ -419,7 +625,13 @@ it.effect.prop(
           expect(plain(yield* whole)).toEqual(plain(newcomer.form));
         }
 
-        expect(erased(moves)).toEqual([]);
+        const wrongs = [
+          ...erased(moves),
+          ...undermined(moves),
+          ...boneless(newcomer.form),
+        ];
+
+        expect(wrongs, wrongs.join("; ")).toHaveLength(0);
       }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   { arbitrary: { runs: 12, size: 24 } }

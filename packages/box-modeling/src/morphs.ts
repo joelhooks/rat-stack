@@ -22,6 +22,7 @@ export const putMorph = Effect.fnUntraced(function* putMorph({
   morph,
   offsets,
   made_on: madeOn,
+  replaces = madeOn,
   picture,
 }: InputOf<typeof boxPutMorphContract>) {
   const bench = yield* Workbench;
@@ -30,6 +31,7 @@ export const putMorph = Effect.fnUntraced(function* putMorph({
     morph,
     new Map(offsets.map(({ id, by }) => [id, by])),
     madeOn,
+    replaces,
     picture
   );
 });

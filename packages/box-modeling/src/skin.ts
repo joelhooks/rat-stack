@@ -59,8 +59,6 @@ const HELD = 4;
 
 const PASSES = 200;
 
-const born = (id: string) => Number(id.split(".")[0]);
-
 const strongest = (sums: ReadonlyMap<string, number>) => {
   const kept = [...sums]
     .filter(([, share]) => share > 1e-9)
@@ -79,15 +77,17 @@ const strongest = (sums: ReadonlyMap<string, number>) => {
   ]);
 };
 
-export const settledWeights = (whole: BothSides, stored: Weights): Weights => {
-  let youngest = 0;
+export const settledWeights = (whole: BothSides, held: Weights): Weights => {
+  const stored = new Map(
+    whole.points.flatMap((id) => {
+      const pulls = held.get(id);
 
-  for (const id of stored.keys()) {
-    youngest = Math.max(youngest, born(id));
-  }
+      return pulls === undefined ? [] : [[id, pulls] as const];
+    })
+  );
 
   const unknown = whole.points.flatMap((id, vertex) =>
-    !stored.has(id) && born(id) > youngest ? [vertex] : []
+    stored.has(id) ? [] : [vertex]
   );
 
   if (stored.size === 0 || unknown.length === 0) {
@@ -309,10 +309,40 @@ export const bent = (
     return [x, y, z];
   });
 
+const isUpright = (m: Rows) => {
+  const at = (row: number, column: number) => item(m, column * 4 + row);
+
+  const size =
+    at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) -
+    at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0)) +
+    at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
+
+  return (
+    [0, 1, 2].every((column) => Math.abs(at(3, column)) < 1e-9) &&
+    Math.abs(at(3, 3) - 1) < 1e-9 &&
+    Math.abs(size) > 1e-9
+  );
+};
+
+const NOT_UPRIGHT =
+  "isn't a placement. It needs 16 numbers column by column, with the position in the 13th to 15th and 0, 0, 0, 1 as its last row, and it can't be flat.";
+
+export const faultInPose = (pose: typeof Pose.Type) => {
+  const [bad] = Object.entries(pose).flatMap(([joint, set]) =>
+    "local" in set && !isUpright(set.local) ? [joint] : []
+  );
+
+  return bad === undefined ? null : `the matrix for ${bad} ${NOT_UPRIGHT}`;
+};
+
 export const faultInSkeleton = (skeleton: typeof Skeleton.Type) => {
   const met = new Set<string>();
 
-  for (const { name, parent } of skeleton) {
+  for (const { name, parent, rest } of skeleton) {
+    if (!isUpright(rest)) {
+      return `the rest matrix of ${name} ${NOT_UPRIGHT}`;
+    }
+
     if (met.has(name)) {
       return `${name} is in it twice.`;
     }

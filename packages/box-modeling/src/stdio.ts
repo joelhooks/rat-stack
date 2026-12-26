@@ -11,7 +11,7 @@ import type { Picture } from "./contracts.js";
 import type { ModelEngine } from "./engine.js";
 import { benchFilesLayer, FolderConfig } from "./files.js";
 import { boxCodeMode, boxTools } from "./index.js";
-import { LedgerConfig, ledgerLayer, soloLedger } from "./ledger.js";
+import { eventsOf, LedgerConfig, ledgerLayer, soloLedger } from "./ledger.js";
 import type { Ledger } from "./ledger.js";
 import { noMessenger } from "./messenger.js";
 import type { Messenger } from "./messenger.js";
@@ -131,11 +131,25 @@ export const boxBench = <E, R, E2, R2 = never>(
     Approval.denyAll
   );
 
-export const boxStdio = (config: typeof HostConfig.Type) =>
-  Layer.mergeAll(
+const sharedLayers = (config: typeof LedgerConfig.Type) => {
+  const events = eventsOf(config);
+
+  return {
+    ledger: ledgerLayer(config, events),
+    tools: sharingTools(config, events),
+  };
+};
+
+export const boxStdio = (config: typeof HostConfig.Type) => {
+  const shared =
+    config.shared === undefined
+      ? { ledger: soloLedger, tools: Layer.empty }
+      : sharedLayers(config.shared);
+
+  return Layer.mergeAll(
     boxToolServer,
     config.codeMode === true ? codeServer : Layer.empty,
-    config.shared === undefined ? Layer.empty : sharingTools(config.shared)
+    shared.tools
   ).pipe(
     Layer.provide(
       McpServer.layerStdio({
@@ -147,7 +161,7 @@ export const boxStdio = (config: typeof HostConfig.Type) =>
     Layer.provide(
       boxBench(
         bakuEngine(config.engine),
-        config.shared === undefined ? soloLedger : ledgerLayer(config.shared),
+        shared.ledger,
         config.messenger === undefined
           ? noMessenger
           : commandMessenger(config.messenger)
@@ -156,6 +170,7 @@ export const boxStdio = (config: typeof HostConfig.Type) =>
     Layer.provide(Layer.succeed(Logger.LogToStderr, true)),
     Layer.provide(NodeServices.layer)
   );
+};
 
 export const loadHost = Effect.fn("BoxHost.load")(function* loadHost(
   file: string

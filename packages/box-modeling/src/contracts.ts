@@ -613,7 +613,13 @@ export const boxPutMorphContract = defineContract("box_put_morph", {
     made_on: Schema.optionalKey(
       Schema.Natural.annotate({
         description:
-          "The model's version the offsets were made on, if it isn't the newest. Later changes under them are marked.",
+          "The model's version the offsets were made on, if it isn't the newest. Later changes under them are marked, and somebody else's later version of the morph isn't overwritten. Left out, marks stay until its owner has looked.",
+      })
+    ),
+    replaces: Schema.optionalKey(
+      Schema.Natural.annotate({
+        description:
+          "The version of these you looked at, if it is newer than made_on. What others changed in them after it stops this.",
       })
     ),
     ...quiet,
@@ -654,7 +660,13 @@ export const boxPutWeightsContract = defineContract("box_put_weights", {
     made_on: Schema.optionalKey(
       Schema.Natural.annotate({
         description:
-          "The model's version they were made on, if it isn't the newest. Later changes under them are marked.",
+          "The model's version they were made on, if the file doesn't say. Later changes under them are marked, and somebody else's later weights aren't overwritten. Marks stay until its owner has looked.",
+      })
+    ),
+    replaces: Schema.optionalKey(
+      Schema.Natural.annotate({
+        description:
+          "The version of these you looked at, if it is newer than made_on. What others changed in them after it stops this.",
       })
     ),
     keep_others: Schema.optionalKey(
@@ -664,7 +676,14 @@ export const boxPutWeightsContract = defineContract("box_put_weights", {
       })
     ),
   }),
-  output: Schema.Struct({ did: Schema.String, unweighted: Schema.Int }),
+  output: Schema.Struct({
+    did: Schema.String,
+    unweighted: Schema.Int,
+    blended: Schema.Int.annotate({
+      description:
+        "Points without weights of their own, blended from their neighbours",
+    }),
+  }),
 });
 
 export const boxWeightsContract = defineContract("box_weights", {
@@ -688,6 +707,7 @@ export const boxWeightsContract = defineContract("box_weights", {
         by: Schema.String,
         points: Schema.Int,
         unweighted: Schema.Int,
+        blended: Schema.Int,
         checkedOn: Schema.Int,
         approvedBy: Schema.NullOr(Schema.String),
         needsLook: Schema.Int,

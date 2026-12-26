@@ -10,7 +10,7 @@ import {
 } from "../../capability/test/mcp-harness.js";
 import type { Cage } from "../src/cage.js";
 import { fakeEngine } from "../src/fake.js";
-import { ledgerLayer } from "../src/ledger.js";
+import { eventsOf, ledgerLayer } from "../src/ledger.js";
 import type { LedgerConfig } from "../src/ledger.js";
 import { memoryMessenger } from "../src/messenger.js";
 import type { SavedPart } from "../src/part.js";
@@ -107,13 +107,15 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
     ...(review === undefined ? undefined : { review }),
   };
 
+  const events = eventsOf(config);
+
   files.models.set("upper", pipeAt(6, 0));
   files.models.set("lower", pipeAt(-6, 0));
 
   const support = Layer.mergeAll(
     Workbench.layer.pipe(
       Layer.provide(
-        Layer.mergeAll(engine.layer, files.layer, ledgerLayer(config))
+        Layer.mergeAll(engine.layer, files.layer, ledgerLayer(config, events))
       )
     ),
     messenger.layer,
@@ -122,7 +124,7 @@ export const agentIn = Effect.fnUntraced(function* agentIn(
   );
 
   const client = yield* makeMcpClient(
-    Layer.mergeAll(boxToolServer, sharingTools(config)).pipe(
+    Layer.mergeAll(boxToolServer, sharingTools(config, events)).pipe(
       Layer.provide(serverLayer),
       Layer.provide(support),
       Layer.provide(NodeServices.layer),

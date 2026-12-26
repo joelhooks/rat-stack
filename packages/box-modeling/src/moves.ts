@@ -1447,8 +1447,10 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
 ) {
   const bench = yield* Workbench;
 
-  if (input.every_part === true) {
-    const { model, revision } = yield* bench.whole();
+  const everything = yield* bench.whole();
+
+  if (input.every_part === true && everything.model.parts.size > 0) {
+    const { model, revision } = everything;
 
     const files = yield* Effect.forEach(model.parts.keys(), (part) =>
       bench.files.writeModel(
@@ -1464,11 +1466,11 @@ export const saveModel = Effect.fnUntraced(function* saveModel(
     const loose = pieceOf(model, null);
 
     const rest =
-      model.parts.size === 0 || loose.cage.faces.length === 0
+      loose.cage.faces.length === 0
         ? []
         : yield* bench.files.writeModel(
             `${input.name}-in-no-part`,
-            { ...toPart(loose), version: revision },
+            withWeights(model, null, { ...toPart(loose), version: revision }),
             input.replace ?? false
           );
 

@@ -2,8 +2,18 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { Patch } from "./patch.js";
+import { AgentName } from "./refusals.js";
+import type {
+  BuiltOn,
+  MorphApproved,
+  NotYours,
+  PointsLocked,
+  RegionClaimed,
+  SeamNeedsBoth,
+  StaleRevision,
+  Unknown,
+} from "./refusals.js";
 import {
-  AgentName,
   ApproveMorph,
   AskFor,
   CheckMorph,
@@ -19,18 +29,9 @@ import {
   SharedModel,
   SharedModels,
 } from "./shared-model.js";
-import type {
-  BuiltOn,
-  MorphApproved,
-  NotYours,
-  RegionClaimed,
-  SeamNeedsBoth,
-  SharedState,
-  StaleRevision,
-  Unknown,
-} from "./shared-model.js";
+import type { SharedState } from "./shared-model.js";
 import { EventFile, sqlitePlatform } from "./sqlite-host.js";
-import { namedStoreFailures } from "./store-failures.js";
+import { namedStoreFailures, StoreBroken } from "./store-failures.js";
 import type { StoreFailure } from "./store-failures.js";
 import { Vector } from "./vector.js";
 import { View } from "./view.js";
@@ -49,11 +50,33 @@ export type LandedMove = typeof LandedEvent.Type;
 
 const decodeMove = Schema.decodeUnknownOption(LandedEvent);
 
+const isKnownEvent = Schema.is(
+  Schema.Struct({
+    _tag: Schema.Literals([
+      "RegionTaken",
+      "RegionReleased",
+      "RegionLent",
+      "SeamDeclared",
+      "SeamAgreed",
+      "RequestOpened",
+      "RequestSent",
+      "RequestDeclined",
+      "NotePinned",
+      "NoteClosed",
+      "AgentCheckedIn",
+      "MorphChecked",
+      "MorphSettled",
+      "MorphReopened",
+    ]),
+  })
+);
+
 export type LedgerFailure = typeof StoreFailure.Type;
 
 export type CommitRefusal =
   | BuiltOn
   | MorphApproved
+  | PointsLocked
   | RegionClaimed
   | SeamNeedsBoth
   | StaleRevision
@@ -149,13 +172,17 @@ export class Ledger extends Context.Service<
 
 const MEMORY = ":memory:";
 
-export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
-  const events = EventFile.layer({
+export const eventsOf = (config: typeof LedgerConfig.Type) =>
+  EventFile.layer({
     file: config.file,
     rules: RULES,
     writer: config.agent,
   });
 
+export const ledgerLayer = (
+  config: typeof LedgerConfig.Type,
+  events = eventsOf(config)
+) => {
   const models = SharedModels.layer(Layer.empty).pipe(
     Layer.provide(sqlitePlatform),
     Layer.provide(SecureRandom.layerWebCrypto)
@@ -189,10 +216,22 @@ export const ledgerLayer = (config: typeof LedgerConfig.Type) => {
         since: Effect.fn("Ledger.since")(function* since(position) {
           const rows = yield* file.since(`SharedModel/${id}`, position);
 
+          const moves: LandedMove[] = [];
+
+          for (const { sequence, event } of rows) {
+            const move = decodeMove(event);
+
+            if (Option.isSome(move)) {
+              moves.push(move.value);
+            } else if (!isKnownEvent(event)) {
+              return yield* new StoreBroken({
+                cause: `Event ${sequence} can't be read.`,
+              });
+            }
+          }
+
           return {
-            moves: rows.flatMap(({ event }) =>
-              Option.toArray(decodeMove(event))
-            ),
+            moves,
             position: rows.at(-1)?.sequence ?? position,
           };
         }),

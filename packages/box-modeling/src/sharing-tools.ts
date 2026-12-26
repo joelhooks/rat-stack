@@ -2,15 +2,15 @@ import { toMcp } from "@alchemy.run/domain/Ai";
 import { Effect, Layer } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
+import { eventsOf } from "./ledger.js";
 import type { LedgerConfig } from "./ledger.js";
 import {
   CurrentSpeaker,
   RequireSpeaker,
-  RULES,
   SharedApi,
   SharedModels,
 } from "./shared-model.js";
-import { EventFile, sqlitePlatform } from "./sqlite-host.js";
+import { sqlitePlatform } from "./sqlite-host.js";
 import { namedStoreFailures } from "./store-failures.js";
 
 const answers = toMcp(SharedApi, {
@@ -24,7 +24,10 @@ const answers = toMcp(SharedApi, {
   ],
 });
 
-export const sharingTools = (config: typeof LedgerConfig.Type) => {
+export const sharingTools = (
+  config: typeof LedgerConfig.Type,
+  events = eventsOf(config)
+) => {
   const speaker = Layer.succeed(
     RequireSpeaker,
     RequireSpeaker.of((work) =>
@@ -39,13 +42,7 @@ export const sharingTools = (config: typeof LedgerConfig.Type) => {
 
   const models = SharedModels.layer(Layer.empty).pipe(
     Layer.provide(sqlitePlatform),
-    Layer.provide(
-      EventFile.layer({
-        file: config.file,
-        rules: RULES,
-        writer: config.agent,
-      })
-    ),
+    Layer.provide(events),
     Layer.provide(SecureRandom.layerWebCrypto)
   );
 

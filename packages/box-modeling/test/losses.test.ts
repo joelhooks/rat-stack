@@ -534,7 +534,7 @@ const decodeRequests = (said: string) =>
 it.effect("a command id used twice for different things is refused", () =>
   crewed(
     Effect.gen(function* reused() {
-      const { ann } = yield* crew;
+      const { ann, bea } = yield* together;
 
       yield* ann.must("box_claim", { region: "one", on: near(12) });
       yield* ann.must("box_claim", { region: "two", on: near(8) });
@@ -549,6 +549,15 @@ it.effect("a command id used twice for different things is refused", () =>
       expect((yield* release("one")).refused).toBe(false);
       expect((yield* release("one")).refused).toBe(false);
       expect((yield* release("two")).said).toContain("CommandReused");
+
+      yield* bea.must("box_claim", { region: "one", on: near(12) });
+      expect(
+        (yield* bea.call("model_ReleaseRegion_send", {
+          target: "pipe",
+          input: { region: "one" },
+          commandId: "1",
+        })).said
+      ).toContain("CommandReused");
     })
   )
 );

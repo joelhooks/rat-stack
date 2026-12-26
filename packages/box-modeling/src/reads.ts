@@ -1,5 +1,5 @@
+import { partStamp, SETTINGS } from "./commit-rule.js";
 import type { Patch, Form } from "./patch.js";
-import { partStamp, SETTINGS } from "./shared-model.js";
 import { item } from "./vector.js";
 
 export const readsOf = (
