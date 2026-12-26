@@ -39,6 +39,25 @@
   },
   {
     "kind": "release",
+    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.25",
+    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.25",
+    "title": "tla-ts 0.0.25 checks the methods on your classes",
+    "summary": "Each public method of an exported class is now checked. TypeScript files also check on Windows, and failures name the action and line.",
+    "date": "2026-12-24",
+    "repo": "aidenybai/tla-ts",
+    "author": {
+      "github": null,
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "tla-ts",
+      "why": "Classes no longer go unchecked"
+    }
+  },
+  {
+    "kind": "release",
     "url": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.2",
     "source": "https://github.com/Effect-TS/effect/releases/tag/effect%404.2.2",
     "title": "Effect 4.2.2 keeps keyboard controls working when menus change",
@@ -54,6 +73,72 @@
       "editorial": 1,
       "topic": "effect-release",
       "why": "A changing menu no longer strands keyboard users"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/Tradedal/Unleaded",
+    "source": "https://github.com/Tradedal/Unleaded",
+    "title": "Unleaded searches used cars from your terminal",
+    "summary": "Set a budget, mileage and distance, then sort live listings with the keyboard. It's built with Effect UI and needs a free API key.",
+    "date": "2026-12-23",
+    "repo": "Tradedal/Unleaded",
+    "author": {
+      "github": "Tradedal",
+      "x": null
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "effect-ui-terminal",
+      "why": "A finished terminal app made with Effect UI"
+    },
+    "engagement": {
+      "stars": 1
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/doeixd/uivm",
+    "source": "https://github.com/doeixd/uivm",
+    "title": "uivm updates only the parts of a page that changed",
+    "summary": "One query covers the server and the browser, and only changed rows are sent. Built on Effect, TanStack DB and SolidJS 2.0.",
+    "date": "2026-12-23",
+    "repo": "doeixd/uivm",
+    "author": {
+      "github": "doeixd",
+      "x": "RelevantElement"
+    },
+    "interest": {
+      "substance": "tool",
+      "editorial": 1,
+      "topic": "live-queries",
+      "why": "One query instead of an API, a cache and page state"
+    },
+    "engagement": {
+      "stars": 1
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=MVIkLnU-VBA",
+    "source": "https://www.youtube.com/watch?v=MVIkLnU-VBA",
+    "title": "Joel Hooks: How do you spend a trillion tokens a month?",
+    "summary": "This 99-minute workshop starts with a blank terminal and Pi. Chapters include \"Stuck state\", \"Agent loops\" and \"Human in the loop\".",
+    "date": "2026-12-23",
+    "repo": null,
+    "author": {
+      "github": "joelhooks",
+      "x": "joelhooks"
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 1,
+      "topic": "agent-harness",
+      "why": "Watch an agent setup start from an empty terminal"
+    },
+    "engagement": {
+      "views": 1083
     }
   },
   {
@@ -75,7 +160,7 @@
       "why": "Compare two outcomes without repeating earlier work"
     },
     "engagement": {
-      "stars": 9
+      "stars": 10
     }
   },
   {
@@ -95,6 +180,47 @@
       "editorial": 2,
       "topic": "fixing-the-computer",
       "why": "Source-editable apps, host credentials, and Alchemy ideas"
+    }
+  },
+  {
+    "kind": "video",
+    "url": "https://www.youtube.com/watch?v=gpTXAGX-CJ4",
+    "source": "https://www.youtube.com/watch?v=gpTXAGX-CJ4",
+    "title": "John A. De Goes: Foundations of Quality Software",
+    "summary": "This Effect Days workshop uses one TypeScript polling app to show which bugs types, linting, mutation testing and generated test inputs catch.",
+    "date": "2026-12-22",
+    "repo": "jdegoes/foundations-of-quality-software-2026",
+    "author": {
+      "github": "jdegoes",
+      "x": "jdegoes"
+    },
+    "interest": {
+      "substance": "technique",
+      "editorial": 2,
+      "topic": "effect-days-2026",
+      "why": "See which bugs each kind of check finds"
+    },
+    "engagement": {
+      "views": 4823
+    }
+  },
+  {
+    "kind": "release",
+    "url": "https://github.com/joelhooks/mutant-cafe",
+    "source": "https://github.com/joelhooks/mutant-cafe/blob/main/CHANGELOG.md",
+    "title": "mutant-cafe 0.3.1 can test one package in a monorepo",
+    "summary": "It breaks Effect code on purpose to see if your tests notice. Choose a package from the monorepo root to use its own Vitest settings.",
+    "date": "2026-12-21",
+    "repo": "joelhooks/mutant-cafe",
+    "author": {
+      "github": "joelhooks",
+      "x": null
+    },
+    "interest": {
+      "substance": "release",
+      "editorial": 1,
+      "topic": "mutation-testing",
+      "why": "Check one package without leaving the repo root"
     }
   },
   {
@@ -138,7 +264,7 @@
       "why": "One email template covers both formats"
     },
     "engagement": {
-      "stars": 0
+      "stars": 2
     }
   },
   {
@@ -277,7 +403,7 @@
       "x": null
     },
     "engagement": {
-      "views": 254
+      "views": 275
     },
     "interest": {
       "substance": "technique",
@@ -327,7 +453,7 @@
       "why": "One release updates both the feed and the website"
     },
     "engagement": {
-      "stars": 3
+      "stars": 4
     }
   },
   {
@@ -343,7 +469,7 @@
       "x": "Vjeux"
     },
     "engagement": {
-      "stars": 174
+      "stars": 185
     },
     "interest": {
       "substance": "technique",
@@ -450,32 +576,13 @@
       "x": "Pentiminax"
     },
     "engagement": {
-      "views": 1894
+      "views": 3930
     },
     "interest": {
       "substance": "technique",
       "editorial": 1,
       "topic": "effect-intro-video",
       "why": "A first look at Effect 4 for French speakers"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.19",
-    "source": "https://github.com/aidenybai/tla-ts/releases/tag/tla%400.0.19",
-    "title": "tla-ts 0.0.19 checks more real TypeScript, faster",
-    "summary": "Five releases in a day: more of JavaScript runs natively, checks use less CPU, and Effect's HashMap and Option files check again.",
-    "date": "2026-12-09",
-    "repo": "aidenybai/tla-ts",
-    "author": {
-      "github": null,
-      "x": null
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "tla-ts",
-      "why": "Model-check real Effect code in less time"
     }
   },
   {
@@ -568,28 +675,6 @@
   },
   {
     "kind": "launch",
-    "url": "https://github.com/jdegoes/foundations-of-quality-software-2026",
-    "source": "https://github.com/jdegoes/foundations-of-quality-software-2026",
-    "title": "Foundations of Quality Software: an Effect Days workshop",
-    "summary": "Workshop materials from Effect Days 2026 on building quality software when agents write much of the code. Exercises use Effect 4.2 and TypeScript 7.",
-    "date": "2026-12-07",
-    "repo": "jdegoes/foundations-of-quality-software-2026",
-    "author": {
-      "github": "jdegoes",
-      "x": "jdegoes"
-    },
-    "engagement": {
-      "stars": 3
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "effect-days-2026",
-      "why": "Each exercise stays red until the code is right"
-    }
-  },
-  {
-    "kind": "launch",
     "url": "https://github.com/nickbreaton/effect-ui-react",
     "source": "https://github.com/nickbreaton/effect-ui-react",
     "title": "effect-ui-react renders Effect UI through React",
@@ -623,13 +708,35 @@
       "x": null
     },
     "engagement": {
-      "stars": 29
+      "stars": 30
     },
     "interest": {
       "substance": "proof",
       "editorial": 1,
       "topic": "worker-chunking",
       "why": "A one-line change could stop reloading the whole Worker"
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/ericclemmons/effect-ci",
+    "source": "https://github.com/ericclemmons/effect-ci",
+    "title": "Effect CI: write your build checks in TypeScript",
+    "summary": "This prototype runs a project's checks on your computer or in your own Cloudflare account. You write the workflows in TypeScript with Effect.",
+    "date": "2026-12-05",
+    "repo": "ericclemmons/effect-ci",
+    "author": {
+      "github": "ericclemmons",
+      "x": "ericclemmons"
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 2,
+      "topic": "effect-ci",
+      "why": "The same checks run locally and on your own account"
+    },
+    "engagement": {
+      "stars": 32
     }
   },
   {
@@ -674,6 +781,28 @@
     },
     "engagement": {
       "stars": 8
+    }
+  },
+  {
+    "kind": "launch",
+    "url": "https://github.com/bjacobso/effect-forge",
+    "source": "https://github.com/bjacobso/effect-forge",
+    "title": "effect-forge: build your own place to host Git",
+    "summary": "Host repositories, review pull requests and run coding agents on Cloudflare or Node. A live demo is up. The repository has no license yet.",
+    "date": "2026-12-04",
+    "repo": "bjacobso/effect-forge",
+    "author": {
+      "github": "bjacobso",
+      "x": "bjacobso"
+    },
+    "interest": {
+      "substance": "demo",
+      "editorial": 1,
+      "topic": "effect-git-host",
+      "why": "A working code host you can clone from and read"
+    },
+    "engagement": {
+      "stars": 0
     }
   },
   {
@@ -755,7 +884,7 @@
       "why": "Styled Effect UI parts without writing them yourself"
     },
     "engagement": {
-      "stars": 24
+      "stars": 25
     }
   },
   {
@@ -815,7 +944,7 @@
       "x": "samgoodwin89"
     },
     "engagement": {
-      "views": 53313
+      "views": 61275
     },
     "interest": {
       "substance": "technique",
@@ -897,7 +1026,7 @@
     },
     "source": "https://www.youtube.com/watch?v=3jsxa5S91HE",
     "engagement": {
-      "views": 266
+      "views": 904
     },
     "interest": {
       "substance": "technique",
@@ -963,7 +1092,7 @@
     },
     "source": "https://x.com/DavidKPiano/status/2127059214644154855",
     "engagement": {
-      "stars": 1313
+      "stars": 1315
     },
     "interest": {
       "substance": "tool",
@@ -985,7 +1114,7 @@
     },
     "source": "https://x.com/maxwellbrown/status/2126724021798731832",
     "engagement": {
-      "stars": 501
+      "stars": 500
     },
     "interest": {
       "substance": "tool",
@@ -1029,7 +1158,7 @@
     },
     "source": "https://www.youtube.com/watch?v=0CXrSeK20Jg",
     "engagement": {
-      "views": 2106
+      "views": 5086
     },
     "interest": {
       "substance": "technique",
@@ -1073,7 +1202,7 @@
     },
     "source": "https://www.effect.institute",
     "engagement": {
-      "stars": 190
+      "stars": 191
     },
     "interest": {
       "substance": "tool",
@@ -1117,7 +1246,7 @@
     },
     "source": "https://ui.effect.website",
     "engagement": {
-      "stars": 501
+      "stars": 500
     },
     "interest": {
       "substance": "tool",
@@ -1139,7 +1268,7 @@
     },
     "source": "https://www.youtube.com/watch?v=_tSGby_q890",
     "engagement": {
-      "views": 2124
+      "views": 6595
     },
     "interest": {
       "substance": "technique",
@@ -1168,157 +1297,6 @@
     }
   },
   {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=mZENB_CjK5M",
-    "title": "Effect Module of the Week 9: EventLog",
-    "summary": "Each offline device writes events to its local log; EventLog syncs the logs through an encrypted remote and resolves conflicts per event or per field.",
-    "date": "2026-11-25",
-    "repo": null,
-    "author": {
-      "github": "IMax153",
-      "x": "maxwellbrown"
-    },
-    "source": "https://effect.website/blog/module-of-the-week/event-log",
-    "engagement": {
-      "views": 1580
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "effect-motw",
-      "why": "How EventLog syncs offline devices"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/tim-smart/chad",
-    "title": "chad: a self-modifying assistant written with Effect",
-    "summary": "Tim Smart's assistant can author its own plugins; setup includes long-term memory and a browser. Built on Effect's AI, SQLite and Discord packages.",
-    "date": "2026-11-25",
-    "repo": "tim-smart/chad",
-    "author": {
-      "github": "tim-smart",
-      "x": "tim_smart"
-    },
-    "source": "https://x.com/tim_smart/status/2125536797413556397",
-    "engagement": {
-      "stars": 77
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "chad",
-      "why": "Tim Smart's self-extending Effect assistant"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/dmmulroy/shaledb",
-    "title": "shaledb: a SlateDB-style LSM store on R2 and Durable Objects",
-    "summary": "Key-value store: a Durable Object's SQLite table is the write-ahead log, SSTs live in R2, and a Workflow compacts. Built with Effect and Alchemy.",
-    "date": "2026-11-25",
-    "repo": "dmmulroy/shaledb",
-    "author": {
-      "github": "dmmulroy",
-      "x": "dillon_mulroy"
-    },
-    "source": "https://github.com/dmmulroy/shaledb",
-    "engagement": {
-      "stars": 48
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 1,
-      "topic": "shaledb",
-      "why": "LSM storage on R2 and Durable Objects"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/ankurmans/caldrin-search-oss",
-    "title": "Caldrin Search tracks Google rank and AI answers on your Cloudflare account",
-    "summary": "A self-hosted SEO platform with an MCP server: rank tracking and AI-answer visibility on Workers, D1, KV and R2, with your own provider keys.",
-    "date": "2026-11-25",
-    "repo": "ankurmans/caldrin-search-oss",
-    "author": {
-      "github": "ankurmans",
-      "x": "ankurmans"
-    },
-    "source": "https://github.com/ankurmans/caldrin-search-oss",
-    "engagement": {
-      "stars": 943
-    },
-    "interest": {
-      "substance": "tool",
-      "editorial": 0,
-      "topic": "seo-on-cloudflare",
-      "why": "A self-hosted Cloudflare app on Effect 4 with an MCP surface"
-    }
-  },
-  {
-    "kind": "post",
-    "url": "https://rivet.dev/changelog/2026-11-24-self-host-rivet-on-any-cloud-with-alchemy/",
-    "title": "Rivet self-hosts on any cloud through Alchemy",
-    "summary": "Rivet's control plane and Actors deploy to your own AWS, GCP, Kubernetes, Fly or Hetzner account with one alchemy deploy, a stage per pull request.",
-    "date": "2026-11-24",
-    "repo": null,
-    "author": {
-      "github": "rivet-dev",
-      "x": "rivet_dev"
-    },
-    "source": "https://x.com/rivet_dev/status/2125256628358283486",
-    "interest": {
-      "substance": "demo",
-      "editorial": 1,
-      "topic": "rivet-alchemy",
-      "why": "Rivet ships its self-hosting on Alchemy"
-    }
-  },
-  {
-    "kind": "video",
-    "url": "https://www.youtube.com/watch?v=HFVyms5LHzk",
-    "title": "Academind: deploy to Cloudflare with Alchemy 2",
-    "summary": "An 11-minute introduction: Alchemy 2 deploys a Cloudflare app from plain TypeScript, built on Effect, with a real stage for every change.",
-    "date": "2026-11-24",
-    "repo": null,
-    "author": {
-      "github": null,
-      "x": "academind_real"
-    },
-    "source": "https://www.youtube.com/watch?v=HFVyms5LHzk",
-    "engagement": {
-      "views": 1
-    },
-    "interest": {
-      "substance": "technique",
-      "editorial": 1,
-      "topic": "alchemy-intro",
-      "why": "Academind teaches Alchemy 2"
-    }
-  },
-  {
-    "kind": "launch",
-    "url": "https://github.com/southpolesteve/postgres-please",
-    "title": "Postgres, please: disposable Postgres databases in Cloudflare Durable Objects",
-    "summary": "Press a button, get a psql connection string. Each database is PostgreSQL 18 compiled to WebAssembly, running in its own Durable Object with SQLite-backed files.",
-    "date": "2026-11-24",
-    "repo": "southpolesteve/postgres-please",
-    "author": {
-      "github": "southpolesteve",
-      "x": null
-    },
-    "source": "https://github.com/southpolesteve/postgres-please",
-    "engagement": {
-      "stars": 20
-    },
-    "interest": {
-      "substance": "demo",
-      "editorial": 2,
-      "topic": "do-postgres-wasm",
-      "why": "Real Postgres over TCP with no database server"
-    }
-  },
-  {
     "kind": "release",
     "url": "https://github.com/foldkit/foldkit/releases/tag/foldkit%400.171.0",
     "title": "Foldkit 0.171.0 requires result Message schemas",
@@ -1338,28 +1316,6 @@
       "editorial": 1,
       "topic": "foldkit-release",
       "why": "Breaking: result Message schemas"
-    }
-  },
-  {
-    "kind": "release",
-    "url": "https://github.com/joelhooks/mutant-cafe",
-    "title": "mutant-cafe 0.1.2: mutation testing for Effect TypeScript",
-    "summary": "Type-directed mutants for Effect code, including one per tagged error that swallows just that error; inspired by cargo-mutants. Install with npm i -D mutant-cafe.",
-    "date": "2026-11-03",
-    "repo": "joelhooks/mutant-cafe",
-    "author": {
-      "github": "joelhooks",
-      "x": null
-    },
-    "source": "https://registry.npmjs.org/mutant-cafe",
-    "engagement": {
-      "stars": 65
-    },
-    "interest": {
-      "substance": "release",
-      "editorial": 1,
-      "topic": "mutation-testing",
-      "why": "Mutation testing aimed at Effect errors"
     }
   },
   {
