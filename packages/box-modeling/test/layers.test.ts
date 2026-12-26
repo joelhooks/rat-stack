@@ -205,6 +205,25 @@ it.effect("a checkpoint doesn't take points from under somebody's morph", () =>
   )
 );
 
+it.effect("a refused move names the lock, whoever's it is", () =>
+  crewed(
+    Effect.gen(function* names() {
+      const { ann, bea } = yield* together;
+
+      yield* bea.must("box_name", {
+        name: "eye",
+        on: near(12),
+        as: "group",
+        lock: true,
+        ...quiet,
+      });
+      expect((yield* ann.call("box_move", push(near(12), 1))).said).toContain(
+        'are locked, by "eye"'
+      );
+    })
+  )
+);
+
 it.effect("undo doesn't move a point that somebody has locked since", () =>
   crewed(
     Effect.gen(function* locked() {

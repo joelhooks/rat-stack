@@ -78,6 +78,11 @@ const contentOf = (stamp: StampOf): Content =>
     ...(stamp.other === undefined ? undefined : { other: stamp.other }),
   };
 
+export const isAsItWas = (stamp: StampOf | undefined, since: number) =>
+  stamp === undefined ||
+  stamp.changed <= since ||
+  stamp.held?.some(([from, until]) => from <= since && since < until) === true;
+
 export const notBy = (stamp: StampOf | undefined, name: string) => {
   const content = stamp === undefined ? undefined : contentOf(stamp);
 
@@ -368,7 +373,8 @@ const holeOf = (corners: readonly string[]) => corners.toSorted().join("|");
 
 const crowdedSince = (
   { state, patch }: Change,
-  since: number
+  since: number,
+  undoing: boolean
 ): readonly Concern[] => {
   const wrote = new Set(patch.faces.map(({ id }) => id));
 
@@ -376,7 +382,9 @@ const crowdedSince = (
     ([id, { gone }]) => !gone && !wrote.has(id)
   );
 
-  const newer = standing.filter(([, { changed }]) => changed > since);
+  const newer = standing.filter(([, stamp]) =>
+    undoing ? contentOf(stamp).changed > since : !isAsItWas(stamp, since)
+  );
 
   if (newer.length === 0) {
     return [];
@@ -472,12 +480,9 @@ const theirsSince = (
     ...change.touches.flatMap((touch) => {
       const stamp = stampOf(change, touch);
 
-      const asBefore =
-        stamp === undefined ||
-        stamp.by === name ||
-        (stamp.took !== undefined && stamp.took > since);
-
-      return newer(touch.id, asBefore ? notBy(stamp, name) : stamp);
+      return stamp === undefined || isAsItWas(stamp, since)
+        ? []
+        : newer(touch.id, stamp.by === name ? notBy(stamp, name) : stamp);
     }),
     ...standingOn(change).layers.flatMap(({ id, stamp }) =>
       newer(id, notBy(stamp, name))
@@ -659,7 +664,7 @@ const builtOn = (
 
 const lockedSince = (change: Change, since: number) =>
   locksOn(change).flatMap(({ id, stamp }) =>
-    stamp.changed > since && !change.touches.some((touch) => touch.id === id)
+    !isAsItWas(stamp, since) && !change.touches.some((touch) => touch.id === id)
       ? [concern(id, stamp)]
       : []
   );
@@ -679,7 +684,7 @@ export const objectionTo = (
   const concerns = [
     ...missingGround(change),
     ...standingOn(change).firm.map(({ id, stamp }) => concern(id, stamp)),
-    ...crowdedSince(change, since),
+    ...crowdedSince(change, since, undoes !== null),
     ...lockedSince(change, since),
     ...(undoes === null
       ? staleSince(change, base, reads)
@@ -721,6 +726,8 @@ const optionalsOf = ({ part, joints }: Touch) => ({
   ...(joints === undefined ? undefined : { joints }),
 });
 
+const HELD = 8;
+
 const undoneStamp = (
   touch: Touch,
   before: StampOf | null | undefined,
@@ -731,7 +738,10 @@ const undoneStamp = (
     changed: revision,
     corners: touch.corners,
     by,
-    took,
+    held: [
+      ...(before?.held ?? []),
+      [before?.changed ?? 0, took] as const,
+    ].slice(-HELD),
     ...optionalsOf(touch),
   };
 

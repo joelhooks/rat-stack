@@ -111,6 +111,91 @@ it.effect("three faces can't end up on one edge by racing", () =>
   )
 );
 
+it.effect(
+  "a face that was away and came back doesn't block an undo beside it",
+  () =>
+    crewed(
+      Effect.gen(function* cameBack() {
+        const { ann, bea } = yield* quad;
+
+        const sides = [
+          ["1.0", "1.1", "1.2"],
+          ["1.1", "1.0", "1.3"],
+          ["1.0", "1.1", "1.4"],
+        ];
+
+        const [first = [], , third = []] = sides;
+
+        yield* ann.commit(
+          draft(1, { faces: sides.map((corners, at) => face(at, corners)) })
+        );
+        yield* bea.commit(
+          draft(2, { faces: [{ id: "2.2", was: third, now: null }] })
+        );
+        yield* ann.commit(
+          draft(3, { faces: [{ id: "2.0", was: first, now: null }] })
+        );
+        yield* ann.commit({
+          ...draft(4, { faces: [{ id: "2.0", was: null, now: first }] }),
+          undoes: 4,
+        });
+        expect(
+          yield* bea.commit({
+            ...draft(5, { faces: [{ id: "2.2", was: null, now: third }] }),
+            undoes: 3,
+          })
+        ).toBe(6);
+      })
+    )
+);
+
+it.effect(
+  "undo doesn't bring a face back into a hole somebody has filled",
+  () =>
+    crewed(
+      Effect.gen(function* filledSince() {
+        const { ann, bea } = yield* quad;
+
+        yield* ann.commit(draft(1, { faces: [face(0, square)] }));
+        yield* ann.commit(
+          draft(2, { faces: [{ id: "2.0", was: square, now: null }] })
+        );
+        yield* bea.commit(draft(3, { faces: [face(0, square)] }));
+        refusedAs(
+          yield* Effect.flip(
+            ann.commit({
+              ...draft(4, { faces: [{ id: "2.0", was: null, now: square }] }),
+              undoes: 3,
+            })
+          ),
+          "BuiltOn",
+          "bea"
+        );
+      })
+    )
+);
+
+it.effect("a hole that was filled again by an undo can't be filled twice", () =>
+  crewed(
+    Effect.gen(function* filledAgain() {
+      const { ann, bea } = yield* quad;
+      const gone = { faces: [{ id: "2.0", was: square, now: null }] };
+      const back = { faces: [{ id: "2.0", was: null, now: square }] };
+
+      yield* ann.commit(draft(1, { faces: [face(0, square)] }));
+      yield* ann.commit(draft(2, gone));
+
+      const fill = draft(3, { faces: [face(0, square.toReversed())] });
+
+      yield* ann.commit({ ...draft(3, back), undoes: 3 });
+      refusedAs(yield* Effect.flip(bea.commit(fill)), "StaleRevision", "ann");
+      yield* ann.commit(draft(4, gone));
+      yield* ann.commit({ ...draft(5, back), undoes: 5 });
+      refusedAs(yield* Effect.flip(bea.commit(fill)), "StaleRevision", "ann");
+    })
+  )
+);
+
 it.effect("a move made before a point was locked doesn't land on it", () =>
   crewed(
     Effect.gen(function* locked() {

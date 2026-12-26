@@ -78,7 +78,9 @@ export const Stamp = Schema.Struct({
     Schema.Record(Schema.String, Schema.Array(Schema.String))
   ),
   other: Schema.optionalKey(Change),
-  took: Schema.optionalKey(Schema.Natural),
+  held: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.Natural, Schema.Natural]))
+  ),
   made: Schema.optionalKey(
     Schema.Struct({ ...Change.fields, other: Schema.optionalKey(Change) })
   ),
@@ -165,7 +167,7 @@ export const SharedState = Schema.Struct({
   morphs: Schema.Record(Schema.String, Morph),
 });
 
-export const RULES = 3;
+export const RULES = 4;
 
 type State = typeof SharedState.Type;
 

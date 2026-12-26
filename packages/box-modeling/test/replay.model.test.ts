@@ -13,7 +13,7 @@ import {
 } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { notBy } from "../src/commit-rule.js";
+import { isAsItWas, notBy } from "../src/commit-rule.js";
 import { ModelEngine } from "../src/engine.js";
 import type { BoxFailure } from "../src/failures.js";
 import {
@@ -433,6 +433,42 @@ const misjudged = (
   );
 };
 
+const wronglySettled = (
+  history: readonly LandedMove[],
+  stamps: Pick<typeof SharedState.Type, "points" | "faces">
+) => {
+  const values = new Map<string, { revision: number; said: string }[]>();
+
+  for (const { patch, revision } of history) {
+    for (const [table, changes] of [
+      ["points", patch.points],
+      ["faces", patch.faces],
+    ] as const) {
+      for (const { id, now } of changes) {
+        const key = `${table} ${id}`;
+
+        values.set(key, [
+          ...(values.get(key) ?? [{ revision: 0, said: "null" }]),
+          { revision, said: JSON.stringify(now) },
+        ]);
+      }
+    }
+  }
+
+  return [...values].flatMap(([key, said]) => {
+    const [table = "", id = ""] = key.split(" ");
+    const stamp = (table === "points" ? stamps.points : stamps.faces)[id];
+    const now = said.at(-1)?.said;
+
+    return history.flatMap(({ revision: since }) =>
+      isAsItWas(stamp, since) &&
+      said.findLast(({ revision }) => revision <= since)?.said !== now
+        ? [`${key} isn't as it was at ${since}`]
+        : []
+    );
+  });
+};
+
 const refusals = [
   Schema.is(StaleRevision),
   Schema.is(BuiltOn),
@@ -666,11 +702,14 @@ it.effect.prop(
           expect(plain(yield* whole)).toEqual(plain(newcomer.form));
         }
 
+        const stored = yield* facts;
+
         const wrongs = [
           ...erased(moves),
           ...undermined(moves),
           ...boneless(newcomer.form),
-          ...misjudged(moves, (yield* facts).points),
+          ...misjudged(moves, stored.points),
+          ...wronglySettled(moves, stored),
         ];
 
         expect(wrongs, wrongs.join("; ")).toHaveLength(0);

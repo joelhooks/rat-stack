@@ -117,11 +117,24 @@ const finish = (
   );
 
   if (furthest < 1e-6) {
+    const locks = [...model.names].flatMap(([name, { locked, vertices }]) =>
+      locked &&
+      vertices.some(
+        (vertex) =>
+          distance(
+            positionOf(moved.cage, vertex),
+            positionOf(model.cage, vertex)
+          ) > 1e-9
+      )
+        ? [`"${name}"`]
+        : []
+    );
+
     return refuse(
       move,
       held === 0
         ? "no point would move."
-        : `all ${held} points it would move are locked, because they belong to a seam or its support loops. box_seam moves those, once both sides agree.`
+        : `all ${held} points it would move are locked, by ${locks.join(" and ")}. If that is a seam, box_seam moves it, once both sides agree. If not, unlock it first with box_name and lock: false.`
     );
   }
 

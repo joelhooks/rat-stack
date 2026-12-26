@@ -281,7 +281,11 @@ it.effect.prop(
                   ? agent.revision === head
                   : live.at(-1)?.revision === undone.revision;
 
-              expect(upToDate).toBe(false);
+              const onGoneGround = patch.faces
+                .flatMap(({ now }) => now ?? [])
+                .some((id) => truth.get(id)?.value === "null");
+
+              expect(upToDate && !onGoneGround).toBe(false);
             }
           }
         }
