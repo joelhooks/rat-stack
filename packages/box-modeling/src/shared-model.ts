@@ -30,6 +30,7 @@ import {
   SeamNeedsBoth,
   StaleRevision,
   Unknown,
+  VersionNeeded,
 } from "./refusals.js";
 import { weightsName } from "./skin.js";
 import { StoreFailure } from "./store-failures.js";
@@ -64,7 +65,11 @@ export class RequireSpeaker extends RpcMiddleware.Service<
   error: Schema.Union([Unspoken, StoreFailure]),
 }) {}
 
-const Change = Schema.Struct({ by: AgentName, changed: Schema.Natural });
+const Step = Schema.Struct({
+  by: AgentName,
+  changed: Schema.Natural,
+  withdraws: Schema.optionalKey(Schema.Literal(true)),
+});
 
 export const Stamp = Schema.Struct({
   changed: Schema.Natural,
@@ -77,13 +82,10 @@ export const Stamp = Schema.Struct({
   joints: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Array(Schema.String))
   ),
-  other: Schema.optionalKey(Change),
-  held: Schema.optionalKey(
-    Schema.Array(Schema.Tuple([Schema.Natural, Schema.Natural]))
-  ),
-  made: Schema.optionalKey(
-    Schema.Struct({ ...Change.fields, other: Schema.optionalKey(Change) })
-  ),
+  keeper: Schema.optionalKey(AgentName),
+  value: Schema.optionalKey(Schema.Natural),
+  past: Schema.optionalKey(Schema.Array(Step)),
+  forgot: Schema.optionalKey(Schema.Record(AgentName, Schema.Natural)),
 });
 
 const Morph = Schema.Struct({
@@ -167,7 +169,7 @@ export const SharedState = Schema.Struct({
   morphs: Schema.Record(Schema.String, Morph),
 });
 
-export const RULES = 4;
+export const RULES = 5;
 
 type State = typeof SharedState.Type;
 
@@ -185,6 +187,7 @@ class MoveLanded extends Domain.Event("MoveLanded", {
   undoes: Schema.NullOr(Schema.Natural),
   place: Schema.NullOr(Vector),
   at: Moment,
+  goesBack: Schema.optionalKey(Schema.Literal(true)),
 }) {}
 
 export class CommitMove extends Domain.Command(
@@ -204,6 +207,12 @@ export class CommitMove extends Domain.Command(
             "The move puts back something made on this older version. What others changed since then stops it.",
         })
       ),
+      blind: Schema.optionalKey(
+        Schema.Boolean.annotate({
+          description:
+            "The sender can't say which version its layers were made on, so it may only replace its own.",
+        })
+      ),
     },
     events: [MoveLanded],
     rejects: [
@@ -213,6 +222,7 @@ export class CommitMove extends Domain.Command(
       BuiltOn,
       MorphApproved,
       PointsLocked,
+      VersionNeeded,
       Unknown,
     ],
     reply: { revision: Schema.Natural },
@@ -728,7 +738,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     ) {
       const now = DateTime.toEpochMillis(moment);
       const speaker = yield* CurrentSpeaker;
-      const { base, did, reads, undoes, place, replaces } = move;
+      const { base, did, reads, undoes, place, replaces, blind = false } = move;
       const patch = dated(state, move.patch, base);
       const mine = agentIn(state, speaker.name).moves;
       const target = mine.at(-1);
@@ -743,6 +753,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
         base,
         undoes: undoes === null ? null : (target ?? null),
         replaces,
+        blind,
       });
 
       if (refusal !== undefined) {
@@ -760,6 +771,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
           undoes,
           place,
           at: now,
+          ...(replaces === undefined ? undefined : { goesBack: true }),
         }),
       ];
     }),
@@ -1105,7 +1117,10 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
     }),
   },
   evolve: {
-    MoveLanded: (state, { revision, by, did, patch, undoes, place, at }) => {
+    MoveLanded: (
+      state,
+      { revision, by, did, patch, undoes, place, at, goesBack = false }
+    ) => {
       const agent = agentIn(state, by);
       const touches = touchesOf(state, patch);
 
@@ -1137,7 +1152,7 @@ export class SharedModel extends Domain.Aggregate("SharedModel", {
       return {
         ...state,
         revision,
-        ...stamped(state, touches, revision, by, undone),
+        ...stamped(state, touches, { revision, by, goesBack }, undone),
         morphs: Object.fromEntries(
           Object.entries({
             ...state.morphs,

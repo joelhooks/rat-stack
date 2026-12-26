@@ -55,7 +55,7 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
     return yield* refuse(`there is no saved model ${input.name}.`);
   }
 
-  const { ids, version } = found.value;
+  const { ids, version, rings, groups } = found.value;
   const madeOn = input.made_on ?? version;
   const { cage, names } = fromPart(found.value);
 
@@ -118,6 +118,18 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
       return homes.get(`+.${fresh - 1}`) ?? 0;
     });
 
+    const kept = [...model.names].flatMap(([name, entry]) => {
+      const unsaid = entry.kind === "ring" ? rings : groups;
+
+      const vertices = entry.vertices.flatMap(
+        (vertex) => homes.get(item(model.points, vertex)) ?? []
+      );
+
+      return unsaid === undefined && vertices.length > 0
+        ? [[name, { ...entry, vertices }] as const]
+        : [];
+    });
+
     return Effect.succeed({
       did: `Put in ${input.name}: ${added} points added, ${removed} removed, ${cage.faces.length} faces`,
       movesLocked: true,
@@ -125,16 +137,20 @@ export const putMesh = Effect.fnUntraced(function* putMesh(
       ...(madeOn === undefined ? undefined : { replaces: madeOn }),
       model: {
         ...next,
-        names: new Map(
-          [...names].map(([name, entry]) => [
-            name,
-            {
-              ...entry,
-              locked: model.names.get(name)?.locked ?? entry.locked,
-              vertices: entry.vertices.map((vertex) => item(order, vertex)),
-            },
-          ])
-        ),
+        names: new Map([
+          ...kept,
+          ...[...names].map(
+            ([name, entry]) =>
+              [
+                name,
+                {
+                  ...entry,
+                  locked: model.names.get(name)?.locked ?? entry.locked,
+                  vertices: entry.vertices.map((vertex) => item(order, vertex)),
+                },
+              ] as const
+          ),
+        ]),
       },
     });
   });

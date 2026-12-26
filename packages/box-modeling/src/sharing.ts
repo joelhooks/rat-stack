@@ -354,8 +354,12 @@ export const shareSeam = Effect.fnUntraced(function* shareSeam({
   const bench = yield* Workbench;
   const { points: chosen } = yield* chosenPoints(on);
   const { model: whole } = yield* bench.whole();
-  const { seams } = yield* bench.ledger.facts;
-  const already = add ? (seams[seam]?.points ?? []) : [];
+  const { seams, points: known } = yield* bench.ledger.facts;
+
+  const already = add
+    ? (seams[seam]?.points ?? []).filter((id) => known[id]?.gone === false)
+    : [];
+
   const points = [...new Set([...already, ...seamMates(whole, chosen)])];
 
   yield* bench.ledger.declareSeam(seam, points, sides).pipe(

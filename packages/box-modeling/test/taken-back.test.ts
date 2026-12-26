@@ -1,0 +1,455 @@
+import { expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+import { Pick } from "../src/select.js";
+import { Primitive } from "../src/shapes.js";
+import type { Pulls } from "../src/skin.js";
+import { agentIn, crew, crewed, openFolder } from "./crew.js";
+
+type Agent = Effect.Success<ReturnType<typeof agentIn>>;
+
+const quiet = { picture: false } as const;
+
+const place = (z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, z, 1];
+
+const joints = [
+  { name: "root", parent: null, rest: place(-12) },
+  { name: "bend", parent: "root", rest: place(0) },
+];
+
+const longer = [...joints, { name: "tip", parent: "bend", rest: place(10) }];
+
+const near = (z: number, x = 5) => [
+  Pick.cases.Near.make({ kind: "vertices", at: { x, y: 0, z } }),
+];
+
+const only = (id: string) => [
+  Pick.cases.Ids.make({ kind: "vertices", ids: [id] }),
+];
+
+const box = (x: number) => ({
+  form: Primitive.cases.Box.make({ size: { x: 4, y: 4, z: 4 } }),
+  at: { x },
+  ...quiet,
+});
+
+const eye = (lock: boolean) => ({
+  name: "eye",
+  on: near(12),
+  as: "group",
+  lock,
+  ...quiet,
+});
+
+const smile = (id: string, by: number, morph = "smile") => ({
+  morph,
+  offsets: [{ id, by: [0, 0, by] }],
+  ...quiet,
+});
+
+const together = Effect.gen(function* together() {
+  const team = yield* crew;
+
+  yield* team.bea.must("box_open", { part: "upper" });
+
+  return team;
+});
+
+const topOf = Effect.fnUntraced(function* topOf(who: Agent, name: string) {
+  const part = yield* who.saved(name);
+  const { ids = [], verts = [] } = part ?? {};
+  const spot = verts.findIndex(([x, , z]) => x > 4.9 && z > 11);
+
+  return { id: ids[spot] ?? "", x: verts[spot]?.[0] ?? Number.NaN };
+});
+
+const weigh = Effect.fnUntraced(function* weigh(
+  who: Agent,
+  joint: string,
+  extra: {
+    readonly made_on?: number;
+    readonly replaces?: number;
+    readonly keep_others?: boolean;
+  } = {},
+  ids?: readonly string[]
+) {
+  const all = ids ?? (yield* who.saved("upper"))?.ids ?? [];
+
+  const weights: Readonly<Record<string, typeof Pulls.Type>> =
+    Object.fromEntries(all.map((id) => [id, [[joint, 1]] as const]));
+
+  who.models.set("skin", { units: "mm", verts: [], faces: [], weights });
+
+  return yield* who.call("box_put_weights", { name: "skin", ...extra });
+});
+
+const mirrored = Effect.gen(function* mirrored() {
+  const file = yield* openFolder;
+  const ann = yield* agentIn(file, "team/ann", "member");
+  const bea = yield* agentIn(file, "team/bea", "member");
+
+  yield* ann.must("box_open", { mirror: false, levels: 0 });
+  yield* bea.must("box_open", {});
+  yield* ann.must("box_add", box(4));
+  yield* ann.must("box_put_skeleton", { joints });
+
+  const right = Effect.gen(function* right() {
+    yield* bea.must("box_save", { name: "seen", replace: true });
+
+    const { ids = [], verts = [] } = bea.models.get("seen") ?? {};
+
+    return ids.filter((_, spot) => (verts[spot]?.[0] ?? 0) > 5.9);
+  });
+
+  return { ann, bea, right };
+});
+
+it.effect.each(["morph", "weights"] as const)(
+  "undo doesn't take the right side from under somebody's %s",
+  (layer) =>
+    crewed(
+      Effect.gen(function* rightSide() {
+        const { ann, bea, right } = yield* mirrored;
+
+        yield* ann.must("box_mirror", { mirror: true, ...quiet });
+
+        const [first = "", second = ""] = (yield* right).map((id) => `${id}R`);
+
+        const landed =
+          layer === "morph"
+            ? yield* bea.call("box_put_morph", smile(first, 1))
+            : yield* weigh(bea, "bend", { keep_others: true }, [first, second]);
+
+        expect(landed.refused, landed.said).toBe(false);
+
+        const undone = yield* ann.call("box_undo", quiet);
+
+        expect(undone.refused).toBe(true);
+        expect(undone.said).toContain("team/bea has built on it");
+
+        yield* bea.must("box_undo", quiet);
+        yield* ann.must("box_undo", quiet);
+      })
+    )
+);
+
+it.effect("a left-side morph doesn't stop the mirror from going back", () =>
+  crewed(
+    Effect.gen(function* leftSide() {
+      const { ann, bea, right } = yield* mirrored;
+
+      yield* ann.must("box_mirror", { mirror: true, ...quiet });
+
+      const [id = ""] = yield* right;
+
+      yield* bea.must("box_put_morph", smile(id, 1));
+      yield* ann.must("box_undo", quiet);
+    })
+  )
+);
+
+it.effect("undo doesn't remove points from under a right-side morph", () =>
+  crewed(
+    Effect.gen(function* underRight() {
+      const { ann, bea, right } = yield* mirrored;
+
+      yield* ann.must("box_mirror", { mirror: true, ...quiet });
+
+      const old = new Set(yield* right);
+
+      yield* ann.must("box_add", box(12));
+
+      const fresh = (yield* right).find((id) => !old.has(id)) ?? "";
+
+      yield* bea.must("box_put_morph", smile(`${fresh}R`, 1));
+
+      const undone = yield* ann.call("box_undo", quiet);
+
+      expect(undone.refused).toBe(true);
+      expect(undone.said).toContain("team/bea");
+    })
+  )
+);
+
+it.effect.each(["name", "morph", "weights", "skeleton"] as const)(
+  "a first %s that was taken back is nobody's",
+  (what) =>
+    crewed(
+      Effect.gen(function* first() {
+        const { director, ann, bea } = yield* together;
+        const { id } = yield* topOf(ann, "upper");
+
+        if (what !== "skeleton") {
+          yield* director.must("box_put_skeleton", { joints });
+        }
+
+        const make = (who: Agent) =>
+          ({
+            name: () => who.call("box_name", eye(false)),
+            morph: () => who.call("box_put_morph", smile(id, 1)),
+            weights: () => weigh(who, "bend"),
+            skeleton: () => who.call("box_put_skeleton", { joints }),
+          })[what]();
+
+        yield* ann.must("box_checkpoint", { name: "c" });
+
+        const theirs = yield* make(bea);
+
+        expect(theirs.refused, theirs.said).toBe(false);
+        yield* bea.must("box_undo", quiet);
+
+        const mine = yield* make(ann);
+
+        expect(mine.refused, mine.said).toBe(false);
+        yield* ann.must("box_undo", { to: "c", ...quiet });
+      })
+    )
+);
+
+it.effect("a morph that was taken back doesn't hold a part in place", () =>
+  crewed(
+    Effect.gen(function* held() {
+      const { director, bea } = yield* together;
+
+      yield* director.must("box_import", {
+        name: "upper",
+        part: "spare",
+        mirror: false,
+        ...quiet,
+      });
+      yield* bea.must("box_open", { part: "spare" });
+
+      const { id } = yield* topOf(bea, "spare");
+
+      yield* bea.must("box_put_morph", smile(id, 1));
+      expect((yield* director.call("box_undo", quiet)).said).toContain(
+        "team/bea"
+      );
+      yield* bea.must("box_undo", quiet);
+      yield* director.must("box_undo", quiet);
+    })
+  )
+);
+
+it.effect.each([
+  "straight away",
+  "after a nudge",
+  "withdrawn twice",
+  "two moves, two undos",
+] as const)("going back never brings back what somebody withdrew: %s", (when) =>
+  crewed(
+    Effect.gen(function* withdrawn() {
+      const { ann, bea } = yield* together;
+      const { id } = yield* topOf(ann, "upper");
+      const on = only(id);
+
+      if (when === "two moves, two undos") {
+        yield* bea.must("box_move", { on, by: { x: 1 }, ...quiet });
+      }
+
+      yield* bea.must("box_move", { on, by: { x: 3 }, ...quiet });
+      yield* ann.must("box_checkpoint", { name: "c" });
+      yield* ann.must("box_save", { name: "mine" });
+      yield* bea.must("box_undo", quiet);
+
+      if (when === "after a nudge") {
+        yield* ann.must("box_move", { on, by: { y: 0.1 }, ...quiet });
+      }
+
+      if (when === "two moves, two undos") {
+        yield* bea.must("box_undo", quiet);
+      }
+
+      if (when === "withdrawn twice") {
+        yield* bea.must("box_move", { on, by: { x: 2 }, ...quiet });
+        yield* bea.must("box_undo", quiet);
+      }
+
+      for (const back of [
+        ann.call("box_undo", { to: "c", ...quiet }),
+        ann.call("box_put_mesh", { name: "mine", ...quiet }),
+      ]) {
+        const { refused, said } = yield* back;
+
+        expect(refused).toBe(true);
+        expect(said).toContain("team/bea");
+        expect((yield* topOf(ann, "upper")).x).toBeCloseTo(5);
+      }
+    })
+  )
+);
+
+it.effect("a move is remembered however often the point moves after it", () =>
+  crewed(
+    Effect.gen(function* longAgo() {
+      const { ann, bea } = yield* together;
+      const on = only((yield* topOf(ann, "upper")).id);
+
+      const often = Effect.gen(function* often() {
+        for (let count = 0; count < 15; count += 1) {
+          yield* ann.must("box_move", { on, by: { y: 0.1 }, ...quiet });
+        }
+      });
+
+      yield* ann.must("box_checkpoint", { name: "c" });
+      yield* often;
+      yield* ann.must("box_undo", { to: "c", ...quiet });
+      yield* bea.must("box_move", { on, by: { x: 3 }, ...quiet });
+      yield* often;
+
+      const back = yield* ann.call("box_undo", { to: "c", ...quiet });
+
+      expect(back.refused).toBe(true);
+      expect(back.said).toContain("team/bea got there first");
+    })
+  )
+);
+
+it.effect("nobody's layer is replaced without a word about its version", () =>
+  crewed(
+    Effect.gen(function* unversioned() {
+      const { director, ann, bea } = yield* together;
+      const { id } = yield* topOf(ann, "upper");
+      const asks = "doesn't say which version it was made on";
+
+      yield* director.must("box_put_skeleton", { joints });
+
+      const bones = yield* ann.call("box_put_skeleton", { joints: longer });
+
+      expect(bones.refused).toBe(true);
+      expect(bones.said).toContain(asks);
+      yield* director.must("box_put_skeleton", { joints: longer });
+      expect(
+        (yield* ann.call("box_put_skeleton", { joints, made_on: 4 })).said
+      ).toContain("team/director got there first");
+      expect(
+        (yield* ann.call("box_put_skeleton", { joints, made_on: 99 })).said
+      ).toContain("only at version");
+      expect(
+        (yield* ann.call("box_put_morph", { ...smile(id, 2), made_on: 99 }))
+          .said
+      ).toContain("only at version");
+      yield* ann.must("box_put_skeleton", { joints: longer, made_on: 5 });
+
+      yield* weigh(bea, "bend");
+      yield* bea.must("box_put_morph", smile(id, 1));
+      expect((yield* weigh(ann, "root")).said).toContain(asks);
+      expect((yield* ann.call("box_put_morph", smile(id, 2))).said).toContain(
+        asks
+      );
+      expect((yield* weigh(ann, "root", { replaces: 99 })).said).toContain(
+        "only at version"
+      );
+      expect((yield* ann.saved("upper"))?.weights?.[id]).toEqual([["bend", 1]]);
+
+      yield* bea.must("box_put_morph", smile(id, 3));
+      expect((yield* weigh(bea, "tip")).refused).toBe(false);
+      expect((yield* weigh(ann, "root", { replaces: 10 })).refused).toBe(false);
+      yield* ann.must("box_put_morph", { ...smile(id, 2), replaces: 10 });
+    })
+  )
+);
+
+it.effect("a file without names leaves everybody's names and locks alone", () =>
+  crewed(
+    Effect.gen(function* nameless() {
+      const { ann, bea } = yield* together;
+
+      yield* bea.must("box_name", eye(true));
+
+      const before = yield* ann.saved("upper");
+
+      const { groups, rings, locked, ...rest } = before ?? {
+        units: "mm" as const,
+        verts: [],
+        faces: [],
+      };
+
+      expect(locked).toContain("eye");
+      ann.models.set("mine", rest);
+      yield* ann.must("box_put_mesh", { name: "mine", ...quiet });
+
+      const after = yield* bea.saved("upper");
+
+      expect([after?.groups, after?.rings, after?.locked]).toEqual([
+        groups,
+        rings,
+        locked,
+      ]);
+      expect(
+        (yield* ann.call("box_move", {
+          on: near(12),
+          by: { x: 1 },
+          ...quiet,
+        })).refused
+      ).toBe(true);
+
+      ann.models.set("mine", { ...after, ...rest, groups: {}, locked: [] });
+      yield* ann.must("box_put_mesh", { name: "mine", made_on: 4, ...quiet });
+
+      const last = yield* bea.saved("upper");
+
+      expect(last?.groups ?? {}).not.toHaveProperty("eye");
+      expect(last?.rings).toEqual(rings);
+    })
+  )
+);
+
+it.effect("a lock that comes back belongs to whoever held it", () =>
+  crewed(
+    Effect.gen(function* keeper() {
+      const { ann, bea } = yield* together;
+
+      const moved = Effect.fnUntraced(function* moved(who: Agent, by: number) {
+        const part = yield* who.saved("upper");
+        const [spot] = part?.groups?.eye ?? [];
+
+        if (part === undefined) {
+          return yield* Effect.die("nothing was saved");
+        }
+
+        who.models.set("mine", {
+          ...part,
+          verts: part.verts.map((vertex, index) =>
+            index === spot ? [9, 9, by] : vertex
+          ),
+        });
+
+        return yield* who.call("box_put_mesh", { name: "mine", ...quiet });
+      });
+
+      yield* bea.must("box_name", eye(true));
+      yield* ann.must("box_checkpoint", { name: "c" });
+      yield* ann.must("box_name", { name: "eye", lock: false, ...quiet });
+      yield* ann.must("box_undo", { to: "c", ...quiet });
+
+      expect((yield* moved(ann, 8)).said).toContain("is locked by team/bea");
+      expect((yield* moved(bea, 9)).refused).toBe(false);
+
+      yield* ann.must("box_name", { name: "eye", lock: false, ...quiet });
+      yield* ann.must("box_name", { name: "eye", lock: true, ...quiet });
+      expect((yield* moved(bea, 10)).said).toContain("is locked by team/ann");
+    })
+  )
+);
+
+it.effect("a cut that was taken back doesn't stop a seam from growing", () =>
+  crewed(
+    Effect.gen(function* grown() {
+      const { director, ann } = yield* together;
+
+      yield* ann.must("box_cut", { at: { x: 4.6, y: 2, z: 0 }, ...quiet });
+      yield* ann.must("box_undo", quiet);
+      yield* director.must("box_open", { part: "upper" });
+
+      const { said } = yield* director.must("box_share_seam", {
+        seam: "joint",
+        add: true,
+        on: near(12),
+        sides: ["team/ann", "team/bea"],
+      });
+
+      expect(said).toContain("a seam of 33 points");
+    })
+  )
+);

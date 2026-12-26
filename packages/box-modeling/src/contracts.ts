@@ -647,6 +647,12 @@ export const boxPutSkeletonContract = defineContract("box_put_skeleton", {
   description:
     "Put in the skeleton the weights refer to, parents before children. Points that follow a joint whose rest changed are marked.",
   input: Schema.Struct({
+    made_on: Schema.optionalKey(
+      Schema.Natural.annotate({
+        description:
+          "The version of the skeleton these joints were worked out from. If somebody else has changed it since, they aren't overwritten. Needed when the skeleton there now is somebody else's.",
+      })
+    ),
     joints: Skeleton.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
   }),
 });

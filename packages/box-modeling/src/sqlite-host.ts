@@ -265,14 +265,18 @@ const aggregateStore = Effect.fn("EventFile.aggregate")(function* aggregate(
       return { state: null, version: 0 };
     }
 
-    const { state } = yield* kit.seed({
-      id,
-      state: null,
-      version: 0,
-      events: past.map(({ event }) => event),
-      commandId: "rebuilt",
-      now: yield* Clock.currentTimeMillis,
-    });
+    const { state } = yield* kit
+      .seed({
+        id,
+        state: null,
+        version: 0,
+        events: past.map(({ event }) => event),
+        commandId: "rebuilt",
+        now: yield* Clock.currentTimeMillis,
+      })
+      .pipe(
+        Effect.catchCause((cause) => Effect.fail(new StoreBroken({ cause })))
+      );
 
     const version = past.at(-1)?.sequence ?? 0;
 

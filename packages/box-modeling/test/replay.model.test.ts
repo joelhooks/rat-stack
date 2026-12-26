@@ -13,7 +13,7 @@ import {
 } from "effect";
 import * as Arbitrary from "effect/Arbitrary";
 
-import { isAsItWas, notBy } from "../src/commit-rule.js";
+import { isAsItWas, theirsSince } from "../src/commit-rule.js";
 import { ModelEngine } from "../src/engine.js";
 import type { BoxFailure } from "../src/failures.js";
 import {
@@ -25,6 +25,7 @@ import {
   PointsLocked,
   SeamHeld,
   StaleRevision,
+  VersionNeeded,
   WrongSelection,
 } from "../src/failures.js";
 import { fakeEngine } from "../src/fake.js";
@@ -81,6 +82,9 @@ const Turn = Schema.Struct({
     "weigh one",
     "old weights",
     "old morph",
+    "withdraw",
+    "withdraw",
+    "turn over",
   ]),
   spot: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 400 })),
   yes: Schema.Boolean,
@@ -282,12 +286,14 @@ const spoken = (
   const place = before.findIndex((one) => one.revision === undoes);
   const [earlier] = place > 0 ? before.slice(place - 1, place) : [];
 
-  return {
-    revision,
-    by: earlier?.by ?? by,
-    made: earlier?.made ?? revision,
-    said,
-  };
+  return place === 0
+    ? { revision, by: "nobody", made: 0, said }
+    : {
+        revision,
+        by: earlier?.by ?? by,
+        made: earlier?.made ?? revision,
+        said,
+      };
 };
 
 const erased = (history: readonly LandedMove[]) => {
@@ -307,7 +313,7 @@ const erased = (history: readonly LandedMove[]) => {
 
       return last !== undefined &&
         from !== undefined &&
-        (putsBack(move) || last.revision > seenUpTo(move)) &&
+        (putsBack(move) || last.made > seenUpTo(move)) &&
         last.by !== move.by &&
         last.said !== said &&
         last.made > from
@@ -379,6 +385,38 @@ const undermined = (history: readonly LandedMove[]) => {
   });
 };
 
+const sideless = ({
+  points,
+  homes,
+  faces,
+  cage,
+  parts,
+  mirror,
+  morphs,
+  weights,
+}: Form) => {
+  const sided = new Map<string, boolean>();
+
+  for (const [place] of faces.entries()) {
+    const home = homes[place] ?? null;
+
+    for (const corner of cage.faces[place] ?? []) {
+      sided.set(
+        points[corner] ?? "",
+        home === null ? mirror : parts.get(home)?.mirror === true
+      );
+    }
+  }
+
+  return [...morphs, ...weights].flatMap(([layer, held]) =>
+    [...held.keys()].flatMap((id) =>
+      id.endsWith("R") && sided.get(bare(id)) === false
+        ? [`${layer ?? ""} still has ${id}, with the mirror off`]
+        : []
+    )
+  );
+};
+
 const boneless = ({ points, skeleton, weights }: Form) => {
   const joints = new Set((skeleton ?? []).map(({ name: joint }) => joint));
   const living = new Set(points);
@@ -398,38 +436,35 @@ const misjudged = (
   history: readonly LandedMove[],
   stamps: (typeof SharedState.Type)["points"]
 ) => {
-  const trails = new Map<string, readonly { by: string; revision: number }[]>();
+  const touching = new Map<string, LandedMove[]>();
 
-  const earlier = new Map<
-    string,
-    readonly { by: string; revision: number }[]
-  >();
-
-  for (const { patch, revision, by, undoes } of history) {
-    for (const { id } of patch.points) {
-      const trail = trails.get(id) ?? [];
-
-      earlier.set(`${id} ${revision}`, trail);
-      trails.set(
-        id,
-        undoes === null
-          ? [...trail, { by, revision }]
-          : (earlier.get(`${id} ${undoes}`) ?? [])
-      );
+  for (const move of history) {
+    for (const { id } of move.patch.points) {
+      touching.set(id, [...(touching.get(id) ?? []), move]);
     }
   }
 
-  return [...trails].flatMap(([id, trail]) =>
-    trail.length === 0
-      ? []
-      : ["ann", "bea", "cyd"].flatMap((agent) => {
-          const real = trail.findLast(({ by }) => by !== agent)?.revision;
-          const said = notBy(stamps[id], agent)?.changed;
+  return [...touching].flatMap(([id, moves]) =>
+    [0, ...history.map(({ revision }) => revision)].flatMap((since) => {
+      const later = moves.filter(({ revision }) => revision > since);
+      const undone = new Set(later.map(({ undoes }) => undoes));
 
-          return real === said
-            ? []
-            : [`${id} for ${agent}: ${said ?? "none"}, not ${real ?? "none"}`];
-        })
+      const still = later.filter(
+        ({ revision, undoes }) =>
+          !undone.has(revision) && (undoes === null || undoes <= since)
+      );
+
+      return ["ann", "bea", "cyd"].flatMap((agent) => {
+        const real = still.findLast(({ by }) => by !== agent)?.revision;
+        const said = theirsSince(stamps[id], agent, since)?.changed;
+
+        return real === said
+          ? []
+          : [
+              `${id} for ${agent} since ${since}: ${said ?? "none"}, not ${real ?? "none"}`,
+            ];
+      });
+    })
   );
 };
 
@@ -469,10 +504,49 @@ const wronglySettled = (
   });
 };
 
+const revived = (history: readonly LandedMove[]) => {
+  const values = new Map<
+    string,
+    { revision: number; by: string; said: string }[]
+  >();
+
+  const undone = new Set<number>();
+
+  return history.flatMap((move) => {
+    if (move.undoes !== null) {
+      undone.add(move.undoes);
+    }
+
+    return written(move).flatMap(({ key, now }) => {
+      const before = values.get(key) ?? [];
+      const said = JSON.stringify(now);
+
+      values.set(key, [
+        ...before,
+        { revision: move.revision, by: move.by, said },
+      ]);
+
+      const source = before.findLast((one) => one.said === said);
+
+      return move.undoes === null &&
+        putsBack(move) &&
+        said !== "null" &&
+        source !== undefined &&
+        source.by !== move.by &&
+        undone.has(source.revision)
+        ? [
+            `${move.did}, by ${move.by}, brought back what ${source.by} withdrew: ${key}`,
+          ]
+        : [];
+    });
+  });
+};
+
 const refusals = [
   Schema.is(StaleRevision),
   Schema.is(BuiltOn),
   Schema.is(PointsLocked),
+  Schema.is(VersionNeeded),
   Schema.is(NothingToUndo),
   Schema.is(NoSuchCheckpoint),
   Schema.is(SeamHeld),
@@ -481,13 +555,101 @@ const refusals = [
   Schema.is(GoneIds),
 ];
 
+interface Scene {
+  readonly me: Agent;
+  readonly other: Agent;
+  readonly inside: string | null;
+  readonly point: string;
+  readonly side: string;
+  readonly by: { readonly x: number };
+  readonly spot: number;
+  readonly yes: boolean;
+}
+
+const withdrawn = Effect.fnUntraced(function* withdrawn({
+  me,
+  other,
+  inside,
+  point,
+  side,
+  by,
+  spot,
+  yes,
+}: Scene) {
+  const theirs = [
+    () => moveParts({ on: vertex(point), by: { y: by.x }, ...quiet }),
+    () =>
+      name({
+        name: "fresh",
+        on: vertex(point),
+        as: "group",
+        lock: yes,
+        ...quiet,
+      }),
+    () =>
+      putMorph({
+        morph: "frown",
+        offsets: [{ id: point, by: [0, by.x, 0] }],
+        ...quiet,
+      }),
+    () => removeParts({ on: face(side), how: "delete", ...quiet }),
+  ] as const;
+
+  const act = item(theirs, spot % theirs.length);
+
+  yield* Effect.ignore(other.act(openModel({ part: inside ?? "low" })));
+
+  const early = yes ? [] : [yield* Effect.result(other.act(act()))];
+  const kept = yield* Effect.result(me.act(saveCheckpoint({ name: "c" })));
+
+  const late = yes ? [yield* Effect.result(other.act(act()))] : [];
+  const back = yield* Effect.result(other.act(undoMoves(quiet)));
+
+  const mine = yield* Effect.result(
+    me.act(
+      spot % 3 === 0
+        ? name({ name: "fresh", on: vertex(point), as: "group", ...quiet })
+        : moveParts({ on: vertex(point), by, ...quiet })
+    )
+  );
+
+  const returned = yield* Effect.result(
+    me.act(undoMoves({ to: "c", ...quiet }))
+  );
+
+  return [...early, kept, ...late, back, mine, returned];
+});
+
+const turnedOver = Effect.fnUntraced(function* turnedOver(
+  { me, other, inside, point, by }: Scene,
+  mirror: boolean
+) {
+  const turnedOn = yield* Effect.result(
+    me.act(setMirror({ mirror, ...quiet }))
+  );
+
+  yield* Effect.ignore(other.act(openModel({ part: inside ?? "low" })));
+
+  const theirs = yield* Effect.result(
+    other.act(
+      putMorph({
+        morph: "wink",
+        offsets: [{ id: `${point}R`, by: [0, by.x, 0] }],
+        ...quiet,
+      })
+    )
+  );
+
+  return [turnedOn, theirs, yield* Effect.result(me.act(undoMoves(quiet)))];
+});
+
 const turned = Effect.fnUntraced(function* turned(
   me: Agent,
   other: Agent,
   { does, spot, yes }: typeof Turn.Type,
   count: number
 ) {
-  const { model, inside } = yield* me.act(
+  const { model, inside, revision } = yield* me.act(
     Workbench.pipe(Effect.flatMap((bench) => bench.current()))
   );
 
@@ -499,6 +661,13 @@ const turned = Effect.fnUntraced(function* turned(
   const morph = "smile";
   const share = 1 / (count + 2);
   const joint = spot % 2 === 0 ? "arm" : "tip";
+  const knowing = yes ? { replaces: revision } : {};
+
+  const across =
+    model.mirror &&
+    (model.cage.positions[model.points.indexOf(point)]?.[0] ?? 0) > 0
+      ? `${point}R`
+      : point;
 
   const work: Record<
     typeof does,
@@ -521,7 +690,12 @@ const turned = Effect.fnUntraced(function* turned(
     save: () => saveModel({ name: "mine", replace: true }),
     "hand in": () => putMesh({ name: "mine", ...quiet }),
     morph: () =>
-      putMorph({ morph, offsets: [{ id: point, by: [by.x, 0, 0] }], ...quiet }),
+      putMorph({
+        morph,
+        offsets: [{ id: across, by: [by.x, 0, 0] }],
+        ...knowing,
+        ...quiet,
+      }),
     import: () =>
       importPart({ name: "box", part: yes ? "low" : "high", ...quiet }),
     "change rooms": () =>
@@ -529,6 +703,8 @@ const turned = Effect.fnUntraced(function* turned(
     mirror: () => setMirror({ mirror: yes, ...quiet }),
     overlap: () => Effect.void,
     "build on it": () => Effect.void,
+    withdraw: () => Effect.void,
+    "turn over": () => Effect.void,
     bones: () =>
       putSkeleton({
         joints: [
@@ -536,6 +712,7 @@ const turned = Effect.fnUntraced(function* turned(
           { name: "arm", parent: "root", rest: at(by.x) },
           ...(yes ? [{ name: "tip", parent: "arm", rest: at(4) }] : []),
         ],
+        ...(spot % 3 === 0 ? undefined : { made_on: revision }),
       }),
     weigh: () => {
       const { positions } = model.cage;
@@ -554,7 +731,7 @@ const turned = Effect.fnUntraced(function* turned(
         ),
       });
 
-      return putWeights({ name: "skin" });
+      return putWeights({ name: "skin", ...knowing });
     },
     "weigh one": () => {
       me.models.set("skin", {
@@ -562,14 +739,14 @@ const turned = Effect.fnUntraced(function* turned(
         verts: [],
         faces: [],
         weights: {
-          [point]: [
+          [across]: [
             [joint, share],
             ["root", 1 - share],
           ],
         },
       });
 
-      return putWeights({ name: "skin", keep_others: true });
+      return putWeights({ name: "skin", keep_others: true, ...knowing });
     },
     "old weights": () => putWeights({ name: "mine" }),
     "old morph": () =>
@@ -618,6 +795,16 @@ const turned = Effect.fnUntraced(function* turned(
     );
 
     return [built, theirs, yield* Effect.result(me.act(work.undo()))];
+  }
+
+  const scene = { me, other, inside, point, side, by, spot, yes };
+
+  if (does === "withdraw") {
+    return yield* withdrawn(scene);
+  }
+
+  if (does === "turn over") {
+    return yield* turnedOver(scene, !model.mirror);
   }
 
   if (does !== "overlap") {
@@ -707,6 +894,8 @@ it.effect.prop(
         const wrongs = [
           ...erased(moves),
           ...undermined(moves),
+          ...revived(moves),
+          ...sideless(newcomer.form),
           ...boneless(newcomer.form),
           ...misjudged(moves, stored.points),
           ...wronglySettled(moves, stored),

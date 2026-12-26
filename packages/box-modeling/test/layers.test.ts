@@ -93,6 +93,7 @@ const put = Effect.fnUntraced(function* put(
   extra: {
     readonly made_on?: number;
     readonly keep_others?: boolean;
+    readonly replaces?: number;
   } = {},
   only?: readonly string[]
 ) {
@@ -309,7 +310,10 @@ it.effect("weights never follow a joint the skeleton has lost", () =>
       ).toContain("points still follow tip");
 
       yield* put(bea, "upper", bend);
-      yield* director.must("box_put_skeleton", { joints: joints.slice(0, 2) });
+      yield* director.must("box_put_skeleton", {
+        made_on: 4,
+        joints: joints.slice(0, 2),
+      });
       expect((yield* bea.call("box_undo", quiet)).said).toContain(
         "team/director"
       );
@@ -324,7 +328,7 @@ it.effect("older weights and morphs don't replace somebody's newer ones", () =>
 
       yield* put(ann, "upper", bend);
       yield* ann.must("box_save", { name: "mine" });
-      yield* put(bea, "upper", tip);
+      yield* put(bea, "upper", tip, { replaces: 5 });
 
       const [id = ""] = (yield* ann.saved("upper"))?.ids ?? [];
 

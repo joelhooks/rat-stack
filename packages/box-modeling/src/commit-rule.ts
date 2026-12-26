@@ -6,6 +6,7 @@ import {
   RegionClaimed,
   SeamNeedsBoth,
   StaleRevision,
+  VersionNeeded,
 } from "./refusals.js";
 import type {
   Claim,
@@ -65,31 +66,83 @@ export const footOf = (stamp: StampOf) => [
   ...Object.values(stamp.joints ?? {}).flat(),
 ];
 
-interface Content {
+const isLayer = (id: string) => id.startsWith(layerStamp(""));
+
+interface Step {
   readonly by: string;
   readonly changed: number;
-  readonly other?: { readonly by: string; readonly changed: number };
+  readonly withdraws?: true;
 }
 
-const contentOf = (stamp: StampOf): Content =>
-  stamp.made ?? {
-    by: stamp.by,
-    changed: stamp.changed,
-    ...(stamp.other === undefined ? undefined : { other: stamp.other }),
-  };
+const stepsOf = ({
+  past = [],
+  by,
+  changed,
+  value,
+}: StampOf): readonly Step[] => [
+  ...past,
+  { by, changed, ...(value === undefined ? undefined : { withdraws: true }) },
+];
+
+const latest = <A extends { readonly changed: number }>(all: readonly A[]) =>
+  all.toSorted((a, b) => b.changed - a.changed)[0];
+
+const forgets = ({ forgot = {} }: StampOf, since: number): readonly Step[] =>
+  Object.entries(forgot).flatMap(([by, changed]) =>
+    changed > since ? [{ by, changed }] : []
+  );
+
+const standingSteps = (stamp: StampOf, since: number): readonly Step[] => {
+  const steps: Step[] = [];
+
+  for (const step of stepsOf(stamp)) {
+    const last = steps.at(-1);
+
+    if (step.changed <= since) {
+      continue;
+    }
+
+    if (
+      step.withdraws === true &&
+      last !== undefined &&
+      last.withdraws === undefined
+    ) {
+      steps.pop();
+    } else {
+      steps.push(step);
+    }
+  }
+
+  return steps;
+};
 
 export const isAsItWas = (stamp: StampOf | undefined, since: number) =>
   stamp === undefined ||
-  stamp.changed <= since ||
-  stamp.held?.some(([from, until]) => from <= since && since < until) === true;
+  (standingSteps(stamp, since).length === 0 &&
+    forgets(stamp, since).length === 0);
 
-export const notBy = (stamp: StampOf | undefined, name: string) => {
-  const content = stamp === undefined ? undefined : contentOf(stamp);
+export const theirsSince = (
+  stamp: StampOf | undefined,
+  name: string,
+  since: number
+): Step | undefined => {
+  if (stamp === undefined) {
+    return undefined;
+  }
 
-  return content === undefined || content.by === name
-    ? content?.other
-    : { by: content.by, changed: content.changed };
+  return (
+    standingSteps(stamp, since).findLast(({ by }) => by !== name) ??
+    latest(forgets(stamp, since).filter(({ by }) => by !== name))
+  );
 };
+
+const stepsStanding = (stamp: StampOf) => {
+  const kept = standingSteps(stamp, 0);
+
+  return kept.at(-1);
+};
+
+const valueOf = ({ value, changed }: StampOf) => value ?? changed;
 
 interface Touch {
   readonly table: "points" | "faces" | "names";
@@ -248,9 +301,6 @@ const concern = (
   { by, changed }: { readonly by: string; readonly changed: number }
 ): Concern => ({ id, by, changed });
 
-const latest = (concerns: readonly Concern[]) =>
-  concerns.toSorted((a, b) => b.changed - a.changed)[0];
-
 interface Change {
   readonly state: State;
   readonly patch: Written;
@@ -328,8 +378,6 @@ const inPart = (name: string, parts: ReadonlySet<string>) =>
       name.startsWith(layerStamp(`${part}/`))
   );
 
-const isLayer = (id: string) => id.startsWith(layerStamp(""));
-
 const standingOn = (change: Change) => {
   const { state, patch, touches } = change;
   const doomed = goneIn(change);
@@ -383,7 +431,7 @@ const crowdedSince = (
   );
 
   const newer = standing.filter(([, stamp]) =>
-    undoing ? contentOf(stamp).changed > since : !isAsItWas(stamp, since)
+    undoing ? valueOf(stamp) > since : !isAsItWas(stamp, since)
   );
 
   if (newer.length === 0) {
@@ -433,6 +481,18 @@ const locksOn = ({ state, patch }: Change) => {
   });
 };
 
+const layersUnder = ({ state, patch }: Pick<Change, "state" | "patch">) => {
+  const turned = new Set((patch.parts ?? []).map(({ name }) => name));
+
+  return Object.entries(state.names).filter(
+    ([id, stamp]) =>
+      isLayer(id) &&
+      !stamp.gone &&
+      (inPart(id, turned) ||
+        (patch.settings !== undefined && !id.includes("/")))
+  );
+};
+
 const underneath = (
   { state, patch }: Change,
   since: number,
@@ -459,36 +519,32 @@ const underneath = (
 
       return stamp === undefined ? [] : [[id, stamp] as const];
     }),
+    ...layersUnder({ state, patch }).filter(([, stamp]) =>
+      footOf(stamp).some((point) => point !== ownPoint(point))
+    ),
   ].flatMap(([id, stamp]) => {
-    const theirs = notBy(stamp, name);
+    const theirs = theirsSince(stamp, name, since);
 
-    return theirs !== undefined && theirs.changed > since
-      ? [concern(id, theirs)]
-      : [];
+    return theirs === undefined ? [] : [concern(id, theirs)];
   });
 };
 
-const theirsSince = (
+const replacedFrom = (
   change: Change,
   since: number,
   name: string
-): readonly Concern[] => {
-  const newer = (id: string, theirs: Omit<Concern, "id"> | undefined) =>
-    theirs !== undefined && theirs.changed > since ? [concern(id, theirs)] : [];
+): readonly Concern[] =>
+  [
+    ...change.touches.map((touch) => ({
+      id: touch.id,
+      stamp: stampOf(change, touch),
+    })),
+    ...standingOn(change).layers,
+  ].flatMap(({ id, stamp }) => {
+    const theirs = theirsSince(stamp, name, since);
 
-  return [
-    ...change.touches.flatMap((touch) => {
-      const stamp = stampOf(change, touch);
-
-      return stamp === undefined || isAsItWas(stamp, since)
-        ? []
-        : newer(touch.id, stamp.by === name ? notBy(stamp, name) : stamp);
-    }),
-    ...standingOn(change).layers.flatMap(({ id, stamp }) =>
-      newer(id, notBy(stamp, name))
-    ),
-  ];
-};
+    return theirs === undefined ? [] : [concern(id, theirs)];
+  });
 
 const cornersOf = (patch: Written) =>
   patch.faces.flatMap(({ was, now }) => [...(was ?? []), ...(now ?? [])]);
@@ -560,6 +616,7 @@ const willingSides = (state: State, now: number) =>
   });
 
 export interface Kind {
+  readonly blind: boolean;
   readonly base: number;
   readonly undoes: typeof Landed.Type | null;
   readonly replaces: number | undefined;
@@ -577,7 +634,7 @@ const ownBirths = (
       return now === null &&
         since !== undefined &&
         bornIn(id) > since &&
-        notBy(state.points[id], name) === undefined
+        theirsSince(state.points[id], name, 0) === undefined
         ? [id]
         : [];
     })
@@ -653,11 +710,9 @@ const builtOn = (
       : [];
   }),
   ...standingOn(change).layers.flatMap(({ id, stamp }) => {
-    const theirs = notBy(stamp, name);
+    const theirs = theirsSince(stamp, name, revision);
 
-    return theirs !== undefined && theirs.changed > revision
-      ? [concern(id, theirs)]
-      : [];
+    return theirs === undefined ? [] : [concern(id, theirs)];
   }),
   ...underneath(change, revision, name),
 ];
@@ -668,6 +723,34 @@ const lockedSince = (change: Change, since: number) =>
       ? [concern(id, stamp)]
       : []
   );
+
+const layersSince = (change: Change, since: number) =>
+  layersUnder(change).flatMap(([id, stamp]) =>
+    stamp.changed > since ? [concern(id, stamp)] : []
+  );
+
+const versionBlock = (change: Change, { name }: Who, { blind }: Kind) => {
+  const [theirs] = change.touches.flatMap((touch) => {
+    const stamp = stampOf(change, touch);
+    const last = stamp === undefined ? undefined : stepsStanding(stamp);
+
+    return blind &&
+      (isLayer(touch.id) || touch.id === SKELETON) &&
+      stamp?.gone === false &&
+      last !== undefined &&
+      last.by !== name
+      ? [{ id: touch.id, last }]
+      : [];
+  });
+
+  return theirs === undefined
+    ? undefined
+    : new VersionNeeded({
+        what: spoken(theirs.id),
+        by: theirs.last.by,
+        revision: theirs.last.changed,
+      });
+};
 
 export const objectionTo = (
   state: State,
@@ -687,11 +770,11 @@ export const objectionTo = (
     ...crowdedSince(change, since, undoes !== null),
     ...lockedSince(change, since),
     ...(undoes === null
-      ? staleSince(change, base, reads)
+      ? [...staleSince(change, base, reads), ...layersSince(change, base)]
       : builtOn(change, speaker, undoes)),
     ...(replaces === undefined
       ? []
-      : theirsSince(change, replaces, speaker.name)),
+      : replacedFrom(change, replaces, speaker.name)),
   ];
 
   const first = latest(concerns);
@@ -714,6 +797,7 @@ export const objectionTo = (
   }
 
   return (
+    versionBlock(change, speaker, kind) ??
     approvedBlock(change) ??
     trespass(change, speaker, now) ??
     lockBlock(change, speaker, kind) ??
@@ -726,63 +810,91 @@ const optionalsOf = ({ part, joints }: Touch) => ({
   ...(joints === undefined ? undefined : { joints }),
 });
 
-const HELD = 8;
+const KEPT = 12;
 
-const undoneStamp = (
-  touch: Touch,
-  before: StampOf | null | undefined,
-  { revision, by }: { readonly revision: number; readonly by: string },
-  took: number
-): StampOf => {
-  const base = {
-    changed: revision,
-    corners: touch.corners,
-    by,
-    held: [
-      ...(before?.held ?? []),
-      [before?.changed ?? 0, took] as const,
-    ].slice(-HELD),
-    ...optionalsOf(touch),
+interface Move {
+  readonly revision: number;
+  readonly by: string;
+  readonly goesBack: boolean;
+}
+
+const pastOf = (last: StampOf | undefined) => {
+  if (last === undefined) {
+    return {};
+  }
+
+  const steps = stepsOf(last);
+
+  const forgot = {
+    ...last.forgot,
+    ...Object.fromEntries(
+      steps.slice(0, -KEPT).map(({ by, changed }) => [by, changed])
+    ),
   };
 
-  if (before === undefined || before === null) {
-    return { ...base, owner: revision, gone: touch.gone };
+  return {
+    past: steps.slice(-KEPT),
+    ...(steps.length > KEPT || last.forgot !== undefined
+      ? { forgot }
+      : undefined),
+  };
+};
+
+const holderOf = (
+  { locked }: Touch,
+  last: StampOf | undefined,
+  { by, goesBack }: Move
+) => {
+  const was = last?.locked ?? last?.keeper;
+
+  if (locked !== true) {
+    return was === undefined ? undefined : { keeper: was };
   }
 
   return {
-    ...base,
-    owner: before.owner,
-    gone: touch.gone,
-    made: contentOf(before),
-    ...(touch.locked === true ? { locked: before.locked ?? by } : undefined),
+    locked:
+      (last?.gone === false ? last.locked : undefined) ??
+      (goesBack ? last?.keeper : undefined) ??
+      by,
   };
 };
+
+const undoneStamp = (
+  touch: Touch,
+  last: StampOf | undefined,
+  before: StampOf | null | undefined,
+  { revision, by }: Move
+): StampOf => ({
+  changed: revision,
+  owner: before?.owner ?? revision,
+  corners: touch.corners,
+  by,
+  gone: touch.gone || (isLayer(touch.id) && (before?.gone ?? true)),
+  value: before === undefined || before === null ? 0 : valueOf(before),
+  ...optionalsOf(touch),
+  ...pastOf(last),
+  ...(touch.locked === true ? { locked: before?.locked ?? by } : undefined),
+});
 
 const madeStamp = (
   touch: Touch,
   last: StampOf | undefined,
-  { revision, by }: { readonly revision: number; readonly by: string }
-): StampOf => {
-  const other = notBy(last, by);
-  const holder = last?.gone === false ? (last.locked ?? by) : by;
-
-  return {
-    changed: revision,
-    owner: revision,
-    corners: touch.corners,
-    by,
-    gone: touch.gone,
-    ...optionalsOf(touch),
-    ...(touch.locked === true ? { locked: holder } : undefined),
-    ...(other === undefined ? undefined : { other }),
-  };
-};
+  move: Move
+): StampOf => ({
+  changed: move.revision,
+  owner: move.revision,
+  corners: touch.corners,
+  by: move.by,
+  gone: touch.gone,
+  ...optionalsOf(touch),
+  ...pastOf(last),
+  ...holderOf(touch, last, move),
+});
 
 export const stamped = (
   state: State,
   touches: readonly Touch[],
-  revision: number,
-  by: string,
+  move: Move,
   undone: typeof Landed.Type | undefined
 ) => {
   const next = {
@@ -793,16 +905,12 @@ export const stamped = (
 
   for (const touch of touches) {
     const { table, id } = touch;
+    const last = state[table][id];
 
     next[table][id] =
       undone === undefined
-        ? madeStamp(touch, state[table][id], { revision, by })
-        : undoneStamp(
-            touch,
-            undone.before[table][id],
-            { revision, by },
-            undone.revision
-          );
+        ? madeStamp(touch, last, move)
+        : undoneStamp(touch, last, undone.before[table][id], move);
   }
 
   return next;

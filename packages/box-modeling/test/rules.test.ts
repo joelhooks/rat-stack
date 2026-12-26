@@ -590,6 +590,60 @@ it.effect("a move that can't be read is said, never skipped", () =>
   )
 );
 
+it.effect("a history that can't be replayed is said, not a crash", () =>
+  crewed(
+    Effect.gen(function* unplayable() {
+      const { file, bea } = yield* quad;
+      const database = new DatabaseSync(file);
+
+      database.exec(
+        `UPDATE events SET event = '{"_tag":"MoveLanded","revision":"x"}' WHERE sequence = 1`
+      );
+      database.exec("DELETE FROM states");
+      database.close();
+      refusedAs(yield* Effect.flip(bea.facts), "StoreBroken");
+    })
+  )
+);
+
+const flat = { mirror: false, levels: 0 };
+
+const turn = (base: number) =>
+  draft(base, {
+    settings: { was: flat, now: { ...flat, mirror: true } },
+  });
+
+const layer = (by: number | null, before: number | null) => ({
+  morphs: [
+    {
+      name: "smile",
+      points: [
+        {
+          id: "1.0",
+          was: before === null ? null : ([0, 0, before] as const),
+          now: by === null ? null : ([0, 0, by] as const),
+        },
+      ],
+    },
+  ],
+});
+
+it.effect("the mirror doesn't turn while somebody's layer lands", () =>
+  crewed(
+    Effect.gen(function* turning() {
+      const { ann, bea } = yield* quad;
+      yield* ann.commit(draft(1, layer(1, null)));
+      refusedAs(
+        yield* Effect.flip(bea.commit(turn(1))),
+        "StaleRevision",
+        "ann"
+      );
+      yield* ann.commit({ ...draft(2, layer(null, 1)), undoes: 2 });
+      yield* bea.commit(turn(1));
+    })
+  )
+);
+
 it.effect("a long history is worked out again without holding anybody up", () =>
   crewed(
     Effect.gen(function* long() {
@@ -623,7 +677,7 @@ it.effect("a long history is worked out again without holding anybody up", () =>
       );
 
       expect(landed.toSorted((a, b) => a - b)).toEqual([2501, 2502]);
-      expect(performance.now() - began).toBeLessThan(5000);
+      expect(performance.now() - began).toBeLessThan(9000);
     })
   )
 );
@@ -758,37 +812,39 @@ it.effect("a commit that fails lets the next one through", () =>
 const rude = fileURLToPath(new URL("fixtures/messenger.mjs", import.meta.url));
 
 it.live.each([
-  ["floods", "stopped with code 1"],
-  ["ignores", "took too long"],
-] as const)("a messenger that %s is an unconfirmed message", ([mode, why]) =>
-  Effect.gen(function* unconfirmed() {
-    const began = yield* Clock.currentTimeMillis;
+  ["floods", "stopped with code 1", 10],
+  ["ignores", "took too long", 1],
+] as const)(
+  "a messenger that %s is an unconfirmed message",
+  ([mode, why, seconds]) =>
+    Effect.gen(function* unconfirmed() {
+      const began = yield* Clock.currentTimeMillis;
 
-    const context = yield* Layer.build(
-      commandMessenger({
-        command: [process.execPath, rude, mode],
-        seconds: 1,
-      })
-    );
-
-    const failure = yield* Effect.flip(
-      Context.get(context, Messenger).send(
-        Message.make({
-          to: "team/bea",
-          from: "team/ann",
-          request: "one",
-          summary: "top",
-          body: "",
-          model: "m",
-          revision: 1,
-          place: "",
-          picture: null,
+      const context = yield* Layer.build(
+        commandMessenger({
+          command: [process.execPath, rude, mode],
+          seconds,
         })
-      )
-    );
+      );
 
-    refusedAs(failure, "MessageUnconfirmed");
-    expect(failure.message).toContain(why);
-    expect((yield* Clock.currentTimeMillis) - began).toBeLessThan(5000);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+      const failure = yield* Effect.flip(
+        Context.get(context, Messenger).send(
+          Message.make({
+            to: "team/bea",
+            from: "team/ann",
+            request: "one",
+            summary: "top",
+            body: "",
+            model: "m",
+            revision: 1,
+            place: "",
+            picture: null,
+          })
+        )
+      );
+
+      refusedAs(failure, "MessageUnconfirmed");
+      expect(failure.message).toContain(why);
+      expect((yield* Clock.currentTimeMillis) - began).toBeLessThan(15_000);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 );

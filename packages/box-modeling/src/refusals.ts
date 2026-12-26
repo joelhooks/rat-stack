@@ -80,3 +80,12 @@ export class PointsLocked extends Domain.Rejection(
       "That would move points in a name another agent has locked. Ask them, or have the points shared as a seam.",
   }
 ) {}
+
+export class VersionNeeded extends Domain.Rejection(
+  "VersionNeeded",
+  { what: Schema.String, by: AgentName, revision: Schema.Natural },
+  {
+    description:
+      "Somebody else made what this would replace, and the move doesn't say which version it was made on.",
+  }
+) {}

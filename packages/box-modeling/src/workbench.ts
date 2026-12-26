@@ -30,6 +30,7 @@ import {
   SeamHeld,
   SeamNeedsBoth,
   StaleRevision,
+  VersionNeeded,
   WrongSelection,
 } from "./failures.js";
 import type { BoxFailure } from "./failures.js";
@@ -471,6 +472,9 @@ const smallLook = (
   };
 };
 
+const tooNew = (move: string, revision: number) =>
+  new CannotDo({ move, why: `the model is only at version ${revision}.` });
+
 const makeWorkbench = Effect.gen(function* makeWorkbench() {
   const engine = yield* ModelEngine;
   const files = yield* BenchFiles;
@@ -802,6 +806,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         Effect.fail(new RegionClaimed({ by, region, until, picture })),
       SeamNeedsBoth: ({ seam, waitingFor }) =>
         Effect.fail(new SeamNeedsBoth({ seam, waitingFor, picture })),
+      VersionNeeded: ({ what, by, revision }) =>
+        Effect.fail(new VersionNeeded({ what, by, revision, picture })),
       PointsLocked: ({ lock, by }) =>
         Effect.fail(new PointsLocked({ lock, by, picture })),
       BuiltOn: ({ by, did, revision }) =>
@@ -817,7 +823,10 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
 
   const commit = Effect.fnUntraced(function* commit(
     open: Bench,
-    draft: Pick<Draft, "did" | "patch" | "undoes" | "place" | "replaces">,
+    draft: Pick<
+      Draft,
+      "did" | "patch" | "undoes" | "place" | "replaces" | "blind"
+    >,
     looked: readonly number[]
   ) {
     return yield* ledger
@@ -837,6 +846,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
             "SeamNeedsBoth",
             "BuiltOn",
             "PointsLocked",
+            "VersionNeeded",
             "MorphApproved",
             "Unknown",
           ],
@@ -1031,11 +1041,8 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
       });
     }
 
-    if (madeOn !== undefined && madeOn > open.revision) {
-      return yield* new CannotDo({
-        move: `Putting in ${morph}`,
-        why: `the model is only at version ${open.revision}.`,
-      });
+    if (Math.max(madeOn ?? 0, replaces ?? 0) > open.revision) {
+      return yield* tooNew(`Putting in ${morph}`, open.revision);
     }
 
     const name = morphName(inside, morph);
@@ -1062,7 +1069,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         patch: { points: [], faces: [], names: [], morphs: [entry] },
         undoes: null,
         place: null,
-        ...(replaces === undefined ? undefined : { replaces }),
+        ...(replaces === undefined ? { blind: true } : { replaces }),
       },
       []
     );
@@ -1090,9 +1097,15 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
   }, turnstile.withPermits(1));
 
   const putSkeleton = Effect.fn("Workbench.putSkeleton")(function* putSkeleton(
-    skeleton: typeof Skeleton.Type
+    skeleton: typeof Skeleton.Type,
+    replaces: number | undefined
   ) {
     const open = yield* newest();
+
+    if (replaces !== undefined && replaces > open.revision) {
+      return yield* tooNew("Putting in the skeleton", open.revision);
+    }
+
     const fault = faultInSkeleton(skeleton);
     const names = new Set(skeleton.map(({ name }) => name));
 
@@ -1127,6 +1140,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         },
         undoes: null,
         place: null,
+        ...(replaces === undefined ? { blind: true } : { replaces }),
       },
       []
     );
@@ -1148,7 +1162,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
     const joints = new Set((model.skeleton ?? []).map(({ name }) => name));
 
     const fault =
-      madeOn !== undefined && madeOn > open.revision
+      Math.max(madeOn ?? 0, replaces ?? 0) > open.revision
         ? `the model is only at version ${open.revision}.`
         : faultInWeights(given, points, joints);
 
@@ -1189,7 +1203,7 @@ const makeWorkbench = Effect.gen(function* makeWorkbench() {
         },
         undoes: null,
         place: null,
-        ...(replaces === undefined ? undefined : { replaces }),
+        ...(replaces === undefined ? { blind: true } : { replaces }),
       },
       []
     );

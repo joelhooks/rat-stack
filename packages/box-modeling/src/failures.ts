@@ -139,7 +139,7 @@ export class StaleRevision extends Schema.TaggedError<
   picture: Picture,
 }) {
   override get message() {
-    return `${this.by} got there first: "${this.did}", revision ${this.revision}, changed parts this move uses (${this.parts.slice(0, 6).join(", ")}). Nothing changed. Fix: look again, then redo the move on what is there now.${seeIt(this.picture)}`;
+    return `${this.by} got there first: "${this.did}", revision ${this.revision}, changed parts this move uses (${this.parts.slice(0, 6).join(", ")}). Nothing changed. Fix: look again, then redo the move on what is there now. For a file, a morph, weights or a skeleton: if you have seen that change and mean to replace it, give the newest version as \`made_on\` or \`replaces\`.${seeIt(this.picture)}`;
   }
 }
 
@@ -180,6 +180,20 @@ export class PointsLocked extends Schema.TaggedError<
 }) {
   override get message() {
     return `"${this.lock}" is locked by ${this.by}, and this would move its points. Nothing changed. Fix: ask them to unlock it, or have it shared between you with \`box_share_seam\`.${seeIt(this.picture)}`;
+  }
+}
+
+export class VersionNeeded extends Schema.TaggedError<
+  VersionNeeded,
+  { readonly brand: unique symbol }
+>()("VersionNeeded", {
+  what: Schema.String,
+  by: Schema.String,
+  revision: Schema.Int,
+  picture: Picture,
+}) {
+  override get message() {
+    return `This would replace ${this.what}, which ${this.by} made in version ${this.revision}, and it doesn't say which version it was made on. Nothing changed. Fix: give \`made_on\`. If you have seen theirs and mean to replace it, that is the newest version; a morph or weights can say so with \`replaces\` instead.${seeIt(this.picture)}`;
   }
 }
 
@@ -261,6 +275,7 @@ export const BoxFailure = Schema.Union([
   SeamNeedsBoth,
   BuiltOn,
   PointsLocked,
+  VersionNeeded,
   StoreBusy,
   StoreBroken,
   CommandReused,

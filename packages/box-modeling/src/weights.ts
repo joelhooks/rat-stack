@@ -19,10 +19,11 @@ const LISTED = 200;
 
 export const putSkeleton = Effect.fnUntraced(function* putSkeleton({
   joints,
+  made_on: madeOn,
 }: InputOf<typeof boxPutSkeletonContract>) {
   const bench = yield* Workbench;
 
-  return yield* bench.putSkeleton(joints);
+  return yield* bench.putSkeleton(joints, madeOn);
 });
 
 export const putWeights = Effect.fnUntraced(function* putWeights({

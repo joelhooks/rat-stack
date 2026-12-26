@@ -12,6 +12,7 @@ import type {
   SeamNeedsBoth,
   StaleRevision,
   Unknown,
+  VersionNeeded,
 } from "./refusals.js";
 import {
   ApproveMorph,
@@ -80,7 +81,8 @@ export type CommitRefusal =
   | RegionClaimed
   | SeamNeedsBoth
   | StaleRevision
-  | Unknown;
+  | Unknown
+  | VersionNeeded;
 
 export interface Draft {
   readonly base: number;
@@ -94,6 +96,7 @@ export interface Draft {
   readonly undoes: number | null;
   readonly place: typeof Vector.Type | null;
   readonly replaces?: number;
+  readonly blind?: boolean;
 }
 
 export interface News {

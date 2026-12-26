@@ -228,6 +228,12 @@ it.effect.prop(
         yield* attempt(step);
 
         const { model: after } = yield* current;
+        const slides = Step.isAnyOf(["Relax", "Slide"])(step);
+
+        if (slides) {
+          expect(after.points).toEqual(before.points);
+        }
+
         const was = onlyOneAt(before);
         const now = onlyOneAt(after);
 
@@ -235,7 +241,7 @@ it.effect.prop(
           const later = now.get(spot);
 
           const moved =
-            Step.guards.Move(step) &&
+            (slides || Step.guards.Move(step)) &&
             id !== undefined &&
             after.points.includes(id);
 
