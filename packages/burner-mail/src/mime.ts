@@ -24,7 +24,15 @@ const bounded = (value = "", limit = fieldLimit) => {
 
 const urls = /(?<![\w:/])https?:\/\/[^\s<>"'`]+/giu;
 
-const tail = /[.,;!?)}\]]+$/u;
+const trimLink = (value: string) => {
+  let end = value.length;
+
+  while (end > 0 && ".,;!?)}]".includes(value.charAt(end - 1))) {
+    end -= 1;
+  }
+
+  return value.slice(0, end);
+};
 
 const tags = /<[^<>]*>/gu;
 
@@ -44,7 +52,7 @@ export const extractLinks = (text: string, html: string) => {
 
   for (const source of [text, html.replaceAll(amp, "&")]) {
     for (const [part] of source.matchAll(urls)) {
-      const url = part.replace(tail, "");
+      const url = trimLink(part);
 
       if (URL.canParse(url)) {
         links.add(url);
@@ -61,6 +69,7 @@ export const extractCodes = (subject: string, text: string, html: string) => {
 
   for (const part of [subject, text, html.replaceAll(tags, " ")]) {
     const source = part.replaceAll(urls, " ");
+    const standalone = source.trim();
 
     for (const match of source.matchAll(candidates)) {
       const [code] = match;
@@ -78,7 +87,7 @@ export const extractCodes = (subject: string, text: string, html: string) => {
 
       if (keyword.test(before) || keyword.test(after)) {
         codes.add(code);
-      } else if (code.length === 6 && source.trim() === code) {
+      } else if (code.length === 6 && standalone === code) {
         loose.add(code);
       }
     }

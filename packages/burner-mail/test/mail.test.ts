@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Fiber, Schema } from "effect";
+import { Duration, Effect, Fiber, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -175,6 +175,45 @@ it("ignores years, unsafe schemes, ports, colors and ambiguous numbers", () => {
     )
   ).toEqual(["1234", "12345678"]);
 });
+
+it.live(
+  "preserves long punctuation inside multipart links without rescanning each suffix",
+  () =>
+    Effect.gen(function* multipart() {
+      const { addressId } = yield* createAddress.handler({});
+      const link = `http://a${"!".repeat(60_000)}a`;
+
+      const bytes = new TextEncoder().encode(
+        [
+          "From: bot@example.test",
+          "Content-Type: multipart/alternative; boundary=q",
+          "",
+          "--q",
+          "Content-Type: text/plain",
+          "",
+          `${link}/text.,;!?)}]`,
+          "--q",
+          "Content-Type: text/html",
+          "",
+          `<a href="${link}/html">Go</a>`,
+          "--q--",
+          "",
+        ].join("\r\n")
+      );
+
+      const [elapsed, outcome] = yield* Effect.timed(
+        deliverInbound(yield* MemoryInbox, addressId, bytes)
+      );
+
+      expect(outcome).toBe("received");
+      expect(Duration.toMillis(elapsed)).toBeLessThan(1500);
+      const result = yield* waitForMessage.handler({ addressId });
+      expect(result.status === "received" && result.message.links).toEqual([
+        `${link}/text`,
+        `${link}/html`,
+      ]);
+    }).pipe(owner("self"), Effect.provide(memoryBurnerMailLayer()))
+);
 
 it("enforces label and wait limits at the input boundary", () => {
   expect(accepts({ label: "a".repeat(81) })).toBe(false);
