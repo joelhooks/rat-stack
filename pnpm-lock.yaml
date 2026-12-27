@@ -258,6 +258,49 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
 
+  apps/burner-mail:
+    dependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-bun@4.2.2(effect@4.2.2))(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(@effect/sql-pg@4.2.2(effect@4.2.2))(@types/node@24.19.4)(alchemy@2.0.0-beta.87(@effect/platform-bun@4.2.2(effect@4.2.2))(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.2)(pg@8.23.1)(typescript@7.1.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+      '@effect/platform-node':
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
+      '@rat-stack/burner-mail':
+        specifier: workspace:*
+        version: link:../../packages/burner-mail
+      '@rat-stack/capability':
+        specifier: workspace:*
+        version: link:../../packages/capability
+      '@rat-stack/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-bun@4.2.2(effect@4.2.2))(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
+      effect:
+        specifier: 4.2.2
+        version: 4.2.2
+      jose:
+        specifier: 6.2.12
+        version: 6.2.12
+    devDependencies:
+      '@alchemy.run/test':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/vitest@4.2.2(effect@4.2.2)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))))(alchemy@2.0.0-beta.87(@effect/platform-bun@4.2.2(effect@4.2.2))(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.2)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+
   apps/catalog:
     dependencies:
       '@alchemy.run/cloudflare':
@@ -900,6 +943,37 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/burner-mail:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
+      '@rat-stack/capability':
+        specifier: workspace:*
+        version: link:../capability
+      effect:
+        specifier: 4.2.2
+        version: 4.2.2
+      postal-mime:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1)))
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -5623,6 +5697,10 @@ packages:
     os: [darwin, linux, win32]
     hasBin: true
 
+  postal-mime@4.2.1:
+    resolution: {integrity: sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q==}
+    engines: {node: '>=20'}
+
   postcss-value-parser@4.2.0:
     resolution: {integrity: sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==}
 
@@ -9110,6 +9188,8 @@ snapshots:
       pathe: 2.0.3
 
   portless@0.18.1: {}
+
+  postal-mime@4.2.1: {}
 
   postcss-value-parser@4.2.0: {}
 

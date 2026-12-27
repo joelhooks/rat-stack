@@ -66,6 +66,9 @@ const siteStylesheetInput = "apps/site/src/rat.css";
 
 const parameterizedReadBoundaries = new Map(
   Object.entries<readonly ReadBoundary[]>({
+    "apps/burner-mail/test/storage.ts": temporary(
+      "<workerd test-created SQLite stores>/**"
+    ),
     "apps/catalog/test/SqliteCatalog.ts": hashed("apps/catalog/migrations/**"),
     "apps/decision/test/sqlite.ts": hashed("apps/decision/migrations/**"),
     "apps/steward/test/sqlite-steward.ts": hashed("apps/steward/migrations/**"),

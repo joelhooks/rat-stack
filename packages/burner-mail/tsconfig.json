@@ -1,0 +1,26 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/crypto/SecureRandom",
+          "effect/encoding/Hex",
+          "effect/cli/Command",
+          "effect/ai/McpServer",
+          "@effect/platform-node/NodeServices",
+          "@effect/platform-node/NodeRuntime",
+          "effect/ai/McpProtocol",
+          "effect/http/HttpClient",
+          "effect/http/HttpClientRequest",
+          "effect/http/FetchHttpClient"
+        ]
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}
