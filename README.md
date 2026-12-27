@@ -48,10 +48,11 @@ Open `/search` with `pnpm dev`. The document browser in `apps/web/src/client/doc
 
 ## Workspace layout
 
-There are 9 apps and 45 packages. Each is named `@rat-stack/<directory>`, except the five server apps: `catalog-server`, `decision-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
+There are 10 apps and 47 packages. Each is named `@rat-stack/<directory>`, except the six server apps: `burner-mail-server`, `catalog-server`, `decision-server`, `memes-server`, `steward-server`, and `swag-server`. [AGENTS.md](AGENTS.md#packages) describes each workspace's exports, seams, and rules.
 
 ### Apps
 
+- **`apps/burner-mail`** runs its own private Stack and SQLite Durable Objects.
 - **`apps/cli`**: composition root for the local CLI, HTTP API, and MCP server, and for the published `ratstack` package
 - **`apps/infra`**: the Alchemy Stack, Cloudflare by default, plus the preview Stack
 - **`apps/site`**: the public site Worker: content, agent discovery, and sandboxed execute
@@ -119,6 +120,7 @@ Each one plugs into `apps/site` through one seam file. `apps/catalog` and `apps/
 
 A private host or downstream project composes these.
 
+- **`packages/burner-mail`** gives our test accounts short-lived addresses through its own CLI, HTTP API and fleet MCP.
 - **`packages/box-modeling`**: box modelling over reference pictures, in typed, undoable moves
 - **`packages/decision`**: one decision card, from a person's choice to a receipt, with undo and safe retry
 - **`packages/iphone`**: private phone reads and guarded acts

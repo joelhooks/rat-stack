@@ -322,6 +322,12 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
 - **`@rat-stack/decision-domain`**:
   - Path: `packages/decision-domain`
   - Role: Domain model for a person's decision inbox. A desk proposes a card, Switchboard opens and triages it, and only the signed-in person answers. `src/authority.ts` is the one table of who may do what. An answer is checked against the content the person saw, and work can't start until the undo window closes. The host supplies `RequireDecisionActor`, an `InboxStore` and a `WakeDelivery` adapter. Its four Apis are `PersonApi`, `SwitchboardApi`, `DeskApi` and `SideChatApi`. `spec/DecisionDomain.spock` models one guarded card, and `./conformance` runs the versioned vectors. `@rat-stack/decision` draws one card; this package owns the records.
+- **`@rat-stack/burner-mail`**:
+  - Path: `packages/burner-mail`
+  - Role: Receive-only test inbox contracts, CLI, fleet MCP, client and memory store. Keep out of public, browser and site surfaces.
+- **`@rat-stack/burner-mail-server`**:
+  - Path: `apps/burner-mail`
+  - Role: Private BurnerMailStack with its own state store. The approved exception to Domain uses SQLite Durable Objects so deletion and expiry can drop mail without retaining a Domain event log. Keep the email failure fence around the entire handler because Alchemy includes recipients in failure logs.
 - **`@rat-stack/decision-server`**:
   - Path: `apps/decision`
   - Role: Private Worker that hosts `@rat-stack/decision-domain`. `DecisionStack` in `apps/decision/alchemy.run.ts` is a separate Stack with its own state store, so the site's deploy never touches it. It owns sign-in for each caller, the D1 inbox index, the live `InboxHub`, the per-minute deadline sweep and signed wake requests. The site and `apps/infra` never import it. See `apps/decision/README.md` for routes, credential rotation and removal.

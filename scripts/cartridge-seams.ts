@@ -160,6 +160,17 @@ export const unmountedCartridges = [
     dependents: [],
   },
   {
+    name: "burner-mail",
+    specifier: "@rat-stack/burner-mail",
+    dependents: ["apps/burner-mail"],
+  },
+  {
+    name: "burner-mail-server",
+    specifier: "@rat-stack/burner-mail-server/stack",
+    directory: "apps/burner-mail",
+    dependents: [],
+  },
+  {
     name: "decision",
     specifier: "@rat-stack/decision",
     dependents: ["apps/decision", "packages/decision-domain"],

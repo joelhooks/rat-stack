@@ -1,0 +1,58 @@
+{
+  "name": "@rat-stack/burner-mail",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "burner-mail": "./dist/bin.js"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./src/cli.ts",
+      "default": "./dist/cli.js"
+    },
+    "./mcp": {
+      "types": "./src/mcp.ts",
+      "default": "./dist/mcp.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "check": "pnpm run typecheck",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/burner-mail... run --silent build"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.2.2",
+    "@rat-stack/capability": "workspace:*",
+    "effect": "4.2.2",
+    "postal-mime": "4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.2",
+    "@types/node": "24.19.4",
+    "fast-check": "4.11.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Create, inspect and retire temporary addresses for our test accounts.",
+      "resources": {
+        "summary": "No cloud resources. The CLI and MCP client use the private Worker.",
+        "sourcePath": "packages/burner-mail/src/contracts.ts",
+        "exportName": "capabilities"
+      },
+      "pullOut": "Remove apps/burner-mail and the burner-mail bin, then remove the package.",
+      "retainedState": "No local database. Tool outputs remain in transcripts."
+    }
+  }
+}

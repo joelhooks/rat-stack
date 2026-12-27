@@ -1,0 +1,48 @@
+{
+  "name": "@rat-stack/burner-mail-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "check": "pnpm run typecheck",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/burner-mail-server^... run --silent build",
+    "plan": "alchemy plan"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.2",
+    "@rat-stack/burner-mail": "workspace:*",
+    "@rat-stack/capability": "workspace:*",
+    "@rat-stack/core": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.2",
+    "jose": "6.2.12"
+  },
+  "devDependencies": {
+    "@alchemy.run/test": "2.0.0-beta.87",
+    "@effect/vitest": "4.2.2",
+    "@types/node": "24.19.4",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Receive test mail in caller-owned temporary mailboxes.",
+      "resources": {
+        "summary": "BurnerMailWorker, BurnerMailbox and CallerIndex with optional Email Routing",
+        "sourcePath": "apps/burner-mail/src/stack.ts",
+        "exportName": "burnerMailStack"
+      },
+      "pullOut": "Disconnect Email Routing and remove BurnerMailStack before deleting apps/burner-mail.",
+      "retainedState": "Cloudflare may retain point-in-time history for 30 days."
+    }
+  }
+}
