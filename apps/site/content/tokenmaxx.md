@@ -72,6 +72,8 @@ Ask separately:
 
 All five written answers can be skipped. Set sharing to false unless the person explicitly says yes. Ask for their email only if they agree to workshop contact.
 
+Tell them who reads the answers. Before Joel does, TypeSafe, an outside AI service, checks the written answers for spam. We take out email addresses, phone numbers and links first, and we don't send it the name, email or X fields. Anything else they write in an answer is sent as written.
+
 Joel reads the approved answers and picks who joins. Confirmation is not a seat.
 
 ### Review before sending
@@ -87,7 +89,7 @@ Mark each skipped answer as "skipped" on the card and omit its key from answers 
 
 Add two lines to the card: name and X profile. Show "skipped" for each they skip. Omit skipped name and x keys from the payload. Show the X profile as https://x.com/handle.
 
-Show the exact JSON payload alongside the card. Explain that the approved answers go to Joel, the email is for workshop contact, and sharing the email with selected attendees is a separate permission. Send no files, secrets, machine details, or transcripts. Let the person edit the card and payload. Submit only after they approve exactly what will be sent; after any edit, ask for approval again. If contact permission is not true, do not submit.
+Show the exact JSON payload alongside the card. Explain that the approved answers go to Joel and to TypeSafe for the spam check, the email is for workshop contact, and sharing the email with selected attendees is a separate permission. Send no files, secrets, machine details, or transcripts. Let the person edit the card and payload. Submit only after they approve exactly what will be sent; after any edit, ask for approval again. If contact permission is not true, do not submit.
 
 The page ticket is:
 
