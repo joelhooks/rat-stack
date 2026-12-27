@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/http/HttpServerRequest",
+          "effect/http/HttpServerResponse",
+          "effect/FileSystem",
+          "effect/crypto/Digest",
+          "effect/http/HttpClient",
+          "effect/http/HttpClientRequest",
+          "effect/http/HttpRouter",
+          "effect/http/HttpServer",
+          "effect/http-api/HttpApiBuilder"
+        ]
+      }
+    ]
+  },
+  "include": ["alchemy.run.ts", "src/**/*.ts", "test/**/*.ts"]
+}
