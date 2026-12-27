@@ -41,6 +41,22 @@ sources:
     accessed: "2026-11-08"
 ---
 
+Most code needs other things to do its job, such as a file reader, a database or an email sender. Often you learn that one is missing when the program breaks. An Effect lists what it still needs in its type, so TypeScript tells you before the program runs.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/what-it-still-needs-dark.webp" width="1536" height="1024" />
+<img src="/diagrams/what-it-still-needs-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of two puzzle pieces: read a file has a gap marked needs FileInspector, and running it is a type error. After provide, a FileInspector piece fills the gap, so it needs nothing and is ready to run." loading="lazy" />
+</picture>
+<figcaption>Supplying the missing piece fills the gap. Until then, the compiler refuses to run the work.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Supplying the missing piece fills the gap. Until then, the compiler refuses to run the work.
+</AgentOnly>
+
 **Goal:** read an [Effect](/lore/effect-basics) type and say which services the work still needs.
 
 An Effect type has three parts: what the work returns, how it can fail, and which services it needs.
@@ -75,7 +91,7 @@ The tests pay the same debt with their own Layer:
 
 ```
 
-The diagram above shows the same move on a small `Greeter` service: `provide` turns `Greeter` into `never`.
+In the type, the filled gap reads `never`: no services remain to supply.
 
 ## Why the type carries it
 

@@ -24,7 +24,7 @@ import {
 } from "./generated-content.js";
 import { TestSandbox } from "./test-sandbox.js";
 
-const diagrams = new Map([
+const diagrams: readonly (readonly [route: string, name: string])[] = [
   ["/lore/alchemy-domain", "alchemy-domain.svg"],
   ["/systems/catalog", "catalog-events.svg"],
   ["/systems/interest", "interest-outbox.svg"],
@@ -46,7 +46,13 @@ const diagrams = new Map([
   ["/lore/trace-meaningful-operations", "trace-parent-or-link.svg"],
   ["/lore/layers-make-dependencies-explicit", "layers-dependencies.webp"],
   ["/lore/ui-behaviour-is-a-scene", "ui-behaviour-scene.webp"],
-]);
+  ["/lore/context-and-requirements", "what-it-still-needs.webp"],
+  ["/lore/effect-basics", "effect-is-a-recipe.webp"],
+  ["/skills/durability", "what-survives-a-crash.webp"],
+  ["/skills/learn-alchemy", "plan-then-deploy.webp"],
+  ["/skills/model-a-protocol", "two-saves-one-crash.webp"],
+  ["/skills/model-a-protocol", "every-order.webp"],
+];
 
 const diagramPath = (name: string, theme: "light" | "dark") =>
   `/diagrams/${name.replace(".", `-${theme}.`)}`;
@@ -239,10 +245,10 @@ it.effect(
 
               expect(manifest.images, page.route).toContain(imagePath);
 
-              const diagram = diagrams.get(page.route);
-
-              if (diagram !== undefined) {
-                expectDiagram(page.route, diagram, html, body);
+              for (const [route, diagram] of diagrams) {
+                if (route === page.route) {
+                  expectDiagram(route, diagram, html, body);
+                }
               }
 
               expect(html).not.toMatch(svxLink);
@@ -393,7 +399,7 @@ it.effect(
             path: imagePath,
           };
         }),
-        ...[...diagrams.values()].flatMap((name) =>
+        ...diagrams.flatMap(([, name]) =>
           [diagramPath(name, "light"), diagramPath(name, "dark")].map(
             (imagePath) => ({
               base64: fixtureBytes(imagePath).toString("base64"),

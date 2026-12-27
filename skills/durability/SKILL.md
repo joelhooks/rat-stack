@@ -18,6 +18,24 @@ diagram: |-
 
 # Durability
 
+Memory disappears when a program stops. Storage doesn't. If your app promises to send an email and keeps that promise only in memory, a crash loses it. Write the promise to storage first, then let a recovery job find it and finish it.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/what-survives-a-crash-dark.webp" width="1536" height="1024" />
+<img src="/diagrams/what-survives-a-crash-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of two crashes: send the email kept in memory is gone after the crash, while send the email kept in storage is still there, and the sweep sends it." loading="lazy" />
+</picture>
+<figcaption>Both crashes are the same. Only the work in storage can be finished later.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Both crashes are the same. Only the work in storage can be finished later.
+</AgentOnly>
+
+In our signup, the recovery job is a sweep that runs every five minutes. This skill covers that rule and the ones around it: slow providers, retries, timeouts and shared connections.
+
 **Effect is not BEAM.** Durability lives in storage. [Effect](/lore/effect-basics) runs each [fiber](/lore/concurrent-work-needs-an-owner) as a concurrent computation in one JavaScript runtime, not as an isolated process. Effect 4.2.2 has no OTP restart supervisor. Its `Supervisor` module only observes fibers. Its structured fiber ownership is useful, but it does not rebuild lost state.
 
 > Remember from chapters 8 and 9 that processes lose their state on termination.

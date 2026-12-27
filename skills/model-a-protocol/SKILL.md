@@ -18,7 +18,39 @@ diagram: |-
 
 # Model a protocol
 
+Some jobs take two saves. You save the record, then you add it to a to-do list so a later job, the sweep, can find it and finish the work. If the program crashes between the two saves, the work is still owed and the sweep never finds it.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/two-saves-one-crash-dark.webp" width="1536" height="1024" />
+<img src="/diagrams/two-saves-one-crash-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of two saves with a crash between them: step one, save the record, is done; step two, put it on the to-do list, never happens. An envelope is marked work still owed while a rat with a broom, the sweep, looks at an empty to-do list and says nothing to do." loading="lazy" />
+</picture>
+<figcaption>The first save worked. The second never ran, so the sweep has nothing to find.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The first save worked. The second never ran, so the sweep has nothing to find.
+</AgentOnly>
+
 A protocol is a set of steps that share state, such as a request, a background delivery, a sweep and an erase on one record. Example tests run one order of those steps. A model checker runs every order within small bounds, including a crash between any two steps. It finds interleaving bugs that reading and example tests miss.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/every-order-dark.webp" width="1536" height="1024" />
+<img src="/diagrams/every-order-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch comparing a test with a checker: the test follows one chain of steps to a check mark, while the checker follows every branch of a tree and finds the one hot-pink path where a crash ends in a cross." loading="lazy" />
+</picture>
+<figcaption>Within the limits you set, the checker tries each order and shows you the one that breaks.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+Within the limits you set, the checker tries each order and shows you the one that breaks.
+</AgentOnly>
+
+The checker found this gap in our own signup on its first run. [What it found](#what-it-found) tells the story.
 
 The worked example is the join-intake model in `packages/core/spec/`. Its `README.md` shows each part of this skill on real code. Its test is `packages/core/test/join-intake-spec.test.ts`.
 

@@ -186,6 +186,9 @@ const semanticTree = (markdown: string) =>
     "align",
   ]);
 
+const audienceBlock =
+  /^<(?<audience>HumanOnly|AgentOnly)>\n[\s\S]*\n<\/\k<audience>>$/u;
+
 const unconfiguredSource = (markdown: string) => {
   const tree = parseContentMarkdown(markdown);
   tree.children = tree.children.filter((node) => {
@@ -202,6 +205,10 @@ const unconfiguredSource = (markdown: string) => {
         "Each excluded CopyPrompt must have rendering coverage in worker.test.ts"
       ).toContain(prompt?.groups?.id);
 
+      return false;
+    }
+
+    if (node.type === "html" && audienceBlock.test(node.value.trim())) {
       return false;
     }
 

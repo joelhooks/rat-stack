@@ -16,6 +16,22 @@ diagram: |-
 
 # Learn Alchemy
 
+Alchemy lets you write your server, its database and its DNS records as TypeScript, in the same program as the app that uses them. Before it changes anything, it compares your code with what it deployed last time and shows you a plan. You read the plan, then you deploy.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/plan-then-deploy-dark.webp" width="1536" height="1024" />
+<img src="/diagrams/plan-then-deploy-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of an Alchemy deploy: your code and the last deploy are compared to make the plan, a list of create, update and no change. A hot-pink note says you read it first, then an arrow leads to a cloud labeled deploy." loading="lazy" />
+</picture>
+<figcaption>The plan lists each change before anything in the cloud moves.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The plan lists each change before anything in the cloud moves.
+</AgentOnly>
+
 Alchemy 2 declares and deploys cloud resources through Effect programs. Effect describes work with typed failures and required dependencies. One program declares resources, bindings, deployment state, and the Worker that uses them.
 
 A service is a named interface for one job. A Layer builds services and supplies their construction dependencies. A contract defines an action's name, input, output, failure, and metadata.
