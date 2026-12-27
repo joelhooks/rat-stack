@@ -54,9 +54,29 @@ sources:
     accessed: "2026-12-09"
 ---
 
-A service is a named interface for work. A context holds supplied service implementations.
+Effect is a TypeScript library for describing work before you run it.
 
-An Effect describes work. Build the description, compose it with other Effects, supply its services, then let a runtime execute it.
+Think of an Effect as a recipe. It says what you will get, what can go wrong and what you need in the kitchen. Nothing cooks until you run it.
+
+<HumanOnly>
+<figure class="home-sketch">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/diagrams/effect-is-a-recipe-dark.webp" width="1536" height="1024" />
+<img src="/diagrams/effect-is-a-recipe-light.webp" width="1536" height="1024" alt="Hand-drawn ballpoint sketch of an Effect as a recipe card for inspecting a file: it makes file stats, can fail with no such file, and needs a file reader. Nothing has run yet. A hot-pink arrow labeled run it leads to a steaming pot labeled file stats, where now it reads." loading="lazy" />
+</picture>
+<figcaption>The recipe lists the result, the failure and the need. Running it does the reading.</figcaption>
+</figure>
+</HumanOnly>
+
+<AgentOnly>
+The recipe lists the result, the failure and the need. Running it does the reading.
+</AgentOnly>
+
+That lets you check the recipe before you cook. TypeScript can show you a missing ingredient, or a failure nobody has handled, before the program runs.
+
+Two words name the ingredients. A service is a named interface for one job, such as reading files. A context holds the services you have supplied.
+
+Build the description, compose it with other Effects, supply its services, then let a runtime execute it.
 
 ## Read the three type parameters
 

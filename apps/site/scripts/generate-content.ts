@@ -2034,7 +2034,9 @@ const program = Effect.gen(function* generateContent() {
 
   const homeMarkdownSource = `# Rat Stack
 
-Rat Stack is a working reference for building [an app and its cloud as one typed program](${originToken}/VISION.md). [Effect](${originToken}/lore/effect-basics) runs the application, [Alchemy](${originToken}/skills/learn-alchemy) declares the cloud infrastructure in the same TypeScript code, and a strict [fence](${originToken}/lore/the-fence) keeps agents from cutting corners.
+Rat Stack is a working reference for building [an app and its cloud as one typed program](${originToken}/VISION.md). The app, the servers and databases it runs on, and the checks on both live in the same TypeScript code.
+
+Three parts do the work. [Effect](${originToken}/lore/effect-basics) is the TypeScript library the app is written in. [Alchemy](${originToken}/skills/learn-alchemy) sets up the cloud from that same code. [The fence](${originToken}/lore/the-fence) is the set of checks that stops a coding agent from cutting corners.
 
 Every page here points to code running on this site, the tests and lint rules behind it, and [where it still falls short](${originToken}/debt.md). Take the pieces you need and [cut the rest](${originToken}/README.md#keep-or-cut).
 
@@ -2072,7 +2074,9 @@ For signup, read the [interest rules](${originToken}/systems/interest) and the [
 
 ### One typed program
 
-Write a contract once and project it to CLI, HTTP, MCP, RPC, and code mode. Declare the cloud resources it needs in the same TypeScript, so deleting a binding fails the build instead of production. See [infrastructure as effects](${originToken}/lore/infrastructure-as-effects) and [one capability, every surface](${originToken}/lore/one-capability-every-surface).
+Describe an action once: its name, what goes in, what comes out and how it can fail. That description is a [contract](${originToken}/systems/capabilities). From it, Rat Stack makes a terminal command, a web API and a tool an agent can call. See [one capability, every surface](${originToken}/lore/one-capability-every-surface).
+
+The cloud works the same way. The code that uses a database and the code that creates it are one program. Delete the database while something still needs it, and the build fails instead of production. See [infrastructure as effects](${originToken}/lore/infrastructure-as-effects).
 
 <HumanOnly>
 
@@ -2087,7 +2091,7 @@ Write a contract once and project it to CLI, HTTP, MCP, RPC, and code mode. Decl
 
 ### Removable cartridges
 
-Database, auth, flags, analytics, and cache are each a [cartridge](${originToken}/lore/cartridges) with their own Layer and cloud resources. Follow the [keep or cut](${originToken}/README.md#keep-or-cut) recipe to remove a cartridge while the rest of the app still builds and passes.
+Database, sign-in, [feature flags](${originToken}/systems/flags), analytics and cache each live in their own package, along with the cloud pieces they need. We call each one a [cartridge](${originToken}/lore/cartridges), because you can pull it out like a game from a console. Follow the [keep or cut](${originToken}/README.md#keep-or-cut) recipe, and the rest of the app still builds and passes its tests.
 
 <HumanOnly>
 
@@ -2102,7 +2106,7 @@ Database, auth, flags, analytics, and cache are each a [cartridge](${originToken
 
 ### The fence
 
-Prose rules are suggestions that agents skip under pressure. [The fence](${originToken}/lore/the-fence) moves those rules into strict Effect types, custom lint checks, behavior tests, and pre-commit hooks that refuse \`--no-verify\`. See the [fence system](${originToken}/systems/fence).
+Write a rule in a document and an agent under pressure will skip it. [The fence](${originToken}/lore/the-fence) turns those rules into checks that run: the compiler, the linter, the tests and a hook before every commit. Agents can't use \`--no-verify\`, the flag that skips the hook. See the [fence system](${originToken}/systems/fence).
 
 <HumanOnly>
 
@@ -2313,6 +2317,18 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
       "layers-dependencies-dark.webp",
       "ui-behaviour-scene-light.webp",
       "ui-behaviour-scene-dark.webp",
+      "two-saves-one-crash-light.webp",
+      "two-saves-one-crash-dark.webp",
+      "every-order-light.webp",
+      "every-order-dark.webp",
+      "effect-is-a-recipe-light.webp",
+      "effect-is-a-recipe-dark.webp",
+      "what-it-still-needs-light.webp",
+      "what-it-still-needs-dark.webp",
+      "plan-then-deploy-light.webp",
+      "plan-then-deploy-dark.webp",
+      "what-survives-a-crash-light.webp",
+      "what-survives-a-crash-dark.webp",
     ],
     (fileName) => {
       const source = `apps/site/content/diagrams/${fileName}`;
