@@ -1,6 +1,6 @@
 ---
-title: "Blood can check the same rules you ship"
-description: "Blood let us check the rules we ship, but a debug print changed the winner of a race in our tests."
+title: "Blood test"
+description: "Blood caught all 10 bugs we planted in our rules, but in another test one debug print changed who won a race."
 plain: "Blood can try every move in a small program. We still need to check that the tests ran the way we meant."
 diagram: |-
   decision rules
@@ -41,21 +41,25 @@ sources:
     accessed: "2026-12-27"
 ---
 
-[Blood](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/README.md) is a general-purpose language that compiles to native code and WebAssembly. It’s **early pre-alpha**. Blood promises no backward compatibility before 1.0.
+We gave [Blood](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/README.md) our decision rules. Blood is a general-purpose language that compiles to native code and WebAssembly. It explored 47,764 reachable states and caught all 10 bugs we planted.
 
-We’d try Blood for a small rule engine with no I/O, and rat-stack still ships on [Effect](/lore/effect-basics) and [Alchemy](/skills/learn-alchemy).
+In another test, one debug print changed who won a race.
 
-A function says which services it needs and how it can fail. Give it a different clock and you can test a race without waiting. We tried Blood because we could check every reachable state of our decision rules without rewriting them for a checker.
+It’s **early pre-alpha**, with no promise of backward compatibility before 1.0. Our numbers are from 0.0.19, and **we haven’t rerun them on 0.0.25**.
 
 ## What we built
+
+We tried Blood because we could check every reachable state of our decision rules without rewriting them for a checker.
 
 We ported the rules for answering a decision card and logging a workout. We kept the TypeScript versions so we could compare answers.
 
 We also built a phone and desktop chat app that talked to a real server. Our mutation tester planted a bug that made the message bar disappear. The tests still passed. They checked a page the test made up, so we added a test against the page the app builds.
 
-Another tool checks builds and tests together. It flags a debug print in a virtual-time test and refuses a green check if the build fails.
+Another tool refuses a green check when the build fails. It also flags debug prints in tests that control time.
 
 ## What impressed us
+
+A Blood function declares which services it needs and how it can fail. Swap the clock and you can test a race without waiting.
 
 We could put the same functions in a [model test](/lore/model-based-testing) and a small browser download.
 
@@ -64,15 +68,15 @@ In [our December 22, 2026 trials](https://github.com/joelhooks/rat-stack/blob/c1
 - The decision checker explored 47,764 reachable states and caught all 10 bugs we planted. The WebAssembly module took 26 KB compressed with gzip and needed no imports.
 - The workout rules matched TypeScript in 1.45 million comparisons across WebAssembly and native code. The trial also turned up two bugs in our TypeScript.
 
-There’s a useful distinction in [`pkg/verify`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/verify/README.md). Finish the search and you can say the rule held for the whole model. Hit the depth limit and you get `Bounded`. Neither result tells you whether you picked the right page to test.
+[`pkg/verify`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/verify/README.md) tells you how much it proved. Finish the search and you can say the rule held for the whole model. Hit the depth limit and you get `Bounded`. Neither result tells you whether you picked the right page to test.
 
 ## What broke
 
 Adding [`dbg()`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L185-L199) changed who won a race. On 0.0.19 the test quietly left Blood’s simulator, where the test controls time. In the native run, sleep returned immediately.
 
-We read the source and release notes without running Blood or blood-web. We did not repeat any measurements on 0.0.25.
+We hit all of these on 0.0.19 and haven’t rerun one of them since. What follows comes from reading the 0.0.25 source and release notes. We ran nothing.
 
-- **Virtual time: unconfirmed.** The [runner](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/runner/selected_test_exec.blood#L202-L250) requires the simulator for tests it identifies as using fibers. The [detector](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/closed_bundle.blood#L344-L379) can miss fibers on a C call, like the POSIX write behind [debug output](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L52-L75). We can’t confirm whether the detector follows that path in our test.
+- **Virtual time: unconfirmed.** The [runner](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/runner/selected_test_exec.blood#L202-L250) requires the simulator for tests it identifies as using fibers. The [detector](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/closed_bundle.blood#L344-L379) can miss fibers on a C call, like the POSIX write behind [debug output](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L52-L75). Does it follow that path in our test? We don’t know.
 - **Check versus build: unknown.** An error carried a borrowed string through a [service layer](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/stage/body/wire.blood#L440-L490) with `try`. Only the build reported `view_escapes`. The source doesn’t settle whether both commands catch it.
 - **Development WebAssembly: unknown.** Cloning a heap string produced a module Node refused to load despite a successful build. Blood’s [load test](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/drive/build_tests.blood#L2027-L2046) covers `--dev` on wasm32 with a different program.
 - **Parsing: fixed in source.** A [parser test](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/syntax/parse_expr_tests.blood#L3618-L3641) covers `match try` without parentheses.
@@ -107,7 +111,9 @@ Our [Effect UI](/glossary#e) search page sends a [Message through update to a Co
 
 ## Where we’d use Blood
 
-Here’s where the [five conditions for switching](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) stand:
+Not yet. rat-stack still ships on [Effect](/lore/effect-basics) and [Alchemy](/skills/learn-alchemy). We’d try Blood for a small rule engine with no I/O.
+
+Before we switch anything, [all five of our conditions](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) have to pass, and they don’t:
 
 1. **Compiler:** open. We still need matching check and build results and a loadable development module or a failed build.
 2. **Virtual time:** open. We’d still assert that the clock advanced.
@@ -120,4 +126,4 @@ Two details from [our RFC](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2
 - [MCP](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/mcp/README.md) now has a server core. We found no [single contract for all our surfaces](/lore/one-capability-every-surface).
 - Blood’s [SQLite adapter selects `NORMAL`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/sql/sqlite/pool.blood#L216). Choose [`FULL`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/bsqlite/README.md) to protect recent commits against power loss.
 
-Start with a rule you already use. Compare Blood’s answers with the original, then plant a bug and see if your tests catch it.
+**Start with one rule you already trust.** Write it in Blood, compare the answers, then plant a bug and see if your tests catch it.
