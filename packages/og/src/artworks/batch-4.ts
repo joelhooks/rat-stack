@@ -64,4 +64,15 @@ export const batch4: readonly ApprovedOgArtwork[] = [
       "0988bbab47b9706cff20c45392c4ec66931b2a073e16ece61c340293351356dc",
     url: new URL("../../assets/agent-first.png", import.meta.url),
   },
+  {
+    routePath: "/lore/blood",
+    assetId: "blood",
+    file: "blood.png",
+    caption:
+      "Three fat blood sample tubes in a metal rack. The middle one overflows and hot pink blood pools underneath.",
+    sha256: "2794423e629ea5073566a86004c45ffd9d3dbcd496d58b8df81e547c618697d8",
+    briefDigest:
+      "836ec84d77f35fe5e69a1f8bb55e5b1eda9e73f4a70092dd8d25af1ecd2e8b7d",
+    url: new URL("../../assets/blood.png", import.meta.url),
+  },
 ];
