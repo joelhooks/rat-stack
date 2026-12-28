@@ -91,7 +91,9 @@ Take the [Blood site](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515
 2. At build time those functions produce HTML. The wrapper names the module, starting state and load trigger. Markers identify elements and text.
 3. At the trigger the [browser runtime](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/blood-dom.js) loads WebAssembly. The island initializes and draws again. It keeps the matching HTML nodes and attaches behavior. That’s hydration.
 
-By [blood-web’s figures](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L36-L47), a static page sends 0 bytes of JavaScript and WebAssembly. The main JavaScript runtime takes 10,527 bytes with Brotli compression. Canvas, WebGL 2 and audio load only on pages that use them.
+By [blood-web’s figures](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L36-L47), a static page sends 0 bytes of JavaScript and WebAssembly. The main JavaScript runtime takes 10,527 bytes with Brotli compression. An island also loads WebAssembly: 40,043 Brotli-compressed bytes for the project’s counter, the smallest example it measures. For one tiny widget, [the README](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L49-L57) says hand-written JavaScript is smaller.
+
+Canvas, WebGL 2 and audio load only on pages that use them.
 
 The [12 JavaScript files](https://github.com/anomalyco/blood-web/tree/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js) are six originals plus minified copies, and the [Cloudflare Worker](/lore/workers-answer-requests-durable-objects-own-named-state) [adapter](/lore/hexagonal-architecture) runs only on the server.
 
