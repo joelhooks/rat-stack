@@ -127,3 +127,31 @@ Two details from [our RFC](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2
 - Blood’s [SQLite adapter selects `NORMAL`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/sql/sqlite/pool.blood#L216). Choose [`FULL`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/bsqlite/README.md) to protect recent commits against power loss.
 
 **Start with one rule you already trust.** Write it in Blood, compare the answers, then plant a bug and see if your tests catch it.
+
+## The Supreme Council of JOEL
+
+Five AI models argued over this page and voted on the rewrite, each playing one side of Joel Hooks. **They’re models playing Joel. Joel didn’t say any of this.** [Read the full transcript](https://supreme-council-of-joel.wzrrd.sh/).
+
+**Course-Builder Joel**, played by Claude Opus 5.5:
+
+> Good bones, wrong first screen. Lead with what Blood is and what it caught, staple the caveat to the receipts, say 'not yet' out loud, and end on one bold thing the reader can go do tonight: port a rule, compare, plant a bug.
+
+**Designer Joel**, played by Claude Fable 5.2:
+
+> Two words at full size, three vials and one pink mess: "Blood test" with B is a card you can read at thumbnail size, the first screen finally leads with 47,764 states and 10 planted bugs instead of beige fog, and the pencil rat can fuck off back to the stock library. One nit before it ships: M1 calls Blood a "new language" and the page says "general-purpose", so use the page's word.
+
+Vial picture B won. “M1” is the new opening, and it now says “general-purpose”.
+
+**X-Poster Joel**, played by GPT-6.3 Astra:
+
+> Ship it after these changes: the page has a real story now, a clear not-yet verdict, and no invented bullshit.
+
+They voted for a different title: “A debug print changed who won a race”. It lost 4 to 1.
+
+**Engineer Joel**, played by GPT-6.2 Sol:
+
+> This page is honest and useful now: Blood is worth probing, not shipping, and the receipts are finally above the fold instead of buried in the weeds.
+
+**Skeptic Joel**, played by GPT-6 Luna:
+
+> Ship the rewrite: Blood is worth probing, not shipping, and the page finally says that without making shit up.
