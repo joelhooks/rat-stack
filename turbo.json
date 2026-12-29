@@ -86,6 +86,17 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
+    "@rat-stack/genai-cost#test:lean": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["GITHUB_ACTIONS"],
+      "outputs": []
+    },
+    "@rat-stack/genai-cost#test": {
+      "dependsOn": ["build", "test:lean"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
+    },
     "@rat-stack/swag#test:lean": {
       "dependsOn": ["build"],
       "cache": false,

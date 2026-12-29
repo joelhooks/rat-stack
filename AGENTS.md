@@ -304,6 +304,9 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
 - **`@rat-stack/box-modeling`**:
   - Path: `packages/box-modeling`
   - Role: Host cartridge that lets an agent box-model over flat reference pictures in small, typed, undoable moves. `ModelEngine` is a pure port, mesh and move in, mesh out; `BenchFiles` keeps pictures and models. `./baku` runs the host's own Baku as a child process and is the only module that knows it. Several agents can share one model through a Domain aggregate, `SharedModel`, in one local SQLite file: versions, claimed regions, two-sided seams, per-agent undo and requests, plus morphs that are marked when the mesh under them changes. `Messenger` is the port for telling another agent; the host supplies the command. `spec/CommitRule.spock` models the commit rule. Projects to MCP and Code Mode over stdio, ships no listener, and exposes no raw-code tool. Not mounted on the site or CLI.
+- **`@rat-stack/genai-cost`**:
+  - Path: `packages/genai-cost`
+  - Role: `gen_ai_cost` prices one Anthropic usage object or v0.1.0 inference span from caller-supplied dated rates. Returns exact nanounits or a named refusal. Lean checks the arithmetic. No app mounts it.
 - **`@rat-stack/x`**:
   - Path: `packages/x`
   - Role: Seven read-only X lookups through caller MCP and Code Mode. The host supplies the reader, search, session, and audit ports; the cartridge makes no network calls and holds no credentials. `xPacingLayer` is optional. Write ports are declared, but no capability exposes them. Not mounted on the site or CLI.

@@ -1,0 +1,72 @@
+# Price one text inference
+
+`gen_ai_cost` answers one question: what do these four token counts cost at the rates I supplied? `quote` returns an Effect `Result`; the `genAiCost` capability raises the same `CostRefused` in its failure channel. `reason` is machine-readable. No network, built-in prices, storage or app mount. No principal gains a CLI, HTTP, MCP, RPC, Code Mode or WebMCP entry here.
+
+This synthetic example costs **19 nanounits**: one fresh token at 10 and nine reads at 1. Treating all ten as fresh and adding the reads would charge 109.
+
+```ts
+import { quote } from "@rat-stack/genai-cost";
+
+const bill = quote({
+  format: "gen_ai",
+  version: "v0.1.0",
+  provider: "anthropic",
+  model: "mock-alto",
+  date: "2026-06-01",
+  missingCache: "refuse",
+  usage: {
+    "gen_ai.operation.name": "chat",
+    "gen_ai.provider.name": "anthropic",
+    "gen_ai.request.model": "mock-alto",
+    "gen_ai.usage.input_tokens": 10,
+    "gen_ai.usage.cache_read.input_tokens": 9,
+    "gen_ai.usage.cache_write.input_tokens": 0,
+    "gen_ai.usage.output_tokens": 0,
+  },
+  prices: [
+    {
+      provider: "anthropic",
+      model: "mock-alto",
+      currency: "USD",
+      source: "https://example.org/mock",
+      from: "2026-01-01",
+      until: "2027-01-01",
+      fresh: 10,
+      read: 1,
+      output: 50,
+      write: { "5m": 12, "1h": 20 },
+    },
+  ],
+});
+```
+
+With `format: "anthropic"` and `version: "2026-10-21"`, the equivalent `usage` is `{ input_tokens: 1, cache_read_input_tokens: 9, cache_creation_input_tokens: 0, output_tokens: 0 }`. The raw input count **excludes** both caches. The span **includes** both. Never add a reasoning or thinking subset to output again.
+
+## What the caller must know
+
+- Supply the final Messages usage object or the flat attributes of one successful `chat`, `generate_content` or `text_completion` inference. Send no prompts. The span provider and reported model (response before request) must agree with the caller. No agent spans, traces, retry reconciliation, partial streaming updates or raw OpenAI usage. The caller must establish that the usage is text-only. Missing modality information cannot prove that. Audio, image, unknown usage breakdowns and inconsistent counts are refused. A reported text breakdown must agree with its corresponding text-only total.
+- Choose `missingCache: "refuse"` unless you know missing or null cache counts mean zero. Only then use `"zero"`. The result repeats the policy and lists each substitution in `assumedZero`. Neither policy fills missing input or output.
+- For positive writes supply an exact matching `write` rate by duration. A raw `cache_creation` split must sum to the write count and cannot have two positive durations. Without the split (including every span), provide a verified `writeDuration` of `"5m"` or `"1h"`. A conflicting duration fails. Check `durationSource` and `writeDuration` on the result. Zero writes need no rate.
+- Rates are **nanounits per token** (one billionth of the named currency). Counts and rates are nonnegative safe integers. Multiplication and addition use `bigint`; `amount` is a decimal integer string for JSON, never rounded. Zero usage or explicit zero rates can yield zero. The selected `price` is returned. Use one currency and one entry per provider/model on a given day. Intervals are `[from, until)` calendar dates. The entire table must have valid nonoverlapping intervals, a three-letter uppercase currency and HTTP(S) source URLs. The caller verifies provenance, eligibility, contract discounts, context thresholds and whether the rates are exact in this unit. No interpolation, conversion or fallback.
+- `notReported` lists absent or null `service_tier`, `speed`, `inference_geo` and `server_tool_use`. Absence is not evidence of standard pricing. Only reported `standard` tier and speed and `global` region are supported. Batch, priority, fast, other regions and unrecognized values are refused. Positive web searches, code execution and unknown tool counts are refused; Anthropic web fetches add no fee beyond tokens. This is a token quote, not an invoice.
+
+## Source boundaries
+
+Read 2026-12-29. Line numbers for the mutable Claude references refer to their Markdown responses on that date.
+
+- OpenTelemetry semantic-conventions-genai **v0.1.0**: [inference attributes, lines 77–116](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/client-inference.md#L77-L116), including the “when available and non-zero” cache recommendation; [modality, cache and reasoning inclusion, lines 433–486](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/registry/attributes/gen-ai.md#L433-L486); [provider tier fields, lines 11–12](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/registry/attributes/openai.md#L11-L12).
+- [Anthropic mapping, lines 189–200](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/anthropic.md#L189-L200) says `cache_write_input_tokens`. The API uses `cache_creation_input_tokens`, as does [the later correction, line 247](https://github.com/open-telemetry/semantic-conventions-genai/blob/56cac97c800e7b669d0328098cf036583083690d/docs/anthropic/registry/spans/refinement.anthropic.gen_ai.client.inference.md#L247). Neither the typo nor the old span `cache_creation` name is an alias.
+- [Claude Messages API](https://platform.claude.com/docs/en/api/messages/create.md), lines 4195–4294 (totals, durations, geography, thinking, tools, tier, speed), 4708 (version) and 4784–4804 (example). The example reports 2,051 writes but both durations are zero. `test/cost.test.ts` checks that refusal.
+- [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing.md), lines 144–190 (duration, batch, region and speed), 306–323 (conditional code execution charges), 360–366 (web search versus fetch). Recheck these rules if the provider changes its terms.
+
+## Remove the cartridge
+
+Remove the caller’s dependency and `packages/genai-cost`. Drop the unmounted entry in `scripts/cartridge-seams.ts`, the Lean reader in `scripts/turbo-inputs-source.ts` and the two package tasks in `turbo.json`. Refresh the lockfile. No app or resource needs a replacement.
+
+## Evidence
+
+These five proofs run in the package gate. Like Mailwatch’s proofs, they are outside the `SPEC.md` law ledger and the site’s theorem count.
+
+`pnpm turbo run test --filter=@rat-stack/genai-cost --summarize` runs properties and the uncached `test:lean` task. Install Lean and Lake 4.37.0 on PATH or in `~/.local/lean-4.37.0/bin`. With neither installed locally the audit reports `not-checked`; CI requires both. The audit checks the five registered declarations, allows only `propext`, `Classical.choice` and `Quot.sound`, and rejects a negative control.
+
+Lean proves conservation of accepted input counts, refusal when reads plus writes exceed inclusive input, agreement after converting raw to inclusive input, the exact naive overcharge, and the arithmetic identity that adding a sum to its terms doubles it. The last identity does not identify duplicate spans. The compiled oracle evaluates both interpretations and costs on generated natural numbers; TypeScript compares buckets, refusals and exact amounts. Provider semantics, caller assumptions, decoding, modifier policy, dates, rate selection and the TypeScript implementation are tested or supplied inputs, not proved by Lean.
