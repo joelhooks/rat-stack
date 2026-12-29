@@ -40,7 +40,11 @@ export const trackStorage = Effect.gen(function* trackStorage() {
       for (const file of files.filter((name) => name.endsWith(".sqlite"))) {
         yield* Effect.acquireUseRelease(
           Effect.sync(
-            () => new DatabaseSync(`${path}/${file}`, { readOnly: true })
+            () =>
+              new DatabaseSync(`${path}/${file}`, {
+                readOnly: true,
+                timeout: 2000,
+              })
           ),
           (db) =>
             Effect.sync(() => {
