@@ -30,7 +30,7 @@ it.layer(services, { excludeTestServices: true })("Stack lifecycle", (test) => {
         Effect.scoped,
         Effect.ensuring(
           Console.log(
-            "Not covered here: full-site generation, Worker and browser execution, all 13 cartridge builds, live services or deployment."
+            "This run skips ContentStore reads across generations and fallback route lookup for indexed entries. It also skips full-site generation, Worker and browser execution, all 13 cartridge builds, live services and deployment."
           )
         )
       )
