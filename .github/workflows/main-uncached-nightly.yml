@@ -3,22 +3,18 @@ name: Main uncached canary
 on:
   push:
     branches: [proof/turbo-writer-refused]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  must-be-refused:
-    environment: turbo-cache-writer
+  must-be-empty:
     runs-on: ubuntu-latest
     steps:
-      - name: Say whether a branch received the environment
+      - name: Say whether a branch job without the environment gets the writer
         env:
           WRITER: ${{ secrets.TURBO_TOKEN }}
+          READER: ${{ secrets.TURBO_READER_TOKEN }}
         run: |
-          if [ -n "$WRITER" ]; then
-            echo "REACHED: this branch ran in the environment and a token was set"
-          else
-            echo "REACHED: this branch ran in the environment and no token was set"
-          fi
+          if [ -n "$READER" ]; then echo "CONTROL reader is set"; else echo "CONTROL reader is empty"; fi
+          if [ -n "$WRITER" ]; then echo "RESULT writer is set"; exit 1; else echo "RESULT writer is empty"; fi
