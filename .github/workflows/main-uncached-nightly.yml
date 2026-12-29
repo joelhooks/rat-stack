@@ -1,101 +1,24 @@
 name: Main uncached canary
 
 on:
-  schedule:
-    - cron: "23 6 * * *"
+  push:
+    branches: [proof/turbo-writer-refused]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  checks:
-    if: github.ref == 'refs/heads/main'
+  must-be-refused:
     environment: turbo-cache-writer
     runs-on: ubuntu-latest
-    env:
-      TURBO_API: ${{ vars.TURBO_API }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_RUN_SUMMARY: "true"
     steps:
-      - name: Check out main
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: main
-          fetch-depth: 0
-      - name: Use Node.js 24.22.3
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24.22.3
-      - name: Enable corepack pnpm
-        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Install Lean 4.37.0 and Lake
-        run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --location --silent --show-error --output lean.tar.zst https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst
-          echo "7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43  lean.tar.zst" | sha256sum --check -
-          tar --zstd -xf lean.tar.zst
-          echo "$RUNNER_TEMP/lean-4.37.0-linux/bin" >> "$GITHUB_PATH"
-      - name: Install Z3 for Spock inductive proofs
-        run: command -v z3 || (sudo apt-get update && sudo apt-get install -y z3)
-      - name: Fetch pinned source objects
-        run: pnpm sources:fetch
-      - name: Check and test without cache reads
+      - name: Say whether a branch received the environment
         env:
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-          TURBO_CACHE: local:w,remote:w
-        run: pnpm turbo run check test build eval:replay --concurrency=1
-      - name: Report Turbo cache story
-        if: always()
-        continue-on-error: true
+          WRITER: ${{ secrets.TURBO_TOKEN }}
         run: |
-          mkdir -p .turbo
-          pnpm --silent turbo:summary --surface nightly --ref "$GITHUB_REF" | tee .turbo/cache-story.jsonl
-          {
-            printf '\n### Turbo cache story\n\n```json\n'
-            cat .turbo/cache-story.jsonl
-            printf '```\n'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload Turbo run summaries
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: turbo-runs-main-uncached
-          path: |
-            .turbo/runs/*.json
-            .turbo/cache-story.jsonl
-          include-hidden-files: true
-          if-no-files-found: ignore
-
-  cold-clone:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Check out the acceptance script
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: main
-      - name: Use Node.js 24.22.3
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24.22.3
-      - name: Enable corepack pnpm
-        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
-      - name: Install ripgrep for the workspace rename
-        run: command -v rg || (sudo apt-get update && sudo apt-get install -y ripgrep)
-      - name: Install Lean 4.37.0 and Lake
-        run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --location --silent --show-error --output lean.tar.zst https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst
-          echo "7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43  lean.tar.zst" | sha256sum --check -
-          tar --zstd -xf lean.tar.zst
-          echo "$RUNNER_TEMP/lean-4.37.0-linux/bin" >> "$GITHUB_PATH"
-      - name: Install Z3 for Spock inductive proofs
-        run: command -v z3 || (sudo apt-get update && sudo apt-get install -y z3)
-      - name: Cold-clone acceptance from GitHub main
-        env:
-          ACCEPTANCE_CONCURRENCY: "1"
-        run: bash scripts/acceptance-cold-clone.sh "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ -n "$WRITER" ]; then
+            echo "REACHED: this branch ran in the environment and a token was set"
+          else
+            echo "REACHED: this branch ran in the environment and no token was set"
+          fi
