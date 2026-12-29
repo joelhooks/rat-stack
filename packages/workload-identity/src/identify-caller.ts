@@ -1,6 +1,6 @@
 import { DateTime, Duration, Effect, Option, Predicate } from "effect";
-import { createRemoteJWKSet, customFetch, errors, jwtVerify } from "jose";
-import type { FetchImplementation, JWTPayload, JWTVerifyGetKey } from "jose";
+import { errors, jwtVerify } from "jose";
+import type { JWTPayload, JWTVerifyGetKey } from "jose";
 
 import { IdentityRefused } from "./identity-refused.ts";
 import { IssuerKeysUnavailable } from "./issuer-keys-unavailable.ts";
@@ -146,12 +146,3 @@ export const identifyCaller = Effect.fnUntraced(
     })
   )
 );
-
-export const issuerKeys = (
-  url: string,
-  fetchKeys?: FetchImplementation
-): JWTVerifyGetKey =>
-  createRemoteJWKSet(
-    new URL(url),
-    fetchKeys === undefined ? {} : { [customFetch]: fetchKeys }
-  );
