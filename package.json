@@ -23,6 +23,7 @@
     "lint": "ultracite check && oxfmt --check .",
     "lockfile:check": "pnpm --config.optimistic-repeat-install=false install --frozen-lockfile --offline --lockfile-only --ignore-scripts",
     "mischief:smoke": "pnpm site:smoke",
+    "sim:stack": "vitest run --config apps/site/sim/vitest.config.ts",
     "site:smoke": "bash apps/site/scripts/smoke.sh",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
