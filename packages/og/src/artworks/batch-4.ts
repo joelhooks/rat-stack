@@ -71,7 +71,7 @@ export const batch4: readonly ApprovedOgArtwork[] = [
     caption: "A silver stopwatch with a hot pink button and second hand.",
     sha256: "c671201587c238c3ea700e21fce4594ecfbd2806c1d5bc67e98bdbed79e7a69d",
     briefDigest:
-      "00ba970b357af4393fc427c310b7ab67f5f2d17b5acaa6deb4e234fe06dd2a56",
+      "59f800fed6c77767c12449a065eef0e3eeb3d5578d91cc49b37cff337253f28f",
     url: new URL("../../assets/blood.png", import.meta.url),
   },
 ];

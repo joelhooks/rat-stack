@@ -1,16 +1,17 @@
 ---
 title: "Comparing TypeScript and Blood"
-description: "On this site’s links, tuned TypeScript beat our original URL encoder and Blood compiled to WebAssembly."
-plain: "Most links were ready to use. TypeScript could return them as they were. WebAssembly still had to copy them in and out."
+description: "Skipping links that were already safe saved more time than switching between TypeScript and Blood."
+plain: "Most links were already safe. One quick check let both encoders skip them. For Blood, that also saved a trip into WebAssembly."
 diagram: |-
   URL from Markdown
-    ├─ Tuned TypeScript
-    │  ├─ safe → return URL
-    │  └─ other → encode
-    └─ Blood in WASM
-       ├─ copy bytes in
-       ├─ encode
-       └─ copy bytes out
+    ├─ safe → return URL
+    └─ needs a closer look
+       ├─ TypeScript
+       │  └─ encodeURI + fix %
+       └─ Blood in WASM
+          ├─ copy bytes in
+          ├─ encode
+          └─ copy bytes out
 group: concept
 prerequisites: ["lore.model-based-testing"]
 created_at: "2026-12-27"
@@ -20,10 +21,10 @@ terms:
   - "WebAssembly"
   - "URL encoding"
 sources:
-  - url: https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md
+  - url: https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md
     title: "URL encoding experiment"
     publisher: "rat-stack"
-    note: "Source, fixtures, toolchain, replay command and every timed pass in Node and workerd."
+    note: "Source, fixtures, toolchain, replay command and every sample in Node and workerd."
     accessed: "2026-12-29"
   - url: https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/apps/site/scripts/markdown-html.ts#L71-L109
     title: "The site generator’s URL encoder"
@@ -59,7 +60,7 @@ sources:
 
 [Blood](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/README.md) is a general-purpose language that compiles to native code and WebAssembly (WASM). We tried it on the function that encodes links for this site.
 
-Blood beat [the TypeScript we ship](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/apps/site/scripts/markdown-html.ts#L71-L109). **Tuned TypeScript beat both.** Most links were already safe to use.
+We rewrote [the generator’s URL encoder](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/apps/site/scripts/markdown-html.ts#L71-L109) in TypeScript and in Blood. Both versions beat the original. With the same quick check in front of each, their warm times were too close to call. **Skipping work mattered more than which language did it.**
 
 ## Comparing TypeScript and Blood on the site generator
 
@@ -67,60 +68,68 @@ Take `/lore/blood`. Our generator checks each character and builds a new string.
 
 Now try `/a b%20c`. The result should be `/a%20b%20c`. A plain call to `encodeURI` turns the existing `%20` into `%2520`.
 
-The tuned version returns safe strings immediately. For the rest, it repairs unpaired surrogates, calls `encodeURI` and restores valid escapes.
+Our new TypeScript encoder repairs unpaired surrogates, calls `encodeURI` and restores valid escapes. We can put `withQuickCheck` in front of either encoder. If every character is safe, the caller returns the original string.
 
-```ts repo=rat-stack path=tools/url-encoding/tuned.ts at=2702b12dffd0d85b3e2845b07aafa32393f9f6d4 lines=1-13 {5-6} title="Return the original string when every character is safe"
-
-```
-
-[The quick check handled 16,403 of 16,521 calls](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#run-on-december-29-2026). Even the remaining links came back unchanged after encoding.
-
-[The Blood function](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/main.blood) works on bytes. At a percent sign, it checks whether the next two bytes are hexadecimal digits. If so, it copies the escape as written.
-
-```text repo=rat-stack path=tools/url-encoding/main.blood at=2702b12dffd0d85b3e2845b07aafa32393f9f6d4 lines=13-33 {20-23} title="Blood writes into the caller’s buffer"
+```ts repo=rat-stack path=tools/url-encoding/tuned.ts at=29541c9d60eeeabf42b247e2b022163dfb8765b8 lines=1-8 {7-8} title="Use the same quick check for both encoders"
 
 ```
 
-Its [TypeScript caller](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/bench.ts) writes UTF-8 into WASM memory and decodes the result into a string. That meant [924,500 bytes in and the same number out](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#run-on-december-29-2026) on each pass.
+[The quick check handled 16,403 of 16,521 calls](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026). That left only [118 calls](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026) for each encoder. Even those links came back unchanged.
+
+[The Blood function](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/main.blood) works on bytes. At a percent sign, it checks whether the next two bytes are hexadecimal digits. If so, it copies the escape as written.
+
+```text repo=rat-stack path=tools/url-encoding/main.blood at=29541c9d60eeeabf42b247e2b022163dfb8765b8 lines=13-33 {20-23} title="Blood writes into the caller’s buffer"
+
+```
+
+Its [TypeScript caller](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/bench.ts) writes UTF-8 into WASM memory and decodes the result into a string. The quick check cut the traffic [from 924,500 to 11,055 bytes in each direction](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026) on each pass.
 
 ### What we measured
 
-We replayed the generator’s calls in order, including duplicates. Here are the [warm medians for one pass](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#medians-and-ranges) with the default CPU settings.
+We replayed the generator’s calls in order, including duplicates. These are [warm medians for one pass](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#medians-and-ranges) with the default CPU settings.
 
-- [Node](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#node-80) took **1.01 ms** in tuned TypeScript, 3.28 ms in Blood and 25.92 ms in the original.
-- [Local workerd](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#workerd-80) took **1.09 ms** in tuned TypeScript, 4.59 ms in Blood and 20.81 ms in the original.
+- [Node](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#node-80) took 31.97 ms with the original. TypeScript went from 3.52 ms to **1.57 ms** with the check. Blood went from 4.43 ms to **1.48 ms**.
+- [Local workerd](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#workerd-80) took 22.84 ms with the original. TypeScript went from 2.91 ms to **1.16 ms** with the check. Blood went from 5.09 ms to **1.19 ms**.
 
-We ran the encoders forward and backward in [two ABBA blocks](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#what-to-check) to spread changes in CPU load across them. We divided half the range of each set of times by its median. The larger value gave us a noise floor for each pair.
+The [shared machine’s load](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#individual-observations) varied during the run. We ran the encoders forward and backward in [three ABBA blocks](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#what-to-check) to spread that variation across them. We divided each encoder’s half-range by its median and took the larger fraction as the noise floor for the pair.
 
-[The timing gaps exceeded that noise](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#medians-and-ranges) on first use and after warmup. In Node, [warm WASM took 225% longer than tuned TypeScript against a 12.4% noise floor](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#medians-and-ranges). The order held with fewer CPUs. Peak memory showed no consistent winner.
+Without the check, [Blood took 25.8% longer in Node and 75.3% longer in workerd](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#paired-comparisons). Both gaps cleared the noise floor.
+
+**With the check, we couldn’t tell the two apart after warmup.** The [warm gaps](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#paired-comparisons) were 5.7% against a 21.7% floor in Node and 2.7% against a 13.5% floor in workerd. The same conclusion held with fewer CPUs.
+
+[On first use](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#paired-comparisons) with the check enabled, TypeScript was faster in Node. In workerd the gap fell inside the noise. Peak memory showed no consistent advantage.
 
 These times cover URL encoding alone. We haven’t timed a complete site build with either change.
 
 ### Repeat the comparison
 
-From a full checkout of [the public repo](https://github.com/joelhooks/rat-stack/tree/2702b12dffd0d85b3e2845b07aafa32393f9f6d4) with [the listed tools](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md), run the following command.
+From a full checkout of [the public repo](https://github.com/joelhooks/rat-stack/tree/29541c9d60eeeabf42b247e2b022163dfb8765b8) with [the listed tools](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md), run the following command.
 
 ```sh
 bash tools/url-encoding/run.sh
 ```
 
-The [December 29, 2026 run](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#run-on-december-29-2026) used Blood 0.0.26, Clang and LLD 23.1.3, Node 24.24.0 and workerd 1.20261026.1 on Linux x64. Node compiled the module during the cold pass. Local workerd supplied a precompiled module.
+The [December 29, 2026 run](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026) used Blood 0.0.26, Clang and LLD 23.1.3, Node 24.24.0 and workerd 1.20261026.1 on Linux x64. Node compiled the module during the cold pass. Local workerd supplied a precompiled module.
 
-Blood warned that this Clang version can compile some loops incorrectly. We compared every output byte before timing. Both runtimes matched the original on the generator inputs and [18,233 synthetic cases](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/README.md#run-on-december-29-2026).
+Blood warned that this Clang version can compile some loops incorrectly. We compared every output byte before timing. Both runtimes matched the original on the generator inputs and [18,233 synthetic cases](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026).
 
-[The fixtures](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/bench.ts) include broken escapes, emoji and lone surrogates. Try returning `url` for every input. The generator links still pass. The synthetic cases catch the bug.
+[The fixtures](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/bench.ts) include broken escapes, emoji and lone surrogates. Try returning `url` for every input. The generator links still pass. The synthetic cases catch the bug.
 
 ### Where the boundary belongs
 
-We’d keep URL encoding in TypeScript. A [cartridge](/lore/cartridges) owns its [Effect](/lore/effect-basics) services, I/O and errors. We’d consider an optional WASM kernel for a pure function behind an existing [port](/lore/hexagonal-architecture).
+We’d keep URL encoding in TypeScript. On these inputs the quick check leaves too little work to justify adding WASM.
 
-We declared [`caps: []`](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/package.blood) and [checked the compiled module](https://github.com/joelhooks/rat-stack/blob/2702b12dffd0d85b3e2845b07aafa32393f9f6d4/tools/url-encoding/bench.ts) with `WebAssembly.Module.imports(module).length === 0`. That check rules out imported host functions. The site still uses the original loop.
+A [cartridge](/lore/cartridges) owns its [Effect](/lore/effect-basics) services, I/O and errors. We’d consider an optional WASM kernel for a pure function behind an existing [port](/lore/hexagonal-architecture).
+
+We declared [`caps: []`](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/package.blood) and [checked the compiled module](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/bench.ts) with `WebAssembly.Module.imports(module).length === 0`. That check rules out imported host functions. The site still uses the original loop.
 
 ## What the earlier experiments taught us
 
-Only the URL comparison above ran on Blood 0.0.26. [Our earlier experiments](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) used 0.0.19. We haven’t repeated the following tests on the new compiler.
+Only the URL comparison above ran on Blood 0.0.26. [The earlier tests](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/.brain/resources/lore/blood.mdfx#L60-L86) ran on 0.0.19. Their code isn’t public and we haven’t rerun them.
 
-We ported the rules for answering a decision card. Blood explored the reachable states and caught the bugs we planted. We could use the same function in a [model test](/lore/model-based-testing) and in a browser.
+We could run the same decision card rules in a [model test](/lore/model-based-testing) and a browser. Blood explored the reachable states by running the functions that decide and apply an answer. The checker caught every bug we planted.
+
+[Our RFC](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx#L19-L20) records the search results and the sizes of the native binary and gzipped WASM module. A separate experiment compared workout rules across native Blood, WASM and TypeScript. That comparison exposed bugs in the TypeScript rules.
 
 [`pkg/verify`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/verify/README.md) distinguishes a complete search from a bounded one. Finish the search and you can say the rule held for the whole model. Hit the depth limit and you get `Bounded`. Neither result tells you whether you modeled the right thing.
 
@@ -149,7 +158,7 @@ Take the [Blood site](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515
 2. At build time those functions produce HTML. The wrapper names the module, starting state and load trigger. Markers identify elements and text.
 3. At the trigger the [browser runtime](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/blood-dom.js) loads WebAssembly. The island initializes and draws again. It keeps the matching HTML nodes and attaches behavior. That’s hydration.
 
-[The project’s examples](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L36-L57) show the trade-off. Static pages can skip both runtimes. Interactive pages need JavaScript plus a WebAssembly module for each island. The authors say hand-written JavaScript is smaller for a tiny widget.
+Static pages can skip both runtimes. For an interactive counter the browser loads the JavaScript runtime and a WASM module. The authors [list both Brotli sizes](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L36-L57) and recommend hand-written JavaScript for a tiny widget when size matters. Islands can share a module.
 
 Canvas, WebGL 2 and audio load only on pages that use them.
 
@@ -167,14 +176,35 @@ Blood remains [early pre-alpha](https://github.com/anomalyco/blood/releases/tag/
 - **Packaging.** Verify release signatures on each target platform and repeat the build from a lockfile.
 - **Operations.** Demonstrate data integrity, export and rollback over a sustained trial.
 
+We checked two details in the Blood 0.0.26 source.
+
+- [The SQLite adapter](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/sql/sqlite/pool.blood#L216) sets `synchronous = NORMAL`. In write-ahead log mode, a power failure can cost you recent commits. [Use `FULL`](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/bsqlite/README.md#L50) to flush the log on each commit.
+- [The JWT package](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/jwt/README.md#L39-L45) leaves RS256 and ES256 to an external verifier. If you use a JWKS endpoint, your application has to fetch the keys.
+
 ## The Supreme Council of JOEL
 
-AI models reviewed an earlier version of this page, each playing one side of Joel Hooks. **The quotes are from models.** [Read the transcript](https://supreme-council-of-joel.wzrrd.sh/).
+Five AI models reviewed an earlier version of this page, each playing one side of Joel Hooks. **The quotes are from models. Joel didn’t say any of this.** [Read the full transcript](https://supreme-council-of-joel.wzrrd.sh/) or [see the original verdicts](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/.brain/resources/lore/blood.mdfx#L131-L157).
 
 **Course-Builder Joel**, played by Claude Opus 5.5
 
 > Good bones, wrong first screen. Lead with what Blood is and what it caught, staple the caveat to the receipts, say 'not yet' out loud, and end on one bold thing the reader can go do tonight: port a rule, compare, plant a bug.
 
+**Designer Joel**, played by Claude Fable 5.2 (excerpt)
+
+> […] One nit before it ships: M1 calls Blood a "new language" and the page says "general-purpose", so use the page's word.
+
+The designer favored the card that stayed legible at thumbnail size. “M1” was the proposed opening. We adopted “general-purpose.”
+
+**X-Poster Joel**, played by GPT-6.3 Astra
+
+> Ship it after these changes: the page has a real story now, a clear not-yet verdict, and no invented bullshit.
+
+X-Poster Joel voted for “A debug print changed who won a race.” The other models preferred the original title.
+
 **Engineer Joel**, played by GPT-6.2 Sol
 
 > This page is honest and useful now: Blood is worth probing, not shipping, and the receipts are finally above the fold instead of buried in the weeds.
+
+**Skeptic Joel**, played by GPT-6 Luna
+
+> Ship the rewrite: Blood is worth probing, not shipping, and the page finally says that without making shit up.
