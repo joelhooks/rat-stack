@@ -2,9 +2,10 @@ import type { Option } from "effect";
 import { Array, Context, Duration, Effect, Layer, Schema } from "effect";
 import type { FetchImplementation, JWTVerifyGetKey } from "jose";
 
-import { identifyCaller, issuerKeys } from "./identify-caller.ts";
+import { identifyCaller } from "./identify-caller.ts";
 import type { IdentityRefused } from "./identity-refused.ts";
 import type { IssuerKeysUnavailable } from "./issuer-keys-unavailable.ts";
+import { issuerKeys } from "./issuer-keys.ts";
 import { audienceOutside, ExactToken, settingsReader } from "./settings.ts";
 
 const VercelGrant = Schema.Struct({
