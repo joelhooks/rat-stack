@@ -10,11 +10,6 @@ import {
   IssuerKeysUnavailable,
   vercelKeys,
 } from "../src/index.ts";
-import {
-  COOLDOWN,
-  COOLDOWN_WITHOUT_KEYS,
-  KEYS_FRESH_FOR,
-} from "../src/issuer-keys.ts";
 import { publicKeySet, signToken } from "./fixtures/issuer.ts";
 import { nowSeconds, vercel } from "./fixtures/profiles.ts";
 
@@ -42,16 +37,25 @@ const pass = (time: Duration.Duration) =>
 const just = (time: Duration.Duration, change: number) =>
   Duration.millis(Duration.toMillis(time) + change);
 
-type Reply = "abandoned" | "down" | "empty" | "slow" | "up";
+type Reply = "abandoned" | "down" | "empty" | "held" | "slow" | "up";
 
 const issuer = (first: Reply = "up") => {
   const state = { asked: 0, reply: first };
+  const gate = new EventTarget();
 
   const answer: Record<Reply, () => Promise<Response>> = {
     abandoned: () =>
       once(new EventTarget(), "never").then(() => new Response(null)),
     down: () => Promise.resolve(new Response("down", { status: 500 })),
     empty: () => Promise.resolve(Response.json({ keys: [] })),
+    held: () =>
+      once(gate, "open").then(([event]) => {
+        if (event instanceof CustomEvent && event.detail instanceof Error) {
+          throw event.detail;
+        }
+
+        return Response.json({ keys: [] });
+      }),
     slow: () =>
       once(AbortSignal.timeout(40), "abort").then(() =>
         Response.json(publicKeySet)
@@ -68,7 +72,17 @@ const issuer = (first: Reply = "up") => {
   const keys = vercelKeys("synthetic-team", fetchKeys);
 
   return {
+    finish: (detail?: Error) =>
+      Effect.sync(() => {
+        gate.dispatchEvent(new CustomEvent("open", { detail }));
+      }),
     state,
+    askedFor: (count: number) =>
+      Effect.promise(() =>
+        vi.waitFor(() => {
+          expect(state.asked).toBe(count);
+        })
+      ),
     try: (token: Effect.Effect<string>) =>
       token.pipe(
         Effect.flatMap((text) => identify(text, keys)),
@@ -104,7 +118,7 @@ describe("strangers can't make us ask the issuer again and again", () => {
 
       expect(target.state.asked).toBe(1);
 
-      yield* pass(just(COOLDOWN, -1));
+      yield* pass(just(Duration.seconds(30), -1));
       yield* rush;
       expect(target.state.asked).toBe(1);
 
@@ -133,7 +147,7 @@ describe("strangers can't make us ask the issuer again and again", () => {
       const target = issuer();
       yield* target.try(good);
       target.state.reply = "down";
-      yield* pass(COOLDOWN);
+      yield* pass(Duration.seconds(30));
 
       yield* Effect.forEach(at(20), () => target.try(madeUp));
       expect(target.state.asked).toBe(2);
@@ -162,7 +176,7 @@ describe("a real caller still gets in", () => {
       const target = issuer("empty");
       expect(yield* target.try(good)).toEqual(unknownKey);
       target.state.reply = "up";
-      yield* pass(just(COOLDOWN, -1));
+      yield* pass(just(Duration.seconds(30), -1));
       expect(yield* target.try(good)).toEqual(unknownKey);
       yield* pass(Duration.millis(1));
       expect(yield* target.try(good)).toBe("in");
@@ -173,7 +187,7 @@ describe("a real caller still gets in", () => {
     Effect.gen(function* aged() {
       const target = issuer();
       yield* target.try(good);
-      yield* pass(just(KEYS_FRESH_FOR, -1));
+      yield* pass(just(Duration.minutes(10), -1));
       expect(yield* target.try(good)).toBe("in");
       expect(target.state.asked).toBe(1);
       yield* pass(Duration.millis(1));
@@ -194,15 +208,64 @@ describe("a real caller still gets in", () => {
     })
   );
 
-  it.live("without keys, a failure is forgotten after a few seconds", () =>
+  it.live("without keys, a failure is forgotten 5 seconds after it", () =>
     Effect.gen(function* blip() {
       const target = issuer("down");
       expect(yield* target.try(good)).toEqual(unavailable("unreachable"));
       target.state.reply = "up";
+      yield* pass(just(Duration.seconds(5), -1));
       expect(yield* target.try(good)).toEqual(unavailable("unreachable"));
-      yield* pass(COOLDOWN_WITHOUT_KEYS);
+      expect(target.state.asked).toBe(1);
+      yield* pass(Duration.millis(1));
       expect(yield* target.try(good)).toBe("in");
       expect(target.state.asked).toBe(2);
+    })
+  );
+
+  it.live("an issuer that hangs costs everyone one wait, not one each", () =>
+    Effect.gen(function* hangs() {
+      const limit = vi.spyOn(AbortSignal, "timeout");
+      const target = issuer("held");
+
+      const waiting = yield* Effect.forkChild(
+        Effect.forEach(at(20), () => target.try(good), {
+          concurrency: "unbounded",
+        })
+      );
+
+      yield* target.askedFor(1);
+      expect(limit).toHaveBeenLastCalledWith(4000);
+      yield* pass(Duration.seconds(4));
+      yield* target.finish(new DOMException("too slow", "TimeoutError"));
+
+      for (const answer of yield* Fiber.join(waiting)) {
+        expect(answer).toEqual(unavailable("timeout"));
+      }
+
+      yield* pass(just(Duration.seconds(5), -1));
+      expect(yield* target.try(good)).toEqual(unavailable("timeout"));
+      expect(target.state.asked).toBe(1);
+      limit.mockRestore();
+    })
+  );
+
+  it.live("a fetch that was overtaken changes nothing when it ends", () =>
+    Effect.gen(function* overtaken() {
+      for (const late of [undefined, new TypeError("late")]) {
+        const target = issuer("held");
+        const first = yield* Effect.forkChild(target.try(good));
+        yield* target.askedFor(1);
+
+        target.state.reply = "up";
+        yield* pass(Duration.seconds(5));
+        expect(yield* target.try(good)).toBe("in");
+        expect(target.state.asked).toBe(2);
+
+        yield* target.finish(late);
+        yield* Fiber.join(first);
+        expect(yield* target.try(good)).toBe("in");
+        expect(target.state.asked).toBe(2);
+      }
     })
   );
 
@@ -211,18 +274,14 @@ describe("a real caller still gets in", () => {
       const target = issuer("empty");
       expect(yield* target.try(good)).toEqual(unknownKey);
       target.state.reply = "abandoned";
-      yield* pass(COOLDOWN);
+      yield* pass(Duration.seconds(30));
 
       const stranger = yield* Effect.forkChild(target.try(madeUp));
 
-      yield* Effect.promise(() =>
-        vi.waitFor(() => {
-          expect(target.state.asked).toBe(2);
-        })
-      );
+      yield* target.askedFor(2);
 
       target.state.reply = "up";
-      yield* pass(COOLDOWN_WITHOUT_KEYS);
+      yield* pass(Duration.seconds(5));
       expect(yield* target.try(good)).toBe("in");
       expect(target.state.asked).toBe(3);
       yield* Fiber.interrupt(stranger);
@@ -233,15 +292,11 @@ describe("a real caller still gets in", () => {
     Effect.gen(function* abandoned() {
       const target = issuer("abandoned");
       const first = yield* Effect.forkChild(target.try(good));
-      yield* Effect.promise(() =>
-        vi.waitFor(() => {
-          expect(target.state.asked).toBe(1);
-        })
-      );
+      yield* target.askedFor(1);
 
       target.state.reply = "up";
       const second = yield* Effect.forkChild(target.try(good));
-      yield* pass(COOLDOWN_WITHOUT_KEYS);
+      yield* pass(Duration.seconds(5));
       expect(yield* Fiber.join(second)).toBe("in");
       expect(target.state.asked).toBe(2);
       yield* Fiber.interrupt(first);
