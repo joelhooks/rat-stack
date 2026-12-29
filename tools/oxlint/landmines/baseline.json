@@ -405,15 +405,6 @@
         "30000"
       ],
       "reason": "Waits for Vite’s first compile, the RPC request, and the devtools call-log readback."
-    },
-    {
-      "budget": [
-        "test",
-        ["vite dev", "mounts the overlay after every registered page hydrates"],
-        "timeout",
-        "30000"
-      ],
-      "reason": "Waits for Vite’s first on-demand compile, SSR HTTP responses and client entry adoption."
     }
   ],
   "apps/web/test/production-bundle.test.ts": [
