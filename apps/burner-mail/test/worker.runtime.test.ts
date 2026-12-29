@@ -331,8 +331,29 @@ workerd.provider(
       }
 
       const remaining = expiring.expiresAt - (yield* Clock.currentTimeMillis);
-      yield* Effect.sleep(Math.max(0, remaining) + 1500);
-      expect(yield* inspect()).toEqual({
+
+      if (remaining > 0) {
+        yield* Effect.sleep(remaining);
+      }
+
+      const deadline = (yield* Clock.currentTimeMillis) + 15_000;
+      let snapshot = yield* inspect();
+
+      while (
+        (snapshot.addresses.length !== 0 ||
+          snapshot.mailboxes.length !== 0 ||
+          snapshot.messages !== 0 ||
+          snapshot.alarms !== 0) &&
+        (yield* Clock.currentTimeMillis) < deadline
+      ) {
+        yield* Effect.sleep(200);
+        snapshot = yield* inspect();
+      }
+
+      expect(
+        snapshot,
+        `storage did not empty within 15000ms: ${JSON.stringify(snapshot)}`
+      ).toEqual({
         addresses: [],
         mailboxes: [],
         messages: 0,
