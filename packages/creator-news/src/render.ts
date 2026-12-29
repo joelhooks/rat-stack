@@ -1,10 +1,11 @@
 import { Array as Arr, DateTime, Option } from "effect";
 
 import type { Edition, EditionEntry, Selection } from "./edition.js";
+import type { ShareCard } from "./share.js";
 import type { NewsItem, Publication, Story } from "./snapshot.js";
 import { stylesheet } from "./style.js";
 
-interface NewsFile {
+interface TextFile {
   readonly body: string;
   readonly type:
     | "text/html"
@@ -12,6 +13,10 @@ interface NewsFile {
     | "text/plain"
     | "application/atom+xml";
 }
+
+type NewsFile =
+  | TextFile
+  | { readonly type: "image/png"; readonly body: Uint8Array<ArrayBuffer> };
 
 export type NewsFiles = ReadonlyMap<string, NewsFile>;
 
@@ -248,10 +253,56 @@ const timeline = (section: Section, year: string) => {
     .join("\n");
 };
 
+const socialTags = (
+  section: Section,
+  publication: Publication,
+  card: ShareCard,
+  lead?: EditionEntry
+) => {
+  const site = `${publication.name} News`;
+  const title = `${lead?.headline ?? section.name} · ${site}`;
+
+  const description =
+    lead?.take.replaceAll("`", "") ??
+    section.stories[0]?.headline ??
+    "Creator updates and project releases";
+
+  const pageUrl =
+    section.file === "index.html" ? card.baseUrl : card.baseUrl + section.file;
+
+  const image = card.baseUrl + card.filename;
+
+  const tags = [
+    ["og:type", "website"],
+    ["og:site_name", site],
+    ["og:title", title],
+    ["og:description", description],
+    ["og:url", pageUrl],
+    ["og:image", image],
+    ["og:image:type", "image/png"],
+    ["og:image:width", "1200"],
+    ["og:image:height", "630"],
+    ["og:image:alt", card.alt],
+    ["twitter:card", "summary_large_image"],
+    ["twitter:title", title],
+    ["twitter:description", description],
+    ["twitter:image", image],
+    ["twitter:image:alt", card.alt],
+  ] as const;
+
+  return tags
+    .map(
+      ([key, value]) =>
+        `<meta ${key.startsWith("og:") ? "property" : "name"}="${key}" content="${escape(value)}">\n`
+    )
+    .join("");
+};
+
 const page = (
   section: Section,
   publication: Publication,
-  sections: ReturnType<typeof sectionsFor>
+  sections: ReturnType<typeof sectionsFor>,
+  card?: ShareCard
 ) => {
   const brand = escape(publication.name);
   const active = escape(section.name);
@@ -279,7 +330,7 @@ const page = (
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<title>${active} · ${brand} News</title>
+${card === undefined ? "" : socialTags(section, publication, card, front?.lead.entry)}<title>${active} · ${brand} News</title>
 <link rel="stylesheet" href="news.css">
 <link rel="alternate" type="application/atom+xml" href="${feed}" title="${brand} News${full ? " · All items" : ""}">
 </head>
@@ -306,7 +357,8 @@ const page = (
 export const renderEdition = (
   stories: readonly Story[],
   publication: Publication,
-  edition?: Edition
+  edition?: Edition,
+  card?: ShareCard
 ): NewsFiles => {
   const sections = sectionsFor(stories, edition);
   const complete = stories.map((story) => entryXml(story, publication));
@@ -329,6 +381,10 @@ export const renderEdition = (
     ],
   ]);
 
+  if (card) {
+    files.set(card.filename, { type: "image/png", body: card.png });
+  }
+
   if (edition) {
     files.set("all.xml", {
       body: atom(complete, publication, true),
@@ -342,7 +398,7 @@ export const renderEdition = (
     ...sections.projects,
   ]) {
     files.set(section.file, {
-      body: page(section, publication, sections),
+      body: page(section, publication, sections, card),
       type: "text/html",
     });
   }

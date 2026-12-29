@@ -114,8 +114,8 @@ it.effect(
         result.edition
       );
 
-      const front = files.get("index.html")?.body ?? "";
-      const feed = files.get("feed.xml")?.body ?? "";
+      const front = String(files.get("index.html")?.body ?? "");
+      const feed = String(files.get("feed.xml")?.body ?? "");
       expect(front).toContain("Start with the smallest table");
       expect(front).toContain("Edited by Field Desk");
       expect(front).toContain("<code>saveDraft</code>");

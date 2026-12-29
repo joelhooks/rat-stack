@@ -1,15 +1,25 @@
 import { Effect } from "effect";
 
-import { CreatorNews, buildNews, handleNewsRequest } from "../src/index.js";
-import {
-  fullPublication,
-  fullSnapshot,
-  sampleEdition,
-} from "../test/curated.js";
+import { CreatorNews, handleNewsRequest } from "../src/http.js";
+import type { NewsFiles } from "../src/http.js";
 import { tag, version } from "../test/fixture.js";
+import type { PreviewFiles } from "./bundle.js";
 
-const edition = Effect.runSync(
-  buildNews(fullSnapshot, fullPublication, sampleEdition)
+declare const PREVIEW_FILES: PreviewFiles;
+
+const edition: NewsFiles = new Map(
+  PREVIEW_FILES.map(([name, file]) => [
+    name,
+    file.type === "image/png"
+      ? {
+          type: file.type,
+          body: Uint8Array.from(
+            atob(file.body),
+            (char) => char.codePointAt(0) ?? 0
+          ),
+        }
+      : file,
+  ])
 );
 
 const serve = (request: Request): Promise<Response> =>
@@ -24,8 +34,14 @@ const verify = Effect.fn("Preview.verify")(function* verify() {
 
   const html = yield* Effect.promise(() => page.text());
 
+  const image =
+    /property="og:image" content="(?<image>https:\/\/reader\.example\/news\/share-[a-f0-9]{64}\.png)"/u.exec(
+      html
+    )?.groups?.image;
+
   if (
     page.status !== 200 ||
+    image === undefined ||
     page.headers.get("x-robots-tag")?.includes("noindex") !== true ||
     !html.includes(tag.url) ||
     !html.includes(version.url) ||
@@ -39,6 +55,18 @@ const verify = Effect.fn("Preview.verify")(function* verify() {
         "The preview must serve one lead, four picks and one release with both links and no indexing."
       )
     );
+  }
+
+  const card = yield* Effect.promise(() => serve(new Request(image)));
+  const data = yield* Effect.promise(() => card.arrayBuffer());
+
+  if (
+    card.headers.get("content-type") !== "image/png" ||
+    data.byteLength < 33 ||
+    new DataView(data).getUint32(16) !== 1200 ||
+    new DataView(data).getUint32(20) !== 630
+  ) {
+    return yield* Effect.die(new Error("The preview needs its edition PNG."));
   }
 
   return page.status;

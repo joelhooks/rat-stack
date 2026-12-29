@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -14,5 +15,10 @@
       }
     ]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "preview/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "preview/**/*.ts",
+    "scripts/**/*.ts"
+  ]
 }

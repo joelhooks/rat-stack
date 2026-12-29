@@ -100,8 +100,8 @@ it.effect.prop(
         publication
       );
 
-      const page = files.get("index.html")?.body ?? "";
-      const atom = files.get("feed.xml")?.body ?? "";
+      const page = String(files.get("index.html")?.body ?? "");
+      const atom = String(files.get("feed.xml")?.body ?? "");
       expect(page.match(/<article>/gu)).toHaveLength(2);
       expect(page.match(/>Loom 1\.2\.3</gu)).toHaveLength(1);
       expect(page).toContain(`>Loom ${value}</a>`);
@@ -143,7 +143,7 @@ it.effect(
         ],
       });
 
-      const page = files.get("releases.html")?.body ?? "";
+      const page = String(files.get("releases.html")?.body ?? "");
       expect(page.match(/<article>/gu)).toHaveLength(2);
       expect(page).toContain(">Thread 1.2.3</a>");
       expect(page).toContain(">Loom 1.2.3</a>");
@@ -159,8 +159,8 @@ it.effect(
   () =>
     Effect.gen(function* safeOutput() {
       const files = yield* buildNews(snapshot, publication);
-      const page = files.get("index.html")?.body ?? "";
-      const atom = files.get("feed.xml")?.body ?? "";
+      const page = String(files.get("index.html")?.body ?? "");
+      const atom = String(files.get("feed.xml")?.body ?? "");
 
       for (const text of [page, atom]) {
         expect(text).toContain("Testing &lt;widgets&gt; &amp; other tools");

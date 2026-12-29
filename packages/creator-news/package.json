@@ -4,6 +4,7 @@
   "private": true,
   "files": [
     "dist",
+    "scripts",
     "src"
   ],
   "type": "module",
@@ -15,6 +16,7 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./card": "./scripts/card.ts",
     "./curator": {
       "types": "./src/curator.ts",
       "import": "./dist/curator.js",
@@ -29,6 +31,11 @@
       "types": "./src/off.ts",
       "import": "./dist/off.js",
       "default": "./dist/off.js"
+    },
+    "./worker": {
+      "types": "./src/http.ts",
+      "import": "./dist/http.js",
+      "default": "./dist/http.js"
     }
   },
   "scripts": {
@@ -36,7 +43,7 @@
     "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "test": "vitest run && pnpm run preview:bundle && workerd test preview.capnp reader",
-    "preview:bundle": "rolldown preview/worker.ts --file .rat/reader.mjs --format esm --platform browser --minify",
+    "preview:bundle": "rolldown preview/bundle.ts --platform node --format esm -e effect -e @effect/platform-node -e @rat-stack/og -e @rat-stack/og/coverage -e satori -e rolldown --file .rat/build.mjs && node .rat/build.mjs",
     "preview": "pnpm run preview:bundle && workerd serve preview.capnp",
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm run typecheck"
@@ -47,8 +54,10 @@
   "devDependencies": {
     "@effect/platform-node": "4.2.2",
     "@effect/vitest": "4.2.2",
+    "@rat-stack/og": "workspace:*",
     "@types/node": "24.19.4",
     "rolldown": "1.3.4",
+    "satori": "0.64.3",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "workerd": "1.20261026.1"

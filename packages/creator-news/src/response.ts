@@ -10,11 +10,15 @@ const headers = {
 export const respond = (
   request: Request,
   status: number,
-  body: string,
+  body: string | Uint8Array<ArrayBuffer>,
   type = "text/plain",
   extra?: Record<string, string>
 ): Response =>
   new Response(request.method === "HEAD" ? null : body, {
-    headers: { ...headers, "content-type": `${type}; charset=utf-8`, ...extra },
+    headers: {
+      ...headers,
+      "content-type": type === "image/png" ? type : `${type}; charset=utf-8`,
+      ...extra,
+    },
     status,
   });

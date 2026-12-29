@@ -3,6 +3,10 @@ import { Effect } from "effect";
 import { respond } from "./response.js";
 import { CreatorNews } from "./service.js";
 
+export { CreatorNews } from "./service.js";
+
+export type { NewsFiles } from "./render.js";
+
 export const handleNewsRequest: (
   request: Request
 ) => Effect.Effect<Response, never, CreatorNews> = Effect.fn(

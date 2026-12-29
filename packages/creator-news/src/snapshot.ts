@@ -1,5 +1,7 @@
 import { DateTime, Effect, Option, Schema } from "effect";
 
+import type { NewsCard } from "./share.js";
+
 const timestamp = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u),
   Schema.makeFilter((value) =>
@@ -15,7 +17,7 @@ export const singleLine = Schema.NonEmptyString.check(
   Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\uFFFE\uFFFF]+$/u)
 );
 
-const publicLink = (value: string) => {
+export const publicLink = (value: string) => {
   if (!URL.canParse(value)) {
     return false;
   }
@@ -30,7 +32,7 @@ const publicLink = (value: string) => {
     !url.password &&
     !url.hash &&
     /^[a-z0-9.-]+\.[a-z]{2,}$/u.test(url.hostname) &&
-    !/(?:^|\.)(?:localhost|internal|local|x\.com|twitter\.com)$/u.test(
+    !/(?:^|\.)(?:localhost|internal|local|ts\.net|x\.com|twitter\.com)$/u.test(
       url.hostname
     )
   );
@@ -61,6 +63,7 @@ export interface SourceRule {
 
 export interface Publication {
   readonly name: string;
+  readonly card?: NewsCard;
   readonly editor?: string;
   readonly feedId: string;
   readonly updated: string;

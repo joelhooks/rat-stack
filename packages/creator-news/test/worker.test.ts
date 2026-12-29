@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 
-import { CreatorNews, handleNewsRequest } from "../src/index.js";
+import { buildNews, CreatorNews, handleNewsRequest } from "../src/index.js";
 import { writeNews } from "../src/node.js";
 import { disabledNewsRequest } from "../src/off.js";
 import { fullPublication, fullSnapshot, sampleEdition } from "./curated.js";
@@ -56,8 +56,9 @@ it.layer(NodeServices.layer)("static edition", (test) => {
         );
         expect(yield* fs.exists(refused)).toBe(false);
       }).pipe(
-        Effect.provide(
-          CreatorNews.layer(fullSnapshot, fullPublication, sampleEdition)
+        Effect.provideServiceEffect(
+          CreatorNews,
+          buildNews(fullSnapshot, fullPublication, sampleEdition)
         )
       )
   );
@@ -96,5 +97,7 @@ it.effect(
       const disabled = yield* disabledNewsRequest(request("/"));
       expect(disabled.status).toBe(503);
       expect(disabled.headers.get("x-robots-tag")).toContain("noindex");
-    }).pipe(Effect.provide(CreatorNews.layer(snapshot, publication)))
+    }).pipe(
+      Effect.provideServiceEffect(CreatorNews, buildNews(snapshot, publication))
+    )
 );

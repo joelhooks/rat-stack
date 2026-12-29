@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Path } from "effect";
 
-import { buildNews } from "./service.js";
+import { buildNews } from "./build.js";
 import type { Publication } from "./snapshot.js";
 
 export const writeNews = Effect.fn("CreatorNews.write")(function* writeNews(
@@ -15,7 +15,11 @@ export const writeNews = Effect.fn("CreatorNews.write")(function* writeNews(
   yield* fs.makeDirectory(outputDirectory);
 
   for (const [name, file] of files) {
-    yield* fs.writeFileString(path.join(outputDirectory, name), file.body);
+    const destination = path.join(outputDirectory, name);
+
+    yield* file.type === "image/png"
+      ? fs.writeFile(destination, file.body)
+      : fs.writeFileString(destination, file.body);
   }
 
   return [...files.keys()];

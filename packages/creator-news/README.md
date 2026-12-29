@@ -17,7 +17,7 @@ Open the [front page](http://127.0.0.1:8791/news/) or [all items](http://127.0.0
 pnpm turbo run check test build --filter=@rat-stack/creator-news --summarize
 ```
 
-The suite compares the static export with the HTTP responses, exercises input rejection and release grouping, and runs the bundled reader in `workerd`.
+The suite compares the static export with the HTTP responses, exercises input rejection and release grouping, and runs the bundled reader in `workerd`. The preview also generates a share card. Its metadata points to a reserved domain. Open the image path on the local preview to inspect the PNG.
 
 ## Collect a snapshot
 
@@ -69,10 +69,31 @@ Only the edition goes to the renderer. Review each claim against the passage and
 
 `buildNews(snapshot, publication, edition)` checks the edition against the whole snapshot and returns an Effect producing a map of file names to bodies and media types. A missing story, repeated selection or stale shipping note refuses the build. Set `publication.editor` for the byline. Omit the edition for a chronological reader with one feed. Rebuild from scratch when the sources change.
 
-For a Worker, provide `CreatorNews.layer(snapshot, publication, edition)` to `handleNewsRequest(request)`. Build the layer once per edition. The [preview](preview/worker.ts) shows how to serve a prebuilt map. GET and HEAD serve generated files at `/` and `/news/`. The health endpoint is `/healthz`. Responses request no indexing. Robots directives do not control access.
+For a Worker, import `CreatorNews` and `handleNewsRequest` from `@rat-stack/creator-news/worker`. Provide `CreatorNews.memory(files)` to `handleNewsRequest(request)`. The [preview build](preview/bundle.ts) passes only the generated files to the [Worker](preview/worker.ts). GET and HEAD serve the same files at `/` and `/news/`. The health endpoint is `/healthz`. Responses request no indexing. Robots directives do not control access.
 
 For a filesystem export, provide the platform's file and path services to `writeNews(snapshot, newDirectory, publication, edition)` from `@rat-stack/creator-news/node`. It requires a fresh directory. Switch to that directory only after the write succeeds so stale pages disappear and a partial build never replaces a working edition.
 
+## Add a share card
+
+Use the build-only `@rat-stack/creator-news/card` entry in a Node build with file and path services. Supply the public HTTPS directory where the files will appear. Include its trailing slash.
+
+```ts
+import { NodeServices } from "@effect/platform-node";
+import { buildNews, type Publication } from "@rat-stack/creator-news";
+import { newsCard } from "@rat-stack/creator-news/card";
+import { Effect } from "effect";
+
+const render = (snapshot: string, publication: Publication, edition: string) =>
+  Effect.gen(function* render() {
+    const card = yield* newsCard("https://reader.example/news/");
+    return yield* buildNews(snapshot, { ...publication, card }, edition);
+  }).pipe(Effect.provide(NodeServices.layer));
+```
+
+The same publication works with `writeNews`. The lead supplies the headline and description. Each section has its own title, description and URL. The edition shares one 1200×630 PNG. The filename includes the SHA-256 of the bytes, so changing the artwork also changes its URL. Every page gets Open Graph and large-image Twitter tags, including image descriptions. The PNG body is a `Uint8Array`. Other files contain UTF-8 text.
+
+The builder uses local fonts and renders the card after validating the snapshot and edition. Only the finished files go to the Worker. Omit `card` to skip the tags and image. Both modes retain `noindex`.
+
 ## Remove the cartridge
 
-This workspace has no mounted host. A consumer can switch its handler to `disabledNewsRequest` from `@rat-stack/creator-news/off` for a 503 response. To remove the dependency entirely, drop the route and layer, then remove the package. In this workspace also remove its unmounted entry in `scripts/cartridge-seams.ts`, its temporary test directory declaration in `scripts/turbo-inputs-source.ts` and the package listing in `AGENTS.md`. Run `pnpm install` and the workspace checks.
+This workspace has no mounted host. A consumer can switch its handler to `disabledNewsRequest` from `@rat-stack/creator-news/off` for a 503 response. To remove the dependency entirely, drop the route and layer, then remove the package. In this workspace also remove its unmounted entry in `scripts/cartridge-seams.ts`, its font and test directory declarations in `scripts/turbo-inputs-source.ts` and the package listing in `AGENTS.md`. Run `pnpm install` and the workspace checks.
