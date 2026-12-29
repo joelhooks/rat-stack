@@ -20,13 +20,17 @@ type FindKey = ReturnType<typeof createLocalJWKSet>;
 
 type FindKeyInput = Parameters<FindKey>;
 
-export const KEYS_FRESH_FOR = Duration.minutes(10);
+const KEYS_FRESH_FOR = Duration.minutes(10);
 
-export const KEYS_USABLE_FOR = Duration.hours(1);
+const KEYS_USABLE_FOR = Duration.hours(1);
 
-export const COOLDOWN = Duration.seconds(30);
+const COOLDOWN = Duration.seconds(30);
 
-export const COOLDOWN_WITHOUT_KEYS = Duration.seconds(5);
+const FETCH_TIMEOUT = Duration.seconds(4);
+
+const ABANDONED_AFTER = Duration.seconds(5);
+
+const REST_AFTER_FAILURE = Duration.seconds(5);
 
 const LOOK_AGAIN_AFTER = Duration.millis(25);
 
@@ -36,6 +40,7 @@ interface KeysRead {
 }
 
 interface Memory {
+  readonly endedAt: number;
   readonly fault: KeyFault;
   readonly fetching: boolean;
   readonly held: Option.Option<KeysRead>;
@@ -56,21 +61,19 @@ const usableAt = ({ held }: Memory, now: number) =>
   held.pipe(Option.filter(({ at }) => within(at, KEYS_USABLE_FOR, now)));
 
 const fetchUnderWay = ({ fetching, startedAt }: Memory, now: number) =>
-  fetching && within(startedAt, COOLDOWN_WITHOUT_KEYS, now);
+  fetching && within(startedAt, ABANDONED_AFTER, now);
+
+const resting = (memory: Memory, now: number) =>
+  Option.isSome(usableAt(memory, now))
+    ? within(memory.startedAt, COOLDOWN, now)
+    : within(memory.endedAt, REST_AFTER_FAILURE, now);
 
 const nextStep = (memory: Memory, now: number) => {
   if (fetchUnderWay(memory, now)) {
     return ["wait", memory] as const;
   }
 
-  const abandoned = memory.fetching;
-
-  const cooldown =
-    !abandoned && Option.isSome(usableAt(memory, now))
-      ? COOLDOWN
-      : COOLDOWN_WITHOUT_KEYS;
-
-  return within(memory.startedAt, cooldown, now)
+  return !memory.fetching && resting(memory, now)
     ? (["answer", memory] as const)
     : (["fetch", { ...memory, fetching: true, startedAt: now }] as const);
 };
@@ -80,7 +83,7 @@ const readKeys = (url: URL, fetchKeys: FetchImplementation) =>
     try: () => {
       const remote = createRemoteJWKSet(url, {
         [customFetch]: fetchKeys,
-        timeoutDuration: Duration.toMillis(COOLDOWN_WITHOUT_KEYS),
+        timeoutDuration: Duration.toMillis(FETCH_TIMEOUT),
       });
 
       return remote
@@ -113,14 +116,19 @@ const refresh = Effect.fnUntraced(function* refresh(
   const outcome = yield* Effect.result(read);
   const at = yield* Clock.currentTimeMillis;
 
-  yield* Ref.update(memory, (before) => ({
-    ...before,
-    ...Result.match(outcome, {
-      onFailure: (fault) => ({ fault }),
-      onSuccess: (find) => ({ held: Option.some({ at, find }) }),
-    }),
-    fetching: before.startedAt !== startedAt && before.fetching,
-  }));
+  yield* Ref.update(memory, (before) =>
+    before.startedAt === startedAt
+      ? {
+          ...before,
+          ...Result.match(outcome, {
+            onFailure: (fault) => ({ fault }),
+            onSuccess: (find) => ({ held: Option.some({ at, find }) }),
+          }),
+          endedAt: at,
+          fetching: false,
+        }
+      : before
+  );
 });
 
 const findKey = Effect.fnUntraced(function* findKey(
@@ -168,6 +176,7 @@ export const issuerKeys = (
   const read = readKeys(new URL(address), fetchKeys);
 
   const memory = Ref.makeUnsafe<Memory>({
+    endedAt: Number.NEGATIVE_INFINITY,
     fault: keyFault(new errors.JWKSTimeout()),
     fetching: false,
     held: Option.none(),
