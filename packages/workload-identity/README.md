@@ -49,8 +49,8 @@ Pass the bare token, without `Bearer`. Build the key set once per process, becau
 
 **A flood of made-up tokens doesn't reach the issuer.** Anyone can send a token that names a key nobody published, and checking it means asking for the keys again. So:
 
-- Keys are read again after 10 minutes, or when a token names one we don't have. Never more than once every 30 seconds, counted from when a fetch starts, also when it fails.
-- While a fetch runs, everyone who needs it waits for that one.
+- Keys are read again after 10 minutes, or when a token names one we don't have. Never more than once every 30 seconds, counted from when a fetch starts, also when it fails. An abandoned fetch is the one exception.
+- While a fetch runs, everyone who needs it waits for that one, for up to 5 seconds. A fetch with no outcome by then counts as abandoned, because its caller may have hung up, and the next caller starts a new one. So strangers who keep hanging up can cause one every 5 seconds.
 - **If the issuer is down, the keys we hold keep working for an hour** from when they were read. A key that is withdrawn during such an outage works until then too.
 - Without any keys we try again after 5 seconds, and answer `IssuerKeysUnavailable` in between.
 - A brand-new signing key can be refused as `unknown-key` for up to 30 seconds.

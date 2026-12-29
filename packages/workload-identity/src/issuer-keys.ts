@@ -63,9 +63,12 @@ const nextStep = (memory: Memory, now: number) => {
     return ["wait", memory] as const;
   }
 
-  const cooldown = Option.isSome(usableAt(memory, now))
-    ? COOLDOWN
-    : COOLDOWN_WITHOUT_KEYS;
+  const abandoned = memory.fetching;
+
+  const cooldown =
+    !abandoned && Option.isSome(usableAt(memory, now))
+      ? COOLDOWN
+      : COOLDOWN_WITHOUT_KEYS;
 
   return within(memory.startedAt, cooldown, now)
     ? (["answer", memory] as const)

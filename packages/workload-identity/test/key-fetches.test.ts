@@ -206,6 +206,29 @@ describe("a real caller still gets in", () => {
     })
   );
 
+  it.live("a new key isn't kept out by a stranger who hangs up", () =>
+    Effect.gen(function* hungUp() {
+      const target = issuer("empty");
+      expect(yield* target.try(good)).toEqual(unknownKey);
+      target.state.reply = "abandoned";
+      yield* pass(COOLDOWN);
+
+      const stranger = yield* Effect.forkChild(target.try(madeUp));
+
+      yield* Effect.promise(() =>
+        vi.waitFor(() => {
+          expect(target.state.asked).toBe(2);
+        })
+      );
+
+      target.state.reply = "up";
+      yield* pass(COOLDOWN_WITHOUT_KEYS);
+      expect(yield* target.try(good)).toBe("in");
+      expect(target.state.asked).toBe(3);
+      yield* Fiber.interrupt(stranger);
+    })
+  );
+
   it.live("a fetch that was abandoned doesn't block the next caller", () =>
     Effect.gen(function* abandoned() {
       const target = issuer("abandoned");
