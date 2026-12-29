@@ -15,11 +15,13 @@ const pullRequestSecrets = new Set([
   "TURBO_REMOTE_CACHE_SIGNATURE_KEY",
 ]);
 
-const pullRequestEvents = new Set([
-  "pull_request",
-  "pull_request_target",
-  "merge_group",
-]);
+const ci = ".github/workflows/ci.yml";
+
+const nightly = ".github/workflows/main-uncached-nightly.yml";
+
+const publish = ".github/workflows/ratstack-publish.yml";
+
+const writerEnvironmentName = "turbo-cache-writer";
 
 const mainPushTerms = [
   "github.event_name == 'push'",
@@ -43,6 +45,7 @@ const Step = Schema.Struct({
 
 const Job = Schema.Struct({
   env: Schema.optional(JsonRecord),
+  environment: Schema.optional(Schema.Json),
   if: Condition,
   permissions: Schema.optional(Schema.Json),
   secrets: Schema.optional(Schema.Json),
@@ -53,7 +56,7 @@ const Job = Schema.Struct({
 
 const Workflow = Schema.Struct({
   env: Schema.optional(JsonRecord),
-  jobs: JsonRecord,
+  jobs: Schema.Record(Schema.String, JsonRecord),
   on: Schema.Json,
   permissions: Schema.optional(Schema.Json),
 });
@@ -236,11 +239,49 @@ const isMainPushGuard = (condition: JobCondition) => {
 
 const readOnlyPermissions = (permissions: Json | undefined) =>
   permissions === undefined ||
-  permissions === "read-all" ||
   (isRecord(permissions) &&
-    Object.values(permissions).every(
-      (level) => level === "read" || level === "none"
+    Object.entries(permissions).every(
+      ([scope, level]) =>
+        (scope === "contents" && level === "read") || level === "none"
     ));
+
+const isNpmPublish = (
+  file: string,
+  jobName: string,
+  job: typeof Job.Type,
+  on: Json
+) =>
+  file === publish &&
+  jobName === "publish" &&
+  job.environment === "npm" &&
+  JSON.stringify(on) === JSON.stringify({ push: { tags: ["ratstack-v*"] } }) &&
+  isRecord(job.permissions) &&
+  Object.keys(job.permissions).length === 2 &&
+  job.permissions.contents === "read" &&
+  job.permissions["id-token"] === "write";
+
+const isWriterJob = (
+  file: string,
+  jobName: string,
+  job: typeof Job.Type,
+  on: Json
+) => {
+  if (file === ci && jobName === "main") {
+    return pushFilter(on) === mainOnlyPush && isMainPushGuard(job.if);
+  }
+
+  const events = eventsOf(on);
+
+  return (
+    file === nightly &&
+    jobName === "checks" &&
+    events.length > 0 &&
+    events.every(
+      (event) => event === "schedule" || event === "workflow_dispatch"
+    ) &&
+    job.if === "github.ref == 'refs/heads/main'"
+  );
+};
 
 const envSecretFailures = (
   file: string,
@@ -255,55 +296,139 @@ const envSecretFailures = (
       : []
   );
 
-const pullRequestJobFailures = (
+const usesWriterEnvironment = (environment: Json | undefined) => {
+  const name = isRecord(environment) ? environment.name : environment;
+
+  return isString(name) && name.toLowerCase() === writerEnvironmentName;
+};
+
+const referencesWriter = (value: Json) =>
+  secretUse(value).names.includes("TURBO_TOKEN");
+
+const turboRun = /^pnpm[ \t]+turbo[ \t]+run(?:[ \t]+[\w./:=@-]+)+$/u;
+
+const isTurboWriterStep = ({ env, ...step }: typeof JsonRecord.Type) =>
+  isString(step.run) &&
+  turboRun.test(step.run.trim()) &&
+  step.uses === undefined &&
+  !referencesWriter(step) &&
+  isRecord(env) &&
+  Object.entries(env).every(
+    ([key, value]) => key === "TURBO_TOKEN" || !referencesWriter(value)
+  );
+
+const writerTokenFailures = (
+  where: string,
+  { steps, ...job }: typeof JsonRecord.Type
+) => {
+  const failures: string[] = [];
+
+  const misplaced = (location: string) =>
+    `${where} ${location} references \`secrets.TURBO_TOKEN\`. Only one Turbo invocation may receive the cache writer. Fix: put \`TURBO_TOKEN\` only in the step env for a single \`pnpm turbo run\` command.`;
+
+  if (referencesWriter(job)) {
+    failures.push(misplaced("outside its steps"));
+  }
+
+  let found = false;
+
+  for (const [index, step] of (isList(steps) ? steps : []).entries()) {
+    if (!isRecord(step) || !referencesWriter(step)) {
+      continue;
+    }
+
+    if (!found && isTurboWriterStep(step)) {
+      found = true;
+      continue;
+    }
+
+    const label = isString(step.name) ? step.name : String(index + 1);
+
+    failures.push(misplaced(`step \`${label}\``));
+  }
+
+  return failures;
+};
+
+const jobCredentialFailures = (
   file: string,
   jobName: string,
-  raw: Json,
+  raw: typeof JsonRecord.Type,
   job: typeof Job.Type,
-  workflowEnv: typeof JsonRecord.Type | undefined
+  workflow: typeof Workflow.Type
 ) => {
   const failures: string[] = [];
   const use = secretUse(raw);
   const where = `${file} job ${jobName}`;
+  const writer = isWriterJob(file, jobName, job, workflow.on);
+  const privilegedNames = new Set(outsidePullRequestAllowlist(use));
 
-  for (const name of new Set(outsidePullRequestAllowlist(use))) {
+  if (
+    writer &&
+    use.names.includes("TURBO_TOKEN") &&
+    !usesWriterEnvironment(job.environment)
+  ) {
     failures.push(
-      `${where} references \`secrets.${name}\` and can run on a pull request. GitHub sends every secret a job references to the runner when the job starts, before any step \`if:\` runs, so pull request code can read it. Fix: move the step into a job whose \`if:\` is \`github.event_name == 'push' && github.ref == 'refs/heads/main'\`, or use only \`TURBO_READER_TOKEN\` and \`TURBO_REMOTE_CACHE_SIGNATURE_KEY\`.`
+      `${where} requires \`environment: turbo-cache-writer\`. The Environment restricts the writer secret to the main branch. Fix: use \`environment: turbo-cache-writer\` on both main writers.`
+    );
+  }
+
+  for (const name of privilegedNames) {
+    if (writer && name === "TURBO_TOKEN") {
+      failures.push(...writerTokenFailures(where, raw));
+      continue;
+    }
+
+    failures.push(
+      `${where} references \`secrets.${name}\`. The only secret allowed beyond the two reader secrets is \`TURBO_TOKEN\` on the main CI and nightly writers. Fix: remove \`secrets.${name}\` or use \`TURBO_READER_TOKEN\` and \`TURBO_REMOTE_CACHE_SIGNATURE_KEY\` for cache reads.`
     );
   }
 
   if (use.dynamic) {
     failures.push(
-      `${where} reads the secrets context dynamically and can run on a pull request. An index such as \`toJSON(secrets)\` or \`secrets[expr]\` can reach the writer token, and its target can't be checked. Fix: name each secret literally, as in \`secrets.TURBO_READER_TOKEN\`.`
+      `${where} reads the secrets context dynamically. An index such as \`toJSON(secrets)\` or \`secrets[expr]\` can reach the writer token, and its target can't be checked. Fix: name each secret literally, as in \`secrets.TURBO_READER_TOKEN\`.`
     );
   }
 
   if (use.unterminated) {
     failures.push(
-      `${where} has an expression that opens with \`\${{\` and never closes, and can run on a pull request. Its secret references can't be read, so the check fails closed. Fix: close the expression with \`}}\`.`
+      `${where} has an expression that opens with \`\${{\` and never closes. Its secret references can't be read, so the check fails closed. Fix: close the expression with \`}}\`.`
     );
   }
 
   if (job.secrets !== undefined) {
     failures.push(
-      `${where} passes secrets to a called workflow and can run on a pull request. The called workflow runs with them on the same pull request code. Fix: remove \`secrets:\` from \`${jobName}\`, or guard the job with \`github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
+      `${where} passes secrets to a called workflow. The called workflow could receive the cache writer. Fix: remove \`secrets:\` from \`${jobName}\`.`
     );
   }
 
   if (job.uses !== undefined && job.with !== undefined) {
     failures.push(
-      `${where} passes inputs to a called workflow and can run on a pull request. The inputs are outside this test's view of the called workflow. Fix: remove \`with:\` from \`${jobName}\`, or guard the job with \`github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
+      `${where} passes inputs to a called workflow. The called workflow can forward them outside the checked job. Fix: remove \`with:\` from \`${jobName}\`.`
     );
   }
 
-  if (!readOnlyPermissions(job.permissions)) {
+  if (
+    !readOnlyPermissions(job.permissions) &&
+    !isNpmPublish(file, jobName, job, workflow.on)
+  ) {
     failures.push(
-      `${where} widens its token permissions to ${JSON.stringify(job.permissions)} and can run on a pull request. Pull request code would hold a token that writes to the repository. Fix: set \`permissions\` in \`${jobName}\` to \`read\` or \`none\` values only.`
+      `${where} widens its token permissions to ${JSON.stringify(job.permissions)}. Only npm publishing needs an identity token. Fix: inherit \`permissions: { contents: read }\` in \`${jobName}\`.`
+    );
+  }
+
+  if (writer) {
+    return failures;
+  }
+
+  if (usesWriterEnvironment(job.environment)) {
+    failures.push(
+      `${where} requests the cache writer environment outside a main writer job. Only main CI and the nightly can use it. Fix: remove \`environment: turbo-cache-writer\` from \`${jobName}\`.`
     );
   }
 
   const turboCache = [
-    workflowEnv,
+    workflow.env,
     job.env,
     ...(job.steps ?? []).map((step) => step.env),
   ]
@@ -314,7 +439,7 @@ const pullRequestJobFailures = (
 
   for (const value of turboCache.filter((cache) => remoteWrite.test(cache))) {
     failures.push(
-      `${where} sets \`TURBO_CACHE\` to ${value} and can run on a pull request. Pull request runs read the remote cache; they never upload to it. Fix: set \`TURBO_CACHE: local:rw,remote:r\` in \`${jobName}\`.`
+      `${where} sets \`TURBO_CACHE\` to ${value}. Only the two main jobs may upload artifacts. Fix: set \`TURBO_CACHE: local:rw,remote:r\` in \`${jobName}\`.`
     );
   }
 
@@ -323,12 +448,6 @@ const pullRequestJobFailures = (
 
 const auditWorkflow = (file: string, source: string) => {
   const workflow = decodeWorkflow(parse(source));
-
-  const events = eventsOf(workflow.on);
-
-  const pullRequests = events.some((event) => pullRequestEvents.has(event));
-
-  const pushOnlyMain = pushFilter(workflow.on) === mainOnlyPush;
 
   const failures: string[] = [];
 
@@ -359,29 +478,10 @@ const auditWorkflow = (file: string, source: string) => {
       );
     }
 
-    failures.push(...envSecretFailures(file, `job ${jobName}`, job.env));
-
-    const guarded = isMainPushGuard(job.if);
-
-    if (pullRequests && !guarded) {
-      failures.push(
-        ...pullRequestJobFailures(file, jobName, raw, job, workflow.env)
-      );
-    }
-
-    const use = secretUse(raw);
-
-    const privileged =
-      outsidePullRequestAllowlist(use).length > 0 ||
-      use.dynamic ||
-      use.unterminated ||
-      job.secrets !== undefined;
-
-    if (privileged && events.includes("push") && !(pushOnlyMain && guarded)) {
-      failures.push(
-        `${file} job ${jobName} holds a secret outside the pull request allowlist on a push trigger that is not limited to \`main\` by both \`on.push\` and the job guard. Worker branches live in this repository, so a push to one would run unreviewed code with that secret. Fix: set \`on.push\` to \`branches: [main]\` and guard the job with \`if: github.event_name == 'push' && github.ref == 'refs/heads/main'\`.`
-      );
-    }
+    failures.push(
+      ...envSecretFailures(file, `job ${jobName}`, job.env),
+      ...jobCredentialFailures(file, jobName, raw, job, workflow)
+    );
   }
 
   return failures;
@@ -390,10 +490,6 @@ const auditWorkflow = (file: string, source: string) => {
 const workflowFiles = globSync(".github/workflows/*.{yml,yaml}", {
   cwd: repoRoot,
 }).toSorted();
-
-const ci = ".github/workflows/ci.yml";
-
-const nightly = ".github/workflows/main-uncached-nightly.yml";
 
 const sourceOf = (file: string) =>
   readFileSync(path.join(repoRoot, file), "utf-8");
@@ -423,6 +519,10 @@ const mainGuard =
 
 const writerFailure = "references `secrets.TURBO_TOKEN`";
 
+const writerEnvironment = "    environment: turbo-cache-writer\n";
+
+const nightlyGuard = "    if: github.ref == 'refs/heads/main'\n";
+
 const expectFenceMessages = (failures: readonly string[]) => {
   for (const failure of failures) {
     expect(fenceMessage(failure), failure).toBeDefined();
@@ -436,7 +536,7 @@ describe("GitHub workflow credentials", () => {
   });
 
   it.each(workflowFiles)(
-    "%s keeps writer secrets away from pull request code",
+    "%s limits cache writers to protected main jobs",
     (file) => {
       const failures = auditWorkflow(file, sourceOf(file));
 
@@ -446,6 +546,122 @@ describe("GitHub workflow credentials", () => {
   );
 
   it.each([
+    {
+      name: "the writer token moved to dependency installation",
+      file: nightly,
+      replace: sourceOf(nightly)
+        .replace(writerLine, readerLine)
+        .replace(
+          "      - name: Install dependencies\n",
+          `      - name: Install dependencies\n        env:\n          ${writerLine}\n`
+        ),
+      fails: "step `Install dependencies` references `secrets.TURBO_TOKEN`",
+    },
+    {
+      name: "a step that runs another command alongside Turbo",
+      file: nightly,
+      from: "run: pnpm turbo run",
+      to: "run: pnpm install && pnpm turbo run",
+      fails:
+        "step `Check and test without cache reads` references `secrets.TURBO_TOKEN`",
+    },
+    {
+      name: "an action input that also receives the writer",
+      file: nightly,
+      from: "          ref: main\n",
+      to: `          ref: main\n          token: ${expression("secrets['TURBO_TOKEN']")}\n`,
+      fails: "step `Check out main` references `secrets.TURBO_TOKEN`",
+    },
+    {
+      name: "a second Turbo invocation with the writer token",
+      file: nightly,
+      from: "      - name: Report Turbo cache story\n",
+      to: `      - name: Another build\n        run: pnpm turbo run build\n        env:\n          ${writerLine}\n      - name: Report Turbo cache story\n`,
+      fails: "step `Another build` references `secrets.TURBO_TOKEN`",
+    },
+    {
+      name: "the writer token passed to another variable on the Turbo step",
+      file: nightly,
+      from: writerLine,
+      to: `${writerLine}\n          EXTRA: ${expression("secrets.TURBO_TOKEN")}`,
+      fails:
+        "step `Check and test without cache reads` references `secrets.TURBO_TOKEN`",
+    },
+    {
+      name: "the writer environment requested by name on a cold clone",
+      file: nightly,
+      from: "  cold-clone:\n",
+      to: "  cold-clone:\n    environment: { name: turbo-cache-writer }\n",
+      fails: "requests the cache writer environment",
+    },
+    {
+      name: "an unrelated secret on a guarded main push",
+      file: ci,
+      replace: `on:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  build:\n    ${mainGuard}\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        env:\n          KEY: ${expression("secrets.EXAMPLE_TOKEN")}\n`,
+      fails: "Fix: remove `secrets.EXAMPLE_TOKEN`",
+    },
+    {
+      name: "a main writer without the protected environment",
+      file: ci,
+      from: writerEnvironment,
+      to: "",
+      fails: "requires `environment: turbo-cache-writer`",
+    },
+    {
+      name: "a nightly writer with another environment",
+      file: nightly,
+      from: writerEnvironment,
+      to: "    environment: preview\n",
+      fails: "requires `environment: turbo-cache-writer`",
+    },
+    {
+      name: "a nightly dispatch from any ref despite checking out main",
+      file: nightly,
+      from: nightlyGuard,
+      to: "",
+      fails: writerFailure,
+    },
+    {
+      name: "a nightly guard that allows every manual start",
+      file: nightly,
+      from: nightlyGuard,
+      to: "    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'\n",
+      fails: writerFailure,
+    },
+    {
+      name: "another event on the nightly writer",
+      file: nightly,
+      from: "  workflow_dispatch:\n",
+      to: "  workflow_dispatch:\n  pull_request_target:\n",
+      fails: writerFailure,
+    },
+    {
+      name: "a manual job with a computed secret",
+      file: nightly,
+      from: "        run: bash scripts/acceptance-cold-clone.sh",
+      to: `          KEY: ${expression("secrets[inputs.key]")}\n        run: bash scripts/acceptance-cold-clone.sh`,
+      fails: "reads the secrets context dynamically",
+    },
+    {
+      name: "a writer in an unrelated manual workflow",
+      file: ".github/workflows/manual.yml",
+      replace: `on: workflow_dispatch\npermissions:\n  contents: read\njobs:\n  checks:\n${nightlyGuard}${writerEnvironment}    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm turbo run build --summarize\n        env:\n          ${writerLine}\n`,
+      fails: writerFailure,
+    },
+    {
+      name: "a dispatch job that widens its token",
+      file: nightly,
+      from: "  cold-clone:\n",
+      to: "  cold-clone:\n    permissions: write-all\n",
+      fails: "widens its token permissions",
+    },
+    {
+      name: "an npm identity token outside the release tag trigger",
+      file: publish,
+      from: '    tags: ["ratstack-v*"]',
+      to: "    branches: [release]",
+      fails: "widens its token permissions",
+    },
     {
       name: "a write-all default token",
       file: ci,
@@ -626,19 +842,19 @@ describe("GitHub workflow credentials", () => {
       file: ci,
       from: "    branches: [main]\n",
       to: "    branches: [main, 'worker/**']\n",
-      fails: "is not limited to `main`",
+      fails: writerFailure,
     },
     {
       name: "a push-only workflow that hands every secret to a called workflow",
       file: ci,
       replace: `on:\n  push:\npermissions:\n  contents: read\njobs:\n  call:\n    uses: ${calledWorkflow}\n    secrets: inherit\n`,
-      fails: "is not limited to `main`",
+      fails: "passes secrets to a called workflow",
     },
     {
       name: "an unguarded writer job in a workflow that only runs on main pushes",
       file: ci,
       replace: `on:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        env:\n          ${writerLine}\n`,
-      fails: "is not limited to `main`",
+      fails: writerFailure,
     },
     {
       name: "a called workflow that inherits every secret",
@@ -686,6 +902,16 @@ describe("GitHub workflow credentials", () => {
 
     expectFenceMessages(failures);
     expect(failures.some((failure) => failure.includes(fails))).toBe(true);
+  });
+
+  it("accepts an object naming the protected environment on a main writer", () => {
+    expect(
+      plant(
+        ci,
+        writerEnvironment,
+        "    environment: { name: turbo-cache-writer }\n"
+      )
+    ).toStrictEqual([]);
   });
 
   it("accepts a container action pinned to a digest", () => {
