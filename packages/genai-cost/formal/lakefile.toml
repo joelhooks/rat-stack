@@ -1,0 +1,9 @@
+name = "genai-cost"
+defaultTargets = ["GenAiCost", "genai-cost-oracle"]
+
+[[lean_lib]]
+name = "GenAiCost"
+
+[[lean_exe]]
+name = "genai-cost-oracle"
+root = "Oracle"
