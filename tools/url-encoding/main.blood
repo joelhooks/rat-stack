@@ -1,0 +1,35 @@
+namespace urls
+
+fn is_hex(c: u8) -> bool {
+    (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f')
+}
+
+fn unescaped(c: u8) -> bool {
+    (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        c is '-' | '_' | '.' | '!' | '~' | '*' | '\'' | '(' | ')' |
+            ';' | ',' | '/' | '?' | ':' | '@' | '&' | '=' | '+' | '$' | '#'
+}
+
+@export("encode")
+pub fn encode(input: [u8], mut output: [u8]) -> u32 {
+    if input.len() > output.len() / 3 { return 0 }
+    let hex = "0123456789ABCDEF"
+    let written: u64 = 0
+    for i in 0..input.len() {
+        let c = input[i]
+        let escaped = c == '%' && i + 2 < input.len() &&
+            is_hex(input[i + 1]) && is_hex(input[i + 2])
+        if unescaped(c) || escaped {
+            output[written] = c
+            written += 1
+        } else {
+            output[written] = '%'
+            output[written + 1] = hex.byte((c / 16).to_u64())
+            output[written + 2] = hex.byte((c % 16).to_u64())
+            written += 3
+        }
+    }
+    written.to_u32()
+}
+
+pub fn main() -> u8 { 0 }
