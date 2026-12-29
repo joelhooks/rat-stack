@@ -19,7 +19,7 @@ export const buildNews = Effect.fn("CreatorNews.build")(function* buildNews(
   const card =
     publication.card === undefined
       ? undefined
-      : yield* buildCard(publication.card, publication, selected?.lead.entry);
+      : yield* buildCard(publication.card, publication, selected?.lead);
 
   return renderEdition(stories, publication, selected, card);
 });

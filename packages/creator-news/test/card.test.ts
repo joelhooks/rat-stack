@@ -10,6 +10,7 @@ import { writeNews } from "../src/node.js";
 import {
   fullPublication,
   fullSnapshot,
+  previous,
   sampleEdition,
   selections,
 } from "./curated.js";
@@ -185,6 +186,39 @@ it.layer(NodeServices.layer)("edition card", (test) => {
         expect([...plain.keys()].some((key) => key.endsWith(".png"))).toBe(
           false
         );
+      })
+  );
+
+  test.effect(
+    "identifies a release lead in both the artwork and its image descriptions",
+    () =>
+      Effect.gen(function* releaseCard() {
+        const card = yield* newsCard(base);
+        const publication = { ...fullPublication, card };
+
+        const edition = JSON.stringify(
+          selections.map((entry) =>
+            entry.section === "lead" ? { ...entry, url: previous.url } : entry
+          )
+        );
+
+        const release = yield* buildNews(fullSnapshot, publication, edition);
+
+        const earlier = yield* buildNews(
+          fullSnapshot.replaceAll("1.2.2", "1.2.1"),
+          publication,
+          edition.replaceAll("1.2.2", "1.2.1")
+        );
+
+        const image = [...release.keys()].find((key) => key.endsWith(".png"));
+        expect(image).toBeDefined();
+        expect([...earlier.keys()]).not.toContain(image);
+
+        for (const key of ["og:image:alt", "twitter:image:alt"]) {
+          expect(release.get("index.html")?.body).toContain(
+            `"${key}" content="Field News, 2026-03-01 · Loom 1.2.2 · Start with the smallest table"`
+          );
+        }
       })
   );
 

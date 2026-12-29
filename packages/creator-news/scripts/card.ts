@@ -43,11 +43,33 @@ const draw = (
         letterSpacing: -size * 0.018,
         lineHeight: 1.02,
         wordBreak: "break-word",
+        textWrap: "balance",
         width,
       },
       brief.headline,
       "headline"
     );
+
+    const release =
+      brief.release === undefined
+        ? []
+        : [
+            block(
+              {
+                width,
+                fontFamily: "Inter Tight",
+                fontSize: 36,
+                fontWeight: 800,
+                lineHeight: 1.1,
+                marginBottom: 12,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              },
+              brief.release,
+              "release"
+            ),
+          ];
 
     const tree = block(
       {
@@ -75,7 +97,7 @@ const draw = (
         ]),
         block(
           { height: 406, flexDirection: "column", justifyContent: "center" },
-          title
+          [...release, title]
         ),
         block({ ...row, borderTop: rule }, [
           block(
@@ -101,7 +123,7 @@ const draw = (
         }
       },
     }).then((svg) =>
-      height > 352 && size > 24
+      height > (brief.release === undefined ? 352 : 300) && size > 24
         ? render(Math.floor(size * 0.91))
         : rasterize(svg)
     );

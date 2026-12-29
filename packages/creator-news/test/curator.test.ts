@@ -90,6 +90,8 @@ it.effect.prop(
       ).pipe(Effect.flip);
 
       expect(failure.reason).toBe("selection");
+      expect(failure.message).toContain(`row ${index + 1}, url`);
+      expect(failure.message).toMatch(/snapshot/u);
     })
 );
 
@@ -98,6 +100,7 @@ it.effect(
   () =>
     Effect.gen(function* curatedExport() {
       const result = yield* curate(readingText, proposalText);
+      expect(result.warnings).toEqual([]);
       expect(result.citations).toHaveLength(6);
       expect(result.citations[0]?.passage).toBe(evidence[0]?.notes);
       expect(result.cut_log).toEqual(
@@ -143,8 +146,118 @@ it.effect(
         "passages.json",
         "edition.json",
         "reading.json",
+        "warnings.json",
       ]) {
         expect(files.has(name)).toBe(false);
+      }
+    })
+);
+
+it.effect.prop(
+  "keeps technical copy escaped and review warnings outside the four published fields",
+  {
+    term: Arbitrary.schema(
+      Schema.Literals([
+        "private",
+        "internal",
+        "password",
+        "customer",
+        "localhost",
+        "credentials",
+        "intranet",
+        "confidential",
+      ])
+    ),
+    field: Arbitrary.schema(Schema.Literals(["headline", "take"])),
+  },
+  ({ term, field }) =>
+    Effect.gen(function* reviewDraft() {
+      const technical = `The ${term} flag accepts \`Array<string>\` in \`@loom/editor\`.`;
+      const draft = yield* curate(readingText, alter({ [field]: technical }));
+      expect(draft.warnings).toHaveLength(1);
+      expect(draft.warnings[0]).toMatchObject({ row: 2, field });
+      expect(draft.warnings[0]?.rule).toMatch(/public/iu);
+      expect(JSON.stringify(draft.warnings)).not.toContain("@loom/editor");
+
+      const files = yield* buildNews(
+        fullSnapshot,
+        fullPublication,
+        draft.edition
+      );
+
+      for (const name of ["index.html", "feed.xml"]) {
+        const body = files.get(name)?.body;
+        expect(body).toContain("Array&lt;string&gt;");
+        expect(body).toContain("@loom/editor");
+        expect(body).not.toContain("Array<string>");
+      }
+
+      expect(files.has("warnings.json")).toBe(false);
+      expect(draft.edition).not.toMatch(/"warnings"|"rule"|"passage"/u);
+    })
+);
+
+it.effect(
+  "locates copy, section and evidence failures without disclosing the input",
+  () =>
+    Effect.gen(function* privateDiagnostics() {
+      for (const [reading, proposal, match] of [
+        [
+          readingText,
+          alter({ headline: "An exciting DO_NOT_COPY" }),
+          /proposal row 2, headline.*hype/iu,
+        ],
+        [
+          readingText,
+          alter({ take: "https://journal.example/DO_NOT_COPY" }),
+          /proposal row 2, take.*link/iu,
+        ],
+        [
+          readingText,
+          alter({ passage: "DO_NOT_COPY anywhere" }),
+          /proposal row 2, passage.*source/iu,
+        ],
+        [
+          changeSource({ title: "DO_NOT_COPY" }),
+          proposalText,
+          /reading list row 2, title.*snapshot/iu,
+        ],
+        [
+          changeSource({ notes: "DO_NOT_COPY" }),
+          proposalText,
+          /proposal row 2, passage.*source/iu,
+        ],
+        [
+          changeSource({ notes: "DO_NOT_COPY".repeat(30_000) }),
+          proposalText,
+          /reading list row 2, notes.*300/iu,
+        ],
+      ] as const) {
+        const error = yield* curate(reading, proposal).pipe(Effect.flip);
+        expect(error.message).toMatch(match);
+        expect(error.message + JSON.stringify(error)).not.toContain(
+          "DO_NOT_COPY"
+        );
+      }
+
+      for (const [plan, match] of [
+        [selections.slice(0, -1), /row 6, section.*shipping/iu],
+        [
+          selections.filter((entry) => entry.url !== review.url),
+          /row 5, section.*four.*six/iu,
+        ],
+        [mutate(1, { section: "lead" }), /row 2, section.*pick/iu],
+        [mutate(0, { take: "Incomplete." }), /row 1, take.*two.*three/iu],
+        [mutate(5, { url: previous.url }), /row 6, url.*latest/iu],
+        [mutate(5, { headline: "Unrelated" }), /row 6, headline.*version/iu],
+      ] as const) {
+        const error = yield* buildNews(
+          fullSnapshot,
+          fullPublication,
+          JSON.stringify(plan)
+        ).pipe(Effect.flip);
+
+        expect(error.message).toMatch(match);
       }
     })
 );
@@ -269,7 +382,22 @@ it.effect(
         mutate(0, { take: "Too. Many. Short. Sentences." }),
         mutate(1, { headline: "An exciting game-changing update" }),
         mutate(2, { take: "Open https://journal.example/elsewhere" }),
-        mutate(3, { take: "An internal document." }),
+        ...[
+          "Contact person@example.org",
+          "See www.journal.example/articles",
+          "Use the dev.intranet service",
+          "Try localhost:8080",
+          "Use 192.168.0.1",
+          "Read the file ~/drafts/notes",
+          "Read the file /tmp/notes",
+          "The password=DO_NOT_COPY value changes",
+          "A setting called SESSION_TOKEN=DO_NOT_COPY",
+          'A value named "apiKey": "DO_NOT_COPY"',
+          "The token: DO_NOT_COPY",
+        ].flatMap((copy) => [
+          mutate(3, { take: copy }),
+          mutate(1, { headline: copy }),
+        ]),
         mutate(3, { take: "Just a line. Then another." }),
         mutate(3, { take: "First\nSecond" }),
         mutate(4, { notes: "DO_NOT_COPY" }),

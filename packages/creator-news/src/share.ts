@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 
-import type { EditionEntry } from "./edition.js";
+import type { Selection } from "./edition.js";
 import { publicLink } from "./snapshot.js";
 import type { Publication } from "./snapshot.js";
 
@@ -8,6 +8,7 @@ export interface CardBrief {
   readonly publication: string;
   readonly date: string;
   readonly headline: string;
+  readonly release: string | undefined;
   readonly editor: string | undefined;
 }
 
@@ -40,7 +41,7 @@ export class InvalidShareCard extends Schema.TaggedError<
 export const buildCard = Effect.fn("CreatorNews.card")(function* buildCard(
   card: NewsCard,
   { name, editor, updated }: Publication,
-  lead?: EditionEntry
+  lead?: Selection
 ) {
   const { baseUrl } = card;
 
@@ -50,10 +51,25 @@ export const buildCard = Effect.fn("CreatorNews.card")(function* buildCard(
 
   const publication = `${name} News`;
   const date = updated.slice(0, 10);
-  const headline = lead?.headline ?? "Creator updates and project releases";
+
+  const headline =
+    lead?.entry.headline ?? "Creator updates and project releases";
+
+  const release =
+    lead?.story.kind === "Releases" && lead.story.headline !== headline
+      ? lead.story.headline
+      : undefined;
+
+  const brief = {
+    publication,
+    date,
+    headline,
+    editor,
+    release,
+  };
 
   const { png, digest } = yield* Effect.tryPromise({
-    try: () => card.render({ publication, date, headline, editor }),
+    try: () => card.render(brief),
     catch: () => new InvalidShareCard({ reason: "image" }),
   });
 
@@ -64,7 +80,9 @@ export const buildCard = Effect.fn("CreatorNews.card")(function* buildCard(
   return {
     baseUrl,
     filename: `share-${digest}.png`,
-    alt: `${publication}, ${date} · ${headline}`,
+    alt: [`${publication}, ${date}`, release, headline]
+      .filter(Boolean)
+      .join(" · "),
     png,
   } satisfies ShareCard;
 });

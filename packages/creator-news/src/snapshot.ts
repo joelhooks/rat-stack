@@ -1,5 +1,12 @@
 import { DateTime, Effect, Option, Schema } from "effect";
 
+import {
+  explain,
+  inputFields,
+  inputProblem,
+  rules,
+  strictInput,
+} from "./input.js";
 import type { NewsCard } from "./share.js";
 
 const timestamp = Schema.String.check(
@@ -12,9 +19,17 @@ const timestamp = Schema.String.check(
   )
 );
 
+const joinedEmoji =
+  /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?\u200D(?=\p{Extended_Pictographic})/gu;
+
+const controls = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\uFFFE\uFFFF]/u;
+
 export const singleLine = Schema.NonEmptyString.check(
-  Schema.isTrimmed(),
-  Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\uFFFE\uFFFF]+$/u)
+  Schema.isTrimmed({ message: rules.line }),
+  Schema.makeFilter(
+    (text) => !controls.test(text.replaceAll(joinedEmoji, "")),
+    { message: rules.line }
+  )
 );
 
 export const publicLink = (value: string) => {
@@ -73,19 +88,18 @@ export interface Publication {
 export class InvalidSnapshot extends Schema.TaggedError<
   InvalidSnapshot,
   { readonly brand: unique symbol }
->()("InvalidSnapshot", { reason: Schema.Literals(["format", "source"]) }) {
+>()("InvalidSnapshot", {
+  reason: Schema.Literals(["format", "source"]),
+  ...inputFields,
+}) {
   override get message() {
-    return this.reason === "source"
-      ? "A news item does not match an approved source."
-      : "Expected a JSON array of five-field news items with UTC dates.";
+    return explain("Snapshot", this);
   }
 }
 
-const decode = Schema.decodeUnknownOption(
+const decode = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Array(NewsItemSchema)),
-  {
-    onExcessProperty: "error",
-  }
+  strictInput
 );
 
 export interface Story {
@@ -96,29 +110,23 @@ export interface Story {
   readonly links: readonly NewsItem[];
 }
 
-const versionAtEnd = /(?:@|%40|\/|-)v?(?<version>\d+\.\d+\.\d+(?:-[\w.-]+)?)$/u;
-
-const resolve = (row: NewsItem, rules: readonly SourceRule[]) => {
-  const { hostname, pathname, search } = new URL(row.url);
-
-  return rules.find(
-    (rule) =>
-      rule.creator === row.creator_slug &&
-      rule.source === row.source &&
-      rule.host === hostname &&
-      rule.accepts(pathname + search)
-  );
-};
+const versionAtEnd =
+  /(?:@|%40|\/|-)v?(?<version>\d+\.\d+(?:\.\d+)?(?:-[\w-]+(?:\.[\w-]+)*)?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?)$/u;
 
 const newest = (a: NewsItem, b: NewsItem) =>
   b.published_at.localeCompare(a.published_at) ||
   a.url.localeCompare(b.url, "en");
 
-const storyFor = (item: NewsItem, source: SourceRule): Story | undefined => {
+const storyFor = (
+  item: NewsItem,
+  source: SourceRule,
+  path: string
+): Story | undefined => {
   const base = { item, source, links: [item] };
 
   if (item.source === "github" || item.source === "npm") {
-    const version = versionAtEnd.exec(item.url)?.groups?.version;
+    const version = versionAtEnd.exec(path.replaceAll(/%2B/giu, "+"))?.groups
+      ?.version;
 
     if (source.project === undefined || version === undefined) {
       return undefined;
@@ -140,21 +148,67 @@ const storyFor = (item: NewsItem, source: SourceRule): Story | undefined => {
 
 export const readStories = Effect.fn("CreatorNews.readStories")(
   function* readStories(input: string, publication: Publication) {
-    const rows = decode(input);
+    const rows = yield* decode(input).pipe(
+      Effect.mapError(
+        (error) =>
+          new InvalidSnapshot({ reason: "format", ...inputProblem(error) })
+      )
+    );
 
-    if (Option.isNone(rows)) {
-      return yield* new InvalidSnapshot({ reason: "format" });
+    const approved: Story[] = [];
+
+    for (const [index, row] of rows.entries()) {
+      const { hostname, pathname, search } = new URL(row.url);
+
+      const creator = publication.sources.filter(
+        (rule) => rule.creator === row.creator_slug
+      );
+
+      if (creator.length === 0) {
+        return yield* new InvalidSnapshot({
+          reason: "source",
+          row: index + 1,
+          field: "creator_slug",
+          rule: "Choose an approved creator.",
+        });
+      }
+
+      const sources = creator.filter((rule) => rule.source === row.source);
+
+      const source = sources.find(
+        (rule) => rule.host === hostname && rule.accepts(pathname + search)
+      );
+
+      if (!source) {
+        return yield* new InvalidSnapshot({
+          reason: "source",
+          row: index + 1,
+          field: sources.length === 0 ? "source" : "url",
+          rule:
+            sources.length === 0
+              ? "Choose an approved source for this creator."
+              : "Use an approved host and path with its approved query.",
+        });
+      }
+
+      const story = storyFor(row, source, pathname);
+
+      if (!story) {
+        return yield* new InvalidSnapshot({
+          reason: "source",
+          row: index + 1,
+          field: "url",
+          rule: "Name the project in its source rule and end the release path with a version such as v2.0 or 1.2.3+7.",
+        });
+      }
+
+      approved.push(story);
     }
 
     const stories = new Map<string, Story>();
 
-    for (const row of rows.value.toSorted(newest)) {
-      const rule = resolve(row, publication.sources);
-      const story = rule && storyFor(row, rule);
-
-      if (!story) {
-        return yield* new InvalidSnapshot({ reason: "source" });
-      }
+    for (const story of approved.toSorted((a, b) => newest(a.item, b.item))) {
+      const row = story.item;
 
       const key =
         story.kind === "Releases"

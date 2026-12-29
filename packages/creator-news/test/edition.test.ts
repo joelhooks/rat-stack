@@ -12,6 +12,9 @@ import {
   video,
 } from "./fixture.js";
 
+const renderTitle = (title: string) =>
+  buildNews(JSON.stringify([video, { ...article, title }]), publication);
+
 it.effect.prop(
   "refuses the whole edition if any item has an extra field without returning its value",
   { suffix: Arbitrary.schema(Schema.String) },
@@ -20,13 +23,57 @@ it.effect.prop(
       const result = yield* buildNews(
         JSON.stringify([
           video,
-          { ...article, [`extra_${suffix}`]: "DO_NOT_COPY" },
+          { ...article, [`HIDDEN_KEY_${suffix}`]: "DO_NOT_COPY" },
         ]),
         publication
       ).pipe(Effect.flip);
 
       expect(result.reason).toBe("format");
-      expect(JSON.stringify(result)).not.toContain("DO_NOT_COPY");
+      expect(result.message).toMatch(/snapshot row 2.*extra field/iu);
+      expect(result.message + JSON.stringify(result)).not.toMatch(
+        /DO_NOT_COPY|HIDDEN_KEY/u
+      );
+    })
+);
+
+it.effect.prop(
+  "preserves joined emoji in public titles and refuses other invisible controls at the input row",
+  {
+    emoji: Arbitrary.schema(
+      Schema.Literals(["👩‍💻", "👨‍👩‍👧", "🏴‍☠️", "👩🏽‍🚀", "🏳️‍⚧️", "❤️‍🔥"])
+    ),
+    control: Arbitrary.schema(
+      Schema.Literals([
+        "\u200B",
+        "\u200C",
+        "\u200D",
+        "\u202A",
+        "\u202B",
+        "\u202C",
+        "\u202D",
+        "\u202E",
+        "\u2066",
+        "\u2067",
+        "\u2068",
+        "\u2069",
+      ])
+    ),
+  },
+  ({ emoji, control }) =>
+    Effect.gen(function* checkTitle() {
+      const title = `Pairing ${emoji} today`;
+      const files = yield* renderTitle(title);
+      expect(files.get("index.html")?.body).toContain(title);
+      expect(files.get("feed.xml")?.body).toContain(title);
+
+      for (const invalid of [
+        `a${control}b`,
+        `${emoji}${control}b`,
+        `a${control}${emoji}`,
+      ]) {
+        const error = yield* renderTitle(invalid).pipe(Effect.flip);
+        expect(error.message).toMatch(/snapshot row 2.*title.*control/iu);
+      }
     })
 );
 
@@ -74,6 +121,42 @@ it.effect(
     })
 );
 
+it.effect(
+  "reports the original field and rule without reflecting malformed values",
+  () =>
+    Effect.gen(function* locateInput() {
+      for (const [change, rule] of [
+        [{ source: "DO_NOT_COPY" }, /source.*blog/iu],
+        [{ source: "youtube" }, /source.*approved/iu],
+        [{ creator_slug: "unlisted" }, /creator_slug.*approved/iu],
+        [{ url: "https://journal.example/DO_NOT_COPY" }, /url.*path/iu],
+        [{ url: "http://journal.example/DO_NOT_COPY" }, /url.*https/iu],
+        [{ published_at: "DO_NOT_COPY" }, /published_at.*utc/iu],
+        [{ title: "a".repeat(221) }, /title.*220/iu],
+      ] as const) {
+        const error = yield* buildNews(
+          JSON.stringify([video, tag, { ...article, ...change }]),
+          publication
+        ).pipe(Effect.flip);
+
+        expect(error.message).toMatch(/snapshot row 3/iu);
+        expect(error.message).toMatch(rule);
+        expect(error.message + JSON.stringify(error)).not.toContain(
+          "DO_NOT_COPY"
+        );
+      }
+
+      const malformed = yield* buildNews('{"DO_NOT_COPY":', publication).pipe(
+        Effect.flip
+      );
+
+      expect(malformed.message).toMatch(/JSON array/u);
+      expect(malformed.message + JSON.stringify(malformed)).not.toContain(
+        "DO_NOT_COPY"
+      );
+    })
+);
+
 it.effect.prop(
   "combines a project version across registries, preserves both links, and keeps a different version",
   {
@@ -81,23 +164,48 @@ it.effect.prop(
       Schema.Int.check(Schema.isBetween({ minimum: 4, maximum: 9999 }))
     ),
     reverse: Arbitrary.schema(Schema.Boolean),
+    format: Arbitrary.schema(
+      Schema.Literals(["minor", "patch", "build", "preview"])
+    ),
   },
-  ({ patch, reverse }) =>
+  ({ patch, reverse, format }) =>
     Effect.gen(function* releaseIdentity() {
-      const value = `1.2.${patch}`;
+      const value = {
+        minor: `2.${patch}`,
+        patch: `1.2.${patch}`,
+        build: `1.2.3+${patch}`,
+        preview: `1.2.3-rc.2+build.${patch}`,
+      }[format];
 
       const next = {
         ...tag,
-        url: `https://code.example/open/loom/releases/tag/v${value}`,
+        url: `https://code.example/open/loom/releases/tag/v${encodeURIComponent(value)}`,
         title: `v${value}`,
         published_at: "2025-07-31T01:00:00.000Z",
       };
 
-      const rows = [version, tag, next, version];
+      const registry = {
+        ...version,
+        url: `https://registry.example/package/loom/v/${value}`,
+      };
+
+      const rows = [version, tag, next, version, registry];
 
       const files = yield* buildNews(
         JSON.stringify(reverse ? rows.toReversed() : rows),
-        publication
+        {
+          ...publication,
+          sources: [
+            ...publication.sources,
+            ...[next, registry].map((row) => ({
+              creator: row.creator_slug,
+              source: row.source,
+              host: new URL(row.url).hostname,
+              accepts: (path: string) => path === new URL(row.url).pathname,
+              project: "Loom",
+            })),
+          ],
+        }
       );
 
       const page = String(files.get("index.html")?.body ?? "");
@@ -109,6 +217,7 @@ it.effect.prop(
       expect(atom).toContain(`href="${version.url}"`);
       expect(atom).toContain(`href="${tag.url}"`);
       expect(atom).toContain(`href="${next.url}"`);
+      expect(atom).toContain(`href="${registry.url}"`);
       expect(atom.indexOf(`href="${next.url}"`)).toBeLessThan(
         atom.indexOf(`href="${tag.url}"`)
       );

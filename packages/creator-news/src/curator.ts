@@ -1,7 +1,8 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Struct } from "effect";
 
 import { entryFields, InvalidEdition, readEdition } from "./edition.js";
 import type { EditionEntry } from "./edition.js";
+import { inputProblem, rules, strictInput } from "./input.js";
 import { NewsItemSchema, readStories } from "./snapshot.js";
 import type { Publication, Story } from "./snapshot.js";
 
@@ -10,7 +11,7 @@ export const ReadingList = Schema.Array(
     ...NewsItemSchema.fields,
     notes: Schema.String.check(Schema.isMaxLength(300_000)),
   })
-).check(Schema.isMaxLength(15));
+).check(Schema.isMaxLength(15, { message: rules.shortlist }));
 
 export const Proposal = Schema.Array(
   Schema.Struct({
@@ -20,32 +21,40 @@ export const Proposal = Schema.Array(
       Schema.isMaxLength(1200)
     ),
   })
-).check(Schema.isMaxLength(15));
+).check(Schema.isMaxLength(15, { message: rules.shortlist }));
 
-const decodeReading = Schema.decodeUnknownOption(
+const decodeReading = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ReadingList),
-  { onExcessProperty: "error" }
+  strictInput
 );
 
-const decodeProposal = Schema.decodeUnknownOption(
+const decodeProposal = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Proposal),
-  { onExcessProperty: "error" }
+  strictInput
 );
 
 type Reading = (typeof ReadingList.Type)[number];
 
 type Draft = (typeof Proposal.Type)[number];
 
-const matches = (reading: Reading, stories: readonly Story[]) =>
-  stories.some((story) =>
-    story.links.some(
-      (link) =>
-        link.url === reading.url &&
-        link.source === reading.source &&
-        link.title === reading.title &&
-        link.creator_slug === reading.creator_slug &&
-        link.published_at === reading.published_at
-    )
+const sourceFields = Struct.keys(NewsItemSchema.fields);
+
+const copyFields = ["headline", "take"] as const;
+
+const reviewTerms =
+  /\b(?:localhost|internal|confidential|private|intranet|customers?|passwords?|credentials?)\b/iu;
+
+const reviewCopy = (entry: EditionEntry, index: number) =>
+  copyFields.flatMap((field) =>
+    reviewTerms.test(entry[field])
+      ? [
+          {
+            row: index + 1,
+            field,
+            rule: "Confirm this technical term refers only to public information.",
+          },
+        ]
+      : []
   );
 
 const quotesMatch = (copy: string, passage: string) => {
@@ -78,25 +87,57 @@ const sentences = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-const supported = (draft: Draft, source: Reading) => {
+const evidenceProblem = (
+  draft: Draft,
+  source: Reading | undefined
+): Option.Option<Pick<InvalidEdition, "field" | "rule">> => {
+  if (!source) {
+    return Option.some({
+      field: "url",
+      rule: "Include this link in the reading list.",
+    });
+  }
+
   const notes = source.notes.trim();
   const material = notes || source.title;
 
   if (
     !material.includes(draft.passage) ||
     draft.passage.length < Math.min(12, material.length) ||
-    (!notes &&
-      (draft.section === "shipping" || draft.passage !== source.title)) ||
-    !quotesMatch(draft.headline, draft.passage) ||
-    !quotesMatch(draft.take, draft.passage)
+    (!notes && draft.passage !== source.title)
   ) {
-    return false;
+    return Option.some({
+      field: "passage",
+      rule: "Use at least 12 exact characters from the source notes or the whole source if shorter. Without notes use the full title.",
+    });
+  }
+
+  if (!notes && draft.section === "shipping") {
+    return Option.some({
+      field: "passage",
+      rule: "Supply public release notes for a shipping claim.",
+    });
   }
 
   const originals = new Set(sentences(notes));
-  const copy = [...sentences(draft.headline), ...sentences(draft.take)];
 
-  return copy.every((line) => !originals.has(line));
+  for (const field of copyFields) {
+    if (!quotesMatch(draft[field], draft.passage)) {
+      return Option.some({
+        field,
+        rule: "Match each quote to the passage and keep it within 80 characters.",
+      });
+    }
+
+    if (sentences(draft[field]).some((line) => originals.has(line))) {
+      return Option.some({
+        field,
+        rule: "Rewrite complete source sentences in your own words.",
+      });
+    }
+  }
+
+  return Option.none();
 };
 
 interface Cut {
@@ -149,18 +190,54 @@ export const curateNews = Effect.fn("CreatorNews.curate")(function* curateNews(
   proposalText: string
 ) {
   const stories = yield* readStories(input, publication);
-  const readings = decodeReading(readingText);
-  const proposal = decodeProposal(proposalText);
 
-  if (Option.isNone(readings) || Option.isNone(proposal)) {
-    return yield* new InvalidEdition({ reason: "format" });
-  }
+  const readings = yield* decodeReading(readingText).pipe(
+    Effect.mapError(
+      (error) =>
+        new InvalidEdition({
+          reason: "format",
+          document: "Reading list",
+          ...inputProblem(error),
+        })
+    )
+  );
+
+  const proposal = yield* decodeProposal(proposalText).pipe(
+    Effect.mapError(
+      (error) =>
+        new InvalidEdition({
+          reason: "format",
+          document: "Proposal",
+          ...inputProblem(error),
+        })
+    )
+  );
+
+  const original = new Map(
+    stories.flatMap((story) =>
+      story.links.map((link) => [link.url, link] as const)
+    )
+  );
 
   const sources = new Map<string, Reading>();
 
-  for (const reading of readings.value) {
-    if (sources.has(reading.url) || !matches(reading, stories)) {
-      return yield* new InvalidEdition({ reason: "evidence" });
+  for (const [index, reading] of readings.entries()) {
+    const item = original.get(reading.url);
+
+    const field = item
+      ? sourceFields.find((name) => item[name] !== reading[name])
+      : "url";
+
+    if (field !== undefined || sources.has(reading.url)) {
+      return yield* new InvalidEdition({
+        reason: "evidence",
+        document: "Reading list",
+        row: index + 1,
+        field: field ?? "url",
+        rule: field
+          ? "Use the exact value from the approved snapshot."
+          : "Include each source URL only once.",
+      });
     }
 
     sources.set(reading.url, reading);
@@ -169,11 +246,16 @@ export const curateNews = Effect.fn("CreatorNews.curate")(function* curateNews(
   const entries: EditionEntry[] = [];
   const citations = [];
 
-  for (const item of proposal.value) {
-    const source = sources.get(item.url);
+  for (const [index, item] of proposal.entries()) {
+    const problem = evidenceProblem(item, sources.get(item.url));
 
-    if (!source || !supported(item, source)) {
-      return yield* new InvalidEdition({ reason: "evidence" });
+    if (Option.isSome(problem)) {
+      return yield* new InvalidEdition({
+        reason: "evidence",
+        document: "Proposal",
+        row: index + 1,
+        ...problem.value,
+      });
     }
 
     const { url, section, headline, take, passage } = item;
@@ -182,7 +264,12 @@ export const curateNews = Effect.fn("CreatorNews.curate")(function* curateNews(
   }
 
   const edition = JSON.stringify(entries, null, 2);
-  yield* readEdition(edition, stories);
+  yield* readEdition(edition, stories, "Proposal");
 
-  return { edition, citations, cut_log: cutsFor(stories, entries) };
+  return {
+    edition,
+    citations,
+    cut_log: cutsFor(stories, entries),
+    warnings: entries.flatMap(reviewCopy),
+  };
 });

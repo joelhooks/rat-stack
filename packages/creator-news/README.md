@@ -35,11 +35,13 @@ The host owns collection and editorial review. Supply a full JSON array as text.
 ]
 ```
 
-Use UTC timestamps with milliseconds. Supported sources are `blog`, `youtube`, `github` and `npm`. A title must fit on one line and use at most 220 characters. Only include material cleared for public reading. Escaping a title preserves its words, so review the text before export.
+Use UTC timestamps with milliseconds. Supported sources are `blog`, `youtube`, `github` and `npm`. A title must fit on one line and use at most 220 characters. Joined emoji are allowed. Standalone joiners, direction controls and line separators fail validation. Only include material cleared for public reading. Escaping a title preserves its words, so review the text before export.
 
 Supply the trusted `Publication` separately. It names the publication, its stable Atom ID and its update time. Each source rule must match the creator, source, exact HTTPS host and approved path with query. Restrict paths to known public articles, video IDs, packages or release tags. A shared host can also serve material outside the publication.
 
-For releases, use the same project name for both registries. The reader takes the version from the end of the URL, groups it by creator and project, and uses the newest publication time. Set `sample` to `"release"` or `"tag"` on rules for sample entries. A bad row refuses the whole edition. A valid empty array clears it.
+For releases, use the same project name for both registries. The reader takes the version from the end of the approved path, groups it by creator and project, and uses the newest publication time. Versions can have two or three numeric parts, a prerelease and build metadata. The versions in `v2.0` and `1.2.3-rc.1%2B7` display as `2.0` and `1.2.3-rc.1+7`. The original links stay intact. Set `sample` to `"release"` or `"tag"` on rules for sample entries.
+
+A bad row refuses the whole edition. The error identifies the document, one-based input row, field and rule. It omits unrecognized field names and input values. For example, a missing shipping section points to the next row where a shipping note belongs. A valid empty snapshot clears the reader.
 
 ## Edit the front page
 
@@ -57,13 +59,14 @@ Return a JSON array matching `Proposal` in [the curator](src/curator.ts). Each p
 
 Skip routine bumps. A shipping note requires evidence beyond a version number. Backticks in a take mark inline code. Use short, exact quotes only.
 
-`curateNews(snapshot, publication, readingList, proposal)` from `@rat-stack/creator-news/curator` accepts the three JSON documents as strings and the trusted publication as an object. It returns an Effect with three outputs.
+`curateNews(snapshot, publication, readingList, proposal)` from `@rat-stack/creator-news/curator` accepts the three JSON documents as strings and the trusted publication as an object. It returns an Effect with four outputs.
 
 - `edition` is the JSON text for `edition.json`. Each row has exactly `url`, `section`, `headline` and `take`.
 - `citations` pairs each take with its source URL and passage for local review.
 - `cut_log` accounts for omitted stories, older versions and combined source links.
+- `warnings` identifies the row, field and review rule for terms such as “password” or “private”. Save it as `warnings.json` with the local review materials, even when the array is empty.
 
-Only the edition goes to the renderer. Review each claim against the passage and surrounding source before approving it. Text checks catch missing passages, mismatched quotes and copied sentences. They cannot establish the speaker or prove that a claim follows from the source.
+Only the edition goes to the renderer. The copy checks reject links, email addresses, common local paths, internal addresses and credential assignments. Technical text such as `@loom/editor` and `Array<string>` displays as text. Review the warnings and check each claim against the passage and surrounding source before approving it. Automated checks cannot establish the speaker, detect every private detail or prove that a claim follows from the source.
 
 ## Render and serve
 
@@ -90,7 +93,7 @@ const render = (snapshot: string, publication: Publication, edition: string) =>
   }).pipe(Effect.provide(NodeServices.layer));
 ```
 
-The same publication works with `writeNews`. The lead supplies the headline and description. Each section has its own title, description and URL. The edition shares one 1200×630 PNG. The filename includes the SHA-256 of the bytes, so changing the artwork also changes its URL. Every page gets Open Graph and large-image Twitter tags, including image descriptions. The PNG body is a `Uint8Array`. Other files contain UTF-8 text.
+The same publication works with `writeNews`. The lead supplies the headline and description. For a release lead, the image and its alt text also identify the project and version. Each section has its own title, description and URL. The edition shares one 1200×630 PNG. The filename includes the SHA-256 of the bytes, so changing the artwork also changes its URL. Every page gets Open Graph and large-image Twitter tags, including image descriptions. The PNG body is a `Uint8Array`. Other files contain UTF-8 text.
 
 The builder uses local fonts and renders the card after validating the snapshot and edition. Only the finished files go to the Worker. Omit `card` to skip the tags and image. Both modes retain `noindex`.
 
