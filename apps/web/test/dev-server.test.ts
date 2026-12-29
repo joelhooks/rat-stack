@@ -123,7 +123,11 @@ const overlayFollowsHydration = Effect.callback<boolean>((resume) => {
   });
 });
 
-const checkEntry = (entry: string, route: string, loaders = loadEntries) =>
+const checkEntry = (
+  entry: string,
+  route: string,
+  loaders: typeof loadEntries
+) =>
   Effect.scoped(
     Effect.gen(function* exerciseEntry() {
       const load = loaders[`../${entry}`];
@@ -161,26 +165,24 @@ const checkEntry = (entry: string, route: string, loaders = loadEntries) =>
   );
 
 describe("vite dev", () => {
-  effectIt.live(
-    "mounts the overlay after every registered page hydrates",
-    () =>
-      Effect.gen(function* registeredPages() {
-        yield* Effect.forEach(Object.values(effectUiEntries), (entry) => {
-          const route = pages.get(entry);
+  const registeredPages = Object.values(effectUiEntries).map((entry) => {
+    const route = pages.get(entry);
 
-          if (route === undefined) {
-            throw new Error(`Add a dev hydration fixture for ${entry}`);
-          }
+    if (route === undefined) {
+      throw new Error(`Add a dev hydration fixture for ${entry}`);
+    }
 
-          return checkEntry(entry, route);
-        });
+    return { entry, loaders: loadEntries, route };
+  });
 
-        const readerEntry = effectUiEntries["reader-effect-ui"];
+  const readerEntry = effectUiEntries["reader-effect-ui"];
 
-        yield* checkEntry(readerEntry, "/lore/the-fence", loreEntry);
-        yield* checkEntry(readerEntry, "/prompts", blockEntry);
-      }),
-    FIRST_COMPILE
+  effectIt.live.each([
+    ...registeredPages,
+    { entry: readerEntry, loaders: loreEntry, route: "/lore/the-fence" },
+    { entry: readerEntry, loaders: blockEntry, route: "/prompts" },
+  ])("mounts the overlay after $route hydrates", ({ entry, loaders, route }) =>
+    checkEntry(entry, route, loaders)
   );
 
   it("loads the Vite reload client in the SSR document", async () => {
