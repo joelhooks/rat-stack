@@ -1,9 +1,10 @@
 import { Context, Duration, Effect, Layer, Option, Schema } from "effect";
 import type { FetchImplementation, JWTVerifyGetKey } from "jose";
 
-import { identifyCaller, issuerKeys } from "./identify-caller.ts";
+import { identifyCaller } from "./identify-caller.ts";
 import type { IdentityRefused } from "./identity-refused.ts";
 import type { IssuerKeysUnavailable } from "./issuer-keys-unavailable.ts";
+import { issuerKeys } from "./issuer-keys.ts";
 import { ExactToken, settingsReader } from "./settings.ts";
 
 const SupabaseSettings = Schema.Struct({
