@@ -129,6 +129,7 @@ jobs:
 
   main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: turbo-cache-writer
     runs-on: ubuntu-latest
     env:
       TURBO_API: ${{ vars.TURBO_API }}
