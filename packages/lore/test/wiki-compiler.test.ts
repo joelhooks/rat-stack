@@ -13,8 +13,10 @@ import {
   InvalidWikiCompilerLimit,
   parseContentMarkdown,
   stringifyContentMarkdown,
+  visitContentNodes,
   wikiCompilerLimits,
   wikiMdfxMessage,
+  withMarkdownParseCache,
 } from "../src/wiki-compiler.ts";
 import type { WikiSourcePage } from "../src/wiki-compiler.ts";
 
@@ -51,6 +53,27 @@ const compile = (pages: readonly WikiSourcePage[]) =>
   compileWiki({ origin, pages });
 
 const indexedRoute = (id: number, index: number) => `/p-${id}-${index}`;
+
+it.effect.prop(
+  "rendering one page cannot change another copy of the same Markdown",
+  { suffix },
+  ({ suffix: id }) =>
+    Effect.sync(() => {
+      const href = indexedRoute(id, 1);
+      const source = `---\ntitle: First\n---\n\n[Page](${href})`;
+
+      for (const file of ["first.md", "second.md", "third.md"]) {
+        const root = parseContentMarkdown(source, file);
+        expect(contentLinks(root)).toEqual([{ context: "", href, line: 5 }]);
+
+        visitContentNodes(root, (node) => {
+          if (node.type === "link") {
+            node.url = "/rewritten";
+          }
+        });
+      }
+    }).pipe(withMarkdownParseCache)
+);
 
 it.prop(
   "HTML backlink offsets match the legacy prefix parse",

@@ -76,6 +76,7 @@ export {
   stripContentComments,
   stripHtmlComments,
   visitContentNodes,
+  withMarkdownParseCache,
 } from "./svx-ast.ts";
 
 export type { ContentLink, HtmlToken, SvxYaml } from "./svx-ast.ts";

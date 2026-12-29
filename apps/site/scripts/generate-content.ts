@@ -24,6 +24,7 @@ import {
   linkGlossaryMarkdown,
   isBrainSource,
   listBrainSources,
+  withMarkdownParseCache,
 } from "@rat-stack/lore/wiki-compiler";
 import {
   VisualBrief,
@@ -4667,6 +4668,7 @@ Follow [ports and adapters](/lore/hexagonal-architecture) for provider boundarie
   }).pipe(Effect.scoped);
   yield* snapshot.save;
 }).pipe(
+  withMarkdownParseCache,
   Effect.provide([shikiLayer(), NodeServices.layer, NodeCrypto.layerDigest])
 );
 
