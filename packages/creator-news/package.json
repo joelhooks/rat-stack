@@ -1,0 +1,62 @@
+{
+  "name": "@rat-stack/creator-news",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./src/node.ts",
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
+    },
+    "./off": {
+      "types": "./src/off.ts",
+      "import": "./dist/off.js",
+      "default": "./dist/off.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run && pnpm run preview:bundle && workerd test preview.capnp reader",
+    "preview:bundle": "rolldown preview/worker.ts --file .rat/reader.mjs --format esm --platform browser --minify",
+    "preview": "pnpm run preview:bundle && workerd serve preview.capnp",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck"
+  },
+  "dependencies": {
+    "effect": "4.2.2"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
+    "@types/node": "24.19.4",
+    "rolldown": "1.3.4",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "workerd": "1.20261026.1"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Build a static news reader and Atom feed from an approved public snapshot.",
+      "resources": {
+        "summary": "Read-only CreatorNews service backed by in-memory files",
+        "sourcePath": "packages/creator-news/src/service.ts",
+        "exportName": "CreatorNews"
+      },
+      "pullOut": "Remove the host’s CreatorNews layer and route or use @rat-stack/creator-news/off, then remove the dependency and delete the package."
+    }
+  }
+}

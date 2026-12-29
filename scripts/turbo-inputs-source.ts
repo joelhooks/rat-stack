@@ -410,6 +410,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/core/test/workflow-credentials.test.ts": hashed(
       ".github/workflows/**"
     ),
+    "packages/creator-news/test/worker.test.ts": temporary(),
     "packages/database/test/local-layers.ts": hashed(
       "packages/database/migrations/**"
     ),
