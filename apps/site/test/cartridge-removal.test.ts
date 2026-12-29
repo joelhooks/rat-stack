@@ -561,7 +561,7 @@ it.layer(NodeServices.layer)("installed application removal", (test) => {
             `retained.ts(1,15): error TS2307: Cannot find module '${specifier}'`
           );
         }),
-      120_000
+      { concurrent: true, timeout: 120_000 }
     );
   }
 });
