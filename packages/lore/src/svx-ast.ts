@@ -1,4 +1,5 @@
-import { Predicate, Schema, SchemaIssue } from "effect";
+import { Context, Effect, Fiber, Predicate, Schema, SchemaIssue } from "effect";
+import { constUndefined } from "effect/Function";
 import { Parser } from "htmlparser2";
 import type {
   Node,
@@ -164,10 +165,7 @@ export const visitContentNodes = (
   }
 };
 
-export const parseContentMarkdown = (
-  source: string,
-  sourcePath = "<inline>"
-): Root => {
+const parseMarkdown = (source: string, sourcePath: string): Root => {
   const leading = scanLeadingFrontmatterFence(source, sourcePath);
   const root = createProcessor().parse(leading.body);
 
@@ -191,6 +189,36 @@ export const parseContentMarkdown = (
   }
 
   return root;
+};
+
+const markdownTrees = Context.Reference<Map<string, Root> | undefined>(
+  "@rat-stack/lore/MarkdownTrees",
+  { defaultValue: constUndefined }
+);
+
+export const withMarkdownParseCache = Effect.provideServiceEffect(
+  markdownTrees,
+  Effect.sync(() => new Map<string, Root>())
+);
+
+export const parseContentMarkdown = (
+  source: string,
+  sourcePath = "<inline>"
+): Root => {
+  const trees = Fiber.getCurrent()?.getRef(markdownTrees);
+
+  if (trees === undefined) {
+    return parseMarkdown(source, sourcePath);
+  }
+
+  let tree = trees.get(source);
+
+  if (tree === undefined) {
+    tree = parseMarkdown(source, sourcePath);
+    trees.set(source, tree);
+  }
+
+  return structuredClone(tree);
 };
 
 export const stringifyContentMarkdown = (root: Root) =>
