@@ -499,6 +499,12 @@ const parameterizedReadBoundaries = new Map(
         "The uncached capability audit discovers Lean and Lake on PATH and in the local toolchain directory"
       ),
     ],
+    "packages/genai-cost/scripts/check-lean.ts": [
+      ...temporary(),
+      ...unbounded(
+        "The uncached GenAI cost audit discovers Lean and Lake on PATH and in the local toolchain directory"
+      ),
+    ],
     "packages/swag/scripts/check-lean.ts": [
       ...temporary(),
       ...unbounded(

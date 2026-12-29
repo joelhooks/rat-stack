@@ -86,6 +86,53 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
+    "@rat-stack/genai-cost#test:lean": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
+      ],
+      "cache": false,
+      "passThroughEnv": ["GITHUB_ACTIONS"],
+      "outputs": []
+    },
+    "@rat-stack/genai-cost#test": {
+      "dependsOn": ["build", "test:lean"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
+      ],
+      "outputs": []
+    },
+    "@rat-stack/genai-cost#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
+      ],
+      "outputs": []
+    },
+    "@rat-stack/genai-cost#typecheck:fast": {
+      "dependsOn": ["^typecheck:fast"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
+      ],
+      "outputs": []
+    },
+    "@rat-stack/genai-cost#typecheck:tsc": {
+      "dependsOn": ["^typecheck:tsc"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
+      ],
+      "outputs": []
+    },
     "@rat-stack/swag#test:lean": {
       "dependsOn": ["build"],
       "cache": false,
