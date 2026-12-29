@@ -55,7 +55,7 @@ export type Input = typeof Request.Type;
 
 export const Quote = Schema.Struct({
   amount: Schema.String.check(Schema.isPattern(/^\d+$/u)),
-  unit: Schema.Literal("nanounit"),
+  unit: Schema.Literal("picounit"),
   currency: Price.fields.currency,
   price: Price,
   buckets: Schema.Struct({
@@ -69,6 +69,8 @@ export const Quote = Schema.Struct({
   writeDuration: Schema.NullOr(Duration),
   durationSource: Schema.Literals(["caller", "usage", "none"]),
   notReported: Schema.Array(Schema.String),
+  unreadAttributes: Schema.Array(Schema.String),
+  modelSource: Schema.Literals(["response", "request", "caller"]),
 });
 
 const Reason = Schema.Literals([
@@ -78,6 +80,9 @@ const Reason = Schema.Literals([
   "MissingCacheCount",
   "ImpossibleCounts",
   "IdentityMismatch",
+  "UnsupportedProvider",
+  "Iterations",
+  "FallbackCredit",
   "NotInference",
   "AudioTokens",
   "ImageTokens",

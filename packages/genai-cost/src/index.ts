@@ -107,14 +107,14 @@ export const quote = (
       price,
       currency: price.currency,
       amount: amount.toString(),
-      unit: "nanounit" as const,
+      unit: "picounit" as const,
     };
   });
 
 export const genAiCostContract = defineContract("gen_ai_cost", {
   annotations: { idempotent: true, readOnly: true },
   description:
-    "Price one text inference in billionths of the supplied currency using dated per-token rates.",
+    "Price one text inference in trillionths of the supplied currency using dated per-token rates.",
   input: Request,
   output: Quote,
   failure: CostRefused,

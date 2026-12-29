@@ -10,7 +10,11 @@ const Split = Schema.Struct({
   ephemeral_1h_input_tokens: Count,
 });
 
+const emptyIterations = Schema.is(Schema.NullOr(Schema.Tuple([])));
+
 const Raw = Schema.Struct({
+  iterations: Schema.optionalKey(Schema.Unknown),
+  fallback_credit: Schema.optionalKey(Schema.Unknown),
   input_tokens: Count,
   output_tokens: Count,
   cache_read_input_tokens: Cache,
@@ -116,7 +120,28 @@ const impossible = () =>
 const operations = new Set(["chat", "generate_content", "text_completion"]);
 
 const parseRaw = (request: Input) => {
-  const parsed = decodeRaw(request.usage);
+  const notReported: string[] = [];
+  const fields = Object.entries(request.usage);
+
+  for (const [key, value] of fields) {
+    if (Object.hasOwn(Raw.fields, key)) {
+      continue;
+    }
+
+    if (value !== null) {
+      return refuse(
+        "InvalidUsage",
+        `Unknown usage field ${JSON.stringify(key).replaceAll(" Fix: ", " Fix\\u003a ")} could change the bill`,
+        "verify the source and use a supported `usage` version"
+      );
+    }
+
+    notReported.push(key);
+  }
+
+  const parsed = decodeRaw(
+    Object.fromEntries(fields.filter(([key]) => Object.hasOwn(Raw.fields, key)))
+  );
 
   if (Result.isFailure(parsed)) {
     return invalid();
@@ -124,11 +149,29 @@ const parseRaw = (request: Input) => {
 
   const raw = parsed.success;
 
+  if ("iterations" in raw && !emptyIterations(raw.iterations)) {
+    return refuse(
+      "Iterations",
+      "Iterations may include compaction or another model",
+      "supply usage with empty or null `iterations`"
+    );
+  }
+
+  if ("fallback_credit" in raw && raw.fallback_credit !== null) {
+    return refuse(
+      "FallbackCredit",
+      "Fallback credit may change the charge",
+      "verify `fallback_credit` separately"
+    );
+  }
+
   if (request.provider !== "anthropic") {
     return mismatch();
   }
 
   return Result.succeed({
+    modelSource: "caller" as const,
+    notReported,
     input: raw.input_tokens,
     output: raw.output_tokens,
     read: raw.cache_read_input_tokens,
@@ -146,6 +189,14 @@ const mismatch = () =>
   );
 
 const parseSpan = (request: Input) => {
+  if (request.usage["gen_ai.provider.name"] !== "anthropic") {
+    return refuse(
+      "UnsupportedProvider",
+      "Only Anthropic cache durations are modeled",
+      "supply an `anthropic` inference span"
+    );
+  }
+
   const parsed = decodeSpan(request.usage);
 
   if (Result.isFailure(parsed)) {
@@ -176,7 +227,16 @@ const parseSpan = (request: Input) => {
     );
   }
 
-  const model = span["gen_ai.response.model"] ?? span["gen_ai.request.model"];
+  const response = span["gen_ai.response.model"];
+  const model = response ?? span["gen_ai.request.model"];
+
+  const modelSource = () => {
+    if (response !== undefined) {
+      return "response" as const;
+    }
+
+    return model === undefined ? ("caller" as const) : ("request" as const);
+  };
 
   if (
     request.provider !== span["gen_ai.provider.name"] ||
@@ -186,6 +246,8 @@ const parseSpan = (request: Input) => {
   }
 
   return Result.succeed({
+    modelSource: modelSource(),
+    notReported: [],
     input: span["gen_ai.usage.input_tokens"],
     output: span["gen_ai.usage.output_tokens"],
     read: span["gen_ai.usage.cache_read.input_tokens"],
@@ -202,27 +264,68 @@ const modifiers = [
   ["server_tool_use", null, "ServerTools"],
 ] as const;
 
+const checkModality = (usage: Input["usage"], key: string) => {
+  const value = usage[key];
+
+  const outputType =
+    key === "gen_ai.output.type" || key === "gen_ai.token.modality";
+
+  const audio = key.startsWith("gen_ai.usage.audio.");
+  const image = key.startsWith("gen_ai.usage.image.");
+
+  if ((audio || image) && value === 0) {
+    return Result.succeed(true);
+  }
+
+  if (audio || (outputType && (value === "audio" || value === "speech"))) {
+    return refuse(
+      "AudioTokens",
+      "Audio has no separate rate",
+      "supply text-only `usage`"
+    );
+  }
+
+  if (image || (outputType && value === "image")) {
+    return refuse(
+      "ImageTokens",
+      "Images have no separate rate",
+      "supply text-only `usage`"
+    );
+  }
+
+  if (
+    outputType &&
+    (value === "text" || (key === "gen_ai.output.type" && value === "json"))
+  ) {
+    return Result.succeed(true);
+  }
+
+  if (outputType) {
+    return refuse(
+      "UnsupportedUsage",
+      "The modality has no rate",
+      "supply text-only `usage`"
+    );
+  }
+
+  return Result.succeed(false);
+};
+
 const checkFields = ({ usage, format, provider }: Input) => {
   const reported = new Set<string>();
+  const unreadAttributes: string[] = [];
 
   for (const [key, value] of Object.entries(usage)) {
-    const outputType =
-      key === "gen_ai.output.type" || key === "gen_ai.token.modality";
+    if (format === "gen_ai") {
+      const modality = checkModality(usage, key);
 
-    if (/(?:^|[._])audio[._]/u.test(key) || (outputType && value === "audio")) {
-      return refuse(
-        "AudioTokens",
-        "Audio has no separate rate",
-        "supply text-only `usage`"
-      );
-    }
+      if (Result.isFailure(modality)) {
+        return Result.fail(modality.failure);
+      }
 
-    if (/(?:^|[._])image[._]/u.test(key) || (outputType && value === "image")) {
-      return refuse(
-        "ImageTokens",
-        "Images have no separate rate",
-        "supply text-only `usage`"
-      );
+      if (modality.success) {
+        continue;
+      }
     }
 
     const modifier = modifiers.find(
@@ -251,26 +354,42 @@ const checkFields = ({ usage, format, provider }: Input) => {
       }
 
       reported.add(field);
-    } else if (
-      format === "gen_ai" &&
-      !Object.hasOwn(Span.fields, key) &&
-      key !== "gen_ai.request.max_tokens" &&
-      ((outputType && value !== "text") ||
+    } else if (format === "gen_ai") {
+      if (
+        key === "gen_ai.request.model" &&
+        usage["gen_ai.response.model"] !== undefined
+      ) {
+        unreadAttributes.push(key);
+        continue;
+      }
+
+      if (Object.hasOwn(Span.fields, key)) {
+        continue;
+      }
+
+      if (
+        key !== "gen_ai.request.max_tokens" &&
         /usage|tokens|batch|tier|geo|speed|modalities|tool_use|web_search|code_execution/iu.test(
           key
-        ))
-    ) {
-      return refuse(
-        "UnsupportedUsage",
-        "An attribute could change the bill",
-        "supply only supported `gen_ai` usage attributes"
-      );
+        )
+      ) {
+        return refuse(
+          "UnsupportedUsage",
+          "An attribute could change the bill",
+          "supply only supported `gen_ai` usage attributes"
+        );
+      }
+
+      unreadAttributes.push(key);
     }
   }
 
-  return Result.succeed(
-    modifiers.flatMap(([field]) => (reported.has(field) ? [] : [field]))
-  );
+  return Result.succeed({
+    unreadAttributes,
+    notReported: modifiers.flatMap(([field]) =>
+      reported.has(field) ? [] : [field]
+    ),
+  });
 };
 
 const duration = (
@@ -345,8 +464,8 @@ export const normalize = (request: Input) =>
       );
     }
 
-    const notReported = yield* checkFields(request);
     const counts = yield* raw ? parseRaw(request) : parseSpan(request);
+    const fields = yield* checkFields(request);
 
     const assumedZero = (["read", "write"] as const).filter(
       (key) => counts[key] === null || counts[key] === undefined
@@ -375,7 +494,9 @@ export const normalize = (request: Input) =>
       buckets: { fresh, read, write, output },
       missingCache: request.missingCache,
       assumedZero,
-      notReported,
+      modelSource: counts.modelSource,
+      unreadAttributes: fields.unreadAttributes,
+      notReported: [...fields.notReported, ...counts.notReported],
       ...timing,
     };
   });
