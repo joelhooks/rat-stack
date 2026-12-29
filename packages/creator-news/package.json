@@ -15,6 +15,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./curator": {
+      "types": "./src/curator.ts",
+      "import": "./dist/curator.js",
+      "default": "./dist/curator.js"
+    },
     "./node": {
       "types": "./src/node.ts",
       "import": "./dist/node.js",

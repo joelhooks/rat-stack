@@ -1,5 +1,6 @@
 import { Array as Arr, DateTime, Option } from "effect";
 
+import type { Edition, EditionEntry, Selection } from "./edition.js";
 import type { NewsItem, Publication, Story } from "./snapshot.js";
 import { stylesheet } from "./style.js";
 
@@ -42,25 +43,41 @@ const dateLabel = (timestamp: string, long: boolean) =>
       }),
   });
 
-const entryXml = ({ item, source, headline, links }: Story) => `  <entry>
-    <title>${escape(headline)}${source.sample === undefined ? "" : " (sample)"}</title>
-    <author><name>${escape(source.author ?? source.project ?? item.creator_slug)}</name></author>
-    <id>${escape(item.url)}</id>
-    <updated>${item.published_at}</updated>
-${links.map((link, index) => `    <link rel="${index === 0 ? "alternate" : "related"}" href="${escape(link.url)}"/>`).join("\n")}
+const entryXml = (
+  { item, source, headline, links }: Story,
+  publication: Publication,
+  entry?: EditionEntry
+) => {
+  const url = entry?.url ?? item.url;
+
+  const author =
+    entry === undefined
+      ? (source.author ?? source.project ?? item.creator_slug)
+      : (publication.editor ?? publication.name);
+
+  return `  <entry>
+    <title>${escape(entry?.headline ?? headline)}${source.sample === undefined ? "" : " (sample)"}</title>
+    <author><name>${escape(author)}</name></author>
+    <id>${escape(url)}</id>
+    <published>${item.published_at}</published>
+    <updated>${entry === undefined ? item.published_at : escape(publication.updated)}</updated>
+    ${entry === undefined ? "" : `<summary type="text">${escape(entry.take)}</summary>`}
+${links.map((link) => `    <link rel="${link.url === url ? "alternate" : "related"}" href="${escape(link.url)}"/>`).join("\n")}
   </entry>`;
+};
 
 const atom = (
-  stories: readonly Story[],
-  publication: Publication
+  entries: readonly string[],
+  publication: Publication,
+  all = false
 ) => `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>${escape(publication.name)} News</title>
-  <id>${escape(publication.feedId)}</id>
-  <link rel="self" href="feed.xml"/>
+  <title>${escape(publication.name)} News${all ? " · All items" : ""}</title>
+  <id>${escape(publication.feedId)}${all ? "#all" : ""}</id>
+  <link rel="self" href="${all ? "all.xml" : "feed.xml"}"/>
   <updated>${escape(publication.updated)}</updated>
   <author><name>${escape(publication.name)}</name></author>
-${stories.map(entryXml).join("\n")}
+${entries.join("\n")}
 </feed>
 `;
 
@@ -72,9 +89,28 @@ interface Section {
 
 const creatorFile = (slug: string) => `creator-${slug}.html`;
 
-const sectionsFor = (stories: readonly Story[]) => {
-  const formats = [
-    { file: "index.html", name: "Latest", stories },
+const sectionsFor = (stories: readonly Story[], edition?: Edition) => {
+  const selected = edition
+    ? [edition.lead, ...edition.picks, ...edition.shipping]
+    : [];
+
+  const all = {
+    file: edition ? "all.html" : "index.html",
+    name: edition ? "All items" : "Latest",
+    stories,
+  };
+
+  const formats: Section[] = [
+    ...(edition
+      ? [
+          {
+            file: "index.html",
+            name: "Front page",
+            stories: selected.map((selection) => selection.story),
+          },
+        ]
+      : []),
+    all,
     ...(["Articles", "Videos", "Releases"] as const).flatMap((kind) => {
       const rows = stories.filter((story) => story.kind === kind);
 
@@ -111,7 +147,7 @@ const sectionsFor = (stories: readonly Story[]) => {
     stories: stories.filter((story) => story.source.project === name),
   }));
 
-  return { formats, creators, projects };
+  return { formats, creators, projects, all, selected, edition };
 };
 
 const sectionLink = (section: Section, current: Section) =>
@@ -129,7 +165,11 @@ const directory = (
 const external = (url: string, text: string) =>
   `<a href="${escape(url)}" rel="noopener noreferrer">${escape(text)}</a>`;
 
-const row = ({ item, headline, links, source }: Story, current: Section) => {
+const attribution = (
+  { item, links, source, headline }: Story,
+  current: Section,
+  includeVersion = false
+) => {
   const author =
     source.author === undefined ||
     current.file === creatorFile(item.creator_slug)
@@ -145,10 +185,48 @@ const row = ({ item, headline, links, source }: Story, current: Section) => {
       ? ""
       : `<span class="sample">Sample ${escape(source.sample)}</span>`;
 
-  const meta = [author, sample, providers].filter(Boolean).join(" · ");
-
-  return `<article><h3>${external(item.url, headline)}</h3><p>${meta}</p></article>`;
+  return [includeVersion ? escape(headline) : "", author, sample, providers]
+    .filter(Boolean)
+    .join(" · ");
 };
+
+const row = (story: Story, current: Section) =>
+  `<article><h3>${external(story.item.url, story.headline)}</h3><p>${attribution(story, current)}</p></article>`;
+
+const takeHtml = (text: string) => {
+  const parts = text.split("`");
+
+  if (parts.length % 2 === 0) {
+    return escape(text);
+  }
+
+  return parts
+    .map((part, index) =>
+      index % 2 === 0 ? escape(part) : `<code>${escape(part)}</code>`
+    )
+    .join("");
+};
+
+const selectionRow = ({ entry, story }: Selection, current: Section) => {
+  const heading = entry.section === "lead" ? "h2" : "h3";
+
+  const showVersion =
+    story.kind === "Releases" && entry.headline !== story.headline;
+
+  const date = dateLabel(story.item.published_at, false);
+
+  return `<article class="${entry.section}"><${heading}>${external(entry.url, entry.headline)}</${heading}><p class="take">${takeHtml(entry.take)}</p><p>${attribution(story, current, showVersion)} · <time datetime="${story.item.published_at}">${date}</time></p></article>`;
+};
+
+const frontPage = (
+  edition: Edition,
+  current: Section,
+  publication: Publication
+) =>
+  `<div class="issue">${publication.editor === undefined ? "" : `Edited by ${escape(publication.editor)} · `}<time datetime="${escape(publication.updated)}">${dateLabel(publication.updated, true)}</time></div>
+  ${selectionRow(edition.lead, current)}
+  <section class="picks"><h2>Picks</h2>${edition.picks.map((pick) => selectionRow(pick, current)).join("")}</section>
+  <section class="notes"><h2>Shipping notes</h2>${edition.shipping.map((note) => selectionRow(note, current)).join("")}</section>`;
 
 const timeline = (section: Section, year: string) => {
   if (!section.stories.length) {
@@ -183,6 +261,9 @@ const page = (
     directory("Projects", sections.projects, section);
 
   const bySource = !sections.formats.some(({ file }) => file === section.file);
+  const front = section.file === "index.html" ? sections.edition : undefined;
+  const full = sections.edition !== undefined && front === undefined;
+  const feed = full ? "all.xml" : "feed.xml";
 
   const browseLabel = [
     sections.creators.length ? "Creators" : "",
@@ -200,21 +281,21 @@ const page = (
 <meta name="referrer" content="no-referrer">
 <title>${active} · ${brand} News</title>
 <link rel="stylesheet" href="news.css">
-<link rel="alternate" type="application/atom+xml" href="feed.xml" title="${brand} News">
+<link rel="alternate" type="application/atom+xml" href="${feed}" title="${brand} News${full ? " · All items" : ""}">
 </head>
 <body>
 <a class="skip" href="#updates">Skip to updates</a>
 <header>
   <h1><a href="index.html"><span>${brand}</span> News</a></h1>
-  <a class="feed" href="feed.xml"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="3" cy="13" r="1" fill="currentColor"/><path d="M2 7a7 7 0 0 1 7 7M2 2a12 12 0 0 1 12 12"/></svg>Atom</a>
+  <a class="feed" href="${feed}" aria-label="${full ? "All items" : "News"} Atom feed"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="3" cy="13" r="1" fill="currentColor"/><path d="M2 7a7 7 0 0 1 7 7M2 2a12 12 0 0 1 12 12"/></svg>Atom</a>
 </header>
 <div class="columns">
   <main id="updates">
     <nav class="formats" aria-label="Updates">${sections.formats.map((group) => sectionLink(group, section)).join("")}</nav>
     ${lists ? `<details><summary>${browseLabel}</summary><div>${lists}</div></details>` : ""}
-    ${bySource ? `<div class="selection"><h2>${active}</h2><a href="index.html">All updates</a></div>` : ""}
-    ${timeline(section, publication.updated.slice(0, 4))}
-    <footer><time datetime="${escape(publication.updated)}">Updated ${dateLabel(publication.updated, true)}</time>${section.stories.length > 8 ? '<a class="back" href="#updates">Back to top ↑</a>' : ""}</footer>
+    ${bySource ? `<div class="selection"><h2>${active}</h2><a href="${sections.all.file}">All items</a></div>` : ""}
+    ${front ? frontPage(front, section, publication) : timeline(section, publication.updated.slice(0, 4))}
+    <footer>${front ? '<a class="back" href="all.html">All items</a>' : `<time datetime="${escape(publication.updated)}">Updated ${dateLabel(publication.updated, true)}</time>`}${section.stories.length > 8 ? '<a class="back" href="#updates">Back to top ↑</a>' : ""}</footer>
   </main>
   ${lists ? `<aside>${lists}</aside>` : ""}
 </div>
@@ -224,14 +305,22 @@ const page = (
 
 export const renderEdition = (
   stories: readonly Story[],
-  publication: Publication
+  publication: Publication,
+  edition?: Edition
 ): NewsFiles => {
-  const sections = sectionsFor(stories);
+  const sections = sectionsFor(stories, edition);
+  const complete = stories.map((story) => entryXml(story, publication));
+
+  const primary = edition
+    ? sections.selected.map(({ story, entry }) =>
+        entryXml(story, publication, entry)
+      )
+    : complete;
 
   const files = new Map<string, NewsFile>([
     [
       "feed.xml",
-      { body: atom(stories, publication), type: "application/atom+xml" },
+      { body: atom(primary, publication), type: "application/atom+xml" },
     ],
     ["news.css", { body: stylesheet, type: "text/css" }],
     [
@@ -239,6 +328,13 @@ export const renderEdition = (
       { body: "User-agent: *\nDisallow: /\n", type: "text/plain" },
     ],
   ]);
+
+  if (edition) {
+    files.set("all.xml", {
+      body: atom(complete, publication, true),
+      type: "application/atom+xml",
+    });
+  }
 
   for (const section of [
     ...sections.formats,

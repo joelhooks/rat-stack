@@ -1,3 +1,5 @@
+export { EditionSchema, InvalidEdition, type EditionEntry } from "./edition.js";
+
 export { handleNewsRequest } from "./http.js";
 
 export { buildNews, CreatorNews } from "./service.js";

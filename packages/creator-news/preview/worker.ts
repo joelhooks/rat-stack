@@ -1,9 +1,16 @@
 import { Effect } from "effect";
 
 import { CreatorNews, buildNews, handleNewsRequest } from "../src/index.js";
-import { publication, snapshot, tag, version } from "../test/fixture.js";
+import {
+  fullPublication,
+  fullSnapshot,
+  sampleEdition,
+} from "../test/curated.js";
+import { tag, version } from "../test/fixture.js";
 
-const edition = Effect.runSync(buildNews(snapshot, publication));
+const edition = Effect.runSync(
+  buildNews(fullSnapshot, fullPublication, sampleEdition)
+);
 
 const serve = (request: Request): Promise<Response> =>
   Effect.runPromise(
@@ -12,7 +19,7 @@ const serve = (request: Request): Promise<Response> =>
 
 const verify = Effect.fn("Preview.verify")(function* verify() {
   const page = yield* Effect.promise(() =>
-    serve(new Request("https://reader.example/news/releases.html"))
+    serve(new Request("https://reader.example/news/"))
   );
 
   const html = yield* Effect.promise(() => page.text());
@@ -22,11 +29,14 @@ const verify = Effect.fn("Preview.verify")(function* verify() {
     page.headers.get("x-robots-tag")?.includes("noindex") !== true ||
     !html.includes(tag.url) ||
     !html.includes(version.url) ||
-    html.match(/<article>/gu)?.length !== 1
+    !html.includes('href="all.html"') ||
+    html.match(/<article class="lead">/gu)?.length !== 1 ||
+    html.match(/<article class="pick">/gu)?.length !== 4 ||
+    html.match(/<article class="shipping">/gu)?.length !== 1
   ) {
     return yield* Effect.die(
       new Error(
-        "The preview must serve one release with both source links and no indexing."
+        "The preview must serve one lead, four picks and one release with both links and no indexing."
       )
     );
   }

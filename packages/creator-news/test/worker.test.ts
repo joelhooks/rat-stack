@@ -5,6 +5,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { CreatorNews, handleNewsRequest } from "../src/index.js";
 import { writeNews } from "../src/node.js";
 import { disabledNewsRequest } from "../src/off.js";
+import { fullPublication, fullSnapshot, sampleEdition } from "./curated.js";
 import { publication, snapshot } from "./fixture.js";
 
 const request = (path: string, method = "GET") =>
@@ -19,8 +20,17 @@ it.layer(NodeServices.layer)("static edition", (test) => {
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped();
         const directory = path.join(root, "edition");
-        const files = yield* writeNews(snapshot, directory, publication);
+
+        const files = yield* writeNews(
+          fullSnapshot,
+          directory,
+          fullPublication,
+          sampleEdition
+        );
+
         expect(files).toContain("index.html");
+        expect(files).toContain("all.html");
+        expect(files).toContain("all.xml");
         expect(files).toContain("feed.xml");
         expect(files).toContain("robots.txt");
 
@@ -41,8 +51,15 @@ it.layer(NodeServices.layer)("static edition", (test) => {
         yield* writeNews("[]", directory, publication).pipe(Effect.flip);
         const refused = path.join(root, "refused");
         yield* writeNews("[{}]", refused, publication).pipe(Effect.flip);
+        yield* writeNews("[]", refused, fullPublication, sampleEdition).pipe(
+          Effect.flip
+        );
         expect(yield* fs.exists(refused)).toBe(false);
-      }).pipe(Effect.provide(CreatorNews.layer(snapshot, publication)))
+      }).pipe(
+        Effect.provide(
+          CreatorNews.layer(fullSnapshot, fullPublication, sampleEdition)
+        )
+      )
   );
 });
 

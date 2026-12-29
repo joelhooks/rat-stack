@@ -10,9 +10,8 @@ const timestamp = Schema.String.check(
   )
 );
 
-const title = Schema.NonEmptyString.check(
+export const singleLine = Schema.NonEmptyString.check(
   Schema.isTrimmed(),
-  Schema.isMaxLength(220),
   Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\uFFFE\uFFFF]+$/u)
 );
 
@@ -41,7 +40,7 @@ export const NewsItemSchema = Schema.Struct({
   creator_slug: Schema.String.check(Schema.isPattern(/^[a-z][a-z\d-]{0,62}$/u)),
   published_at: timestamp,
   source: Schema.Literals(["blog", "youtube", "github", "npm"]),
-  title,
+  title: singleLine.check(Schema.isMaxLength(220)),
   url: Schema.String.check(
     Schema.isMaxLength(2048),
     Schema.makeFilter(publicLink)
@@ -62,6 +61,7 @@ export interface SourceRule {
 
 export interface Publication {
   readonly name: string;
+  readonly editor?: string;
   readonly feedId: string;
   readonly updated: string;
   readonly sources: readonly SourceRule[];
