@@ -1,5 +1,5 @@
 import { run } from "./bench.ts";
-import module from "./urls.wasm";
+import module from "./urls.wasm.ts";
 
 export default {
   test() {

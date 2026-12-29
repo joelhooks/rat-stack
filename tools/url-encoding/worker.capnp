@@ -7,10 +7,10 @@ const config :Workerd.Config = (
     modules = [
       (name = "worker.mjs", esModule = embed "worker.mjs"),
       (name = "bench.ts", esModule = embed "bench.mjs"),
-      (name = "lane.mjs", esModule = embed "lane.mjs"),
-      (name = "fixture.mjs", esModule = embed "fixture.mjs"),
+      (name = "lane.ts", esModule = embed "lane.ts"),
+      (name = "fixture.ts", esModule = embed "fixture.ts"),
       (name = "tuned.ts", esModule = embed "tuned.mjs"),
-      (name = "urls.wasm", wasm = embed "urls.wasm"),
+      (name = "urls.wasm.ts", wasm = embed "urls.wasm"),
     ]
   ))]
 );

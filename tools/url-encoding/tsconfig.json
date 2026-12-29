@@ -4,5 +4,5 @@
     "lib": ["ES2024", "DOM"],
     "allowImportingTsExtensions": true
   },
-  "include": ["*.ts", "*.mts"]
+  "include": ["*.ts"]
 }

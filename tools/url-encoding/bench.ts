@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 
-import { encodeUrl, inputs } from "./fixture.mjs";
-import lane from "./lane.mjs";
-import { isSafe, tuned } from "./tuned.ts";
+import { encodeUrl, inputs } from "./fixture.ts";
+import lane from "./lane.ts";
+import { encode as typescript, isSafe, withQuickCheck } from "./tuned.ts";
 
 const synthetic = function* synthetic() {
   yield* [
@@ -105,18 +105,36 @@ const byteLength = (urls: readonly string[]) => {
   return total;
 };
 
-const verify = (module: WebAssembly.Module) => {
-  const cases = [...inputs, ...synthetic()];
-  const wasm = guest(module, capacityFor(cases));
+const encoders = (load: () => WebAssembly.Module, capacity: number) => ({
+  current: () => encodeUrl,
+  ts: () => typescript,
+  wasm: () => guest(load(), capacity),
+  checkedTs: () => withQuickCheck(typescript),
+  checkedWasm: () => withQuickCheck(guest(load(), capacity)),
+});
 
-  for (const [index, url] of cases.entries()) {
-    const expected = Buffer.from(encodeUrl(url));
-    assert.ok(
-      expected.equals(Buffer.from(tuned(url))),
-      `TypeScript at ${index}`
-    );
-    assert.ok(expected.equals(Buffer.from(wasm(url))), `WASM at ${index}`);
+const verify = (load: () => WebAssembly.Module) => {
+  const cases = [...inputs, ...synthetic()];
+  const { current, ...variants } = encoders(load, capacityFor(cases));
+  const original = current();
+
+  const checks = cases.map((url) => ({
+    url,
+    expected: Buffer.from(original(url)),
+  }));
+
+  for (const [name, make] of Object.entries(variants)) {
+    const encode = make();
+
+    for (const [index, { url, expected }] of checks.entries()) {
+      assert.ok(
+        expected.equals(Buffer.from(encode(url))),
+        `${name} at ${index}`
+      );
+    }
   }
+
+  const remaining = inputs.filter((url) => !isSafe(url));
 
   return {
     inputs: inputs.length,
@@ -124,7 +142,9 @@ const verify = (module: WebAssembly.Module) => {
     unchanged: inputs.filter((url) => encodeUrl(url) === url).length,
     inputBytes: byteLength(inputs),
     bytes: byteLength(inputs.map(encodeUrl)),
-    fastPath: inputs.filter(isSafe).length,
+    fastPath: inputs.length - remaining.length,
+    checkedInputBytes: byteLength(remaining),
+    checkedOutputBytes: byteLength(remaining.map(encodeUrl)),
   };
 };
 
@@ -141,18 +161,12 @@ const pass = (encode: typeof encodeUrl) => {
 
 export const run = (load: () => WebAssembly.Module) => {
   if (lane === "verify") {
-    return verify(load());
+    return verify(load);
   }
 
-  const capacity = capacityFor(inputs);
+  const make = encoders(load, capacityFor(inputs))[lane];
   const begin = performance.now();
-
-  const encode = {
-    current: () => encodeUrl,
-    tuned: () => tuned,
-    wasm: () => guest(load(), capacity),
-  }[lane]();
-
+  const encode = make();
   const bytes = pass(encode);
   const cold = performance.now() - begin;
   pass(encode);

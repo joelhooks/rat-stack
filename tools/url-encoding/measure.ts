@@ -22,6 +22,8 @@ const decode = Schema.decodeUnknownSync(
         inputs: Schema.Int,
         synthetic: Schema.Int,
         fastPath: Schema.Int,
+        checkedInputBytes: Schema.Int,
+        checkedOutputBytes: Schema.Int,
         unchanged: Schema.Int,
       }),
     ])
@@ -41,7 +43,7 @@ assert.ok(first !== -1 && last > first);
 const original = stripTypeScriptTypes(renderer.slice(first, last));
 
 writeFileSync(
-  "fixture.mjs",
+  "fixture.ts",
   `${original}\nexport const inputs = ${read("inputs.json")};`
 );
 
@@ -50,7 +52,7 @@ for (const name of ["tuned", "bench", "worker"]) {
 }
 
 const sample = (command: string[], lane: string) => {
-  writeFileSync("lane.mjs", `export default "${lane}";`);
+  writeFileSync("lane.ts", `export default "${lane}";`);
   const [load] = loadavg();
 
   const child = spawnSync(
@@ -82,10 +84,12 @@ interface Row {
 }
 
 const summary = (rows: Row[], metric: "cold" | "warm" | "peakKiB") => {
-  const [min, lower, upper, max] = rows
-    .map((row) => row[metric])
-    .toSorted((a, b) => a - b);
+  const values = rows.map((row) => row[metric]).toSorted((a, b) => a - b);
 
+  const min = values.at(0);
+  const max = values.at(-1);
+  const lower = values.at(Math.floor((values.length - 1) / 2));
+  const upper = values.at(Math.floor(values.length / 2));
   assert.ok(
     min !== undefined &&
       lower !== undefined &&
@@ -101,7 +105,9 @@ const workerd = process.argv.at(2);
 
 assert.ok(workerd !== undefined);
 
-const lanes = ["current", "tuned", "wasm"];
+const lanes = ["current", "ts", "wasm", "checkedTs", "checkedWasm"] as const;
+
+export type Lane = (typeof lanes)[number];
 
 for (const command of [
   [process.execPath, "node.ts"],
@@ -112,7 +118,7 @@ for (const command of [
   assert.ok("inputs" in control.value);
   const block = [...lanes, ...lanes.toReversed()];
 
-  const rows = [...block, ...block].map((lane) => {
+  const rows = [...block, ...block, ...block].map((lane) => {
     const { value, peakKiB } = sample(command, lane);
     assert.equal(value.bytes, control.value.bytes);
     assert.ok("cold" in value);
@@ -121,19 +127,35 @@ for (const command of [
   });
 
   for (const metric of ["cold", "warm", "peakKiB"] as const) {
-    const report = (name: string) =>
+    const report = (name: Lane) =>
       summary(
         rows.filter((row) => row.lane === name),
         metric
       );
 
-    const current = report("current");
-    const tuned = report("tuned");
-    const wasm = report("wasm");
-    const delta = (wasm.median - tuned.median) / tuned.median;
-    const floor = Math.max(tuned.floor, wasm.floor);
+    const compare = (baseline: Lane, candidate: Lane) => {
+      const a = report(baseline);
+      const b = report(candidate);
+
+      return {
+        delta: (b.median - a.median) / a.median,
+        floor: Math.max(a.floor, b.floor),
+      };
+    };
+
+    const results = Object.fromEntries(
+      lanes.map((name) => [name, report(name)])
+    );
+
+    const pairs = {
+      withoutCheck: compare("ts", "wasm"),
+      withCheck: compare("checkedTs", "checkedWasm"),
+      tsCheck: compare("ts", "checkedTs"),
+      wasmCheck: compare("wasm", "checkedWasm"),
+    };
+
     process.stdout.write(
-      `${metric} ${JSON.stringify({ current, tuned, wasm, delta, floor })}\n`
+      `${metric} ${JSON.stringify({ ...results, pairs })}\n`
     );
   }
 }
