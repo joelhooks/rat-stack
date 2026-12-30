@@ -118,6 +118,77 @@ it.prop(
   }
 );
 
+it.prop(
+  "keeps ordinary parents and children without hiding a possible inference",
+  { real: calls },
+  ({ real }) => {
+    const root = {
+      spanId: "http",
+      attributes: { "http.request.method": "POST" },
+    };
+
+    const total = real.reduce((sum, c) => sum + c.tokens, 0);
+    const parent = { ...agent("agent", total), parentId: root.spanId };
+
+    const deliveries = real
+      .flatMap(({ tokens, repeat, rank }, i) => {
+        const client = {
+          ...call(`client${i}`, tokens),
+          parentId: parent.spanId,
+        };
+
+        const bridge = {
+          spanId: `bridge${i}`,
+          parentId: client.spanId,
+          attributes: {},
+        };
+
+        const gateway = {
+          ...client,
+          spanId: `gateway${i}`,
+          parentId: bridge.spanId,
+        };
+
+        const db = {
+          spanId: `db${i}`,
+          parentId: gateway.spanId,
+          attributes: { "db.system": "sqlite" },
+        };
+
+        return [client, bridge, gateway, db, ...(repeat ? [bridge] : [])].map(
+          (span) => ({ span, rank })
+        );
+      })
+      .toSorted((a, b) => a.rank - b.rank)
+      .map((item) => item.span);
+
+    const bill = Result.getOrThrow(
+      quoteTrace(request(...deliveries, parent, root))
+    );
+
+    expect(bill.amount).toBe(String(total * 10 + real.length * 50));
+    expect(bill.spans.filter((s) => s.kind === "notBillable")).toHaveLength(
+      2 + 2 * real.length
+    );
+    expect(bill.spans.filter((s) => s.kind === "duplicate")).toHaveLength(
+      real.length + real.filter((c) => c.repeat).length
+    );
+    const suspect = { ...root, attributes: { [input]: total } };
+
+    const refusal = Result.getOrThrow(
+      Result.flip(quoteTrace(request(suspect, parent, ...deliveries)))
+    );
+
+    expect(refusal.reason).toBe("InvalidOperation");
+    expect(refusal.spanIds).toEqual([root.spanId]);
+    expect(refusal.message).toContain(operation);
+    const nested = { ...call("other", 1), parentId: "bridge0" };
+    expect(result(request(root, parent, ...deliveries, nested))).toMatchObject({
+      reason: "AmbiguousNesting",
+    });
+  }
+);
+
 const first = call("a", 3);
 
 const second = call("b", 5);

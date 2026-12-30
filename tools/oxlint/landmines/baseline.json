@@ -704,6 +704,12 @@
       "reason": "Suite test allowance for flag transition and concurrent projection model runs."
     }
   ],
+  "packages/genai-cost/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for generated trace reconciliation, deep span trees and Spock model runs."
+    }
+  ],
   "packages/intake-live/vitest.config.ts": [
     {
       "budget": ["config", ["test"], "hookTimeout", "30000"],

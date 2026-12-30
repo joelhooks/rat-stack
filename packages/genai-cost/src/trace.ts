@@ -94,6 +94,10 @@ const messages = {
     "Several observations could describe one completion",
     "supply `gen_ai.response.id` or verify the calls are separate",
   ],
+  InvalidOperation: [
+    "A GenAI span lacks a valid operation name",
+    "supply a nonempty `gen_ai.operation.name`",
+  ],
   InvalidResponse: [
     "A response ID is malformed",
     "supply a nonempty `gen_ai.response.id`",
@@ -351,6 +355,18 @@ const sameCharge = (
   first.buckets.write === bill.buckets.write &&
   first.buckets.output === bill.buckets.output;
 
+const needsQuote = (span: Observation) => {
+  const name = operation(span);
+
+  if (validId(name)) {
+    return Result.succeed(!skip.has(name));
+  }
+
+  return Object.keys(span.attributes).some((key) => key.startsWith("gen_ai."))
+    ? refuse("InvalidOperation", [span.spanId])
+    : Result.succeed(false);
+};
+
 const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
   Result.gen(function* reconcile() {
     const rates = ratesOn(trace);
@@ -364,9 +380,9 @@ const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
 
     for (const span of spans) {
       const { spanId } = span;
-      const name = operation(span);
+      const billable = yield* needsQuote(span);
 
-      if (validId(name) && skip.has(name)) {
+      if (!billable) {
         continue;
       }
 
