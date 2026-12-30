@@ -244,7 +244,11 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
       body: {
         ...next,
         cardRevision: record.cardRevision + 1,
-        reversible: record.title === next.title ? record.reversible : undefined,
+        reversible:
+          record.title === next.title &&
+          ("patch" in command || record.contentDigest === next.contentDigest)
+            ? record.reversible
+            : undefined,
       },
       personEdit: {
         at: now,

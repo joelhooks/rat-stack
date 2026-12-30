@@ -236,9 +236,74 @@ const fields = ({
   suggest,
 });
 
+it.effect(
+  "a desk mark on the remaining choices cannot authorize a restored choice in chat",
+  () =>
+    Effect.gen(function* restoredChoice() {
+      const runtime = yield* startRuntime();
+      const inbox = yield* runtime.personApi(actor);
+      const editor = yield* runtime.switchboardApi(switchboard);
+
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({
+          need: "decision",
+          choices: [...draft.choices, { value: "wipe", label: "Wipe" }],
+        }),
+      });
+
+      const original = yield* Effect.fromNullishOr(
+        (yield* runtime.cards.get(target)).record
+      );
+
+      const dropped = yield* inbox.EditDecision(target, {
+        ...seen(original),
+        provenance: message("drop"),
+        note: "Drop wipe",
+        patch: { dropChoice: "wipe" },
+      });
+
+      expect(dropped.reply.record?.choices).toEqual(draft.choices);
+
+      const marked = yield* editor.TriageDecision(target, {
+        personEditsSeen: 1,
+        patch: { reversible },
+      });
+
+      const reviewed = yield* Effect.fromNullishOr(marked.reply.record);
+      expect(reviewed.reversible).toEqual(reversible);
+
+      const result = yield* inbox.TakeBackEdit(target, {
+        ...seen(reviewed),
+        provenance: message("restore"),
+        note: "Bring wipe back",
+        editMessageId: "drop",
+      });
+
+      const card = yield* Effect.fromNullishOr(result.reply.record);
+      expect(card.choices).toEqual(original.choices);
+
+      const answer = yield* submit({
+        values: { choice: "wipe" },
+        note: "Wipe",
+        provenance: message("pick"),
+        cardRevision: card.cardRevision,
+        contentDigest: card.contentDigest,
+      });
+
+      expect(
+        yield* runtime.step({ actor, target, at: 2000, send: answer })
+      ).toBe("Incomplete");
+      expect(card.reversible).toBeUndefined();
+    })
+);
+
 const changes = Schema.Array(
   Schema.Struct({
     drop: Schema.Boolean,
+    rename: Schema.Boolean,
     expand: Schema.Boolean,
     explain: Schema.Boolean,
   })
@@ -287,7 +352,7 @@ it.effect.prop(
         history.push(card);
 
         const patch = {
-          title: `Question ${i}`,
+          title: change.rename ? `Question ${i}` : card.title,
           statusSummary: `Step ${i}`,
           autoExpandContext: change.expand,
           why: change.explain ? `Reason ${i}` : null,
@@ -339,7 +404,14 @@ it.effect.prop(
         expect(fields(restored)).toStrictEqual(fields(prior));
         expect(restored.bucket).toBe("waiting");
         expect(restored.rows).toBeUndefined();
-        expect(restored.reversible).toBeUndefined();
+
+        const needsReview = edits
+          .slice(i)
+          .some(({ rename, drop }) => rename || drop);
+
+        expect(restored.reversible).toEqual(
+          needsReview ? undefined : reversible
+        );
         expect(restored.cardRevision).toBe(card.cardRevision + 1);
         expect(restored.personEdits).toHaveLength(2 * edits.length - i);
         expect(restored.personEdits?.at(-1)).toMatchObject({
@@ -454,6 +526,7 @@ it.effect(
       expect(yield* inbox.TakeBackEdit(target, input)).toEqual(saved);
       const restored = yield* Effect.fromNullishOr(saved.reply.record);
       expect(restored.contentChangedAt).toBe(2000);
+      expect(restored.reversible).toEqual(reversible);
       expect(restored.personEdits?.at(-1)).toMatchObject({
         at: 2000,
         note: input.note,
