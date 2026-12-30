@@ -259,6 +259,76 @@ const expectLawfulChange = (
   }
 };
 
+it.effect(
+  "chat freshness follows what the person reads, including on replay, without invalidating taps",
+  () =>
+    Effect.gen(function* freshness() {
+      const runtime = yield* startRuntime();
+      const target = DecisionId.make("card-1");
+      const reversible = { value: true, why: "Restorable" };
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({ need: "decision", reversible }),
+      });
+
+      const before = yield* Effect.fromNullishOr(
+        (yield* runtime.cards.get(target)).record
+      );
+
+      const patches = [
+        { why: "Send to two readers" },
+        { facts: [{ k: "Readers", v: "2" }] },
+        { facts: [{ k: "Readers", v: "3" }] },
+        { statusSummary: "Reviewed" },
+        { suggest: "decline" },
+        { bucket: "waiting" },
+      ] as const;
+
+      let expected = 1000;
+      let replay = emptyCard;
+      let cursor = 0;
+
+      for (const [index, patch] of patches.entries()) {
+        const at = 2000 + index;
+
+        const outcome = yield* runtime.step({
+          actor: switchboard,
+          target,
+          at,
+          send: new TriageDecision({ patch }),
+        });
+
+        expect(outcome).toBe("changed");
+
+        if (!("bucket" in patch)) {
+          expected = at;
+        }
+
+        const record = yield* Effect.fromNullishOr(
+          (yield* runtime.cards.get(target)).record
+        );
+
+        expect(record.contentChangedAt).toBe(expected);
+        expect(record.cardRevision).toBe(before.cardRevision);
+        expect(record.contentDigest).toBe(before.contentDigest);
+        expect(record.reversible).toEqual(reversible);
+
+        for (const row of runtime.rows.slice(cursor)) {
+          replay = foldCard(
+            replay,
+            yield* decodeEvent(yield* encodeEvent(row.event)),
+            { id: target }
+          );
+        }
+
+        cursor = runtime.rows.length;
+        expect(replay.record).toEqual(record);
+      }
+    })
+);
+
 it.effect.prop(
   "any history keeps proposals hidden, counts honest and wakes exact",
   { scenes: Arbitrary.schema(History) },

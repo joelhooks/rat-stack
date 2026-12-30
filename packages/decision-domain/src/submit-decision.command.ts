@@ -37,6 +37,6 @@ export class SubmitDecision extends Domain.Command(
   },
   {
     description:
-      "Record a person's own answer from their tap on the card. Nobody else can answer, and words typed in a chat or terminal are not an answer. Repeating the same submission key and content changes nothing.",
+      "Record a signed-in person's tap or their words from the bound chat on an unguarded, reversible decision. Repeating the same submission key and content changes nothing.",
   }
 ) {}

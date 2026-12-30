@@ -34,7 +34,9 @@ Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is i
 
 Set these where you deploy. `.env.schema` describes each one.
 
-- **Person:** a Cloudflare Access sign-in, or `DECISION_PERSON_ACTION_TOKEN` for taps that T3 Server forwards. Access needs `CF_ACCESS_AUD`, `CF_ACCESS_TEAM_DOMAIN` and `DECISION_PERSON_EMAILS` together. Answers sent with the token are recorded as `t3-person-action`.
+After rolling back to an older build, keep chat answers off because older builds forget which messages have already been used.
+
+- **Person:** a Cloudflare Access sign-in, or `DECISION_PERSON_ACTION_TOKEN` for taps and verified person messages that T3 Server forwards. `DECISION_SIDE_CHAT_ANSWERS` defaults to false. Check `sideChatAnswers` on `GET /person/capabilities`. Turning it off refuses new chat submissions but keeps saved retries and undo available. Never give the token to the agent. Access needs `CF_ACCESS_AUD`, `CF_ACCESS_TEAM_DOMAIN` and `DECISION_PERSON_EMAILS` together. Answers sent with the token are recorded as `t3-person-action`.
 - **Switchboard:** `DECISION_SWITCHBOARD_TOKEN`.
 - **Desks:** `DECISION_DESK_TOKENS`, a comma-separated list of `<deskName>:<token>`. List a desk twice while you rotate its token.
 - **Side chat:** a signed token for one card and one thread. Mint it with `mintSideChatToken` from `@rat-stack/decision-server/side-chat-token` and `DECISION_SIDE_CHAT_SECRET`. It is an HS256 JWT with `decisionId`, `threadId`, `iat`, `exp` and the audience `decision-side-chat`. It stops working at `exp`, or after 24 hours if that is sooner.

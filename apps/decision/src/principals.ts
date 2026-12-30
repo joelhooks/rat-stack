@@ -35,6 +35,7 @@ const isFromAnotherSite = ({ host, origin }: RequestHeaders) =>
   (!URL.canParse(origin) || new URL(origin).host !== host);
 
 export interface PrincipalsService {
+  readonly sideChatAnswers?: boolean;
   readonly resolve: (
     headers: RequestHeaders
   ) => Effect.Effect<Option.Option<Actor>>;
@@ -46,12 +47,20 @@ const make = (
 ): PrincipalsService => {
   const { access, desks, personAction, sideChat, switchboard } = credentials;
 
+  const person = (personId: string) =>
+    DecisionActor.cases.Person.make({
+      personId,
+      ...(credentials.sideChatAnswers === true
+        ? { sideChatAnswers: true }
+        : undefined),
+    });
+
   const opaque: readonly {
     readonly actor: Actor;
     readonly secret: Redacted.Redacted;
   }[] = [
     ...personAction.map((secret) => ({
-      actor: DecisionActor.cases.Person.make({ personId: personActionId }),
+      actor: person(personActionId),
       secret,
     })),
     ...Option.toArray(switchboard).map((secret) => ({
@@ -110,12 +119,11 @@ const make = (
 
     const email = yield* signIn.value(assertion);
 
-    return email.pipe(
-      Option.map((personId) => DecisionActor.cases.Person.make({ personId }))
-    );
+    return email.pipe(Option.map(person));
   });
 
   return {
+    sideChatAnswers: credentials.sideChatAnswers === true,
     resolve: Effect.fn("Principals.resolve")(function* resolve(headers) {
       return headers.authorization === undefined
         ? yield* fromAccess(headers)

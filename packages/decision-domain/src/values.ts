@@ -107,6 +107,11 @@ export const Guard = Schema.Struct({
   }),
 });
 
+export const Reversible = Schema.Struct({
+  value: Schema.Boolean,
+  why: Schema.String,
+});
+
 export const CardContent = Schema.Struct({
   title: text(90),
   statusSummary: text(150),
@@ -118,6 +123,7 @@ export const CardContent = Schema.Struct({
   rows: Schema.optional(ChoiceRows),
   guard: Schema.optional(Guard),
   threadRef: Schema.optional(ThreadRef),
+  reversible: Schema.optional(Reversible),
   sideChatRef: Schema.optional(SideChatRef),
 });
 
@@ -156,6 +162,7 @@ export const CardPatch = Schema.Struct({
   rows: Schema.optional(Schema.NullOr(ChoiceRows)),
   guard: Schema.optional(Schema.NullOr(Guard)),
   threadRef: Schema.optional(Schema.NullOr(ThreadRef)),
+  reversible: Schema.optional(Schema.NullOr(Reversible)),
   sideChatRef: Schema.optional(Schema.NullOr(SideChatRef)),
 }).annotate({
   description: "Fields left out stay as they are. Null clears a field.",
@@ -224,6 +231,13 @@ export const AnswerInput = Schema.Struct({
 
 export const PersonTap = Schema.TaggedStruct("PersonTap", {
   surface: text(64),
+  saidInChat: Schema.optional(
+    Schema.Struct({
+      threadId: Reference,
+      messageId: Reference,
+      delegated: Schema.Boolean,
+    })
+  ),
   t3MessageId: Schema.optional(Reference).annotate({
     description:
       "The T3 message that showed the card. It is a reference for the reader and proves nothing.",
@@ -231,7 +245,7 @@ export const PersonTap = Schema.TaggedStruct("PersonTap", {
   receiptId: Reference,
 }).annotate({
   description:
-    "A signed-in person tapped the card itself. Chat and terminal words are never an answer.",
+    "A signed-in person tapped the card or answered in its bound side chat. Chat answers require saidInChat and the person's words.",
 });
 
 const RenderedChoices = Schema.Record(Schema.String, Choice).annotate({
@@ -315,6 +329,7 @@ export const CardStanding = Schema.Struct({
   }),
   progress: Schema.optional(Progress),
   closing: Schema.optional(Closing),
+  contentChangedAt: Schema.optional(Timestamp),
   createdAt: Timestamp,
   openedAt: Schema.optional(Timestamp).annotate({
     description: "Absent until Switchboard shows the card to a person",
