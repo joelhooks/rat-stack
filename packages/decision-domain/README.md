@@ -8,12 +8,18 @@
 
 - **Desk**: proposes decisions and reports progress on its own cards. It reads only its own cards.
 - **Switchboard**: opens, triages, annotates, wakes and closes cards, and posts bulletins. It can't send or undo a person's answer.
-- **Person**: answers, undoes, snoozes, moves a card between buckets and acknowledges bulletins. A person never sees a proposal.
+- **Person**: leaves notes, answers, undoes, snoozes, moves a card between buckets and acknowledges bulletins. A person never sees a proposal.
 - **Side chat**: reads one card, adds notes to it and wakes it. The caller names a decision and a thread, and both must match the card's `sideChatRef`. It can't answer, undo, open or close anything.
 
 An answer or an undo needs a signed-in person's tap on the card itself. Words in a chat or a terminal are never an answer, whoever relays them. An agent can open the card, then the person taps it.
 
 `Unauthorized` says why: the wrong kind of caller, another desk's card, or work that tried to start inside the undo window.
+
+## Waiting for the desk
+
+`NoteDecision` records the person's words and the revision they saw, even if the question has changed. A retry with the same key and words keeps the original tap. A different body conflicts. The note is never an answer or permission to act. An answered card keeps its answer. A closed card refuses new notes.
+
+On an undecided card the latest note starts a fresh 24-hour wait. A longer personal Later still controls when the card returns, even if Switchboard replies first. Every unanswered note gets an `answeredAt` when Switchboard changes the content, closes the card or wakes it. If a side chat finishes during the wait, its wake succeeds and any summary stays on the card, but only Switchboard can bring the card back early. Moving a card between buckets or adding a plain annotation doesn't count. Expiry, answering, choosing Later or starting a side chat clears `withDesk` without marking a reply: none means the desk responded. A desk can't wake a personal Later.
 
 ## Entry points
 
@@ -79,6 +85,6 @@ The cards stay in the host's Durable Objects and index until their owner deletes
 
 ## Check
 
-Run `pnpm --filter @rat-stack/decision-domain check build test`. [DecisionDomain.spock](spec/DecisionDomain.spock) models one guarded card, and the tests require a counterexample for each of fifteen weakened models. The proof needs Z3, which CI installs.
+Run `pnpm --filter @rat-stack/decision-domain check build test`. [DecisionDomain.spock](spec/DecisionDomain.spock) models one guarded card, and the tests require a counterexample for each of eighteen weakened models. The proof needs Z3, which CI installs.
 
-[`vectors/decision-domain.v1.json`](vectors/decision-domain.v1.json) holds 143 synthetic cases for a host in any language. Decode them with `DecisionDomainVectors` and pass them to `runDecisionDomainVectors(vectors, open)`. The [reference test](test/conformance.test.ts) also plants six faulty hosts and counts the cases each one breaks.
+[`vectors/decision-domain.v1.json`](vectors/decision-domain.v1.json) holds 148 synthetic cases for a host in any language. Decode them with `DecisionDomainVectors` and pass them to `runDecisionDomainVectors(vectors, open)`. The [reference test](test/conformance.test.ts) also plants six faulty hosts and counts the cases each one breaks.

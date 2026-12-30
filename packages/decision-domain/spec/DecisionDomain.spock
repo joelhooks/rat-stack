@@ -15,6 +15,9 @@ type Writer =
 
 type Bug =
     | Safe
+    | NoteAnswers
+    | PlainNoteWakes
+    | SideChatEndsDeskWait
     | CountsProposals
     | DeskOpens
     | SwitchboardTaps
@@ -45,6 +48,9 @@ struct State {
     pinned: Bool,
     moved_after_pin: Bool,
     investigating: Bool,
+    with_desk: Bool,
+    plain_woke: Bool,
+    chat_ended_wait: Bool,
     ended_person_snooze: Bool,
     stranger_woke_card: Bool,
     content: Int,
@@ -78,6 +84,9 @@ impl State {
             undone_by_other: false,
             counted: false,
             pinned: false,
+            with_desk: false,
+            plain_woke: false,
+            chat_ended_wait: false,
             moved_after_pin: false,
             investigating: false,
             ended_person_snooze: false,
@@ -139,6 +148,9 @@ impl State {
         require self.content < MAX_CONTENT;
         Self {
             ..self,
+            stage: if self.with_desk { Open } else { self.stage },
+            counted: self.counted || self.with_desk,
+            with_desk: false,
             content: self.content + 1,
             digest: self.digest + 1,
         }
@@ -149,6 +161,9 @@ impl State {
         let moves = BUG == DigestCoversFacts;
         Self {
             ..self,
+            stage: if self.with_desk { Open } else { self.stage },
+            counted: self.counted || self.with_desk,
+            with_desk: false,
             facts: self.facts + 1,
             digest: if moves { self.digest + 1 } else { self.digest },
             digest_moved_by_facts: self.digest_moved_by_facts || moves,
@@ -164,6 +179,33 @@ impl State {
         }
     }
 
+    action person_notes(self) -> State {
+        require self.stage == Open || self.stage == Snoozed;
+        let answers = BUG == NoteAnswers;
+        Self {
+            ..self,
+            stage: if answers { Answered } else { Snoozed },
+            with_desk: !answers,
+            investigating: false,
+            counted: false,
+            armed: answers,
+            answered_by: if answers { Person } else { Nobody },
+            unguarded_answer: self.unguarded_answer || answers,
+        }
+    }
+
+    action plain_note(self) -> State {
+        require self.with_desk;
+        let wakes = BUG == PlainNoteWakes;
+        Self {
+            ..self,
+            stage: if wakes { Open } else { self.stage },
+            counted: wakes,
+            with_desk: !wakes,
+            plain_woke: self.plain_woke || wakes,
+        }
+    }
+
     action person_retiers(self) -> State {
         require self.stage == Open || self.stage == Snoozed;
         Self {
@@ -173,10 +215,11 @@ impl State {
     }
 
     action person_snoozes(self) -> State {
-        require self.stage == Open;
+        require self.stage == Open || self.with_desk;
         let strays = BUG == WakesOnSnooze;
         Self {
             ..self,
+            with_desk: false,
             stage: Snoozed,
             investigating: false,
             counted: false,
@@ -188,6 +231,7 @@ impl State {
         require self.stage == Open || self.stage == Snoozed;
         Self {
             ..self,
+            with_desk: false,
             stage: Snoozed,
             investigating: true,
             counted: false,
@@ -196,13 +240,29 @@ impl State {
 
     action side_chat_wakes(self) -> State {
         require self.stage == Snoozed;
-        require self.investigating || BUG == WakesPersonSnooze;
+        require self.investigating || self.with_desk;
+        let wakes = self.investigating || BUG == SideChatEndsDeskWait;
         Self {
             ..self,
+            with_desk: self.with_desk && !wakes,
+            stage: if wakes { Open } else { self.stage },
+            investigating: false,
+            counted: wakes,
+            chat_ended_wait: self.chat_ended_wait || (self.with_desk && wakes),
+        }
+    }
+
+    action switchboard_wakes(self) -> State {
+        require self.stage == Snoozed;
+        require self.investigating || self.with_desk || BUG == WakesPersonSnooze;
+        Self {
+            ..self,
+            with_desk: false,
             stage: Open,
             investigating: false,
             counted: true,
-            ended_person_snooze: self.ended_person_snooze || !self.investigating,
+            ended_person_snooze:
+                self.ended_person_snooze || (!self.investigating && !self.with_desk),
         }
     }
 
@@ -236,6 +296,7 @@ impl State {
         require self.stage == Snoozed;
         Self {
             ..self,
+            with_desk: false,
             stage: Open,
             investigating: false,
             counted: true,
@@ -269,6 +330,7 @@ impl State {
         require fresh || BUG == StaleAnswerLands;
         Self {
             ..self,
+            with_desk: false,
             stage: Answered,
             answered_by: Person,
             investigating: false,
@@ -361,6 +423,7 @@ impl State {
         require self.stage == Proposed || self.stage == Open || self.stage == Snoozed;
         Self {
             ..self,
+            with_desk: false,
             stage: Closed,
             counted: false,
             armed: false,
@@ -376,9 +439,12 @@ impl State {
             self.switchboard_edits_facts(),
             self.switchboard_moves(),
             self.person_retiers(),
+            self.person_notes(),
+            self.plain_note(),
             self.person_snoozes(),
             self.person_sends_to_side_chat(),
             self.side_chat_wakes(),
+            self.switchboard_wakes(),
             self.stranger_side_chat_wakes(),
             self.side_chat_tries_to_answer(),
             self.snooze_expires(),
@@ -409,6 +475,12 @@ impl State {
 
     fn only_the_person_undoes(self) -> Bool {
         !self.undone_by_other
+    }
+
+    fn desk_wait_holds(self) -> Bool {
+        !self.plain_woke
+        && !self.chat_ended_wait
+        && (self.with_desk ==> (self.stage == Snoozed && !self.investigating))
     }
 
     fn person_snooze_holds(self) -> Bool {
@@ -486,6 +558,7 @@ model safe {
         State::only_the_person_answers,
         State::only_the_person_undoes,
         State::person_snooze_holds,
+        State::desk_wait_holds,
         State::only_its_own_side_chat_wakes_it,
         State::guard_was_seen,
         State::facts_leave_digest_alone,
@@ -509,6 +582,7 @@ model unbounded_proof {
         State::only_the_person_answers,
         State::only_the_person_undoes,
         State::person_snooze_holds,
+        State::desk_wait_holds,
         State::only_its_own_side_chat_wakes_it,
         State::guard_was_seen,
         State::facts_leave_digest_alone,
@@ -525,6 +599,7 @@ model unbounded_proof {
         State::only_the_person_answers,
         State::only_the_person_undoes,
         State::person_snooze_holds,
+        State::desk_wait_holds,
         State::only_its_own_side_chat_wakes_it,
         State::guard_was_seen,
         State::facts_leave_digest_alone,
@@ -540,6 +615,27 @@ model unbounded_proof {
         State::seen_is_never_ahead,
         State::shown_cards_were_opened,
     ];
+}
+
+model NoteAnswers {
+    ..safe;
+    const BUG = NoteAnswers;
+    invariants = [State::guard_was_seen];
+    expect = invariant(State::guard_was_seen);
+}
+
+model SideChatEndsDeskWait {
+    ..safe;
+    const BUG = SideChatEndsDeskWait;
+    invariants = [State::desk_wait_holds];
+    expect = invariant(State::desk_wait_holds);
+}
+
+model PlainNoteWakes {
+    ..safe;
+    const BUG = PlainNoteWakes;
+    invariants = [State::desk_wait_holds];
+    expect = invariant(State::desk_wait_holds);
 }
 
 model CountsProposals {

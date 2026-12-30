@@ -17,6 +17,9 @@ const hasSolver = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
 ).pipe(Effect.isSuccess);
 
 const weakened = [
+  ["NoteAnswers", "State::guard_was_seen"],
+  ["SideChatEndsDeskWait", "State::desk_wait_holds"],
+  ["PlainNoteWakes", "State::desk_wait_holds"],
   ["CountsProposals", "State::only_open_cards_count"],
   ["DeskOpens", "State::only_switchboard_opens"],
   ["SwitchboardTaps", "State::only_the_person_answers"],
@@ -37,7 +40,7 @@ const weakened = [
 it.layer(Layer.merge(NodeServices.layer, spockLayer), {
   excludeTestServices: true,
 })("Decision domain protocol", (test) => {
-  test.effect("safe exhausts its 1461 distinct states", () =>
+  test.effect("safe exhausts its 1729 distinct states", () =>
     Effect.gen(function* exhaust() {
       const spec = yield* readSpec;
 
@@ -45,7 +48,7 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
         checker.check({ budget, model: "safe", module, spec })
       );
 
-      expect(outcome).toMatchObject({ distinct: 1461, kind: "checked" });
+      expect(outcome).toMatchObject({ distinct: 1729, kind: "checked" });
     })
   );
 
@@ -63,7 +66,7 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
     );
   }
 
-  test.effect("keeps all fourteen invariants without a bound", () =>
+  test.effect("keeps all fifteen invariants without a bound", () =>
     Effect.gen(function* induction() {
       const spec = yield* readSpec;
       const ci = yield* Config.String("CI").pipe(Config.withDefault("false"));

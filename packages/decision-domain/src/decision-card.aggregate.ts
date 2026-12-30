@@ -21,6 +21,7 @@ import { CloseDecision } from "./close-decision.command.ts";
 import { DecisionActor } from "./decision-actor.context.ts";
 import { DecisionAnnotated } from "./decision-annotated.event.ts";
 import { DecisionClosed } from "./decision-closed.event.ts";
+import { DecisionNoted } from "./decision-noted.event.ts";
 import { DecisionOpened } from "./decision-opened.event.ts";
 import { DecisionProposed } from "./decision-proposed.event.ts";
 import { DecisionRetiered } from "./decision-retiered.event.ts";
@@ -28,10 +29,12 @@ import { DecisionSnoozed } from "./decision-snoozed.event.ts";
 import { DecisionTriaged } from "./decision-triaged.event.ts";
 import { DecisionUndone } from "./decision-undone.event.ts";
 import { DecisionWoken } from "./decision-woken.event.ts";
+import { sha256Hex } from "./digest.ts";
 import { ExpireSnooze } from "./expire-snooze.command.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
 import { InvestigationStarted } from "./investigation-started.event.ts";
 import { NotFound } from "./not-found.rejection.ts";
+import { NoteDecision } from "./note-decision.command.ts";
 import { OpenDecision } from "./open-decision.command.ts";
 import { ProgressReported } from "./progress-reported.event.ts";
 import { ProposeDecision } from "./propose-decision.command.ts";
@@ -48,7 +51,12 @@ import { TriageDecision } from "./triage-decision.command.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
 import { UndoDecision } from "./undo-decision.command.ts";
 import { UndoTooLate } from "./undo-too-late.rejection.ts";
-import { DecisionId, defaultInvestigationMs, NoteAuthor } from "./values.ts";
+import {
+  DecisionId,
+  defaultInvestigationMs,
+  deskWaitMs,
+  NoteAuthor,
+} from "./values.ts";
 import { WakeDecision } from "./wake-decision.command.ts";
 import { checkWrite } from "./write-key.ts";
 
@@ -203,6 +211,9 @@ const TriageDecisionRule = Effect.fn("DecisionCard.triage")(function* triage(
         new DecisionTriaged({
           body,
           heldBucket: isHeld ? wanted : undefined,
+          answersDeskWait:
+            record.withDesk !== undefined &&
+            !sameBody(record, { ...body, bucket: record.bucket }),
           triagedAt: at(context),
           write,
         }),
@@ -229,8 +240,69 @@ const noteAuthor = Effect.fnUntraced(function* noteAuthor(
     : yield* new Unauthorized({ action, reason: "principal", record });
 });
 
+const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
+  state: CardStateValue,
+  command: NoteDecision,
+  context: Context
+) {
+  const { record } = yield* seenCard("NoteDecision", state, context);
+  const { body, cardRevision, idempotencyKey, provenance } = command;
+
+  const { outcome, write } = yield* checkWrite(
+    state.writes,
+    command._tag,
+    idempotencyKey,
+    JSON.stringify(body)
+  );
+
+  if (outcome === "replayed") {
+    return [];
+  }
+
+  if (record.state === "closed") {
+    return yield* new AlreadyClosed({ record });
+  }
+
+  if (outcome === "conflict" || write === undefined) {
+    return yield* new SubmissionConflict({ record });
+  }
+
+  const noteId = yield* sha256Hex(JSON.stringify([context.id, idempotencyKey]));
+  const now = at(context);
+
+  const noted = new DecisionNoted({
+    note: {
+      noteId,
+      at: now,
+      body,
+      cardRevision,
+      receiptId: provenance.receiptId,
+    },
+    write,
+  });
+
+  const personalLater =
+    record.snoozeReason === "later" ? (record.snoozedUntil ?? 0) : 0;
+
+  return record.state === "answered"
+    ? [noted]
+    : [
+        new DecisionSnoozed({
+          snoozedAt: now,
+          snoozedUntil: Math.max(now + deskWaitMs, personalLater),
+        }),
+        noted,
+      ];
+});
+
 const isInvestigating = ({ snoozeReason, state }: Card) =>
   state === "snoozed" && snoozeReason === "investigating";
+
+const isSwitchboard = Schema.is(NoteAuthor.cases.Switchboard);
+
+const canWake = (record: Card, author: typeof NoteAuthor.Type) =>
+  isInvestigating(record) ||
+  (record.withDesk !== undefined && isSwitchboard(author));
 
 const AnnotateDecisionRule = Effect.fn("DecisionCard.annotate")(
   function* annotate(
@@ -266,7 +338,7 @@ const AnnotateDecisionRule = Effect.fn("DecisionCard.annotate")(
       write,
     });
 
-    return command.wake === true && isInvestigating(record)
+    return command.wake === true && canWake(record, author)
       ? [
           annotated,
           new DecisionWoken({ wokenAt: at(context), wokenBy: author }),
@@ -294,9 +366,13 @@ const WakeDecisionRule = Effect.fn("DecisionCard.wake")(function* wake(
   }
 
   yield* unanswered(record);
-  const investigating = isInvestigating(record);
 
-  if (outcome === "conflict" || (record.state !== "open" && !investigating)) {
+  if (
+    outcome === "conflict" ||
+    (record.state !== "open" &&
+      !isInvestigating(record) &&
+      record.withDesk === undefined)
+  ) {
     return yield* new SubmissionConflict({ record });
   }
 
@@ -314,7 +390,7 @@ const WakeDecisionRule = Effect.fn("DecisionCard.wake")(function* wake(
           }),
         ];
 
-  return investigating
+  return canWake(record, author)
     ? [
         ...notes,
         new DecisionWoken({
@@ -411,7 +487,9 @@ const SnoozeDecisionRule = Effect.fn("DecisionCard.snooze")(function* snooze(
     });
   }
 
-  return record.snoozedUntil === snoozedUntil && !isInvestigating(record)
+  return record.snoozedUntil === snoozedUntil &&
+    !isInvestigating(record) &&
+    record.withDesk === undefined
     ? []
     : [new DecisionSnoozed({ snoozedUntil, snoozedAt })];
 });
@@ -557,6 +635,7 @@ export class DecisionCard extends Domain.Aggregate(
       OpenDecision,
       TriageDecision,
       AnnotateDecision,
+      NoteDecision,
       SubmitDecision,
       UndoDecision,
       SnoozeDecision,
@@ -573,6 +652,7 @@ export class DecisionCard extends Domain.Aggregate(
       OpenDecision: OpenDecisionRule,
       TriageDecision: TriageDecisionRule,
       AnnotateDecision: AnnotateDecisionRule,
+      NoteDecision: NoteDecisionRule,
       SubmitDecision: SubmitDecisionRule,
       UndoDecision: UndoDecisionRule,
       SnoozeDecision: SnoozeDecisionRule,
@@ -611,6 +691,7 @@ export class DecisionCard extends Domain.Aggregate(
         heldBucket: events.find(isTriaged)?.heldBucket ?? null,
       }),
       AnnotateDecision: ({ record }) => ({ record }),
+      NoteDecision: ({ record }) => ({ record }),
       SubmitDecision: ({ record }) => ({ record }),
       UndoDecision: ({ record }) => ({ record }),
       SnoozeDecision: ({ record }) => ({ record }),

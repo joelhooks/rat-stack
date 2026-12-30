@@ -12627,6 +12627,489 @@
         "unreadBulletins": 0,
         "wakes": []
       }
+    },
+    {
+      "id": "person-note/open",
+      "cardId": "card-1",
+      "steps": [
+        {
+          "at": 1000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "OpenDecision",
+            "card": {
+              "title": "Publish the synthetic digest",
+              "statusSummary": "The draft is ready.",
+              "choices": [
+                {
+                  "value": "approve",
+                  "label": "Approve",
+                  "receiptLabel": "Approved",
+                  "then": "The digest goes out."
+                },
+                {
+                  "value": "decline",
+                  "label": "Decline"
+                }
+              ],
+              "suggest": "approve",
+              "bucket": "waiting",
+              "need": "approval",
+              "ownerDesk": "press",
+              "sideChatRef": {
+                "environmentId": "env-1",
+                "threadId": "side-1"
+              }
+            }
+          }
+        },
+        {
+          "at": 2000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "NoteDecision",
+            "body": "Check with the editor first.",
+            "idempotencyKey": "question",
+            "cardRevision": 0,
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "phone",
+              "receiptId": "question-1"
+            }
+          }
+        }
+      ],
+      "observeAt": 2000,
+      "expect": {
+        "outcomes": ["changed", "changed"],
+        "card": {
+          "state": "snoozed",
+          "snoozeReason": "later",
+          "lifecycle": "open",
+          "bucket": "waiting",
+          "personBucketPin": false,
+          "cardRevision": 0,
+          "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+          "choicesHash": "1d61a12ae7c860000038aeaf9375be3e573158939935d4667a1986a3f1f5c975",
+          "specificsHash": null,
+          "notes": 0,
+          "receipts": 0,
+          "personNotes": 1
+        },
+        "counts": {
+          "urgent": 0,
+          "waiting": 0,
+          "someday": 0
+        },
+        "inbox": [],
+        "unreadBulletins": 0,
+        "wakes": []
+      }
+    },
+    {
+      "id": "person-note/answered",
+      "cardId": "card-1",
+      "steps": [
+        {
+          "at": 1000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "OpenDecision",
+            "card": {
+              "title": "Publish the synthetic digest",
+              "statusSummary": "The draft is ready.",
+              "choices": [
+                {
+                  "value": "approve",
+                  "label": "Approve",
+                  "receiptLabel": "Approved",
+                  "then": "The digest goes out."
+                },
+                {
+                  "value": "decline",
+                  "label": "Decline"
+                }
+              ],
+              "suggest": "approve",
+              "bucket": "waiting",
+              "need": "approval",
+              "ownerDesk": "press",
+              "sideChatRef": {
+                "environmentId": "env-1",
+                "threadId": "side-1"
+              }
+            }
+          }
+        },
+        {
+          "at": 2000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "SubmitDecision",
+            "values": {
+              "choice": "approve"
+            },
+            "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+            "cardRevision": 0,
+            "submissionKey": "a1",
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "web",
+              "receiptId": "receipt-1"
+            }
+          }
+        },
+        {
+          "at": 3000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "NoteDecision",
+            "body": "Check with the editor first.",
+            "idempotencyKey": "question",
+            "cardRevision": 0,
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "phone",
+              "receiptId": "question-1"
+            }
+          }
+        }
+      ],
+      "observeAt": 3000,
+      "expect": {
+        "outcomes": ["changed", "changed", "changed"],
+        "card": {
+          "state": "answered",
+          "snoozeReason": null,
+          "lifecycle": "submitted",
+          "bucket": "waiting",
+          "personBucketPin": false,
+          "cardRevision": 0,
+          "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+          "choicesHash": "1d61a12ae7c860000038aeaf9375be3e573158939935d4667a1986a3f1f5c975",
+          "specificsHash": null,
+          "notes": 0,
+          "receipts": 1,
+          "personNotes": 1
+        },
+        "counts": {
+          "urgent": 0,
+          "waiting": 0,
+          "someday": 0
+        },
+        "inbox": [],
+        "unreadBulletins": 0,
+        "wakes": []
+      }
+    },
+    {
+      "id": "person-note/closed",
+      "cardId": "card-1",
+      "steps": [
+        {
+          "at": 1000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "OpenDecision",
+            "card": {
+              "title": "Publish the synthetic digest",
+              "statusSummary": "The draft is ready.",
+              "choices": [
+                {
+                  "value": "approve",
+                  "label": "Approve",
+                  "receiptLabel": "Approved",
+                  "then": "The digest goes out."
+                },
+                {
+                  "value": "decline",
+                  "label": "Decline"
+                }
+              ],
+              "suggest": "approve",
+              "bucket": "waiting",
+              "need": "approval",
+              "ownerDesk": "press",
+              "sideChatRef": {
+                "environmentId": "env-1",
+                "threadId": "side-1"
+              }
+            }
+          }
+        },
+        {
+          "at": 2000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "CloseDecision",
+            "reason": "covered"
+          }
+        },
+        {
+          "at": 3000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "NoteDecision",
+            "body": "Check with the editor first.",
+            "idempotencyKey": "question",
+            "cardRevision": 0,
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "phone",
+              "receiptId": "question-1"
+            }
+          }
+        }
+      ],
+      "observeAt": 3000,
+      "expect": {
+        "outcomes": ["changed", "changed", "AlreadyClosed"],
+        "card": {
+          "state": "closed",
+          "snoozeReason": null,
+          "lifecycle": "open",
+          "bucket": "waiting",
+          "personBucketPin": false,
+          "cardRevision": 0,
+          "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+          "choicesHash": "1d61a12ae7c860000038aeaf9375be3e573158939935d4667a1986a3f1f5c975",
+          "specificsHash": null,
+          "notes": 0,
+          "receipts": 0
+        },
+        "counts": {
+          "urgent": 0,
+          "waiting": 0,
+          "someday": 0
+        },
+        "inbox": [],
+        "unreadBulletins": 0,
+        "wakes": []
+      }
+    },
+    {
+      "id": "person-note/held-bucket",
+      "cardId": "card-1",
+      "steps": [
+        {
+          "at": 1000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "OpenDecision",
+            "card": {
+              "title": "Publish the synthetic digest",
+              "statusSummary": "The draft is ready.",
+              "choices": [
+                {
+                  "value": "approve",
+                  "label": "Approve",
+                  "receiptLabel": "Approved",
+                  "then": "The digest goes out."
+                },
+                {
+                  "value": "decline",
+                  "label": "Decline"
+                }
+              ],
+              "suggest": "approve",
+              "bucket": "waiting",
+              "need": "approval",
+              "ownerDesk": "press",
+              "sideChatRef": {
+                "environmentId": "env-1",
+                "threadId": "side-1"
+              }
+            }
+          }
+        },
+        {
+          "at": 2000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "NoteDecision",
+            "body": "Check with the editor first.",
+            "idempotencyKey": "question",
+            "cardRevision": 0,
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "phone",
+              "receiptId": "question-1"
+            }
+          }
+        },
+        {
+          "at": 3000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "TriageDecision",
+            "patch": {
+              "bucket": "urgent"
+            }
+          }
+        }
+      ],
+      "observeAt": 3000,
+      "expect": {
+        "outcomes": ["changed", "changed", "changed"],
+        "card": {
+          "state": "snoozed",
+          "snoozeReason": "later",
+          "lifecycle": "open",
+          "bucket": "waiting",
+          "personBucketPin": false,
+          "cardRevision": 0,
+          "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+          "choicesHash": "1d61a12ae7c860000038aeaf9375be3e573158939935d4667a1986a3f1f5c975",
+          "specificsHash": null,
+          "notes": 0,
+          "receipts": 0,
+          "personNotes": 1
+        },
+        "counts": {
+          "urgent": 0,
+          "waiting": 0,
+          "someday": 0
+        },
+        "inbox": [],
+        "unreadBulletins": 0,
+        "wakes": []
+      }
+    },
+    {
+      "id": "person-note/content-change",
+      "cardId": "card-1",
+      "steps": [
+        {
+          "at": 1000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "OpenDecision",
+            "card": {
+              "title": "Publish the synthetic digest",
+              "statusSummary": "The draft is ready.",
+              "choices": [
+                {
+                  "value": "approve",
+                  "label": "Approve",
+                  "receiptLabel": "Approved",
+                  "then": "The digest goes out."
+                },
+                {
+                  "value": "decline",
+                  "label": "Decline"
+                }
+              ],
+              "suggest": "approve",
+              "bucket": "waiting",
+              "need": "approval",
+              "ownerDesk": "press",
+              "sideChatRef": {
+                "environmentId": "env-1",
+                "threadId": "side-1"
+              }
+            }
+          }
+        },
+        {
+          "at": 2000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "NoteDecision",
+            "body": "Check with the editor first.",
+            "idempotencyKey": "question",
+            "cardRevision": 0,
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "phone",
+              "receiptId": "question-1"
+            }
+          }
+        },
+        {
+          "at": 3000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "TriageDecision",
+            "patch": {
+              "statusSummary": "The editor confirmed."
+            }
+          }
+        }
+      ],
+      "observeAt": 3000,
+      "expect": {
+        "outcomes": ["changed", "changed", "changed"],
+        "card": {
+          "state": "open",
+          "snoozeReason": null,
+          "lifecycle": "open",
+          "bucket": "waiting",
+          "personBucketPin": false,
+          "cardRevision": 0,
+          "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+          "choicesHash": "1d61a12ae7c860000038aeaf9375be3e573158939935d4667a1986a3f1f5c975",
+          "specificsHash": null,
+          "notes": 0,
+          "receipts": 0,
+          "personNotes": 1
+        },
+        "counts": {
+          "urgent": 0,
+          "waiting": 1,
+          "someday": 0
+        },
+        "inbox": ["card-1"],
+        "unreadBulletins": 0,
+        "wakes": []
+      }
     }
   ]
 }

@@ -174,6 +174,15 @@ export const CardBody = Schema.Struct({
 
 export const NoteBody = text(4000);
 
+export const PersonNote = Schema.Struct({
+  noteId: Sha256,
+  at: Timestamp,
+  body: NoteBody,
+  cardRevision: Revision,
+  receiptId: Reference,
+  answeredAt: Schema.optional(Timestamp),
+});
+
 export const NoteAuthor = Schema.TaggedUnion({
   Switchboard: {},
   SideChatAgent: { threadId: Reference },
@@ -295,6 +304,10 @@ export const CardStanding = Schema.Struct({
   snoozedUntil: Schema.optional(Timestamp),
   snoozeReason: Schema.optional(SnoozeReason),
   notes: Schema.Array(Note),
+  personNotes: Schema.optional(Schema.Array(PersonNote)),
+  withDesk: Schema.optional(
+    Schema.Struct({ noteId: Sha256, until: Timestamp })
+  ),
   receipts: Schema.Array(SubmissionReceipt),
   answer: Schema.optional(RuledAnswer),
   releasedAt: Schema.optional(Timestamp).annotate({
@@ -340,6 +353,8 @@ export const WriteReceipt = Schema.Struct({
 export const choiceKey = "choice";
 
 export const defaultUndoForMs = 10_000;
+
+export const deskWaitMs = 86_400_000;
 
 export const defaultInvestigationMs = 3_600_000;
 
