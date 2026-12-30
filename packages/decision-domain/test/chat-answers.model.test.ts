@@ -1,7 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
+import { emptyCard, foldCard } from "../src/card-state.ts";
 import { DecisionActor } from "../src/decision-actor.context.ts";
+import { DecisionCard } from "../src/decision-card.aggregate.ts";
+import { rule } from "../src/ruling.ts";
 import { UndoDecision } from "../src/undo-decision.command.ts";
 import { PersonTap } from "../src/values.ts";
 import { cardId, open, submit } from "./fixture.ts";
@@ -63,6 +66,14 @@ it.effect(
       ).toBe("changed");
     })
 );
+
+const eventWire = Schema.fromJsonString(
+  Schema.Union(DecisionCard.definition.events)
+);
+
+const encodeEvent = Schema.encodeEffect(eventWire);
+
+const decodeEvent = Schema.decodeUnknownEffect(eventWire);
 
 const actor = { ...person, sideChatAnswers: true };
 
@@ -327,6 +338,51 @@ it.effect("a message survives undo and only identical retries succeed", () =>
         send: yield* submit({ cardRevision, provenance, submissionKey: "new" }),
       })
     ).toBe("SubmissionConflict");
+    let replay = emptyCard;
+
+    for (const row of runtime.rows) {
+      replay = foldCard(
+        replay,
+        yield* decodeEvent(yield* encodeEvent(row.event)),
+        { id: target }
+      );
+    }
+
+    const restored = yield* Effect.fromNullishOr(replay.record);
+    expect(restored.state).toBe("open");
+
+    const retry = { cardRevision: restored.cardRevision, submissionKey: "new" };
+
+    const fresh = PersonTap.make({
+      ...provenance,
+      saidInChat: { ...saidInChat, messageId: "unused" },
+    });
+
+    expect(
+      yield* rule(
+        replay,
+        restored,
+        yield* submit({ ...retry, provenance: fresh }),
+        fresh,
+        62_000,
+        actor.personId,
+        true
+      )
+    ).toHaveLength(1);
+
+    const refusal = yield* Effect.flip(
+      rule(
+        replay,
+        restored,
+        yield* submit({ ...retry, provenance }),
+        provenance,
+        62_000,
+        actor.personId,
+        true
+      )
+    );
+
+    expect(refusal).toHaveProperty("_tag", "SubmissionConflict");
     expect(yield* runtime.step({ ...step, at: 63_000 })).toBe("unchanged");
     expect(runtime.wakes).toEqual([]);
   })
