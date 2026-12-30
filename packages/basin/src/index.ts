@@ -3,7 +3,7 @@ import * as Output from "alchemy/Output";
 import "alchemy/Phase";
 import { retain } from "alchemy/RemovalPolicy";
 import { Stage } from "alchemy/Stage";
-import { Config, ConfigProvider, Effect, Option } from "effect";
+import { Config, ConfigProvider, Context, Effect, Option } from "effect";
 import { identity } from "effect/Function";
 
 const retainInProd =
@@ -25,17 +25,13 @@ export const basinStream = Effect.fn("basinStream")(function* basinStream(
   return { bucket, stream } as const;
 });
 
-const sinkToken = Config.Redacted("EVENTS_SINK_TOKEN").pipe(
-  Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv())
-);
+export const BasinDeployConfig = Context.Reference<
+  () => ConfigProvider.ConfigProvider
+>("@rat-stack/basin/BasinDeployConfig", {
+  defaultValue: () => ConfigProvider.fromEnv,
+});
 
-const optionalToken = (variable: string) =>
-  Config.option(Config.Redacted(variable)).pipe(
-    Effect.provideService(
-      ConfigProvider.ConfigProvider,
-      ConfigProvider.fromEnv()
-    )
-  );
+const sinkToken = Config.Redacted("EVENTS_SINK_TOKEN");
 
 export type CatalogMaintenance = Pick<
   Cloudflare.R2.DataCatalogProps,
@@ -61,12 +57,16 @@ export const icebergSink = ({
   table,
 }: IcebergSinkOptions) =>
   Effect.gen(function* declareIcebergSink() {
-    const token = yield* sinkToken;
+    const makeProvider = yield* BasinDeployConfig;
+    const provider = makeProvider();
+    const token = yield* sinkToken.parse(provider);
 
     const catalogToken =
       catalogTokenVariable === undefined
         ? Option.none()
-        : yield* optionalToken(catalogTokenVariable);
+        : yield* Config.option(Config.Redacted(catalogTokenVariable)).parse(
+            provider
+          );
 
     const catalog = yield* Cloudflare.R2.DataCatalog(`${name}Catalog`, {
       ...maintenance,

@@ -4,20 +4,15 @@ import { Stack, Stage } from "alchemy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import { collection } from "alchemy/Provider";
 import { inMemoryState } from "alchemy/State";
-import { Effect, Layer, Redacted, Schema } from "effect";
-import { afterAll, vi } from "vitest";
+import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
+
+import { BasinDeployConfig, basinStream, icebergSink } from "../src/index.js";
 
 const SINK_TOKEN = "basin-declaration-test";
-
-vi.stubEnv("EVENTS_SINK_TOKEN", SINK_TOKEN);
-
-const { basinStream, icebergSink } = await import("../src/index.js");
 
 const Name = Schema.String.check(
   Schema.isPattern(/^[A-Za-z][A-Za-z0-9]{0,12}$/u)
 );
-
-afterAll(() => vi.unstubAllEnvs());
 
 it.effect.prop(
   "each Basin isolates its data and retains resources only in prod",
@@ -79,6 +74,9 @@ it.effect.prop(
           }
         })
       ),
+      Effect.provideService(BasinDeployConfig, () =>
+        ConfigProvider.fromUnknown({ EVENTS_SINK_TOKEN: SINK_TOKEN })
+      ),
       Effect.provideService(Stage, stage),
       Effect.provideService(AlchemyContext, {
         adopt: false,
@@ -105,22 +103,22 @@ it.effect.prop(
   { first: Setting, second: Setting },
   (settings) =>
     Effect.gen(function* twoTables() {
-      vi.unstubAllEnvs();
-      vi.stubEnv("EVENTS_SINK_TOKEN", SINK_TOKEN);
-
       const tables = Object.entries(settings).map(([name, setting]) => ({
         name,
         setting,
       }));
 
-      for (const { name, setting } of tables) {
-        if (setting === "set" || setting === "empty") {
-          vi.stubEnv(
-            `${name}_TOKEN`,
-            setting === "set" ? `fake-${name}-token` : ""
-          );
-        }
-      }
+      const tokens = Object.fromEntries(
+        tables
+          .filter(({ setting }) => setting === "set" || setting === "empty")
+          .map(
+            ({ name, setting }) =>
+              [
+                `${name}_TOKEN`,
+                setting === "set" ? `fake-${name}-token` : "",
+              ] as const
+          )
+      );
 
       const stack = yield* Stack(
         "CatalogTokens",
@@ -142,6 +140,13 @@ it.effect.prop(
             });
           }
         })
+      ).pipe(
+        Effect.provideService(BasinDeployConfig, () =>
+          ConfigProvider.fromUnknown({
+            EVENTS_SINK_TOKEN: SINK_TOKEN,
+            ...tokens,
+          })
+        )
       );
 
       for (const { name, setting } of tables) {
