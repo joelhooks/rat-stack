@@ -29,6 +29,7 @@ const replacements = new Set([
 ]);
 
 const frameworkReplacements = new Set([
+  "stubEnv",
   "stubGlobal",
   "mockObject",
   "importMock",
@@ -338,9 +339,14 @@ export const noTestDoubles = defineRule({
     schema: [],
     docs: {
       description:
-        "Disallow test doubles that replace real behaviour: implemented vi.fn, mock implementations, stubbed globals and prototypes, and Layer.mock.",
+        "Disallow test doubles that replace real behaviour: implemented vi.fn, mock implementations, stubbed environment variables, globals and prototypes, and Layer.mock.",
     },
     messages: {
+      environment: budgetMessage(
+        "This test changes the process environment",
+        "Other tests can read the changed settings",
+        "provide `ConfigProvider.fromUnknown({...})` to the code under test"
+      ),
       double: budgetMessage(
         "This test replaces real behaviour with a test double",
         "A canned stand-in keeps passing when the code it replaces breaks",
@@ -354,14 +360,19 @@ export const noTestDoubles = defineRule({
       testPath.test(context.filename.replaceAll("\\", "/")) ||
       hasImport(source, testModules);
 
-    function report(node: ESTree.Node, api: string, label: string) {
+    function report(
+      node: ESTree.Node,
+      api: string,
+      label: string,
+      messageId: "double" | "environment" = "double"
+    ) {
       const signature = JSON.stringify([
         "double",
         owner(source, node),
         api,
         label,
       ]);
-      context.report({ node, messageId: "double", data: { signature } });
+      context.report({ node, messageId, data: { signature } });
     }
 
     return {
@@ -381,7 +392,8 @@ export const noTestDoubles = defineRule({
           report(
             node,
             `vi.${method}`,
-            literalKey(first) ?? implementationLabel(first)
+            literalKey(first) ?? implementationLabel(first),
+            method === "stubEnv" ? "environment" : "double"
           );
           return;
         }
