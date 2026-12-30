@@ -9,6 +9,7 @@ export class DecisionTriaged extends Domain.Event("DecisionTriaged", {
     description:
       "The bucket Switchboard asked for and did not get, because a person placed the card",
   }),
+  answersDeskWait: Schema.optional(Schema.Boolean),
   triagedAt: Timestamp,
   write: Schema.optional(WriteReceipt),
 }) {}

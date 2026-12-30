@@ -8,6 +8,7 @@ import { emptyCard, foldCard } from "@rat-stack/decision-domain/card-state";
 import { DecisionAnnotated } from "@rat-stack/decision-domain/decision-annotated.event";
 import { DecisionAnswered } from "@rat-stack/decision-domain/decision-answered.event";
 import { DecisionClosed } from "@rat-stack/decision-domain/decision-closed.event";
+import { DecisionNoted } from "@rat-stack/decision-domain/decision-noted.event";
 import { DecisionOpened } from "@rat-stack/decision-domain/decision-opened.event";
 import { DecisionProposed } from "@rat-stack/decision-domain/decision-proposed.event";
 import { DecisionRetiered } from "@rat-stack/decision-domain/decision-retiered.event";
@@ -21,6 +22,7 @@ import {
 } from "@rat-stack/decision-domain/inbox";
 import { InboxStore } from "@rat-stack/decision-domain/inbox-store";
 import type { IndexRow } from "@rat-stack/decision-domain/inbox-store";
+import { liveCardEvent } from "@rat-stack/decision-domain/inbox-stream";
 import { InboxUnavailable } from "@rat-stack/decision-domain/inbox-unavailable.rejection";
 import { InvalidInboxInput } from "@rat-stack/decision-domain/invalid-inbox-input.rejection";
 import { InvestigationStarted } from "@rat-stack/decision-domain/investigation-started.event";
@@ -81,6 +83,7 @@ const CardEventJson = Schema.fromJsonString(
     DecisionAnnotated,
     DecisionAnswered,
     DecisionClosed,
+    DecisionNoted,
     DecisionOpened,
     DecisionProposed,
     DecisionRetiered,
@@ -236,7 +239,12 @@ const cardKind: EntityKind<
       Effect.map((json) => upsertCard(record, seq, json))
     ),
   change: ({ event, record, seq }, stream) =>
-    InboxChange.cases.Card.make({ event: event._tag, record, seq, stream }),
+    InboxChange.cases.Card.make({
+      event: liveCardEvent(event._tag),
+      record,
+      seq,
+      stream,
+    }),
 };
 
 const bulletinKind: EntityKind<

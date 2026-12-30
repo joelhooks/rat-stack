@@ -37,6 +37,7 @@ export interface DecisionRoutes {
   readonly principals: PrincipalsService;
   readonly hub: HubPort;
   readonly archive: InboxArchiveService;
+  readonly personNotes?: boolean;
   readonly webDesk: WebDeskFiles;
   readonly apis: {
     readonly person: ServedApi;
@@ -123,6 +124,7 @@ export const decisionRoutes = ({
   archive,
   hub,
   principals,
+  personNotes = false,
   webDesk,
 }: DecisionRoutes): HttpEffect => {
   const surfaces = [
@@ -222,6 +224,13 @@ export const decisionRoutes = ({
         status: "ok",
         service: "decision",
       });
+    }
+
+    if (call === "GET /person/capabilities") {
+      return yield* signedIn(
+        ["Person"],
+        Effect.succeed(HttpServerResponse.jsonUnsafe({ personNotes }))
+      );
     }
 
     if (call === "GET /ws") {

@@ -86,12 +86,17 @@ export const resyncFrame = (
   });
 };
 
+export const liveCardEvent = (name: DecisionCardEvent["_tag"]) =>
+  name === "DecisionNoted" ? "DecisionAnnotated" : name;
+
 export const cardFrame = (
   cursor: number,
-  event: DecisionCardEvent["_tag"],
+  name: DecisionCardEvent["_tag"],
   record: Card,
   counts: typeof InboxCounts.Type
 ): Option.Option<Frame> => {
+  const event = liveCardEvent(name);
+
   if (!shownToPerson(record) || !isInboxEvent(event)) {
     return Option.none();
   }

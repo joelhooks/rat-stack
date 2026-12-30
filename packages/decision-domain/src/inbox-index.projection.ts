@@ -6,6 +6,7 @@ import { DecisionAnnotated } from "./decision-annotated.event.ts";
 import { DecisionAnswered } from "./decision-answered.event.ts";
 import { DecisionCard } from "./decision-card.aggregate.ts";
 import { DecisionClosed } from "./decision-closed.event.ts";
+import { DecisionNoted } from "./decision-noted.event.ts";
 import { DecisionOpened } from "./decision-opened.event.ts";
 import { DecisionProposed } from "./decision-proposed.event.ts";
 import { DecisionRetiered } from "./decision-retiered.event.ts";
@@ -28,6 +29,7 @@ export class InboxIndex extends Domain.Projection(
       DecisionAnnotated,
       DecisionAnswered,
       DecisionClosed,
+      DecisionNoted,
       DecisionOpened,
       DecisionProposed,
       DecisionRetiered,

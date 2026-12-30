@@ -20,6 +20,7 @@ export const authority = {
   WakeDecision: ["Switchboard", "SideChatAgent"],
   CloseDecision: ["Switchboard"],
   PostBulletin: ["Switchboard"],
+  NoteDecision: person,
   SubmitDecision: person,
   UndoDecision: person,
   SnoozeDecision: person,

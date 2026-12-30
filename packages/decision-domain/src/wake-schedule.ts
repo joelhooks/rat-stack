@@ -45,6 +45,7 @@ export const wakeStepOf = (event: DecisionCardEvent): typeof WakeStep.Type =>
       WakeStep.cases.Cancel.make({ submissionKey }),
     AnswerReleased: ignore,
     DecisionAnnotated: ignore,
+    DecisionNoted: ignore,
     DecisionClosed: ignore,
     DecisionOpened: ignore,
     DecisionProposed: ignore,

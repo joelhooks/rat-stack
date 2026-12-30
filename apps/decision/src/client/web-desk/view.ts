@@ -135,23 +135,31 @@ const authorLabel = NoteAuthor.match({
   SideChatAgent: () => "Side chat",
 });
 
-const notesView = ({ h, timeZone }: Page, { notes }: Card): DeskNode =>
-  notes.length > 0 &&
+const notesView = (
+  { h, timeZone }: Page,
+  { notes, personNotes = [] }: Card
+): DeskNode =>
+  (notes.length > 0 || personNotes.length > 0) &&
   h.ul
     .key("notes")
     .class("notes")
     .attr("aria-label", "Notes")
     .children(
-      notes.map(({ at, author, body }, index) =>
-        h.li
-          .key(`${String(index)}:${String(at)}`)
-          .children(
-            h.p
-              .class("meta")
-              .children(`${authorLabel(author)}, ${timeLabel(at, timeZone)}`),
-            h.p.class("prose").children(body)
-          )
-      )
+      [...notes, ...personNotes]
+        .toSorted((a, b) => a.at - b.at)
+        .map((note, index) => {
+          const { at, body } = note;
+          const label = "author" in note ? authorLabel(note.author) : "You";
+
+          return h.li
+            .key(`${String(index)}:${String(at)}`)
+            .children(
+              h.p
+                .class("meta")
+                .children(`${label}, ${timeLabel(at, timeZone)}`),
+              h.p.class("prose").children(body)
+            );
+        })
     );
 
 const cardHead = ({ h }: Page, card: Card) =>

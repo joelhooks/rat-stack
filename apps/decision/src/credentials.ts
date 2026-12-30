@@ -34,6 +34,7 @@ const names = {
   audience: "CF_ACCESS_AUD",
   teamDomain: "CF_ACCESS_TEAM_DOMAIN",
   emails: "DECISION_PERSON_EMAILS",
+  personNotes: "DECISION_PERSON_NOTES",
   wakeUrl: "DECISION_WAKE_WEBHOOK_URL",
 } as const;
 
@@ -59,6 +60,7 @@ const decisionSettings = Effect.all({
   audience: textSetting(names.audience),
   teamDomain: textSetting(names.teamDomain),
   emails: textSetting(names.emails),
+  personNotes: textSetting(names.personNotes),
   wakeUrl: textSetting(names.wakeUrl),
 });
 
@@ -278,6 +280,10 @@ export const decisionEnvironment = Effect.gen(function* decisionEnvironment() {
 
   return env;
 });
+
+export const personNotesEnabled = textSetting(names.personNotes).pipe(
+  Effect.map(Option.contains("true"))
+);
 
 export const loadCredentials = Effect.gen(function* loadCredentials() {
   return yield* parseCredentials(yield* decisionSettings);
