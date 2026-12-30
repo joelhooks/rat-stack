@@ -22,6 +22,7 @@ export class TriageDecision extends Domain.Command(
     middleware: [RequireDecisionActor],
     input: {
       patch: CardPatch,
+      personEditsSeen: Schema.optional(Schema.Natural),
       idempotencyKey: Schema.optional(WriteKey),
     },
     events: [DecisionTriaged],

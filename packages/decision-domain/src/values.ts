@@ -181,6 +181,12 @@ export const CardBody = Schema.Struct({
 
 export const NoteBody = text(4000);
 
+export const SaidInChat = Schema.Struct({
+  threadId: Reference,
+  messageId: Reference,
+  delegated: Schema.Boolean,
+});
+
 export const PersonNote = Schema.Struct({
   noteId: Sha256,
   at: Timestamp,
@@ -188,6 +194,9 @@ export const PersonNote = Schema.Struct({
   cardRevision: Revision,
   receiptId: Reference,
   answeredAt: Schema.optional(Timestamp),
+  saidInChat: Schema.optional(SaidInChat),
+  withdrawn: Schema.optional(Schema.Boolean),
+  withdrawalNotice: Schema.optional(NoteBody),
 });
 
 export const NoteAuthor = Schema.TaggedUnion({
@@ -231,13 +240,7 @@ export const AnswerInput = Schema.Struct({
 
 export const PersonTap = Schema.TaggedStruct("PersonTap", {
   surface: text(64),
-  saidInChat: Schema.optional(
-    Schema.Struct({
-      threadId: Reference,
-      messageId: Reference,
-      delegated: Schema.Boolean,
-    })
-  ),
+  saidInChat: Schema.optional(SaidInChat),
   t3MessageId: Schema.optional(Reference).annotate({
     description:
       "The T3 message that showed the card. It is a reference for the reader and proves nothing.",
@@ -248,11 +251,52 @@ export const PersonTap = Schema.TaggedStruct("PersonTap", {
     "A signed-in person tapped the card or answered in its bound side chat. Chat answers require saidInChat and the person's words.",
 });
 
+const editFields = Schema.Struct({
+  title: CardPatch.fields.title,
+  statusSummary: CardPatch.fields.statusSummary,
+  why: CardPatch.fields.why,
+  facts: CardPatch.fields.facts,
+  autoExpandContext: CardPatch.fields.autoExpandContext,
+  dropChoice: Schema.optional(Choice.fields.value),
+});
+
+export const EditPatch = Schema.StructWithRest(editFields, [
+  // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- preserve excess keys only until the allowlist rejects them
+  Schema.Record(Schema.String, Schema.Unknown),
+]).check(
+  Schema.makeFilter((value) =>
+    Object.keys(value).every((key) => Object.hasOwn(editFields.fields, key))
+      ? undefined
+      : "Only edit title, summary, facts, why, context visibility or dropChoice."
+  )
+);
+
+const EditSnapshot = Schema.Struct({
+  title: CardContent.fields.title,
+  statusSummary: CardContent.fields.statusSummary,
+  why: CardContent.fields.why,
+  facts: CardContent.fields.facts,
+  autoExpandContext: CardContent.fields.autoExpandContext,
+  choices: Choices,
+  suggest: Suggestion,
+});
+
+export const PersonEdit = Schema.Struct({
+  at: Timestamp,
+  note: NoteBody,
+  saidInChat: SaidInChat,
+  before: EditSnapshot,
+  after: EditSnapshot,
+});
+
+const personEdits = Schema.optional(Schema.Array(PersonEdit));
+
 const RenderedChoices = Schema.Record(Schema.String, Choice).annotate({
   description: "Each answered key with the label the person saw",
 });
 
 export const RuledAnswer = Schema.Struct({
+  personEdits,
   values: RenderedChoices,
   rows: Schema.optional(RenderedChoices),
   note: AnswerInput.fields.note,
@@ -306,6 +350,7 @@ export const CloseReason = Schema.Literals(["resolved", "replaced", "covered"]);
 
 export const Closing = Schema.Struct({
   reason: CloseReason,
+  withdrawn: Schema.optional(Schema.Boolean),
   quote: Schema.optional(text(4000)),
   closedAt: Timestamp,
 });
@@ -318,6 +363,7 @@ export const CardStanding = Schema.Struct({
   snoozedUntil: Schema.optional(Timestamp),
   snoozeReason: Schema.optional(SnoozeReason),
   notes: Schema.Array(Note),
+  personEdits,
   personNotes: Schema.optional(Schema.Array(PersonNote)),
   withDesk: Schema.optional(
     Schema.Struct({ noteId: Sha256, until: Timestamp })
