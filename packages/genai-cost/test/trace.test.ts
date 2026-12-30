@@ -425,6 +425,81 @@ it("requires calls under agents and non-fetch usage summaries", () => {
   ).toMatchObject({ amount: "80" });
 });
 
+it("a free attempt cannot account for reported usage under either totals policy", () => {
+  const free: Span = {
+    spanId: "f",
+    parentId: "ag",
+    status: "failed",
+    attributes: { [operation]: "chat", "http.response.status_code": 429 },
+  };
+
+  for (const name of ["invoke_agent", "invoke_workflow"]) {
+    const summary = {
+      spanId: "ag",
+      attributes: { [operation]: name, [input]: 1000, [output]: 100 },
+    };
+
+    expect(
+      result({ ...request(summary, first), agentTotals: "unchecked" })
+    ).toMatchObject({ reason: "AgentWithoutCalls", spanIds: ["ag"] });
+
+    for (const agentTotals of ["inclusive", "unchecked"] as const) {
+      const policy = { agentTotals, uncharged: ["f"] };
+      expect(
+        result({ ...request(summary, free, first), ...policy })
+      ).toMatchObject({ reason: "AgentWithoutCalls", spanIds: ["ag"] });
+
+      const zero = {
+        ...summary,
+        attributes: { [operation]: name, [input]: 0, [output]: 0 },
+      };
+
+      expect(
+        result({ ...request(zero, free, first), ...policy })
+      ).toMatchObject({ amount: "80" });
+    }
+  }
+});
+
+it("only unfinished spans that could change the bill block pricing", () => {
+  const open: Span = { spanId: "open", status: "unfinished", attributes: {} };
+
+  const tool = {
+    ...open,
+    spanId: "tool",
+    attributes: { [operation]: "execute_tool" },
+  };
+
+  expect(result(request(open, tool, first))).toMatchObject({ amount: "80" });
+
+  for (const attributes of [
+    { [operation]: "invoke_agent" },
+    { [operation]: "execute_tool", [input]: 0 },
+  ]) {
+    expect(result(request({ ...open, attributes }, first))).toMatchObject({
+      reason: "Unfinished",
+    });
+  }
+
+  expect(
+    result(
+      request(
+        { ...open, attributes: { "gen_ai.request.model": price.model } },
+        first
+      )
+    )
+  ).toMatchObject({ reason: "InvalidOperation" });
+
+  const listed = {
+    spanId: "free",
+    attributes: { [operation]: "chat", [response]: "a" },
+  };
+
+  expect(
+    result({ ...request(first, listed), uncharged: ["free"] })
+  ).toMatchObject({ reason: "InvalidUncharged", spanIds: ["free", "a"] });
+});
+
 it("accepts only explicit usage-free exemptions, never partial usage", () => {
   const free: Span = {
     spanId: "free",
