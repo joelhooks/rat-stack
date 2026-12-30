@@ -23,18 +23,21 @@ export const messageUsed = (state: CardStateValue, id: string) =>
     (note) => note.saidInChat?.messageId === id
   ) === true;
 
-export const requireChatEdit = Effect.fnUntraced(function* requireChatEdit(
+export const requireChatChange = Effect.fnUntraced(function* requireChatChange(
+  permission: "sideChatEdits" | "sideChatClose",
   actor: typeof DecisionActor.Type,
   state: CardStateValue,
   record: Card,
   { surface, saidInChat }: typeof PersonTap.Type,
   words: string
 ) {
-  if (!DecisionActor.guards.Person(actor) || actor.sideChatEdits !== true) {
+  if (!DecisionActor.guards.Person(actor) || actor[permission] !== true) {
     return yield* new Incomplete({
       record,
       missing: [
-        "Chat edits and withdrawals are off. Leave a note for the desk.",
+        permission === "sideChatClose"
+          ? "Closing cards in chat is off. Leave a note for the desk."
+          : "Chat edits are off. Leave a note for the desk.",
       ],
     });
   }
@@ -143,7 +146,8 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
     return yield* new AlreadyClosed({ record });
   }
 
-  const saidInChat = yield* requireChatEdit(
+  const saidInChat = yield* requireChatChange(
+    "sideChatEdits",
     actor,
     state,
     record,

@@ -21,15 +21,17 @@ Only a signed-in person can answer or undo. With chat answers enabled, a person 
 
 The single-card bridge maps a withdrawal to `resolved`. Read `closing.withdrawn` on the domain record to distinguish it from a resolution.
 
+The host grants the person two independent permissions. `DECISION_SIDE_CHAT_EDITS=true` grants `sideChatEdits` for `EditDecision`. `DECISION_SIDE_CHAT_CLOSE=true` grants `sideChatClose` for withdrawals. Both default to off. Neither permission is needed for ordinary notes.
+
 A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the `cardRevision`, `contentDigest` and `contentChangedAt` the person saw (omit the time only if absent on the card), the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
 
 When preparing `TriageDecision` from an export, send `personEditsSeen` equal to the length of `personEdits` (zero if absent). A later person edit blocks the whole patch, including bucket moves, with `SubmissionConflict`. Omit the count to keep the previous behavior.
 
 An edit stores the words, message and both versions in `DecisionTriaged.personEdit`. It raises the revision without ending a desk wait. The card and its eventual answer carry `personEdits`. Changing a row recommendation also advances the chat freshness time.
 
-With `close: true`, `NoteDecision` requires a verified chat message and the current revision. The full withdrawal note precedes the deletion frame. Even a guarded card can be withdrawn, never approved by closing. The exact words stay in `body` and `closing.quote`. Retry with the same key and input.
+With `close: true`, `NoteDecision` requires a verified chat message and the exact `cardRevision` and `contentChangedAt` the person saw. Omit the time only if absent on the card. A correction can change the time without changing the revision. A mismatch returns `SubmissionConflict` with the current card. The full withdrawal note precedes the deletion frame. Even a guarded card can be withdrawn, never approved by closing. The exact words stay in `body` and `closing.quote`. Retry with the same key and input.
 
-Without a close, `NoteDecision` records the person's words and the revision they saw, even if the question has changed. A retry with the same key and words keeps the original tap. A different body conflicts. The note is never an answer or permission to act. An answered card keeps its answer. A closed card refuses new notes.
+Without a close, `NoteDecision` ignores `contentChangedAt` and records the person's words and the revision they saw, even if the question has changed. A retry with the same key and words keeps the original tap. A different body conflicts. The note is never an answer or permission to act. An answered card keeps its answer. A closed card refuses new notes.
 
 On an undecided card the latest note starts a fresh 24-hour wait. A longer personal Later still controls when the card returns, even if Switchboard replies first. Every unanswered note gets an `answeredAt` when Switchboard changes the content, closes the card or wakes it. If a side chat finishes during the wait, its wake succeeds and any summary stays on the card, but only Switchboard can bring the card back early. Moving a card between buckets or adding a plain annotation doesn't count. Expiry, answering, choosing Later or starting a side chat clears `withDesk` without marking a reply: none means the desk responded. A desk can't wake a personal Later.
 
