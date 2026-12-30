@@ -32,6 +32,54 @@ it.prop("never substitutes zero for a missing model", { n: count }, ({ n }) => {
   );
 });
 
+it.prop(
+  "all input selects one tariff for the entire request",
+  { f: count, r: count, w: count, o: count },
+  ({ f, r, w, o }) => {
+    const read = r + 1;
+    const write = w + 1;
+    const output = o + 1;
+    const above = f + read + write;
+    const long = { fresh: 23, read: 4, write: { "5m": 29 }, output: 73 };
+    const prices = [{ ...price, threshold: { above, long } }];
+
+    for (const extra of [0, 1]) {
+      const fresh = f + extra;
+
+      const amount =
+        extra === 0
+          ? fresh * 10 + read + write * 12 + output * 50
+          : fresh * 23 + read * 4 + write * 29 + output * 73;
+
+      for (const call of [
+        raw(fresh, read, write, output),
+        span(above + extra, read, write, output),
+      ]) {
+        expect(result({ ...call, prices })).toMatchObject({
+          amount: String(amount),
+          rateSet: extra === 0 ? "short" : "long",
+        });
+      }
+    }
+  }
+);
+
+const sessionPrices = [
+  { ...price, fresh: 4_000_000, read: 200_000, output: 20_000_000 },
+];
+
+it("prices the uncached coding session's tokens without its runtime fee", () => {
+  expect(
+    result({ ...raw(50_000, 0, 0, 15_000), prices: sessionPrices })
+  ).toMatchObject({ amount: "500000000000" });
+});
+
+it("prices the cached coding session's tokens without its runtime fee", () => {
+  expect(
+    result({ ...raw(10_000, 40_000, 0, 15_000), prices: sessionPrices })
+  ).toMatchObject({ amount: "348000000000" });
+});
+
 const example = raw(2, 3, 5, 7);
 
 const traced = span(10, 3, 5, 7);
@@ -159,7 +207,11 @@ it("requires the matching cache write rate", () => {
         ephemeral_1h_input_tokens: 2,
       },
     })
-  ).toBe("MixedDurations");
+  ).toMatchObject({
+    amount: "449",
+    writeDuration: null,
+    durationSource: "usage",
+  });
   expect(result({ ...example, writeDuration: "1h" })).toBe("DurationMismatch");
   expect(
     result({

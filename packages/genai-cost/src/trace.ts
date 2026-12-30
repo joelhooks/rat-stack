@@ -1,9 +1,16 @@
 import { Predicate, Record, Result, Schema } from "effect";
 
 import { quoteAt, ratesOn } from "./quote.js";
-import { CostRefused, Count, Quote, Request } from "./schemas.js";
+import {
+  CostRefused,
+  Count,
+  fieldName,
+  malformed,
+  Quote,
+  Request,
+} from "./schemas.js";
 import type { Input } from "./schemas.js";
-import { isInference } from "./usage.js";
+import { isInference, unsupportedProvider } from "./usage.js";
 
 const id = Schema.NonEmptyString.check(Schema.isTrimmed());
 
@@ -52,6 +59,7 @@ const Disposition = Schema.Union([
     spanId: id,
     kind: Schema.Literal("billed"),
     amount: Quote.fields.amount,
+    rateSet: Quote.fields.rateSet,
     buckets: Quote.fields.buckets,
     assumedZero: Quote.fields.assumedZero,
     unreadAttributes: Quote.fields.unreadAttributes,
@@ -78,7 +86,7 @@ export const TraceQuote = Schema.Struct({
 const messages = {
   InvalidTrace: [
     "The trace or a span is malformed",
-    "check `TraceRequest` and use flat attributes",
+    "check the named field against `TraceRequest`",
   ],
   IncompleteTrace: [
     "More spans may still arrive",
@@ -123,6 +131,10 @@ const messages = {
   AmbiguousNesting: [
     "Nested inferences do not identify the same completion",
     "verify the parent links and `gen_ai.response.id` on both layers",
+  ],
+  ProviderConflict: [
+    "Two layers name different vendors for one response",
+    "correct `gen_ai.provider.name` across layers",
   ],
   UsageConflict: [
     "Layers disagree on usage or pricing",
@@ -328,9 +340,23 @@ const priceCall = (
       attributes["gen_ai.response.model"] ??
       attributes["gen_ai.request.model"];
 
+    const provider = attributes["gen_ai.provider.name"];
+
+    const failed = (call: CostRefused) =>
+      new TraceRefused({
+        reason: "CallRefused",
+        spanIds: [spanId],
+        call,
+        message: call.message,
+      });
+
+    if (!validId(provider)) {
+      return yield* Result.mapError(unsupportedProvider(), failed);
+    }
+
     const request: Input = {
       format: "gen_ai",
-      provider: "anthropic",
+      provider,
       model: validId(model) ? model : "",
       date: trace.date,
       prices: [],
@@ -350,13 +376,7 @@ const priceCall = (
           : { ...request, writeDuration: span.writeDuration },
         rates
       ),
-      (call) =>
-        new TraceRefused({
-          reason: "CallRefused",
-          spanIds: [spanId],
-          call,
-          message: call.message,
-        })
+      failed
     );
   });
 
@@ -382,10 +402,7 @@ const needsQuote = (span: Observation) => {
 
   if (validId(name)) {
     if (!skip.has(name) && !isInference(name)) {
-      const label = JSON.stringify(name.slice(0, 80)).replaceAll(
-        "Fix:",
-        "Fix\\u003a"
-      );
+      const label = fieldName(name);
 
       return refuse(
         "UnknownOperation",
@@ -468,8 +485,32 @@ const validateExemptions = (trace: Trace, spans: readonly Observation[]) =>
     return uncharged;
   });
 
+const checkProviders = (spans: readonly Observation[]) => {
+  const seen = new Map<string, Observation>();
+
+  for (const span of spans) {
+    const rid = response(span);
+    const provider = span.attributes["gen_ai.provider.name"];
+
+    if (!validId(rid) || !validId(provider)) {
+      continue;
+    }
+
+    const first = seen.get(rid);
+
+    if (first && first.attributes["gen_ai.provider.name"] !== provider) {
+      return refuse("ProviderConflict", [first.spanId, span.spanId]);
+    }
+
+    seen.set(rid, span);
+  }
+
+  return Result.succeed(null);
+};
+
 const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
   Result.gen(function* reconcile() {
+    yield* checkProviders(spans);
     const rates = ratesOn(trace);
     const uncharged = yield* validateExemptions(trace, spans);
     const calls = new Map<string, typeof Quote.Type>();
@@ -499,8 +540,7 @@ const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
         missing.push(spanId);
       }
 
-      const key = JSON.stringify([bill.price.provider, rid]);
-      const owner = rid === undefined ? undefined : responses.get(key);
+      const owner = rid === undefined ? undefined : responses.get(rid);
       const canonical = owner ?? spanId;
       owners.set(spanId, canonical);
       const subset = span.attributes["gen_ai.usage.reasoning.output_tokens"];
@@ -523,7 +563,7 @@ const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
         ({ currency } = bill);
 
         if (rid !== undefined) {
-          responses.set(key, spanId);
+          responses.set(rid, spanId);
         }
 
         calls.set(spanId, bill);
@@ -717,6 +757,7 @@ const dispositions = (sorted: Observation[], ledger: Ledger) => {
     return {
       spanId,
       kind: "billed",
+      rateSet: bill.rateSet,
       amount,
       buckets,
       assumedZero,
@@ -735,7 +776,7 @@ export const quoteTrace = (
     const parsed = decode(value);
 
     if (Result.isFailure(parsed)) {
-      return yield* refuse("InvalidTrace");
+      return yield* refuse("InvalidTrace", [], {}, malformed(parsed.failure));
     }
 
     const trace = parsed.success;

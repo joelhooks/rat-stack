@@ -10,6 +10,7 @@ export const price = {
   source: "https://example.org/mock",
   from: "2026-01-01",
   until: "2027-01-01",
+  threshold: null,
   fresh: 10,
   read: 1,
   write: { "5m": 12, "1h": 20 },

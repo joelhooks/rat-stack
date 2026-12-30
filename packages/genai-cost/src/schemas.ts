@@ -1,4 +1,49 @@
-import { DateTime, Option, Result, Schema } from "effect";
+import {
+  DateTime,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  SchemaIssue,
+} from "effect";
+
+const shortName = (name: string) => name.slice(0, 80);
+
+export const fieldName = (name: string) =>
+  JSON.stringify(shortName(name))
+    .replaceAll("Fix:", "Fix\\u003a")
+    .replaceAll(
+      /[\p{Bidi_Control}\u2028\u2029]/gu,
+      (character: string) =>
+        `\\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`
+    );
+
+const issues = SchemaIssue.makeFormatterStandardSchemaV1({
+  leafHook: () => "",
+  checkHook: () => "",
+});
+
+export const malformed = (error: Schema.SchemaError) => {
+  const path = issues(error.issue).issues[0]?.path ?? [];
+  let location = "";
+
+  for (const step of path) {
+    const key = Predicate.isObject(step) ? step.key : step;
+
+    if (Predicate.isNumber(key)) {
+      location += `[${key}]`;
+    } else if (
+      Predicate.isString(key) &&
+      /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(key)
+    ) {
+      location += location === "" ? shortName(key) : `.${shortName(key)}`;
+    } else {
+      location += `[${fieldName(String(key))}]`;
+    }
+  }
+
+  return `Malformed field ${location || "request"}`;
+};
 
 export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -13,7 +58,24 @@ const Day = Schema.String.check(
   })
 );
 
-const Duration = Schema.Literals(["5m", "1h"]);
+const Duration = Schema.Literals(["5m", "1h", "30m", "12h"]);
+
+const Writes = Schema.Union([
+  Schema.Literal("fresh"),
+  Schema.Struct({
+    "30m": Schema.optionalKey(Count),
+    "12h": Schema.optionalKey(Count),
+    "5m": Schema.optionalKey(Count),
+    "1h": Schema.optionalKey(Count),
+  }),
+]);
+
+const Rates = {
+  fresh: Count,
+  read: Count,
+  output: Count,
+  write: Schema.optionalKey(Writes),
+};
 
 const Price = Schema.Struct({
   provider: Name,
@@ -24,13 +86,11 @@ const Price = Schema.Struct({
   ),
   from: Day,
   until: Day,
-  fresh: Count,
-  read: Count,
-  output: Count,
-  write: Schema.optionalKey(
+  ...Rates,
+  threshold: Schema.NullOr(
     Schema.Struct({
-      "5m": Schema.optionalKey(Count),
-      "1h": Schema.optionalKey(Count),
+      above: Count,
+      long: Schema.Struct({ ...Rates, write: Writes }),
     })
   ),
 });
@@ -40,7 +100,12 @@ export type Rate = typeof Price.Type;
 const Missing = Schema.Literals(["refuse", "zero"]);
 
 export const Request = Schema.Struct({
-  format: Schema.Literals(["anthropic", "gen_ai"]),
+  format: Schema.Literals([
+    "anthropic",
+    "gen_ai",
+    "responses",
+    "chat_completions",
+  ]),
   version: Schema.String,
   provider: Name,
   model: Name,
@@ -58,6 +123,7 @@ export const Quote = Schema.Struct({
   unit: Schema.Literal("picounit"),
   currency: Price.fields.currency,
   price: Price,
+  rateSet: Schema.Literals(["short", "long"]),
   buckets: Schema.Struct({
     fresh: Count,
     read: Count,
@@ -67,6 +133,9 @@ export const Quote = Schema.Struct({
   missingCache: Missing,
   assumedZero: Schema.Array(Schema.Literals(["read", "write"])),
   writeDuration: Schema.NullOr(Duration),
+  writeSplit: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ duration: Duration, tokens: Count }))
+  ),
   durationSource: Schema.Literals(["caller", "usage", "none"]),
   notReported: Schema.Array(Schema.String),
   unreadAttributes: Schema.Array(Schema.String),
@@ -87,7 +156,6 @@ const Reason = Schema.Literals([
   "AudioTokens",
   "ImageTokens",
   "UnsupportedUsage",
-  "MixedDurations",
   "UnknownDuration",
   "DurationMismatch",
   "ServiceTier",
