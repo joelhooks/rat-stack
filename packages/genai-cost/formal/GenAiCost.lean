@@ -25,10 +25,19 @@ def naive (p : Prices) (input read write out : Nat) : Nat :=
   input * p.fresh + read * p.read + write * p.write + out * p.out
 
 theorem partition {i r w o : Nat} {b : Buckets} (h : fromSpan i r w o = some b) :
-    b.fresh + b.read + b.write = i := by
+    b.fresh + b.read + b.write = i ∧
+    (∀ (limit : Nat) (base higher : Prices),
+      cost (if b.fresh + b.read + b.write > limit then higher else base) b =
+      if i > limit then cost higher b else cost base b) := by
   unfold fromSpan at h
   split at h
-  · cases h; simp only; omega
+  · cases h
+    have sum : i - r - w + r + w = i := by omega
+    constructor
+    · exact sum
+    · intro limit base higher
+      simp only [sum]
+      split <;> rfl
   · cases h
 
 theorem refuses {i r w o : Nat} (h : i < r + w) : fromSpan i r w o = none := by
@@ -43,7 +52,7 @@ theorem shapes_agree (i r w o : Nat) :
 theorem naive_overcharge {i r w o : Nat} {b : Buckets} (p : Prices)
     (h : fromSpan i r w o = some b) :
     naive p i r w o = cost p b + (r + w) * p.fresh := by
-  have hp := partition h
+  have hp := (partition h).1
   unfold fromSpan at h
   split at h
   · cases h

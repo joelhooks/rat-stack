@@ -31,6 +31,7 @@ const bill = quote({
       source: "https://example.org/mock",
       from: "2026-01-01",
       until: "2027-01-01",
+      threshold: null,
       fresh: 10,
       read: 1,
       output: 50,
@@ -48,6 +49,7 @@ With `format: "anthropic"` and `version: "2026-10-21"`, the equivalent `usage` i
 - Raw `iterations` can be absent, null or empty. Nonempty iterations can mix compaction and model usage. A non-null `fallback_credit` can change the charge. Both cases are refused. An unknown raw field is listed in `notReported` if null, otherwise the refusal names it.
 - Choose `missingCache: "refuse"` unless you know missing or null cache counts mean zero. Only then use `"zero"`. The result repeats the policy and lists each substitution in `assumedZero`. Neither policy fills missing input or output.
 - For positive writes supply an exact matching `write` rate by duration. A raw `cache_creation` split must sum to the write count and cannot have two positive durations. Without the split (including every span), provide a verified `writeDuration` of `"5m"` or `"1h"`. A conflicting duration fails. Check `durationSource` and `writeDuration` on the result. Zero writes need no rate.
+- State `threshold: null` for flat prices or supply e.g. `threshold: { above: 100000, long: { fresh: 50, read: 5, write: { "5m": 60, "1h": 100 }, output: 250 } }` (synthetic rates). Each request uses the base rates (`rateSet: "short"`) through the boundary. Above it, **all** tokens use the second set (`"long"`). Count fresh, reads and writes together, never output or another call. No missing long rate falls back to a short rate. See Claude pricing lines 38–39 and 235 (Haiku 5.5), OpenAI pricing line 7 (272,000 for models with Long rates), read 2026-12-30.
 - Rates are **picounits per token** (10⁻¹² of the named currency). Rates that do not fit whole picounits are refused, never rounded. Counts and rates are nonnegative safe integers. Multiplication and addition use `bigint`; `amount` is a decimal integer string for JSON, never rounded. Zero usage or explicit zero rates can yield zero. The selected `price` is returned. Use one currency and one entry per provider/model on a given day. Intervals are `[from, until)` calendar dates. The entire table must have valid nonoverlapping intervals, a three-letter uppercase currency and HTTP(S) source URLs. The caller verifies provenance, eligibility, contract discounts, context thresholds and whether the rates are exact in this unit. No interpolation, conversion or fallback.
 - `notReported` lists absent or null `service_tier`, `speed`, `inference_geo` and `server_tool_use`. Absence is not evidence of standard pricing. Only reported `standard` tier and speed and `global` region are supported. Batch, priority, fast, other regions and unrecognized values are refused. Positive web searches, code execution and unknown tool counts are refused; Anthropic web fetches add no fee beyond tokens. This is a token quote, not an invoice.
 

@@ -15,6 +15,18 @@ const Day = Schema.String.check(
 
 const Duration = Schema.Literals(["5m", "1h"]);
 
+const Writes = Schema.Struct({
+  "5m": Schema.optionalKey(Count),
+  "1h": Schema.optionalKey(Count),
+});
+
+const Rates = {
+  fresh: Count,
+  read: Count,
+  output: Count,
+  write: Schema.optionalKey(Writes),
+};
+
 const Price = Schema.Struct({
   provider: Name,
   model: Name,
@@ -24,13 +36,11 @@ const Price = Schema.Struct({
   ),
   from: Day,
   until: Day,
-  fresh: Count,
-  read: Count,
-  output: Count,
-  write: Schema.optionalKey(
+  ...Rates,
+  threshold: Schema.NullOr(
     Schema.Struct({
-      "5m": Schema.optionalKey(Count),
-      "1h": Schema.optionalKey(Count),
+      above: Count,
+      long: Schema.Struct({ ...Rates, write: Writes }),
     })
   ),
 });
@@ -58,6 +68,7 @@ export const Quote = Schema.Struct({
   unit: Schema.Literal("picounit"),
   currency: Price.fields.currency,
   price: Price,
+  rateSet: Schema.Literals(["short", "long"]),
   buckets: Schema.Struct({
     fresh: Count,
     read: Count,

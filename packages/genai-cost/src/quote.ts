@@ -84,8 +84,17 @@ export const quoteAt = (
     const select = yield* rates ?? ratesOn(parsed.success);
     const price = yield* select(parsed.success.provider, parsed.success.model);
 
+    const { fresh, read, write, output } = usage.buckets;
+
+    const long =
+      price.threshold !== null && fresh + read + write > price.threshold.above
+        ? price.threshold.long
+        : null;
+
+    const applied = long ?? price;
+
     const rate =
-      usage.writeDuration === null ? 0 : price.write?.[usage.writeDuration];
+      usage.writeDuration === null ? 0 : applied.write?.[usage.writeDuration];
 
     if (rate === undefined) {
       return yield* refuse(
@@ -95,17 +104,16 @@ export const quoteAt = (
       );
     }
 
-    const { fresh, read, write, output } = usage.buckets;
-
     const amount =
-      BigInt(fresh) * BigInt(price.fresh) +
-      BigInt(read) * BigInt(price.read) +
+      BigInt(fresh) * BigInt(applied.fresh) +
+      BigInt(read) * BigInt(applied.read) +
       BigInt(write) * BigInt(rate) +
-      BigInt(output) * BigInt(price.output);
+      BigInt(output) * BigInt(applied.output);
 
     return {
       ...usage,
       price,
+      rateSet: long ? ("long" as const) : ("short" as const),
       currency: price.currency,
       amount: amount.toString(),
       unit: "picounit" as const,

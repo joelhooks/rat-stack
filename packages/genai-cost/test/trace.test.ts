@@ -732,6 +732,25 @@ it.prop(
   }
 );
 
+it.prop(
+  "each call crosses the threshold independently",
+  {
+    n: Arbitrary.schema(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }))
+    ),
+  },
+  ({ n }) => {
+    const trace = request(call("a", n), call("b", n), call("c", n + 1));
+    const long = { fresh: 30, read: 5, write: {}, output: 80 };
+    expect(
+      result({
+        ...trace,
+        prices: [{ ...price, threshold: { above: n, long } }],
+      })
+    ).toMatchObject({ amount: String(2 * (n * 10 + 50) + (n + 1) * 30 + 80) });
+  }
+);
+
 it.effect("prices a deep trace through the unmounted capability", () =>
   Effect.gen(function* deep() {
     const chain = Array.from({ length: 12_000 }, (_, i) => ({
