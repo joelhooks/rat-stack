@@ -8,7 +8,11 @@ import {
 import { Stage } from "alchemy/Stage";
 import { Effect, Layer } from "effect";
 
-import { decisionEnvironment, loadCredentials } from "./credentials.ts";
+import {
+  decisionEnvironment,
+  loadCredentials,
+  personNotesEnabled,
+} from "./credentials.ts";
 import { D1InboxStore } from "./d1-inbox-store.ts";
 import { deadlineSweep } from "./deadline-sweep.ts";
 import { decisionApis } from "./decision-apis.ts";
@@ -70,6 +74,7 @@ export default class DecisionWorker extends Cloudflare.Worker<DecisionWorker>()(
         archive: yield* InboxArchive,
         hub: yield* hubClient,
         principals: yield* Principals,
+        personNotes: yield* personNotesEnabled,
         webDesk: bundledWebDesk,
       }),
     };

@@ -57,6 +57,15 @@ it.effect("shows hostile card text as text", () =>
       statusSummary: hostile("summary"),
       facts: [{ k: hostile("key"), v: hostile("value") }],
       why: hostile("why"),
+      personNotes: [
+        {
+          at: 2,
+          body: hostile("person note"),
+          cardRevision: 0,
+          receiptId: "phone",
+          noteId: "1".repeat(64),
+        },
+      ],
       notes: [
         {
           at: 1,
@@ -81,6 +90,7 @@ it.effect("shows hostile card text as text", () =>
       "value",
       "why",
       "note",
+      "person note",
       "guard",
     ]) {
       scene.expect(Locator.text(hostile(field))).toExist();

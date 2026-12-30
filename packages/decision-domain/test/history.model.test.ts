@@ -14,6 +14,7 @@ import {
   sha256Hex,
   specificsHash,
 } from "../src/digest.ts";
+import { NoteDecision } from "../src/note-decision.command.ts";
 import { ProposeDecision } from "../src/propose-decision.command.ts";
 import { RetierDecision } from "../src/retier-decision.command.ts";
 import { SleepForInvestigation } from "../src/sleep-for-investigation.command.ts";
@@ -34,6 +35,7 @@ const Move = Schema.Struct({
     "retitle",
     "refact",
     "note",
+    "personNote",
     "move",
     "pin",
     "snooze",
@@ -51,7 +53,7 @@ const Move = Schema.Struct({
 type MoveOf = typeof Move.Type;
 
 const Pair = Schema.Struct({
-  pair: Schema.Literals(["regret", "consult"]),
+  pair: Schema.Literals(["regret", "consult", "discuss", "respond"]),
   card: Move.fields.card,
   before: Move.fields.wait,
   between: Schema.Literals([0, 4000, 9999, 10_000]),
@@ -62,6 +64,8 @@ const Scene = Schema.Union([Pair, Move]);
 const History = Schema.Array(Scene).check(Schema.isBetweenLength(10, 16));
 
 const pairs = {
+  discuss: ["personNote", "note"],
+  respond: ["personNote", "retitle"],
   consult: ["investigate", "wake"],
   regret: ["answer", "undo"],
 } as const satisfies Record<
@@ -130,6 +134,15 @@ const requestOf = Effect.fnUntraced(function* requestOf(
         patch: { facts: [{ k: "Step", v: String(index) }] },
       }),
     },
+    personNote: {
+      actor: person,
+      send: new NoteDecision({
+        body: `Ask ${index}`,
+        cardRevision: 0,
+        idempotencyKey: `note-${index}`,
+        provenance: answer.provenance,
+      }),
+    },
     note: {
       actor: switchboard,
       send: new AnnotateDecision({ body: `Note ${index}` }),
@@ -170,6 +183,39 @@ const requestOf = Effect.fnUntraced(function* requestOf(
   return requests[act];
 });
 
+const expectNoteChange = (act: MoveOf["act"], before: Card, after: Card) => {
+  if (
+    act === "personNote" &&
+    before.openedAt !== undefined &&
+    before.state !== "closed"
+  ) {
+    expect(after.answer).toEqual(before.answer);
+    expect(after.receipts).toEqual(before.receipts);
+    expect(after.releasedAt).toBe(before.releasedAt);
+    expect(after.personNotes).toHaveLength(
+      (before.personNotes?.length ?? 0) + 1
+    );
+    expect(after.state).toBe(
+      before.state === "answered" ? "answered" : "snoozed"
+    );
+
+    if (before.state !== "answered") {
+      expect(after.withDesk?.until).toBe(after.updatedAt + 86_400_000);
+    }
+  }
+
+  if (before.withDesk !== undefined) {
+    if (["note", "move", "pin", "wake"].includes(act)) {
+      expect(after.withDesk).toEqual(before.withDesk);
+    }
+
+    if (["refact", "retitle", "close"].includes(act)) {
+      expect(after.withDesk).toBeUndefined();
+      expect(after.personNotes?.at(-1)?.answeredAt).toBe(after.updatedAt);
+    }
+  }
+};
+
 const expectLawfulChange = (
   act: (typeof Move.Type)["act"],
   before: Card,
@@ -183,11 +229,13 @@ const expectLawfulChange = (
     expect(after.cardRevision).toBe(before.cardRevision);
   }
 
+  expectNoteChange(act, before, after);
+
   if (act === "wake") {
     expect(after.bucket).toBe(before.bucket);
     expect(after.personBucketPin).toBe(before.personBucketPin);
 
-    if (before.snoozeReason === "later") {
+    if (before.snoozeReason === "later" && before.withDesk === undefined) {
       expect(after.state).toBe("snoozed");
     }
   }

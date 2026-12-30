@@ -5,6 +5,7 @@ import type { AnswerReleased } from "./answer-released.event.ts";
 import type { DecisionAnnotated } from "./decision-annotated.event.ts";
 import type { DecisionAnswered } from "./decision-answered.event.ts";
 import type { DecisionClosed } from "./decision-closed.event.ts";
+import type { DecisionNoted } from "./decision-noted.event.ts";
 import type { DecisionOpened } from "./decision-opened.event.ts";
 import type { DecisionProposed } from "./decision-proposed.event.ts";
 import type { DecisionRetiered } from "./decision-retiered.event.ts";
@@ -15,14 +16,21 @@ import type { DecisionWoken } from "./decision-woken.event.ts";
 import type { InvestigationStarted } from "./investigation-started.event.ts";
 import type { ProgressReported } from "./progress-reported.event.ts";
 import type { SnoozeExpired } from "./snooze-expired.event.ts";
-import { CardRecord, Revision, RuledAnswer, WriteReceipt } from "./values.ts";
-import type { CardBody, CardStanding } from "./values.ts";
+import {
+  CardRecord,
+  Revision,
+  RuledAnswer,
+  WriteReceipt,
+  CardBody,
+} from "./values.ts";
+import type { CardStanding } from "./values.ts";
 
 export type DecisionCardEvent =
   | AnswerReleased
   | DecisionAnnotated
   | DecisionAnswered
   | DecisionClosed
+  | DecisionNoted
   | DecisionOpened
   | DecisionProposed
   | DecisionRetiered
@@ -85,6 +93,8 @@ const standingOf = (record: Card): typeof CardStanding.Type => ({
   snoozedUntil: record.snoozedUntil,
   snoozeReason: record.snoozeReason,
   notes: record.notes,
+  personNotes: record.personNotes,
+  withDesk: record.withDesk,
   receipts: record.receipts,
   answer: record.answer,
   releasedAt: record.releasedAt,
@@ -116,6 +126,29 @@ export const bodyOf = (record: Card): typeof CardBody.Type => ({
   choicesHash: record.choicesHash,
   specificsHash: record.specificsHash,
 });
+
+const sameContent = Schema.toEquivalence(CardBody);
+
+const afterTriage = (record: Card, event: DecisionTriaged) =>
+  sameContent({ ...bodyOf(record), bucket: event.body.bucket }, event.body)
+    ? standingOf(record)
+    : { ...standingOf(record), ...deskResponse(record, event.triagedAt) };
+
+const deskResponse = (
+  { withDesk, personNotes }: Card,
+  answeredAt: number
+): Partial<Card> =>
+  withDesk === undefined
+    ? {}
+    : {
+        state: "open",
+        snoozedUntil: undefined,
+        snoozeReason: undefined,
+        withDesk: undefined,
+        personNotes: personNotes?.map((note) =>
+          note.noteId === withDesk.noteId ? { ...note, answeredAt } : note
+        ),
+      };
 
 const freshStanding = (
   id: Card["id"],
@@ -167,12 +200,28 @@ export const evolveCard = {
       : {
           ...state,
           record: {
-            ...standingOf(state.record),
+            ...afterTriage(state.record, event),
             updatedAt: event.triagedAt,
             ...event.body,
           },
           writes: remember(state, event.write),
         },
+  DecisionNoted: (
+    state: CardStateValue,
+    { note, write }: DecisionNoted
+  ): CardStateValue =>
+    change(
+      state,
+      ({ personNotes, snoozedUntil }) => ({
+        personNotes: [...(personNotes ?? []), note],
+        withDesk:
+          snoozedUntil === undefined
+            ? undefined
+            : { noteId: note.noteId, until: snoozedUntil },
+        updatedAt: note.at,
+      }),
+      write
+    ),
   DecisionAnnotated: (
     state: CardStateValue,
     event: DecisionAnnotated
@@ -191,6 +240,7 @@ export const evolveCard = {
   ): CardStateValue => ({
     ...change(state, ({ receipts }) => ({
       state: "answered",
+      withDesk: undefined,
       lifecycle: "submitted",
       snoozedUntil: undefined,
       snoozeReason: undefined,
@@ -237,6 +287,7 @@ export const evolveCard = {
       state: "snoozed",
       snoozedUntil: event.snoozedUntil,
       snoozeReason: "later",
+      withDesk: undefined,
       updatedAt: event.snoozedAt,
     })),
   InvestigationStarted: (
@@ -247,6 +298,7 @@ export const evolveCard = {
       state: "snoozed",
       snoozedUntil: event.snoozedUntil,
       snoozeReason: "investigating",
+      withDesk: undefined,
       sideChatRef: event.sideChatRef,
       updatedAt: event.startedAt,
     })),
@@ -256,7 +308,8 @@ export const evolveCard = {
   ): CardStateValue =>
     change(
       state,
-      () => ({
+      (record) => ({
+        ...deskResponse(record, event.wokenAt),
         state: "open",
         snoozedUntil: undefined,
         snoozeReason: undefined,
@@ -273,6 +326,7 @@ export const evolveCard = {
       snoozedUntil: undefined,
       snoozeReason: undefined,
       updatedAt: event.expiredAt,
+      withDesk: undefined,
     })),
   DecisionRetiered: (
     state: CardStateValue,
@@ -302,7 +356,8 @@ export const evolveCard = {
   ): CardStateValue =>
     change(
       state,
-      () => ({
+      (record) => ({
+        ...deskResponse(record, event.closing.closedAt),
         state: "closed",
         snoozedUntil: undefined,
         snoozeReason: undefined,
@@ -331,6 +386,7 @@ export const foldCard = (
       evolveCard.DecisionProposed(state, proposed, key),
     DecisionOpened: (opened) => evolveCard.DecisionOpened(state, opened, key),
     DecisionTriaged: (triaged) => evolveCard.DecisionTriaged(state, triaged),
+    DecisionNoted: (noted) => evolveCard.DecisionNoted(state, noted),
     DecisionAnnotated: (annotated) =>
       evolveCard.DecisionAnnotated(state, annotated),
     DecisionAnswered: (answered) =>

@@ -4,6 +4,7 @@ import { AckBulletin } from "./ack-bulletin.command.ts";
 import { AnnotateDecision } from "./annotate-decision.command.ts";
 import { CloseDecision } from "./close-decision.command.ts";
 import { DecisionActor } from "./decision-actor.context.ts";
+import { NoteDecision } from "./note-decision.command.ts";
 import { OpenDecision } from "./open-decision.command.ts";
 import { PostBulletin } from "./post-bulletin.command.ts";
 import { ProposeDecision } from "./propose-decision.command.ts";
@@ -27,6 +28,7 @@ import { WakeDecision } from "./wake-decision.command.ts";
 export const CardCommand = Schema.Union([
   AnnotateDecision,
   CloseDecision,
+  NoteDecision,
   OpenDecision,
   ProposeDecision,
   ReportProgress,
