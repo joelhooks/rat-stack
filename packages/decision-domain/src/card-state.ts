@@ -146,7 +146,7 @@ const deskResponse = (
         snoozeReason: undefined,
         withDesk: undefined,
         personNotes: personNotes?.map((note) =>
-          note.noteId === withDesk.noteId ? { ...note, answeredAt } : note
+          note.answeredAt === undefined ? { ...note, answeredAt } : note
         ),
       };
 

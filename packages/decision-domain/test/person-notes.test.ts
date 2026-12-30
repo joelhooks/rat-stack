@@ -40,6 +40,11 @@ for (const method of ["AnnotateDecision", "WakeDecision"] as const) {
           target: cardId,
         });
         yield* inbox.SleepForInvestigation(cardId, { sideChatRef });
+        yield* inbox.NoteDecision(cardId, {
+          ...note,
+          idempotencyKey: "earlier",
+          body: "Check the list.",
+        });
         const waiting = yield* inbox.NoteDecision(cardId, note);
         const idempotencyKey = "finished";
         const summary = "Here is what I found.";
@@ -67,7 +72,9 @@ for (const method of ["AnnotateDecision", "WakeDecision"] as const) {
         const { reply } = yield* editor.WakeDecision(cardId, {});
         expect(reply.record?.state).toBe("open");
         expect(reply.record?.withDesk).toBeUndefined();
-        expect(reply.record?.personNotes?.[0]?.answeredAt).toBe(3000);
+        expect(
+          reply.record?.personNotes?.map(({ answeredAt }) => answeredAt)
+        ).toEqual([3000, 3000]);
       })
   );
 }

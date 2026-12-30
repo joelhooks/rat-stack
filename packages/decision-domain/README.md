@@ -19,7 +19,7 @@ An answer or an undo needs a signed-in person's tap on the card itself. Words in
 
 `NoteDecision` records the person's words and the revision they saw, even if the question has changed. A retry with the same key and words keeps the original tap. A different body conflicts. The note is never an answer or permission to act. An answered card keeps its answer. A closed card refuses new notes.
 
-On an undecided card the latest note starts a fresh 24-hour wait. Only that note gets an `answeredAt` when Switchboard changes the content, closes the card or wakes it. If a side chat finishes during the wait, its wake succeeds and any summary stays on the card, but only Switchboard can bring the card back early. Moving a card between buckets or adding a plain annotation doesn't count. Expiry, answering, choosing Later or starting a side chat clears `withDesk` without marking a reply: none means the desk responded. A desk can't wake a personal Later.
+On an undecided card the latest note starts a fresh 24-hour wait. Every unanswered note gets an `answeredAt` when Switchboard changes the content, closes the card or wakes it. If a side chat finishes during the wait, its wake succeeds and any summary stays on the card, but only Switchboard can bring the card back early. Moving a card between buckets or adding a plain annotation doesn't count. Expiry, answering, choosing Later or starting a side chat clears `withDesk` without marking a reply: none means the desk responded. A desk can't wake a personal Later.
 
 ## Entry points
 
