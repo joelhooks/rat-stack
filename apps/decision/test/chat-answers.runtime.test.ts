@@ -8,7 +8,7 @@ import { bootDecisions, configured, workerd } from "./boot.ts";
 import { as, openCard, sideChatRef, tokens } from "./harness.ts";
 
 workerd("chat-answers").provider(
-  "a person message cannot answer again after restart and undo with chat disabled",
+  "a used message cannot answer again after undo and a saved retry survives a disabled restart",
   (stack) =>
     Effect.gen(function* chat() {
       // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors at this boundary.
@@ -67,32 +67,21 @@ workerd("chat-answers").provider(
       const path = "/person/SubmitDecision";
       const first = yield* send(path, as.person, { target, input });
       expect(first.status, first.text).toBe(200);
-      const off = yield* bootDecisions(deploy.pipe(configured(settings)));
-      expect((yield* off.send(path, as.person, { target, input })).text).toBe(
-        first.text
-      );
-      expect(
-        (yield* off.send(path, as.person, {
-          target,
-          input: { ...input, submissionKey: "another" },
-        })).text
-      ).toContain("Chat answers are off");
 
-      const undo = yield* off.send("/person/UndoDecision", as.person, {
+      const undo = yield* send("/person/UndoDecision", as.person, {
         target,
         input: { submissionKey: input.submissionKey },
       });
 
       expect(undo.status, undo.text).toBe(200);
-      const again = yield* bootDecisions(enabled);
 
       const reopened = yield* decodeColdExport(
-        (yield* again.send("/export", as.switchboard)).text
+        (yield* send("/export", as.switchboard)).text
       );
 
       const latest = yield* Effect.fromNullishOr(reopened.cards[0]);
 
-      const replay = yield* again.send(path, as.person, {
+      const replay = yield* send(path, as.person, {
         target,
         input: {
           ...input,
@@ -102,8 +91,18 @@ workerd("chat-answers").provider(
       });
 
       expect(replay.text).toContain("SubmissionConflict");
+      const saved = yield* send(path, as.person, { target, input });
+      expect(saved.status, saved.text).toBe(200);
+      expect(saved.text).toBe(undo.text);
+      const off = yield* bootDecisions(deploy.pipe(configured(settings)));
+      expect((yield* off.send(path, as.person, { target, input })).text).toBe(
+        saved.text
+      );
       expect(
-        (yield* again.send(path, as.person, { target, input })).status
-      ).toBe(200);
+        (yield* off.send(path, as.person, {
+          target,
+          input: { ...input, submissionKey: "another" },
+        })).text
+      ).toContain("Chat answers are off");
     })
 );

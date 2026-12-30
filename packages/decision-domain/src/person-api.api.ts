@@ -7,6 +7,7 @@ export class PersonApi extends Domain.Api(
   {
     model: DecisionDomain,
     commands: [
+      "EditDecision",
       "NoteDecision",
       "SubmitDecision",
       "UndoDecision",

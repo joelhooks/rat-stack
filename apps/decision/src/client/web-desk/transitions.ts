@@ -3,7 +3,7 @@ import { Option } from "effect";
 import { changedCopy, closedCopy, outcomeCopy } from "./copy.ts";
 import { Outcome } from "./desk-server.ts";
 import type { OutcomeValue } from "./desk-server.ts";
-import { draftFor, hasPicks } from "./draft.ts";
+import { draftFor, fitsCard, hasPicks } from "./draft.ts";
 import type { DraftValue } from "./draft.ts";
 import { applyFrame, applyReply, dropBulletin, findCard } from "./inbox.ts";
 import type { Card, Frame } from "./inbox.ts";
@@ -57,10 +57,7 @@ export const receiveFrame = (
   );
 
   const changed = started.flatMap(([id, draft]) =>
-    Option.exists(
-      findCard(inbox, id),
-      ({ contentDigest }) => contentDigest !== draft.contentDigest
-    )
+    Option.exists(findCard(inbox, id), (card) => !fitsCard(draft, card))
       ? [[id, changedCopy] as const]
       : []
   );

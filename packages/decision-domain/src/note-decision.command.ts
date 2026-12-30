@@ -3,8 +3,10 @@ import * as Schema from "effect/Schema";
 
 import { AlreadyClosed } from "./already-closed.rejection.ts";
 import { RequireDecisionActor } from "./decision-actor.middleware.ts";
+import { DecisionClosed } from "./decision-closed.event.ts";
 import { DecisionNoted } from "./decision-noted.event.ts";
 import { DecisionSnoozed } from "./decision-snoozed.event.ts";
+import { Incomplete } from "./incomplete.rejection.ts";
 import { NotFound } from "./not-found.rejection.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
@@ -24,16 +26,23 @@ export class NoteDecision extends Domain.Command(
     middleware: [RequireDecisionActor],
     input: {
       body: NoteBody,
+      close: Schema.optional(Schema.Boolean),
       idempotencyKey: WriteKey,
       cardRevision: Revision,
       provenance: PersonTap,
     },
-    events: [DecisionSnoozed, DecisionNoted],
-    rejects: [Unauthorized, NotFound, AlreadyClosed, SubmissionConflict],
+    events: [DecisionSnoozed, DecisionNoted, DecisionClosed],
+    rejects: [
+      Unauthorized,
+      NotFound,
+      AlreadyClosed,
+      SubmissionConflict,
+      Incomplete,
+    ],
     reply: { record: Schema.NullOr(CardRecord) },
   },
   {
     description:
-      "Leave a note without answering. Wait up to a day for the desk to respond.",
+      "Leave a note without answering. Wait up to a day for the desk, or withdraw without approval with close and verified chat provenance.",
   }
 ) {}

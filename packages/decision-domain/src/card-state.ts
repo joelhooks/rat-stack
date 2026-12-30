@@ -93,6 +93,7 @@ const standingOf = (record: Card): typeof CardStanding.Type => ({
   snoozedUntil: record.snoozedUntil,
   snoozeReason: record.snoozeReason,
   notes: record.notes,
+  personEdits: record.personEdits,
   personNotes: record.personNotes,
   withDesk: record.withDesk,
   receipts: record.receipts,
@@ -163,6 +164,11 @@ const freshStanding = (
   updatedAt: createdAt,
 });
 
+const recommendationsChanged = (before: Card, after: typeof CardBody.Type) =>
+  before.rows?.some(
+    (row, index) => row.suggest !== after.rows?.[index]?.suggest
+  ) === true;
+
 const changedForChat = (before: Card, after: typeof CardBody.Type) =>
   before.contentDigest !== after.contentDigest ||
   before.guard?.class !== after.guard?.class ||
@@ -172,6 +178,7 @@ const changedForChat = (before: Card, after: typeof CardBody.Type) =>
   before.why !== after.why ||
   before.statusSummary !== after.statusSummary ||
   before.suggest !== after.suggest ||
+  recommendationsChanged(before, after) ||
   before.facts?.length !== after.facts?.length ||
   before.facts?.some(
     ({ k, v }, index) =>
@@ -214,14 +221,24 @@ export const evolveCard = {
       ? state
       : {
           ...state,
+          answerableFrom:
+            event.personEdit === undefined
+              ? state.answerableFrom
+              : event.body.cardRevision,
           record: {
             ...standingOf(state.record),
+            personEdits:
+              event.personEdit === undefined
+                ? state.record.personEdits
+                : [...(state.record.personEdits ?? []), event.personEdit],
             ...(event.answersDeskWait === true
               ? deskResponse(state.record, event.triagedAt)
               : undefined),
-            contentChangedAt: changedForChat(state.record, event.body)
-              ? event.triagedAt
-              : state.record.contentChangedAt,
+            contentChangedAt:
+              event.personEdit !== undefined ||
+              changedForChat(state.record, event.body)
+                ? event.triagedAt
+                : state.record.contentChangedAt,
             updatedAt: event.triagedAt,
             ...event.body,
           },
@@ -375,7 +392,9 @@ export const evolveCard = {
     change(
       state,
       (record) => ({
-        ...deskResponse(record, event.closing.closedAt),
+        ...(event.closing.withdrawn === true
+          ? { withDesk: undefined }
+          : deskResponse(record, event.closing.closedAt)),
         state: "closed",
         snoozedUntil: undefined,
         snoozeReason: undefined,

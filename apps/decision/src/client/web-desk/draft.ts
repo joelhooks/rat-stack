@@ -1,10 +1,15 @@
-import { AnswerInput, choiceKey } from "@rat-stack/decision-domain/values";
+import {
+  AnswerInput,
+  choiceKey,
+  Revision,
+} from "@rat-stack/decision-domain/values";
 import { Option, Schema } from "effect";
 
 import type { Card } from "./inbox.ts";
 
 export const Draft = Schema.Struct({
   contentDigest: Schema.String,
+  cardRevision: Revision,
   attempt: Schema.Natural,
   choice: Schema.NullOr(Schema.String),
   rows: Schema.Record(Schema.String, Schema.String),
@@ -15,8 +20,12 @@ export const Draft = Schema.Struct({
 
 export type DraftValue = typeof Draft.Type;
 
-const blank = ({ contentDigest }: Card, note: string): DraftValue => ({
+const blank = (
+  { contentDigest, cardRevision }: Card,
+  note: string
+): DraftValue => ({
   contentDigest,
+  cardRevision,
   attempt: 0,
   choice: null,
   rows: {},
@@ -25,13 +34,17 @@ const blank = ({ contentDigest }: Card, note: string): DraftValue => ({
   guardSeen: null,
 });
 
+export const fitsCard = (draft: DraftValue, card: Card) =>
+  draft.contentDigest === card.contentDigest &&
+  draft.cardRevision === card.cardRevision;
+
 export const draftFor = (
   drafts: Readonly<Record<string, DraftValue>>,
   card: Card
 ): DraftValue => {
   const draft = drafts[card.id];
 
-  return draft?.contentDigest === card.contentDigest
+  return draft !== undefined && fitsCard(draft, card)
     ? draft
     : blank(card, draft?.note ?? "");
 };
@@ -88,7 +101,7 @@ export const answerFrom = (
         rows: card.rows === undefined ? undefined : draft.rows,
         note: draft.note.trim() === "" ? undefined : draft.note,
         contentDigest: draft.contentDigest,
-        cardRevision: card.cardRevision,
+        cardRevision: draft.cardRevision,
         guardSeen:
           card.guard === undefined ? undefined : (draft.guardSeen ?? undefined),
         submissionKey: submissionKeyFor(session, draft),

@@ -35,6 +35,7 @@ const isFromAnotherSite = ({ host, origin }: RequestHeaders) =>
   (!URL.canParse(origin) || new URL(origin).host !== host);
 
 export interface PrincipalsService {
+  readonly sideChatEdits?: boolean;
   readonly sideChatAnswers?: boolean;
   readonly resolve: (
     headers: RequestHeaders
@@ -50,6 +51,9 @@ const make = (
   const person = (personId: string) =>
     DecisionActor.cases.Person.make({
       personId,
+      ...(credentials.sideChatEdits === true
+        ? { sideChatEdits: true }
+        : undefined),
       ...(credentials.sideChatAnswers === true
         ? { sideChatAnswers: true }
         : undefined),
@@ -123,6 +127,7 @@ const make = (
   });
 
   return {
+    sideChatEdits: credentials.sideChatEdits === true,
     sideChatAnswers: credentials.sideChatAnswers === true,
     resolve: Effect.fn("Principals.resolve")(function* resolve(headers) {
       return headers.authorization === undefined
