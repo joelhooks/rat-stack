@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "@effect/platform-node/NodeServices",
+          "@effect/platform-node/NodeRuntime",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/Arbitrary"
+        ]
+      }
+    ]
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.lean.config.ts"
+  ]
+}

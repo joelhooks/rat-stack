@@ -186,6 +186,7 @@ export const unmountedCartridges = [
     directory: "apps/decision",
     dependents: [],
   },
+  { name: "genai-cost", specifier: "@rat-stack/genai-cost", dependents: [] },
   { name: "iphone", specifier: "@rat-stack/iphone", dependents: [] },
   {
     name: "judge-router",
