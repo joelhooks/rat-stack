@@ -1,0 +1,115 @@
+import { Result, Schema } from "effect";
+
+import { Request, refuse } from "./schemas.js";
+import type { CostRefused, Input, Quote, Rate } from "./schemas.js";
+import { normalize } from "./usage.js";
+
+const decode = Schema.decodeUnknownResult(Request, {
+  onExcessProperty: "error",
+});
+
+const identity = (provider: string, model: string) =>
+  JSON.stringify([provider, model]);
+
+export const ratesOn = ({ prices, date }: Pick<Input, "prices" | "date">) => {
+  const latest = new Map<string, string>();
+  const active = new Map<string, Rate>();
+
+  for (const price of prices.toSorted((a, b) => a.from.localeCompare(b.from))) {
+    if (price.from >= price.until) {
+      return refuse(
+        "InvalidInterval",
+        "An interval has no days",
+        "make `until` later than `from`"
+      );
+    }
+
+    const key = identity(price.provider, price.model);
+
+    if ((latest.get(key) ?? "") > price.from) {
+      return refuse(
+        "OverlappingPrices",
+        "Two rates apply on the same day",
+        "split `prices` into disjoint intervals per provider and model"
+      );
+    }
+
+    latest.set(key, price.until);
+
+    if (price.from <= date && date < price.until) {
+      active.set(key, price);
+    }
+  }
+
+  return Result.succeed((provider: string, model: string) => {
+    const key = identity(provider, model);
+    const found = active.get(key);
+
+    if (found) {
+      return Result.succeed(found);
+    }
+
+    if (!latest.has(key)) {
+      return refuse(
+        "MissingPrice",
+        "No rate matches this provider and model",
+        "add a sourced entry to `prices`"
+      );
+    }
+
+    return refuse(
+      "DateOutsidePrices",
+      "No rate applies on this day",
+      "check `date` and the price intervals"
+    );
+  });
+};
+
+export const quoteAt = (
+  value: Input,
+  rates?: ReturnType<typeof ratesOn>
+): Result.Result<typeof Quote.Type, CostRefused> =>
+  Result.gen(function* calculateBill() {
+    const parsed = decode(value);
+
+    if (Result.isFailure(parsed)) {
+      return yield* refuse(
+        "InvalidRequest",
+        "The request or price table is malformed",
+        "check `Request` for dates, source URLs, whole rates and required fields"
+      );
+    }
+
+    const usage = yield* normalize(parsed.success);
+    const select = yield* rates ?? ratesOn(parsed.success);
+    const price = yield* select(parsed.success.provider, parsed.success.model);
+
+    const rate =
+      usage.writeDuration === null ? 0 : price.write?.[usage.writeDuration];
+
+    if (rate === undefined) {
+      return yield* refuse(
+        "MissingWritePrice",
+        "No rate covers this cache duration",
+        "add a matching `write` rate"
+      );
+    }
+
+    const { fresh, read, write, output } = usage.buckets;
+
+    const amount =
+      BigInt(fresh) * BigInt(price.fresh) +
+      BigInt(read) * BigInt(price.read) +
+      BigInt(write) * BigInt(rate) +
+      BigInt(output) * BigInt(price.output);
+
+    return {
+      ...usage,
+      price,
+      currency: price.currency,
+      amount: amount.toString(),
+      unit: "picounit" as const,
+    };
+  });
+
+export const quote = (value: Input) => quoteAt(value);

@@ -32,13 +32,14 @@
   "devDependencies": {
     "@effect/platform-node": "4.2.2",
     "@effect/vitest": "4.2.2",
+    "@rat-stack/spec": "workspace:*",
     "@types/node": "24.19.4",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "ratStack": {
     "cartridge": {
-      "job": "Price one inference from versioned usage and a dated caller price table.",
+      "job": "Price a text inference or reconcile a complete trace against dated rates.",
       "resources": {
         "summary": "No resources. The caller supplies prices and usage.",
         "sourcePath": "packages/genai-cost/src/index.ts",
