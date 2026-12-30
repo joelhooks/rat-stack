@@ -64,6 +64,7 @@ workerd("chat-edits").provider(
           note: body,
           cardRevision: card.cardRevision,
           contentDigest: card.contentDigest,
+          contentChangedAt: card.contentChangedAt,
           patch: { title: "Changed" },
         },
       };
@@ -129,7 +130,12 @@ workerd("chat-edits").provider(
         )).status
       ).toBe(200);
       const fresh = yield* recordOf(yield* browser.next);
-      const input = { ...edit.input, contentDigest: fresh.contentDigest };
+
+      const input = {
+        ...edit.input,
+        contentDigest: fresh.contentDigest,
+        contentChangedAt: fresh.contentChangedAt,
+      };
 
       for (const choices of [
         [...fresh.choices, { value: "extra", label: "Added" }],

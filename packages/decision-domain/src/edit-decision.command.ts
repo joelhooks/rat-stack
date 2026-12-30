@@ -16,6 +16,7 @@ import {
   PersonTap,
   Revision,
   Sha256,
+  Timestamp,
 } from "./values.ts";
 
 export class EditDecision extends Domain.Command(
@@ -26,6 +27,7 @@ export class EditDecision extends Domain.Command(
     input: {
       cardRevision: Revision,
       contentDigest: Sha256,
+      contentChangedAt: Schema.optional(Timestamp),
       provenance: PersonTap,
       note: NoteBody,
       patch: EditPatch,

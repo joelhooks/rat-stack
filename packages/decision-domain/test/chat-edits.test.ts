@@ -19,6 +19,59 @@ const message = (messageId: string) =>
 const target = cardId;
 
 it.effect(
+  "an edit prepared before Switchboard corrected why must be reviewed again",
+  () =>
+    Effect.gen(function* stale() {
+      const runtime = yield* startRuntime();
+      const editor = yield* runtime.switchboardApi(switchboard);
+      const inbox = yield* runtime.personApi(actor);
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({ need: "decision", why: "2 readers" }),
+      });
+
+      const before = yield* Effect.fromNullishOr(
+        (yield* runtime.cards.get(target)).record
+      );
+
+      const input = {
+        cardRevision: before.cardRevision,
+        contentDigest: before.contentDigest,
+        contentChangedAt: before.contentChangedAt,
+        provenance: message("change"),
+        note: "Change summary",
+        patch: { statusSummary: "Confirmed" },
+      };
+
+      yield* runtime.moveTo(2000);
+
+      const correction = yield* editor.TriageDecision(target, {
+        patch: { why: "4000 readers" },
+      });
+
+      const current = yield* Effect.fromNullishOr(correction.reply.record);
+      expect(current.cardRevision).toBe(before.cardRevision);
+      expect(current.contentDigest).toBe(before.contentDigest);
+
+      for (const contentChangedAt of [input.contentChangedAt, undefined]) {
+        expect(
+          yield* Effect.flip(
+            inbox.EditDecision(target, { ...input, contentChangedAt })
+          )
+        ).toHaveProperty("_tag", "SubmissionConflict");
+      }
+
+      const fresh = { ...input, contentChangedAt: current.contentChangedAt };
+      yield* runtime.moveTo(3000);
+      const saved = yield* inbox.EditDecision(target, fresh);
+      expect(saved.reply.record?.statusSummary).toBe("Confirmed");
+      expect(yield* inbox.EditDecision(target, fresh)).toEqual(saved);
+    })
+);
+
+it.effect(
   "a person can withdraw an unguarded approval but cannot reword it",
   () =>
     Effect.gen(function* approval() {
@@ -40,6 +93,7 @@ it.effect(
       const input = {
         cardRevision: card.cardRevision,
         contentDigest: card.contentDigest,
+        contentChangedAt: card.contentChangedAt,
         provenance,
         note: "Withdraw",
         patch: { title: "New title" },
@@ -106,6 +160,7 @@ it.effect(
       const input = {
         cardRevision: 0,
         contentDigest: before.contentDigest,
+        contentChangedAt: before.contentChangedAt,
         provenance: message("first"),
         note: "Drop the third option",
         patch: { dropChoice: "third" },
@@ -135,6 +190,7 @@ it.effect(
         ...input,
         cardRevision: card.cardRevision,
         contentDigest: card.contentDigest,
+        contentChangedAt: card.contentChangedAt,
         provenance: message("second"),
       };
 
@@ -248,6 +304,7 @@ it.effect(
 
       const edit = {
         contentDigest: record.contentDigest,
+        contentChangedAt: record.contentChangedAt,
         cardRevision: record.cardRevision,
         provenance: message("new"),
         note: "Retitle",

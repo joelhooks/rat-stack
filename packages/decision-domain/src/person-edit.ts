@@ -154,6 +154,7 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
   if (
     outcome === "conflict" ||
     contentDigest !== record.contentDigest ||
+    command.contentChangedAt !== record.contentChangedAt ||
     cardRevision !== record.cardRevision
   ) {
     return yield* new SubmissionConflict({ record });

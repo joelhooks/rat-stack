@@ -21,7 +21,7 @@ Only a signed-in person can answer or undo. With chat answers enabled, a person 
 
 The single-card bridge maps a withdrawal to `resolved`. Read `closing.withdrawn` on the domain record to distinguish it from a resolution.
 
-A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the current `cardRevision` and `contentDigest`, the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
+A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the `cardRevision`, `contentDigest` and `contentChangedAt` the person saw (omit the time only if absent on the card), the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
 
 An edit stores the words, message and both versions in `DecisionTriaged.personEdit`. It raises the revision without ending a desk wait. The card and its eventual answer carry `personEdits`. Changing a row recommendation also advances the chat freshness time.
 
@@ -70,7 +70,7 @@ It gives an agent three tools: `decision_GetDecision_ask`, `decision_AnnotateDec
 ## Rules worth knowing
 
 - **Staleness.** An answer is checked against `contentDigest`, which covers the title, the choices and their consequences, the rows and the guard text. Facts, notes, progress and the suggested badge are left out, so editing them never makes an answer stale.
-- **Revisions.** `cardRevision` rises when that content changes or an answer is undone. Nothing else moves it.
+- **Revisions.** `cardRevision` rises when that content changes, a person edits the card in chat or an answer is undone.
 - **Hashes.** Each is SHA-256 in lowercase hex. `specificsHash` hashes the guard text as written. The other two hash a JSON array of plain values, so another language can produce the same bytes.
 - **Answers.** The chosen value goes under the key `choice`. Every row needs an answer too. A suggestion is only a badge, so leaving it unanswered gives `Incomplete`.
 - **Undo.** The window defaults to ten seconds, and the card's `undoForMs` changes it. Work can't start until the window closes. A desk may show `queued` before then.
