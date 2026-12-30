@@ -51,7 +51,12 @@ import { TriageDecision } from "./triage-decision.command.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
 import { UndoDecision } from "./undo-decision.command.ts";
 import { UndoTooLate } from "./undo-too-late.rejection.ts";
-import { DecisionId, defaultInvestigationMs, NoteAuthor } from "./values.ts";
+import {
+  DecisionId,
+  defaultInvestigationMs,
+  deskWaitMs,
+  NoteAuthor,
+} from "./values.ts";
 import { WakeDecision } from "./wake-decision.command.ts";
 import { checkWrite } from "./write-key.ts";
 
@@ -206,6 +211,9 @@ const TriageDecisionRule = Effect.fn("DecisionCard.triage")(function* triage(
         new DecisionTriaged({
           body,
           heldBucket: isHeld ? wanted : undefined,
+          answersDeskWait:
+            record.withDesk !== undefined &&
+            !sameBody(record, { ...body, bucket: record.bucket }),
           triagedAt: at(context),
           write,
         }),
@@ -273,10 +281,16 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
     write,
   });
 
+  const personalLater =
+    record.snoozeReason === "later" ? (record.snoozedUntil ?? 0) : 0;
+
   return record.state === "answered"
     ? [noted]
     : [
-        new DecisionSnoozed({ snoozedAt: now, snoozedUntil: now + 86_400_000 }),
+        new DecisionSnoozed({
+          snoozedAt: now,
+          snoozedUntil: Math.max(now + deskWaitMs, personalLater),
+        }),
         noted,
       ];
 });

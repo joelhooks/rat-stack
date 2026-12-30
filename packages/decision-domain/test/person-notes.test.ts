@@ -16,6 +16,43 @@ const note = {
 
 const day = 86_400_000;
 
+for (const response of ["wake", "triage"] as const) {
+  it.effect(
+    `a ${response} answers the note but respects a longer personal Later`,
+    () =>
+      Effect.gen(function* later() {
+        const runtime = yield* startRuntime();
+        const inbox = yield* runtime.personApi(person);
+        const editor = yield* runtime.switchboardApi(switchboard);
+        yield* runtime.step({
+          actor: switchboard,
+          at: 1000,
+          send: open(),
+          target: cardId,
+        });
+        yield* inbox.SnoozeDecision(cardId, { snoozedUntil: 7 * day });
+        const waiting = yield* inbox.NoteDecision(cardId, note);
+        expect(waiting.reply.record?.withDesk?.until).toBe(day + 1000);
+        expect(waiting.reply.record?.snoozedUntil).toBe(7 * day);
+        yield* runtime.moveTo(2000);
+
+        const { reply } = yield* response === "wake"
+          ? editor.WakeDecision(cardId, {})
+          : editor.TriageDecision(cardId, { patch: { title: "Revised" } });
+
+        expect(reply.record?.personNotes?.[0]?.answeredAt).toBe(2000);
+        expect(reply.record?.withDesk).toBeUndefined();
+        expect(reply.record?.snoozedUntil).toBe(7 * day);
+        yield* runtime.moveTo(2 * day);
+        expect((yield* runtime.cards.get(cardId)).record?.state).toBe(
+          "snoozed"
+        );
+        yield* runtime.moveTo(7 * day);
+        expect((yield* runtime.cards.get(cardId)).record?.state).toBe("open");
+      })
+  );
+}
+
 for (const method of ["AnnotateDecision", "WakeDecision"] as const) {
   it.effect(
     `a late side chat's ${method} saves its words once but only Switchboard can end the desk wait`,

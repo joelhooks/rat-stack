@@ -17,13 +17,13 @@ import type { InvestigationStarted } from "./investigation-started.event.ts";
 import type { ProgressReported } from "./progress-reported.event.ts";
 import type { SnoozeExpired } from "./snooze-expired.event.ts";
 import {
+  deskWaitMs,
   CardRecord,
   Revision,
   RuledAnswer,
   WriteReceipt,
-  CardBody,
 } from "./values.ts";
-import type { CardStanding } from "./values.ts";
+import type { CardBody, CardStanding } from "./values.ts";
 
 export type DecisionCardEvent =
   | AnswerReleased
@@ -127,23 +127,20 @@ export const bodyOf = (record: Card): typeof CardBody.Type => ({
   specificsHash: record.specificsHash,
 });
 
-const sameContent = Schema.toEquivalence(CardBody);
-
-const afterTriage = (record: Card, event: DecisionTriaged) =>
-  sameContent({ ...bodyOf(record), bucket: event.body.bucket }, event.body)
-    ? standingOf(record)
-    : { ...standingOf(record), ...deskResponse(record, event.triagedAt) };
-
 const deskResponse = (
-  { withDesk, personNotes }: Card,
+  { withDesk, personNotes, snoozedUntil, snoozeReason }: Card,
   answeredAt: number
 ): Partial<Card> =>
   withDesk === undefined
-    ? {}
+    ? { state: "open", snoozedUntil: undefined, snoozeReason: undefined }
     : {
-        state: "open",
-        snoozedUntil: undefined,
-        snoozeReason: undefined,
+        ...(snoozedUntil !== undefined && snoozedUntil > withDesk.until
+          ? { state: "snoozed", snoozedUntil, snoozeReason }
+          : {
+              state: "open",
+              snoozedUntil: undefined,
+              snoozeReason: undefined,
+            }),
         withDesk: undefined,
         personNotes: personNotes?.map((note) =>
           note.answeredAt === undefined ? { ...note, answeredAt } : note
@@ -200,7 +197,10 @@ export const evolveCard = {
       : {
           ...state,
           record: {
-            ...afterTriage(state.record, event),
+            ...standingOf(state.record),
+            ...(event.answersDeskWait === true
+              ? deskResponse(state.record, event.triagedAt)
+              : undefined),
             updatedAt: event.triagedAt,
             ...event.body,
           },
@@ -217,7 +217,7 @@ export const evolveCard = {
         withDesk:
           snoozedUntil === undefined
             ? undefined
-            : { noteId: note.noteId, until: snoozedUntil },
+            : { noteId: note.noteId, until: note.at + deskWaitMs },
         updatedAt: note.at,
       }),
       write
@@ -310,9 +310,6 @@ export const evolveCard = {
       state,
       (record) => ({
         ...deskResponse(record, event.wokenAt),
-        state: "open",
-        snoozedUntil: undefined,
-        snoozeReason: undefined,
         updatedAt: event.wokenAt,
       }),
       event.write

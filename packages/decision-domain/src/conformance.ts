@@ -67,6 +67,7 @@ export const DecisionDomainObservation = Schema.Struct({
       choicesHash: Sha256,
       specificsHash: Schema.NullOr(Sha256),
       notes: Schema.Natural,
+      personNotes: Schema.optional(Schema.Natural),
       receipts: Schema.Natural,
     })
   ),
@@ -142,6 +143,9 @@ export const observeCard = (
         choicesHash: record.choicesHash,
         specificsHash: record.specificsHash ?? null,
         notes: record.notes.length,
+        ...(record.personNotes === undefined
+          ? undefined
+          : { personNotes: record.personNotes.length }),
         receipts: record.receipts.length,
       };
 

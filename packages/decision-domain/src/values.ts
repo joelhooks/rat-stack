@@ -354,6 +354,8 @@ export const choiceKey = "choice";
 
 export const defaultUndoForMs = 10_000;
 
+export const deskWaitMs = 86_400_000;
+
 export const defaultInvestigationMs = 3_600_000;
 
 export const receiptFor = (

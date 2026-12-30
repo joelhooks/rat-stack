@@ -2,11 +2,13 @@ import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, Schema } from "effect";
 
 import { AnnotateDecision } from "../src/annotate-decision.command.ts";
+import { emptyCard, foldCard } from "../src/card-state.ts";
 import type { Card } from "../src/card-state.ts";
 import { CloseDecision } from "../src/close-decision.command.ts";
 import type { CardCommand } from "../src/conformance.ts";
 import { DecisionActor } from "../src/decision-actor.context.ts";
 import { DecisionAnswered } from "../src/decision-answered.event.ts";
+import { DecisionCard } from "../src/decision-card.aggregate.ts";
 import { DecisionUndone } from "../src/decision-undone.event.ts";
 import {
   choicesHash,
@@ -53,7 +55,7 @@ const Move = Schema.Struct({
 type MoveOf = typeof Move.Type;
 
 const Pair = Schema.Struct({
-  pair: Schema.Literals(["regret", "consult", "discuss", "respond"]),
+  pair: Schema.Literals(["regret", "consult", "discuss", "respond", "held"]),
   card: Move.fields.card,
   before: Move.fields.wait,
   between: Schema.Literals([0, 4000, 9999, 10_000]),
@@ -64,6 +66,7 @@ const Scene = Schema.Union([Pair, Move]);
 const History = Schema.Array(Scene).check(Schema.isBetweenLength(10, 16));
 
 const pairs = {
+  held: ["personNote", "move"],
   discuss: ["personNote", "note"],
   respond: ["personNote", "retitle"],
   consult: ["investigate", "wake"],
@@ -93,6 +96,14 @@ const opening: readonly MoveOf[] = [
 ];
 
 const { ownerDesk: _ownerDesk, sideChatRef: _sideChatRef, ...proposal } = draft;
+
+const eventJson = Schema.fromJsonString(
+  Schema.Union(DecisionCard.definition.events)
+);
+
+const encodeEvent = Schema.encodeEffect(eventJson);
+
+const decodeEvent = Schema.decodeUnknownEffect(eventJson);
 
 const isAnswered = Schema.is(DecisionAnswered);
 
@@ -293,6 +304,21 @@ it.effect.prop(
       yield* runtime.moveTo(now);
 
       const undone = new Set<string>();
+
+      for (const id of ["card-1", "card-2"]) {
+        const key = { id: DecisionId.make(id) };
+        let replay = emptyCard;
+
+        for (const row of runtime.rows.filter((entry) => entry.id === id)) {
+          const stored = yield* decodeEvent(yield* encodeEvent(row.event));
+          replay = foldCard(replay, stored, key);
+        }
+
+        expect(replay.record).toEqual(
+          (yield* runtime.cards.get(key.id)).record
+        );
+      }
+
       const answered: DecisionAnswered[] = [];
       let scheduled: readonly (typeof Wake.Type)[] = [];
 

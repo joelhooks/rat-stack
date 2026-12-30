@@ -28,7 +28,7 @@ Each caller's routes serve one Domain Api in two ways:
 
 `GET /person/capabilities` returns `{"personNotes":false}` unless the deploy sets `DECISION_PERSON_NOTES=true`. This controls button visibility only. The person can always call `POST /person/NoteDecision` with `target` and an `input` containing `body`, `cardRevision`, `idempotencyKey` and `provenance` (a PersonTap). Retry with the same key and exact text.
 
-Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is in the snoozed view. The index stores `DecisionNoted`; live clients see `DecisionAnnotated`. Consumers should deduplicate by `noteId`, including after a snapshot. The web desk labels the person's words “You”. Turning the setting off hides the button without removing saved notes.
+Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is in the snoozed view. The index stores `DecisionNoted`; live clients see `DecisionAnnotated`. Consumers should deduplicate by `noteId`, including after a snapshot. The web desk labels the person's words “You”. Turning the setting off hides the button without removing saved notes. After the first note is saved, never roll the Worker back to a build that cannot read `DecisionNoted`. Turning off the switch does not make that rollback safe.
 
 ## Credentials
 
