@@ -15,6 +15,9 @@ type Writer =
 
 type Bug =
     | Safe
+    | ChatBypassesGuard
+    | ChatWithoutReversible
+    | ChatReusesMessage
     | NoteAnswers
     | PlainNoteWakes
     | SideChatEndsDeskWait
@@ -43,6 +46,8 @@ struct State {
     stage: Stage,
     opened_by: Writer,
     answered_by: Writer,
+    used_message: Bool,
+    invalid_chat: Bool,
     undone_by_other: Bool,
     counted: Bool,
     pinned: Bool,
@@ -81,6 +86,8 @@ impl State {
             stage: Absent,
             opened_by: Nobody,
             answered_by: Nobody,
+            used_message: false,
+            invalid_chat: false,
             undone_by_other: false,
             counted: false,
             pinned: false,
@@ -323,6 +330,30 @@ impl State {
         }
     }
 
+    action person_chat(self, guarded: Bool, reversible: Bool) -> State {
+        require self.stage == Open;
+        require !guarded || BUG == ChatBypassesGuard;
+        require reversible || BUG == ChatWithoutReversible;
+        require !self.used_message || BUG == ChatReusesMessage;
+        Self {
+            ..self,
+            used_message: true,
+            invalid_chat: self.invalid_chat || guarded || !reversible || self.used_message,
+            stage: Answered,
+            answered_by: Person,
+            counted: false,
+            looking: false,
+            window_open: true,
+            armed: true,
+            wakes: 0,
+            released: false,
+        }
+    }
+
+    fn valid_chat(self) -> Bool {
+        !self.invalid_chat
+    }
+
     action answer(self) -> State {
         require self.looking && (self.stage == Open || self.stage == Snoozed);
         require self.seen_guard || BUG == SkipsGuard;
@@ -450,6 +481,9 @@ impl State {
             self.snooze_expires(),
             self.person_looks(),
             self.person_reads_guard(),
+            self.person_chat(false, true),
+            self.person_chat(true, true),
+            self.person_chat(false, false),
             self.answer(),
             self.answer_refused_as_stale(),
             self.switchboard_tries_to_tap(),
@@ -558,6 +592,7 @@ model safe {
         State::only_the_person_answers,
         State::only_the_person_undoes,
         State::person_snooze_holds,
+        State::valid_chat,
         State::desk_wait_holds,
         State::only_its_own_side_chat_wakes_it,
         State::guard_was_seen,
@@ -582,6 +617,7 @@ model unbounded_proof {
         State::only_the_person_answers,
         State::only_the_person_undoes,
         State::person_snooze_holds,
+        State::valid_chat,
         State::desk_wait_holds,
         State::only_its_own_side_chat_wakes_it,
         State::guard_was_seen,
@@ -599,6 +635,7 @@ model unbounded_proof {
         State::only_the_person_answers,
         State::only_the_person_undoes,
         State::person_snooze_holds,
+        State::valid_chat,
         State::desk_wait_holds,
         State::only_its_own_side_chat_wakes_it,
         State::guard_was_seen,
@@ -615,6 +652,27 @@ model unbounded_proof {
         State::seen_is_never_ahead,
         State::shown_cards_were_opened,
     ];
+}
+
+model ChatBypassesGuard {
+    ..safe;
+    const BUG = ChatBypassesGuard;
+    invariants = [State::valid_chat];
+    expect = invariant(State::valid_chat);
+}
+
+model ChatWithoutReversible {
+    ..safe;
+    const BUG = ChatWithoutReversible;
+    invariants = [State::valid_chat];
+    expect = invariant(State::valid_chat);
+}
+
+model ChatReusesMessage {
+    ..safe;
+    const BUG = ChatReusesMessage;
+    invariants = [State::valid_chat];
+    expect = invariant(State::valid_chat);
 }
 
 model NoteAnswers {

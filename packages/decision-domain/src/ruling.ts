@@ -92,14 +92,73 @@ const checkSeen = Effect.fnUntraced(function* checkSeen(
   return yield* Effect.void;
 });
 
+const checkChat = Effect.fnUntraced(function* checkChat(
+  state: CardStateValue,
+  record: Card,
+  answer: Answer,
+  { surface, saidInChat }: Provenance
+) {
+  if (surface === "side-chat") {
+    if (
+      record.need !== "decision" ||
+      record.guard !== undefined ||
+      record.reversible?.value !== true
+    ) {
+      return yield* new Incomplete({
+        missing: ["This card needs a tap. Open the card to answer."],
+        record,
+      });
+    }
+
+    if (
+      saidInChat === undefined ||
+      saidInChat.threadId !== record.sideChatRef?.threadId ||
+      (answer.note?.trim() ?? "") === ""
+    ) {
+      return yield* new Incomplete({
+        missing: [
+          "Provide saidInChat from this card's thread and the person's words in note.",
+        ],
+        record,
+      });
+    }
+
+    if (
+      state.submissions.some(
+        (entry) =>
+          entry.provenance.saidInChat?.messageId === saidInChat.messageId
+      )
+    ) {
+      return yield* new SubmissionConflict({ record });
+    }
+  } else if (saidInChat !== undefined) {
+    return yield* new Incomplete({
+      missing: ["Use saidInChat only on the side-chat surface."],
+      record,
+    });
+  }
+
+  return yield* Effect.void;
+});
+
 export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
   state: CardStateValue,
   record: Card,
   answer: Answer,
   provenance: Provenance,
   submittedAt: number,
-  answeredBy: string
+  answeredBy: string,
+  sideChatAnswers: boolean
 ) {
+  const chat = provenance.surface === "side-chat";
+
+  if (chat && !sideChatAnswers) {
+    return yield* new Incomplete({
+      missing: ["Chat answers are off. Tap the card to answer."],
+      record,
+    });
+  }
+
   const prior = state.submissions.find(
     ({ submissionKey }) => submissionKey === answer.submissionKey
   );
@@ -109,6 +168,8 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
       ? []
       : yield* new SubmissionConflict({ record });
   }
+
+  yield* checkChat(state, record, answer, provenance);
 
   if (record.state === "answered" || record.state === "closed") {
     return yield* new AlreadyClosed({ record });
@@ -146,7 +207,9 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
       provenance,
       submissionKey: answer.submissionKey,
       submittedAt,
-      executableAt: submittedAt + record.undoForMs,
+      executableAt:
+        submittedAt +
+        (chat ? Math.max(60_000, record.undoForMs) : record.undoForMs),
       cardId: record.id,
       cardRevision: record.cardRevision,
       answeredBy,

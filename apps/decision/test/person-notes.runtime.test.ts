@@ -43,7 +43,7 @@ workerd("notes").provider(
 
       const capabilities = "/person/capabilities";
       expect((yield* send(capabilities, as.person)).text).toBe(
-        '{"personNotes":false}'
+        '{"personNotes":false,"sideChatAnswers":false}'
       );
       expect((yield* send(capabilities, as.press)).status).toBe(403);
       const browser = yield* openSocket(`${sockets}/ws?since=0`, as.person);
@@ -86,7 +86,7 @@ workerd("notes").provider(
       );
 
       expect((yield* restarted.send(capabilities, as.person)).text).toBe(
-        '{"personNotes":true}'
+        '{"personNotes":true,"sideChatAnswers":false}'
       );
       const retry = yield* restarted.send(path, as.person, note);
       expect(retry.status, retry.text).toBe(200);

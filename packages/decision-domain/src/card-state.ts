@@ -100,6 +100,7 @@ const standingOf = (record: Card): typeof CardStanding.Type => ({
   releasedAt: record.releasedAt,
   progress: record.progress,
   closing: record.closing,
+  contentChangedAt: record.contentChangedAt,
   createdAt: record.createdAt,
   openedAt: record.openedAt,
   updatedAt: record.updatedAt,
@@ -116,6 +117,7 @@ export const bodyOf = (record: Card): typeof CardBody.Type => ({
   rows: record.rows,
   guard: record.guard,
   threadRef: record.threadRef,
+  reversible: record.reversible,
   sideChatRef: record.sideChatRef,
   bucket: record.bucket,
   need: record.need,
@@ -183,6 +185,7 @@ export const evolveCard = {
         : standingOf(state.record)),
       state: "open",
       openedAt: event.openedAt,
+      contentChangedAt: event.openedAt,
       updatedAt: event.openedAt,
       ...event.body,
     },
@@ -201,6 +204,14 @@ export const evolveCard = {
             ...(event.answersDeskWait === true
               ? deskResponse(state.record, event.triagedAt)
               : undefined),
+            contentChangedAt:
+              state.record.contentDigest !== event.body.contentDigest ||
+              state.record.guard?.class !== event.body.guard?.class ||
+              state.record.specificsHash !== event.body.specificsHash ||
+              state.record.reversible?.value !== event.body.reversible?.value ||
+              state.record.reversible?.why !== event.body.reversible?.why
+                ? event.triagedAt
+                : state.record.contentChangedAt,
             updatedAt: event.triagedAt,
             ...event.body,
           },

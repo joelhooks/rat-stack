@@ -7,7 +7,10 @@ export const DecisionActor = Schema.TaggedUnion({
   Desk: { deskName: DeskName },
   Switchboard: {},
   SideChatAgent: { decisionId: DecisionId, threadId: Reference },
-  Person: { personId: PersonId },
+  Person: {
+    personId: PersonId,
+    sideChatAnswers: Schema.optional(Schema.Boolean),
+  },
 });
 
 export type DecisionActorTag = (typeof DecisionActor.Type)["_tag"];

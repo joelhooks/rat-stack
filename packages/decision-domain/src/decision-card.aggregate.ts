@@ -213,7 +213,11 @@ const TriageDecisionRule = Effect.fn("DecisionCard.triage")(function* triage(
           heldBucket: isHeld ? wanted : undefined,
           answersDeskWait:
             record.withDesk !== undefined &&
-            !sameBody(record, { ...body, bucket: record.bucket }),
+            !sameBody(record, {
+              ...body,
+              bucket: record.bucket,
+              reversible: record.reversible,
+            }),
           triagedAt: at(context),
           write,
         }),
@@ -431,7 +435,8 @@ const SubmitDecisionRule = Effect.fn("DecisionCard.submit")(function* submit(
     answer,
     provenance,
     at(context),
-    personId.value
+    personId.value,
+    DecisionActor.guards.Person(actor) && actor.sideChatAnswers === true
   );
 });
 

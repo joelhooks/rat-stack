@@ -113,35 +113,37 @@ it.effect("a refused answer comes back with the card as it is now", () =>
   })
 );
 
-it.effect("words in a chat or a terminal are not a way to answer", () =>
-  Effect.gen(function* words() {
-    const answer = yield* submit();
-    const wire = Schema.fromJsonString(SubmitDecision);
-    const text = yield* Schema.encodeEffect(wire)(answer);
-    const decode = Schema.decodeEffect(wire);
-    expect(yield* decode(text)).toEqual(answer);
+it.effect(
+  "unverified chat and terminal tags cannot replace person provenance",
+  () =>
+    Effect.gen(function* words() {
+      const answer = yield* submit();
+      const wire = Schema.fromJsonString(SubmitDecision);
+      const text = yield* Schema.encodeEffect(wire)(answer);
+      const decode = Schema.decodeEffect(wire);
+      expect(yield* decode(text)).toEqual(answer);
 
-    for (const spoken of ["T3ChatRuling", "TerminalRuling"]) {
-      const refused = yield* Effect.exit(
-        decode(text.replace("PersonTap", spoken))
+      for (const spoken of ["T3ChatRuling", "TerminalRuling"]) {
+        const refused = yield* Effect.exit(
+          decode(text.replace("PersonTap", spoken))
+        );
+
+        expect(Exit.isFailure(refused)).toBe(true);
+      }
+
+      const served = [PersonApi, SwitchboardApi, DeskApi, SideChatApi].map(
+        ({ apiName, commands }) => ({
+          answers: commands.some(({ tag }) =>
+            ["SubmitDecision", "UndoDecision"].includes(tag)
+          ),
+          apiName,
+        })
       );
 
-      expect(Exit.isFailure(refused)).toBe(true);
-    }
-
-    const served = [PersonApi, SwitchboardApi, DeskApi, SideChatApi].map(
-      ({ apiName, commands }) => ({
-        answers: commands.some(({ tag }) =>
-          ["SubmitDecision", "UndoDecision"].includes(tag)
-        ),
-        apiName,
-      })
-    );
-
-    expect(served.filter(({ answers }) => answers)).toEqual([
-      { answers: true, apiName: "DecisionPersonApi" },
-    ]);
-  })
+      expect(served.filter(({ answers }) => answers)).toEqual([
+        { answers: true, apiName: "DecisionPersonApi" },
+      ]);
+    })
 );
 
 it.effect(

@@ -1,0 +1,103 @@
+import { expect } from "@effect/vitest";
+import { decodeColdExport } from "@rat-stack/decision-domain/cold-export";
+import { PersonTap } from "@rat-stack/decision-domain/values";
+import { Effect } from "effect";
+
+import DecisionWorker from "../src/decision-worker.ts";
+import { bootDecisions, configured, workerd } from "./boot.ts";
+import { as, openCard, sideChatRef, tokens } from "./harness.ts";
+
+workerd("chat-answers").provider(
+  "a person message cannot answer again after restart and undo with chat disabled",
+  (stack) =>
+    Effect.gen(function* chat() {
+      // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors at this boundary.
+      const deploy = stack.deploy(DecisionWorker).pipe(Effect.orDie);
+
+      const settings = {
+        DECISION_PERSON_ACTION_TOKEN: tokens.personAction,
+        DECISION_SWITCHBOARD_TOKEN: tokens.switchboard,
+      };
+
+      const target = "card-1";
+
+      const enabled = deploy.pipe(
+        configured({ ...settings, DECISION_SIDE_CHAT_ANSWERS: "true" })
+      );
+
+      const { send } = yield* bootDecisions(enabled);
+      expect((yield* send("/person/capabilities", as.person)).text).toContain(
+        '"sideChatAnswers":true'
+      );
+      expect(
+        (yield* send(
+          "/switchboard/OpenDecision",
+          as.switchboard,
+          openCard(target, {
+            need: "decision",
+            guard: undefined,
+            reversible: { value: true, why: "Restorable" },
+          })
+        )).status
+      ).toBe(200);
+
+      const copy = yield* decodeColdExport(
+        (yield* send("/export", as.switchboard)).text
+      );
+
+      const card = yield* Effect.fromNullishOr(copy.cards[0]);
+
+      const input = {
+        cardRevision: card.cardRevision,
+        contentDigest: card.contentDigest,
+        values: { choice: "decline" },
+        submissionKey: "chat-1",
+        note: "pick for me",
+        provenance: PersonTap.make({
+          surface: "side-chat",
+          receiptId: "receipt-1",
+          saidInChat: {
+            threadId: sideChatRef.threadId,
+            messageId: "message-1",
+            delegated: true,
+          },
+        }),
+      };
+
+      const path = "/person/SubmitDecision";
+      const first = yield* send(path, as.person, { target, input });
+      expect(first.status, first.text).toBe(200);
+      const off = yield* bootDecisions(deploy.pipe(configured(settings)));
+      expect(
+        (yield* off.send(path, as.person, { target, input })).text
+      ).toContain("Chat answers are off");
+
+      const undo = yield* off.send("/person/UndoDecision", as.person, {
+        target,
+        input: { submissionKey: input.submissionKey },
+      });
+
+      expect(undo.status, undo.text).toBe(200);
+      const again = yield* bootDecisions(enabled);
+
+      const reopened = yield* decodeColdExport(
+        (yield* again.send("/export", as.switchboard)).text
+      );
+
+      const latest = yield* Effect.fromNullishOr(reopened.cards[0]);
+
+      const replay = yield* again.send(path, as.person, {
+        target,
+        input: {
+          ...input,
+          submissionKey: "chat-2",
+          cardRevision: latest.cardRevision,
+        },
+      });
+
+      expect(replay.text).toContain("SubmissionConflict");
+      expect(
+        (yield* again.send(path, as.person, { target, input })).status
+      ).toBe(200);
+    })
+);
