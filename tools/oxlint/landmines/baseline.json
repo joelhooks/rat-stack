@@ -657,6 +657,12 @@
       "reason": "Suite test allowance for SQLite and PGlite migrations, startup, and queries."
     }
   ],
+  "packages/decision-domain/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for random card histories, which passed 5 seconds on a shared CI runner."
+    }
+  ],
   "packages/deploy/test/schema-import.test.ts": [
     {
       "budget": [
