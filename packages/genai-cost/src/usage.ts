@@ -1,7 +1,7 @@
-import { Result, Schema } from "effect";
+import { Predicate, Result, Schema } from "effect";
 
 import { parseOpenAI } from "./openai.js";
-import { Count, refuse } from "./schemas.js";
+import { Count, fieldName, refuse } from "./schemas.js";
 import type { Input } from "./schemas.js";
 
 const Cache = Schema.optionalKey(Schema.NullOr(Count));
@@ -134,7 +134,7 @@ const parseRaw = (request: Input) => {
     if (value !== null) {
       return refuse(
         "InvalidUsage",
-        `Unknown usage field ${JSON.stringify(key).replaceAll(" Fix: ", " Fix\\u003a ")} could change the bill`,
+        `Unknown usage field ${fieldName(key)} could change the bill`,
         "verify the source and use a supported `usage` version"
       );
     }
@@ -196,15 +196,18 @@ const mismatch = () =>
     "supply the matching `provider` and `model`"
   );
 
+export const unsupportedProvider = () =>
+  refuse(
+    "UnsupportedProvider",
+    "The reported gen_ai.provider.name has no decoder",
+    "supply an `anthropic` or `openai` inference span"
+  );
+
 const parseSpan = (request: Input) => {
   const provider = request.usage["gen_ai.provider.name"];
 
   if (provider !== "anthropic" && provider !== "openai") {
-    return refuse(
-      "UnsupportedProvider",
-      "The reported gen_ai.provider.name has no decoder",
-      "supply an `anthropic` or `openai` inference span"
-    );
+    return unsupportedProvider();
   }
 
   const api = request.usage["openai.api.type"];
@@ -305,7 +308,7 @@ const checkModality = (usage: Input["usage"], key: string) => {
   if (audio || (outputType && (value === "audio" || value === "speech"))) {
     return refuse(
       "AudioTokens",
-      "Audio has no separate rate",
+      `Audio in ${fieldName(key)} has no separate rate`,
       "supply text-only `usage`"
     );
   }
@@ -313,7 +316,7 @@ const checkModality = (usage: Input["usage"], key: string) => {
   if (image || (outputType && value === "image")) {
     return refuse(
       "ImageTokens",
-      "Images have no separate rate",
+      `Images in ${fieldName(key)} have no separate rate`,
       "supply text-only `usage`"
     );
   }
@@ -328,7 +331,7 @@ const checkModality = (usage: Input["usage"], key: string) => {
   if (outputType) {
     return refuse(
       "UnsupportedUsage",
-      "The modality has no rate",
+      `The modality in ${fieldName(key)} has no rate`,
       "supply text-only `usage`"
     );
   }
@@ -346,6 +349,30 @@ const openAiGaps = [
   "containers",
 ];
 
+const billingKey = (key: string) =>
+  key.replaceAll(/(?<=[a-z])(?=[A-Z])/gu, "_");
+
+const openAiBilling = (key: string) => {
+  const name = key.replace(/(?:^|\.)container\.(?:id|name)$/iu, "");
+
+  return /(?:^|[^a-z0-9])(?:tier|geo|speed|background|fed_?ramp|private_inference|regional_processing|file_search|containers?|server_tool_use)(?:$|[^a-z0-9])/iu.test(
+    billingKey(name)
+  );
+};
+
+const suspicious = (key: string) =>
+  key !== "gen_ai.request.max_tokens" &&
+  /(?:^|[^a-z0-9])(?:usage|tokens?|batch|tier|geo|speed|modalities|tool_use|web_search|code_execution)(?:$|[^a-z0-9])/iu.test(
+    billingKey(key)
+  );
+
+const unsupported = (key: string) =>
+  refuse(
+    "UnsupportedUsage",
+    `Attribute ${fieldName(key)} could change the bill`,
+    "supply only supported `gen_ai` usage attributes"
+  );
+
 const openAiField = (
   { usage, format }: Input,
   key: string,
@@ -362,7 +389,7 @@ const openAiField = (
       if (value !== "default") {
         return refuse(
           "ServiceTier",
-          "Only the default OpenAI service tier has standard prices",
+          `Only default in ${fieldName(key)} has standard prices`,
           "verify the response `service_tier`"
         );
       }
@@ -378,21 +405,31 @@ const openAiField = (
   }
 
   if (key === "openai.request.service_tier") {
+    if (
+      Predicate.isNullish(usage["openai.response.service_tier"]) &&
+      value !== "auto" &&
+      value !== "default"
+    ) {
+      return refuse(
+        "ServiceTier",
+        "openai.request.service_tier may require nonstandard pricing",
+        "verify `openai.response.service_tier`"
+      );
+    }
+
     unreadAttributes.push(key);
 
     return Result.succeed(true);
   }
 
-  if (
-    /tier|geo|speed|background|fedramp|private_inference|regional_processing|file_search|containers?|server_tool_use/iu.test(
-      key
-    )
-  ) {
-    return refuse(
-      "UnsupportedUsage",
-      "An attribute could change the OpenAI bill",
-      "supply only supported `gen_ai` attributes"
-    );
+  if (key === "gen_ai.request.background" && value === false) {
+    unreadAttributes.push(key);
+
+    return Result.succeed(true);
+  }
+
+  if (openAiBilling(key)) {
+    return unsupported(key);
   }
 
   return Result.succeed(false);
@@ -452,7 +489,7 @@ const checkFields = (request: Input) => {
       } else if (value !== standard) {
         return refuse(
           reason,
-          `Unsupported or unknown ${field}`,
+          `Unsupported or unknown ${fieldName(key)}`,
           `supply standard text-only \`usage\` without paid tools`
         );
       }
@@ -468,17 +505,8 @@ const checkFields = (request: Input) => {
         continue;
       }
 
-      if (
-        key !== "gen_ai.request.max_tokens" &&
-        /usage|tokens|batch|tier|geo|speed|modalities|tool_use|web_search|code_execution/iu.test(
-          key
-        )
-      ) {
-        return refuse(
-          "UnsupportedUsage",
-          "An attribute could change the bill",
-          "supply only supported `gen_ai` usage attributes"
-        );
+      if (suspicious(key)) {
+        return unsupported(key);
       }
 
       unreadAttributes.push(key);
@@ -497,10 +525,54 @@ const checkFields = (request: Input) => {
   });
 };
 
-const duration = (
-  split: { readonly short: number; readonly long: number } | undefined,
+interface Durations {
+  readonly short: number;
+  readonly long: number;
+}
+
+type Duration = NonNullable<Input["writeDuration"]>;
+
+const fromSplit = (
+  split: Durations,
+  stated: Input["writeDuration"],
+  short: Duration,
+  long: Duration,
+  normalRate: boolean
+) => {
+  if (
+    stated !== undefined &&
+    ((split.short > 0 && stated !== short) ||
+      (split.long > 0 && stated !== long))
+  ) {
+    return refuse(
+      "DurationMismatch",
+      "The stated duration contradicts the split",
+      "correct or omit `writeDuration`"
+    );
+  }
+
+  if (normalRate || (split.short > 0 && split.long > 0)) {
+    return Result.succeed({
+      writeDuration: null,
+      durationSource: "usage",
+      writeSplit: [
+        { duration: short, tokens: split.short },
+        { duration: long, tokens: split.long },
+      ],
+    } as const);
+  }
+
+  return Result.succeed({
+    writeDuration: split.short > 0 ? short : long,
+    durationSource: "usage",
+  } as const);
+};
+
+export const duration = (
+  split: Durations | undefined,
   write: number,
-  request: Input
+  request: Input,
+  normalRate: boolean
 ) => {
   const stated = request.writeDuration;
   const openai = request.provider === "openai";
@@ -531,7 +603,7 @@ const duration = (
     return impossible();
   }
 
-  if (write === 0) {
+  if (normalRate ? !split : write === 0) {
     return Result.succeed({
       writeDuration: null,
       durationSource: "none",
@@ -539,39 +611,7 @@ const duration = (
   }
 
   if (split) {
-    if (split.short > 0 && split.long > 0) {
-      if (stated !== undefined) {
-        return refuse(
-          "DurationMismatch",
-          "One duration cannot describe a mixed split",
-          "omit `writeDuration` when both durations are reported"
-        );
-      }
-
-      return Result.succeed({
-        writeDuration: null,
-        durationSource: "usage",
-        writeSplit: [
-          { duration: short, tokens: split.short },
-          { duration: long, tokens: split.long },
-        ],
-      } as const);
-    }
-
-    const actual = split.short > 0 ? short : long;
-
-    if (stated !== undefined && stated !== actual) {
-      return refuse(
-        "DurationMismatch",
-        "The stated duration contradicts the split",
-        "correct `writeDuration`"
-      );
-    }
-
-    return Result.succeed({
-      writeDuration: actual,
-      durationSource: "usage",
-    } as const);
+    return fromSplit(split, stated, short, long, normalRate);
   }
 
   if (!stated) {
@@ -644,7 +684,6 @@ export const normalize = (request: Input) =>
     }
 
     const fresh = excludesCache ? input : input - read - write;
-    const timing = yield* duration(counts.split, write, request);
 
     return {
       buckets: { fresh, read, write, output },
@@ -653,6 +692,6 @@ export const normalize = (request: Input) =>
       modelSource: counts.modelSource,
       unreadAttributes: fields.unreadAttributes,
       notReported: [...fields.notReported, ...counts.notReported],
-      ...timing,
+      split: counts.split,
     };
   });

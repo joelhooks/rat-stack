@@ -1,6 +1,6 @@
 import { Predicate, Result, Schema } from "effect";
 
-import { Count, refuse } from "./schemas.js";
+import { Count, fieldName, refuse } from "./schemas.js";
 import type { CostRefused, Input } from "./schemas.js";
 
 const optional = Schema.optionalKey(Schema.NullOr(Count));
@@ -69,7 +69,7 @@ const extraFields = (
         if (value !== null) {
           return yield* refuse(
             "InvalidUsage",
-            `Unknown usage field ${JSON.stringify(name).replaceAll("Fix:", "Fix\\u003a")} could change the bill`,
+            `Unknown usage field ${fieldName(name)} could change the bill`,
             "verify the source and use a supported `usage` version"
           );
         }
@@ -95,6 +95,11 @@ const checkCompletion = (raw: Result.Result.Success<ReturnType<typeof chat>>) =>
     const input = raw.prompt_tokens;
     const output = raw.completion_tokens;
 
+    const hidden =
+      (reasoning ?? 0) + (prediction.rejected_prediction_tokens ?? 0);
+
+    const visible = prediction.text_tokens ?? output;
+
     if ((prompt.audio_tokens ?? 0) > 0 || (prediction.audio_tokens ?? 0) > 0) {
       return yield* refuse(
         "AudioTokens",
@@ -113,11 +118,8 @@ const checkCompletion = (raw: Result.Result.Success<ReturnType<typeof chat>>) =>
 
     if (
       (prompt.text_tokens ?? input) !== input ||
-      (prediction.text_tokens ?? output) !== output ||
-      (prediction.accepted_prediction_tokens ?? 0) +
-        (prediction.rejected_prediction_tokens ?? 0) +
-        (reasoning ?? 0) >
-        output
+      (visible !== output && visible + hidden !== output) ||
+      (prediction.accepted_prediction_tokens ?? 0) + hidden > output
     ) {
       return yield* refuse(
         "ImpossibleCounts",

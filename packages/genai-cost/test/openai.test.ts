@@ -285,7 +285,7 @@ it("requires explicit pricing, duration, and reconcilable cache and output count
   expect(Schema.is(Request)({ ...req, prices: [noChoice] })).toBe(false);
 });
 
-it("only the actual service tier determines the bill", () => {
+it("uses the actual tier, refusing a risky request when it is absent", () => {
   const usage = response(1, 0, 0, 0);
 
   const traced = (extra: Input["usage"]) =>
@@ -324,7 +324,12 @@ it("only the actual service tier determines the bill", () => {
     amount: "10",
     unreadAttributes: ["openai.request.service_tier"],
   });
-  const absent = traced({});
+  expect(traced({})).toBe("ServiceTier");
+  expect(traced({ "openai.response.service_tier": null })).toBe("ServiceTier");
+  expect(traced({ "openai.request.service_tier": "default" })).toMatchObject({
+    amount: "10",
+  });
+  const absent = traced({ "openai.request.service_tier": "auto" });
   expect(isBill(absent) && absent.notReported).toContain("service_tier");
   expect(traced({ "openai.api.type": "another" })).toBe("UnsupportedUsage");
 
@@ -335,7 +340,7 @@ it("only the actual service tier determines the bill", () => {
   }
 });
 
-it("bills the same response ID once per provider and checks each span's duration", () => {
+it("requires consistent vendors before pricing and checks each span’s duration", () => {
   const open = {
     spanId: "a",
     writeDuration: "12h" as const,
@@ -366,11 +371,66 @@ it("bills the same response ID once per provider and checks each span's duration
     prices: [price, standard],
   } as const;
 
+  const free = {
+    spanId: "free",
+    attributes: {
+      "gen_ai.provider.name": "anthropic",
+      "gen_ai.operation.name": "chat",
+      "gen_ai.response.id": "r",
+    },
+  };
+
+  for (const missingResponse of ["refuse", "separate"] as const) {
+    for (const agentTotals of ["inclusive", "unchecked"] as const) {
+      for (const prices of [[], [price], [standard], [standard, price]]) {
+        for (const layer of [
+          other,
+          { ...other, parentId: "a" },
+          {
+            ...other,
+            attributes: {
+              ...other.attributes,
+              "gen_ai.usage.output_tokens": 42,
+            },
+          },
+          {
+            ...other,
+            attributes: {
+              ...other.attributes,
+              "gen_ai.operation.name": "fetch_response",
+            },
+          },
+          free,
+          { ...free, parentId: "a" },
+        ]) {
+          const conflict = quoteTrace({
+            ...trace,
+            missingResponse,
+            agentTotals,
+            prices,
+            spans: [open, layer],
+            uncharged: layer.spanId === "free" ? ["free"] : [],
+          });
+
+          expect(Result.isFailure(conflict) && conflict.failure.reason).toBe(
+            "ProviderConflict"
+          );
+          expect(
+            Result.isFailure(conflict) && conflict.failure.message
+          ).toContain("gen_ai.provider.name");
+        }
+      }
+    }
+  }
+
   const billed = quoteTrace({
     ...trace,
     spans: [
       open,
-      other,
+      {
+        ...other,
+        attributes: { ...other.attributes, "gen_ai.response.id": "another" },
+      },
       {
         ...open,
         spanId: "c",
@@ -380,6 +440,17 @@ it("bills the same response ID once per provider and checks each span's duration
   });
 
   expect(Result.isSuccess(billed) && billed.success.amount).toBe("163");
+
+  const { "gen_ai.provider.name": _provider, ...unnamed } = open.attributes;
+
+  const missing = quoteTrace({
+    ...trace,
+    spans: [{ ...open, attributes: unnamed }],
+  });
+
+  expect(Result.isFailure(missing) && missing.failure.call?.reason).toBe(
+    "UnsupportedProvider"
+  );
 
   for (const bad of [
     { ...open, writeDuration: "1h" as const },
@@ -396,7 +467,158 @@ it("bills the same response ID once per provider and checks each span's duration
   }
 });
 
+it("accepts either reported Chat text convention without billing any subset twice", () => {
+  const request = (text_tokens: number) =>
+    call(
+      {
+        ...chat(2, 0, 0, 50),
+        completion_tokens_details: {
+          text_tokens,
+          reasoning_tokens: 7,
+          rejected_prediction_tokens: 3,
+          accepted_prediction_tokens: 4,
+        },
+      },
+      "chat_completions"
+    );
+
+  for (const n of [40, 50]) {
+    expect(result(request(n))).toMatchObject({ amount: "2520" });
+  }
+
+  for (const n of [39, 41, 43, 47, 51]) {
+    expect(result(request(n))).toBe("ImpossibleCounts");
+  }
+
+  expect(
+    result(
+      call(
+        { ...chat(1, 0, 0, 1), completion_tokens_details: { audio_tokens: 1 } },
+        "chat_completions"
+      )
+    )
+  ).toBe("AudioTokens");
+});
+
+it("charges ordinary writes without inventing a lifetime, based on the selected tariff", () => {
+  const usage = response(5, 1, 3, 2);
+  const req = call(usage);
+  const normal = { ...standard, write: "fresh" as const };
+
+  const split = (a: number, b: number) => ({
+    ...req,
+    prices: [normal],
+    usage: {
+      ...usage,
+      input_tokens_details: {
+        ...usage.input_tokens_details,
+        cache_write_tokens_details: details(a, b),
+      },
+    },
+  });
+
+  for (const candidate of [
+    { ...req, prices: [normal] },
+    { ...req, prices: [normal], writeDuration: "30m" as const },
+    {
+      ...req,
+      prices: [
+        {
+          ...standard,
+          threshold: {
+            above: 4,
+            long: { fresh: 10, read: 1, output: 50, write: "fresh" as const },
+          },
+        },
+      ],
+    },
+  ]) {
+    expect(result(candidate)).toMatchObject({
+      amount: "141",
+      writeDuration: null,
+      durationSource: "none",
+    });
+  }
+
+  expect(result(split(2, 1))).toMatchObject({
+    amount: "141",
+    writeDuration: null,
+    writeSplit: [
+      { duration: "30m", tokens: 2 },
+      { duration: "12h", tokens: 1 },
+    ],
+  });
+  expect(result(split(2, 2))).toBe("ImpossibleCounts");
+  expect(result({ ...req, prices: [normal], writeDuration: "5m" })).toBe(
+    "DurationMismatch"
+  );
+  const long = { fresh: 10, read: 1, output: 50, write: { "12h": 1 } };
+  const threshold = { above: 4, long };
+  expect(result({ ...req, prices: [{ ...normal, threshold }] })).toBe(
+    "UnknownDuration"
+  );
+  expect(
+    result({
+      ...req,
+      prices: [{ ...standard, threshold }],
+      writeDuration: "30m",
+    })
+  ).toBe("MissingWritePrice");
+  expect(
+    result({ ...raw(1, 0, 1, 0), prices: [{ ...price, write: "fresh" }] })
+  ).toBe("InvalidRequest");
+});
+
+const withMetadata = (extra: Input["usage"]): Input => ({
+  ...call({ ...attributes(1, 0, 0, 0), ...extra }, "gen_ai"),
+  version: "v0.1.0",
+});
+
+it("keeps ordinary metadata unread but names risky span attributes", () => {
+  const metadata = {
+    "container.id": "private",
+    "k8s.container.name": "private",
+    "gen_ai.request.background": false,
+    "user.frontier": "private",
+    "host.geology": "private",
+  };
+
+  expect(result(withMetadata(metadata))).toMatchObject({
+    unreadAttributes: Object.keys(metadata),
+  });
+
+  for (const key of [
+    "gen_ai.request.background",
+    "vendor.fedramp",
+    "vendor.FedRAMP",
+    "openai.response.service_tier",
+    "gen_ai.usage.audio.output_tokens",
+    "vendor.containers",
+    "gen_ai.usage.future_tokens",
+    "cacheWriteTokens",
+    "x.file_search",
+    "x.private_inference",
+    "x.regional_processing",
+    "x.web_search",
+    "x.code_execution",
+    "x.batch",
+    "billing.speed",
+    "billing.service_tier",
+    "x.usage",
+  ]) {
+    const refused = quote(withMetadata({ [key]: "PRIVATE" }));
+    const message = Result.isFailure(refused) && refused.failure.message;
+    expect(message).toContain(key);
+    expect(message).not.toContain("PRIVATE");
+  }
+});
+
 it("names unsupported raw fields without returning values", () => {
+  expect(result(call({ ...response(1, 0, 0, 0), new_charge: 0 }))).toBe(
+    "InvalidUsage"
+  );
+  const topLevel = result(call({ ...response(1, 0, 0, 0), new_charge: null }));
+  expect(isBill(topLevel) && topLevel.notReported).toContain("new_charge");
   const usage = response(1, 0, 0, 0);
 
   const nested = (extra: string | null) =>

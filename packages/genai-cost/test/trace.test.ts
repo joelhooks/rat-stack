@@ -1,9 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, Result, Schema } from "effect";
 
-import { genAiTraceCost, quoteTrace, TraceQuote } from "../src/index.js";
+import { genAiTraceCost, quote, quoteTrace, TraceQuote } from "../src/index.js";
 import type { TraceRequest } from "../src/index.js";
-import { price } from "./fixtures.js";
+import { price, raw } from "./fixtures.js";
 
 type Trace = typeof TraceRequest.Type;
 
@@ -750,6 +750,42 @@ it.prop(
     ).toMatchObject({ amount: String(2 * (n * 10 + 50) + (n + 1) * 30 + 80) });
   }
 );
+
+it("reports the first malformed path, never the value, for both contracts", () => {
+  const incomplete = { ...price };
+  Reflect.deleteProperty(incomplete, "threshold");
+  const single = quote({ ...raw(1, 0, 0, 0), prices: [incomplete] });
+  const trace = request(call("a", 1));
+  const whole = quoteTrace({ ...trace, prices: [incomplete] });
+  expect(Result.isFailure(single) && single.failure.message).toContain(
+    "prices[0].threshold"
+  );
+  expect(Result.isFailure(whole) && whole.failure.message).toContain(
+    "prices[0].threshold"
+  );
+
+  const malformed = quoteTrace({
+    ...trace,
+    spans: [{ spanId: "a", attributes: { "bad. Fix: field": Number.NaN } }],
+  });
+
+  const message = Result.isFailure(malformed) && malformed.failure.message;
+  expect(message).toContain('spans[0].attributes["bad. Fix\\u003a field"]');
+  expect(message).not.toContain("NaN");
+});
+
+it("reports the selected rate set on each billed row", () => {
+  const trace = request(call("a", 1), call("b", 2));
+  const long = { fresh: 20, read: 2, output: 100, write: {} };
+  expect(
+    result({ ...trace, prices: [{ ...price, threshold: { above: 1, long } }] })
+  ).toMatchObject({
+    spans: [
+      { kind: "billed", rateSet: "short" },
+      { kind: "billed", rateSet: "long" },
+    ],
+  });
+});
 
 it.effect("prices a deep trace through the unmounted capability", () =>
   Effect.gen(function* deep() {

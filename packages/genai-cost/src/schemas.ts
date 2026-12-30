@@ -1,4 +1,41 @@
-import { DateTime, Option, Result, Schema } from "effect";
+import {
+  DateTime,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  SchemaIssue,
+} from "effect";
+
+export const fieldName = (name: string) =>
+  JSON.stringify(name).replaceAll("Fix:", "Fix\\u003a");
+
+const issues = SchemaIssue.makeFormatterStandardSchemaV1({
+  leafHook: () => "",
+  checkHook: () => "",
+});
+
+export const malformed = (error: Schema.SchemaError) => {
+  const path = issues(error.issue).issues[0]?.path ?? [];
+  let location = "";
+
+  for (const step of path) {
+    const key = Predicate.isObject(step) ? step.key : step;
+
+    if (Predicate.isNumber(key)) {
+      location += `[${key}]`;
+    } else if (
+      Predicate.isString(key) &&
+      /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(key)
+    ) {
+      location += location === "" ? key : `.${key}`;
+    } else {
+      location += `[${fieldName(String(key))}]`;
+    }
+  }
+
+  return `Malformed field ${location || "request"}`;
+};
 
 export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 

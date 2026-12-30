@@ -1,8 +1,8 @@
 import { Result, Schema } from "effect";
 
-import { Request, refuse } from "./schemas.js";
+import { malformed, Request, refuse } from "./schemas.js";
 import type { CostRefused, Input, Quote, Rate } from "./schemas.js";
-import { normalize } from "./usage.js";
+import { duration, normalize } from "./usage.js";
 
 const decode = Schema.decodeUnknownResult(Request, {
   onExcessProperty: "error",
@@ -76,6 +76,41 @@ export const ratesOn = ({ prices, date }: Pick<Input, "prices" | "date">) => {
   });
 };
 
+const writeAmount = (
+  applied: Pick<Rate, "fresh" | "write">,
+  write: number,
+  timing: Result.Result.Success<ReturnType<typeof duration>>
+) => {
+  if (applied.write === "fresh") {
+    return Result.succeed(BigInt(write) * BigInt(applied.fresh));
+  }
+
+  const single =
+    timing.writeDuration === null
+      ? []
+      : [{ duration: timing.writeDuration, tokens: write }];
+
+  const parts = "writeSplit" in timing ? timing.writeSplit : single;
+
+  let writes = 0n;
+
+  for (const part of parts) {
+    const rate = applied.write?.[part.duration];
+
+    if (rate === undefined) {
+      return refuse(
+        "MissingWritePrice",
+        "No rate covers this cache duration",
+        "add a matching `write` rate"
+      );
+    }
+
+    writes += BigInt(part.tokens) * BigInt(rate);
+  }
+
+  return Result.succeed(writes);
+};
+
 export const quoteAt = (
   value: Input,
   rates?: ReturnType<typeof ratesOn>
@@ -86,12 +121,12 @@ export const quoteAt = (
     if (Result.isFailure(parsed)) {
       return yield* refuse(
         "InvalidRequest",
-        "The request or price table is malformed",
+        malformed(parsed.failure),
         "check `Request` for dates, source URLs, whole rates and required fields"
       );
     }
 
-    const usage = yield* normalize(parsed.success);
+    const { split, ...usage } = yield* normalize(parsed.success);
     const select = yield* rates ?? ratesOn(parsed.success);
     const price = yield* select(parsed.success.provider, parsed.success.model);
 
@@ -104,31 +139,14 @@ export const quoteAt = (
 
     const applied = long ?? price;
 
-    const single =
-      usage.writeDuration === null
-        ? []
-        : [{ duration: usage.writeDuration, tokens: write }];
+    const timing = yield* duration(
+      split,
+      write,
+      parsed.success,
+      applied.write === "fresh"
+    );
 
-    const parts = "writeSplit" in usage ? usage.writeSplit : single;
-
-    let writes = 0n;
-
-    for (const part of parts) {
-      const rate =
-        applied.write === "fresh"
-          ? applied.fresh
-          : applied.write?.[part.duration];
-
-      if (rate === undefined) {
-        return yield* refuse(
-          "MissingWritePrice",
-          "No rate covers this cache duration",
-          "add a matching `write` rate"
-        );
-      }
-
-      writes += BigInt(part.tokens) * BigInt(rate);
-    }
+    const writes = yield* writeAmount(applied, write, timing);
 
     const amount =
       BigInt(fresh) * BigInt(applied.fresh) +
@@ -138,6 +156,7 @@ export const quoteAt = (
 
     return {
       ...usage,
+      ...timing,
       price,
       rateSet: long ? ("long" as const) : ("short" as const),
       currency: price.currency,
