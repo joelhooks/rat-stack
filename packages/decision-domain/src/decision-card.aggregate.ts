@@ -49,6 +49,7 @@ import { SnoozeDecision } from "./snooze-decision.command.ts";
 import { SnoozeExpired } from "./snooze-expired.event.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { SubmitDecision } from "./submit-decision.command.ts";
+import { TakeBackEdit } from "./take-back-edit.command.ts";
 import { TriageDecision } from "./triage-decision.command.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
 import { UndoDecision } from "./undo-decision.command.ts";
@@ -265,10 +266,10 @@ const noteAuthor = Effect.fnUntraced(function* noteAuthor(
 
 const EditDecisionRule = Effect.fn("DecisionCard.edit")(function* edit(
   state: CardStateValue,
-  command: EditDecision,
+  command: EditDecision | TakeBackEdit,
   context: Context
 ) {
-  const { record, actor } = yield* seenCard("EditDecision", state, context);
+  const { record, actor } = yield* seenCard(command._tag, state, context);
 
   return yield* editDecision(actor, state, record, command, at(context));
 });
@@ -715,6 +716,7 @@ export class DecisionCard extends Domain.Aggregate(
       TriageDecision,
       AnnotateDecision,
       EditDecision,
+      TakeBackEdit,
       NoteDecision,
       SubmitDecision,
       UndoDecision,
@@ -733,6 +735,7 @@ export class DecisionCard extends Domain.Aggregate(
       TriageDecision: TriageDecisionRule,
       AnnotateDecision: AnnotateDecisionRule,
       EditDecision: EditDecisionRule,
+      TakeBackEdit: EditDecisionRule,
       NoteDecision: NoteDecisionRule,
       SubmitDecision: SubmitDecisionRule,
       UndoDecision: UndoDecisionRule,
@@ -773,6 +776,7 @@ export class DecisionCard extends Domain.Aggregate(
       }),
       AnnotateDecision: ({ record }) => ({ record }),
       EditDecision: ({ record }) => ({ record }),
+      TakeBackEdit: ({ record }) => ({ record }),
       NoteDecision: ({ record }) => ({ record }),
       SubmitDecision: ({ record }) => ({ record }),
       UndoDecision: ({ record }) => ({ record }),
