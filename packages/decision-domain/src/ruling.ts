@@ -8,6 +8,7 @@ import { ChoicesChanged } from "./choices-changed.rejection.ts";
 import { DecisionAnswered } from "./decision-answered.event.ts";
 import { GuardRequired } from "./guard-required.rejection.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
+import { messageUsed } from "./person-edit.ts";
 import { SpecificsChanged } from "./specifics-changed.rejection.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { choiceKey, PersonTap } from "./values.ts";
@@ -123,12 +124,7 @@ const checkChat = Effect.fnUntraced(function* checkChat(
       });
     }
 
-    if (
-      state.submissions.some(
-        (entry) =>
-          entry.provenance.saidInChat?.messageId === saidInChat.messageId
-      )
-    ) {
+    if (messageUsed(state, saidInChat.messageId)) {
       return yield* new SubmissionConflict({ record });
     }
   } else if (saidInChat !== undefined) {
@@ -199,6 +195,7 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
 
   return [
     new DecisionAnswered({
+      personEdits: record.personEdits,
       values: render(axes, answer.values),
       rows: record.rows === undefined ? undefined : render(rows, rowCodes),
       note: answer.note,

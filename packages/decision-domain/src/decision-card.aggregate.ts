@@ -30,12 +30,14 @@ import { DecisionTriaged } from "./decision-triaged.event.ts";
 import { DecisionUndone } from "./decision-undone.event.ts";
 import { DecisionWoken } from "./decision-woken.event.ts";
 import { sha256Hex } from "./digest.ts";
+import { EditDecision } from "./edit-decision.command.ts";
 import { ExpireSnooze } from "./expire-snooze.command.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
 import { InvestigationStarted } from "./investigation-started.event.ts";
 import { NotFound } from "./not-found.rejection.ts";
 import { NoteDecision } from "./note-decision.command.ts";
 import { OpenDecision } from "./open-decision.command.ts";
+import { editDecision, requireChatEdit } from "./person-edit.ts";
 import { ProgressReported } from "./progress-reported.event.ts";
 import { ProposeDecision } from "./propose-decision.command.ts";
 import { ReleaseAnswer } from "./release-answer.command.ts";
@@ -257,19 +259,30 @@ const noteAuthor = Effect.fnUntraced(function* noteAuthor(
     : yield* new Unauthorized({ action, reason: "principal", record });
 });
 
+const EditDecisionRule = Effect.fn("DecisionCard.edit")(function* edit(
+  state: CardStateValue,
+  command: EditDecision,
+  context: Context
+) {
+  const { record, actor } = yield* seenCard("EditDecision", state, context);
+  yield* unanswered(record);
+
+  return yield* editDecision(actor, state, record, command, at(context));
+});
+
 const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
   state: CardStateValue,
   command: NoteDecision,
   context: Context
 ) {
-  const { record } = yield* seenCard("NoteDecision", state, context);
+  const { record, actor } = yield* seenCard("NoteDecision", state, context);
   const { body, cardRevision, idempotencyKey, provenance } = command;
 
   const { outcome, write } = yield* checkWrite(
     state.writes,
     command._tag,
     idempotencyKey,
-    JSON.stringify(body)
+    command.close === true ? JSON.stringify(command) : JSON.stringify(body)
   );
 
   if (outcome === "replayed") {
@@ -286,6 +299,47 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
 
   const noteId = yield* sha256Hex(JSON.stringify([context.id, idempotencyKey]));
   const now = at(context);
+
+  if (command.close === true) {
+    yield* unanswered(record);
+
+    if (cardRevision !== record.cardRevision) {
+      return yield* new SubmissionConflict({ record });
+    }
+
+    const saidInChat = yield* requireChatEdit(
+      actor,
+      state,
+      record,
+      provenance,
+      body
+    );
+
+    return [
+      new DecisionNoted({
+        note: {
+          noteId,
+          at: now,
+          body,
+          cardRevision,
+          receiptId: provenance.receiptId,
+          saidInChat,
+          withdrawn: true,
+          withdrawalNotice:
+            "Closed without approval. Nothing may be sent, paid or signed.",
+        },
+        write,
+      }),
+      new DecisionClosed({
+        closing: {
+          closedAt: now,
+          reason: "covered",
+          withdrawn: true,
+          quote: body,
+        },
+      }),
+    ];
+  }
 
   const noted = new DecisionNoted({
     note: {
@@ -653,6 +707,7 @@ export class DecisionCard extends Domain.Aggregate(
       OpenDecision,
       TriageDecision,
       AnnotateDecision,
+      EditDecision,
       NoteDecision,
       SubmitDecision,
       UndoDecision,
@@ -670,6 +725,7 @@ export class DecisionCard extends Domain.Aggregate(
       OpenDecision: OpenDecisionRule,
       TriageDecision: TriageDecisionRule,
       AnnotateDecision: AnnotateDecisionRule,
+      EditDecision: EditDecisionRule,
       NoteDecision: NoteDecisionRule,
       SubmitDecision: SubmitDecisionRule,
       UndoDecision: UndoDecisionRule,
@@ -709,6 +765,7 @@ export class DecisionCard extends Domain.Aggregate(
         heldBucket: events.find(isTriaged)?.heldBucket ?? null,
       }),
       AnnotateDecision: ({ record }) => ({ record }),
+      EditDecision: ({ record }) => ({ record }),
       NoteDecision: ({ record }) => ({ record }),
       SubmitDecision: ({ record }) => ({ record }),
       UndoDecision: ({ record }) => ({ record }),

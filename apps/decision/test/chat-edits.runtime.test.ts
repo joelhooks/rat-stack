@@ -1,0 +1,156 @@
+import { expect } from "@effect/vitest";
+import { decodeColdExport } from "@rat-stack/decision-domain/cold-export";
+import { PersonTap } from "@rat-stack/decision-domain/values";
+import { Effect } from "effect";
+
+import DecisionWorker from "../src/decision-worker.ts";
+import {
+  bootDecisions,
+  configured,
+  nameOf,
+  openSocket,
+  recordOf,
+  workerd,
+} from "./boot.ts";
+import { as, openCard, sideChatRef, tokens } from "./harness.ts";
+
+const provenance = PersonTap.make({
+  surface: "side-chat",
+  receiptId: "receipt",
+  saidInChat: {
+    threadId: sideChatRef.threadId,
+    messageId: "message",
+    delegated: false,
+  },
+});
+
+workerd("chat-edits").provider(
+  "a guarded withdrawal delivers its note before deletion even across a reconnect",
+  (stack) =>
+    Effect.gen(function* withdrawal() {
+      // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- ScratchStack erases provider errors at this boundary.
+      const deploy = stack.deploy(DecisionWorker).pipe(Effect.orDie);
+
+      const settings = {
+        DECISION_PERSON_ACTION_TOKEN: tokens.personAction,
+        DECISION_SWITCHBOARD_TOKEN: tokens.switchboard,
+        DECISION_SIDE_CHAT_EDITS: "true",
+      };
+
+      const { send, sockets } = yield* bootDecisions(
+        deploy.pipe(configured(settings))
+      );
+
+      expect((yield* send("/person/capabilities", as.person)).text).toContain(
+        '"sideChatEdits":true'
+      );
+      const target = "card-1";
+      const browser = yield* openSocket(`${sockets}/ws?since=0`, as.person);
+      yield* browser.next;
+      expect(
+        (yield* send(
+          "/switchboard/OpenDecision",
+          as.switchboard,
+          openCard(target)
+        )).status
+      ).toBe(200);
+      const card = yield* recordOf(yield* browser.next);
+      const body = "Cancel this request.";
+
+      const edit = {
+        target,
+        input: {
+          provenance,
+          note: body,
+          cardRevision: card.cardRevision,
+          contentDigest: card.contentDigest,
+          patch: { title: "Changed" },
+        },
+      };
+
+      expect(
+        (yield* send("/person/EditDecision", as.person, edit)).text
+      ).toContain("Guarded cards");
+      const path = "/person/NoteDecision";
+
+      const close = {
+        target,
+        input: {
+          body,
+          cardRevision: 0,
+          close: true,
+          idempotencyKey: "close",
+          provenance,
+        },
+      };
+
+      const result = yield* send(path, as.person, close);
+      expect(result.status, result.text).toBe(200);
+      const frame = yield* browser.next;
+      expect(nameOf(frame)).toEqual(["DecisionAnnotated", 2, 1]);
+      const noted = yield* recordOf(frame);
+      expect(noted.personNotes?.[0]).toMatchObject({
+        body,
+        withdrawn: true,
+        withdrawalNotice:
+          "Closed without approval. Nothing may be sent, paid or signed.",
+      });
+      expect(noted.ownerDesk).toBe("press");
+      expect(noted.answer).toBeUndefined();
+
+      const rejoined = yield* openSocket(
+        `${sockets}/ws?since=${frame.cursor}`,
+        as.person
+      );
+
+      const deletion = yield* rejoined.next;
+      expect(nameOf(deletion)).toEqual(["DecisionClosed", 3, 0]);
+      expect(deletion).toMatchObject({ deletedId: target });
+      expect(yield* browser.next).toEqual(deletion);
+      expect((yield* send(path, as.person, close)).text).toBe(result.text);
+
+      const exported = yield* decodeColdExport(
+        (yield* send("/export", as.switchboard)).text
+      );
+
+      expect(exported.cursor).toBe(3);
+      expect(exported.cards[0]?.closing).toMatchObject({
+        withdrawn: true,
+        reason: "covered",
+        quote: body,
+      });
+      expect(exported.cards[0]?.receipts).toEqual([]);
+      const next = "card-2";
+      expect(
+        (yield* send(
+          "/switchboard/OpenDecision",
+          as.switchboard,
+          openCard(next, { guard: undefined })
+        )).status
+      ).toBe(200);
+      const fresh = yield* recordOf(yield* browser.next);
+      const input = { ...edit.input, contentDigest: fresh.contentDigest };
+
+      for (const choices of [
+        [...fresh.choices, { value: "extra", label: "Added" }],
+        [{ ...fresh.choices[0], label: "Changed" }, ...fresh.choices.slice(1)],
+      ]) {
+        const refused = yield* send("/person/EditDecision", as.person, {
+          target: next,
+          input: { ...input, patch: { title: "Changed", choices } },
+        });
+
+        expect(refused.status, refused.text).toBeGreaterThanOrEqual(400);
+      }
+
+      const accepted = yield* send("/person/EditDecision", as.person, {
+        target: next,
+        input,
+      });
+
+      expect(accepted.status, accepted.text).toBe(200);
+      expect(
+        (yield* recordOf(yield* browser.next)).personEdits?.[0]?.note
+      ).toBe(body);
+    })
+);

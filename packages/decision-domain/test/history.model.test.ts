@@ -283,6 +283,19 @@ it.effect(
         { facts: [{ k: "Readers", v: "3" }] },
         { statusSummary: "Reviewed" },
         { suggest: "decline" },
+        {
+          rows: [
+            {
+              key: "intro",
+              label: "Intro",
+              options: [
+                { value: "keep", label: "Keep it" },
+                { value: "cut", label: "Cut it" },
+              ],
+              suggest: "cut",
+            },
+          ],
+        },
         { bucket: "waiting" },
       ] as const;
 

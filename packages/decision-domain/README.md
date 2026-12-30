@@ -8,7 +8,7 @@
 
 - **Desk**: proposes decisions and reports progress on its own cards. It reads only its own cards.
 - **Switchboard**: opens, triages, annotates, wakes and closes cards, and posts bulletins. It can't send or undo a person's answer.
-- **Person**: leaves notes, answers, undoes, snoozes, moves a card between buckets and acknowledges bulletins. A person never sees a proposal.
+- **Person**: edits or withdraws through verified chat messages, leaves notes, answers, undoes, snoozes, moves a card between buckets and acknowledges bulletins. A person never sees a proposal.
 - **Side chat**: reads one card, adds notes to it and wakes it. The caller names a decision and a thread, and both must match the card's `sideChatRef`. It can't answer, undo, open or close anything.
 
 Only Switchboard can mark a decision reversible. A proposal cannot set the mark. A triage that changes the content digest or guard class clears it unless Switchboard supplies it again.
@@ -19,7 +19,13 @@ Only a signed-in person can answer or undo. With chat answers enabled, a person 
 
 ## Waiting for the desk
 
-`NoteDecision` records the person's words and the revision they saw, even if the question has changed. A retry with the same key and words keeps the original tap. A different body conflicts. The note is never an answer or permission to act. An answered card keeps its answer. A closed card refuses new notes.
+A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the current `cardRevision` and `contentDigest`, the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. A guard rules out edits. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
+
+An edit stores the words, message and both versions in `DecisionTriaged.personEdit`. It raises the revision without ending a desk wait. The card and its eventual answer carry `personEdits`. Changing a row recommendation also advances the chat freshness time.
+
+With `close: true`, `NoteDecision` requires a verified chat message and the current revision. The full withdrawal note precedes the deletion frame. Even a guarded card can be withdrawn, never approved by closing. The exact words stay in `body` and `closing.quote`. Retry with the same key and input.
+
+Without a close, `NoteDecision` records the person's words and the revision they saw, even if the question has changed. A retry with the same key and words keeps the original tap. A different body conflicts. The note is never an answer or permission to act. An answered card keeps its answer. A closed card refuses new notes.
 
 On an undecided card the latest note starts a fresh 24-hour wait. A longer personal Later still controls when the card returns, even if Switchboard replies first. Every unanswered note gets an `answeredAt` when Switchboard changes the content, closes the card or wakes it. If a side chat finishes during the wait, its wake succeeds and any summary stays on the card, but only Switchboard can bring the card back early. Moving a card between buckets or adding a plain annotation doesn't count. Expiry, answering, choosing Later or starting a side chat clears `withDesk` without marking a reply: none means the desk responded. A desk can't wake a personal Later.
 
