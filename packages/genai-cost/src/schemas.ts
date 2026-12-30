@@ -13,12 +13,17 @@ const Day = Schema.String.check(
   })
 );
 
-const Duration = Schema.Literals(["5m", "1h"]);
+const Duration = Schema.Literals(["5m", "1h", "30m", "12h"]);
 
-const Writes = Schema.Struct({
-  "5m": Schema.optionalKey(Count),
-  "1h": Schema.optionalKey(Count),
-});
+const Writes = Schema.Union([
+  Schema.Literal("fresh"),
+  Schema.Struct({
+    "30m": Schema.optionalKey(Count),
+    "12h": Schema.optionalKey(Count),
+    "5m": Schema.optionalKey(Count),
+    "1h": Schema.optionalKey(Count),
+  }),
+]);
 
 const Rates = {
   fresh: Count,
@@ -50,7 +55,12 @@ export type Rate = typeof Price.Type;
 const Missing = Schema.Literals(["refuse", "zero"]);
 
 export const Request = Schema.Struct({
-  format: Schema.Literals(["anthropic", "gen_ai"]),
+  format: Schema.Literals([
+    "anthropic",
+    "gen_ai",
+    "responses",
+    "chat_completions",
+  ]),
   version: Schema.String,
   provider: Name,
   model: Name,
@@ -78,6 +88,9 @@ export const Quote = Schema.Struct({
   missingCache: Missing,
   assumedZero: Schema.Array(Schema.Literals(["read", "write"])),
   writeDuration: Schema.NullOr(Duration),
+  writeSplit: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ duration: Duration, tokens: Count }))
+  ),
   durationSource: Schema.Literals(["caller", "usage", "none"]),
   notReported: Schema.Array(Schema.String),
   unreadAttributes: Schema.Array(Schema.String),
@@ -98,7 +111,6 @@ const Reason = Schema.Literals([
   "AudioTokens",
   "ImageTokens",
   "UnsupportedUsage",
-  "MixedDurations",
   "UnknownDuration",
   "DurationMismatch",
   "ServiceTier",

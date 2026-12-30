@@ -64,6 +64,22 @@ it.prop(
   }
 );
 
+const sessionPrices = [
+  { ...price, fresh: 4_000_000, read: 200_000, output: 20_000_000 },
+];
+
+it("prices the uncached coding session's tokens without its runtime fee", () => {
+  expect(
+    result({ ...raw(50_000, 0, 0, 15_000), prices: sessionPrices })
+  ).toMatchObject({ amount: "500000000000" });
+});
+
+it("prices the cached coding session's tokens without its runtime fee", () => {
+  expect(
+    result({ ...raw(10_000, 40_000, 0, 15_000), prices: sessionPrices })
+  ).toMatchObject({ amount: "348000000000" });
+});
+
 const example = raw(2, 3, 5, 7);
 
 const traced = span(10, 3, 5, 7);
@@ -191,7 +207,11 @@ it("requires the matching cache write rate", () => {
         ephemeral_1h_input_tokens: 2,
       },
     })
-  ).toBe("MixedDurations");
+  ).toMatchObject({
+    amount: "449",
+    writeDuration: null,
+    durationSource: "usage",
+  });
   expect(result({ ...example, writeDuration: "1h" })).toBe("DurationMismatch");
   expect(
     result({

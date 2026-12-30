@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect";
 
+import { parseOpenAI } from "./openai.js";
 import { Count, refuse } from "./schemas.js";
 import type { Input } from "./schemas.js";
 
@@ -178,7 +179,12 @@ const parseRaw = (request: Input) => {
     output: raw.output_tokens,
     read: raw.cache_read_input_tokens,
     write: raw.cache_creation_input_tokens,
-    split: raw.cache_creation,
+    split: raw.cache_creation
+      ? {
+          short: raw.cache_creation.ephemeral_5m_input_tokens,
+          long: raw.cache_creation.ephemeral_1h_input_tokens,
+        }
+      : undefined,
     reasoning: raw.output_tokens_details?.thinking_tokens,
   });
 };
@@ -191,11 +197,28 @@ const mismatch = () =>
   );
 
 const parseSpan = (request: Input) => {
-  if (request.usage["gen_ai.provider.name"] !== "anthropic") {
+  const provider = request.usage["gen_ai.provider.name"];
+
+  if (provider !== "anthropic" && provider !== "openai") {
     return refuse(
       "UnsupportedProvider",
-      "Only Anthropic cache durations are modeled",
-      "supply an `anthropic` inference span"
+      "The reported gen_ai.provider.name has no decoder",
+      "supply an `anthropic` or `openai` inference span"
+    );
+  }
+
+  const api = request.usage["openai.api.type"];
+
+  if (
+    provider === "openai" &&
+    Object.hasOwn(request.usage, "openai.api.type") &&
+    api !== "responses" &&
+    api !== "chat_completions"
+  ) {
+    return refuse(
+      "UnsupportedUsage",
+      "Unknown openai.api.type",
+      "verify `openai.api.type` is responses or chat_completions"
     );
   }
 
@@ -313,7 +336,74 @@ const checkModality = (usage: Input["usage"], key: string) => {
   return Result.succeed(false);
 };
 
-const checkFields = ({ usage, format, provider }: Input) => {
+const openAiGaps = [
+  "background",
+  "regional_processing",
+  "fedramp",
+  "private_inference",
+  "web_search",
+  "file_search",
+  "containers",
+];
+
+const openAiField = (
+  { usage, format }: Input,
+  key: string,
+  reported: Set<string>,
+  unreadAttributes: string[]
+) => {
+  const value = usage[key];
+
+  if (
+    key ===
+    (format === "gen_ai" ? "openai.response.service_tier" : "service_tier")
+  ) {
+    if (value !== null) {
+      if (value !== "default") {
+        return refuse(
+          "ServiceTier",
+          "Only the default OpenAI service tier has standard prices",
+          "verify the response `service_tier`"
+        );
+      }
+
+      reported.add("service_tier");
+    }
+
+    return Result.succeed(true);
+  }
+
+  if (format !== "gen_ai" || key === "openai.api.type") {
+    return Result.succeed(true);
+  }
+
+  if (key === "openai.request.service_tier") {
+    unreadAttributes.push(key);
+
+    return Result.succeed(true);
+  }
+
+  if (
+    /tier|geo|speed|background|fedramp|private_inference|regional_processing|file_search|containers?|server_tool_use/iu.test(
+      key
+    )
+  ) {
+    return refuse(
+      "UnsupportedUsage",
+      "An attribute could change the OpenAI bill",
+      "supply only supported `gen_ai` attributes"
+    );
+  }
+
+  return Result.succeed(false);
+};
+
+const supersededModel = (key: string, usage: Input["usage"]) =>
+  key === "gen_ai.request.model" &&
+  usage["gen_ai.response.model"] !== undefined;
+
+const checkFields = (request: Input) => {
+  const { usage, format, provider } = request;
   const reported = new Set<string>();
   const unreadAttributes: string[] = [];
 
@@ -326,6 +416,18 @@ const checkFields = ({ usage, format, provider }: Input) => {
       }
 
       if (modality.success) {
+        continue;
+      }
+    }
+
+    if (provider === "openai") {
+      const handled = openAiField(request, key, reported, unreadAttributes);
+
+      if (Result.isFailure(handled)) {
+        return Result.fail(handled.failure);
+      }
+
+      if (handled.success) {
         continue;
       }
     }
@@ -357,10 +459,7 @@ const checkFields = ({ usage, format, provider }: Input) => {
 
       reported.add(field);
     } else if (format === "gen_ai") {
-      if (
-        key === "gen_ai.request.model" &&
-        usage["gen_ai.response.model"] !== undefined
-      ) {
+      if (supersededModel(key, usage)) {
         unreadAttributes.push(key);
         continue;
       }
@@ -388,32 +487,48 @@ const checkFields = ({ usage, format, provider }: Input) => {
 
   return Result.succeed({
     unreadAttributes,
-    notReported: modifiers.flatMap(([field]) =>
-      reported.has(field) ? [] : [field]
-    ),
+    notReported:
+      provider === "openai"
+        ? [
+            ...(reported.has("service_tier") ? [] : ["service_tier"]),
+            ...openAiGaps,
+          ]
+        : modifiers.flatMap(([field]) => (reported.has(field) ? [] : [field])),
   });
 };
 
 const duration = (
-  split: typeof Split.Type | null | undefined,
+  split: { readonly short: number; readonly long: number } | undefined,
   write: number,
-  stated: Input["writeDuration"]
+  request: Input
 ) => {
-  if (split) {
-    const short = split.ephemeral_5m_input_tokens;
-    const long = split.ephemeral_1h_input_tokens;
+  const stated = request.writeDuration;
+  const openai = request.provider === "openai";
+  const short = openai ? "30m" : "5m";
+  const long = openai ? "12h" : "1h";
 
-    if (short > 0 && long > 0) {
-      return refuse(
-        "MixedDurations",
-        "Writes use two rates",
-        "price only single-duration `cache_creation` usage"
-      );
-    }
+  if (stated !== undefined && stated !== short && stated !== long) {
+    return refuse(
+      "DurationMismatch",
+      "The duration belongs to a different provider",
+      "check `writeDuration` and provider"
+    );
+  }
 
-    if (short + long !== write) {
-      return impossible();
-    }
+  if (
+    stated === "12h" &&
+    (request.format === "chat_completions" ||
+      request.usage["openai.api.type"] === "chat_completions")
+  ) {
+    return refuse(
+      "DurationMismatch",
+      "OpenAI documents 12-hour writes only for the Responses API",
+      "check `writeDuration` or the format"
+    );
+  }
+
+  if (split && split.short + split.long !== write) {
+    return impossible();
   }
 
   if (write === 0) {
@@ -424,7 +539,26 @@ const duration = (
   }
 
   if (split) {
-    const actual = split.ephemeral_5m_input_tokens > 0 ? "5m" : "1h";
+    if (split.short > 0 && split.long > 0) {
+      if (stated !== undefined) {
+        return refuse(
+          "DurationMismatch",
+          "One duration cannot describe a mixed split",
+          "omit `writeDuration` when both durations are reported"
+        );
+      }
+
+      return Result.succeed({
+        writeDuration: null,
+        durationSource: "usage",
+        writeSplit: [
+          { duration: short, tokens: split.short },
+          { duration: long, tokens: split.long },
+        ],
+      } as const);
+    }
+
+    const actual = split.short > 0 ? short : long;
 
     if (stated !== undefined && stated !== actual) {
       return refuse(
@@ -454,11 +588,28 @@ const duration = (
   } as const);
 };
 
+const versions = {
+  anthropic: "2026-10-21",
+  gen_ai: "v0.1.0",
+  responses: "7.82.1",
+  chat_completions: "7.82.1",
+};
+
+const parse = (request: Input) => {
+  if (request.format === "anthropic") {
+    return parseRaw(request);
+  }
+
+  return request.format === "gen_ai"
+    ? parseSpan(request)
+    : parseOpenAI(request);
+};
+
 export const normalize = (request: Input) =>
   Result.gen(function* partitionUsage() {
-    const raw = request.format === "anthropic";
+    const excludesCache = request.format === "anthropic";
 
-    if (request.version !== (raw ? "2026-10-21" : "v0.1.0")) {
+    if (request.version !== versions[request.format]) {
       return yield* refuse(
         "UnknownVersion",
         "No decoder matches that version",
@@ -466,7 +617,7 @@ export const normalize = (request: Input) =>
       );
     }
 
-    const counts = yield* raw ? parseRaw(request) : parseSpan(request);
+    const counts = yield* parse(request);
     const fields = yield* checkFields(request);
 
     const assumedZero = (["read", "write"] as const).filter(
@@ -485,12 +636,15 @@ export const normalize = (request: Input) =>
     const write = counts.write ?? 0;
     const { input, output } = counts;
 
-    if ((!raw && read + write > input) || (counts.reasoning ?? 0) > output) {
+    if (
+      (!excludesCache && read + write > input) ||
+      (counts.reasoning ?? 0) > output
+    ) {
       return yield* impossible();
     }
 
-    const fresh = raw ? input : input - read - write;
-    const timing = yield* duration(counts.split, write, request.writeDuration);
+    const fresh = excludesCache ? input : input - read - write;
+    const timing = yield* duration(counts.split, write, request);
 
     return {
       buckets: { fresh, read, write, output },

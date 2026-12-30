@@ -26,6 +26,8 @@ def naive (p : Prices) (input read write out : Nat) : Nat :=
 
 theorem partition {i r w o : Nat} {b : Buckets} (h : fromSpan i r w o = some b) :
     b.fresh + b.read + b.write = i ∧
+    (∀ (short long : Nat), short + long = w →
+      b.fresh + b.read + short + long = i) ∧
     (∀ (limit : Nat) (base higher : Prices),
       cost (if b.fresh + b.read + b.write > limit then higher else base) b =
       if i > limit then cost higher b else cost base b) := by
@@ -35,7 +37,9 @@ theorem partition {i r w o : Nat} {b : Buckets} (h : fromSpan i r w o = some b) 
     have sum : i - r - w + r + w = i := by omega
     constructor
     · exact sum
-    · intro limit base higher
+    · constructor
+      · intro short long splitSum; simp only; omega
+      intro limit base higher
       simp only [sum]
       split <;> rfl
   · cases h

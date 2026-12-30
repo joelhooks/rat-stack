@@ -328,9 +328,11 @@ const priceCall = (
       attributes["gen_ai.response.model"] ??
       attributes["gen_ai.request.model"];
 
+    const provider = attributes["gen_ai.provider.name"];
+
     const request: Input = {
       format: "gen_ai",
-      provider: "anthropic",
+      provider: validId(provider) ? provider : "",
       model: validId(model) ? model : "",
       date: trace.date,
       prices: [],

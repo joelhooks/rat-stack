@@ -16,6 +16,17 @@ export const ratesOn = ({ prices, date }: Pick<Input, "prices" | "date">) => {
   const active = new Map<string, Rate>();
 
   for (const price of prices.toSorted((a, b) => a.from.localeCompare(b.from))) {
+    if (
+      price.provider !== "openai" &&
+      (price.write === "fresh" || price.threshold?.long.write === "fresh")
+    ) {
+      return refuse(
+        "InvalidRequest",
+        "Only OpenAI supports an explicit normal-input write policy",
+        "supply duration-specific `write` rates"
+      );
+    }
+
     if (price.from >= price.until) {
       return refuse(
         "InvalidInterval",
@@ -93,21 +104,36 @@ export const quoteAt = (
 
     const applied = long ?? price;
 
-    const rate =
-      usage.writeDuration === null ? 0 : applied.write?.[usage.writeDuration];
+    const single =
+      usage.writeDuration === null
+        ? []
+        : [{ duration: usage.writeDuration, tokens: write }];
 
-    if (rate === undefined) {
-      return yield* refuse(
-        "MissingWritePrice",
-        "No rate covers this cache duration",
-        "add a matching `write` rate"
-      );
+    const parts = "writeSplit" in usage ? usage.writeSplit : single;
+
+    let writes = 0n;
+
+    for (const part of parts) {
+      const rate =
+        applied.write === "fresh"
+          ? applied.fresh
+          : applied.write?.[part.duration];
+
+      if (rate === undefined) {
+        return yield* refuse(
+          "MissingWritePrice",
+          "No rate covers this cache duration",
+          "add a matching `write` rate"
+        );
+      }
+
+      writes += BigInt(part.tokens) * BigInt(rate);
     }
 
     const amount =
       BigInt(fresh) * BigInt(applied.fresh) +
       BigInt(read) * BigInt(applied.read) +
-      BigInt(write) * BigInt(rate) +
+      writes +
       BigInt(output) * BigInt(applied.output);
 
     return {
