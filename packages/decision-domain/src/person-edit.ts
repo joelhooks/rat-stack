@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 
+import { AlreadyClosed } from "./already-closed.rejection.ts";
 import { applyPatch, composeBody } from "./card-body.ts";
 import type { Card, CardStateValue } from "./card-state.ts";
 import { DecisionActor } from "./decision-actor.context.ts";
@@ -138,6 +139,10 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
     return [];
   }
 
+  if (record.state === "closed" || record.state === "answered") {
+    return yield* new AlreadyClosed({ record });
+  }
+
   const saidInChat = yield* requireChatEdit(
     actor,
     state,
@@ -158,6 +163,15 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
     return yield* new Incomplete({
       record,
       missing: ["Guarded cards cannot be edited. Leave a note for the desk."],
+    });
+  }
+
+  if (record.need !== "decision") {
+    return yield* new Incomplete({
+      record,
+      missing: [
+        "Only unguarded decisions can be edited. Leave a note for the desk.",
+      ],
     });
   }
 

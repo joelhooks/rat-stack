@@ -18,6 +18,50 @@ const message = (messageId: string) =>
 
 const target = cardId;
 
+it.effect(
+  "a person can withdraw an unguarded approval but cannot reword it",
+  () =>
+    Effect.gen(function* approval() {
+      const runtime = yield* startRuntime();
+      const inbox = yield* runtime.personApi(actor);
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({ need: "approval", guard: undefined }),
+      });
+
+      const card = yield* Effect.fromNullishOr(
+        (yield* runtime.cards.get(target)).record
+      );
+
+      const provenance = message("approval");
+
+      const input = {
+        cardRevision: card.cardRevision,
+        contentDigest: card.contentDigest,
+        provenance,
+        note: "Withdraw",
+        patch: { title: "New title" },
+      };
+
+      expect(
+        yield* Effect.flip(inbox.EditDecision(target, input))
+      ).toHaveProperty("_tag", "Incomplete");
+
+      const closed = yield* inbox.NoteDecision(target, {
+        body: "Withdraw",
+        cardRevision: card.cardRevision,
+        provenance,
+        idempotencyKey: "close",
+        close: true,
+      });
+
+      expect(closed.reply.record?.closing?.withdrawn).toBe(true);
+      expect(closed.reply.record?.title).toBe(card.title);
+    })
+);
+
 const reversible = { value: true, why: "Restorable" };
 
 const eventJson = Schema.fromJsonString(
@@ -152,6 +196,9 @@ it.effect(
       }
 
       expect(replay.record).toEqual(final);
+      const saved = yield* inbox.EditDecision(target, input);
+      expect(saved.reply.record).toEqual(final);
+      expect(saved.reply.record?.personEdits).toHaveLength(2);
 
       const close = {
         close: true,
@@ -245,5 +292,15 @@ it.effect(
       const changed = yield* inbox.EditDecision(target, edit);
       expect(changed.reply.record?.reversible).toBeUndefined();
       expect(changed.reply.record?.title).toBe("New question");
+
+      const closed = yield* inbox.NoteDecision(target, {
+        ...close,
+        cardRevision: record.cardRevision + 1,
+        provenance: message("withdraw"),
+      });
+
+      const saved = yield* inbox.EditDecision(target, edit);
+      expect(saved.reply.record).toEqual(closed.reply.record);
+      expect(saved.reply.record?.personEdits).toHaveLength(1);
     })
 );

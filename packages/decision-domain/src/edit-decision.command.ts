@@ -42,6 +42,6 @@ export class EditDecision extends Domain.Command(
   },
   {
     description:
-      "Edit an unguarded decision from the person's own message in its bound chat. Keep the exact words in note. Drop a choice by value only when two real options remain.",
+      "Edit an unguarded decision using the person's own message in its bound chat. Approval and hands-on requests cannot be edited. Keep the exact words in note. Drop a choice by value only when two real options remain.",
   }
 ) {}

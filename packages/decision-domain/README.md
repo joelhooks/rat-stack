@@ -19,7 +19,9 @@ Only a signed-in person can answer or undo. With chat answers enabled, a person 
 
 ## Waiting for the desk
 
-A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the current `cardRevision` and `contentDigest`, the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. A guard rules out edits. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
+The single-card bridge maps a withdrawal to `resolved`. Read `closing.withdrawn` on the domain record to distinguish it from a resolution.
+
+A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the current `cardRevision` and `contentDigest`, the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
 
 An edit stores the words, message and both versions in `DecisionTriaged.personEdit`. It raises the revision without ending a desk wait. The card and its eventual answer carry `personEdits`. Changing a row recommendation also advances the chat freshness time.
 

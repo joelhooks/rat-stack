@@ -265,7 +265,6 @@ const EditDecisionRule = Effect.fn("DecisionCard.edit")(function* edit(
   context: Context
 ) {
   const { record, actor } = yield* seenCard("EditDecision", state, context);
-  yield* unanswered(record);
 
   return yield* editDecision(actor, state, record, command, at(context));
 });

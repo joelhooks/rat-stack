@@ -125,7 +125,7 @@ workerd("chat-edits").provider(
         (yield* send(
           "/switchboard/OpenDecision",
           as.switchboard,
-          openCard(next, { guard: undefined })
+          openCard(next, { guard: undefined, need: "decision" })
         )).status
       ).toBe(200);
       const fresh = yield* recordOf(yield* browser.next);
