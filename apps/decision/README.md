@@ -28,7 +28,7 @@ Each caller's routes serve one Domain Api in two ways:
 
 Read `GET /person/capabilities` before offering either action. Both switches default to off. Only the exact value `true` enables each one. Neither enables chat answers.
 
-- `DECISION_SIDE_CHAT_EDITS` (`sideChatEdits`) allows `POST /person/EditDecision`. Leave it off until the sync respects person edits.
+- `DECISION_SIDE_CHAT_EDITS` (`sideChatEdits`) allows `POST /person/EditDecision` and `POST /person/TakeBackEdit`. Send the same version fields, fresh chat provenance and exact words, replacing `patch` with the latest outstanding `editMessageId`. Count take-backs in `personEditsSeen`. Leave it off until the sync respects person edits.
 - `DECISION_SIDE_CHAT_CLOSE` (`sideChatClose`) allows `POST /person/NoteDecision` with `close: true`. Leave it off until the watcher handles withdrawals, including recovery from `/export`.
 
 Keep both off on older builds.

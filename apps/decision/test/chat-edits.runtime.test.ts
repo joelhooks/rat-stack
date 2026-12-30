@@ -212,10 +212,43 @@ workerd("chat-edits").provider(
       });
 
       expect(moved.status, moved.text).toBe(200);
-      expect(yield* recordOf(yield* browser.next)).toMatchObject({
-        bucket,
-        title: edited.title,
+      const placed = yield* recordOf(yield* browser.next);
+      expect(placed).toMatchObject({ bucket, title: edited.title });
+
+      const restored = yield* send("/person/TakeBackEdit", as.person, {
+        target: next,
+        input: {
+          cardRevision: placed.cardRevision,
+          contentDigest: placed.contentDigest,
+          contentChangedAt: placed.contentChangedAt,
+          provenance: PersonTap.make({
+            surface: "side-chat",
+            receiptId: "restore",
+            saidInChat: {
+              threadId: sideChatRef.threadId,
+              messageId: "restore",
+              delegated: false,
+            },
+          }),
+          note: "Put it back",
+          editMessageId: "message",
+        },
       });
+
+      expect(restored.status, restored.text).toBe(200);
+      const takenBack = yield* recordOf(yield* browser.next);
+      expect(takenBack).toMatchObject({ bucket, title: seen.title });
+      expect(takenBack.personEdits?.[1]?.takesBack).toBe("message");
+      const saved = yield* readExport();
+      expect(saved.version).toBe(1);
+      expect(saved.cards.find(({ id }) => id === next)).toEqual(takenBack);
+
+      const held = yield* send(triage, as.switchboard, {
+        target: next,
+        input: { patch: { title: "Overwrite" }, personEditsSeen: 1 },
+      });
+
+      expect(held.status, held.text).toBe(409);
 
       const legacy = yield* send(triage, as.switchboard, {
         target: next,

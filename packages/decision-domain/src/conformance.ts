@@ -14,6 +14,7 @@ import { RetierDecision } from "./retier-decision.command.ts";
 import { SleepForInvestigation } from "./sleep-for-investigation.command.ts";
 import { SnoozeDecision } from "./snooze-decision.command.ts";
 import { SubmitDecision } from "./submit-decision.command.ts";
+import { TakeBackEdit } from "./take-back-edit.command.ts";
 import { TriageDecision } from "./triage-decision.command.ts";
 import { UndoDecision } from "./undo-decision.command.ts";
 import {
@@ -30,6 +31,7 @@ export const CardCommand = Schema.Union([
   AnnotateDecision,
   CloseDecision,
   EditDecision,
+  TakeBackEdit,
   NoteDecision,
   OpenDecision,
   ProposeDecision,
