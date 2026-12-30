@@ -1,0 +1,6 @@
+Package {
+    name: "urls"
+    entry: "urls.main"
+    caps: []
+    ffi: Ffi { symbols: ["encode"] }
+}

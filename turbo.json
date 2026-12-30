@@ -148,7 +148,12 @@
       "dependsOn": ["@rat-stack/site#generate"],
       "outputs": []
     },
+    "//#typecheck-url-encoding": {
+      "inputs": ["tools/url-encoding/**", "package.json"],
+      "outputs": []
+    },
     "//#typecheck-scripts": {
+      "dependsOn": ["//#typecheck-url-encoding"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!.brain/**",
