@@ -16,6 +16,7 @@ import {
   NoteBody,
   PersonTap,
   Revision,
+  Timestamp,
   WriteKey,
 } from "./values.ts";
 
@@ -27,6 +28,7 @@ export class NoteDecision extends Domain.Command(
     input: {
       body: NoteBody,
       close: Schema.optional(Schema.Boolean),
+      contentChangedAt: Schema.optional(Timestamp),
       idempotencyKey: WriteKey,
       cardRevision: Revision,
       provenance: PersonTap,

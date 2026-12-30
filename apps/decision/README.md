@@ -26,9 +26,14 @@ Each caller's routes serve one Domain Api in two ways:
 
 ## Chat edits and withdrawals
 
-Leave `DECISION_SIDE_CHAT_EDITS=false` until the sync respects person edits and the watcher handles withdrawals, including recovery from `/export`. Turning it off stops new edits and withdrawals independently of answers. Keep both chat switches off on older builds.
+Read `GET /person/capabilities` before offering either action. Both switches default to off. Only the exact value `true` enables each one. Neither enables chat answers.
 
-Read `sideChatEdits` from `GET /person/capabilities`. Only the person API accepts `POST /person/EditDecision` and `POST /person/NoteDecision` with `close: true`. The chat server must verify who wrote the message, that it follows `contentChangedAt`, and that the person explicitly asked for the change. Never treat a bare yes as a withdrawal.
+- `DECISION_SIDE_CHAT_EDITS` (`sideChatEdits`) allows `POST /person/EditDecision`. Leave it off until the sync respects person edits.
+- `DECISION_SIDE_CHAT_CLOSE` (`sideChatClose`) allows `POST /person/NoteDecision` with `close: true`. Leave it off until the watcher handles withdrawals, including recovery from `/export`.
+
+Keep both off on older builds.
+
+Only the person API accepts these changes. To close, send the `cardRevision` and `contentChangedAt` the person saw. Omit the time only if the card had none. On `SubmissionConflict`, show the current card for review. Ordinary notes need no time. The chat server must verify who wrote the message, that it follows `contentChangedAt`, and that the person explicitly asked for the change. Never treat a bare yes as a withdrawal.
 
 The watcher must deliver the note's `withdrawalNotice` and `withdrawn: true` with the quote, even after a reconnect. A closed card authorizes nothing. A desk can ask again on a new card.
 

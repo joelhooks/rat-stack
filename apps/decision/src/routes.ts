@@ -234,6 +234,7 @@ export const decisionRoutes = ({
             personNotes,
             sideChatAnswers: principals.sideChatAnswers === true,
             sideChatEdits: principals.sideChatEdits === true,
+            sideChatClose: principals.sideChatClose === true,
           })
         )
       );
