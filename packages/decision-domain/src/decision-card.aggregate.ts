@@ -195,7 +195,11 @@ const TriageDecisionRule = Effect.fn("DecisionCard.triage")(function* triage(
     return [];
   }
 
-  if (outcome === "conflict") {
+  if (
+    outcome === "conflict" ||
+    (command.personEditsSeen !== undefined &&
+      (record.personEdits?.length ?? 0) > command.personEditsSeen)
+  ) {
     return yield* new SubmissionConflict({ record });
   }
 

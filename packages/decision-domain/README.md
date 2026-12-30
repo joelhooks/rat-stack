@@ -23,6 +23,8 @@ The single-card bridge maps a withdrawal to `resolved`. Read `closing.withdrawn`
 
 A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the `cardRevision`, `contentDigest` and `contentChangedAt` the person saw (omit the time only if absent on the card), the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
 
+When preparing `TriageDecision` from an export, send `personEditsSeen` equal to the length of `personEdits` (zero if absent). A later person edit blocks the whole patch, including bucket moves, with `SubmissionConflict`. Omit the count to keep the previous behavior.
+
 An edit stores the words, message and both versions in `DecisionTriaged.personEdit`. It raises the revision without ending a desk wait. The card and its eventual answer carry `personEdits`. Changing a row recommendation also advances the chat freshness time.
 
 With `close: true`, `NoteDecision` requires a verified chat message and the current revision. The full withdrawal note precedes the deletion frame. Even a guarded card can be withdrawn, never approved by closing. The exact words stay in `body` and `closing.quote`. Retry with the same key and input.

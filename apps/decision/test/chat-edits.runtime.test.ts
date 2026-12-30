@@ -149,14 +149,71 @@ workerd("chat-edits").provider(
         expect(refused.status, refused.text).toBeGreaterThanOrEqual(400);
       }
 
+      const readExport = Effect.fnUntraced(function* readExport() {
+        return yield* decodeColdExport(
+          (yield* send("/export", as.switchboard)).text
+        );
+      });
+
+      const snapshot = yield* readExport();
+
+      const seen = yield* Effect.fromNullishOr(
+        snapshot.cards.find(({ id }) => id === next)
+      );
+
+      const personEditsSeen = seen.personEdits?.length ?? 0;
+
       const accepted = yield* send("/person/EditDecision", as.person, {
         target: next,
         input,
       });
 
       expect(accepted.status, accepted.text).toBe(200);
-      expect(
-        (yield* recordOf(yield* browser.next)).personEdits?.[0]?.note
-      ).toBe(body);
+      const edited = yield* recordOf(yield* browser.next);
+      expect(edited.personEdits?.[0]?.note).toBe(body);
+      const afterEdit = yield* readExport();
+      const triage = "/switchboard/TriageDecision";
+      const bucket = edited.bucket === "urgent" ? "waiting" : "urgent";
+
+      for (const patch of [
+        { bucket },
+        { bucket, title: seen.title },
+        { why: "Different context" },
+      ]) {
+        const refused = yield* send(triage, as.switchboard, {
+          target: next,
+          input: { patch, personEditsSeen },
+        });
+
+        expect(refused.status, refused.text).toBe(409);
+        expect(refused.text).toContain("SubmissionConflict");
+        expect(refused.text).toContain(edited.title);
+      }
+
+      const unchanged = yield* readExport();
+      expect(unchanged.cursor).toBe(afterEdit.cursor);
+      expect(unchanged.cards).toEqual(afterEdit.cards);
+
+      const moved = yield* send(triage, as.switchboard, {
+        target: next,
+        input: {
+          patch: { bucket },
+          personEditsSeen: edited.personEdits?.length,
+        },
+      });
+
+      expect(moved.status, moved.text).toBe(200);
+      expect(yield* recordOf(yield* browser.next)).toMatchObject({
+        bucket,
+        title: edited.title,
+      });
+
+      const legacy = yield* send(triage, as.switchboard, {
+        target: next,
+        input: { patch: { why: "New context" } },
+      });
+
+      expect(legacy.status, legacy.text).toBe(200);
+      expect((yield* recordOf(yield* browser.next)).why).toBe("New context");
     })
 );

@@ -47,9 +47,13 @@ it.effect(
 
       yield* runtime.moveTo(2000);
 
-      const correction = yield* editor.TriageDecision(target, {
+      const corrected = {
         patch: { why: "4000 readers" },
-      });
+        idempotencyKey: "correct",
+        personEditsSeen: 0,
+      };
+
+      const correction = yield* editor.TriageDecision(target, corrected);
 
       const current = yield* Effect.fromNullishOr(correction.reply.record);
       expect(current.cardRevision).toBe(before.cardRevision);
@@ -68,6 +72,19 @@ it.effect(
       const saved = yield* inbox.EditDecision(target, fresh);
       expect(saved.reply.record?.statusSummary).toBe("Confirmed");
       expect(yield* inbox.EditDecision(target, fresh)).toEqual(saved);
+      const retry = yield* editor.TriageDecision(target, corrected);
+      expect(retry.version).toBe(saved.version);
+      expect(retry.reply.record).toEqual(saved.reply.record);
+
+      const conflict = yield* Effect.flip(
+        editor.TriageDecision(target, {
+          ...corrected,
+          idempotencyKey: "stale",
+        })
+      );
+
+      expect(conflict).toHaveProperty("_tag", "SubmissionConflict");
+      expect(conflict).toHaveProperty("record", saved.reply.record);
     })
 );
 
