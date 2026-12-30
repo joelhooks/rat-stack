@@ -1,7 +1,14 @@
 import { Predicate, Record, Result, Schema } from "effect";
 
 import { quoteAt, ratesOn } from "./quote.js";
-import { CostRefused, Count, malformed, Quote, Request } from "./schemas.js";
+import {
+  CostRefused,
+  Count,
+  fieldName,
+  malformed,
+  Quote,
+  Request,
+} from "./schemas.js";
 import type { Input } from "./schemas.js";
 import { isInference, unsupportedProvider } from "./usage.js";
 
@@ -395,10 +402,7 @@ const needsQuote = (span: Observation) => {
 
   if (validId(name)) {
     if (!skip.has(name) && !isInference(name)) {
-      const label = JSON.stringify(name.slice(0, 80)).replaceAll(
-        "Fix:",
-        "Fix\\u003a"
-      );
+      const label = fieldName(name);
 
       return refuse(
         "UnknownOperation",

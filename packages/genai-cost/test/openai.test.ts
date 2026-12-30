@@ -329,6 +329,8 @@ it("uses the actual tier, refusing a risky request when it is absent", () => {
   expect(traced({ "openai.request.service_tier": "default" })).toMatchObject({
     amount: "10",
   });
+  const unset = traced({ "openai.request.service_tier": null });
+  expect(isBill(unset) && unset.notReported).toContain("service_tier");
   const absent = traced({ "openai.request.service_tier": "auto" });
   expect(isBill(absent) && absent.notReported).toContain("service_tier");
   expect(traced({ "openai.api.type": "another" })).toBe("UnsupportedUsage");
@@ -577,6 +579,7 @@ const withMetadata = (extra: Input["usage"]): Input => ({
 it("keeps ordinary metadata unread but names risky span attributes", () => {
   const metadata = {
     "container.id": "private",
+    "container.name": "private",
     "k8s.container.name": "private",
     "gen_ai.request.background": false,
     "user.frontier": "private",
@@ -594,6 +597,10 @@ it("keeps ordinary metadata unread but names risky span attributes", () => {
     "openai.response.service_tier",
     "gen_ai.usage.audio.output_tokens",
     "vendor.containers",
+    "openai.container.id",
+    "code_interpreter.container.id",
+    "container.memory",
+    "vendor.container.name",
     "gen_ai.usage.future_tokens",
     "cacheWriteTokens",
     "x.file_search",
@@ -611,6 +618,29 @@ it("keeps ordinary metadata unread but names risky span attributes", () => {
     expect(message).toContain(key);
     expect(message).not.toContain("PRIVATE");
   }
+});
+
+it("bounds and escapes untrusted field names in refusal messages", () => {
+  const prefix = "x".repeat(80);
+  const name = prefix + "hidden".repeat(900);
+  const usage = response(1, 0, 0, 0);
+  const invalid = { ...call(usage), [name]: "PRIVATE" };
+
+  for (const request of [invalid, call({ ...usage, [name]: "PRIVATE" })]) {
+    const failure = quote(request);
+    const message = Result.isFailure(failure) && failure.failure.message;
+    expect(message).toContain(prefix);
+    expect(message).not.toContain("hidden");
+    expect(message).not.toContain("PRIVATE");
+  }
+
+  const failure = quote(
+    withMetadata({ "usage.\u202E\u2028\u2029": "PRIVATE" })
+  );
+
+  expect(Result.isFailure(failure) && failure.failure.message).toContain(
+    "usage.\\u202e\\u2028\\u2029"
+  );
 });
 
 it("names unsupported raw fields without returning values", () => {

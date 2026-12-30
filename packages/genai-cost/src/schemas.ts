@@ -7,8 +7,16 @@ import {
   SchemaIssue,
 } from "effect";
 
+const shortName = (name: string) => name.slice(0, 80);
+
 export const fieldName = (name: string) =>
-  JSON.stringify(name).replaceAll("Fix:", "Fix\\u003a");
+  JSON.stringify(shortName(name))
+    .replaceAll("Fix:", "Fix\\u003a")
+    .replaceAll(
+      /[\p{Bidi_Control}\u2028\u2029]/gu,
+      (character: string) =>
+        `\\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`
+    );
 
 const issues = SchemaIssue.makeFormatterStandardSchemaV1({
   leafHook: () => "",
@@ -28,7 +36,7 @@ export const malformed = (error: Schema.SchemaError) => {
       Predicate.isString(key) &&
       /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(key)
     ) {
-      location += location === "" ? key : `.${key}`;
+      location += location === "" ? shortName(key) : `.${shortName(key)}`;
     } else {
       location += `[${fieldName(String(key))}]`;
     }

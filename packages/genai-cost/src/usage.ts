@@ -353,10 +353,16 @@ const billingKey = (key: string) =>
   key.replaceAll(/(?<=[a-z])(?=[A-Z])/gu, "_");
 
 const openAiBilling = (key: string) => {
-  const name = key.replace(/(?:^|\.)container\.(?:id|name)$/iu, "");
+  if (
+    key === "container.id" ||
+    key === "container.name" ||
+    key === "k8s.container.name"
+  ) {
+    return false;
+  }
 
   return /(?:^|[^a-z0-9])(?:tier|geo|speed|background|fed_?ramp|private_inference|regional_processing|file_search|containers?|server_tool_use)(?:$|[^a-z0-9])/iu.test(
-    billingKey(name)
+    billingKey(key)
   );
 };
 
@@ -407,6 +413,7 @@ const openAiField = (
   if (key === "openai.request.service_tier") {
     if (
       Predicate.isNullish(usage["openai.response.service_tier"]) &&
+      value !== null &&
       value !== "auto" &&
       value !== "default"
     ) {
