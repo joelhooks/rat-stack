@@ -37,7 +37,7 @@ import { InvestigationStarted } from "./investigation-started.event.ts";
 import { NotFound } from "./not-found.rejection.ts";
 import { NoteDecision } from "./note-decision.command.ts";
 import { OpenDecision } from "./open-decision.command.ts";
-import { editDecision, requireChatEdit } from "./person-edit.ts";
+import { editDecision, requireChatChange } from "./person-edit.ts";
 import { ProgressReported } from "./progress-reported.event.ts";
 import { ProposeDecision } from "./propose-decision.command.ts";
 import { ReleaseAnswer } from "./release-answer.command.ts";
@@ -306,17 +306,21 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
   if (command.close === true) {
     yield* unanswered(record);
 
-    if (cardRevision !== record.cardRevision) {
-      return yield* new SubmissionConflict({ record });
-    }
-
-    const saidInChat = yield* requireChatEdit(
+    const saidInChat = yield* requireChatChange(
+      "sideChatClose",
       actor,
       state,
       record,
       provenance,
       body
     );
+
+    if (
+      cardRevision !== record.cardRevision ||
+      command.contentChangedAt !== record.contentChangedAt
+    ) {
+      return yield* new SubmissionConflict({ record });
+    }
 
     return [
       new DecisionNoted({

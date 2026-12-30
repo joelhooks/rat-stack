@@ -7,7 +7,12 @@ import { PersonTap } from "../src/values.ts";
 import { cardId, draft, open, submit } from "./fixture.ts";
 import { person, startRuntime, switchboard } from "./runtime.ts";
 
-const actor = { ...person, sideChatEdits: true, sideChatAnswers: true };
+const actor = {
+  ...person,
+  sideChatEdits: true,
+  sideChatClose: true,
+  sideChatAnswers: true,
+};
 
 const message = (messageId: string) =>
   PersonTap.make({
@@ -89,6 +94,74 @@ it.effect(
 );
 
 it.effect(
+  "a correction to why blocks stale withdrawals but not ordinary notes",
+  () =>
+    Effect.gen(function* correctedClose() {
+      const runtime = yield* startRuntime();
+      const editor = yield* runtime.switchboardApi(switchboard);
+
+      const inbox = yield* runtime.personApi({
+        ...person,
+        sideChatClose: true,
+      });
+
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({ need: "decision", why: "2 readers" }),
+      });
+
+      const before = yield* Effect.fromNullishOr(
+        (yield* runtime.cards.get(target)).record
+      );
+
+      yield* runtime.moveTo(2000);
+
+      const correction = yield* editor.TriageDecision(target, {
+        patch: { why: "4000 readers" },
+        personEditsSeen: 0,
+      });
+
+      const current = yield* Effect.fromNullishOr(correction.reply.record);
+      expect(current.cardRevision).toBe(before.cardRevision);
+      expect(current.contentChangedAt).toBe(2000);
+
+      const close = {
+        close: true,
+        body: "Withdraw",
+        idempotencyKey: "close",
+        cardRevision: before.cardRevision,
+        provenance: message("withdraw"),
+      };
+
+      for (const contentChangedAt of [before.contentChangedAt, undefined]) {
+        const refusal = yield* Effect.flip(
+          inbox.NoteDecision(target, { ...close, contentChangedAt })
+        );
+
+        expect(refusal).toHaveProperty("_tag", "SubmissionConflict");
+        expect(refusal).toHaveProperty("record", current);
+      }
+
+      expect((yield* runtime.cards.get(target)).record).toEqual(current);
+
+      const noted = yield* inbox.NoteDecision(target, {
+        body: "Check the list",
+        idempotencyKey: "note",
+        cardRevision: before.cardRevision,
+        provenance: PersonTap.make({ surface: "phone", receiptId: "tap" }),
+      });
+
+      expect(noted.reply.record?.personNotes?.[0]?.body).toBe("Check the list");
+      const fresh = { ...close, contentChangedAt: current.contentChangedAt };
+      const closed = yield* inbox.NoteDecision(target, fresh);
+      expect(closed.reply.record?.closing?.withdrawn).toBe(true);
+      expect(yield* inbox.NoteDecision(target, fresh)).toEqual(closed);
+    })
+);
+
+it.effect(
   "a person can withdraw an unguarded approval but cannot reword it",
   () =>
     Effect.gen(function* approval() {
@@ -123,6 +196,7 @@ it.effect(
       const closed = yield* inbox.NoteDecision(target, {
         body: "Withdraw",
         cardRevision: card.cardRevision,
+        contentChangedAt: card.contentChangedAt,
         provenance,
         idempotencyKey: "close",
         close: true,
@@ -315,6 +389,7 @@ it.effect(
         close: true,
         body: "Withdraw",
         cardRevision: record.cardRevision,
+        contentChangedAt: record.contentChangedAt,
         idempotencyKey: "close",
         provenance: message("new"),
       };
@@ -363,12 +438,40 @@ it.effect(
         ).toHaveProperty("_tag", reason);
       }
 
-      const changed = yield* inbox.EditDecision(target, edit);
+      const editsOnly = yield* runtime.personApi({
+        ...person,
+        sideChatEdits: true,
+      });
+
+      const closeOnly = yield* runtime.personApi({
+        ...person,
+        sideChatClose: true,
+      });
+
+      const closeRefusal = yield* Effect.flip(
+        editsOnly.NoteDecision(target, close)
+      );
+
+      expect(closeRefusal).toHaveProperty("_tag", "Incomplete");
+      expect(closeRefusal).toHaveProperty("missing", [
+        "Closing cards in chat is off. Leave a note for the desk.",
+      ]);
+
+      const editRefusal = yield* Effect.flip(
+        closeOnly.EditDecision(target, edit)
+      );
+
+      expect(editRefusal).toHaveProperty("_tag", "Incomplete");
+      expect(editRefusal).toHaveProperty("missing", [
+        "Chat edits are off. Leave a note for the desk.",
+      ]);
+      const changed = yield* editsOnly.EditDecision(target, edit);
       expect(changed.reply.record?.reversible).toBeUndefined();
       expect(changed.reply.record?.title).toBe("New question");
 
-      const closed = yield* inbox.NoteDecision(target, {
+      const closed = yield* closeOnly.NoteDecision(target, {
         ...close,
+        contentChangedAt: changed.reply.record?.contentChangedAt,
         cardRevision: record.cardRevision + 1,
         provenance: message("withdraw"),
       });

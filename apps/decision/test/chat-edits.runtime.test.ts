@@ -35,6 +35,7 @@ workerd("chat-edits").provider(
         DECISION_PERSON_ACTION_TOKEN: tokens.personAction,
         DECISION_SWITCHBOARD_TOKEN: tokens.switchboard,
         DECISION_SIDE_CHAT_EDITS: "true",
+        DECISION_SIDE_CHAT_CLOSE: "true",
       };
 
       const { send, sockets } = yield* bootDecisions(
@@ -42,7 +43,7 @@ workerd("chat-edits").provider(
       );
 
       expect((yield* send("/person/capabilities", as.person)).text).toContain(
-        '"sideChatEdits":true'
+        '"sideChatEdits":true,"sideChatClose":true'
       );
       const target = "card-1";
       const browser = yield* openSocket(`${sockets}/ws?since=0`, as.person);
@@ -78,13 +79,21 @@ workerd("chat-edits").provider(
         target,
         input: {
           body,
-          cardRevision: 0,
+          cardRevision: card.cardRevision,
+          contentChangedAt: card.contentChangedAt,
           close: true,
           idempotencyKey: "close",
           provenance,
         },
       };
 
+      const missingTime = yield* send(path, as.person, {
+        target,
+        input: { ...close.input, contentChangedAt: undefined },
+      });
+
+      expect(missingTime.status, missingTime.text).toBe(409);
+      expect(missingTime.text).toContain("SubmissionConflict");
       const result = yield* send(path, as.person, close);
       expect(result.status, result.text).toBe(200);
       const frame = yield* browser.next;
