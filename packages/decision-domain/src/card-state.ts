@@ -100,6 +100,7 @@ const standingOf = (record: Card): typeof CardStanding.Type => ({
   releasedAt: record.releasedAt,
   progress: record.progress,
   closing: record.closing,
+  contentChangedAt: record.contentChangedAt,
   createdAt: record.createdAt,
   openedAt: record.openedAt,
   updatedAt: record.updatedAt,
@@ -116,6 +117,7 @@ export const bodyOf = (record: Card): typeof CardBody.Type => ({
   rows: record.rows,
   guard: record.guard,
   threadRef: record.threadRef,
+  reversible: record.reversible,
   sideChatRef: record.sideChatRef,
   bucket: record.bucket,
   need: record.need,
@@ -161,6 +163,21 @@ const freshStanding = (
   updatedAt: createdAt,
 });
 
+const changedForChat = (before: Card, after: typeof CardBody.Type) =>
+  before.contentDigest !== after.contentDigest ||
+  before.guard?.class !== after.guard?.class ||
+  before.specificsHash !== after.specificsHash ||
+  before.reversible?.value !== after.reversible?.value ||
+  before.reversible?.why !== after.reversible?.why ||
+  before.why !== after.why ||
+  before.statusSummary !== after.statusSummary ||
+  before.suggest !== after.suggest ||
+  before.facts?.length !== after.facts?.length ||
+  before.facts?.some(
+    ({ k, v }, index) =>
+      k !== after.facts?.[index]?.k || v !== after.facts?.[index]?.v
+  ) === true;
+
 export const evolveCard = {
   DecisionProposed: (
     state: CardStateValue,
@@ -183,6 +200,7 @@ export const evolveCard = {
         : standingOf(state.record)),
       state: "open",
       openedAt: event.openedAt,
+      contentChangedAt: event.openedAt,
       updatedAt: event.openedAt,
       ...event.body,
     },
@@ -201,6 +219,9 @@ export const evolveCard = {
             ...(event.answersDeskWait === true
               ? deskResponse(state.record, event.triagedAt)
               : undefined),
+            contentChangedAt: changedForChat(state.record, event.body)
+              ? event.triagedAt
+              : state.record.contentChangedAt,
             updatedAt: event.triagedAt,
             ...event.body,
           },

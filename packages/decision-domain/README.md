@@ -11,7 +11,9 @@
 - **Person**: leaves notes, answers, undoes, snoozes, moves a card between buckets and acknowledges bulletins. A person never sees a proposal.
 - **Side chat**: reads one card, adds notes to it and wakes it. The caller names a decision and a thread, and both must match the card's `sideChatRef`. It can't answer, undo, open or close anything.
 
-An answer or an undo needs a signed-in person's tap on the card itself. Words in a chat or a terminal are never an answer, whoever relays them. An agent can open the card, then the person taps it.
+Only Switchboard can mark a decision reversible. A proposal cannot set the mark. A triage that changes the content digest or guard class clears it unless Switchboard supplies it again.
+
+Only a signed-in person can answer or undo. With chat answers enabled, a person can answer an unguarded `decision` with `reversible.value` true in its own thread. T3 sends the exact words in `note` and the thread, message and delegation flag in `provenance.saidInChat`. The message cannot answer this card again, even after undo. Chat answers allow at least 60 seconds to undo. Taps keep the configured window (10 seconds by default). Terminal words do not count.
 
 `Unauthorized` says why: the wrong kind of caller, another desk's card, or work that tried to start inside the undo window.
 

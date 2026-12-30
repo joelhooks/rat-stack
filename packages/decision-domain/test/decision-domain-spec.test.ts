@@ -19,6 +19,9 @@ const hasSolver = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
 const weakened = [
   ["NoteAnswers", "State::guard_was_seen"],
   ["SideChatEndsDeskWait", "State::desk_wait_holds"],
+  ["ChatBypassesGuard", "State::valid_chat"],
+  ["ChatWithoutReversible", "State::valid_chat"],
+  ["ChatReusesMessage", "State::valid_chat"],
   ["PlainNoteWakes", "State::desk_wait_holds"],
   ["CountsProposals", "State::only_open_cards_count"],
   ["DeskOpens", "State::only_switchboard_opens"],
@@ -40,7 +43,7 @@ const weakened = [
 it.layer(Layer.merge(NodeServices.layer, spockLayer), {
   excludeTestServices: true,
 })("Decision domain protocol", (test) => {
-  test.effect("safe exhausts its 1729 distinct states", () =>
+  test.effect("safe exhausts its 3889 distinct states", () =>
     Effect.gen(function* exhaust() {
       const spec = yield* readSpec;
 
@@ -48,7 +51,7 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
         checker.check({ budget, model: "safe", module, spec })
       );
 
-      expect(outcome).toMatchObject({ distinct: 1729, kind: "checked" });
+      expect(outcome).toMatchObject({ distinct: 3889, kind: "checked" });
     })
   );
 

@@ -229,7 +229,12 @@ export const decisionRoutes = ({
     if (call === "GET /person/capabilities") {
       return yield* signedIn(
         ["Person"],
-        Effect.succeed(HttpServerResponse.jsonUnsafe({ personNotes }))
+        Effect.succeed(
+          HttpServerResponse.jsonUnsafe({
+            personNotes,
+            sideChatAnswers: principals.sideChatAnswers === true,
+          })
+        )
       );
     }
 

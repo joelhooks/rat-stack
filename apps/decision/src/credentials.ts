@@ -34,6 +34,7 @@ const names = {
   audience: "CF_ACCESS_AUD",
   teamDomain: "CF_ACCESS_TEAM_DOMAIN",
   emails: "DECISION_PERSON_EMAILS",
+  sideChatAnswers: "DECISION_SIDE_CHAT_ANSWERS",
   personNotes: "DECISION_PERSON_NOTES",
   wakeUrl: "DECISION_WAKE_WEBHOOK_URL",
 } as const;
@@ -60,6 +61,7 @@ const decisionSettings = Effect.all({
   audience: textSetting(names.audience),
   teamDomain: textSetting(names.teamDomain),
   emails: textSetting(names.emails),
+  sideChatAnswers: textSetting(names.sideChatAnswers),
   personNotes: textSetting(names.personNotes),
   wakeUrl: textSetting(names.wakeUrl),
 });
@@ -85,6 +87,7 @@ export interface WakeEndpoint {
 }
 
 export interface DecisionCredentials {
+  readonly sideChatAnswers?: boolean;
   readonly access: Option.Option<AccessCredential>;
   readonly personAction: readonly Redacted.Redacted[];
   readonly switchboard: Secret;
@@ -94,6 +97,7 @@ export interface DecisionCredentials {
 }
 
 export const noCredentials: DecisionCredentials = {
+  sideChatAnswers: false,
   access: Option.none(),
   personAction: [],
   switchboard: Option.none(),
@@ -251,6 +255,7 @@ export const parseCredentials = Effect.fn("DecisionCredentials.parse")(
     ]);
 
     const credentials: DecisionCredentials = {
+      sideChatAnswers: Option.contains(settings.sideChatAnswers, "true"),
       access: yield* parseAccess(settings),
       personAction: [personAction, personActionNext].flatMap(Option.toArray),
       switchboard,
