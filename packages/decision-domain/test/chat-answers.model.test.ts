@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
+import { DecisionActor } from "../src/decision-actor.context.ts";
 import { UndoDecision } from "../src/undo-decision.command.ts";
 import { PersonTap } from "../src/values.ts";
 import { cardId, open, submit } from "./fixture.ts";
@@ -80,6 +81,86 @@ const provenance = PersonTap.make({
 const reversible = { value: true, why: "Can undo" };
 
 const target = cardId;
+
+for (const noted of [false, true]) {
+  it.effect(
+    `a person can answer during ${noted ? "a desk wait" : "an investigation"} and a late chat cannot reopen it`,
+    () =>
+      Effect.gen(function* sleeping() {
+        const runtime = yield* startRuntime();
+        const inbox = yield* runtime.personApi(person);
+        const editor = yield* runtime.switchboardApi(switchboard);
+        yield* runtime.step({
+          actor: switchboard,
+          target,
+          at: 1000,
+          send: open({ need: "decision", sideChatRef: undefined }),
+        });
+        const { threadId } = saidInChat;
+        yield* inbox.SleepForInvestigation(target, {
+          sideChatRef: { environmentId: "env", threadId },
+        });
+        yield* editor.TriageDecision(target, { patch: { reversible } });
+
+        if (noted) {
+          yield* inbox.NoteDecision(target, {
+            body: "Ask first",
+            idempotencyKey: "question",
+            cardRevision: 0,
+            provenance: PersonTap.make({ surface: "t3", receiptId: "tap" }),
+          });
+        }
+
+        const before = yield* Effect.fromNullishOr(
+          (yield* runtime.cards.get(target)).record
+        );
+
+        expect(before.state).toBe("snoozed");
+        expect(before.snoozeReason).toBe(noted ? "later" : "investigating");
+
+        const send = yield* submit({
+          provenance,
+          cardRevision: before.cardRevision,
+          contentDigest: before.contentDigest,
+        });
+
+        expect(yield* runtime.step({ actor, target, at: 2000, send })).toBe(
+          "changed"
+        );
+
+        const after = yield* Effect.fromNullishOr(
+          (yield* runtime.cards.get(target)).record
+        );
+
+        expect(after.state).toBe("answered");
+        expect(after.snoozedUntil).toBeUndefined();
+        expect(after.withDesk).toBeUndefined();
+        expect(after.answer?.executableAt).toBe(62_000);
+
+        const agent = yield* runtime.sideChatApi(
+          DecisionActor.cases.SideChatAgent.make({
+            decisionId: target,
+            threadId,
+          })
+        );
+
+        yield* runtime.moveTo(3000);
+        expect(
+          yield* Effect.flip(
+            agent.WakeDecision(target, {
+              summary: "done",
+              idempotencyKey: "late",
+            })
+          )
+        ).toHaveProperty("_tag", "AlreadyClosed");
+        yield* runtime.moveTo(90_000_000);
+        expect((yield* runtime.cards.get(target)).record?.state).toBe(
+          "answered"
+        );
+        expect(runtime.wakes).toHaveLength(1);
+      })
+  );
+}
 
 it.effect.prop(
   "only enabled, reversible, unguarded decisions take words from the bound chat",

@@ -331,12 +331,14 @@ impl State {
     }
 
     action person_chat(self, guarded: Bool, reversible: Bool) -> State {
-        require self.stage == Open;
+        require self.stage == Open || self.stage == Snoozed;
         require !guarded || BUG == ChatBypassesGuard;
         require reversible || BUG == ChatWithoutReversible;
         require !self.used_message || BUG == ChatReusesMessage;
         Self {
             ..self,
+            with_desk: false,
+            investigating: false,
             used_message: true,
             invalid_chat: self.invalid_chat || guarded || !reversible || self.used_message,
             stage: Answered,
