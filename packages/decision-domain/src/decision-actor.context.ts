@@ -9,6 +9,7 @@ export const DecisionActor = Schema.TaggedUnion({
   SideChatAgent: { decisionId: DecisionId, threadId: Reference },
   Person: {
     personId: PersonId,
+    sideChatEdits: Schema.optional(Schema.Boolean),
     sideChatAnswers: Schema.optional(Schema.Boolean),
   },
 });

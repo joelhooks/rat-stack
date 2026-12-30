@@ -233,6 +233,7 @@ export const decisionRoutes = ({
           HttpServerResponse.jsonUnsafe({
             personNotes,
             sideChatAnswers: principals.sideChatAnswers === true,
+            sideChatEdits: principals.sideChatEdits === true,
           })
         )
       );

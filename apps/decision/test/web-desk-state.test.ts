@@ -7,6 +7,7 @@ import {
 } from "@rat-stack/decision-domain/values";
 import { Arbitrary, DateTime, Effect, Option, Schema } from "effect";
 
+import { changedCopy } from "../src/client/web-desk/copy.ts";
 import { answerFrom, draftFor } from "../src/client/web-desk/draft.ts";
 import type { DraftValue } from "../src/client/web-desk/draft.ts";
 import {
@@ -21,7 +22,9 @@ import {
   undoLeftMs,
   unreadNews,
 } from "../src/client/web-desk/inbox.ts";
+import { initialDesk } from "../src/client/web-desk/model.ts";
 import { snoozeUntil } from "../src/client/web-desk/snooze.ts";
+import { receiveFrame } from "../src/client/web-desk/transitions.ts";
 import {
   answeredCard,
   bulletin,
@@ -250,6 +253,84 @@ it.effect.prop(
         expect(answer.value.submissionKey).toBe("web-desk.session.3");
       }
     })
+);
+
+it.effect(
+  "a chat edit from 2 to 4000 readers discards picks but not the typed note",
+  () =>
+    Effect.gen(function* staleChoice() {
+      const card = yield* makeCard("card-1", {
+        need: "decision",
+        why: "2 readers",
+      });
+
+      const draft = {
+        ...draftFor({}, card),
+        choice: "approve",
+        note: "Double check.",
+      };
+
+      const model = {
+        ...initialDesk,
+        inbox: applyFrame(emptyInbox, snapshot(1, [card])),
+        drafts: { [card.id]: draft },
+      };
+
+      const edited = {
+        ...card,
+        why: "4000 readers",
+        cardRevision: card.cardRevision + 1,
+      };
+
+      const next = receiveFrame(model, snapshot(2, [edited]), 2000);
+      expect(next.notices[card.id]).toBe(changedCopy);
+      expect(draftFor(next.drafts, edited)).toMatchObject({
+        choice: null,
+        note: draft.note,
+      });
+      expect(
+        Option.getOrThrow(answerFrom(edited, draft, "session")).cardRevision
+      ).toBe(card.cardRevision);
+    })
+);
+
+it.effect("notes, progress and snoozes leave unsubmitted picks alone", () =>
+  Effect.gen(function* noEdit() {
+    const card = yield* makeCard("card-1");
+
+    const draft = {
+      ...draftFor({}, card),
+      choice: "approve",
+      note: "Keep this.",
+    };
+
+    const model = {
+      ...initialDesk,
+      inbox: applyFrame(emptyInbox, snapshot(1, [card])),
+      drafts: { [card.id]: draft },
+    };
+
+    for (const changes of [
+      {
+        personNotes: [
+          {
+            noteId: "a".repeat(64),
+            receiptId: "note",
+            at: 2000,
+            body: "More info",
+            cardRevision: 0,
+          },
+        ],
+      },
+      { progress: { sequence: 1, stage: "in_progress" } },
+      { state: "snoozed", snoozedUntil: 9000, snoozeReason: "later" },
+    ] as const) {
+      const updated = { ...card, ...changes, updatedAt: 2000 };
+      const next = receiveFrame(model, snapshot(2, [updated]), 2000);
+      expect(next.notices[card.id]).toBeUndefined();
+      expect(draftFor(next.drafts, updated)).toEqual(draft);
+    }
+  })
 );
 
 it.effect("drops picks but keeps the note when the question changes", () =>

@@ -219,7 +219,7 @@ tester.run("landmines/no-test-doubles", noTestDoubles, {
     `${js} test('x', () => { Object.defineProperty(request, 'cf', { value: edge }); });`,
     `${js} test('x', () => { Object.assign(globalThis, { __probe: bindings }); });`,
     `${js} test('x', () => { const vi = { fn: (f) => f }; vi.fn(() => 1); });`,
-    `import { vi } from "./clock.ts"; vi.fn(() => 1); vi.stubGlobal('fetch', canned);`,
+    `import { vi } from "./clock.ts"; vi.fn(() => 1); vi.stubGlobal('fetch', canned); vi.stubEnv("MODE", "dev");`,
     {
       code: "globalThis.fetch = instrumentedFetch;",
       filename: "apps/site/src/asset-deployment.ts",
@@ -227,6 +227,10 @@ tester.run("landmines/no-test-doubles", noTestDoubles, {
     'import { mock } from "./fixtures.ts"; mock(Store, {});',
   ],
   invalid: [
+    ...[
+      `${js} vi.stubEnv("MODE", "dev");`,
+      `import { vi as v } from "vitest"; v.stubEnv("MODE", undefined);`,
+    ].map((code) => reported(code, "environment")),
     ...[
       `${js} test('x', () => { const save = vi.fn(() => 'saved'); });`,
       `${js} test('x', () => { const save = vi.fn(async () => ({ ok: true })); });`,

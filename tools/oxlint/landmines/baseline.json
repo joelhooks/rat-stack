@@ -17,12 +17,12 @@
   ],
   "apps/decision/vitest.config.ts": [
     {
-      "budget": ["config", ["test"], "hookTimeout", "30000"],
-      "reason": "Suite hook allowance for booting the bundled DecisionWorker in local workerd."
+      "budget": ["config", ["test"], "hookTimeout", "90000"],
+      "reason": "Starts a real Worker; a loaded CI machine took 32 seconds."
     },
     {
-      "budget": ["config", ["test"], "testTimeout", "30000"],
-      "reason": "Suite test allowance for the DecisionWorker cold boot, D1 migration, a real undo window and socket round trips."
+      "budget": ["config", ["test"], "testTimeout", "90000"],
+      "reason": "Starts a real Worker; a loaded CI machine took 32 seconds."
     }
   ],
   "apps/infra/test/retention.test.ts": [
@@ -655,6 +655,12 @@
     {
       "budget": ["config", ["test"], "testTimeout", "30000"],
       "reason": "Suite test allowance for SQLite and PGlite migrations, startup, and queries."
+    }
+  ],
+  "packages/decision-domain/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "30000"],
+      "reason": "Suite test allowance for random card histories, which passed 5 seconds on a shared CI runner."
     }
   ],
   "packages/deploy/test/schema-import.test.ts": [

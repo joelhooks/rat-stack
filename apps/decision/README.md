@@ -24,9 +24,17 @@ Each caller's routes serve one Domain Api in two ways:
 - **JSON:** `POST /person/SubmitDecision` with `{ "target": "card-1", "input": { … } }`. Send reads such as `ListInbox` by `POST` or `QUERY` with `{ "input": { … } }`. A refusal keeps its own status.
 - **Typed client:** `PersonApi.clientHttp("https://decision.ratcode.app/person")`. Set the `authorization` header on the `HttpClient`. The fence reads HTTP headers, so a token passed in the call's own `headers` option is refused.
 
+## Chat edits and withdrawals
+
+Leave `DECISION_SIDE_CHAT_EDITS=false` until the sync respects person edits and the watcher handles withdrawals, including recovery from `/export`. Turning it off stops new edits and withdrawals independently of answers. Keep both chat switches off on older builds.
+
+Read `sideChatEdits` from `GET /person/capabilities`. Only the person API accepts `POST /person/EditDecision` and `POST /person/NoteDecision` with `close: true`. The chat server must verify who wrote the message, that it follows `contentChangedAt`, and that the person explicitly asked for the change. Never treat a bare yes as a withdrawal.
+
+The watcher must deliver the note's `withdrawalNotice` and `withdrawn: true` with the quote, even after a reconnect. A closed card authorizes nothing. A desk can ask again on a new card.
+
 ## Person notes
 
-`GET /person/capabilities` returns `{"personNotes":false}` unless the deploy sets `DECISION_PERSON_NOTES=true`. This controls button visibility only. The person can always call `POST /person/NoteDecision` with `target` and an `input` containing `body`, `cardRevision`, `idempotencyKey` and `provenance` (a PersonTap). Retry with the same key and exact text.
+`GET /person/capabilities` reports `personNotes: false` unless the deploy sets `DECISION_PERSON_NOTES=true`. This controls button visibility only. The person can always call `POST /person/NoteDecision` with `target` and an `input` containing `body`, `cardRevision`, `idempotencyKey` and `provenance` (a PersonTap). Retry with the same key and exact text.
 
 Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is in the snoozed view. The index stores `DecisionNoted`; live clients see `DecisionAnnotated`. Consumers should deduplicate by `noteId`, including after a snapshot. The web desk labels the person's words “You”. Turning the setting off hides the button without removing saved notes. After the first note is saved, never roll the Worker back to a build that cannot read `DecisionNoted`. Turning off the switch does not make that rollback safe.
 
