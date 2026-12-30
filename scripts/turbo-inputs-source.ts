@@ -433,6 +433,9 @@ const parameterizedReadBoundaries = new Map(
       "Admission ledger and receipt sink write to a caller-selected local persistence path"
     ),
     "packages/judge-router/test/node.test.ts": temporary(),
+    "packages/genai-cost/test/trace-spec.test.ts": hashed(
+      "packages/genai-cost/spec/TraceCost.spock"
+    ),
     "packages/judge-router/test/admission-spec.test.ts": hashed(
       "packages/judge-router/spec/JudgeAdmission.spock"
     ),

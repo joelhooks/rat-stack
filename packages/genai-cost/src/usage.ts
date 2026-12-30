@@ -119,6 +119,8 @@ const impossible = () =>
 
 const operations = new Set(["chat", "generate_content", "text_completion"]);
 
+export const isInference = (name: string) => operations.has(name);
+
 const parseRaw = (request: Input) => {
   const notReported: string[] = [];
   const fields = Object.entries(request.usage);
@@ -219,7 +221,7 @@ const parseSpan = (request: Input) => {
     return impossible();
   }
 
-  if (!operations.has(span["gen_ai.operation.name"])) {
+  if (!isInference(span["gen_ai.operation.name"])) {
     return refuse(
       "NotInference",
       "This operation is not a supported inference",

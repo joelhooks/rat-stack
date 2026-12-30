@@ -1,4 +1,4 @@
-# Price one text inference
+# Price a text inference or a whole trace
 
 `gen_ai_cost` answers one question: what do these four token counts cost at the rates I supplied? `quote` returns an Effect `Result`; the `genAiCost` capability raises the same `CostRefused` in its failure channel. `reason` is machine-readable. No network, built-in prices, storage or app mount. No principal gains a CLI, HTTP, MCP, RPC, Code Mode or WebMCP entry here.
 
@@ -44,12 +44,57 @@ With `format: "anthropic"` and `version: "2026-10-21"`, the equivalent `usage` i
 
 ## What the caller must know
 
-- Supply the final Anthropic Messages usage object or the flat attributes of one successful `chat`, `generate_content` or `text_completion` inference. Send no prompts. Only `anthropic` spans are supported. The reported model must agree with the caller. `modelSource` records `response`, `request` or `caller`, in that order of preference. `unreadAttributes` lists unused span keys, never their values. No agent spans, traces, retry reconciliation, partial streaming updates or raw OpenAI usage. The caller must establish that the usage is text-only. Missing modality information cannot prove that. Text and JSON output are supported. Positive audio or image counts, speech, unknown usage breakdowns and inconsistent counts are refused. A reported text breakdown must agree with its corresponding text-only total.
+- Supply the final Anthropic Messages usage object or the flat attributes of one successful `chat`, `generate_content` or `text_completion` inference. Send no prompts. Only `anthropic` spans are supported. The reported model must agree with the caller. `modelSource` records `response`, `request` or `caller`, in that order of preference. `unreadAttributes` lists unused span keys, never their values. Use `quoteTrace` below for traces and retries. Neither entry accepts partial streaming updates or raw OpenAI usage. The caller must establish that the usage is text-only. Missing modality information cannot prove that. Text and JSON output are supported. Positive audio or image counts, speech, unknown usage breakdowns and inconsistent counts are refused. A reported text breakdown must agree with its corresponding text-only total.
 - Raw `iterations` can be absent, null or empty. Nonempty iterations can mix compaction and model usage. A non-null `fallback_credit` can change the charge. Both cases are refused. An unknown raw field is listed in `notReported` if null, otherwise the refusal names it.
 - Choose `missingCache: "refuse"` unless you know missing or null cache counts mean zero. Only then use `"zero"`. The result repeats the policy and lists each substitution in `assumedZero`. Neither policy fills missing input or output.
 - For positive writes supply an exact matching `write` rate by duration. A raw `cache_creation` split must sum to the write count and cannot have two positive durations. Without the split (including every span), provide a verified `writeDuration` of `"5m"` or `"1h"`. A conflicting duration fails. Check `durationSource` and `writeDuration` on the result. Zero writes need no rate.
 - Rates are **picounits per token** (10⁻¹² of the named currency). Rates that do not fit whole picounits are refused, never rounded. Counts and rates are nonnegative safe integers. Multiplication and addition use `bigint`; `amount` is a decimal integer string for JSON, never rounded. Zero usage or explicit zero rates can yield zero. The selected `price` is returned. Use one currency and one entry per provider/model on a given day. Intervals are `[from, until)` calendar dates. The entire table must have valid nonoverlapping intervals, a three-letter uppercase currency and HTTP(S) source URLs. The caller verifies provenance, eligibility, contract discounts, context thresholds and whether the rates are exact in this unit. No interpolation, conversion or fallback.
 - `notReported` lists absent or null `service_tier`, `speed`, `inference_geo` and `server_tool_use`. Absence is not evidence of standard pricing. Only reported `standard` tier and speed and `global` region are supported. Batch, priority, fast, other regions and unrecognized values are refused. Positive web searches, code execution and unknown tool counts are refused; Anthropic web fetches add no fee beyond tokens. This is a token quote, not an invoice.
+
+## Price one complete trace
+
+`quoteTrace` returns a `Result`. The unmounted `gen_ai_trace_cost` capability (`genAiTraceCost`) raises the same `TraceRefused` on failure. No app, principal or surface gets access. The input is a projection, not an OTLP dump. Group by trace first. Put the ID once on the envelope and supply only flat attributes (scalars or arrays of scalars). Keep prompts and answers out. A span has `spanId`, optional `parentId`, `attributes` and optionally `model`, `writeDuration` and `status` (`ok`, `failed` or `unfinished`). A missing parent field means a root, not a broken link. All calls must share a pricing day.
+
+```ts
+import { quoteTrace } from "@rat-stack/genai-cost";
+
+const attributes = {
+  "gen_ai.operation.name": "chat",
+  "gen_ai.provider.name": "anthropic",
+  "gen_ai.request.model": "mock-alto",
+  "gen_ai.response.id": "completion-1",
+  "gen_ai.usage.input_tokens": 10,
+  "gen_ai.usage.output_tokens": 0,
+  "gen_ai.usage.cache_read.input_tokens": 9,
+  "gen_ai.usage.cache_write.input_tokens": 0,
+};
+
+const trace = quoteTrace({
+  traceId: "one",
+  complete: true,
+  date: "2026-06-01",
+  version: "v0.1.0",
+  missingCache: "refuse",
+  prices,
+  spans: [
+    { spanId: "gateway", parentId: "client", attributes },
+    { spanId: "client", attributes },
+  ],
+});
+```
+
+With `prices` from the first example this costs 19 picounits, not 38. The result lists every delivery by span ID. The smallest ID for a completion is `billed`. A `duplicate` points to that ID in `of`. Identical redeliveries of nonbillable spans point to their first copy. All other nonbillable spans are `notBillable`. Billed rows retain `unreadAttributes` (names only), `notReported`, `modelSource` and `durationSource` from `quote`. No prompt or answer values leave the function. `CallRefused` carries the original refusal in `call` and the affected ID in `spanIds`.
+
+- Ordinary spans keep their place in the tree but add no cost. Without an operation, the only GenAI keys we allow are [conversation ID, lines 112–128](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/registry/attributes/gen-ai.md#L112-L128) and [prompt name, line 36](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/registry/attributes/gen-ai.md#L36). This metadata exception is our policy. Other GenAI keys without a valid operation trigger `InvalidOperation`. An unsupported name triggers `UnknownOperation`.
+- Declare `complete: true` only after delivery settles and you know every model call made has a span. Conflicting copies, missing parents, cycles, no billable calls and mixed currencies refuse. Failed attempts with final usage count. An open web request or cancelled tool without usage does not block pricing. An unfinished stream may have partial counts, so it refuses even with usage.
+- For a known free retry, supply `uncharged: ["attempt-1"]` with the actual span ID. List only an inference with no usage (including a dropped, unfinished attempt) or a usage-free agent without descendant calls. A free attempt counts as a call with zero tokens under its agent. A summary reporting nonzero usage still needs a billed descendant, even with `agentTotals: "unchecked"`. Unknown IDs, even partial usage, a billed copy of the same response or a listed agent with calls refuse. The result marks the first delivery `uncharged`. A false declaration can hide a charge. If all calls are free the result is `NoCalls`, not a zero quote.
+- The [aggregation guidance, lines 23–50](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-token-metrics.md#L23-L50) warns about agent totals and gateway layers. Only the three text operations above can add charges. We skip agent, workflow, runner, tool, planning and other known non-inference operations including `fetch_response` ([registry, lines 494–516](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/registry/attributes/gen-ai.md#L494-L516)). Unsupported inference types and unknown operations refuse.
+- The [registry, line 57](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/registry/attributes/gen-ai.md#L57) identifies a completion by response ID. We group by provider and that ID. Layers must agree on model, normalized token buckets and write duration. An inference nested under another must match its response ID, even through intervening spans. A single inference needs no ID. With several, `missingResponse` defaults to `refuse`. Use `separate` only if each anonymous span is a distinct call, including from every identified call. `separateSpans` lists the affected IDs. A false assertion can bill one call twice. **Every layer must report the same response ID.** Different IDs on sibling spans mean separate charges, as with retries. A gateway that issues its own ID beside the client span can bill one call twice. Without an independent check the code cannot tell.
+- [Agent spans, lines 250–251](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-agent-spans.md#L250-L251) recommend input and output counts. **Inclusive nesting is our rule**, not a spec guarantee. Every `invoke_agent` needs a call below it even when it reports no usage, unless explicitly exempted. [The agent convention, lines 188–199](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-agent-spans.md#L188-L199) assigns model-driven control flow to this operation. Every nonbillable span reporting usage except `fetch_response` also needs descendant calls. Each summary checks each reported input, output, cache read or cache write total against distinct completions anywhere below it. Other usage fields refuse. `AgentMismatch.difference` shows the attribute and both exact counts. `agentTotals` defaults to `inclusive`. If a framework reports only direct calls, use `unchecked` only with independent evidence of complete delivery. Otherwise a lost retry can disappear from the price. Neither totals nor ID policy waives conflicts or broken links.
+
+Also refused: one layer missing usage when another reports it, an alias against a dated model name, and [multiple server-side calls below one client inference, lines 58–60](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/client-inference.md#L58-L60) with different IDs. Agent reasoning and text subtotals refuse under the default inclusive check.
+
+The price table is indexed once. The graph walk is iterative. Subtrees merge the smaller completion set into the larger, so a deep chain does not rescan its descendants at every level.
 
 ## Source boundaries
 
@@ -62,9 +107,13 @@ Read 2026-12-29.
 
 ## Remove the cartridge
 
-Remove the caller’s dependency and `packages/genai-cost`. Drop the unmounted entry in `scripts/cartridge-seams.ts`, the Lean reader in `scripts/turbo-inputs-source.ts` and the two package tasks in `turbo.json`. Refresh the lockfile. No app or resource needs a replacement.
+Remove the caller’s dependency and `packages/genai-cost`. Drop the unmounted entry in `scripts/cartridge-seams.ts`, the trace and Lean readers in `scripts/turbo-inputs-source.ts`, the TraceCost entries in `SPEC.md` and corresponding counts in the ledger and site tests and the two package tasks in `turbo.json`. Refresh the lockfile. No app or resource needs a replacement.
 
 ## Evidence
+
+[TraceCost](spec/TraceCost.spock) explored 6,600 states at depth 15. An outer agent encloses one unit call in an inner agent and an optional retry. Agent totals may be absent. The first client can arrive twice. A sibling or nested gateway may omit the ID or report two units instead of one. A nested gateway can rewrite the ID. The exporter can deliver out of order or lose spans. The model checks call identities and total price separately. Seven weakened rules and two false declarations each produce a counterexample.
+
+The model assumes loss leaves a missing parent, empty agent or discrepancy in an inclusive total. It cannot detect silent loss without a witness, reused IDs, sibling ID rewrites or offsetting errors. The [TypeScript tests](test/trace.test.ts) cover the actual schema, exemptions, statuses, rates and metadata. Generated cases vary up to 12 original calls, layer conflicts, missing IDs and malformed observations. They do not prove correspondence with Spock.
 
 These five proofs run in the package gate. Like Mailwatch’s proofs, they are outside the `SPEC.md` law ledger and the site’s theorem count.
 
