@@ -42,6 +42,7 @@ export const TraceRequest = Schema.Struct({
   missingCache: Request.fields.missingCache,
   missingResponse: Schema.optionalKey(ResponsePolicy),
   agentTotals: Schema.optionalKey(AgentPolicy),
+  uncharged: Schema.optionalKey(Schema.Array(id)),
 });
 
 type Trace = typeof TraceRequest.Type;
@@ -53,9 +54,14 @@ const Disposition = Schema.Union([
     amount: Quote.fields.amount,
     buckets: Quote.fields.buckets,
     assumedZero: Quote.fields.assumedZero,
+    unreadAttributes: Quote.fields.unreadAttributes,
+    notReported: Quote.fields.notReported,
+    modelSource: Quote.fields.modelSource,
+    durationSource: Quote.fields.durationSource,
   }),
   Schema.Struct({ spanId: id, kind: Schema.Literal("duplicate"), of: id }),
   Schema.Struct({ spanId: id, kind: Schema.Literal("notBillable") }),
+  Schema.Struct({ spanId: id, kind: Schema.Literal("uncharged") }),
 ]);
 
 export const TraceQuote = Schema.Struct({
@@ -94,6 +100,18 @@ const messages = {
     "Several observations could describe one completion",
     "supply `gen_ai.response.id` or verify the calls are separate",
   ],
+  UnknownOperation: [
+    "Unsupported operation",
+    "supply a supported `gen_ai.operation.name`",
+  ],
+  InvalidUncharged: [
+    "The exemption is not a usage-free inference or a usage-free agent without calls",
+    "remove the conflicting ID from `uncharged`",
+  ],
+  Unfinished: [
+    "An unfinished span may report partial usage",
+    "supply final usage and update `status`",
+  ],
   InvalidOperation: [
     "A GenAI span lacks a valid operation name",
     "supply a nonempty `gen_ai.operation.name`",
@@ -115,12 +133,12 @@ const messages = {
     "supply final `gen_ai.usage` counts even for failed attempts",
   ],
   NoCalls: [
-    "There are no inference spans",
+    "There are no billable calls, either none were reported or all were declared uncharged",
     "include the underlying `chat`, `generate_content` or `text_completion` calls",
   ],
   AgentWithoutCalls: [
-    "An agent reports usage without any underlying calls",
-    "include the call spans below `invoke_agent`",
+    "An agent or usage summary has no underlying calls",
+    "include the descendant call spans in `spans`",
   ],
   InvalidAgentUsage: [
     "Agent usage is not a supported token count",
@@ -160,14 +178,15 @@ export class TraceRefused extends Schema.TaggedError<
 const refuse = (
   reason: keyof typeof messages,
   spanIds: readonly string[] = [],
-  details: { difference?: typeof Difference.Type } = {}
+  details: { difference?: typeof Difference.Type } = {},
+  why: string = messages[reason][0]
 ) =>
   Result.fail(
     new TraceRefused({
       reason,
       spanIds,
       ...details,
-      message: `Trace refused (${reason}). ${messages[reason][0]}. Fix: ${messages[reason][1]}.`,
+      message: `Trace refused (${reason}). ${why}. Fix: ${messages[reason][1]}.`,
     })
   );
 
@@ -355,21 +374,100 @@ const sameCharge = (
   first.buckets.write === bill.buckets.write &&
   first.buckets.output === bill.buckets.output;
 
+const hasUsage = (span: Observation) =>
+  Object.keys(span.attributes).some((key) => key.startsWith("gen_ai.usage."));
+
 const needsQuote = (span: Observation) => {
   const name = operation(span);
 
   if (validId(name)) {
+    if (!skip.has(name) && !isInference(name)) {
+      const label = JSON.stringify(name.slice(0, 80)).replaceAll(
+        "Fix:",
+        "Fix\\u003a"
+      );
+
+      return refuse(
+        "UnknownOperation",
+        [span.spanId],
+        {},
+        `Unsupported operation ${label}`
+      );
+    }
+
     return Result.succeed(!skip.has(name));
   }
 
-  return Object.keys(span.attributes).some((key) => key.startsWith("gen_ai."))
+  return Object.keys(span.attributes).some(
+    (key) =>
+      key.startsWith("gen_ai.") &&
+      key !== "gen_ai.conversation.id" &&
+      key !== "gen_ai.prompt.name"
+  )
     ? refuse("InvalidOperation", [span.spanId])
     : Result.succeed(false);
 };
 
+const validateExemptions = (trace: Trace, spans: readonly Observation[]) =>
+  Result.gen(function* exemptions() {
+    const uncharged = new Set(trace.uncharged);
+    const remaining = new Set(uncharged);
+    const exemptResponses = new Set<string>();
+
+    for (const span of spans) {
+      const listed = uncharged.has(span.spanId);
+      const usage = hasUsage(span);
+      const call = inference(span);
+
+      if (span.status === "unfinished" && !(listed && call && !usage)) {
+        return yield* refuse("Unfinished", [span.spanId]);
+      }
+
+      if (!listed) {
+        continue;
+      }
+
+      remaining.delete(span.spanId);
+
+      if (usage || (!call && operation(span) !== "invoke_agent")) {
+        return yield* refuse("InvalidUncharged", [span.spanId]);
+      }
+
+      const rid = response(span);
+
+      if (call && rid !== undefined) {
+        if (!validId(rid)) {
+          return yield* refuse("InvalidResponse", [span.spanId]);
+        }
+
+        exemptResponses.add(rid);
+      }
+    }
+
+    if (remaining.size) {
+      return yield* refuse("InvalidUncharged", [...remaining].toSorted());
+    }
+
+    for (const span of spans) {
+      const rid = response(span);
+
+      if (
+        inference(span) &&
+        !uncharged.has(span.spanId) &&
+        validId(rid) &&
+        exemptResponses.has(rid)
+      ) {
+        return yield* refuse("InvalidUncharged", [span.spanId]);
+      }
+    }
+
+    return uncharged;
+  });
+
 const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
   Result.gen(function* reconcile() {
     const rates = ratesOn(trace);
+    const uncharged = yield* validateExemptions(trace, spans);
     const calls = new Map<string, typeof Quote.Type>();
     const owners = new Map<string, string>();
     const responses = new Map<string, string>();
@@ -382,7 +480,7 @@ const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
       const { spanId } = span;
       const billable = yield* needsQuote(span);
 
-      if (!billable) {
+      if (!billable || uncharged.has(spanId)) {
         continue;
       }
 
@@ -442,6 +540,7 @@ const priceCalls = (trace: Trace, spans: readonly Observation[]) =>
       currency,
       calls,
       owners,
+      uncharged,
       separateSpans,
     };
   });
@@ -461,11 +560,16 @@ type Ledger = Result.Result.Success<ReturnType<typeof priceCalls>>;
 const add = (tree: Subtree, owner: string, ledger: Ledger) => {
   const bill = ledger.calls.get(owner);
 
-  if (!bill || tree.ids.has(owner)) {
+  if (tree.ids.has(owner)) {
     return;
   }
 
   tree.ids.add(owner);
+
+  if (!bill) {
+    return;
+  }
+
   const { fresh, read, write, output } = bill.buckets;
   tree.input += BigInt(fresh) + BigInt(read) + BigInt(write);
   tree.read += BigInt(read);
@@ -495,10 +599,6 @@ const checkAgent = (span: Observation, tree: Subtree, unchecked: boolean) =>
     for (const attribute of Object.keys(span.attributes).toSorted()) {
       if (!attribute.startsWith("gen_ai.usage.")) {
         continue;
-      }
-
-      if (!tree.ids.size) {
-        return yield* refuse("AgentWithoutCalls", [span.spanId]);
       }
 
       if (unchecked) {
@@ -543,7 +643,23 @@ const checkAgents = (
         add(tree, owner, ledger);
       }
 
-      if (operation(span) === "invoke_agent") {
+      const name = operation(span);
+
+      if (ledger.uncharged.has(span.spanId)) {
+        if (inference(span)) {
+          add(tree, span.spanId, ledger);
+        } else if (tree.ids.size) {
+          return yield* refuse("InvalidUncharged", [span.spanId]);
+        }
+      } else if (
+        owner === undefined &&
+        name !== "fetch_response" &&
+        (name === "invoke_agent" || hasUsage(span))
+      ) {
+        if (!tree.ids.size) {
+          return yield* refuse("AgentWithoutCalls", [span.spanId]);
+        }
+
         yield* checkAgent(span, tree, unchecked);
       }
 
@@ -552,6 +668,8 @@ const checkAgents = (
         pending.set(span.parentId, parent ? merge(parent, tree, ledger) : tree);
       }
     }
+
+    return true;
   });
 
 const dispositions = (sorted: Observation[], ledger: Ledger) => {
@@ -565,15 +683,38 @@ const dispositions = (sorted: Observation[], ledger: Ledger) => {
     }
 
     seen.add(spanId);
+
+    if (ledger.uncharged.has(spanId)) {
+      return { spanId, kind: "uncharged" };
+    }
+
     const bill = ledger.calls.get(spanId);
 
     if (!bill) {
       return { spanId, kind: "notBillable" };
     }
 
-    const { amount, buckets, assumedZero } = bill;
+    const {
+      amount,
+      buckets,
+      assumedZero,
+      unreadAttributes,
+      notReported,
+      modelSource,
+      durationSource,
+    } = bill;
 
-    return { spanId, kind: "billed", amount, buckets, assumedZero };
+    return {
+      spanId,
+      kind: "billed",
+      amount,
+      buckets,
+      assumedZero,
+      unreadAttributes,
+      notReported,
+      modelSource,
+      durationSource,
+    };
   });
 };
 

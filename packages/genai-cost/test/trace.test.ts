@@ -267,7 +267,10 @@ it("names the assumptions and never waives contradictory evidence", () => {
         }),
         ...policy,
       })
-    ).toMatchObject({ reason: "MissingUsage", spanIds: ["b"] });
+    ).toMatchObject({
+      reason: status === "unfinished" ? "Unfinished" : "MissingUsage",
+      spanIds: ["b"],
+    });
   }
 });
 
@@ -374,21 +377,285 @@ it("rejects conflicting IDs, rates and layers without returning content", () => 
   expect(
     result(request({ ...first, parentId: "b" }, { ...second, parentId: "a" }))
   ).toMatchObject({ reason: "Cycle" });
+});
 
-  const ignored = [
+it("requires calls under agents and non-fetch usage summaries", () => {
+  const remote = {
+    spanId: "remote",
+    attributes: { [operation]: "invoke_agent" },
+  };
+
+  expect(result(request(remote, first))).toMatchObject({
+    reason: "AgentWithoutCalls",
+  });
+  expect(
+    result({ ...request(remote, first), agentTotals: "unchecked" })
+  ).toMatchObject({ reason: "AgentWithoutCalls" });
+
+  for (const name of [
     "invoke_workflow",
     "invoke_runner",
     "execute_tool",
     "plan",
-    "fetch_response",
-  ].map((spanId) => ({
-    spanId,
-    attributes: { [operation]: spanId, [input]: 5 },
-  }));
+    "retrieval",
+  ]) {
+    const summary = {
+      spanId: "sum",
+      attributes: { [operation]: name, [input]: 5 },
+    };
 
-  expect(result(request(...ignored))).toMatchObject({ reason: "NoCalls" });
-  expect(result(request(...ignored, first))).toMatchObject({ amount: "80" });
+    expect(result(request(summary, first))).toMatchObject({
+      reason: "AgentWithoutCalls",
+    });
+    expect(
+      result(request(summary, { ...first, parentId: "sum" }))
+    ).toMatchObject({ reason: "AgentMismatch" });
+    expect(
+      result(request(summary, { ...second, parentId: "sum" }))
+    ).toMatchObject({ amount: "100" });
+  }
+
+  expect(
+    result(
+      request(first, {
+        spanId: "fetch",
+        attributes: { [operation]: "fetch_response", [input]: 5 },
+      })
+    )
+  ).toMatchObject({ amount: "80" });
 });
+
+it("accepts only explicit usage-free exemptions, never partial usage", () => {
+  const free: Span = {
+    spanId: "free",
+    attributes: { [operation]: "chat" },
+    status: "failed",
+  };
+
+  const remote: Span = {
+    spanId: "remote",
+    attributes: { [operation]: "invoke_agent" },
+  };
+
+  const exempt = (...spans: Span[]) =>
+    result({ ...request(...spans), uncharged: ["free"] });
+
+  expect(exempt(first, free)).toMatchObject({
+    amount: "80",
+    spans: [{ kind: "billed" }, { kind: "uncharged" }],
+  });
+  expect(exempt(first, { ...free, status: "unfinished" })).toMatchObject({
+    amount: "80",
+  });
+  expect(exempt(free)).toMatchObject({ reason: "NoCalls" });
+  expect(exempt(first, remote, { ...free, parentId: "remote" })).toMatchObject({
+    amount: "80",
+  });
+  expect(
+    result({ ...request(remote, first), uncharged: ["remote"] })
+  ).toMatchObject({
+    amount: "80",
+    spans: [{ kind: "billed" }, { kind: "uncharged" }],
+  });
+  expect(
+    result({
+      ...request(remote, first, { ...free, parentId: "remote" }),
+      uncharged: ["free", "remote"],
+    })
+  ).toMatchObject({ reason: "InvalidUncharged" });
+  expect(exempt(first)).toMatchObject({ reason: "InvalidUncharged" });
+
+  for (const attributes of [
+    { [operation]: "execute_tool" },
+    { [operation]: "chat", [input]: 0 },
+    { [operation]: "invoke_agent", [output]: 0 },
+    { [operation]: "chat", [response]: "a" },
+  ]) {
+    expect(exempt(first, { ...free, attributes })).toMatchObject({
+      reason: "InvalidUncharged",
+    });
+  }
+
+  const partial = { ...call("free", 2), status: "unfinished" } as const;
+  expect(result(request(first, partial))).toMatchObject({
+    reason: "Unfinished",
+  });
+  expect(exempt(first, partial)).toMatchObject({ reason: "Unfinished" });
+});
+
+it("allows metadata without an operation and retains quote warnings but no values", () => {
+  const meta = {
+    spanId: "meta",
+    attributes: {
+      "gen_ai.conversation.id": "SECRET",
+      "gen_ai.prompt.name": "PRIVATE",
+    },
+  };
+
+  const bill = Result.getOrThrow(quoteTrace(request(meta, first)));
+  expect(bill.spans).toMatchObject([
+    { modelSource: "request", durationSource: "none" },
+    { kind: "notBillable" },
+  ]);
+  const billed = bill.spans.find((row) => row.kind === "billed");
+  expect(billed?.unreadAttributes).toContain("gen_ai.input.messages");
+  expect(billed?.notReported).toContain("service_tier");
+  expect(JSON.stringify(bill)).not.toMatch(/PRIVATE|SECRET/u);
+});
+
+const read = "gen_ai.usage.cache_read.input_tokens";
+
+const write = "gen_ai.usage.cache_write.input_tokens";
+
+const usageCases = {
+  n: Arbitrary.schema(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
+  ),
+  nested: Arbitrary.schema(Schema.Boolean),
+};
+
+it.prop(
+  "checks every layer even when sibling gateways arrive first",
+  usageCases,
+  ({ n, nested }) => {
+    const client: Span = {
+      ...first,
+      writeDuration: "5m",
+      attributes: {
+        ...first.attributes,
+        [input]: n + 4,
+        [read]: 1,
+        [write]: 2,
+      },
+    };
+
+    const gateway: Span = nested
+      ? { ...client, spanId: "gateway", parentId: "a" }
+      : { ...client, spanId: "gateway" };
+
+    const compare = (other: Span) =>
+      result({
+        ...request(other, client),
+        prices: [price, { ...price, model: "alias" }],
+      });
+
+    expect(compare(gateway)).toMatchObject({
+      amount: String((n + 1) * 10 + 1 + 24 + 50),
+    });
+
+    for (const changes of [
+      { [input]: n + 5 },
+      { [input]: n + 5, [read]: 2 },
+      { [input]: n + 5, [write]: 3 },
+      { [output]: 2 },
+      { "gen_ai.request.model": "alias" },
+    ]) {
+      expect(
+        compare({
+          ...gateway,
+          attributes: { ...gateway.attributes, ...changes },
+        })
+      ).toMatchObject({ reason: "UsageConflict" });
+    }
+
+    expect(compare({ ...gateway, writeDuration: "1h" })).toMatchObject({
+      reason: "UsageConflict",
+    });
+
+    for (const change of [
+      { status: "failed" },
+      { parentId: "other" },
+      { model: price.model },
+      { writeDuration: "1h" },
+    ] as const) {
+      expect(compare({ ...client, ...change })).toMatchObject({
+        reason: "SpanConflict",
+      });
+    }
+
+    const total = {
+      ...agent("agent", n + 4),
+      attributes: {
+        [operation]: "invoke_agent",
+        [input]: n + 4,
+        [read]: 1,
+        [write]: 2,
+        [output]: 1,
+      },
+    };
+
+    const under = { ...client, parentId: "agent" };
+    expect(result(request(total, under))).toMatchObject({
+      amount: String((n + 1) * 10 + 75),
+    });
+
+    for (const key of [output, read, write]) {
+      expect(
+        result(
+          request(
+            { ...total, attributes: { ...total.attributes, [key]: n + 5 } },
+            under
+          )
+        )
+      ).toMatchObject({ reason: "AgentMismatch" });
+    }
+
+    expect(
+      result(
+        request(
+          {
+            ...total,
+            attributes: {
+              ...total.attributes,
+              "gen_ai.usage.reasoning.output_tokens": 1,
+            },
+          },
+          under
+        )
+      )
+    ).toMatchObject({ reason: "InvalidAgentUsage" });
+  }
+);
+
+it.prop(
+  "distinguishes missing and malformed response IDs and rejects unknown operations",
+  usageCases,
+  ({ n, nested }) => {
+    const idless = { ...noId, spanId: "anonymous" };
+    const sibling = nested ? { ...idless, parentId: "b" } : idless;
+    expect(result(request(second, sibling))).toMatchObject({
+      reason: nested ? "AmbiguousNesting" : "MissingResponse",
+    });
+
+    for (const bad of [n, "", " ", null]) {
+      expect(
+        result({
+          ...request(second, {
+            ...idless,
+            attributes: { ...idless.attributes, [response]: bad },
+          }),
+          missingResponse: "separate",
+        })
+      ).toMatchObject({ reason: "InvalidResponse" });
+    }
+
+    for (const name of ["embeddings", `invoke_crew${n}`]) {
+      const refusal = Result.getOrThrow(
+        Result.flip(
+          quoteTrace(
+            request(first, {
+              spanId: "other",
+              attributes: { [operation]: name },
+            })
+          )
+        )
+      );
+
+      expect(refusal.reason).toBe("UnknownOperation");
+      expect(refusal.message).toContain(name);
+    }
+  }
+);
 
 it.effect("prices a deep trace through the unmounted capability", () =>
   Effect.gen(function* deep() {

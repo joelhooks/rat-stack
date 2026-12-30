@@ -6,6 +6,9 @@ type Bug =
     | IgnoreParent
     | FalseSeparate
     | FalseUnchecked
+    | IgnoreConflict
+    | IgnoreNesting
+    | IgnoreEmptyAgent
 
 const BUG: Bug;
 
@@ -13,6 +16,10 @@ struct State {
     real: Int,
     client: Int,
     gateway: Bool,
+    nested: Bool,
+    alias: Bool,
+    conflict: Bool,
+    silent: Bool,
     retry: Bool,
     inner: Bool,
     outer: Bool,
@@ -28,6 +35,10 @@ impl State {
             real: 0,
             client: 0,
             gateway: false,
+            nested: false,
+            alias: false,
+            conflict: false,
+            silent: false,
             retry: false,
             inner: false,
             outer: false,
@@ -53,6 +64,26 @@ impl State {
         Self { ..self, gateway: true }
     }
 
+    action set_nested(self) -> State {
+        require !self.nested && !self.gateway;
+        Self { ..self, nested: true }
+    }
+
+    action set_alias(self) -> State {
+        require !self.alias && !self.gateway && self.nested && !self.anonymous && !self.conflict;
+        Self { ..self, alias: true }
+    }
+
+    action set_conflict(self) -> State {
+        require !self.conflict && !self.gateway && !self.anonymous && !self.alias;
+        Self { ..self, conflict: true }
+    }
+
+    action set_silent(self) -> State {
+        require !self.silent && !self.outer && !self.inner;
+        Self { ..self, silent: true }
+    }
+
     action deliver_retry(self) -> State {
         require self.real == 2 && !self.retry;
         Self { ..self, retry: true }
@@ -69,7 +100,7 @@ impl State {
     }
 
     action omit_id(self) -> State {
-        require !self.anonymous && !self.gateway;
+        require !self.anonymous && !self.gateway && !self.alias && !self.conflict;
         Self { ..self, anonymous: true }
     }
 
@@ -88,6 +119,8 @@ impl State {
         require BUG == FalseSeparate || !(self.separate && self.anonymous && layers);
         let lost_first = self.real > 0 && !self.gateway && self.client == 0;
         let lost_retry = self.real == 2 && !self.retry;
+        require !self.gateway || !self.conflict || self.client > 0;
+        require !self.silent || (!lost_retry && (!lost_first || self.inner));
         require BUG == FalseUnchecked || !self.unchecked || !(lost_first || lost_retry);
         Self { ..self, complete: true }
     }
@@ -98,6 +131,10 @@ impl State {
             self.call(),
             self.deliver_client(),
             self.deliver_gateway(),
+            self.set_nested(),
+            self.set_alias(),
+            self.set_conflict(),
+            self.set_silent(),
             self.deliver_retry(),
             self.deliver_inner(),
             self.deliver_outer(),
@@ -110,22 +147,31 @@ impl State {
 
     fn priced_calls_once(self) -> Bool {
         let copies = self.client + if self.gateway { 1 } else { 0 };
-        let split = self.anonymous && self.gateway && self.client > 0;
+        let split = (self.alias || self.anonymous) && self.gateway && self.client > 0;
         let unique = if split { 2 } else { if copies > 0 { 1 } else { 0 } };
         let second = if self.retry { 1 } else { 0 };
         let ambiguous = self.anonymous && self.gateway && (self.client > 0 || self.retry);
         let identified = !ambiguous || self.separate;
-        let parents = (copies == 0 || self.inner) && (!(self.inner || self.retry) || self.outer);
-        let outer_ok = !self.outer || self.unchecked || unique + second == self.real;
-        let inner_ok = !self.inner || (unique > 0 && (self.unchecked || unique == 1));
-        let allowed = self.complete && identified && (parents || BUG == IgnoreParent);
-        let use_agent = BUG == TrustAgent && self.outer;
+        let gateway_parent = !self.gateway || !self.nested || self.client > 0;
+        let parents = gateway_parent && (copies == 0 || self.inner) && (!(self.inner || self.retry) || self.outer);
+        let client_tokens = if self.client > 0 { 1 } else { 0 };
+        let gateway_tokens = if !self.gateway { 0 } else { if self.conflict { 2 } else { 1 } };
+        let observed = if split { client_tokens + gateway_tokens } else { if self.gateway { gateway_tokens } else { client_tokens } };
+        let outer_ok = !self.outer || self.silent || self.unchecked || observed + second == self.real;
+        let present = unique > 0 || (self.silent && BUG == IgnoreEmptyAgent);
+        let inner_ok = !self.inner || (present && (self.silent || self.unchecked || observed == 1));
+        let nesting_ok = !self.nested || !split || BUG == IgnoreNesting;
+        let disagree = self.gateway && self.client > 0 && gateway_tokens != client_tokens;
+        let layers_ok = !disagree || BUG == IgnoreConflict;
+        let allowed = self.complete && identified && nesting_ok && layers_ok && (parents || BUG == IgnoreParent);
+        let use_agent = BUG == TrustAgent && self.outer && !self.silent;
         let priced = allowed && (use_agent || (outer_ok && inner_ok && unique + second > 0));
         let first = if BUG == NoDedup || BUG == SumAll { copies } else { unique };
         let outer_tokens = if self.outer { self.real } else { 0 };
         let inner_tokens = if self.inner { 1 } else { 0 };
         let extra = if BUG == SumAll { outer_tokens + inner_tokens } else { 0 };
-        let billed = if use_agent { outer_tokens } else { first + second + extra };
+        let counted = if BUG == NoDedup || BUG == SumAll { self.client + gateway_tokens } else { observed };
+        let billed = if use_agent { outer_tokens } else { counted + second + extra };
         priced ==> (first == 1 && second == self.real - 1 && billed == self.real)
     }
 }
@@ -171,5 +217,23 @@ model FalseSeparate {
 model FalseUnchecked {
     ..safe;
     const BUG = FalseUnchecked;
+    expect = invariant(State::priced_calls_once);
+}
+
+model IgnoreConflict {
+    ..safe;
+    const BUG = IgnoreConflict;
+    expect = invariant(State::priced_calls_once);
+}
+
+model IgnoreNesting {
+    ..safe;
+    const BUG = IgnoreNesting;
+    expect = invariant(State::priced_calls_once);
+}
+
+model IgnoreEmptyAgent {
+    ..safe;
+    const BUG = IgnoreEmptyAgent;
     expect = invariant(State::priced_calls_once);
 }

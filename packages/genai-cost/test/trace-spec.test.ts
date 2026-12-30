@@ -23,7 +23,7 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
     Effect.gen(function* safe() {
       expect(yield* check("safe")).toMatchObject({
         kind: "checked",
-        distinct: 1000,
+        distinct: 6600,
       });
     })
   );
@@ -33,6 +33,9 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
     "NoDedup",
     "TrustAgent",
     "IgnoreParent",
+    "IgnoreConflict",
+    "IgnoreNesting",
+    "IgnoreEmptyAgent",
     "FalseSeparate",
     "FalseUnchecked",
   ]) {
