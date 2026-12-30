@@ -82,6 +82,58 @@ const reversible = { value: true, why: "Can undo" };
 
 const target = cardId;
 
+it.effect(
+  "only a fresh Switchboard mark carries over to a different question or guard class",
+  () =>
+    Effect.gen(function* changedQuestion() {
+      const runtime = yield* startRuntime();
+      const editor = yield* runtime.switchboardApi(switchboard);
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({ need: "decision", reversible }),
+      });
+
+      const context = yield* editor.TriageDecision(target, {
+        patch: {
+          statusSummary: "Ready",
+          facts: [{ k: "Who", v: "Editor" }],
+          why: "Updated",
+          suggest: "approve",
+          bucket: "waiting",
+        },
+      });
+
+      expect(context.reply.record?.reversible).toEqual(reversible);
+
+      const changed = yield* editor.TriageDecision(target, {
+        patch: { title: "Replace the draft" },
+      });
+
+      expect(changed.reply.record?.reversible).toBeUndefined();
+
+      const confirmed = yield* editor.TriageDecision(target, {
+        patch: {
+          title: "Save as a copy",
+          guard: { class: "send", specifics: "Review" },
+          reversible,
+        },
+      });
+
+      expect(confirmed.reply.record?.reversible).toEqual(reversible);
+
+      const guarded = yield* editor.TriageDecision(target, {
+        patch: { guard: { class: "money", specifics: "Review" } },
+      });
+
+      expect(guarded.reply.record?.contentDigest).toBe(
+        confirmed.reply.record?.contentDigest
+      );
+      expect(guarded.reply.record?.reversible).toBeUndefined();
+    })
+);
+
 for (const noted of [false, true]) {
   it.effect(
     `a person can answer during ${noted ? "a desk wait" : "an investigation"} and a late chat cannot reopen it`,

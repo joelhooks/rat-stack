@@ -304,6 +304,24 @@ it.effect("a held bucket is reported and never silent", () =>
   })
 );
 
+it.effect(
+  "opening a desk proposal does not endorse its reversibility claim",
+  () =>
+    Effect.gen(function* proposalMark() {
+      const runtime = yield* startRuntime();
+      const owner = yield* runtime.deskApi(press);
+      const editor = yield* runtime.switchboardApi(switchboard);
+
+      const proposed = yield* owner.ProposeDecision(cardId, {
+        card: { ...proposal, reversible: { value: true, why: "Desk says so" } },
+      });
+
+      const opened = yield* editor.OpenDecision(cardId, {});
+      expect(opened.reply.record?.reversible).toBeUndefined();
+      expect(proposed.reply.record?.reversible).toBeUndefined();
+    })
+);
+
 it.effect("each caller reads only what they may see", () =>
   Effect.gen(function* reads() {
     const runtime = yield* startRuntime();

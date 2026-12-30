@@ -111,7 +111,11 @@ const ProposeDecisionRule = Effect.fn("DecisionCard.propose")(function* propose(
   }
 
   const ownerDesk = Option.getOrElse(deskOf(actor), () => "");
-  const body = yield* composeBody({ ...command.card, ownerDesk }, record);
+
+  const body = yield* composeBody(
+    { ...command.card, ownerDesk, reversible: undefined },
+    record
+  );
 
   if (record === null) {
     return [new DecisionProposed({ body, proposedAt: at(context), write })];
@@ -200,10 +204,19 @@ const TriageDecisionRule = Effect.fn("DecisionCard.triage")(function* triage(
   const wanted = patch.bucket ?? record.bucket;
   const isHeld = placedByPerson && wanted !== record.bucket;
 
-  const body = yield* composeBody(
+  const candidate = yield* composeBody(
     applyPatch(record, patch, isHeld ? record.bucket : wanted),
     record
   );
+
+  const newQuestion =
+    candidate.contentDigest !== record.contentDigest ||
+    candidate.guard?.class !== record.guard?.class;
+
+  const body =
+    newQuestion && patch.reversible === undefined
+      ? { ...candidate, reversible: undefined }
+      : candidate;
 
   return !isHeld && sameBody(record, body)
     ? []

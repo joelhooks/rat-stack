@@ -68,8 +68,14 @@ workerd("chat-answers").provider(
       const first = yield* send(path, as.person, { target, input });
       expect(first.status, first.text).toBe(200);
       const off = yield* bootDecisions(deploy.pipe(configured(settings)));
+      expect((yield* off.send(path, as.person, { target, input })).text).toBe(
+        first.text
+      );
       expect(
-        (yield* off.send(path, as.person, { target, input })).text
+        (yield* off.send(path, as.person, {
+          target,
+          input: { ...input, submissionKey: "another" },
+        })).text
       ).toContain("Chat answers are off");
 
       const undo = yield* off.send("/person/UndoDecision", as.person, {

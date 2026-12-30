@@ -152,13 +152,6 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
 ) {
   const chat = provenance.surface === "side-chat";
 
-  if (chat && !sideChatAnswers) {
-    return yield* new Incomplete({
-      missing: ["Chat answers are off. Tap the card to answer."],
-      record,
-    });
-  }
-
   const prior = state.submissions.find(
     ({ submissionKey }) => submissionKey === answer.submissionKey
   );
@@ -167,6 +160,13 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
     return isSameSubmission(prior, answer, provenance)
       ? []
       : yield* new SubmissionConflict({ record });
+  }
+
+  if (chat && !sideChatAnswers) {
+    return yield* new Incomplete({
+      missing: ["Chat answers are off. Tap the card to answer."],
+      record,
+    });
   }
 
   yield* checkChat(state, record, answer, provenance);
