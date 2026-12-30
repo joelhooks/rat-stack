@@ -68,11 +68,10 @@ export const batch4: readonly ApprovedOgArtwork[] = [
     routePath: "/lore/blood",
     assetId: "blood",
     file: "blood.png",
-    caption:
-      "Three fat blood sample tubes in a metal rack. The middle one overflows and hot pink blood pools underneath.",
-    sha256: "2794423e629ea5073566a86004c45ffd9d3dbcd496d58b8df81e547c618697d8",
+    caption: "A silver stopwatch with a hot pink button and second hand.",
+    sha256: "c671201587c238c3ea700e21fce4594ecfbd2806c1d5bc67e98bdbed79e7a69d",
     briefDigest:
-      "836ec84d77f35fe5e69a1f8bb55e5b1eda9e73f4a70092dd8d25af1ecd2e8b7d",
+      "59f800fed6c77767c12449a065eef0e3eeb3d5578d91cc49b37cff337253f28f",
     url: new URL("../../assets/blood.png", import.meta.url),
   },
 ];

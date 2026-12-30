@@ -53,6 +53,7 @@
     "typecheck:fast-scripts": "tsrs --noEmit -p tsconfig.json",
     "typecheck:parity": "pnpm --filter @rat-stack/core typecheck:parity",
     "typecheck-scripts": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck-url-encoding": "effect-tsgo tsrs --noEmit -p tools/url-encoding/tsconfig.json",
     "vendor:agent-sources": "./scripts/vendor-agent-sources.sh",
     "tokenmaxx:sync": "node scripts/tokenmaxx-sync.ts",
     "cafe:import": "node scripts/cafe-import.ts",

@@ -1,28 +1,45 @@
 ---
-title: "Blood test"
-description: "Blood caught all 10 bugs we planted in our rules, but in another test one debug print changed who won a race."
-plain: "Blood can try every move in a small program. We still need to check that the tests ran the way we meant."
+title: "Comparing TypeScript and Blood"
+description: "Skipping links that were already safe saved more time than switching between TypeScript and Blood."
+plain: "Most links were already safe. One quick check let both encoders skip them. For Blood, that also saved a trip into WebAssembly."
 diagram: |-
-  decision rules
-    ├── check reachable states
-    ├── compile to native code
-    └── compile to WebAssembly
+  URL from Markdown
+    ├─ safe → return URL
+    └─ needs a closer look
+       ├─ TypeScript
+       │  └─ encodeURI + fix %
+       └─ Blood in WASM
+          ├─ copy bytes in
+          ├─ encode
+          └─ copy bytes out
 group: concept
 prerequisites: ["lore.model-based-testing"]
 created_at: "2026-12-27"
 terms:
   - "Blood"
   - "blood-web"
+  - "WebAssembly"
+  - "URL encoding"
 sources:
-  - url: https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/README.md
-    title: "Blood"
+  - url: https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md
+    title: "URL encoding experiment"
+    publisher: "rat-stack"
+    note: "Source, fixtures, toolchain, replay command and every sample in Node and workerd."
+    accessed: "2026-12-29"
+  - url: https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/apps/site/scripts/markdown-html.ts#L71-L109
+    title: "The site generator’s URL encoder"
+    publisher: "rat-stack"
+    note: "The original TypeScript function and its rules for escapes and Unicode."
+    accessed: "2026-12-29"
+  - url: https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/README.md
+    title: "Blood 0.0.26"
     publisher: "Anomaly"
-    note: "Language, compiler targets and pre-alpha limits. Links below pin the same source revision."
-    accessed: "2026-12-27"
+    note: "Language, compiler targets and pre-alpha limits."
+    accessed: "2026-12-29"
   - url: https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx
     title: "Blood track RFC"
     publisher: "rat-stack"
-    note: "Measurements on 0.0.19, the failing examples and the conditions for shipping."
+    note: "Earlier failure reports and the conditions for shipping."
     accessed: "2026-12-27"
   - url: https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/releases/v0.0.25.md
     title: "Blood 0.0.25 release notes"
@@ -41,51 +58,97 @@ sources:
     accessed: "2026-12-27"
 ---
 
-We gave [Blood](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/README.md) our decision rules. Blood is a general-purpose language that compiles to native code and WebAssembly. It explored 47,764 reachable states and caught all 10 bugs we planted.
+[Blood](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/README.md) is a general-purpose language that compiles to native code and WebAssembly (WASM). We tried it on the function that encodes links for this site.
 
-In another test, one debug print changed who won a race.
+We rewrote [the generator’s URL encoder](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/apps/site/scripts/markdown-html.ts#L71-L109) in TypeScript and in Blood. Both versions beat the original. With the same quick check in front of each, their warm times were too close to call. **Skipping work mattered more than which language did it.**
 
-It’s **early pre-alpha**, with no promise of backward compatibility before 1.0. Our numbers are from 0.0.19, and **we haven’t rerun them on 0.0.25**.
+## Comparing TypeScript and Blood on the site generator
 
-## What we built
+Take `/lore/blood`. Our generator checks each character and builds a new string. It gets back `/lore/blood`.
 
-We tried Blood because we could check every reachable state of our decision rules without rewriting them for a checker.
+Now try `/a b%20c`. The result should be `/a%20b%20c`. A plain call to `encodeURI` turns the existing `%20` into `%2520`.
 
-We ported the rules for answering a decision card and logging a workout. We kept the TypeScript versions so we could compare answers.
+Our new TypeScript encoder repairs unpaired surrogates, calls `encodeURI` and restores valid escapes. We can put `withQuickCheck` in front of either encoder. If every character is safe, the caller returns the original string.
 
-We also built a phone and desktop chat app that talked to a real server. Our mutation tester planted a bug that made the message bar disappear. The tests still passed. They checked a page the test made up, so we added a test against the page the app builds.
+```ts repo=rat-stack path=tools/url-encoding/tuned.ts at=29541c9d60eeeabf42b247e2b022163dfb8765b8 lines=1-8 {7-8} title="Use the same quick check for both encoders"
 
-Another tool refuses a green check when the build fails. It also flags debug prints in tests that control time.
+```
 
-## What impressed us
+[The quick check handled 16,403 of 16,521 calls](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026). That left only [118 calls](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026) for each encoder. Even those links came back unchanged.
 
-A Blood function declares which services it needs and how it can fail. Swap the clock and you can test a race without waiting.
+[The Blood function](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/main.blood) works on bytes. At a percent sign, it checks whether the next two bytes are hexadecimal digits. If so, it copies the escape as written.
 
-We could put the same functions in a [model test](/lore/model-based-testing) and a small browser download.
+```text repo=rat-stack path=tools/url-encoding/main.blood at=29541c9d60eeeabf42b247e2b022163dfb8765b8 lines=13-33 {20-23} title="Blood writes into the caller’s buffer"
 
-In [our December 22, 2026 trials](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) on Blood 0.0.19:
+```
 
-- The decision checker explored 47,764 reachable states and caught all 10 bugs we planted. The WebAssembly module took 26 KB compressed with gzip and needed no imports.
-- The workout rules matched TypeScript in 1.45 million comparisons across WebAssembly and native code. The trial also turned up two bugs in our TypeScript.
+Its [TypeScript caller](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/bench.ts) writes UTF-8 into WASM memory and decodes the result into a string. The quick check cut the traffic [from 924,500 to 11,055 bytes in each direction](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026) on each pass.
 
-[`pkg/verify`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/verify/README.md) tells you how much it proved. Finish the search and you can say the rule held for the whole model. Hit the depth limit and you get `Bounded`. Neither result tells you whether you picked the right page to test.
+### What we measured
 
-## What broke
+We replayed the generator’s calls in order, including duplicates. These are [warm medians for one pass](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#medians-and-ranges) with the default CPU settings.
 
-Adding [`dbg()`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L185-L199) changed who won a race. On 0.0.19 the test quietly left Blood’s simulator, where the test controls time. In the native run, sleep returned immediately.
+- [Node](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#node-80) took 31.97 ms with the original. TypeScript went from 3.52 ms to **1.57 ms** with the check. Blood went from 4.43 ms to **1.48 ms**.
+- [Local workerd](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#workerd-80) took 22.84 ms with the original. TypeScript went from 2.91 ms to **1.16 ms** with the check. Blood went from 5.09 ms to **1.19 ms**.
 
-We hit all of these on 0.0.19 and haven’t rerun one of them since. What follows comes from reading the 0.0.25 source and release notes. We ran nothing.
+The [shared machine’s load](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#individual-observations) varied during the run. We ran the encoders forward and backward in [three ABBA blocks](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#what-to-check) to spread that variation across them. We divided each encoder’s half-range by its median and took the larger fraction as the noise floor for the pair.
 
-- **Virtual time: unconfirmed.** The [runner](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/runner/selected_test_exec.blood#L202-L250) requires the simulator for tests it identifies as using fibers. The [detector](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/closed_bundle.blood#L344-L379) can miss fibers on a C call, like the POSIX write behind [debug output](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L52-L75). Does it follow that path in our test? We don’t know.
-- **Check versus build: unknown.** An error carried a borrowed string through a [service layer](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/stage/body/wire.blood#L440-L490) with `try`. Only the build reported `view_escapes`. The source doesn’t settle whether both commands catch it.
-- **Development WebAssembly: unknown.** Cloning a heap string produced a module Node refused to load despite a successful build. Blood’s [load test](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/drive/build_tests.blood#L2027-L2046) covers `--dev` on wasm32 with a different program.
-- **Parsing: fixed in source.** A [parser test](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/syntax/parse_expr_tests.blood#L3618-L3641) covers `match try` without parentheses.
+Without the check, [Blood took 25.8% longer in Node and 75.3% longer in workerd](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#paired-comparisons). Both gaps cleared the noise floor.
 
-Blood reports two more fixes. [0.0.23](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/releases/v0.0.23.md) fixed wrong code for loops over pairs in 0.0.21 and 0.0.22 (#4872). [0.0.25](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/releases/v0.0.25.md) fixed [0.0.24’s rejection](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/releases/v0.0.24.md) of a valid temporary inside a loop (#8021). That’s a different `view_escapes`.
+**With the check, we couldn’t tell the two apart after warmup.** The [warm gaps](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#paired-comparisons) were 5.7% against a 21.7% floor in Node and 2.7% against a 13.5% floor in workerd. The same conclusion held with fewer CPUs.
+
+[On first use](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#paired-comparisons) with the check enabled, TypeScript was faster in Node. In workerd the gap fell inside the noise. Peak memory showed no consistent advantage.
+
+These times cover URL encoding alone. We haven’t timed a complete site build with either change.
+
+### Repeat the comparison
+
+From a full checkout of [the public repo](https://github.com/joelhooks/rat-stack/tree/29541c9d60eeeabf42b247e2b022163dfb8765b8) with [the listed tools](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md), run the following command.
+
+```sh
+bash tools/url-encoding/run.sh
+```
+
+The [December 29, 2026 run](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026) used Blood 0.0.26, Clang and LLD 23.1.3, Node 24.24.0 and workerd 1.20261026.1 on Linux x64. Node compiled the module during the cold pass. Local workerd supplied a precompiled module.
+
+Blood warned that this Clang version can compile some loops incorrectly. We compared every output byte before timing. Both runtimes matched the original on the generator inputs and [18,233 synthetic cases](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/README.md#run-on-december-29-2026).
+
+[The fixtures](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/bench.ts) include broken escapes, emoji and lone surrogates. Try returning `url` for every input. The generator links still pass. The synthetic cases catch the bug.
+
+### Where the boundary belongs
+
+We’d keep URL encoding in TypeScript. On these inputs the quick check leaves too little work to justify adding WASM.
+
+A [cartridge](/lore/cartridges) owns its [Effect](/lore/effect-basics) services, I/O and errors. We’d consider an optional WASM kernel for a pure function behind an existing [port](/lore/hexagonal-architecture).
+
+We declared [`caps: []`](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/package.blood) and [checked the compiled module](https://github.com/joelhooks/rat-stack/blob/29541c9d60eeeabf42b247e2b022163dfb8765b8/tools/url-encoding/bench.ts) with `WebAssembly.Module.imports(module).length === 0`. That check rules out imported host functions. The site still uses the original loop.
+
+## What the earlier experiments taught us
+
+Only the URL comparison above ran on Blood 0.0.26. [The earlier tests](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/.brain/resources/lore/blood.mdfx#L60-L86) ran on 0.0.19. Their code isn’t public and we haven’t rerun them.
+
+We could run the same decision card rules in a [model test](/lore/model-based-testing) and a browser. Blood explored the reachable states by running the functions that decide and apply an answer. The checker caught every bug we planted.
+
+[Our RFC](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx#L19-L20) records the search results and the sizes of the native binary and gzipped WASM module. A separate experiment compared workout rules across native Blood, WASM and TypeScript. That comparison exposed bugs in the TypeScript rules.
+
+[`pkg/verify`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/verify/README.md) distinguishes a complete search from a bounded one. Finish the search and you can say the rule held for the whole model. Hit the depth limit and you get `Bounded`. Neither result tells you whether you modeled the right thing.
+
+A separate test passed even when we removed the message bar from a chat app. It checked a page the test made up. We changed it to check the page the app built.
+
+### When a debug print changed a race
+
+Adding [`dbg()`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L185-L199) changed who won a race. The test quietly left Blood’s simulator, where we controlled time. In the native run, sleep returned immediately.
+
+We read the [0.0.25 release notes](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/releases/v0.0.25.md) and source to check what changed. These observations describe that revision.
+
+- **Virtual time remains unconfirmed.** The [runner](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/runner/selected_test_exec.blood#L202-L250) requires the simulator when it detects fibers. The [detector](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/closed_bundle.blood#L344-L379) can miss fibers on a C call, such as the POSIX write behind [debug output](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/std/rt/io.blood#L52-L75). We don’t know whether that explains this race.
+- **Check and build disagreed.** An error carried a borrowed string through a [service layer](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/query/stage/body/wire.blood#L440-L490) with `try`. Only the build reported `view_escapes`. The source doesn’t settle whether both commands catch it.
+- **The development build needs a load test.** Cloning a heap string produced a module Node refused to load despite a successful build. Blood’s [load test](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/drive/build_tests.blood#L2027-L2046) covers `--dev` on wasm32 with a different program.
+- **The parser has a regression test.** A [parser test](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/compiler/syntax/parse_expr_tests.blood#L3618-L3641) covers `match try` without parentheses.
 
 ## What reaches the browser with blood-web?
 
-The [blood-web README](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md) warns that the framework is experimental and very early. Don’t rely on it. The [first commit](https://github.com/anomalyco/blood-web/commit/3ddf5a74bb64b634d1a380d5573cc6abe4d817c2) dates to December 26, 2026 (UTC).
+The [blood-web README](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md) calls the framework experimental. We read its source on December 27, 2026.
 
 You can write the whole page in Blood. [“no user written javascript”](https://x.com/thdxr/status/2137296405991436303) describes the author’s job. The framework supplies JavaScript when the page needs it.
 
@@ -95,63 +158,53 @@ Take the [Blood site](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515
 2. At build time those functions produce HTML. The wrapper names the module, starting state and load trigger. Markers identify elements and text.
 3. At the trigger the [browser runtime](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/blood-dom.js) loads WebAssembly. The island initializes and draws again. It keeps the matching HTML nodes and attaches behavior. That’s hydration.
 
-By [blood-web’s figures](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L36-L47), a static page sends 0 bytes of JavaScript and WebAssembly. The main JavaScript runtime takes 10,527 bytes with Brotli compression. An island also loads WebAssembly: 40,043 Brotli-compressed bytes for the project’s counter, the smallest example it measures. For one tiny widget, [the README](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L49-L57) says hand-written JavaScript is smaller.
+Static pages can skip both runtimes. For an interactive counter the browser loads the JavaScript runtime and a WASM module. The authors [list both Brotli sizes](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#L36-L57) and recommend hand-written JavaScript for a tiny widget when size matters. Islands can share a module.
 
 Canvas, WebGL 2 and audio load only on pages that use them.
 
-The [12 JavaScript files](https://github.com/anomalyco/blood-web/tree/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js) are six originals plus minified copies, and the [Cloudflare Worker](/lore/workers-answer-requests-durable-objects-own-named-state) [adapter](/lore/hexagonal-architecture) runs only on the server.
-
-Here’s [what the project says works today](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/README.md#what-works-today). We found tests for the first two groups:
-
-- **Tested:** [static pages](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/pkg/web_build/build_tests.blood), [build-time rendering](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/pkg/web/web_tests.blood), [in-place hydration and lazy loading](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/test-browser.mjs), a [Worker adapter](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/examples/blood-lang/worker/worker_tests.blood) and [single-page apps](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/test.mjs).
-- **Early:** [out-of-order streaming and live updates](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/test-browser.mjs), plus [URL matching](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/pkg/web/web_tests.blood#L176). You supply the server.
-- **Not built:** an HTTP host, a development server or hot reload.
+The [browser tests](https://github.com/anomalyco/blood-web/blob/0cad9e775519704e4b986a0b8c9a15ffa6078bd4/js/test-browser.mjs) cover hydration and lazy loading. The [Worker](/lore/workers-answer-requests-durable-objects-own-named-state) [adapter](/lore/hexagonal-architecture) runs only on the server.
 
 Our [Effect UI](/glossary#e) search page sends a [Message through update to a Command](/lore/a-browser-send-follows-one-path). In blood-web the island runs its update in WebAssembly and JavaScript applies the changes to the page. Both let us keep the view and its behavior in one language.
 
-## Where we’d use Blood
+## What it would take to switch
 
-Not yet. rat-stack still ships on [Effect](/lore/effect-basics) and [Alchemy](/skills/learn-alchemy). We’d try Blood for a small rule engine with no I/O.
+Blood remains [early pre-alpha](https://github.com/anomalyco/blood/releases/tag/v0.0.26). The [conditions in our RFC](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) still apply. The URL experiment didn’t test any of them.
 
-Before we switch anything, [all five of our conditions](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) have to pass, and they don’t:
+- **Compiler.** Check that the compiler and build agree on errors. Load the development WASM module after every successful build.
+- **Time.** Assert that the simulated clock advances during race tests.
+- **Security.** Keep TLS and access checks outside Blood. [The release notes](https://github.com/anomalyco/blood/releases/tag/v0.0.26) warn against production use of its unaudited cryptography and TLS.
+- **Packaging.** Verify release signatures on each target platform and repeat the build from a lockfile.
+- **Operations.** Demonstrate data integrity, export and rollback over a sustained trial.
 
-1. **Compiler:** open. We still need matching check and build results and a loadable development module or a failed build.
-2. **Virtual time:** open. We’d still assert that the clock advanced.
-3. **Security: keep TLS and access checks outside Blood.** [JWT](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/jwt/README.md) provides HS256, HS384, HS512 and Ed25519. RS256 and ES256 need an external verifier, and you handle JWKS key retrieval. Blood still warns against production use of its cryptography and TLS, including [Postgres authentication](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/pg/README.md) and [WebSocket handshakes](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/http/README.md).
-4. **Packaging is closer:** the [Linux UI header](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/ui/linux/ui_linux.h#L87-L96) avoids the inline assembly that blocked fetched dependencies. Blood documents [lockfile updates and migrations](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/docs/guide/upgrading.md) and [checks release hashes](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/.github/workflows/compiler-release.yml). We couldn’t establish trusted signatures for both Linux x86-64 and Apple silicon.
-5. **Operations:** open. We have no 30-day internal run showing no lost or silently damaged data, with export and rollback tested.
+We checked two details in the Blood 0.0.26 source.
 
-Two details from [our RFC](https://github.com/joelhooks/rat-stack/blob/c1aba4cc2ba7c834b1f3c4fa6b66bcf6867783d3/.brain/projects/blood-track-rfc.mdfx) still matter:
-
-- [MCP](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/mcp/README.md) now has a server core. We found no [single contract for all our surfaces](/lore/one-capability-every-surface).
-- Blood’s [SQLite adapter selects `NORMAL`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/sql/sqlite/pool.blood#L216). Choose [`FULL`](https://github.com/anomalyco/blood/blob/2d4fc5b94f01325515303bdb1f25927befbd2abb/pkg/bsqlite/README.md) to protect recent commits against power loss.
-
-**Start with one rule you already trust.** Write it in Blood, compare the answers, then plant a bug and see if your tests catch it.
+- [The SQLite adapter](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/sql/sqlite/pool.blood#L216) sets `synchronous = NORMAL`. In write-ahead log mode, a power failure can cost you recent commits. [Use `FULL`](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/bsqlite/README.md#L50) to flush the log on each commit.
+- [The JWT package](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/jwt/README.md#L39-L45) leaves RS256 and ES256 to an external verifier. If you use a JWKS endpoint, your application has to fetch the keys.
 
 ## The Supreme Council of JOEL
 
-Five AI models argued over this page and voted on the rewrite, each playing one side of Joel Hooks. **They’re models playing Joel. Joel didn’t say any of this.** [Read the full transcript](https://supreme-council-of-joel.wzrrd.sh/).
+Five AI models reviewed an earlier version of this page, each playing one side of Joel Hooks. **The quotes are from models. Joel didn’t say any of this.** [Read the full transcript](https://supreme-council-of-joel.wzrrd.sh/) or [see the original verdicts](https://github.com/joelhooks/rat-stack/blob/fcfb0bdf730ed8ad8e2a330b408642dfb4351e1f/.brain/resources/lore/blood.mdfx#L131-L157).
 
-**Course-Builder Joel**, played by Claude Opus 5.5:
+**Course-Builder Joel**, played by Claude Opus 5.5
 
 > Good bones, wrong first screen. Lead with what Blood is and what it caught, staple the caveat to the receipts, say 'not yet' out loud, and end on one bold thing the reader can go do tonight: port a rule, compare, plant a bug.
 
-**Designer Joel**, played by Claude Fable 5.2:
+**Designer Joel**, played by Claude Fable 5.2 (excerpt)
 
-> Two words at full size, three vials and one pink mess: "Blood test" with B is a card you can read at thumbnail size, the first screen finally leads with 47,764 states and 10 planted bugs instead of beige fog, and the pencil rat can fuck off back to the stock library. One nit before it ships: M1 calls Blood a "new language" and the page says "general-purpose", so use the page's word.
+> […] One nit before it ships: M1 calls Blood a "new language" and the page says "general-purpose", so use the page's word.
 
-Vial picture B won. “M1” is the new opening, and it now says “general-purpose”.
+The designer favored the card that stayed legible at thumbnail size. “M1” was the proposed opening. We adopted “general-purpose.”
 
-**X-Poster Joel**, played by GPT-6.3 Astra:
+**X-Poster Joel**, played by GPT-6.3 Astra
 
 > Ship it after these changes: the page has a real story now, a clear not-yet verdict, and no invented bullshit.
 
-They voted for a different title: “A debug print changed who won a race”. It lost 4 to 1.
+X-Poster Joel voted for “A debug print changed who won a race.” The other models preferred the original title.
 
-**Engineer Joel**, played by GPT-6.2 Sol:
+**Engineer Joel**, played by GPT-6.2 Sol
 
 > This page is honest and useful now: Blood is worth probing, not shipping, and the receipts are finally above the fold instead of buried in the weeds.
 
-**Skeptic Joel**, played by GPT-6 Luna:
+**Skeptic Joel**, played by GPT-6 Luna
 
 > Ship the rewrite: Blood is worth probing, not shipping, and the page finally says that without making shit up.
