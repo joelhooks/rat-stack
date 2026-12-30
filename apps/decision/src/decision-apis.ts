@@ -14,6 +14,7 @@ import * as HttpServer from "effect/http/HttpServer";
 const personHttp = DomainHttp.toHttpApi(PersonApi, {
   expose: [
     "EditDecision",
+    "TakeBackEdit",
     "NoteDecision",
     "SubmitDecision",
     "UndoDecision",

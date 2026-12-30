@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { AlreadyClosed } from "./already-closed.rejection.ts";
 import { applyPatch, composeBody } from "./card-body.ts";
@@ -9,7 +10,9 @@ import { sha256Hex } from "./digest.ts";
 import type { EditDecision } from "./edit-decision.command.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
-import type { CardBody, Choice, PersonTap } from "./values.ts";
+import type { TakeBackEdit } from "./take-back-edit.command.ts";
+import { EditSnapshot } from "./values.ts";
+import type { Choice, PersonTap } from "./values.ts";
 import { checkWrite } from "./write-key.ts";
 
 export const messageUsed = (state: CardStateValue, id: string) =>
@@ -71,7 +74,7 @@ const snapshot = ({
   autoExpandContext,
   choices,
   suggest,
-}: typeof CardBody.Type) => ({
+}: typeof EditSnapshot.Type) => ({
   title,
   statusSummary,
   why,
@@ -118,14 +121,54 @@ const choicesAfter = Effect.fnUntraced(function* choicesAfter(
   return [first, ...rest] as const;
 });
 
+const sameSnapshot = Schema.toEquivalence(EditSnapshot);
+
+const restoreEdit = Effect.fnUntraced(function* restoreEdit(
+  record: Card,
+  editMessageId: string
+) {
+  const edits = record.personEdits ?? [];
+  const taken = new Set(edits.map((edit) => edit.takesBack));
+
+  const latest = edits.findLast(
+    (edit) =>
+      edit.takesBack === undefined && !taken.has(edit.saidInChat.messageId)
+  );
+
+  if (
+    latest?.saidInChat.messageId !== editMessageId ||
+    !sameSnapshot(snapshot(record), snapshot(latest.after))
+  ) {
+    return yield* new SubmissionConflict({ record });
+  }
+
+  return { ...record, ...snapshot(latest.before) };
+});
+
+const applyEdit = Effect.fnUntraced(function* applyEdit(
+  record: Card,
+  { patch }: EditDecision
+) {
+  const { title, statusSummary, facts, why, autoExpandContext, dropChoice } =
+    patch;
+
+  const choices = yield* choicesAfter(record, dropChoice);
+
+  return applyPatch(
+    record,
+    { title, statusSummary, facts, why, autoExpandContext, choices },
+    record.bucket
+  );
+});
+
 export const editDecision = Effect.fnUntraced(function* editDecision(
   actor: typeof DecisionActor.Type,
   state: CardStateValue,
   record: Card,
-  command: EditDecision,
+  command: EditDecision | TakeBackEdit,
   now: number
 ) {
-  const { patch, provenance, note, contentDigest, cardRevision } = command;
+  const { provenance, note, contentDigest, cardRevision } = command;
 
   const key = yield* sha256Hex(
     JSON.stringify(["edit", provenance.saidInChat?.messageId])
@@ -180,22 +223,16 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
     });
   }
 
-  const { title, statusSummary, facts, why, autoExpandContext, dropChoice } =
-    patch;
-
-  const choices = yield* choicesAfter(record, dropChoice);
-
-  const draft = applyPatch(
-    record,
-    { title, statusSummary, facts, why, autoExpandContext, choices },
-    record.bucket
-  );
+  const draft =
+    "editMessageId" in command
+      ? yield* restoreEdit(record, command.editMessageId)
+      : yield* applyEdit(record, command);
 
   const next = yield* composeBody(draft, record);
   const before = snapshot(record);
   const after = snapshot(next);
 
-  if (JSON.stringify(before) === JSON.stringify(after)) {
+  if (sameSnapshot(before, after)) {
     return yield* new Incomplete({
       record,
       missing: ["Change at least one field on this card."],
@@ -209,7 +246,15 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
         cardRevision: record.cardRevision + 1,
         reversible: record.title === next.title ? record.reversible : undefined,
       },
-      personEdit: { at: now, note, saidInChat, before, after },
+      personEdit: {
+        at: now,
+        note,
+        saidInChat,
+        before,
+        after,
+        takesBack:
+          "editMessageId" in command ? command.editMessageId : undefined,
+      },
       triagedAt: now,
       write,
     }),

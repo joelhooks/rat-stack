@@ -271,7 +271,7 @@ export const EditPatch = Schema.StructWithRest(editFields, [
   )
 );
 
-const EditSnapshot = Schema.Struct({
+export const EditSnapshot = Schema.Struct({
   title: CardContent.fields.title,
   statusSummary: CardContent.fields.statusSummary,
   why: CardContent.fields.why,
@@ -285,6 +285,7 @@ export const PersonEdit = Schema.Struct({
   at: Timestamp,
   note: NoteBody,
   saidInChat: SaidInChat,
+  takesBack: Schema.optional(Reference),
   before: EditSnapshot,
   after: EditSnapshot,
 });

@@ -21,9 +21,11 @@ Only a signed-in person can answer or undo. With chat answers enabled, a person 
 
 The single-card bridge maps a withdrawal to `resolved`. Read `closing.withdrawn` on the domain record to distinguish it from a resolution.
 
-The host grants the person two independent permissions. `DECISION_SIDE_CHAT_EDITS=true` grants `sideChatEdits` for `EditDecision`. `DECISION_SIDE_CHAT_CLOSE=true` grants `sideChatClose` for withdrawals. Both default to off. Neither permission is needed for ordinary notes.
+The host grants the person two independent permissions. `DECISION_SIDE_CHAT_EDITS=true` grants `sideChatEdits` for `EditDecision` and `TakeBackEdit`. `DECISION_SIDE_CHAT_CLOSE=true` grants `sideChatClose` for withdrawals. Both default to off. Neither permission is needed for ordinary notes.
 
-A verified message can do one thing per card: answer, edit or withdraw. `EditDecision` takes the `cardRevision`, `contentDigest` and `contentChangedAt` the person saw (omit the time only if absent on the card), the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
+A verified message can do one thing per card: answer, edit, take back an edit or withdraw. `EditDecision` takes the `cardRevision`, `contentDigest` and `contentChangedAt` the person saw (omit the time only if absent on the card), the exact words in `note`, chat provenance and a strict `patch`. Only `title`, `statusSummary`, `facts`, `why`, `autoExpandContext` and `dropChoice` are allowed. Only unguarded cards with `need: "decision"` allow edits. Approvals and hands-on requests can still be withdrawn. Changing the title clears the reversible mark. Dropping a choice by value keeps the mark but must leave at least two real choices. Later and Skip are protected and do not count.
+
+`TakeBackEdit` uses the same checks and takes the original chat message ID as `editMessageId` instead of a patch. It restores the latest outstanding edit, including choice order and recommendation, only if the edited fields still match. It appends a `personEdits` entry with `takesBack`, never restores a cleared reversible mark and leaves rows alone.
 
 When preparing `TriageDecision` from an export, send `personEditsSeen` equal to the length of `personEdits` (zero if absent). A later person edit blocks the whole patch, including bucket moves, with `SubmissionConflict`. Omit the count to keep the previous behavior.
 

@@ -21,6 +21,7 @@ export const authority = {
   CloseDecision: ["Switchboard"],
   PostBulletin: ["Switchboard"],
   EditDecision: person,
+  TakeBackEdit: person,
   NoteDecision: person,
   SubmitDecision: person,
   UndoDecision: person,
