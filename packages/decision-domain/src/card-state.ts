@@ -163,6 +163,21 @@ const freshStanding = (
   updatedAt: createdAt,
 });
 
+const changedForChat = (before: Card, after: typeof CardBody.Type) =>
+  before.contentDigest !== after.contentDigest ||
+  before.guard?.class !== after.guard?.class ||
+  before.specificsHash !== after.specificsHash ||
+  before.reversible?.value !== after.reversible?.value ||
+  before.reversible?.why !== after.reversible?.why ||
+  before.why !== after.why ||
+  before.statusSummary !== after.statusSummary ||
+  before.suggest !== after.suggest ||
+  before.facts?.length !== after.facts?.length ||
+  before.facts?.some(
+    ({ k, v }, index) =>
+      k !== after.facts?.[index]?.k || v !== after.facts?.[index]?.v
+  ) === true;
+
 export const evolveCard = {
   DecisionProposed: (
     state: CardStateValue,
@@ -204,14 +219,9 @@ export const evolveCard = {
             ...(event.answersDeskWait === true
               ? deskResponse(state.record, event.triagedAt)
               : undefined),
-            contentChangedAt:
-              state.record.contentDigest !== event.body.contentDigest ||
-              state.record.guard?.class !== event.body.guard?.class ||
-              state.record.specificsHash !== event.body.specificsHash ||
-              state.record.reversible?.value !== event.body.reversible?.value ||
-              state.record.reversible?.why !== event.body.reversible?.why
-                ? event.triagedAt
-                : state.record.contentChangedAt,
+            contentChangedAt: changedForChat(state.record, event.body)
+              ? event.triagedAt
+              : state.record.contentChangedAt,
             updatedAt: event.triagedAt,
             ...event.body,
           },
