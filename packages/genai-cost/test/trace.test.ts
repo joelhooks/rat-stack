@@ -1,0 +1,340 @@
+import { expect, it } from "@effect/vitest";
+import { Arbitrary, Effect, Result, Schema } from "effect";
+
+import { genAiTraceCost, quoteTrace, TraceQuote } from "../src/index.js";
+import type { TraceRequest } from "../src/index.js";
+import { price } from "./fixtures.js";
+
+type Trace = typeof TraceRequest.Type;
+
+type Span = Trace["spans"][number];
+
+const request = (...spans: Span[]): Trace => ({
+  traceId: "t",
+  complete: true,
+  version: "v0.1.0",
+  date: price.from,
+  prices: [price],
+  missingCache: "refuse",
+  spans,
+});
+
+const operation = "gen_ai.operation.name";
+
+const input = "gen_ai.usage.input_tokens";
+
+const output = "gen_ai.usage.output_tokens";
+
+const response = "gen_ai.response.id";
+
+const agent = (spanId: string, total: number): Span => ({
+  spanId,
+  attributes: { [operation]: "invoke_agent", [input]: total },
+});
+
+const call = (spanId: string, tokens: number): Span => ({
+  spanId,
+  attributes: {
+    [operation]: "chat",
+    "gen_ai.provider.name": "anthropic",
+    "gen_ai.request.model": price.model,
+    [response]: spanId,
+    [input]: tokens,
+    [output]: 1,
+    "gen_ai.usage.cache_read.input_tokens": 0,
+    "gen_ai.usage.cache_write.input_tokens": 0,
+    "gen_ai.input.messages": "PRIVATE",
+  },
+});
+
+const result = (trace: Trace) =>
+  Result.match(quoteTrace(trace), {
+    onSuccess: (bill) => bill,
+    onFailure: (error) => error,
+  });
+
+const calls = Arbitrary.schema(
+  Schema.Array(
+    Schema.Struct({
+      tokens: Schema.Int.check(
+        Schema.isBetween({ minimum: 1, maximum: 10_000 })
+      ),
+      repeat: Schema.Boolean,
+      layer: Schema.Boolean,
+      rank: Schema.Int,
+    })
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(12))
+);
+
+it.prop(
+  "bills the original calls, not the exporter deliveries",
+  { real: calls },
+  ({ real }) => {
+    const total = real.reduce((n, c) => n + c.tokens, 0);
+    const inner = { ...agent("inner", total), parentId: "outer" };
+    const outer = agent("outer", total);
+
+    const deliveries = real
+      .flatMap(({ tokens, repeat, layer, rank }, i) => {
+        const client = { ...call(`client${i}`, tokens), parentId: "inner" };
+
+        const gateway = {
+          ...client,
+          parentId: client.spanId,
+          spanId: `gateway${i}`,
+        };
+
+        return [
+          client,
+          ...(repeat ? [client] : []),
+          ...(layer ? [gateway] : []),
+        ].map((span, index) => ({ span, rank: index === 0 ? rank : -rank }));
+      })
+      .toSorted((a, b) => a.rank - b.rank)
+      .map((item) => item.span);
+
+    const trace = request(inner, ...deliveries, outer);
+    const bill = Result.getOrThrow(quoteTrace(trace));
+    expect(bill.amount).toBe(String(total * 10 + real.length * 50));
+    expect(
+      bill.spans.filter((s) => s.kind === "billed").map((s) => s.spanId)
+    ).toEqual(real.map((_, i) => `client${i}`).toSorted());
+    expect(bill.spans).toHaveLength(deliveries.length + 2);
+    expect(result({ ...trace, spans: trace.spans.toReversed() })).toEqual(bill);
+    expect(JSON.stringify(bill)).not.toContain("PRIVATE");
+    expect(result(request(...deliveries, inner))).toMatchObject({
+      reason: "MissingParent",
+    });
+    expect(result(request(inner, outer))).toMatchObject({
+      reason: "AgentWithoutCalls",
+    });
+    expect(result({ ...trace, complete: false })).toMatchObject({
+      reason: "IncompleteTrace",
+    });
+    const lost = deliveries.filter((s) => s.attributes[response] !== "client0");
+    expect(result(request(inner, ...lost, outer))).toMatchObject({
+      reason: real.length === 1 ? "AgentWithoutCalls" : "AgentMismatch",
+    });
+  }
+);
+
+const first = call("a", 3);
+
+const second = call("b", 5);
+
+const layer = { ...first, spanId: "c" };
+
+const withoutResponse = ({
+  [response]: ignored,
+  ...attributes
+}: Span["attributes"]) => attributes;
+
+const noId = {
+  ...first,
+  attributes: withoutResponse(first.attributes),
+};
+
+it("names the assumptions and never waives contradictory evidence", () => {
+  expect(result(request(noId))).toMatchObject({
+    amount: "80",
+    separateSpans: [],
+  });
+  const trace = request(noId, second);
+  expect(result(trace)).toMatchObject({
+    reason: "MissingResponse",
+    spanIds: ["a"],
+  });
+
+  const policy = {
+    missingResponse: "separate",
+    agentTotals: "unchecked",
+  } as const;
+
+  expect(result({ ...trace, ...policy })).toMatchObject({
+    ...policy,
+    separateSpans: ["a"],
+    amount: "180",
+  });
+  const nested = request(first, { ...second, parentId: "a" });
+  expect(result({ ...nested, ...policy })).toMatchObject({
+    reason: "AmbiguousNesting",
+  });
+  expect(
+    result({ ...request({ ...noId, parentId: "b" }, second), ...policy })
+  ).toMatchObject({ reason: "AmbiguousNesting" });
+  const mismatch = request(agent("agent", 8), { ...first, parentId: "agent" });
+  expect(result(mismatch)).toMatchObject({
+    reason: "AgentMismatch",
+    difference: { reported: "8", descendants: "3" },
+  });
+  expect(result({ ...mismatch, ...policy })).toMatchObject({
+    ...policy,
+    amount: "80",
+  });
+  expect(result({ ...request(agent("agent", 0)), ...policy })).toMatchObject({
+    reason: "AgentWithoutCalls",
+  });
+  expect(result({ ...request(first, layer, layer), ...policy })).toMatchObject({
+    amount: "80",
+    spans: [
+      { kind: "billed" },
+      { kind: "duplicate", of: "a" },
+      { kind: "duplicate", of: "a" },
+    ],
+  });
+  expect(
+    result({ ...request(first, { ...layer, parentId: "unknown" }), ...policy })
+  ).toMatchObject({ reason: "MissingParent" });
+
+  for (const status of ["failed", "unfinished"] as const) {
+    expect(
+      result({
+        ...request(first, {
+          ...second,
+          status,
+          attributes: { [operation]: "chat" },
+        }),
+        ...policy,
+      })
+    ).toMatchObject({ reason: "MissingUsage", spanIds: ["b"] });
+  }
+});
+
+it("counts a layer in each containing agent but only once in their common ancestor", () => {
+  const left = { ...agent("left", 3), parentId: "root" };
+  const right = { ...agent("right", 3), parentId: "root" };
+  expect(
+    result(
+      request(
+        agent("root", 3),
+        left,
+        right,
+        { ...first, parentId: "left" },
+        { ...layer, parentId: "right" }
+      )
+    )
+  ).toMatchObject({ amount: "80" });
+});
+
+it("refuses contradictory reasoning subsets even if the first layer omitted them", () => {
+  const reasoning = "gen_ai.usage.reasoning.output_tokens";
+
+  const outer = {
+    ...layer,
+    attributes: { ...layer.attributes, [reasoning]: 1 },
+  };
+
+  const inner = {
+    ...layer,
+    spanId: "d",
+    attributes: { ...layer.attributes, [reasoning]: 0 },
+  };
+
+  expect(result(request(inner, first, outer))).toMatchObject({
+    reason: "UsageConflict",
+    spanIds: ["c", "d"],
+  });
+});
+
+it("keeps a retry with final usage and ignores only identical redeliveries", () => {
+  const failed = { ...first, status: "failed" } as const;
+
+  const reordered = {
+    ...failed,
+    attributes: Object.fromEntries(
+      Object.entries(first.attributes).toReversed()
+    ),
+  };
+
+  expect(result(request(failed, second, reordered))).toMatchObject({
+    amount: "180",
+    spans: [
+      { kind: "billed" },
+      { kind: "duplicate", of: "a" },
+      { kind: "billed" },
+    ],
+  });
+
+  const conflict = {
+    ...first,
+    attributes: { ...first.attributes, "gen_ai.input.messages": "SECRET" },
+  };
+
+  const refusal = result(request(first, conflict));
+  expect(refusal).toMatchObject({ reason: "SpanConflict" });
+  expect(JSON.stringify(refusal)).not.toContain("SECRET");
+});
+
+it("rejects conflicting IDs, rates and layers without returning content", () => {
+  expect(result(request(first, call("a", 4)))).toMatchObject({
+    reason: "SpanConflict",
+  });
+  expect(
+    result(
+      request(first, {
+        ...layer,
+        attributes: { ...layer.attributes, [output]: 2 },
+      })
+    )
+  ).toMatchObject({ reason: "UsageConflict" });
+  const euro = { ...price, model: "other", currency: "EUR" };
+
+  const trace = request(first, {
+    ...second,
+    attributes: { ...second.attributes, "gen_ai.request.model": "other" },
+  });
+
+  expect(result({ ...trace, prices: [price, euro] })).toMatchObject({
+    reason: "MixedCurrencies",
+  });
+  const refused = result(trace);
+  expect(refused).toMatchObject({
+    reason: "CallRefused",
+    spanIds: ["b"],
+    call: { reason: "MissingPrice" },
+  });
+  expect(JSON.stringify(refused)).not.toContain("PRIVATE");
+  expect(result({ ...trace, date: "invalid" })).toMatchObject({
+    reason: "InvalidTrace",
+  });
+  expect(result(request({ ...first, parentId: "a" }))).toMatchObject({
+    reason: "Cycle",
+  });
+  expect(
+    result(request({ ...first, parentId: "b" }, { ...second, parentId: "a" }))
+  ).toMatchObject({ reason: "Cycle" });
+
+  const ignored = [
+    "invoke_workflow",
+    "invoke_runner",
+    "execute_tool",
+    "plan",
+    "fetch_response",
+  ].map((spanId) => ({
+    spanId,
+    attributes: { [operation]: spanId, [input]: 5 },
+  }));
+
+  expect(result(request(...ignored))).toMatchObject({ reason: "NoCalls" });
+  expect(result(request(...ignored, first))).toMatchObject({ amount: "80" });
+});
+
+it.effect("prices a deep trace through the unmounted capability", () =>
+  Effect.gen(function* deep() {
+    const chain = Array.from({ length: 12_000 }, (_, i) => ({
+      ...agent(String(i), 3),
+      parentId: String(i + 1),
+    }));
+
+    const bill = yield* genAiTraceCost.handler(
+      request(
+        { ...first, parentId: "0" },
+        ...chain,
+        agent(String(chain.length), 3)
+      )
+    );
+
+    expect(bill.amount).toBe("80");
+    expect(Schema.is(TraceQuote)(bill)).toBe(true);
+  })
+);
