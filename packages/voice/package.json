@@ -1,0 +1,70 @@
+{
+  "name": "@rat-stack/voice",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "src",
+    "spec"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./contracts": {
+      "types": "./src/contracts.ts",
+      "import": "./dist/contracts.js",
+      "default": "./dist/contracts.js"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
+    "./off": {
+      "types": "./src/off.ts",
+      "import": "./dist/off.js",
+      "default": "./dist/off.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "pnpm run typecheck",
+    "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/voice... run --silent build"
+  },
+  "dependencies": {
+    "@rat-stack/capability": "workspace:*",
+    "@xstate/effect": "1.0.0-beta.7",
+    "effect": "4.2.2",
+    "xstate": "6.0.0-beta.15"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
+    "@rat-stack/spec": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "ratStack": {
+    "cartridge": {
+      "job": "Authorize one call and release only its committed reply.",
+      "resources": {
+        "summary": "Host-supplied media, trust and memory ports. No provisioned resources.",
+        "sourcePath": "packages/voice/src/voice-transport.ts",
+        "exportName": "VoiceTransport"
+      },
+      "pullOut": "Replace the call entry with @rat-stack/voice/off, then remove the dependency and package. No app mounts it.",
+      "retainedState": "None. Call state and prepared media expire with the call scope."
+    }
+  }
+}

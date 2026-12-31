@@ -1,0 +1,164 @@
+type Bug =
+    | Safe
+    | LatePublish
+    | EarlyPublish
+    | CacheFailure
+    | ReadAsGuest
+
+const BUG: Bug;
+
+struct State {
+    verified: Bool,
+    looked_up: Bool,
+    failed: Bool,
+    cached: Bool,
+    reply: Int,
+    pending: Bool,
+    authorized: Bool,
+    waiting: Set<Int>,
+    cut: Set<Int>,
+    stale: Bool,
+    early: Bool,
+}
+
+impl State {
+    action init() -> State {
+        let trusted = one_of({true, false});
+        Self {
+            verified: trusted,
+            looked_up: false,
+            failed: false,
+            cached: false,
+            reply: 0,
+            pending: false,
+            authorized: false,
+            waiting: {},
+            cut: {},
+            stale: false,
+            early: false,
+        }
+    }
+
+    action recall(self) -> State {
+        require self.verified || BUG == ReadAsGuest;
+        let down = one_of({true, false});
+        Self {
+            ..self,
+            looked_up: true,
+            failed: down,
+            cached: !down || BUG == CacheFailure,
+        }
+    }
+
+    action prepare(self) -> State {
+        require !self.pending && self.reply < 2;
+        Self {
+            ..self,
+            reply: self.reply + 1,
+            pending: true,
+            authorized: false,
+        }
+    }
+
+    action enqueue(self) -> State {
+        require self.pending;
+        Self {
+            ..self,
+            waiting: self.waiting | {self.reply},
+        }
+    }
+
+    action commit(self) -> State {
+        require self.pending && !self.authorized;
+        Self {
+            ..self,
+            authorized: true,
+        }
+    }
+
+    action interrupt(self) -> State {
+        require self.pending;
+        Self {
+            ..self,
+            pending: false,
+            authorized: false,
+            cut: self.cut | {self.reply},
+        }
+    }
+
+    action publish(self) -> State {
+        let id = one_of(self.waiting);
+        let current = self.pending && self.reply == id;
+        let send = (current || BUG == LatePublish) && (self.authorized || BUG == EarlyPublish);
+        Self {
+            ..self,
+            waiting: self.waiting - {id},
+            stale: self.stale || (send && id in self.cut),
+            early: self.early || (send && !self.authorized),
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.recall(),
+            self.prepare(),
+            self.enqueue(),
+            self.commit(),
+            self.interrupt(),
+            self.publish(),
+        }
+    }
+
+    fn no_stale_media(self) -> Bool {
+        !self.stale
+    }
+
+    fn authorization_first(self) -> Bool {
+        !self.early
+    }
+
+    fn cache_only_success(self) -> Bool {
+        self.failed ==> !self.cached
+    }
+
+    fn private_recall(self) -> Bool {
+        self.looked_up ==> self.verified
+    }
+}
+
+model safe {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [
+        State::no_stale_media,
+        State::authorization_first,
+        State::cache_only_success,
+        State::private_recall,
+    ];
+}
+
+model LatePublish {
+    ..safe;
+    const BUG = LatePublish;
+    expect = invariant(State::no_stale_media);
+}
+
+model EarlyPublish {
+    ..safe;
+    const BUG = EarlyPublish;
+    expect = invariant(State::authorization_first);
+}
+
+model CacheFailure {
+    ..safe;
+    const BUG = CacheFailure;
+    expect = invariant(State::cache_only_success);
+}
+
+model ReadAsGuest {
+    ..safe;
+    const BUG = ReadAsGuest;
+    expect = invariant(State::private_recall);
+}
