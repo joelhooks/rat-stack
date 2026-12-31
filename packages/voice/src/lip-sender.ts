@@ -8,6 +8,8 @@ export type { LipFrame } from "./lip-line.js";
 
 export const lipTopic = numbers.topic;
 
+const batchMs = numbers.batch * 1000;
+
 export interface LipTransport {
   readonly to: string;
   readonly allowed: () => boolean;
@@ -24,16 +26,29 @@ export interface LipLimits {
   readonly lateMs?: number;
 }
 
+export interface LipInput {
+  readonly name: string;
+  readonly hand: (frame: LipFrame) => Effect.Effect<void>;
+  readonly end: Effect.Effect<void>;
+}
+
+interface OpenReply {
+  readonly input: LipInput;
+  readonly onExit: Effect.Effect<void>;
+}
+
 interface Reply {
   readonly line: ReturnType<typeof lipLine>;
   readonly stopped: Latch.Latch;
   plays: number;
+  queuedMs: number;
 }
 
 interface Waiting {
   readonly reply: Reply;
   readonly came: number;
   readonly frame: LipFrame | null;
+  readonly durationMs: number;
 }
 
 const bounded = (limit: number | undefined, maximum: number) =>
@@ -46,29 +61,23 @@ const batchOf = (queue: Waiting[], reply: Reply) => {
   let duration = 0;
   let first = 0;
 
-  while (queue[0]?.reply === reply && duration < numbers.batch * 1000) {
+  while (queue[0]?.reply === reply && duration < batchMs) {
     const item = queue.shift();
 
     if (!item) {
       break;
     }
 
-    const { came, frame } = item;
+    const { came, frame, durationMs } = item;
     reply.plays = Math.max(reply.plays, came);
 
     if (!frames.length) {
       first = reply.plays;
     }
 
-    if (frame) {
-      const ms =
-        (1000 * frame.audio.byteLength) /
-        (2 * frame.channels * frame.sampleRate);
-
-      duration += ms;
-      reply.plays += ms;
-    }
-
+    duration += durationMs;
+    reply.plays += durationMs;
+    reply.queuedMs -= durationMs;
     frames.push(frame);
   }
 
@@ -82,7 +91,8 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
     const capacity = bounded(limits.capacity, numbers.queue);
     const wait = bounded(limits.waitMs, numbers.wait * 1000);
     const late = bounded(limits.lateMs, numbers.late * 1000);
-    const queue: Waiting[] = [];
+    const replies = new Map<string, Reply>();
+    let queue: Waiting[] = [];
     const wake = yield* Latch.make();
     const idle = yield* Latch.make(true);
     let closed = false;
@@ -93,6 +103,7 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
     const stop = () => {
       closed = true;
       queue.length = 0;
+      replies.clear();
       idle.openUnsafe();
       wake.openUnsafe();
     };
@@ -106,8 +117,30 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
       }
     };
 
+    const cancel = (reply: Reply) => {
+      const { id } = reply.line;
+
+      if (replies.get(id) !== reply) {
+        return false;
+      }
+
+      replies.delete(id);
+      queue = queue.filter((item) => item.reply !== reply);
+      reply.stopped.openUnsafe();
+
+      return true;
+    };
+
+    const cut = (name: string) => {
+      const reply = replies.get(name);
+
+      if (reply) {
+        cancel(reply);
+      }
+    };
+
     const drop = (reply: Reply) => {
-      if (!closed && reply.stopped.openUnsafe()) {
+      if (cancel(reply)) {
         failure();
       }
     };
@@ -186,6 +219,7 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
       }
 
       if (frames.at(-1) === null) {
+        replies.delete(reply.line.id);
         failed = 0;
       }
     });
@@ -193,6 +227,7 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
     const worker = yield* Effect.gen(function* worker() {
       while (true) {
         yield* wake.await;
+        yield* Effect.yieldNow;
         wake.closeUnsafe();
 
         if (closed) {
@@ -219,7 +254,7 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
 
     yield* Effect.addFinalizer(() => Effect.sync(close));
 
-    const hand = (reply: Reply, frame: LipFrame | null) => {
+    const enqueue = (reply: Reply, frame: LipFrame | null) => {
       if (closed || reply.stopped.isOpen()) {
         return;
       }
@@ -238,7 +273,13 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
           words: frame.words.map((word) => ({ ...word })),
         };
 
-        queue.push({ reply, frame: copy, came: now() });
+        const durationMs = copy
+          ? (1000 * copy.audio.byteLength) /
+            (2 * copy.channels * copy.sampleRate)
+          : 0;
+
+        queue.push({ reply, frame: copy, came: now(), durationMs });
+        reply.queuedMs += durationMs;
         idle.closeUnsafe();
         wake.openUnsafe();
       } catch {
@@ -246,33 +287,48 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
       }
     };
 
-    const wrap = <A extends LipFrame, E, R>(
-      frames: Stream.Stream<A, E, R>,
-      name?: string
-    ) => {
+    const open = (name?: string): OpenReply | undefined => {
       if (closed) {
-        return frames;
+        return undefined;
       }
 
       let reply: Reply;
 
       try {
-        reply = { line: lipLine(name), stopped: Latch.makeUnsafe(), plays: 0 };
+        reply = {
+          line: lipLine(name),
+          stopped: Latch.makeUnsafe(),
+          plays: 0,
+          queuedMs: 0,
+        };
       } catch {
         failure();
 
-        return frames;
+        return undefined;
       }
 
-      let complete = false;
+      const { id } = reply.line;
 
-      return frames.pipe(
-        Stream.tap((frame) =>
+      if (replies.has(id)) {
+        return undefined;
+      }
+
+      replies.set(id, reply);
+      let ended = false;
+
+      const input: LipInput = {
+        name: id,
+        hand: (frame) =>
           Effect.suspend(() => {
-            hand(reply, frame);
+            if (ended) {
+              return Effect.void;
+            }
+
+            enqueue(reply, frame);
 
             if (
-              queue.length >= numbers.queue / 2 &&
+              (reply.queuedMs >= batchMs ||
+                queue.length >= numbers.queue - 1) &&
               !closed &&
               !reply.stopped.isOpen()
             ) {
@@ -280,26 +336,45 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
             }
 
             return Effect.void;
-          })
-        ),
-        Stream.onEnd(
-          Effect.sync(() => {
-            complete = true;
-            hand(reply, null);
-          })
-        ),
-        Stream.ensuring(
-          Effect.sync(() => {
-            if (!complete) {
-              reply.stopped.openUnsafe();
-            }
-          })
-        )
+          }),
+        end: Effect.sync(() => {
+          if (!ended) {
+            ended = true;
+            enqueue(reply, null);
+          }
+        }),
+      };
+
+      const onExit = Effect.sync(() => {
+        if (!ended) {
+          cancel(reply);
+        }
+      });
+
+      return { input, onExit };
+    };
+
+    const wrap = <A extends LipFrame, E, R>(
+      frames: Stream.Stream<A, E, R>,
+      name?: string
+    ) => {
+      const reply = open(name);
+
+      if (!reply) {
+        return frames;
+      }
+
+      return frames.pipe(
+        Stream.tap(reply.input.hand),
+        Stream.onEnd(reply.input.end),
+        Stream.ensuring(reply.onExit)
       );
     };
 
     return {
       wrap,
+      start: (name?: string) => open(name)?.input,
+      cut,
       close,
       idle: idle.await,
       status: () => ({ closed, dropped, failed, sent, queued: queue.length }),
