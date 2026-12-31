@@ -6,6 +6,8 @@ import { admit } from "./admission.js";
 import { Turn } from "./contracts.js";
 import type { Call, Status, VoiceConfig } from "./contracts.js";
 import { CallRefused, ReplyRefused } from "./errors.js";
+import { numbers } from "./lip-kit.js";
+import { openLipSender } from "./lip-sender.js";
 import { callMachine, Playout } from "./machine.js";
 import { AvatarSink, RecallProvider, VoiceTransport } from "./ports.js";
 import { replyGate } from "./reply-gate.js";
@@ -31,17 +33,24 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
 ) {
   const { call, config, verified } = yield* admit(request, options);
   const transport = yield* VoiceTransport;
+  const avatar = yield* AvatarSink;
 
-  const gate = replyGate(
-    transport,
-    yield* AvatarSink,
-    config,
-    call.connection,
-    verified
-  );
+  const gate = replyGate(transport, avatar, config, call.connection, verified);
+
+  const sender = verified
+    ? yield* openLipSender(
+        {
+          to: call.connection,
+          allowed: gate.connected,
+          send: (packet, signal, line) =>
+            avatar.lips(Number(line), packet, signal),
+        },
+        { capacity: Math.max(numbers.queue, 2 * config.maxPendingBatches) }
+      )
+    : undefined;
 
   const actor = yield* startMachine.pipe(
-    Effect.provideService(Playout, { run: gate.run })
+    Effect.provideService(Playout, { run: (id) => gate.run(id, sender) })
   );
 
   const stopped = yield* Deferred.make<boolean, CallRefused>();
@@ -252,6 +261,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
 
   const close = Effect.fn("Voice.close")(function* close() {
     changes.unsubscribe();
+    sender?.close();
     Deferred.doneUnsafe(stopped, Effect.succeed(true));
     const cleanup = yield* Effect.exit(clear);
     yield* end;

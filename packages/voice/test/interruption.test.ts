@@ -7,6 +7,7 @@ import { CallRefused } from "../src/errors.js";
 import type { ReplyRefused } from "../src/errors.js";
 import type { VoiceSession } from "../src/session.js";
 import { batch, listen, turn } from "./fixture.js";
+import { readPacket } from "./lip-packet.js";
 
 const start = Effect.fnUntraced(function* start(session: VoiceSession) {
   const id = yield* session.prepare(turn);
@@ -104,7 +105,6 @@ it.effect("scope exit revokes both sinks even if audio cleanup fails", () =>
 for (const [trigger, action] of [
   ["speaking", "interrupt"],
   ["play", "interrupt"],
-  ["lips", "interrupt"],
   ["laugh", "interrupt"],
   ["play", "close"],
 ] as const) {
@@ -129,7 +129,7 @@ for (const [trigger, action] of [
       yield* start(session);
       yield* TestClock.adjust(1);
       yield* Fiber.joinAll(pending);
-      const order = ["speaking", "play", "lips", "laugh", "sigh"];
+      const order = ["speaking", "play", "laugh", "sigh"];
       expect(events).toEqual([
         "listening",
         "thinking",
@@ -144,6 +144,34 @@ for (const [trigger, action] of [
     })
   );
 }
+
+it.effect(
+  "an interrupt inside a lip send revokes audio waiting for capacity",
+  () =>
+    Effect.gen(function* interruptSend() {
+      const run = yield* FiberSet.makeRuntime();
+      const pending: Fiber.Fiber<void, ReplyRefused>[] = [];
+
+      const { session, studio } = yield* listen({
+        beforePlay: () => Effect.never,
+        onOutput: (event, id) => {
+          if (event === "lips") {
+            pending.push(run(session.interrupt(id)));
+          }
+        },
+      });
+
+      const id = yield* start(session);
+      yield* TestClock.adjust(1);
+      yield* Fiber.joinAll(pending);
+      expect(studio.frames).toEqual([]);
+      expect(studio.lips.map(({ packet }) => readPacket(packet))).toMatchObject(
+        [{ line: String(id), n: 1 }]
+      );
+      expect(studio.dropped).toEqual([id]);
+      expect(session.status().phase).toBe("listening");
+    })
+);
 
 it.effect("an interrupt inside ready prevents the old batch from playing", () =>
   Effect.gen(function* revoke() {
@@ -166,7 +194,6 @@ it.effect("an interrupt inside ready prevents the old batch from playing", () =>
     yield* TestClock.adjust(1);
     yield* Fiber.joinAll(pending);
     expect(studio.frames.map(({ audio }) => audio[0])).toEqual([1]);
-    expect(studio.lips.map(({ packet }) => packet[0])).toEqual([1]);
     expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
       "listening",
       "thinking",
@@ -203,7 +230,7 @@ it.effect("a failed ready clears both sinks and closes the call", () =>
     expect(studio.dropped).toEqual([id]);
     expect(session.status().phase).toBe("closed");
     expect(session.lastOutcome()).toEqual(
-      Option.some({ replyId: id, outcome: "failed", playedMs: 1 / 16 })
+      Option.some({ replyId: id, outcome: "failed", playedMs: 20 })
     );
   })
 );

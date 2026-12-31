@@ -1,5 +1,8 @@
 import { expect, it } from "@effect/vitest";
-import { DEFAULT_API_CONNECT_OPTIONS } from "@livekit/agents";
+import {
+  createTimedString,
+  DEFAULT_API_CONNECT_OPTIONS,
+} from "@livekit/agents";
 import { AudioFrame, AudioSource, LocalAudioTrack } from "@livekit/rtc-node";
 import { Deferred, Effect, Fiber, Schedule, Stream } from "effect";
 import { TestClock } from "effect/testing";
@@ -7,6 +10,7 @@ import { TestClock } from "effect/testing";
 import { converse } from "../src/conversation.js";
 import { makePrompt, openCall, SttProvider } from "../src/index.js";
 import { elevenLabs, flux } from "../src/livekit.js";
+import { speechWords } from "../src/speech-words.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config } from "./fixture.js";
 import { speechWire, tone } from "./wire.js";
@@ -195,6 +199,18 @@ it.live(
       expect(yield* wire.closed).toBe(1000);
     })
 );
+
+it("the speech plugin preserves a direction without word times", () => {
+  const words = speechWords([
+    createTimedString({ text: "[laughs]" }),
+    createTimedString({ text: "OK.", startTime: 0, endTime: 0.12 }),
+  ]);
+
+  expect(words).toStrictEqual([
+    { text: "[laughs]" },
+    { text: "OK.", startTime: 0, endTime: 0.12 },
+  ]);
+});
 
 it.live(
   "receives aligned mono PCM from the Dialogue WebSocket with logging disabled",

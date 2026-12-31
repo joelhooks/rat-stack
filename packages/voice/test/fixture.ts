@@ -24,10 +24,9 @@ export const config = {
 export const turn = { text: "Check the forecast", revision: "r1" };
 
 export const batch = (value: number) => ({
-  audio: Uint8Array.of(value, 0),
+  audio: new Uint8Array(640).fill(value),
   sampleRate: 16_000,
   channels: 1,
-  lips: Uint8Array.of(value),
   expressions: ["laugh"] as const,
 });
 

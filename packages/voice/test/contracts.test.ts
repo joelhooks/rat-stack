@@ -56,7 +56,7 @@ it("accepts the seven affect kinds and applies the wire budget before JSON parsi
   expect(Option.isNone(decodeAffect("{"))).toBe(true);
 });
 
-it("rejects invalid clocks and profiles, including unsupported dialogue controls", () => {
+it("rejects invalid profiles, including unsupported dialogue controls", () => {
   const decode = Schema.decodeUnknownOption(VoiceConfig, {
     onExcessProperty: "error",
   });
@@ -85,10 +85,12 @@ it("rejects invalid clocks and profiles, including unsupported dialogue controls
   ]) {
     expect(Option.isNone(decode({ ...config, ...field }))).toBe(true);
   }
+});
 
+it("accepts provider word clocks for the gate to sanitize", () => {
   expect(
-    Schema.is(TimedWord)({ text: "word", startTime: 0.5, endTime: 0.2 })
-  ).toBe(false);
+    Schema.is(TimedWord)({ text: "word", startTime: 3.4, endTime: 3.304 })
+  ).toBe(true);
 });
 
 it.prop(
@@ -153,6 +155,30 @@ it("routes every split point once and keeps directions out of plain speech, capt
     }
   }
 });
+
+for (const [model, expected] of [
+  ["eleven_v4_turbo", "Well [never mind.  [laughs]  That was fun."],
+  ["eleven_flash_v2_5", "Well [never mind.  That was fun."],
+] as const) {
+  it(`${model} restarts a direction after an unclosed bracket at every split`, () => {
+    const input = "Well [never mind. [laughs] That was fun.";
+    const plain = "Well [never mind.  That was fun.";
+
+    const splits = Array.from({ length: input.length + 1 }, (_, index) => [
+      input.slice(0, index),
+      input.slice(index),
+    ]);
+
+    for (const chunks of [...splits, input.split("")]) {
+      const router = makeTagRouter(model);
+      const runs = [...chunks.map(router.push), router.finish()];
+      expect(runs.map(({ speech }) => speech).join("")).toBe(expected);
+      expect(runs.map(({ captions }) => captions).join("")).toBe(plain);
+      expect(runs.map(({ visemes }) => visemes).join("")).toBe(plain);
+      expect(runs.flatMap(({ expressions }) => expressions)).toEqual(["laugh"]);
+    }
+  });
+}
 
 const recorded = {
   turn: {
