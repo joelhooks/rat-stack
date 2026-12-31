@@ -1,0 +1,148 @@
+import { expect, it } from "@effect/vitest";
+import { Clock, Deferred, Effect, Option } from "effect";
+import { TestClock } from "effect/testing";
+
+import { Caller } from "../src/contracts.js";
+import { sameTurn } from "../src/speculative-recall.js";
+import { batch, call, listen, turn } from "./fixture.js";
+
+it.effect(
+  "debounces changing partials, reuses exact revisions, and expires the result",
+  () =>
+    Effect.gen(function* reuse() {
+      const { studio, session } = yield* listen({
+        notes: ["dry"],
+        beforeLookup: Effect.sleep(8),
+      });
+
+      yield* session.prewarm({ ...turn, text: "Check" });
+      yield* TestClock.adjust(19);
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(19);
+      expect(studio.queries).toEqual([]);
+      yield* session.prewarm({ ...turn, text: "CHECK  THE FORECAST." });
+      yield* TestClock.adjust(9);
+      expect(studio.queries).toEqual(["check the forecast"]);
+      expect(yield* session.recall(turn)).toEqual(
+        Option.some({ notes: ["dry"], elapsed: 8 })
+      );
+      expect(yield* session.recall({ ...turn, revision: "r2" })).toEqual(
+        Option.none()
+      );
+      expect(yield* session.recall({ ...turn, text: "Check" })).toEqual(
+        Option.none()
+      );
+      expect(sameTurn(turn, { ...turn, text: `${turn.text} tomorrow` })).toBe(
+        false
+      );
+      yield* TestClock.adjust(101);
+      expect(yield* session.recall(turn)).toEqual(Option.none());
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(30);
+      expect(studio.queries).toHaveLength(2);
+    })
+);
+
+it.effect(
+  "retries the same key after a failed read instead of remembering an outage",
+  () =>
+    Effect.gen(function* retry() {
+      const { studio, session } = yield* listen({ notes: ["rain"] });
+      studio.setAvailable(false);
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(21);
+      expect(yield* session.recall(turn)).toEqual(Option.none());
+      studio.setAvailable(true);
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(21);
+      expect(studio.queries).toHaveLength(2);
+      expect(yield* session.recall(turn)).toEqual(
+        Option.some({ notes: ["rain"], elapsed: 0 })
+      );
+    })
+);
+
+it.effect("rejects an outage returned as a successful note", () =>
+  Effect.gen(function* unavailable() {
+    const { studio, session } = yield* listen({ notes: [" Memory is down. "] });
+
+    for (const delay of [21, 22]) {
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(delay);
+      expect(yield* session.recall(turn)).toEqual(Option.none());
+    }
+
+    expect(studio.queries).toHaveLength(2);
+  })
+);
+
+it.effect(
+  "starts matching generation without waiting for memory and interrupts the read on commit",
+  () =>
+    Effect.gen(function* race() {
+      const stopped = yield* Deferred.make<boolean>();
+
+      const { session, studio } = yield* listen({
+        beforeLookup: Effect.never.pipe(
+          Effect.ensuring(Deferred.succeed(stopped, true))
+        ),
+      });
+
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(20);
+      expect(studio.queries).toHaveLength(1);
+      const now = yield* Clock.currentTimeMillis;
+      const id = yield* session.prepare(turn);
+      yield* session.push(id, batch(1));
+      expect(yield* session.recall(turn)).toEqual(Option.none());
+      yield* session.commit(id, turn);
+      yield* Deferred.await(stopped);
+      expect(yield* Clock.currentTimeMillis).toBe(now);
+      yield* TestClock.adjust(1);
+      expect(studio.frames).toHaveLength(1);
+    })
+);
+
+it.effect(
+  "forgets the prior turn on barge-in and cancels pending timers at call close",
+  () =>
+    Effect.gen(function* cleanup() {
+      const { session, studio } = yield* listen({ notes: ["dry"] });
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(21);
+      const id = yield* session.prepare(turn);
+      yield* session.interrupt(id);
+      expect(yield* session.recall(turn)).toEqual(Option.none());
+      yield* session.prewarm(turn);
+      yield* session.close();
+      yield* TestClock.adjust(1000);
+      expect(studio.queries).toHaveLength(1);
+      expect(session.status()).toMatchObject({
+        verified: false,
+        phase: "closed",
+      });
+    })
+);
+
+it.effect(
+  "never queries memory or directs avatar packets for guests or inbound caller ID",
+  () =>
+    Effect.gen(function* privacy() {
+      for (const caller of [
+        Caller.cases.Guest.make({}),
+        Caller.cases.Sip.make({ caller: "caller_a", direction: "inbound" }),
+      ]) {
+        const { session, studio } = yield* listen({}, { ...call, caller });
+        yield* session.prewarm(turn);
+        yield* TestClock.adjust(30);
+        const id = yield* session.prepare(turn);
+        yield* session.push(id, batch(1));
+        yield* session.commit(id, turn);
+        yield* TestClock.adjust(1);
+        expect(studio.frames).toHaveLength(1);
+        expect(studio.queries).toEqual([]);
+        expect(studio.affects).toEqual([]);
+        expect(studio.lips).toEqual([]);
+      }
+    })
+);
