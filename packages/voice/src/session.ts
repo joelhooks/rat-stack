@@ -1,0 +1,199 @@
+import { watchActor } from "@rat-stack/capability/actor-watch";
+import { createEffectActor, sendAndAwait } from "@xstate/effect";
+import { Effect, Schema, Semaphore } from "effect";
+
+import { admit } from "./admission.js";
+import { Turn } from "./contracts.js";
+import type { Call, Status, VoiceConfig } from "./contracts.js";
+import { ReplyRefused } from "./errors.js";
+import { callMachine, Playout } from "./machine.js";
+import { AvatarSink, RecallProvider, VoiceTransport } from "./ports.js";
+import { replyGate } from "./reply-gate.js";
+import {
+  openRecall,
+  normalizeUtteranceForPrewarm,
+} from "./speculative-recall.js";
+
+const closed = () => new ReplyRefused({ reason: "closed" });
+
+const validTurn = Schema.is(Turn);
+
+const startMachine = Effect.gen(function* startMachine() {
+  const actor = yield* createEffectActor(callMachine);
+  yield* watchActor("voiceCall", actor);
+
+  return actor;
+});
+
+export const openCall = Effect.fn("Voice.openCall")(function* openCall(
+  request: typeof Call.Type,
+  options: typeof VoiceConfig.Type
+) {
+  const { call, config, verified } = yield* admit(request, options);
+  const transport = yield* VoiceTransport;
+
+  const gate = replyGate(
+    transport,
+    yield* AvatarSink,
+    config,
+    call.connection,
+    verified
+  );
+
+  const actor = yield* startMachine.pipe(
+    Effect.provideService(Playout, { run: gate.run })
+  );
+
+  const position = () => {
+    const { context, value, status: state } = actor.getSnapshot();
+
+    return {
+      phase: state === "active" ? value : ("closed" as const),
+      replyId: context.replyId,
+    };
+  };
+
+  const status = (): typeof Status.Type => {
+    const { phase, replyId } = position();
+
+    return {
+      phase,
+      replyId,
+      verified: phase !== "closed" && gate.connected() && verified,
+    };
+  };
+
+  const recall = yield* openRecall(yield* RecallProvider, config, () => {
+    const snapshot = status();
+
+    return (
+      snapshot.verified &&
+      (snapshot.phase === "listening" || snapshot.phase === "prepared")
+    );
+  });
+
+  const serial = yield* Semaphore.make(1);
+
+  const transition = <A, E>(work: Effect.Effect<A, E>) =>
+    serial.withPermit(Effect.uninterruptible(work));
+
+  const dispatch = (event: Parameters<typeof actor.send>[0]) =>
+    sendAndAwait(actor, event).pipe(Effect.mapError(closed), Effect.asVoid);
+
+  const prepare = Effect.fn("Voice.prepare")(function* prepare(
+    turn: typeof Turn.Type
+  ) {
+    const { phase, replyId: last } = status();
+
+    if (phase === "closed" || !gate.connected()) {
+      return yield* closed();
+    }
+
+    if (phase !== "listening") {
+      return yield* new ReplyRefused({ reason: "out-of-order" });
+    }
+
+    if (!validTurn(turn) || !normalizeUtteranceForPrewarm(turn.text)) {
+      return yield* new ReplyRefused({ reason: "invalid" });
+    }
+
+    const replyId = last + 1;
+    yield* gate.open(replyId, turn);
+    yield* dispatch({ type: "PREPARE", replyId });
+
+    return replyId;
+  }, transition);
+
+  const commit = Effect.fn("Voice.commit")(function* commit(
+    replyId: number,
+    confirmed: typeof Turn.Type
+  ) {
+    const state = status();
+
+    if (state.phase !== "prepared" || state.replyId !== replyId) {
+      return yield* new ReplyRefused({ reason: "stale" });
+    }
+
+    yield* recall.reset();
+
+    if (
+      !gate.connected() ||
+      !validTurn(confirmed) ||
+      !gate.matches(replyId, confirmed)
+    ) {
+      yield* gate.cancel(replyId, false);
+      yield* dispatch({ type: "CUT", replyId });
+
+      return yield* new ReplyRefused({ reason: "mismatch" });
+    }
+
+    return yield* dispatch({ type: "COMMIT", replyId });
+  }, transition);
+
+  const cut = Effect.fnUntraced(function* cut(replyId: number) {
+    const state = position();
+
+    if (
+      state.replyId !== replyId ||
+      (state.phase !== "prepared" && state.phase !== "speaking")
+    ) {
+      return;
+    }
+
+    const cleanup = yield* Effect.exit(gate.cancel(replyId, true));
+    yield* recall.reset();
+    yield* dispatch({ type: "CUT", replyId });
+    yield* cleanup;
+  }, transition);
+
+  const interrupt = Effect.fn("Voice.interrupt")(function* interrupt(
+    replyId: number
+  ) {
+    const cleanup = yield* Effect.exit(gate.cancel(replyId, true));
+    yield* cut(replyId);
+    yield* cleanup;
+  }, Effect.uninterruptible);
+
+  const clear = Effect.suspend(() =>
+    gate.cancel(actor.getSnapshot().context.replyId, false)
+  );
+
+  const end = transition(
+    Effect.gen(function* end() {
+      const cleanup = yield* Effect.exit(clear);
+      yield* recall.reset();
+
+      if (position().phase !== "closed") {
+        yield* dispatch({ type: "CLOSE" });
+      }
+
+      yield* cleanup;
+    })
+  );
+
+  const close = Effect.fn("Voice.close")(function* close() {
+    const cleanup = yield* Effect.exit(clear);
+    yield* end;
+    yield* cleanup;
+  }, Effect.uninterruptible);
+
+  yield* Effect.addFinalizer(() => Effect.orDie(close()));
+
+  return {
+    status,
+    prepare,
+    commit,
+    interrupt,
+    close,
+    startGreeting: () => transition(dispatch({ type: "OPEN" })),
+    greetingPlayed: () => transition(dispatch({ type: "HEARD" })),
+    push: gate.push,
+    finish: gate.finish,
+    prewarm: (turn: typeof Turn.Type) =>
+      validTurn(turn) ? transition(recall.prewarm(turn)) : Effect.void,
+    recall: recall.take,
+    profiles: { tts: config.tts, stt: config.stt },
+  };
+});
+
+export type VoiceSession = Effect.Success<ReturnType<typeof openCall>>;

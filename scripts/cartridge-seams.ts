@@ -226,6 +226,7 @@ export const unmountedCartridges = [
     specifier: "@rat-stack/vendor-watch",
     dependents: ["apps/steward"],
   },
+  { name: "voice", specifier: "@rat-stack/voice", dependents: [] },
   {
     name: "wiki",
     specifier: "@rat-stack/wiki/Wiki/Wiki.model",

@@ -299,6 +299,9 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
 - **`@rat-stack/wiki`**:
   - Path: `packages/wiki`
   - Role: Domain model for a revisioned public wiki. `ValidateBatch`, `CommitBatch`, and `RollbackToRevision` check the whole candidate through Lore's wiki compiler and refuse private paths, hosts, and secret shapes. `WikiPublicApi` is read-only; `WikiOperatorApi` needs the operator token. In-memory index only. No Worker mounts it.
+- **`@rat-stack/voice`**:
+  - Path: `packages/voice`
+  - Role: Private, call-scoped XState machine for verified recall and authorized playout. The host supplies trust, memory, media and avatar ports. Only an authorized session can run the offline diagnostics. `./off` disables the call entry. No site, CLI or public MCP mount.
 - **`@rat-stack/iphone`**:
   - Path: `packages/iphone`
   - Role: Private phone cartridge. `iphoneReadSurfaces` projects three reads; `iphoneSurfaces` adds guarded acts and one composed location read. Both are caller MCP and Code Mode only, for authenticated `shitrat-session` principals. The host supplies the `IphoneDriver`, session, and audit ports. `./conformance` runs the versioned adapter vectors against synthetic fixtures. Not mounted on the site or CLI.
