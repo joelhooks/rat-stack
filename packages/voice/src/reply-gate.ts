@@ -1,5 +1,6 @@
 import {
   Array as Arr,
+  Cause,
   Effect,
   Latch,
   Option,
@@ -8,7 +9,6 @@ import {
   Schema,
   Stream,
 } from "effect";
-import type { Cause } from "effect";
 
 import { RatAffectPacket, TimedWord, validPlayout } from "./contracts.js";
 import type {
@@ -364,7 +364,16 @@ export const replyGate = (
       }
     },
     (work, id, _sender) =>
-      Effect.onError(work, () => cancel(id, false, "failed"))
+      Effect.onError(work, (cause) => {
+        const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+        return cancel(
+          id,
+          false,
+          "failed",
+          error?.reason === "subscription-timeout" ? error.reason : undefined
+        );
+      })
   );
 
   return {

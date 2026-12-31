@@ -1,6 +1,6 @@
 import { watchActor } from "@rat-stack/capability/actor-watch";
 import { createEffectActor, sendAndAwait } from "@xstate/effect";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
 
 import { admit } from "./admission.js";
 import { Turn } from "./contracts.js";
@@ -228,7 +228,9 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
     replyId: number,
     reason: "model" | "synthesis" = "synthesis"
   ) {
-    if (!(yield* gate.fail(replyId, reason))) {
+    const cleanup = yield* Effect.exit(gate.fail(replyId, reason));
+
+    if (Exit.isSuccess(cleanup) && !cleanup.value) {
       return false;
     }
 
@@ -239,7 +241,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
       yield* dispatch({ type: "FAILED", replyId });
     }
 
-    return true;
+    return yield* cleanup;
   }, transition);
 
   const clear = Effect.suspend(() =>

@@ -8,7 +8,12 @@ import { Deferred, Effect, Fiber, Schedule, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
 import { converse } from "../src/conversation.js";
-import { makePrompt, openCall, SttProvider } from "../src/index.js";
+import {
+  CallRefused,
+  makePrompt,
+  openCall,
+  SttProvider,
+} from "../src/index.js";
 import { elevenLabs, flux } from "../src/livekit.js";
 import { speechWords } from "../src/speech-words.js";
 import { recordingStudio } from "../src/testing.js";
@@ -101,6 +106,34 @@ it.live(
       yield* Fiber.interrupt(reply);
       yield* wire.synthesisClosed;
       expect(yield* Deferred.await(stopped)).toBe(true);
+    })
+);
+
+it.live(
+  "a model failure closes the speech socket without playing the buffered text",
+  () =>
+    Effect.gen(function* failedInput() {
+      const wire = yield* speechWire;
+
+      const text = Stream.concat(
+        Stream.succeed("OK."),
+        Stream.fail(new CallRefused({ reason: "model" }))
+      );
+
+      const audio: Uint8Array[] = [];
+
+      const failure = yield* elevenLabs(wire.options)
+        .synthesize(config.tts, text)
+        .pipe(
+          Stream.runForEach((frame) =>
+            Effect.sync(() => audio.push(frame.audio))
+          ),
+          Effect.flip
+        );
+
+      yield* wire.synthesisClosed;
+      expect(failure.reason).toBe("model");
+      expect(audio).toHaveLength(0);
     })
 );
 

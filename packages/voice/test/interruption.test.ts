@@ -73,6 +73,39 @@ for (const sink of ["clearAudio", "clearAvatar"]) {
   }
 }
 
+it.effect(
+  "fail completes the transition when the avatar clear throws before first sound",
+  () =>
+    Effect.gen(function* failed() {
+      const fault = new Error("Channel closed");
+
+      const { session, studio } = yield* listen({
+        beforePlay: () => Effect.never,
+        onOutput: (event) => {
+          if (event === "clearAvatar") {
+            throw fault;
+          }
+        },
+      });
+
+      const id = yield* start(session);
+      yield* TestClock.adjust(1);
+      expect(studio.lips.length).toBeGreaterThan(0);
+      expect(studio.frames).toEqual([]);
+      expect(session.status().phase).toBe("speaking");
+      const exit = yield* Effect.exit(session.fail(id, "model"));
+      expect(Exit.findDefect(exit)).toEqual(Result.succeed(fault));
+      expect(session.status().phase).toBe("listening");
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: id,
+        outcome: "failed",
+        reason: "model",
+        playedMs: 0,
+      });
+      expect(yield* session.prepare(turn)).toBe(id + 1);
+    })
+);
+
 it.effect("scope exit revokes both sinks even if audio cleanup fails", () =>
   Effect.gen(function* teardown() {
     const events: string[] = [];

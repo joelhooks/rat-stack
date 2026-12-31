@@ -2,6 +2,8 @@ import { Schema } from "effect";
 
 const positive = Schema.Int.check(Schema.isGreaterThan(0));
 
+export const validTimeoutMs = Schema.is(positive);
+
 const fraction = Schema.Finite.check(
   Schema.isBetween({ minimum: 0, maximum: 1 })
 );
@@ -157,7 +159,9 @@ export const MediaBatch = Schema.Struct({
 export const ReplyOutcome = Schema.Struct({
   replyId: positive,
   outcome: Schema.Literals(["finished", "cut", "failed"]),
-  reason: Schema.optionalKey(Schema.Literals(["model", "synthesis"])),
+  reason: Schema.optionalKey(
+    Schema.Literals(["model", "synthesis", "subscription-timeout"])
+  ),
   playedMs: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
