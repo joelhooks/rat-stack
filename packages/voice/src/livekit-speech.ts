@@ -306,13 +306,12 @@ export const elevenLabs = (options: SpeechOptions) =>
 
           const stream = provider.stream({ connOptions });
           const signal = yield* Effect.abortSignal;
+          const inputFailure = yield* Deferred.make<never, CallRefused>();
 
           const input = Stream.toReadableStreamWith(
             text.pipe(
               Stream.tapError((problem) =>
-                Effect.sync(() => {
-                  failure = problem;
-                })
+                Deferred.fail(inputFailure, problem)
               ),
               Stream.catchTag("CallRefused", () => Stream.empty)
             ),
@@ -323,6 +322,7 @@ export const elevenLabs = (options: SpeechOptions) =>
           stream.updateInputStream(input);
 
           return Stream.fromAsyncIterable(stream, synthesis).pipe(
+            Stream.interruptWhen(Deferred.await(inputFailure)),
             Stream.filter(
               (item) => item !== tts.SynthesizeStream.END_OF_STREAM
             ),

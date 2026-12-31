@@ -22,6 +22,7 @@ import {
   LlmProvider,
   ReplyRefused,
   SttProvider,
+  TtsProvider,
   VoiceTransport,
   openCall,
   makePrompt,
@@ -56,7 +57,8 @@ it.effect(
 
 const setup = Effect.fnUntraced(function* setup(
   answer: (text: string) => Stream.Stream<string, CallRefused>,
-  output: readonly (typeof AudioFrame.Type)[] = [{ ...batch(1), words: [] }]
+  output: readonly (typeof AudioFrame.Type)[] = [{ ...batch(1), words: [] }],
+  speech?: Effect.Success<typeof TtsProvider>
 ) {
   const listening = yield* Queue.unbounded<number>();
 
@@ -81,12 +83,14 @@ const setup = Effect.fnUntraced(function* setup(
 
   const worker = yield* converse(session, {
     ...conversation,
+    modelIdleTimeoutMs: 100,
     prompt: (current, clock, notes, reason) => {
       reasons.push(reason);
 
       return conversation.prompt(current, clock, notes);
     },
   }).pipe(
+    Effect.updateService(TtsProvider, (provider) => speech ?? provider),
     Effect.provideService(SttProvider, {
       listen: () => Stream.fromQueue(input),
     }),
@@ -259,6 +263,84 @@ it.effect(
       yield* Fiber.join(worker);
     })
 );
+
+for (const stall of ["before the first token", "after speech starts"]) {
+  it.effect(
+    `a model stall ${stall} releases the reply and the next turn finishes`,
+    () =>
+      Effect.gen(function* stalled() {
+        const stopped = yield* Deferred.make<boolean>();
+        const partial = stall === "after speech starts";
+
+        const silent = Stream.never.pipe(
+          Stream.ensuring(Deferred.succeed(stopped, true))
+        );
+
+        const { say, session, worker, studio } = yield* setup(
+          (text) => {
+            if (text === "First") {
+              return partial
+                ? Stream.concat(Stream.succeed("One."), silent)
+                : silent;
+            }
+
+            const chunk = Stream.fromEffect(
+              Effect.delay(Effect.succeed("OK."), 70)
+            );
+
+            return Stream.concat(chunk, chunk);
+          },
+          [],
+          TtsProvider.of({
+            synthesize: (_, text) =>
+              text.pipe(
+                Stream.map(() => ({
+                  ...batch(1),
+                  audio: new Uint8Array(3200).fill(7),
+                  words: [],
+                }))
+              ),
+          })
+        );
+
+        yield* say("final", "First");
+        yield* TestClock.adjust(98);
+        expect(session.status().phase).toBe("speaking");
+
+        const packets = () =>
+          studio.lips.filter(({ replyId }) => replyId === 2);
+
+        expect(packets()).toHaveLength(partial ? 1 : 0);
+        yield* TestClock.adjust(2);
+        expect(session.status().phase).toBe("listening");
+        expect(Deferred.isDoneUnsafe(stopped)).toBe(true);
+        expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+          replyId: 2,
+          outcome: "failed",
+          reason: "model",
+          playedMs: partial ? 100 : 0,
+        });
+        expect(studio.cleared).toEqual(partial ? [2] : []);
+        expect(studio.dropped).toEqual(partial ? [2] : []);
+        yield* say("final", "Second");
+        yield* TestClock.adjust(1000);
+        expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+          replyId: 3,
+          outcome: "finished",
+          playedMs: 200,
+        });
+        expect(studio.frames.map(({ replyId }) => replyId)).toEqual(
+          partial ? [1, 2, 3, 3] : [1, 3, 3]
+        );
+        expect(packets()).toHaveLength(partial ? 1 : 0);
+        expect(
+          packets().some(({ packet }) => readPacket(packet).end === 1)
+        ).toBe(false);
+        yield* session.close();
+        yield* Fiber.join(worker);
+      })
+  );
+}
 
 for (const fault of ["model", "synthesis", "host", "avatar"]) {
   const closing = fault === "host" || fault === "avatar";
@@ -479,7 +561,8 @@ for (const result of ["cut", "failed"]) {
           source,
           Promise.resolve(),
           () => true,
-          () => Effect.succeed(true)
+          () => Effect.succeed(true),
+          1000
         );
 
         const submitted = yield* Deferred.make<boolean>();

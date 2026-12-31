@@ -1,5 +1,6 @@
 import { Effect, FiberHandle, Stream } from "effect";
 
+import { validTimeoutMs } from "./contracts.js";
 import type { Expression, Transcript, Turn } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import type { ReplyRefused } from "./errors.js";
@@ -9,6 +10,7 @@ import type { Prompt } from "./prompt.js";
 import type { VoiceSession } from "./session.js";
 
 export interface Conversation {
+  readonly modelIdleTimeoutMs?: number;
   readonly greeting: string;
   readonly revision: () => string;
   readonly clock: () => string;
@@ -22,6 +24,12 @@ export interface Conversation {
 
 export const converse = Effect.fn("Voice.converse")(
   function* converse(session: VoiceSession, options: Conversation) {
+    const { modelIdleTimeoutMs = 15_000 } = options;
+
+    if (!validTimeoutMs(modelIdleTimeoutMs)) {
+      return yield* new CallRefused({ reason: "invalid" });
+    }
+
     const model = yield* LlmProvider;
     const recognition = yield* SttProvider;
     const synthesis = yield* TtsProvider;
@@ -107,9 +115,14 @@ export const converse = Effect.fn("Voice.converse")(
 
       yield* generate(
         id,
-        model
-          .generate(prompt)
-          .pipe(Stream.mapError(() => new CallRefused({ reason: "model" })))
+        model.generate(prompt).pipe(
+          Stream.filter((chunk) => chunk.length > 0),
+          Stream.mapError(() => new CallRefused({ reason: "model" })),
+          Stream.timeoutOrElse({
+            duration: modelIdleTimeoutMs,
+            orElse: () => Stream.fail(new CallRefused({ reason: "model" })),
+          })
+        )
       );
     });
 
@@ -171,7 +184,7 @@ export const converse = Effect.fn("Voice.converse")(
       .listen(session.profiles.stt)
       .pipe(Stream.runForEach(handle));
 
-    yield* Effect.raceFirst(
+    return yield* Effect.raceFirst(
       listen,
       Effect.raceFirst(
         FiberHandle.join(generation),

@@ -9,6 +9,7 @@ export class CallRefused extends Schema.TaggedError<
     "avatar",
     "model",
     "recognition",
+    "subscription-timeout",
     "synthesis",
     "invalid",
     "unverified",
