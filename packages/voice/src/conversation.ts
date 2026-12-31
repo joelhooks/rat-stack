@@ -145,7 +145,7 @@ export const converse = Effect.fn("Voice.converse")(
           const committed = yield* session.commit(replyId, turn).pipe(
             Effect.as(true),
             Effect.catchTag("ReplyRefused", (error) =>
-              error.reason === "mismatch"
+              error.reason === "mismatch" || error.reason === "stale"
                 ? Effect.succeed(false)
                 : Effect.fail(error)
             )
