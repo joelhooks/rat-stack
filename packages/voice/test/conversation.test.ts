@@ -681,6 +681,45 @@ for (const result of ["cut", "failed"]) {
 }
 
 it.effect(
+  "a different final replaces the eager draft and enters history exactly once",
+  () =>
+    Effect.gen(function* replacedDraft() {
+      const requests: unknown[] = [];
+
+      const { say, heard, session, worker } = yield* setup((text, prompt) => {
+        requests.push(Redacted.value(prompt.messages));
+
+        return Stream.succeed(text === "Early" ? "Discarded." : "Confirmed.");
+      });
+
+      yield* say("eager", "Early");
+      yield* say("final", "Different");
+      expect(yield* heard).toBe(2);
+      expect(yield* heard).toBe(3);
+      yield* say("final", "Next");
+      expect(yield* heard).toBe(4);
+
+      const opening = [
+        { role: "system", content: "Example" },
+        { role: "assistant", content: "Ready." },
+      ];
+
+      expect(requests).toEqual([
+        [...opening, { role: "user", content: "Early" }],
+        [...opening, { role: "user", content: "Different" }],
+        [
+          ...opening,
+          { role: "user", content: "Different" },
+          { role: "assistant", content: "Confirmed." },
+          { role: "user", content: "Next" },
+        ],
+      ]);
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
   "keeps a final after a silent cut and commits a matching eager turn once",
   () =>
     Effect.gen(function* committed() {

@@ -122,4 +122,4 @@ Flux returned no final for one input. Two Nova-3 finals gained a period alongsid
 
 ## Remove the cartridge
 
-Switch the call entry to `@rat-stack/voice/off` to refuse new calls. Close active scopes, remove the host bindings and dependency, then delete the package. Remove the unmounted registration and its evidence ledger entry when deleting this workspace. There are no provisioned resources or retained records to migrate.
+Switch the call entry to `@rat-stack/voice/off` to refuse new calls. Close active scopes, remove the host bindings and dependency, then delete the package. Remove `@livekit/agents-plugin-elevenlabs@1.12.1` from `patchedDependencies` in `pnpm-workspace.yaml` and its row from `PROVENANCE.md`, then run `pnpm install`. Remove the unmounted registration and its evidence ledger entry when deleting this workspace. There are no provisioned resources or retained records to migrate.
