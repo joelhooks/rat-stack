@@ -53,12 +53,12 @@ export const converse = Effect.fn("Voice.converse")(
 
       let received = false;
       yield* synthesis.synthesize(session.profiles.tts, text).pipe(
-        Stream.runForEach((frame) => {
+        Stream.runForEach(({ audio, sampleRate, channels, words }) => {
           received = true;
 
           return session.push(
             id,
-            { ...frame, expressions: cues.splice(0) },
+            { audio, sampleRate, channels, words, expressions: cues.splice(0) },
             "wait"
           );
         })

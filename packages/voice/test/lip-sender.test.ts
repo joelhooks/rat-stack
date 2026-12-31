@@ -1,32 +1,17 @@
 import { assert, expect, it } from "@effect/vitest";
-import { Effect, Fiber, Latch, Schema, Stream } from "effect";
+import { Effect, Fiber, Latch, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
 import { openLipSender } from "../src/lip-sender.js";
 import type { LipSender } from "../src/lip-sender.js";
-
-const Packet = Schema.fromJsonString(
-  Schema.Struct({
-    line: Schema.String,
-    n: Schema.Int,
-    hop: Schema.Int,
-    loud: Schema.String,
-    words: Schema.optionalKey(
-      Schema.Array(
-        Schema.Tuple([Schema.Int, Schema.Int, Schema.Array(Schema.Unknown)])
-      )
-    ),
-    end: Schema.optionalKey(Schema.Literal(1)),
-  })
-);
-
-const read = Schema.decodeSync(Packet);
+import { readPacket } from "./lip-packet.js";
+import type { Packet } from "./lip-packet.js";
 
 const recorder = () => {
   const packets: (typeof Packet.Type)[] = [];
 
   const send = (data: Uint8Array) => {
-    packets.push(read(Buffer.from(data).toString()));
+    packets.push(readPacket(data));
   };
 
   return { packets, send, to: "peer", allowed: () => true };

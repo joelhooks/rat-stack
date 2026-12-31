@@ -54,6 +54,7 @@ export const speechWire = Effect.gen(function* speechWire() {
   const spoken = yield* Deferred.make<boolean>();
   const prepared = yield* Deferred.make<boolean>();
   let audioBytes = 0;
+  let openingSamples = 12_800;
   let closeRequests = 0;
   let refuseSpeech = false;
   const closeRequested = yield* Deferred.make<WebSocket>();
@@ -138,7 +139,11 @@ export const speechWire = Effect.gen(function* speechWire() {
       }
 
       const opening = inputs.length === 1;
-      const audio = tone(opening ? 12_800 : 32_000, opening ? 330 : 880);
+
+      const audio = tone(
+        opening ? openingSamples : 32_000,
+        opening ? 330 : 880
+      );
 
       const timing =
         url.searchParams.get("model_id") === "eleven_flash_v2_5"
@@ -194,6 +199,9 @@ export const speechWire = Effect.gen(function* speechWire() {
     requests,
     inputs,
     settings,
+    setOpeningSamples: (samples: number) => {
+      openingSamples = samples;
+    },
     refuseSpeech: () => {
       refuseSpeech = true;
     },

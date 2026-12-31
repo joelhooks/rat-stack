@@ -16,7 +16,8 @@ export interface LipTransport {
   readonly ready?: Effect.Effect<void>;
   readonly send: (
     packet: Uint8Array,
-    signal: AbortSignal
+    signal: AbortSignal,
+    line: string
   ) => void | Promise<void>;
 }
 
@@ -179,7 +180,7 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
           return Promise.resolve();
         }
 
-        return Promise.resolve(port.send(packet, signal));
+        return Promise.resolve(port.send(packet, signal, reply.line.id));
       });
     });
 

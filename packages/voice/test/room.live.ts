@@ -1,4 +1,4 @@
-import { expect, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import {
   AudioFrame,
   AudioSource,
@@ -23,10 +23,11 @@ import {
 import { AccessToken } from "livekit-server-sdk";
 
 import { AvatarSink, LlmProvider, RecallProvider } from "../src/index.js";
-import { liveKitTransport, openLiveKitCall } from "../src/livekit.js";
+import { lipTopic, liveKitTransport, openLiveKitCall } from "../src/livekit.js";
 import { promptBuilder } from "../src/prompt.js";
 import { recordingStudio } from "../src/testing.js";
 import { call, config, turn } from "./fixture.js";
+import { readPacket } from "./lip-packet.js";
 import { speechWire, tone } from "./wire.js";
 
 const connect = Effect.fnUntraced(function* connect(
@@ -137,10 +138,25 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
         const states: string[] = [];
         const listening = yield* Deferred.make<boolean>();
         const cut = yield* Deferred.make<boolean>();
+        const local = binding.room.localParticipant;
+        assert.isDefined(local);
+        const published: number[] = [];
+        const received: ReturnType<typeof readPacket>[] = [];
+        sender.on(RoomEvent.DataReceived, (data, participant, _kind, topic) => {
+          if (topic === lipTopic && participant?.identity === local.identity) {
+            received.push(readPacket(data));
+          }
+        });
 
         const avatar = AvatarSink.of({
-          lips: () => {
-            states.push("lips");
+          lips: (id, packet) => {
+            published.push(id);
+
+            return local.publishData(packet, {
+              destination_identities: [request.connection],
+              reliable: false,
+              topic: lipTopic,
+            });
           },
           clear: () => {
             states.push("clear");
@@ -253,12 +269,25 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
           replyId: 2,
         });
         expect(replySamples).toBe(0);
+        expect(published).toContain(1);
+        expect(published).not.toContain(2);
+        expect(received[0]).toMatchObject({
+          to: request.connection,
+          n: 1,
+          hop: 0,
+        });
+        expect(received.at(-1)?.end).toBe(1);
+        const openingLine = received[0]?.line;
+        expect(received.every((packet) => packet.line === openingLine)).toBe(
+          true
+        );
         mark("final");
         yield* wire.send("EndOfTurn", "Test.");
         yield* Deferred.await(reply);
         mark("reply");
         yield* wire.send("StartOfTurn", "");
         yield* Deferred.await(cut);
+        const sentAtCut = published.length;
         mark("cut");
         const outcome = Option.getOrThrow(session.lastOutcome());
         expect(outcome).toMatchObject({ replyId: 2, outcome: "cut" });
@@ -286,6 +315,15 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
         yield* Effect.promise(() => source.waitForPlayout());
         expect(replySamples).toBeGreaterThan(0);
         expect(replySamples).toBeLessThan(8000);
+        expect(published).toContain(2);
+        expect(published).toHaveLength(sentAtCut);
+        const lips = received.filter((packet) => packet.line !== openingLine);
+        expect(lips[0]).toMatchObject({ to: request.connection, n: 1, hop: 0 });
+        expect(lips.some((packet) => packet.loud.length > 0)).toBe(true);
+        expect(lips.some((packet) => packet.end === 1)).toBe(false);
+        expect(lips.flatMap((packet) => packet.words ?? [])).toMatchObject([
+          [0, tts.model === "eleven_flash_v2_5" ? 70 : 120, expect.any(Array)],
+        ]);
         mark("hangup");
         yield* Effect.promise(() => sender.disconnect());
         const draining = yield* wire.closeRequested;

@@ -333,11 +333,11 @@ export const elevenLabs = (options: SpeechOptions) =>
               ),
               sampleRate: frame.sampleRate,
               channels: frame.channels,
-              words: (timedTranscripts ?? []).flatMap(
+              words: (timedTranscripts ?? []).map(
                 ({ text: word, startTime, endTime }) =>
                   startTime === undefined || endTime === undefined
-                    ? []
-                    : [{ text: word, startTime, endTime }]
+                    ? { text: word }
+                    : { text: word, startTime, endTime }
               ),
             })),
             Stream.onEnd(

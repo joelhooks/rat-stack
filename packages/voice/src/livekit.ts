@@ -13,6 +13,8 @@ import { openCall } from "./session.js";
 
 export { elevenLabs, flux } from "./livekit-speech.js";
 
+export { lipTopic } from "./lip-sender.js";
+
 export { liveKitTransport } from "./livekit-transport.js";
 
 export type { Conversation } from "./conversation.js";
