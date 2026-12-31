@@ -21,6 +21,7 @@ import { Context, Deferred, Effect, Redacted, Schema, Stream } from "effect";
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import { SttProvider, TtsProvider } from "./ports.js";
+import { speechWords } from "./speech-words.js";
 
 export interface SpeechOptions {
   readonly recognitionKey: Redacted.Redacted;
@@ -333,12 +334,7 @@ export const elevenLabs = (options: SpeechOptions) =>
               ),
               sampleRate: frame.sampleRate,
               channels: frame.channels,
-              words: (timedTranscripts ?? []).map(
-                ({ text: word, startTime, endTime }) =>
-                  startTime === undefined || endTime === undefined
-                    ? { text: word }
-                    : { text: word, startTime, endTime }
-              ),
+              words: speechWords(timedTranscripts),
             })),
             Stream.onEnd(
               Effect.suspend(() =>

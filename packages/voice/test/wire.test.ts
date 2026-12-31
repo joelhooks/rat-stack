@@ -3,15 +3,14 @@ import {
   createTimedString,
   DEFAULT_API_CONNECT_OPTIONS,
 } from "@livekit/agents";
-import { TTS } from "@livekit/agents-plugin-elevenlabs";
 import { AudioFrame, AudioSource, LocalAudioTrack } from "@livekit/rtc-node";
 import { Deferred, Effect, Fiber, Schedule, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { vi } from "vitest";
 
 import { converse } from "../src/conversation.js";
 import { makePrompt, openCall, SttProvider } from "../src/index.js";
 import { elevenLabs, flux } from "../src/livekit.js";
+import { speechWords } from "../src/speech-words.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config } from "./fixture.js";
 import { speechWire, tone } from "./wire.js";
@@ -201,36 +200,17 @@ it.live(
     })
 );
 
-it.live("the speech plugin preserves a direction without word times", () =>
-  Effect.gen(function* direction() {
-    const wire = yield* speechWire;
-    const streams = vi.spyOn(TTS.prototype, "stream");
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        streams.mockRestore();
-      })
-    );
+it("the speech plugin preserves a direction without word times", () => {
+  const words = speechWords([
+    createTimedString({ text: "[laughs]" }),
+    createTimedString({ text: "OK.", startTime: 0, endTime: 0.12 }),
+  ]);
 
-    wire.beforeAudio(() => {
-      const [first] = streams.mock.results;
-
-      if (first?.type === "return") {
-        first.value.pushTimedTranscript([
-          createTimedString({ text: "[laughs]" }),
-        ]);
-      }
-    });
-
-    const frames = yield* Stream.runCollect(
-      elevenLabs(wire.options).synthesize(config.tts, Stream.succeed("OK."))
-    );
-
-    expect(frames.flatMap(({ words }) => words)).toEqual([
-      { text: "[laughs]" },
-      { text: "OK.", startTime: 0, endTime: 0.12 },
-    ]);
-  })
-);
+  expect(words).toStrictEqual([
+    { text: "[laughs]" },
+    { text: "OK.", startTime: 0, endTime: 0.12 },
+  ]);
+});
 
 it.live(
   "receives aligned mono PCM from the Dialogue WebSocket with logging disabled",
