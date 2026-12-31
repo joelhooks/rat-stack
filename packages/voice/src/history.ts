@@ -1,5 +1,6 @@
 import type { AudioFrame, ReplyOutcome } from "./contracts.js";
 import { tagRouter } from "./expressive-tags.js";
+import { clockRewound } from "./speech-words.js";
 
 export interface ReplyText {
   readonly id: number;
@@ -22,7 +23,7 @@ export const heardText = (
   }
 
   const prefix: string[] = [];
-  let previousEnd = 0;
+  let latestStart = 0;
 
   for (const { text, startTime, endTime } of reply.words) {
     if (
@@ -30,15 +31,16 @@ export const heardText = (
       endTime === undefined ||
       !Number.isFinite(startTime) ||
       !Number.isFinite(endTime) ||
-      startTime < previousEnd ||
-      endTime <= startTime ||
+      startTime < 0 ||
+      clockRewound(latestStart, startTime) ||
+      endTime < startTime ||
       endTime > playedMs / 1000
     ) {
       break;
     }
 
     prefix.push(text);
-    previousEnd = endTime;
+    latestStart = Math.max(latestStart, startTime);
   }
 
   return clean(tagRouter("eleven_flash_v2_5").push(prefix.join(" ")).captions);

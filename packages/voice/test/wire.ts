@@ -97,8 +97,11 @@ export const speechWire = Effect.gen(function* speechWire() {
       }
     | undefined;
 
+  let nextResponse:
+    | ((socket: WebSocket, contextId: string | undefined) => void)
+    | undefined;
+
   let closeRequests = 0;
-  let refuseSpeech = false;
   const closeRequested = yield* Deferred.make<WebSocket>();
   const closed = yield* Deferred.make<number>();
   const synthesisClosed = yield* Deferred.make<boolean>();
@@ -168,14 +171,9 @@ export const speechWire = Effect.gen(function* speechWire() {
         return;
       }
 
-      if (refuseSpeech) {
-        refuseSpeech = false;
-        socket.send(
-          JSON.stringify({
-            context_id: message.context_id,
-            error: "unavailable",
-          })
-        );
+      if (nextResponse) {
+        nextResponse(socket, message.context_id);
+        nextResponse = undefined;
 
         return;
       }
@@ -246,6 +244,28 @@ export const speechWire = Effect.gen(function* speechWire() {
     setReplySamples: (samples: number) => {
       replySamples = samples;
     },
+    sendDialogueNext: (
+      messages: readonly (readonly [ms: number, text?: string])[]
+    ) => {
+      nextResponse = (socket, contextId) => {
+        for (const [index, [ms, text]] of messages.entries()) {
+          const chars = text?.split("");
+
+          socket.send(
+            JSON.stringify({
+              context_id: contextId,
+              audio: Buffer.from(tone(ms * 16, 440).buffer).toString("base64"),
+              alignment: chars && {
+                chars,
+                char_start_times_ms: chars.map((_, i) => i * 50),
+                char_durations_ms: chars.map(() => 50),
+              },
+              is_final: index === messages.length - 1,
+            })
+          );
+        }
+      };
+    },
     alignNext: (words: readonly [string, number, number][]) => {
       nextAlignment = {
         chars: words.map(([text]) => text),
@@ -262,7 +282,11 @@ export const speechWire = Effect.gen(function* speechWire() {
     opening: Deferred.await(upgrading),
     abandoned: Deferred.await(abandoned),
     refuseSpeech: () => {
-      refuseSpeech = true;
+      nextResponse = (socket, contextId) => {
+        socket.send(
+          JSON.stringify({ context_id: contextId, error: "unavailable" })
+        );
+      };
     },
     send,
     spoken: Deferred.await(spoken),
