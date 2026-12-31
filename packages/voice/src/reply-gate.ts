@@ -1,4 +1,5 @@
 import {
+  Array as Arr,
   Effect,
   Latch,
   Option,
@@ -9,7 +10,7 @@ import {
 } from "effect";
 import type { Cause } from "effect";
 
-import { MediaBatch, RatAffectPacket } from "./contracts.js";
+import { RatAffectPacket, TimedWord, validPlayout } from "./contracts.js";
 import type {
   AffectKind,
   ReplyOutcome,
@@ -40,7 +41,25 @@ const durationMs = (batch: Batch) =>
 
 const valid = Schema.is(RatAffectPacket);
 
-const validBatch = Schema.is(MediaBatch);
+const hasText = Schema.is(Schema.Struct({ text: Schema.String }));
+
+const timed = Schema.is(TimedWord);
+
+const copyWords = (words: Batch["words"]) => {
+  if (!Arr.isArray(words)) {
+    return [];
+  }
+
+  return words.filter(hasText).map((word) => {
+    if (timed(word) && word.endTime >= word.startTime) {
+      const { text, startTime, endTime } = word;
+
+      return { text, startTime, endTime };
+    }
+
+    return { text: word.text };
+  });
+};
 
 const stale = () => new ReplyRefused({ reason: "stale" });
 
@@ -205,24 +224,20 @@ export const replyGate = (
       return yield* stale();
     }
 
-    if (!validBatch(batch)) {
+    if (!validPlayout(batch)) {
       return yield* new ReplyRefused({ reason: "invalid" });
     }
 
     const reply = active;
     const ms = durationMs(batch);
 
-    const base = {
+    const copy = {
       audio: Uint8Array.from(batch.audio),
       channels: batch.channels,
       sampleRate: batch.sampleRate,
       expressions: [...batch.expressions],
-      ...(batch.words && { words: batch.words.map((word) => ({ ...word })) }),
+      words: copyWords(batch.words),
     };
-
-    const copy = batch.lips
-      ? { ...base, lips: Uint8Array.from(batch.lips) }
-      : base;
 
     const lead = () =>
       reply.waitingMs + ms + (reply.sentMs ? transport.queuedMs(id) : 0);
@@ -316,18 +331,6 @@ export const replyGate = (
         reply.space.openUnsafe();
 
         if (verified) {
-          if (batch.lips) {
-            if (!ownsOutput()) {
-              return yield* stopped();
-            }
-
-            const sent = avatar.lips(id, batch.lips);
-
-            if (sent !== undefined) {
-              yield* Effect.promise(() => sent);
-            }
-          }
-
           for (const cue of batch.expressions) {
             if (!ownsOutput()) {
               return yield* stopped();

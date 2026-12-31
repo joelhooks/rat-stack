@@ -274,7 +274,7 @@ for (const action of ["interrupt", "close", "fail"] as const) {
               lips: (id, data, signal) => {
                 seen.push(data);
 
-                if (id === 1 && signal) {
+                if (id === 1) {
                   signals.push(signal);
                   started.openUnsafe();
 
@@ -329,6 +329,62 @@ for (const action of ["interrupt", "close", "fail"] as const) {
   );
 }
 
+for (const mode of ["hangs", "rejects", "throws"] as const) {
+  it.effect(
+    `plays every frame and keeps listening when a lip send ${mode}`,
+    () =>
+      Effect.gen(function* isolated() {
+        const studio = recordingStudio({ admitted: call });
+        const sent: Uint8Array[] = [];
+
+        const session = yield* openCall(call, config).pipe(
+          Effect.updateService(AvatarSink, (avatar) => ({
+            ...avatar,
+            lips: (_id, packet) => {
+              sent.push(packet);
+
+              if (mode === "hangs") {
+                return Promise.race<never>([]);
+              }
+
+              const error = new Error("Send failed");
+
+              if (mode === "rejects") {
+                return Promise.reject(error);
+              }
+
+              throw error;
+            },
+          })),
+          Effect.provide(studio.layer)
+        );
+
+        yield* session.skipGreeting();
+        const id = yield* session.prepare(turn);
+
+        for (let index = 0; index < 10; index += 1) {
+          yield* session.push(id, frame());
+        }
+
+        yield* session.finish(id);
+        yield* session.commit(id, turn);
+        yield* TestClock.adjust(1);
+        expect(sent.map(readPacket)).toMatchObject([
+          { line: String(id), n: 1 },
+        ]);
+        expect(studio.frames).toHaveLength(10);
+        expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+          replyId: id,
+          outcome: "finished",
+          playedMs: 1000,
+        });
+        yield* TestClock.adjust(1200);
+        expect(session.status().phase).toBe("listening");
+        expect(yield* session.prepare(turn)).toBe(id + 1);
+      })
+  );
+}
+
 it.effect("a failed transport drain cannot publish an end packet", () =>
   Effect.gen(function* drainFailure() {
     const playing = yield* Latch.make();
@@ -376,7 +432,7 @@ it.effect("a closed sender leaves the committed voice intact", () =>
       const sender = yield* openLipSender({
         to: call.connection,
         allowed: gate.connected,
-        send: (packet) => avatar.lips(1, packet),
+        send: (packet, signal) => avatar.lips(1, packet, signal),
       });
 
       sender.close();

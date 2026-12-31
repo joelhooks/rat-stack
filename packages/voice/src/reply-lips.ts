@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 
 import type { LipFrame, LipInput, LipSender } from "./lip-sender.js";
-import type { Batch } from "./ports.js";
 
 export const replyLips = (id: number) => {
   let waiting: LipFrame[] | undefined = [];
@@ -40,15 +39,7 @@ export const replyLips = (id: number) => {
     waiting = undefined;
   });
 
-  const accept = (batch: Batch) => {
-    if (batch.lips) {
-      cut();
-
-      return Effect.void;
-    }
-
-    const frame = { ...batch, words: batch.words ?? [] };
-
+  const accept = (frame: LipFrame) => {
     if (waiting) {
       waiting.push(frame);
     } else if (input) {

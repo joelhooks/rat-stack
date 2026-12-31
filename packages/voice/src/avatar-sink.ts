@@ -12,7 +12,7 @@ export class AvatarSink extends Context.Service<
     readonly lips: (
       replyId: number,
       packet: Uint8Array,
-      signal?: AbortSignal
+      signal: AbortSignal
     ) => void | Promise<void>;
     readonly clear: (replyId: number) => void;
   }
