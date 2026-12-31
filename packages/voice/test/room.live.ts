@@ -155,6 +155,25 @@ const connectPair = Effect.fnUntraced(function* connectPair(
 
 const pair = connectPair(true);
 
+it.live("rejects a zero subscription timeout before publishing audio", () =>
+  Effect.gen(function* invalidSubscriptionTimeout() {
+    const { binding } = yield* pair;
+
+    const result = yield* liveKitTransport({
+      ...binding,
+      subscriptionTimeoutMs: 0,
+    }).pipe(
+      Effect.match({
+        onSuccess: () => "accepted",
+        onFailure: ({ reason }) => reason,
+      })
+    );
+
+    expect(result).toBe("invalid");
+    expect(binding.room.localParticipant?.trackPublications.size).toBe(0);
+  })
+);
+
 for (const action of ["timeout", "close"]) {
   it.effect(
     `a peer with subscriptions disabled releases the greeting on ${action}`,

@@ -848,6 +848,12 @@
       "reason": "Copies the site and CLI into a scratch workspace, then runs a strict type check, two Vitest suites and a planted-import type check; about 10 s idle, past 30 s on a loaded CI runner."
     }
   ],
+  "packages/voice/test/livekit.config.ts": [
+    {
+      "budget": ["config", ["test"], "testTimeout", "15000"],
+      "reason": "The local LiveKit server took 3.2 seconds to start a session under load. Each room test also waits for track subscription, real audio playout and disconnect."
+    }
+  ],
   "packages/warm-check/vitest.config.ts": [
     {
       "budget": ["config", ["test"], "testTimeout", "30000"],

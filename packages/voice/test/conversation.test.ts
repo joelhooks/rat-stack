@@ -69,6 +69,30 @@ it.effect(
     })
 );
 
+it.effect("rejects a zero model idle timeout before greeting", () =>
+  Effect.gen(function* invalidModelTimeout() {
+    const studio = recordingStudio({ admitted: call });
+
+    const session = yield* openCall(call, config).pipe(
+      Effect.provide(studio.layer)
+    );
+
+    const result = yield* converse(session, {
+      ...conversation,
+      modelIdleTimeoutMs: 0,
+    }).pipe(
+      Effect.provide(studio.layer),
+      Effect.match({
+        onSuccess: () => "accepted",
+        onFailure: ({ reason }) => reason,
+      })
+    );
+
+    expect(result).toBe("invalid");
+    expect(studio.synthesized).toEqual([]);
+  })
+);
+
 const setup = Effect.fnUntraced(function* setup(
   answer: (text: string, prompt: Prompt) => Stream.Stream<string, CallRefused>,
   output: readonly (typeof AudioFrame.Type)[] = [{ ...batch(1), words: [] }],
@@ -276,6 +300,27 @@ it.effect(
       yield* session.close();
       yield* Fiber.join(worker);
     })
+);
+
+it.effect("empty chunks every 50 ms do not reset the model idle timeout", () =>
+  Effect.gen(function* emptyChunks() {
+    const { say, session, worker } = yield* setup(() =>
+      Stream.fromEffectRepeat(Effect.delay(Effect.succeed(""), 50))
+    );
+
+    yield* say("final", "First");
+    yield* TestClock.adjust(98);
+    expect(session.status().phase).toBe("speaking");
+    yield* TestClock.adjust(1);
+    expect(session.status().phase).toBe("listening");
+    expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+      outcome: "failed",
+      reason: "model",
+      playedMs: 0,
+    });
+    yield* session.close();
+    yield* Fiber.join(worker);
+  })
 );
 
 for (const stall of ["before the first token", "after speech starts"]) {
@@ -553,6 +598,35 @@ for (const phase of ["listening", "thinking"]) {
       })
   );
 }
+
+it.effect(
+  "source transport times out an unresolved subscription at the configured limit",
+  () =>
+    Effect.gen(function* subscriptionDeadline() {
+      const source = yield* Effect.acquireRelease(
+        Effect.sync(() => new AudioSource(16_000, 1)),
+        (audio) => Effect.promise(() => audio.close())
+      );
+
+      const transport = sourceTransport(
+        source,
+        Promise.race([]),
+        () => true,
+        () => Effect.succeed(true),
+        100
+      );
+
+      const waiting = yield* transport
+        .ready(1, batch(1))
+        .pipe(Effect.flip, Effect.forkScoped);
+
+      yield* TestClock.adjust(99);
+      expect(waiting.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust(1);
+      expect(waiting.pollUnsafe()).toBeDefined();
+      expect((yield* Fiber.join(waiting)).reason).toBe("subscription-timeout");
+    })
+);
 
 for (const result of ["cut", "failed"]) {
   it.live(
