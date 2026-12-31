@@ -91,6 +91,23 @@ const publish = Effect.fnUntraced(function* publish(sender: Room) {
   return source;
 });
 
+const tonePowerFraction = (data: Int16Array, hz: number) => {
+  const radians = (2 * Math.PI * hz) / 16_000;
+  let sine = 0;
+  let cosine = 0;
+  let energy = 0;
+
+  for (const [i, sample] of data.entries()) {
+    sine += sample * Math.sin(radians * i);
+    cosine += sample * Math.cos(radians * i);
+    energy += sample * sample;
+  }
+
+  return energy === 0
+    ? 0
+    : (2 * (sine * sine + cosine * cosine)) / (energy * data.length);
+};
+
 const pair = Effect.gen(function* pair() {
   const request = { ...call, room: `test-${yield* Random.nextInt}` };
   const room = yield* connect(request.room, "receiver");
@@ -175,18 +192,15 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
                 return;
               }
 
-              const crossings = data.reduce(
-                (count, sample, i) =>
-                  count + ((data[i - 1] ?? 0) < 0 && sample >= 0 ? 1 : 0),
-                0
-              );
+              const greetingPower = tonePowerFraction(data, 330);
+              const replyPower = tonePowerFraction(data, 880);
 
-              if (crossings >= 7) {
+              if (replyPower > 0.5 && replyPower > 4 * greetingPower) {
                 replySamples += data.length;
                 Deferred.doneUnsafe(reply, Effect.succeed(true));
               }
 
-              if (crossings >= 2 && crossings <= 5) {
+              if (greetingPower > 0.5 && greetingPower > 4 * replyPower) {
                 Deferred.doneUnsafe(opening, Effect.succeed(true));
               }
             })
@@ -213,8 +227,8 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
         );
         yield* wire.spoken;
         mark("microphone");
-        yield* wire.send("StartOfTurn");
-        yield* wire.send("EndOfTurn");
+        yield* wire.send("StartOfTurn", "");
+        yield* wire.send("EndOfTurn", "Test.");
         expect(session.status()).toMatchObject({
           phase: "greeting",
           replyId: 1,
@@ -224,10 +238,12 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
         expect(session.lastOutcome()).toEqual(
           Option.some({ replyId: 1, outcome: "finished", playedMs: 800 })
         );
-        yield* wire.send("StartOfTurn");
-        yield* wire.send("EagerEndOfTurn");
+        yield* wire.send("StartOfTurn", "");
+        yield* wire.send("EagerEndOfTurn", "Test.");
         yield* wire.prepared;
         mark("prepared");
+        yield* wire.send("Update", "Test.");
+        yield* wire.send("Update", "Test.");
         yield* Effect.promise(() =>
           source.captureFrame(new AudioFrame(tone(3200, 440), 16_000, 1, 3200))
         );
@@ -236,12 +252,12 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
           phase: "prepared",
           replyId: 2,
         });
-        expect(Deferred.isDoneUnsafe(reply)).toBe(false);
+        expect(replySamples).toBe(0);
         mark("final");
-        yield* wire.send("EndOfTurn");
+        yield* wire.send("EndOfTurn", "Test.");
         yield* Deferred.await(reply);
         mark("reply");
-        yield* wire.send("StartOfTurn");
+        yield* wire.send("StartOfTurn", "");
         yield* Deferred.await(cut);
         mark("cut");
         const outcome = Option.getOrThrow(session.lastOutcome());
@@ -302,13 +318,26 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
 }
 
 it.live(
-  "reports failed synthesis, drains recognition and closes without playing the greeting",
+  "a failed greeting releases the next turn without closing recognition",
   () =>
     Effect.gen(function* refused() {
       const wire = yield* speechWire;
       wire.refuseSpeech();
       const { binding, request } = yield* pair;
-      const studio = recordingStudio({});
+      const listening = yield* Deferred.make<boolean>();
+      const answered = yield* Deferred.make<boolean>();
+
+      const studio = recordingStudio({
+        reply: ["OK."],
+        onOutput: (event, id) => {
+          if (event === "listening") {
+            Deferred.doneUnsafe(
+              id === 1 ? listening : answered,
+              Effect.succeed(true)
+            );
+          }
+        },
+      });
 
       const { session, run } = yield* openLiveKitCall(
         binding,
@@ -322,18 +351,33 @@ it.live(
         prompt: promptBuilder("Example", []),
         revision: () => "1",
         clock: () => "now",
-      }).pipe(Effect.provide(studio.layer), Effect.flip, Effect.forkScoped);
+      }).pipe(Effect.provide(studio.layer), Effect.forkScoped);
 
-      const draining = yield* wire.closeRequested;
-      draining.close(1000);
-      expect((yield* Fiber.join(worker)).reason).toBe("synthesis");
+      yield* Deferred.await(listening);
       expect(session.lastOutcome()).toEqual(
-        Option.some({ replyId: 1, outcome: "failed", playedMs: 0 })
+        Option.some({
+          replyId: 1,
+          outcome: "failed",
+          reason: "synthesis",
+          playedMs: 0,
+        })
       );
-      expect(session.status().phase).toBe("closed");
+      expect(session.status().phase).toBe("listening");
       expect(
         studio.affects.some(({ packet }) => packet.kind === "speaking")
       ).toBe(false);
+      yield* wire.send("StartOfTurn", "");
+      yield* wire.send("EndOfTurn", "Test.");
+      yield* Deferred.await(answered);
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        replyId: 2,
+        outcome: "finished",
+      });
+      yield* session.close();
+      const draining = yield* wire.closeRequested;
+      draining.close(1000);
+      yield* Fiber.join(worker);
+      expect(session.status().phase).toBe("closed");
     })
 );
 

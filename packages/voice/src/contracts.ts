@@ -138,6 +138,7 @@ export const MediaBatch = Schema.Struct({
 export const ReplyOutcome = Schema.Struct({
   replyId: positive,
   outcome: Schema.Literals(["finished", "cut", "failed"]),
+  reason: Schema.optionalKey(Schema.Literals(["model", "synthesis"])),
   playedMs: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 

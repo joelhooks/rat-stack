@@ -147,73 +147,87 @@ export const liveKitTransport = Effect.fn("Voice.liveKitTransport")(
       })
     );
 
-    let writing = capture(publication.waitForSubscription());
-
-    let current = 0;
-
-    const ready = Effect.fnUntraced(function* ready() {
-      if (
-        !connected() ||
-        (yield* Effect.promise(() => writing))[0].status === "rejected" ||
-        !connected()
-      ) {
-        return yield* disconnected();
-      }
-
-      return yield* Effect.void;
-    });
-
-    const transport = VoiceTransport.of({
-      verifyAndReserve: Effect.fn("Voice.reserveRoom")((request) =>
+    const transport = sourceTransport(
+      source,
+      publication.waitForSubscription(),
+      connected,
+      Effect.fn("Voice.reserveRoom")((request) =>
         request.room === room.name &&
         request.connection === peer.identity &&
         connected()
           ? verifyAndReserve(request)
           : Effect.succeed(false)
-      ),
-      connected,
-      ready: Effect.fn("Voice.ready")((_id, frame) =>
-        frame.sampleRate === source.sampleRate &&
-        frame.channels === source.numChannels
-          ? ready()
-          : Effect.fail(new CallRefused({ reason: "invalid" }))
-      ),
-      queuedMs: (id) => (current === id ? source.queuedDuration : 0),
-      play: (id, { audio, sampleRate, channels }) => {
-        current = id;
-
-        const data = new Int16Array(
-          audio.buffer,
-          audio.byteOffset,
-          audio.byteLength / 2
-        );
-
-        writing = capture(
-          source.captureFrame(
-            new AudioFrame(data, sampleRate, channels, data.length / channels)
-          )
-        );
-      },
-      drained: Effect.fnUntraced(function* drained() {
-        yield* ready();
-        yield* Effect.tryPromise({
-          try: () => source.waitForPlayout(),
-          catch: disconnected,
-        });
-
-        if (!connected()) {
-          return yield* disconnected();
-        }
-
-        return yield* Effect.void;
-      }),
-      clear: (id) => {
-        if (current === id) {
-          source.clearQueue();
-        }
-      },
-    });
+      )
+    );
 
     return { transport, disconnected: Deferred.await(dropped) };
   }
 );
+
+export const sourceTransport = (
+  source: AudioSource,
+  subscribed: Promise<void>,
+  connected: () => boolean,
+  verifyAndReserve: RoomBinding["verifyAndReserve"]
+) => {
+  let writing = capture(subscribed);
+
+  let current = 0;
+
+  const ready = Effect.fnUntraced(function* ready() {
+    if (
+      !connected() ||
+      (yield* Effect.promise(() => writing))[0].status === "rejected" ||
+      !connected()
+    ) {
+      return yield* disconnected();
+    }
+
+    return yield* Effect.void;
+  });
+
+  return VoiceTransport.of({
+    verifyAndReserve,
+    connected,
+    ready: Effect.fn("Voice.ready")((_id, frame) =>
+      frame.sampleRate === source.sampleRate &&
+      frame.channels === source.numChannels
+        ? ready()
+        : Effect.fail(new CallRefused({ reason: "invalid" }))
+    ),
+    queuedMs: (id) => (current === id ? source.queuedDuration : 0),
+    play: (id, { audio, sampleRate, channels }) => {
+      current = id;
+
+      const data = new Int16Array(
+        audio.buffer,
+        audio.byteOffset,
+        audio.byteLength / 2
+      );
+
+      writing = capture(
+        source.captureFrame(
+          new AudioFrame(data, sampleRate, channels, data.length / channels)
+        )
+      );
+    },
+    drained: Effect.fnUntraced(function* drained() {
+      yield* ready();
+      yield* Effect.tryPromise({
+        try: () => source.waitForPlayout(),
+        catch: disconnected,
+      });
+
+      if (!connected()) {
+        return yield* disconnected();
+      }
+
+      return yield* Effect.void;
+    }),
+    clear: (id) => {
+      if (current === id) {
+        source.clearQueue();
+      }
+    },
+  });
+};

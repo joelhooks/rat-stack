@@ -16,6 +16,7 @@ const events = [
   { type: "PREPARE", replyId: 1 },
   { type: "COMMIT", replyId: 1 },
   { type: "CUT", replyId: 1 },
+  { type: "FAILED", replyId: 1 },
   { type: "CLOSE" },
 ] as const;
 
@@ -69,6 +70,11 @@ it.effect(
 
             case "CUT": {
               yield* session.interrupt(event.replyId);
+              break;
+            }
+
+            case "FAILED": {
+              yield* session.fail(event.replyId);
               break;
             }
 

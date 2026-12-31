@@ -1,3 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { channel } from "node:diagnostics_channel";
+import type { ChannelListener } from "node:diagnostics_channel";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Both SDK plugins own the HTTP upgrade. Only the Node ClientRequest exposes an in-flight handshake for cancellation.
+import { ClientRequest } from "node:http";
+
 import {
   DEFAULT_API_CONNECT_OPTIONS,
   initializeLogger,
@@ -9,8 +15,8 @@ import { STTv2 } from "@livekit/agents-plugin-deepgram";
 import { TTS } from "@livekit/agents-plugin-elevenlabs";
 import type { VoiceSettings } from "@livekit/agents-plugin-elevenlabs";
 import { AudioStream } from "@livekit/rtc-node";
-import type { RemoteAudioTrack } from "@livekit/rtc-node";
-import { Effect, Redacted, Stream } from "effect";
+import type { LocalAudioTrack, RemoteAudioTrack } from "@livekit/rtc-node";
+import { Context, Deferred, Effect, Redacted, Schema, Stream } from "effect";
 
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
@@ -30,6 +36,58 @@ const synthesis = () => new CallRefused({ reason: "synthesis" });
 
 const connOptions = { ...DEFAULT_API_CONNECT_OPTIONS, maxRetry: 0 };
 
+const createdRequest = Schema.is(
+  Schema.Struct({ request: Schema.instanceOf(ClientRequest) })
+);
+
+const connect = Effect.fnUntraced(function* connect<A>(
+  open: (
+    upgraded: Effect.Effect<boolean, CallRefused>
+  ) => Effect.Effect<A, CallRefused>,
+  refused: () => CallRefused
+) {
+  const owner = new AsyncLocalStorage<boolean>();
+  const created = channel("http.client.request.created");
+  const ready = yield* Deferred.make<boolean, CallRefused>();
+  let pending: ClientRequest | undefined;
+
+  const observe: ChannelListener = (message) => {
+    if (
+      owner.getStore() !== true ||
+      !createdRequest(message) ||
+      message.request.getHeader("upgrade") !== "websocket"
+    ) {
+      return;
+    }
+
+    pending = message.request;
+    pending.once("upgrade", () => {
+      pending = undefined;
+      Deferred.doneUnsafe(ready, Effect.succeed(true));
+    });
+    pending.once("close", () => {
+      Deferred.doneUnsafe(ready, Effect.fail(refused()));
+    });
+  };
+
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      created.unsubscribe(observe);
+      owner.disable();
+      pending?.destroy();
+    })
+  );
+  created.subscribe(observe);
+  const opening = owner.run(true, () => open(Deferred.await(ready)));
+
+  return yield* opening.pipe(
+    Effect.timeoutOrElse({
+      duration: connOptions.timeoutMs,
+      orElse: () => Effect.fail(refused()),
+    })
+  );
+}, Effect.scoped);
+
 const logger = () => {
   if (!loggerOptions()) {
     initializeLogger({ pretty: false, level: "silent" });
@@ -37,33 +95,36 @@ const logger = () => {
 };
 
 const transcripts = () => {
-  let eager = false;
+  let eager: string | undefined;
 
   return (event: stt.SpeechEvent): (typeof Transcript.Type)[] => {
     const text = event.alternatives?.[0]?.text ?? "";
     const { type } = event;
 
     if (type === stt.SpeechEventType.START_OF_SPEECH) {
-      eager = false;
+      eager = undefined;
 
       return [{ event: "resumed", text }];
     }
 
     if (type === stt.SpeechEventType.PREFLIGHT_TRANSCRIPT) {
-      eager = true;
+      eager = text;
 
       return [{ event: "eager", text }];
     }
 
     if (type === stt.SpeechEventType.INTERIM_TRANSCRIPT) {
-      const resumed = eager;
-      eager = false;
+      const resumed = eager !== undefined && text !== eager;
+
+      if (resumed) {
+        eager = undefined;
+      }
 
       return [{ event: resumed ? "resumed" : "interim", text }];
     }
 
     if (type === stt.SpeechEventType.FINAL_TRANSCRIPT) {
-      eager = false;
+      eager = undefined;
 
       return [{ event: "final", text }];
     }
@@ -72,7 +133,10 @@ const transcripts = () => {
   };
 };
 
-export const flux = (track: RemoteAudioTrack, options: SpeechOptions) =>
+export const flux = (
+  track: LocalAudioTrack | RemoteAudioTrack,
+  options: SpeechOptions
+) =>
   SttProvider.of({
     listen: (profile) =>
       Stream.unwrap(
@@ -98,7 +162,20 @@ export const flux = (track: RemoteAudioTrack, options: SpeechOptions) =>
           provider.on("error", () => {
             failed = true;
           });
-          const stream = provider.stream({ connOptions });
+
+          const stream = yield* connect((upgraded) => {
+            const listening = provider.stream({ connOptions });
+
+            return upgraded.pipe(
+              Effect.as(listening),
+              Effect.onError(() =>
+                Effect.sync(() => {
+                  listening.close();
+                })
+              )
+            );
+          }, recognition);
+
           let ended = false;
 
           const end = () => {
@@ -196,23 +273,50 @@ export const elevenLabs = (options: SpeechOptions) =>
               : settings
           );
 
-          let failed = false;
+          let failure: CallRefused | undefined;
           provider.on("error", () => {
-            failed = true;
+            failure ??= synthesis();
           });
-          const stream = provider.stream({ connOptions });
+
           yield* Effect.addFinalizer(() =>
             Effect.promise(() => provider.close())
           );
 
-          const input = yield* Stream.toReadableStreamEffect(
-            text.pipe(
-              Stream.catch(() => {
-                failed = true;
+          yield* connect(() => {
+            const connection = provider.currentConnection();
 
-                return Stream.empty;
-              })
-            )
+            const opening = Effect.tryPromise({
+              try: () => connection,
+              catch: synthesis,
+            });
+
+            return opening.pipe(
+              Effect.onInterrupt(() =>
+                opening.pipe(
+                  Effect.flatMap((opened) =>
+                    Effect.promise(() => opened.close())
+                  ),
+                  Effect.ignore,
+                  Effect.forkDetach
+                )
+              )
+            );
+          }, synthesis);
+
+          const stream = provider.stream({ connOptions });
+          const signal = yield* Effect.abortSignal;
+
+          const input = Stream.toReadableStreamWith(
+            text.pipe(
+              Stream.tapError((problem) =>
+                Effect.sync(() => {
+                  failure = problem;
+                })
+              ),
+              Stream.catchTag("CallRefused", () => Stream.empty)
+            ),
+            Context.empty(),
+            { signal }
           );
 
           stream.updateInputStream(input);
@@ -238,7 +342,9 @@ export const elevenLabs = (options: SpeechOptions) =>
             })),
             Stream.onEnd(
               Effect.suspend(() =>
-                failed || stream.error ? Effect.fail(synthesis()) : Effect.void
+                failure || stream.error
+                  ? Effect.fail(failure ?? synthesis())
+                  : Effect.void
               )
             )
           );

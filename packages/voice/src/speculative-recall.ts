@@ -120,7 +120,7 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
           next.state = "completed";
         })
       ),
-      Effect.catchTag("MemoryUnavailable", () =>
+      Effect.catchCause(() =>
         Effect.sync(() => {
           next.state = "unavailable";
         })
