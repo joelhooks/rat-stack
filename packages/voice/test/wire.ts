@@ -27,10 +27,42 @@ export const tone = (samples: number, hz: number) =>
   );
 
 export const speechWire = Effect.gen(function* speechWire() {
+  const upgrading = yield* Deferred.make<boolean>();
+  const abandoned = yield* Deferred.make<boolean>();
+  let hold = false;
+  let release: (() => void) | undefined;
+
   const server = yield* Effect.acquireRelease(
-    Effect.sync(() => new WebSocketServer({ host: "127.0.0.1", port: 0 })),
+    Effect.sync(
+      () =>
+        new WebSocketServer({
+          host: "127.0.0.1",
+          port: 0,
+          verifyClient({ req }, accept) {
+            if (!hold) {
+              accept(true);
+
+              return;
+            }
+
+            const { socket } = req;
+            release = () => {
+              socket.destroy();
+            };
+
+            socket.once("end", () => {
+              socket.destroy();
+              Deferred.doneUnsafe(abandoned, Effect.succeed(true));
+            });
+            socket.resume();
+            Deferred.doneUnsafe(upgrading, Effect.succeed(true));
+          },
+        })
+    ),
     (socket) =>
       Effect.callback<boolean>((resume) => {
+        release?.();
+
         for (const client of socket.clients) {
           client.terminate();
         }
@@ -202,6 +234,11 @@ export const speechWire = Effect.gen(function* speechWire() {
     setOpeningSamples: (samples: number) => {
       openingSamples = samples;
     },
+    holdUpgrade: () => {
+      hold = true;
+    },
+    opening: Deferred.await(upgrading),
+    abandoned: Deferred.await(abandoned),
     refuseSpeech: () => {
       refuseSpeech = true;
     },

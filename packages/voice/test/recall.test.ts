@@ -77,6 +77,35 @@ it.effect(
 );
 
 it.effect(
+  "a crashed lookup reports unavailable and the next lookup can succeed",
+  () =>
+    Effect.gen(function* crashed() {
+      let first = true;
+
+      const { session, studio } = yield* listen({
+        beforeLookup: Effect.suspend(() => {
+          if (!first) {
+            return Effect.void;
+          }
+
+          first = false;
+
+          return Effect.die("Lookup crashed");
+        }),
+        notes: ["example"],
+      });
+
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(21);
+      expect((yield* session.recallResult(turn)).reason).toBe("unavailable");
+      yield* session.prewarm(turn);
+      yield* TestClock.adjust(21);
+      expect((yield* session.recallResult(turn)).reason).toBe("hit");
+      expect(studio.queries).toHaveLength(2);
+    })
+);
+
+it.effect(
   "loss during lookup permanently revokes access even if the transport returns",
   () =>
     Effect.gen(function* disconnected() {

@@ -1,6 +1,18 @@
 import { expect, it } from "@effect/vitest";
 import { AudioSource } from "@livekit/rtc-node";
-import { Deferred, Effect, Fiber, Option, Queue, Stream } from "effect";
+import {
+  Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  Predicate,
+  Queue,
+  Schema,
+  Stream,
+  Tracer,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import type { AudioFrame, Transcript } from "../src/contracts.js";
@@ -8,6 +20,7 @@ import { converse } from "../src/conversation.js";
 import {
   CallRefused,
   LlmProvider,
+  ReplyRefused,
   SttProvider,
   VoiceTransport,
   openCall,
@@ -247,6 +260,157 @@ it.effect(
     })
 );
 
+for (const fault of ["model", "synthesis", "host", "avatar"]) {
+  const closing = fault === "host" || fault === "avatar";
+
+  it.effect(
+    closing
+      ? `a stale final retries against the closed gate and preserves the ${fault} exit`
+      : `a final arriving during an early ${fault} failure gets a fresh reply`,
+    () =>
+      Effect.gen(function* finalTurn() {
+        const ready = yield* Deferred.make<boolean>();
+        const answered = yield* Deferred.make<boolean>();
+        const watcherInterrupted = yield* Deferred.make<boolean>();
+        const started = yield* Deferred.make<boolean>();
+        const release = yield* Deferred.make<boolean>();
+        const input = yield* Queue.unbounded<typeof Transcript.Type>();
+        const spans: Tracer.NativeSpan[] = [];
+
+        const tracer = Tracer.make({
+          span(options) {
+            const span = new Tracer.NativeSpan(options);
+            spans.push(span);
+
+            return span;
+          },
+        });
+
+        const studio = recordingStudio({
+          admitted: call,
+          output: [{ ...batch(1), words: [] }],
+          onOutput: (event, id) => {
+            if (event === "listening" && id === 1) {
+              Deferred.doneUnsafe(ready, Effect.succeed(true));
+            }
+
+            if (event === "listening" && id === 3) {
+              Deferred.doneUnsafe(answered, Effect.succeed(true));
+            }
+
+            if (event === "listening" && id === 2 && fault === "avatar") {
+              throw new Error("Channel closed");
+            }
+          },
+        });
+
+        const session = yield* openCall(call, config).pipe(
+          Effect.provide(studio.layer)
+        );
+
+        const stopped = closing
+          ? Deferred.await(watcherInterrupted).pipe(
+              Effect.onInterrupt(() =>
+                Deferred.succeed(watcherInterrupted, true)
+              ),
+              Effect.andThen(session.stopped)
+            )
+          : session.stopped;
+
+        let requests = 0;
+
+        const worker = yield* converse(
+          { ...session, stopped },
+          conversation
+        ).pipe(
+          Effect.provideService(SttProvider, {
+            listen: () => Stream.fromQueue(input),
+          }),
+          Effect.provideService(LlmProvider, {
+            generate: () => {
+              requests += 1;
+
+              if (requests > 1) {
+                return Stream.succeed("OK.");
+              }
+
+              return Stream.fromEffect(
+                Deferred.await(release).pipe(
+                  Effect.andThen(
+                    fault === "synthesis"
+                      ? Effect.succeed("")
+                      : Effect.fail(new CallRefused({ reason: "invalid" }))
+                  )
+                )
+              ).pipe(Stream.onStart(Deferred.succeed(started, true)));
+            },
+          }),
+          Effect.provide(studio.layer),
+          Effect.withTracer(tracer),
+          Effect.exit,
+          Effect.forkScoped
+        );
+
+        yield* Deferred.await(ready);
+        yield* Queue.offer(input, { event: "eager", text: turn.text });
+        yield* Deferred.await(started);
+        yield* TestClock.adjust(1);
+        expect(session.status().phase).toBe("prepared");
+
+        yield* fault === "host"
+          ? Effect.asVoid(Effect.forkScoped(session.close()))
+          : Effect.asVoid(Deferred.succeed(release, true));
+
+        yield* Queue.offer(input, { event: "final", text: turn.text });
+        yield* Effect.raceFirst(Deferred.await(answered), Fiber.await(worker));
+
+        const refusals = spans.flatMap(({ name, status }) => {
+          if (
+            !Predicate.isTagged(status, "Ended") ||
+            !Exit.isFailure(status.exit)
+          ) {
+            return [];
+          }
+
+          const refusal = Cause.squash(status.exit.cause);
+
+          return Schema.is(ReplyRefused)(refusal) ||
+            Schema.is(CallRefused)(refusal)
+            ? [[name, refusal.reason]]
+            : [];
+        });
+
+        expect(refusals).toContainEqual(["Voice.commit", "stale"]);
+
+        if (closing) {
+          expect(refusals).toContainEqual(["Voice.prepare", "closed"]);
+          expect(session.status().phase).toBe("closed");
+          expect(requests).toBe(1);
+          const result = yield* Fiber.join(worker);
+          expect(
+            Exit.isFailure(result) ? Cause.squash(result.cause) : "clean"
+          ).toEqual(
+            fault === "host" ? "clean" : new CallRefused({ reason: "avatar" })
+          );
+
+          return;
+        }
+
+        expect(refusals).toContainEqual(["Voice.speak", fault]);
+        expect(worker.pollUnsafe()).toBeUndefined();
+        expect(requests).toBe(2);
+        expect(session.status().phase).toBe("listening");
+        expect(studio.frames.map(({ replyId }) => replyId)).toEqual([1, 3]);
+        expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+          replyId: 3,
+          outcome: "finished",
+        });
+        yield* session.close();
+        expect(Exit.isSuccess(yield* Fiber.join(worker))).toBe(true);
+      })
+  );
+}
+
 for (const phase of ["listening", "thinking"]) {
   it.effect(
     `an avatar error during ${phase} closes only its call and reports the failure`,
@@ -301,47 +465,52 @@ for (const phase of ["listening", "thinking"]) {
   );
 }
 
-it.live(
-  "a cut subtracts unplayed audio and clears the native LiveKit queue",
-  () =>
-    Effect.gen(function* cleared() {
-      const source = yield* Effect.acquireRelease(
-        Effect.sync(() => new AudioSource(16_000, 1, 1000)),
-        (audio) => Effect.promise(() => audio.close())
-      );
+for (const result of ["cut", "failed"]) {
+  it.live(
+    `a ${result} reply subtracts unplayed audio and clears the native LiveKit queue`,
+    () =>
+      Effect.gen(function* cleared() {
+        const source = yield* Effect.acquireRelease(
+          Effect.sync(() => new AudioSource(16_000, 1, 1000)),
+          (audio) => Effect.promise(() => audio.close())
+        );
 
-      const transport = sourceTransport(
-        source,
-        Promise.resolve(),
-        () => true,
-        () => Effect.succeed(true)
-      );
+        const transport = sourceTransport(
+          source,
+          Promise.resolve(),
+          () => true,
+          () => Effect.succeed(true)
+        );
 
-      const submitted = yield* Deferred.make<boolean>();
+        const submitted = yield* Deferred.make<boolean>();
 
-      const studio = recordingStudio({});
+        const studio = recordingStudio({});
 
-      const session = yield* openCall(call, config).pipe(
-        Effect.provideService(VoiceTransport, {
-          ...transport,
-          play: (id, frame) => {
-            transport.play(id, frame);
-            Deferred.doneUnsafe(submitted, Effect.succeed(true));
-          },
-        }),
-        Effect.provide(studio.layer)
-      );
+        const session = yield* openCall(call, config).pipe(
+          Effect.provideService(VoiceTransport, {
+            ...transport,
+            play: (id, frame) => {
+              transport.play(id, frame);
+              Deferred.doneUnsafe(submitted, Effect.succeed(true));
+            },
+          }),
+          Effect.provide(studio.layer)
+        );
 
-      yield* session.skipGreeting();
-      const id = yield* session.prepare(turn);
-      yield* session.push(id, { ...batch(1), audio: new Uint8Array(16_000) });
-      yield* session.commit(id, turn);
-      yield* Deferred.await(submitted);
-      expect(source.queuedDuration).toBeGreaterThan(0);
-      yield* session.interrupt(id);
-      expect(source.queuedDuration).toBe(0);
-      const outcome = Option.getOrThrow(session.lastOutcome());
-      expect(outcome.outcome).toBe("cut");
-      expect(outcome.playedMs).toBeLessThan(500);
-    })
-);
+        yield* session.skipGreeting();
+        const id = yield* session.prepare(turn);
+        yield* session.push(id, { ...batch(1), audio: new Uint8Array(16_000) });
+        yield* session.commit(id, turn);
+        yield* Deferred.await(submitted);
+        expect(source.queuedDuration).toBeGreaterThan(0);
+        yield* result === "cut"
+          ? session.interrupt(id)
+          : Effect.asVoid(session.fail(id));
+        expect(source.queuedDuration).toBe(0);
+        const outcome = Option.getOrThrow(session.lastOutcome());
+        expect(outcome.outcome).toBe(result);
+        expect(session.status().phase).toBe("listening");
+        expect(outcome.playedMs).toBeLessThan(500);
+      })
+  );
+}
