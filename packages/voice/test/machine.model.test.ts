@@ -128,6 +128,7 @@ it.effect.prop(
 
       for (const [index, action] of history.entries()) {
         const value = index + 1;
+        const previous = studio.lips.length;
 
         switch (action) {
           case "send": {
@@ -191,16 +192,22 @@ it.effect.prop(
 
         expect(session.status().phase).toBe(allowed ? "speaking" : "prepared");
         expect(studio.frames.map(({ audio }) => audio[0])).toEqual(delivered);
-        expect(studio.lips.map(({ packet }) => packet[0])).toEqual(delivered);
+
+        for (const packet of studio.lips.slice(previous)) {
+          expect(allowed).toBe(true);
+          expect(packet.replyId).toBe(id);
+        }
+
         expect(
           studio.affects.filter(({ packet }) => packet.kind === "laugh")
         ).toHaveLength(delivered.length);
       }
 
+      const atClose = studio.lips.length;
       yield* session.close();
       yield* TestClock.adjust(150);
       expect(studio.frames.map(({ audio }) => audio[0])).toEqual(delivered);
-      expect(studio.lips.map(({ packet }) => packet[0])).toEqual(delivered);
+      expect(studio.lips).toHaveLength(atClose);
       expect(studio.affects.map(({ packet }) => packet.n)).toEqual(
         studio.affects.map((_, index) => index + 1)
       );

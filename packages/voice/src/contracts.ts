@@ -106,7 +106,18 @@ export const TimedWord = Schema.Struct({
   text: Schema.String,
   startTime: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   endTime: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
-}).check(Schema.makeFilter(({ startTime, endTime }) => endTime >= startTime));
+});
+
+const alignment = Schema.Array(
+  Schema.Union([
+    TimedWord,
+    Schema.Struct({
+      text: Schema.String,
+      startTime: Schema.optionalKey(Schema.Never),
+      endTime: Schema.optionalKey(Schema.Never),
+    }),
+  ])
+);
 
 export const Transcript = Schema.Struct({
   event: Schema.Literals(["interim", "eager", "resumed", "final"]),
@@ -126,13 +137,21 @@ const completeSamples = Schema.makeFilter(
 
 export const AudioFrame = Schema.Struct({
   ...pcm,
-  words: Schema.Array(TimedWord),
+  words: alignment,
 }).check(completeSamples);
 
-export const MediaBatch = Schema.Struct({
+const playout = {
   ...pcm,
-  lips: Schema.optionalKey(Schema.Uint8Array),
   expressions: Schema.Array(Expression),
+};
+
+export const validPlayout = Schema.is(
+  Schema.Struct(playout).check(completeSamples)
+);
+
+export const MediaBatch = Schema.Struct({
+  ...playout,
+  words: Schema.optionalKey(alignment),
 }).check(completeSamples);
 
 export const ReplyOutcome = Schema.Struct({

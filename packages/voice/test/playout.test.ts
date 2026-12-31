@@ -4,6 +4,30 @@ import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
 import { batch, listen, turn } from "./fixture.js";
+import { readPacket } from "./lip-packet.js";
+
+it.effect("still rejects incomplete PCM frames regardless of word timing", () =>
+  Effect.gen(function* invalidAudio() {
+    const { session, studio } = yield* listen();
+    const id = yield* session.prepare(turn);
+    const words = [{ text: "Hi", startTime: 0.2, endTime: 0.1 }];
+
+    for (const audio of [new Uint8Array(0), Uint8Array.of(1)]) {
+      expect(
+        yield* Effect.flip(session.push(id, { ...batch(1), audio, words }))
+      ).toMatchObject({ reason: "invalid" });
+    }
+
+    yield* session.push(id, { ...batch(2), words });
+    yield* session.finish(id);
+    yield* session.commit(id, turn);
+    yield* TestClock.adjust(1);
+    expect(studio.frames.map(({ audio }) => audio[0])).toEqual([2]);
+    expect(
+      studio.lips.flatMap(({ packet }) => readPacket(packet).words ?? [])
+    ).toEqual([]);
+  })
+);
 
 it.effect(
   "retains every prepared batch until a delayed final transcript authorizes playout",
@@ -17,7 +41,6 @@ it.effect(
         const payload = batch(index);
         yield* session.push(id, payload);
         payload.audio.fill(0);
-        payload.lips.fill(0);
       }
 
       yield* session.finish(id);
@@ -31,7 +54,16 @@ it.effect(
       yield* session.commit(id, { ...turn, text: "  CHECK the  forecast " });
       yield* TestClock.adjust(1);
       expect(studio.frames.map(({ audio }) => audio[0])).toEqual(sequence);
-      expect(studio.lips.map(({ packet }) => packet[0])).toEqual(sequence);
+      const packets = studio.lips.map(({ packet }) => readPacket(packet));
+      expect(packets[0]).toMatchObject({ line: String(id), n: 1, hop: 0 });
+      expect(packets.at(-1)?.end).toBe(1);
+      expect(
+        packets.reduce(
+          (hops, packet) =>
+            hops + Buffer.from(packet.loud, "base64").length / 5,
+          0
+        )
+      ).toBe(sequence.length * 2 - 1);
       expect(studio.affects.map(({ packet }) => packet.n)).toEqual([
         ...sequence,
         34,
@@ -145,6 +177,7 @@ it.effect(
       yield* session.commit(id, turn);
       yield* barrier.awaitArrival;
       yield* session.interrupt(id);
+      const atCut = studio.lips.length;
       const next = yield* session.prepare(turn);
       yield* session.push(next, batch(4));
       yield* session.commit(next, turn);
@@ -158,7 +191,14 @@ it.effect(
       expect(studio.cleared).toEqual([id]);
       expect(studio.dropped).toEqual([id]);
       expect(studio.frames.map(({ audio }) => audio[0])).toEqual([1, 4, 5]);
-      expect(studio.lips.map(({ packet }) => packet[0])).toEqual([1, 4, 5]);
+
+      const packets = studio.lips
+        .slice(atCut)
+        .map(({ packet }) => readPacket(packet));
+
+      expect(packets.every(({ line }) => line === String(next))).toBe(true);
+      expect(packets[0]?.n).toBe(1);
+      expect(packets.at(-1)?.end).toBe(1);
       expect(
         studio.affects.map(({ replyId, packet }) => [
           replyId,

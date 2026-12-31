@@ -39,7 +39,6 @@ const direction = (
 };
 
 export const tagRouter = (model: typeof TtsProfile.Type.model) => {
-  let depth = 0;
   let pending = "";
   let gap = false;
   let word = false;
@@ -50,30 +49,36 @@ export const tagRouter = (model: typeof TtsProfile.Type.model) => {
     let speech = "";
     const expressions: Cue[] = [];
 
-    for (const char of chunk) {
-      if (depth > 0 || char === "[") {
-        pending += char;
+    const plain = (literal: string) => {
+      text += literal;
+      speech += literal;
+      gap = false;
+      speechGap = false;
+      word = /[\p{L}\p{N}]$/u.test(literal);
+    };
 
-        if (char === "[") {
-          depth += 1;
-        } else if (char === "]") {
-          depth -= 1;
+    for (const char of chunk) {
+      if (char === "[") {
+        if (pending) {
+          plain(pending);
         }
 
-        if (depth > 0 && pending.length <= maxDirectionLength) {
+        pending = char;
+        continue;
+      }
+
+      if (pending) {
+        pending += char;
+
+        if (char !== "]" && pending.length <= maxDirectionLength) {
           continue;
         }
 
         const literal = pending;
         pending = "";
-        depth = 0;
 
         if (literal.length > maxDirectionLength || !/^\[\p{L}/u.test(literal)) {
-          text += literal;
-          speech += literal;
-          gap = false;
-          speechGap = false;
-          word = false;
+          plain(literal);
           continue;
         }
 
@@ -103,7 +108,6 @@ export const tagRouter = (model: typeof TtsProfile.Type.model) => {
 
   const finish = () => {
     const literal = pending;
-    depth = 0;
     pending = "";
     gap = false;
     speechGap = false;

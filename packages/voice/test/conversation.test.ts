@@ -15,7 +15,7 @@ import {
 } from "effect";
 import { TestClock } from "effect/testing";
 
-import type { Transcript } from "../src/contracts.js";
+import type { AudioFrame, Transcript } from "../src/contracts.js";
 import { converse } from "../src/conversation.js";
 import {
   CallRefused,
@@ -29,6 +29,7 @@ import {
 import { sourceTransport } from "../src/livekit-transport.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config, turn } from "./fixture.js";
+import { readPacket } from "./lip-packet.js";
 
 const conversation = {
   greeting: "Ready.",
@@ -54,7 +55,8 @@ it.effect(
 );
 
 const setup = Effect.fnUntraced(function* setup(
-  answer: (text: string) => Stream.Stream<string, CallRefused>
+  answer: (text: string) => Stream.Stream<string, CallRefused>,
+  output: readonly (typeof AudioFrame.Type)[] = [{ ...batch(1), words: [] }]
 ) {
   const listening = yield* Queue.unbounded<number>();
 
@@ -65,7 +67,7 @@ const setup = Effect.fnUntraced(function* setup(
       }
     },
     admitted: call,
-    output: [{ ...batch(1), words: [] }],
+    output,
     notes: ["example"],
   });
 
@@ -109,6 +111,64 @@ const setup = Effect.fnUntraced(function* setup(
 
   return { say, session, worker, reasons, studio, heard };
 });
+
+for (const [name, startTime, endTime] of [
+  ["backwards", 3.4, 3.304],
+  ["negative", -0.1, 0.2],
+  ["NaN", Number.NaN, 0.2],
+  ["infinite", 0.1, Number.POSITIVE_INFINITY],
+  ["negative infinite", Number.NEGATIVE_INFINITY, 0.2],
+] as const) {
+  it.effect(`keeps audio and later cues when a word time is ${name}`, () =>
+    Effect.gen(function* alignment() {
+      const frames = [
+        [{ text: "Hi", startTime: 0, endTime: 0.1 }],
+        [{ text: "[laughs", startTime, endTime }],
+        [
+          { text: "softly]", startTime: 0.2, endTime: 0.25 },
+          { text: "yes", startTime: 0.25, endTime: 0.3 },
+        ],
+      ].map((words, index) => ({
+        audio: new Uint8Array(3200).fill(index + 1),
+        sampleRate: 16_000,
+        channels: 1,
+        words,
+      }));
+
+      const { say, session, studio, worker, heard } = yield* setup(
+        () => Stream.succeed("Hi [laughs softly] yes."),
+        frames
+      );
+
+      yield* say("final", "Hello.");
+      expect(yield* heard).toBe(2);
+      yield* TestClock.adjust(1);
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: 2,
+        outcome: "finished",
+        playedMs: 300,
+      });
+      expect(
+        studio.frames
+          .filter(({ replyId }) => replyId === 2)
+          .map(({ audio }) => audio[0])
+      ).toEqual([1, 2, 3]);
+
+      const packets = studio.lips
+        .filter(({ replyId }) => replyId === 2)
+        .map(({ packet }) => readPacket(packet));
+
+      expect(packets.flatMap(({ words }) => words ?? [])).toEqual([
+        [0, 100, expect.arrayContaining([expect.any(Array)])],
+        [200, 250, []],
+        [250, 300, expect.arrayContaining([expect.any(Array)])],
+      ]);
+      expect(packets.at(-1)?.end).toBe(1);
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+  );
+}
 
 it.effect(
   "a changed final replaces speculative output, carries its recall reason and releases only its own cues",
@@ -424,16 +484,16 @@ for (const result of ["cut", "failed"]) {
 
         const submitted = yield* Deferred.make<boolean>();
 
-        const studio = recordingStudio({
-          onOutput: (kind) => {
-            if (kind === "lips") {
-              Deferred.doneUnsafe(submitted, Effect.succeed(true));
-            }
-          },
-        });
+        const studio = recordingStudio({});
 
         const session = yield* openCall(call, config).pipe(
-          Effect.provideService(VoiceTransport, transport),
+          Effect.provideService(VoiceTransport, {
+            ...transport,
+            play: (id, frame) => {
+              transport.play(id, frame);
+              Deferred.doneUnsafe(submitted, Effect.succeed(true));
+            },
+          }),
           Effect.provide(studio.layer)
         );
 
@@ -442,6 +502,7 @@ for (const result of ["cut", "failed"]) {
         yield* session.push(id, { ...batch(1), audio: new Uint8Array(16_000) });
         yield* session.commit(id, turn);
         yield* Deferred.await(submitted);
+        yield* Effect.yieldNow;
         expect(source.queuedDuration).toBeGreaterThan(0);
         yield* result === "cut"
           ? session.interrupt(id)
