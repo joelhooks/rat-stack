@@ -1,0 +1,12 @@
+port: 17880
+bind_addresses: ["127.0.0.1"]
+development: true
+keys: { devkey: secret }
+rtc:
+  tcp_port: 0
+  udp_port: 17882
+  use_external_ip: false
+  node_ip: 127.0.0.1
+  enable_loopback_candidate: true
+  interfaces: { includes: [lo] }
+  ips: { includes: [127.0.0.1/32] }

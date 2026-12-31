@@ -21,6 +21,11 @@
       "import": "./dist/contracts.js",
       "default": "./dist/contracts.js"
     },
+    "./livekit": {
+      "types": "./src/livekit.ts",
+      "import": "./dist/livekit.js",
+      "default": "./dist/livekit.js"
+    },
     "./testing": {
       "types": "./src/testing.ts",
       "import": "./dist/testing.js",
@@ -37,11 +42,16 @@
     "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
     "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:livekit": "vitest run --config test/livekit.config.ts",
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm run typecheck",
     "pretest": "test -n \"$TURBO_HASH\" || pnpm --filter @rat-stack/voice... run --silent build"
   },
   "dependencies": {
+    "@livekit/agents": "1.12.1",
+    "@livekit/agents-plugin-deepgram": "1.12.1",
+    "@livekit/agents-plugin-elevenlabs": "1.12.1",
+    "@livekit/rtc-node": "1.2.4",
     "@rat-stack/capability": "workspace:*",
     "@xstate/effect": "1.0.0-beta.7",
     "effect": "4.2.2",
@@ -52,8 +62,11 @@
     "@effect/vitest": "4.2.2",
     "@rat-stack/spec": "workspace:*",
     "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "livekit-server-sdk": "2.21.0",
     "typescript": "7.1.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "ws": "8.23.1"
   },
   "ratStack": {
     "cartridge": {

@@ -13,6 +13,7 @@ export {
   AudioFrame,
   MediaBatch,
   ReplyId,
+  ReplyOutcome,
   Turn,
   Phase,
   Status,
@@ -34,9 +35,9 @@ export type { Batch } from "./ports.js";
 
 export { claimBody } from "./admission.js";
 
-export { makePrompt } from "./prompt.js";
+export { promptBuilder as makePrompt } from "./prompt.js";
 
-export { makeTagRouter } from "./expressive-tags.js";
+export { tagRouter as makeTagRouter } from "./expressive-tags.js";
 
 export {
   normalizeUtteranceForPrewarm,

@@ -45,6 +45,8 @@ it.effect(
       expect(second.cleared).toEqual([1]);
       expect(second.dropped).toEqual([1]);
       expect(second.affects.map(({ packet }) => packet.kind)).toEqual([
+        "listening",
+        "thinking",
         "speaking",
         "laugh",
       ]);

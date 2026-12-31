@@ -8,6 +8,8 @@ const tags = [
   ["[whispers]", "whisper"],
 ] as const;
 
+const maxDirectionLength = 64;
+
 const direction = (
   model: typeof TtsProfile.Type.model,
   tag: string,
@@ -36,8 +38,12 @@ const direction = (
   }
 };
 
-export const makeTagRouter = (model: typeof TtsProfile.Type.model) => {
+export const tagRouter = (model: typeof TtsProfile.Type.model) => {
+  let depth = 0;
   let pending = "";
+  let gap = false;
+  let word = false;
+  let speechGap = false;
 
   const push = (chunk: string) => {
     let text = "";
@@ -45,38 +51,70 @@ export const makeTagRouter = (model: typeof TtsProfile.Type.model) => {
     const expressions: Cue[] = [];
 
     for (const char of chunk) {
-      pending += char;
+      if (depth > 0 || char === "[") {
+        pending += char;
 
-      while (pending.length > 0) {
-        const prefix = pending;
-        const candidate = tags.find(([tag]) => tag.startsWith(prefix));
-
-        if (candidate) {
-          const [tag, kind] = candidate;
-
-          if (tag === pending) {
-            speech += direction(model, tag, kind);
-            expressions.push(kind);
-            pending = "";
-          }
-
-          break;
+        if (char === "[") {
+          depth += 1;
+        } else if (char === "]") {
+          depth -= 1;
         }
 
-        text += pending.charAt(0);
-        speech += pending.charAt(0);
-        pending = pending.slice(1);
+        if (depth > 0 && pending.length <= maxDirectionLength) {
+          continue;
+        }
+
+        const literal = pending;
+        pending = "";
+        depth = 0;
+
+        if (literal.length > maxDirectionLength || !/^\[\p{L}/u.test(literal)) {
+          text += literal;
+          speech += literal;
+          gap = false;
+          speechGap = false;
+          word = false;
+          continue;
+        }
+
+        const candidate = literal.toLowerCase();
+        const match = tags.find(([tag]) => tag === candidate);
+        const routed = match ? direction(model, match[0], match[1]) : "";
+
+        if (match) {
+          expressions.push(match[1]);
+        }
+
+        speech += routed;
+        gap = word;
+        speechGap = word && !routed;
+        continue;
       }
+
+      word = /[\p{L}\p{N}]/u.test(char);
+      text += gap && word ? ` ${char}` : char;
+      speech += speechGap && word ? ` ${char}` : char;
+      gap = false;
+      speechGap = false;
     }
 
     return { captions: text, visemes: text, speech, expressions };
   };
 
   const finish = () => {
-    const text = pending;
+    const literal = pending;
+    depth = 0;
     pending = "";
+    gap = false;
+    speechGap = false;
+    word = false;
 
-    return { captions: text, visemes: text, speech: text, expressions: [] };
+    return {
+      speech: literal,
+      captions: literal,
+      visemes: literal,
+      expressions: [],
+    };
   };
 
   return { push, finish };

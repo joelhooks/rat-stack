@@ -113,15 +113,33 @@ export const Transcript = Schema.Struct({
   text: Schema.String,
 });
 
-export const AudioFrame = Schema.Struct({
+const pcm = {
   audio: Schema.Uint8Array,
+  sampleRate: positive,
+  channels: positive,
+};
+
+const completeSamples = Schema.makeFilter(
+  ({ audio, channels }: { audio: Uint8Array; channels: number }) =>
+    audio.length > 0 && audio.length % (2 * channels) === 0
+);
+
+export const AudioFrame = Schema.Struct({
+  ...pcm,
   words: Schema.Array(TimedWord),
-});
+}).check(completeSamples);
 
 export const MediaBatch = Schema.Struct({
-  audio: Schema.Uint8Array,
+  ...pcm,
   lips: Schema.optionalKey(Schema.Uint8Array),
   expressions: Schema.Array(Expression),
+}).check(completeSamples);
+
+export const ReplyOutcome = Schema.Struct({
+  replyId: positive,
+  outcome: Schema.Literals(["finished", "cut", "failed"]),
+  reason: Schema.optionalKey(Schema.Literals(["model", "synthesis"])),
+  playedMs: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
 export const ReplyId = positive;

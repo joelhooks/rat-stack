@@ -1,6 +1,6 @@
 import type { Turn } from "./contracts.js";
 
-export const makePrompt = (persona: string, rules: readonly string[]) => {
+export const promptBuilder = (persona: string, rules: readonly string[]) => {
   const prefix = Object.freeze({
     text: [persona, ...rules].join("\n"),
     cache_control: Object.freeze({ type: "ephemeral" as const }),
@@ -16,4 +16,4 @@ export const makePrompt = (persona: string, rules: readonly string[]) => {
   });
 };
 
-export type Prompt = ReturnType<ReturnType<typeof makePrompt>>;
+export type Prompt = ReturnType<ReturnType<typeof promptBuilder>>;

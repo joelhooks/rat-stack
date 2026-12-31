@@ -33,19 +33,19 @@ export const sameTurn = (left: typeof Turn.Type, right: typeof Turn.Type) => {
 export const openRecall = Effect.fnUntraced(function* openRecall(
   memory: Effect.Success<typeof RecallProvider>,
   config: typeof VoiceConfig.Type,
-  canRead: () => boolean
+  access: () => "unverified" | "disconnected" | "inactive" | "allowed"
 ) {
   const handle = yield* FiberHandle.make();
 
   const lookup = Effect.fn("Voice.lookup")(function* lookup(text: string) {
-    if (!canRead()) {
+    if (access() !== "allowed") {
       return yield* new MemoryUnavailable();
     }
 
     const start = yield* Clock.currentTimeMillis;
     const notes = yield* memory.lookup(text);
 
-    if (!canRead()) {
+    if (access() !== "allowed") {
       return yield* new MemoryUnavailable();
     }
 
@@ -60,7 +60,13 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
     timeToLive: (exit) => (Exit.isSuccess(exit) ? config.recallTtlMs : 0),
   });
 
-  let candidate: { key: string; revision: string } | undefined;
+  interface Candidate {
+    key: string;
+    revision: string;
+    state: "pending" | "unavailable" | "completed";
+  }
+
+  let candidate: Candidate | undefined;
 
   const matches = (key: string, revision: string) =>
     candidate?.key === key && candidate.revision === revision;
@@ -78,7 +84,7 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
   const prewarm = Effect.fn("Voice.prewarm")(function* prewarm(
     turn: typeof Turn.Type
   ) {
-    if (!canRead()) {
+    if (access() !== "allowed") {
       return;
     }
 
@@ -98,12 +104,27 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
       return;
     }
 
-    candidate = { key: text, revision: turn.revision };
+    const next: Candidate = {
+      key: text,
+      revision: turn.revision,
+      state: "pending",
+    };
+
+    candidate = next;
     const cause = yield* Effect.option(Effect.currentSpan);
 
     const read = Cache.get(cache, text).pipe(
       Effect.delay(config.debounceMs),
-      Effect.catchTag("MemoryUnavailable", () => Effect.void),
+      Effect.tap(() =>
+        Effect.sync(() => {
+          next.state = "completed";
+        })
+      ),
+      Effect.catchCause(() =>
+        Effect.sync(() => {
+          next.state = "unavailable";
+        })
+      ),
       Effect.asVoid,
       Effect.withSpan("Voice.prefetch", {
         root: true,
@@ -116,17 +137,46 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
     yield* FiberHandle.run(handle, Effect.interruptible(read));
   });
 
-  const take = Effect.fn("Voice.recall")(function* take(
+  const result = Effect.fn("Voice.recall")(function* result(
     turn: typeof Turn.Type
   ) {
-    const key = normalizeUtteranceForPrewarm(turn.text);
+    const allowed = access();
 
-    if (!canRead() || !matches(key, turn.revision)) {
-      return Option.none();
+    if (allowed !== "allowed") {
+      return { reason: allowed } as const;
     }
 
-    return yield* Cache.getSuccess(cache, key);
+    const key = normalizeUtteranceForPrewarm(turn.text);
+    const current = candidate;
+
+    if (!current) {
+      return { reason: "not-started" } as const;
+    }
+
+    if (!matches(key, turn.revision)) {
+      return { reason: "mismatch" } as const;
+    }
+
+    const hit = yield* Cache.getSuccess(cache, key);
+
+    if (Option.isSome(hit)) {
+      return {
+        reason: hit.value.notes.length ? "hit" : "empty",
+        value: hit.value,
+      } as const;
+    }
+
+    return {
+      reason: current.state === "completed" ? "expired" : current.state,
+    } as const;
   });
 
-  return { prewarm, take, reset };
+  const take = (turn: typeof Turn.Type) =>
+    result(turn).pipe(
+      Effect.map((answer) =>
+        "value" in answer ? Option.some(answer.value) : Option.none()
+      )
+    );
+
+  return { prewarm, take, result, reset };
 });
