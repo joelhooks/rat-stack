@@ -15,10 +15,12 @@ import type {
 } from "@livekit/rtc-node";
 import { Deferred, Effect } from "effect";
 
+import { validTimeoutMs } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import { VoiceTransport } from "./ports.js";
 
 export interface RoomBinding {
+  readonly subscriptionTimeoutMs?: number;
   readonly room: Room;
   readonly peer: RemoteParticipant;
   readonly input: RemoteAudioTrack;
@@ -27,7 +29,11 @@ export interface RoomBinding {
   >["verifyAndReserve"];
 }
 
-const capture = (completion: Promise<void>) => Promise.allSettled([completion]);
+const capture = (completion: Promise<void>) => {
+  const result = Promise.allSettled([completion]);
+
+  return Effect.promise(() => result);
+};
 
 const disconnected = () => new CallRefused({ reason: "disconnected" });
 
@@ -36,8 +42,13 @@ export const liveKitTransport = Effect.fn("Voice.liveKitTransport")(
     room,
     peer,
     input,
+    subscriptionTimeoutMs = 10_000,
     verifyAndReserve,
   }: RoomBinding) {
+    if (!validTimeoutMs(subscriptionTimeoutMs)) {
+      return yield* new CallRefused({ reason: "invalid" });
+    }
+
     const dropped = yield* Deferred.make<boolean>();
 
     const drop = () => {
@@ -157,7 +168,8 @@ export const liveKitTransport = Effect.fn("Voice.liveKitTransport")(
         connected()
           ? verifyAndReserve(request)
           : Effect.succeed(false)
-      )
+      ),
+      subscriptionTimeoutMs
     );
 
     return { transport, disconnected: Deferred.await(dropped) };
@@ -168,16 +180,23 @@ export const sourceTransport = (
   source: AudioSource,
   subscribed: Promise<void>,
   connected: () => boolean,
-  verifyAndReserve: RoomBinding["verifyAndReserve"]
+  verifyAndReserve: RoomBinding["verifyAndReserve"],
+  subscriptionTimeoutMs: number
 ) => {
-  let writing = capture(subscribed);
+  let writing = capture(subscribed).pipe(
+    Effect.timeoutOrElse({
+      duration: subscriptionTimeoutMs,
+      orElse: () =>
+        Effect.fail(new CallRefused({ reason: "subscription-timeout" })),
+    })
+  );
 
   let current = 0;
 
   const ready = Effect.fnUntraced(function* ready() {
     if (
       !connected() ||
-      (yield* Effect.promise(() => writing))[0].status === "rejected" ||
+      (yield* writing)[0].status === "rejected" ||
       !connected()
     ) {
       return yield* disconnected();

@@ -43,7 +43,11 @@ On Node 24 the worker tracks each plugin's WebSocket upgrade through the HTTP di
 
 Each batch holds signed 16-bit interleaved PCM with `sampleRate` and `channels`. LiveKit receives and publishes 16 kHz mono. The transport refuses a mismatched output format. `session.lastOutcome()` returns the latest terminal reply ID, `finished`, `cut` or `failed`, and `playedMs`. This estimates local playout from submitted samples minus the source queue. Only a receiver can confirm delivery.
 
-A failed model request or synthesis attempt ends that reply and returns the call to listening. The failed outcome carries the reason `model` or `synthesis`. This also applies to a greeting that fails to synthesize.
+The first playout waits up to 10 seconds for the peer to subscribe to the worker's audio track. Set `binding.subscriptionTimeoutMs` to change that limit. If the wait expires, the call closes and `session.lastOutcome()` reports `failed` with reason `subscription-timeout`. Calling `session.close()` cancels the wait immediately.
+
+Pass `modelIdleTimeoutMs` to `run` to limit the wait for the first nonempty model chunk and each subsequent chunk. The default is 15 seconds per wait. Both timeout options take positive whole milliseconds.
+
+A model timeout, failed model request or synthesis failure cuts the reply's audio and lip cues and returns the call to listening. The failed outcome carries the reason `model` or `synthesis`. This also applies to a greeting that fails to synthesize.
 
 `session.recallResult(turn)` distinguishes a hit, an empty result, a pending or expired lookup, an outage, a mismatched turn, a lookup that never started and access skipped for trust or call state. The worker passes the reason to the host's prompt builder as its fourth argument. The shorter `recall` method keeps the Option interface.
 

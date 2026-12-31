@@ -20,19 +20,21 @@ import {
   Random,
   Stream,
 } from "effect";
+import { TestClock } from "effect/testing";
 import { AccessToken } from "livekit-server-sdk";
 
 import { AvatarSink, LlmProvider, RecallProvider } from "../src/index.js";
 import { lipTopic, liveKitTransport, openLiveKitCall } from "../src/livekit.js";
 import { promptBuilder } from "../src/prompt.js";
 import { recordingStudio } from "../src/testing.js";
-import { call, config, turn } from "./fixture.js";
+import { batch, call, config, turn } from "./fixture.js";
 import { readPacket } from "./lip-packet.js";
 import { speechWire, tone } from "./wire.js";
 
 const connect = Effect.fnUntraced(function* connect(
   name: string,
-  identity: string
+  identity: string,
+  autoSubscribe?: boolean
 ) {
   const token = new AccessToken("devkey", "secret", { identity });
   token.addGrant({ roomJoin: true, room: name });
@@ -43,7 +45,12 @@ const connect = Effect.fnUntraced(function* connect(
     (client) => Effect.promise(() => client.disconnect())
   );
 
-  yield* Effect.promise(() => room.connect("ws://127.0.0.1:17880", jwt));
+  yield* Effect.promise(() =>
+    room.connect("ws://127.0.0.1:17880", jwt, {
+      autoSubscribe: autoSubscribe ?? true,
+      dynacast: false,
+    })
+  );
 
   return room;
 });
@@ -109,11 +116,19 @@ const tonePowerFraction = (data: Int16Array, hz: number) => {
     : (2 * (sine * sine + cosine * cosine)) / (energy * data.length);
 };
 
-const pair = Effect.gen(function* pair() {
+const connectPair = Effect.fnUntraced(function* connectPair(
+  autoSubscribe: boolean
+) {
   const request = { ...call, room: `test-${yield* Random.nextInt}` };
   const room = yield* connect(request.room, "receiver");
   const inbound = subscription(room);
-  const sender = yield* connect(request.room, request.connection);
+
+  const sender = yield* connect(
+    request.room,
+    request.connection,
+    autoSubscribe
+  );
+
   const outbound = subscription(sender);
   const source = yield* publish(sender);
   const remote = yield* inbound;
@@ -127,6 +142,51 @@ const pair = Effect.gen(function* pair() {
 
   return { request, binding, outbound, source, sender };
 });
+
+const pair = connectPair(true);
+
+for (const action of ["timeout", "close"]) {
+  it.effect(
+    `a peer with subscriptions disabled releases the greeting on ${action}`,
+    () =>
+      Effect.gen(function* unsubscribed() {
+        const { binding, request } = yield* connectPair(false);
+        const wire = yield* speechWire;
+        const studio = recordingStudio({});
+
+        const { session } = yield* openLiveKitCall(
+          { ...binding, subscriptionTimeoutMs: 100 },
+          request,
+          config,
+          wire.options
+        ).pipe(Effect.provide(studio.layer));
+
+        const id = yield* session.startGreeting();
+        yield* session.push(id, batch(1));
+        yield* session.finish(id);
+        yield* TestClock.adjust(99);
+        expect(session.status().phase).toBe("greeting");
+
+        if (action === "close") {
+          yield* session.close();
+          expect(session.status().phase).toBe("closed");
+        }
+
+        yield* TestClock.adjust(1);
+        expect(session.status().phase).toBe("closed");
+        expect(Option.getOrThrow(session.lastOutcome())).toEqual(
+          action === "close"
+            ? { replyId: id, outcome: "cut", playedMs: 0 }
+            : {
+                replyId: id,
+                outcome: "failed",
+                playedMs: 0,
+                reason: "subscription-timeout",
+              }
+        );
+      })
+  );
+}
 
 for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
   it.live(
