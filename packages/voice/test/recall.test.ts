@@ -6,6 +6,15 @@ import { Caller } from "../src/contracts.js";
 import { sameTurn } from "../src/speculative-recall.js";
 import { batch, call, listen, turn } from "./fixture.js";
 
+it("requires exact punctuation for playout even when the prewarm key matches", () => {
+  for (const suffix of [".", "?", "!"]) {
+    const punctuated = { ...turn, text: turn.text + suffix };
+    expect(sameTurn(turn, punctuated)).toBe(false);
+    expect(sameTurn(punctuated, turn)).toBe(false);
+    expect(sameTurn(punctuated, punctuated)).toBe(true);
+  }
+});
+
 it.effect(
   "debounces changing partials, reuses exact revisions, and expires the result",
   () =>
@@ -15,12 +24,15 @@ it.effect(
         beforeLookup: Effect.sleep(8),
       });
 
+      expect((yield* session.recallResult(turn)).reason).toBe("not-started");
       yield* session.prewarm({ ...turn, text: "Check" });
+      expect((yield* session.recallResult(turn)).reason).toBe("mismatch");
       yield* TestClock.adjust(19);
       yield* session.prewarm(turn);
       yield* TestClock.adjust(19);
       expect(studio.queries).toEqual([]);
       yield* session.prewarm({ ...turn, text: "CHECK  THE FORECAST." });
+      expect((yield* session.recallResult(turn)).reason).toBe("pending");
       yield* TestClock.adjust(9);
       expect(studio.queries).toEqual(["check the forecast"]);
       expect(
@@ -36,6 +48,7 @@ it.effect(
         false
       );
       yield* TestClock.adjust(101);
+      expect((yield* session.recallResult(turn)).reason).toBe("expired");
       expect(yield* session.recall(turn)).toEqual(Option.none());
       yield* session.prewarm(turn);
       yield* TestClock.adjust(30);
@@ -52,6 +65,7 @@ it.effect(
       yield* session.prewarm(turn);
       yield* TestClock.adjust(21);
       expect(yield* session.recall(turn)).toEqual(Option.none());
+      expect((yield* session.recallResult(turn)).reason).toBe("unavailable");
       studio.setAvailable(true);
       yield* session.prewarm(turn);
       yield* TestClock.adjust(21);
@@ -76,6 +90,7 @@ it.effect(
       studio.disconnect();
       yield* TestClock.adjust(10);
       studio.reconnect();
+      expect((yield* session.recallResult(turn)).reason).toBe("disconnected");
       expect(session.status().verified).toBe(false);
       expect(yield* session.recall(turn)).toEqual(Option.none());
       yield* session.prewarm({ ...turn, revision: "r2" });
@@ -84,6 +99,9 @@ it.effect(
       expect(yield* Effect.flip(session.prepare(turn))).toMatchObject({
         reason: "closed",
       });
+      expect(session.status().phase).toBe("listening");
+      yield* session.close();
+      expect(session.status().phase).toBe("closed");
     })
 );
 
@@ -145,6 +163,7 @@ it.effect(
       ]) {
         const { session, studio } = yield* listen({}, { ...call, caller });
         yield* session.prewarm(turn);
+        expect((yield* session.recallResult(turn)).reason).toBe("unverified");
         yield* TestClock.adjust(30);
         const id = yield* session.prepare(turn);
         yield* session.push(id, batch(1));

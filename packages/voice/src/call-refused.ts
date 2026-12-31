@@ -6,6 +6,8 @@ export class CallRefused extends Schema.TaggedError<
 >()("CallRefused", {
   reason: Schema.Literals([
     "disabled",
+    "recognition",
+    "synthesis",
     "invalid",
     "unverified",
     "disconnected",

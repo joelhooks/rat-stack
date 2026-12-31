@@ -84,7 +84,8 @@ export const recordingStudio = (recording: Recording) => {
       drained: Effect.fn("Studio.drained")(
         (id) => recording.beforeDrained?.(id) ?? Effect.void
       ),
-      play: (replyId, audio) => {
+      queuedMs: () => 0,
+      play: (replyId, { audio }) => {
         frames.push({ replyId, audio });
         recording.onOutput?.("play", replyId);
       },

@@ -1,15 +1,21 @@
-import { Effect, Predicate, Queue, Schema, Stream } from "effect";
+import { Effect, Option, Predicate, Queue, Schema, Stream } from "effect";
 import type { Cause } from "effect";
 
 import { MediaBatch, RatAffectPacket } from "./contracts.js";
-import type { AffectKind, Turn, VoiceConfig } from "./contracts.js";
+import type {
+  AffectKind,
+  ReplyOutcome,
+  Turn,
+  VoiceConfig,
+} from "./contracts.js";
 import { CallRefused, ReplyRefused } from "./errors.js";
 import type { AvatarSink, VoiceTransport, Batch } from "./ports.js";
 import { sameTurn } from "./speculative-recall.js";
 
 interface Pending {
   readonly replyId: number;
-  readonly turn: typeof Turn.Type;
+  readonly turn: typeof Turn.Type | undefined;
+  sentMs: number;
   readonly queue: Queue.Queue<Batch, Cause.Done>;
 }
 
@@ -27,6 +33,21 @@ export const replyGate = (
   verified: boolean
 ) => {
   let active: Pending | undefined;
+  let outcome = Option.none<typeof ReplyOutcome.Type>();
+
+  const settle = (reply: Pending, result: typeof ReplyOutcome.Type.outcome) => {
+    const { replyId, sentMs } = reply;
+
+    const queued =
+      result === "finished" || !sentMs ? 0 : transport.queuedMs(replyId);
+
+    outcome = Option.some({
+      replyId,
+      outcome: result,
+      playedMs: Math.max(0, sentMs - queued),
+    });
+  };
+
   let lastPlayed = 0;
   let sequence = 0;
   let online = true;
@@ -54,18 +75,28 @@ export const replyGate = (
 
   const cancel = Effect.fnUntraced(function* cancel(
     id: number,
-    interrupted: boolean
+    interrupted: boolean,
+    reason: "cut" | "failed" = "cut"
   ) {
-    if (active?.replyId !== id) {
+    if (active?.replyId !== id || (interrupted && !active.turn)) {
       return;
     }
 
-    const { queue } = active;
+    const reply = active;
+    const { queue } = reply;
     active = undefined;
     Queue.endUnsafe(queue);
     Queue.shutdownUnsafe(queue);
 
+    const measured = yield* Effect.exit(
+      Effect.sync(() => {
+        settle(reply, reason);
+      })
+    );
+
     if (lastPlayed !== id) {
+      yield* measured;
+
       return;
     }
 
@@ -87,25 +118,39 @@ export const replyGate = (
         })
       )
     );
+    yield* measured;
   });
+
+  const fail = Effect.fnUntraced(function* fail(id: number) {
+    if (active?.replyId !== id) {
+      return false;
+    }
+
+    yield* cancel(id, false, "failed");
+
+    return true;
+  }, Effect.uninterruptible);
 
   const open = Effect.fnUntraced(function* open(
     replyId: number,
-    turn: typeof Turn.Type
+    turn?: typeof Turn.Type
   ) {
-    const queue = yield* Queue.dropping<Batch, Cause.Done>(
+    const queue = yield* Queue.bounded<Batch, Cause.Done>(
       config.maxPendingBatches
     );
 
-    active = { replyId, turn: { ...turn }, queue };
+    active = { replyId, turn: turn && { ...turn }, queue, sentMs: 0 };
   });
 
   const matches = (id: number, turn: typeof Turn.Type) =>
-    active?.replyId === id && sameTurn(active.turn, turn);
+    active?.replyId === id &&
+    active.turn !== undefined &&
+    sameTurn(active.turn, turn);
 
   const push = Effect.fn("Voice.push")(function* push(
     id: number,
-    batch: Batch
+    batch: Batch,
+    mode: "offer" | "wait" = "offer"
   ) {
     if (
       active?.replyId !== id ||
@@ -120,6 +165,8 @@ export const replyGate = (
 
     const base = {
       audio: Uint8Array.from(batch.audio),
+      channels: batch.channels,
+      sampleRate: batch.sampleRate,
       expressions: [...batch.expressions],
     };
 
@@ -127,7 +174,11 @@ export const replyGate = (
       ? { ...base, lips: Uint8Array.from(batch.lips) }
       : base;
 
-    if (!Queue.offerUnsafe(active.queue, copy)) {
+    if (mode === "wait") {
+      if (!(yield* Queue.offer(active.queue, copy))) {
+        return yield* stale();
+      }
+    } else if (!Queue.offerUnsafe(active.queue, copy)) {
       return yield* new ReplyRefused({ reason: "full" });
     }
 
@@ -162,7 +213,7 @@ export const replyGate = (
           return yield* Effect.void;
         }
 
-        yield* transport.ready(id);
+        yield* transport.ready(id, batch);
 
         if (!ownsOutput()) {
           return yield* stopped();
@@ -177,7 +228,9 @@ export const replyGate = (
           }
         }
 
-        transport.play(id, batch.audio);
+        transport.play(id, batch);
+        reply.sentMs +=
+          (1000 * batch.audio.length) / (2 * batch.channels * batch.sampleRate);
 
         if (verified) {
           if (batch.lips) {
@@ -206,12 +259,34 @@ export const replyGate = (
         yield* transport.drained(id);
 
         if (active === reply) {
+          if (!connected()) {
+            yield* stopped();
+
+            return;
+          }
+
+          settle(reply, "finished");
           active = undefined;
         }
       }
     },
-    (work, id) => Effect.onError(work, () => cancel(id, false))
+    (work, id) => Effect.onError(work, () => cancel(id, false, "failed"))
   );
 
-  return { open, push, finish, matches, cancel, run, connected };
+  return {
+    open,
+    push,
+    finish,
+    matches,
+    cancel,
+    fail,
+    run,
+    connected,
+    lastOutcome: () => outcome,
+    state: (id: number, phase: "listening" | "thinking") => {
+      if (verified && connected()) {
+        emit(id, phase);
+      }
+    },
+  };
 };

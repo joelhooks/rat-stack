@@ -1,0 +1,177 @@
+import { Effect, FiberHandle, Stream } from "effect";
+
+import type { Expression, Transcript, Turn } from "./contracts.js";
+import { CallRefused } from "./errors.js";
+import type { ReplyRefused } from "./errors.js";
+import { tagRouter } from "./expressive-tags.js";
+import { LlmProvider, SttProvider, TtsProvider } from "./ports.js";
+import type { Prompt } from "./prompt.js";
+import type { VoiceSession } from "./session.js";
+
+export interface Conversation {
+  readonly greeting: string;
+  readonly revision: () => string;
+  readonly clock: () => string;
+  readonly prompt: (
+    turn: typeof Turn.Type,
+    clock: string,
+    notes: readonly string[],
+    reason: Effect.Success<ReturnType<VoiceSession["recallResult"]>>["reason"]
+  ) => Prompt;
+}
+
+export const converse = Effect.fn("Voice.converse")(
+  function* converse(session: VoiceSession, options: Conversation) {
+    const model = yield* LlmProvider;
+    const recognition = yield* SttProvider;
+    const synthesis = yield* TtsProvider;
+
+    const generation = yield* FiberHandle.make<
+      unknown,
+      CallRefused | ReplyRefused
+    >();
+
+    const speak = Effect.fn("Voice.speak")(function* speak(
+      id: number,
+      chunks: Stream.Stream<string, CallRefused>
+    ) {
+      const router = tagRouter(session.profiles.tts.model);
+      const cues: (typeof Expression.Type)[] = [];
+
+      const text = chunks.pipe(
+        Stream.map((chunk) => {
+          const routed = router.push(chunk);
+          cues.push(...routed.expressions);
+
+          return routed.speech;
+        }),
+        Stream.filter((chunk) => chunk.length > 0)
+      );
+
+      let received = false;
+      yield* synthesis.synthesize(session.profiles.tts, text).pipe(
+        Stream.runForEach((frame) => {
+          received = true;
+
+          return session.push(
+            id,
+            { ...frame, expressions: cues.splice(0) },
+            "wait"
+          );
+        })
+      );
+
+      if (!received) {
+        return yield* new CallRefused({ reason: "synthesis" });
+      }
+
+      return yield* session.finish(id);
+    });
+
+    const generate = Effect.fnUntraced(function* generate(
+      id: number,
+      chunks: Stream.Stream<string, CallRefused>
+    ) {
+      yield* FiberHandle.run(
+        generation,
+        speak(id, chunks).pipe(
+          Effect.catch((error) =>
+            session
+              .fail(id)
+              .pipe(
+                Effect.flatMap((current) =>
+                  current ? Effect.fail(error) : Effect.void
+                )
+              )
+          )
+        )
+      );
+    });
+
+    const start = Effect.fnUntraced(function* start(
+      turn: typeof Turn.Type,
+      final: boolean
+    ) {
+      const id = yield* session.prepare(turn);
+      const recall = yield* session.recallResult(turn);
+
+      const prompt = options.prompt(
+        turn,
+        options.clock(),
+        "value" in recall ? recall.value.notes : [],
+        recall.reason
+      );
+
+      if (final) {
+        yield* session.commit(id, turn);
+      }
+
+      yield* generate(id, model.generate(prompt));
+    });
+
+    const handle = Effect.fnUntraced(function* handle({
+      event,
+      text,
+    }: typeof Transcript.Type) {
+      const { phase, replyId } = session.status();
+
+      if (phase === "closed" || phase === "greeting") {
+        return;
+      }
+
+      const turn = { text, revision: options.revision() };
+
+      if (event === "resumed" || phase === "speaking") {
+        yield* session.interrupt(replyId);
+        yield* FiberHandle.clear(generation);
+      }
+
+      if (!/[^.!?\s]/u.test(text)) {
+        return;
+      }
+
+      if (event === "interim" || event === "resumed") {
+        yield* session.prewarm(turn);
+
+        return;
+      }
+
+      if (phase === "prepared") {
+        if (event === "final") {
+          const committed = yield* session.commit(replyId, turn).pipe(
+            Effect.as(true),
+            Effect.catchTag("ReplyRefused", (error) =>
+              error.reason === "mismatch"
+                ? Effect.succeed(false)
+                : Effect.fail(error)
+            )
+          );
+
+          if (committed) {
+            return;
+          }
+        } else {
+          yield* session.interrupt(replyId);
+        }
+
+        yield* FiberHandle.clear(generation);
+      }
+
+      yield* start(turn, event === "final");
+    });
+
+    const greeting = yield* session.startGreeting();
+    yield* generate(greeting, Stream.succeed(options.greeting));
+
+    const listen = recognition
+      .listen(session.profiles.stt)
+      .pipe(Stream.runForEach(handle));
+
+    yield* Effect.raceFirst(
+      listen,
+      Effect.raceFirst(FiberHandle.join(generation), session.stopped)
+    );
+  },
+  Effect.scoped,
+  (work, session) => Effect.ensuring(work, Effect.orDie(session.close()))
+);

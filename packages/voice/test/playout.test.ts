@@ -24,7 +24,10 @@ it.effect(
       yield* TestClock.adjust(650);
       expect(studio.frames).toEqual([]);
       expect(studio.lips).toEqual([]);
-      expect(studio.affects).toEqual([]);
+      expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+        "listening",
+        "thinking",
+      ]);
       yield* session.commit(id, { ...turn, text: "  CHECK the  forecast " });
       yield* TestClock.adjust(1);
       expect(studio.frames.map(({ audio }) => audio[0])).toEqual(sequence);
@@ -32,6 +35,9 @@ it.effect(
       expect(studio.affects.map(({ packet }) => packet.n)).toEqual([
         ...sequence,
         34,
+        35,
+        36,
+        37,
       ]);
       expect(session.status().phase).toBe("listening");
     })
@@ -48,7 +54,11 @@ it.effect("never authorizes a command with a prepared question", () =>
     yield* TestClock.adjust(1);
     expect(studio.frames).toEqual([]);
     expect(studio.lips).toEqual([]);
-    expect(studio.affects).toEqual([]);
+    expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+      "listening",
+      "thinking",
+      "listening",
+    ]);
     expect(session.status().phase).toBe("listening");
   })
 );
@@ -81,6 +91,11 @@ it.effect(
       yield* session.interrupt(id);
       const next = yield* session.prepare(turn);
       yield* session.push(next, batch(2));
+      expect(yield* session.fail(id)).toBe(false);
+      expect(session.status()).toMatchObject({
+        replyId: next,
+        phase: "prepared",
+      });
       expect(yield* Effect.flip(session.push(id, batch(3)))).toMatchObject({
         reason: "stale",
       });
@@ -96,7 +111,13 @@ it.effect(
       expect(session.status().phase).toBe("listening");
       expect(studio.frames).toEqual([]);
       expect(studio.lips).toEqual([]);
-      expect(studio.affects).toEqual([]);
+      expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+        "listening",
+        "thinking",
+        "listening",
+        "thinking",
+        "listening",
+      ]);
     })
 );
 
@@ -145,12 +166,17 @@ it.effect(
           packet.kind,
         ])
       ).toEqual([
-        [1, 1, "speaking"],
-        [1, 2, "laugh"],
-        [1, 3, "barge_in"],
-        [2, 4, "speaking"],
-        [2, 5, "laugh"],
-        [2, 6, "laugh"],
+        [0, 1, "listening"],
+        [1, 2, "thinking"],
+        [1, 3, "speaking"],
+        [1, 4, "laugh"],
+        [1, 5, "barge_in"],
+        [1, 6, "listening"],
+        [2, 7, "thinking"],
+        [2, 8, "speaking"],
+        [2, 9, "laugh"],
+        [2, 10, "laugh"],
+        [2, 11, "listening"],
       ]);
     })
 );
@@ -177,7 +203,10 @@ it.effect(
       yield* TestClock.adjust(20);
       expect(studio.frames).toEqual([]);
       expect(studio.lips).toEqual([]);
-      expect(studio.affects).toEqual([]);
+      expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+        "listening",
+        "thinking",
+      ]);
       expect(session.status().phase).toBe("closed");
       yield* session.close();
     })

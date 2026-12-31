@@ -29,7 +29,7 @@ export const callMachine = setupEffect({
     context,
     events: {
       OPEN: empty,
-      HEARD: empty,
+      SKIP: empty,
       PREPARE: Reply,
       COMMIT: Reply,
       CUT: Reply,
@@ -41,8 +41,20 @@ export const callMachine = setupEffect({
   context: { replyId: 0 },
   on: { CLOSE: { target: ".closed" } },
   states: {
-    waiting: { on: { OPEN: { target: "greeting" } } },
-    greeting: { on: { HEARD: { target: "listening" } } },
+    waiting: {
+      on: {
+        OPEN: { target: "greeting", context: { replyId: 1 } },
+        SKIP: { target: "listening" },
+      },
+    },
+    greeting: {
+      invoke: {
+        src: "play",
+        input: ({ context: state }) => ({ replyId: state.replyId }),
+        onDone: { target: "listening" },
+        onError: { target: "closed" },
+      },
+    },
     listening: {
       on: {
         PREPARE: ({ event, context: state }) =>

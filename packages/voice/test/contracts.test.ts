@@ -116,16 +116,17 @@ it.prop(
 );
 
 it("routes every split point once and keeps directions out of plain speech, captions and visemes", () => {
-  const input = "A[laughs] B[sighs] C[whispers] D (laughs) [other] [sig";
-  const plain = "A B C D (laughs) [other] [sig";
+  const input =
+    "A[laughs] B[sighs] C[whispers] D (laughs) [laughs softly][clears throat][other] [sig";
 
-  const expressive =
-    "A [laughs]  B [sighs]  C [whispers]  D (laughs) [other] [sig";
+  const plain = "A B C D (laughs)  ";
+
+  const expressive = "A [laughs]  B [sighs]  C [whispers]  D (laughs)  ";
 
   const profiles = [
     ["eleven_v4_turbo", expressive],
     ["eleven_flash_v2_5", plain],
-    ["inworld_tts2_flash", "A [laugh]  B [sigh]  C D (laughs) [other] [sig"],
+    ["inworld_tts2_flash", "A [laugh]  B [sigh]  C D (laughs)  "],
     ["fish_drama3_int4", expressive],
   ] as const;
 
@@ -187,6 +188,8 @@ it.effect(
         reply: ["Sounds [lau", "ghs]good."],
         output: recorded.frames.map((samples, index) =>
           AudioFrame.make({
+            sampleRate: 16_000,
+            channels: 1,
             audio: new Uint8Array(samples * 2).fill(4),
             words: recorded.alignment.slice(index, index + 1),
           })
@@ -195,8 +198,7 @@ it.effect(
 
       const play = Effect.gen(function* play() {
         const session = yield* openCall(call, config);
-        yield* session.startGreeting();
-        yield* session.greetingPlayed();
+        yield* session.skipGreeting();
         const stt = yield* SttProvider;
         const model = yield* LlmProvider;
         const tts = yield* TtsProvider;
@@ -227,7 +229,7 @@ it.effect(
             for (const frame of frames) {
               words.push(...frame.words.map(({ text }) => text));
               yield* session.push(id, {
-                audio: frame.audio,
+                ...frame,
                 expressions: cues.splice(0),
               });
             }
@@ -238,7 +240,10 @@ it.effect(
           if (message.event === "final") {
             yield* TestClock.adjust(650);
             expect(studio.frames).toEqual([]);
-            expect(studio.affects).toEqual([]);
+            expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+              "listening",
+              "thinking",
+            ]);
             yield* session.commit(id, current);
           }
         }
@@ -253,8 +258,11 @@ it.effect(
         1600, 320,
       ]);
       expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+        "listening",
+        "thinking",
         "speaking",
         "laugh",
+        "listening",
       ]);
     })
 );

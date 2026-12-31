@@ -12,7 +12,7 @@ import { batch, call, config, listen, turn } from "./fixture.js";
 
 const events = [
   { type: "OPEN" },
-  { type: "HEARD" },
+  { type: "SKIP" },
   { type: "PREPARE", replyId: 1 },
   { type: "COMMIT", replyId: 1 },
   { type: "CUT", replyId: 1 },
@@ -52,8 +52,8 @@ it.effect(
               break;
             }
 
-            case "HEARD": {
-              yield* session.greetingPlayed();
+            case "SKIP": {
+              yield* session.skipGreeting();
               break;
             }
 
