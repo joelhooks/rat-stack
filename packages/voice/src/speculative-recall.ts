@@ -12,22 +12,21 @@ import type { Turn, VoiceConfig } from "./contracts.js";
 import { MemoryUnavailable } from "./errors.js";
 import type { RecallProvider } from "./ports.js";
 
+const normalizeText = (text: string) =>
+  text.normalize("NFC").trim().toLowerCase().replaceAll(/\s+/gu, " ");
+
 export const normalizeUtteranceForPrewarm = (text: string) =>
-  text
-    .normalize("NFC")
-    .trim()
-    .toLowerCase()
-    .replaceAll(/\s+/gu, " ")
+  normalizeText(text)
     .replace(/[.!?]+$/u, "")
     .trimEnd();
 
 export const sameTurn = (left: typeof Turn.Type, right: typeof Turn.Type) => {
-  const key = normalizeUtteranceForPrewarm(left.text);
+  const key = normalizeText(left.text);
 
   return (
-    key.length > 0 &&
+    /[^.!?\s]/u.test(key) &&
     left.revision === right.revision &&
-    key === normalizeUtteranceForPrewarm(right.text)
+    key === normalizeText(right.text)
   );
 };
 
@@ -46,10 +45,7 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
     const start = yield* Clock.currentTimeMillis;
     const notes = yield* memory.lookup(text);
 
-    if (
-      !canRead() ||
-      notes.some((note) => /^memory is down[.!]?$/iu.test(note.trim()))
-    ) {
+    if (!canRead()) {
       return yield* new MemoryUnavailable();
     }
 
@@ -64,7 +60,10 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
     timeToLive: (exit) => (Exit.isSuccess(exit) ? config.recallTtlMs : 0),
   });
 
-  let candidate: typeof Turn.Type | undefined;
+  let candidate: { key: string; revision: string } | undefined;
+
+  const matches = (key: string, revision: string) =>
+    candidate?.key === key && candidate.revision === revision;
 
   const reset = Effect.fnUntraced(function* reset() {
     candidate = undefined;
@@ -86,8 +85,7 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
     const text = normalizeUtteranceForPrewarm(turn.text);
 
     if (
-      candidate &&
-      sameTurn(candidate, turn) &&
+      matches(text, turn.revision) &&
       (Option.isSome(yield* FiberHandle.get(handle)) ||
         (yield* Cache.has(cache, text)))
     ) {
@@ -100,7 +98,7 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
       return;
     }
 
-    candidate = { ...turn };
+    candidate = { key: text, revision: turn.revision };
     const cause = yield* Effect.option(Effect.currentSpan);
 
     const read = Cache.get(cache, text).pipe(
@@ -121,14 +119,13 @@ export const openRecall = Effect.fnUntraced(function* openRecall(
   const take = Effect.fn("Voice.recall")(function* take(
     turn: typeof Turn.Type
   ) {
-    if (!canRead() || !candidate || !sameTurn(candidate, turn)) {
+    const key = normalizeUtteranceForPrewarm(turn.text);
+
+    if (!canRead() || !matches(key, turn.revision)) {
       return Option.none();
     }
 
-    return yield* Cache.getSuccess(
-      cache,
-      normalizeUtteranceForPrewarm(turn.text)
-    );
+    return yield* Cache.getSuccess(cache, key);
   });
 
   return { prewarm, take, reset };

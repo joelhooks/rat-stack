@@ -1,4 +1,4 @@
-import { Effect, Queue, Schema, Stream } from "effect";
+import { Effect, Predicate, Queue, Schema, Stream } from "effect";
 import type { Cause } from "effect";
 
 import { MediaBatch, RatAffectPacket } from "./contracts.js";
@@ -29,6 +29,13 @@ export const replyGate = (
   let active: Pending | undefined;
   let lastPlayed = 0;
   let sequence = 0;
+  let online = true;
+
+  const connected = () => {
+    online &&= transport.connected();
+
+    return online;
+  };
 
   const emit = (id: number, kind: typeof AffectKind.Type) => {
     const packet = {
@@ -45,7 +52,10 @@ export const replyGate = (
     }
   };
 
-  const cancel = (id: number, interrupted: boolean) => {
+  const cancel = Effect.fnUntraced(function* cancel(
+    id: number,
+    interrupted: boolean
+  ) {
     if (active?.replyId !== id) {
       return;
     }
@@ -55,18 +65,29 @@ export const replyGate = (
     Queue.endUnsafe(queue);
     Queue.shutdownUnsafe(queue);
 
-    if (lastPlayed === id) {
-      transport.clear(id);
+    if (lastPlayed !== id) {
+      return;
+    }
 
+    const clearAvatar = Effect.sync(() => {
       if (verified) {
         avatar.clear(id);
-
-        if (interrupted && transport.connected()) {
-          emit(id, "barge_in");
-        }
       }
-    }
-  };
+    });
+
+    yield* Effect.sync(() => {
+      transport.clear(id);
+    }).pipe(
+      Effect.ensuring(clearAvatar),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (verified && interrupted && connected()) {
+            emit(id, "barge_in");
+          }
+        })
+      )
+    );
+  });
 
   const open = Effect.fnUntraced(function* open(
     replyId: number,
@@ -86,7 +107,10 @@ export const replyGate = (
     id: number,
     batch: Batch
   ) {
-    if (active?.replyId !== id) {
+    if (
+      active?.replyId !== id ||
+      !Predicate.isTagged(active.queue.state, "Open")
+    ) {
       return yield* stale();
     }
 
@@ -126,6 +150,13 @@ export const replyGate = (
         return;
       }
 
+      const ownsOutput = () => connected() && active === reply;
+
+      const stopped = () =>
+        active === reply
+          ? Effect.fail(new CallRefused({ reason: "disconnected" }))
+          : Effect.void;
+
       const publish = Effect.fnUntraced(function* publish(batch: Batch) {
         if (active !== reply) {
           return yield* Effect.void;
@@ -133,27 +164,35 @@ export const replyGate = (
 
         yield* transport.ready(id);
 
-        if (active !== reply) {
-          return yield* Effect.void;
-        }
-
-        if (!transport.connected()) {
-          return yield* new CallRefused({ reason: "disconnected" });
+        if (!ownsOutput()) {
+          return yield* stopped();
         }
 
         if (lastPlayed !== id) {
           lastPlayed = id;
           emit(id, "speaking");
+
+          if (!ownsOutput()) {
+            return yield* stopped();
+          }
         }
 
         transport.play(id, batch.audio);
 
         if (verified) {
           if (batch.lips) {
+            if (!ownsOutput()) {
+              return yield* stopped();
+            }
+
             avatar.lips(id, batch.lips);
           }
 
           for (const cue of batch.expressions) {
+            if (!ownsOutput()) {
+              return yield* stopped();
+            }
+
             emit(id, cue);
           }
         }
@@ -171,13 +210,8 @@ export const replyGate = (
         }
       }
     },
-    (work, id) =>
-      Effect.onError(work, () =>
-        Effect.sync(() => {
-          cancel(id, false);
-        })
-      )
+    (work, id) => Effect.onError(work, () => cancel(id, false))
   );
 
-  return { open, push, finish, matches, cancel, run };
+  return { open, push, finish, matches, cancel, run, connected };
 };

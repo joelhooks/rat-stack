@@ -25,7 +25,7 @@ it.effect(
       expect(studio.frames).toEqual([]);
       expect(studio.lips).toEqual([]);
       expect(studio.affects).toEqual([]);
-      yield* session.commit(id, { ...turn, text: "  CHECK the forecast?" });
+      yield* session.commit(id, { ...turn, text: "  CHECK the  forecast " });
       yield* TestClock.adjust(1);
       expect(studio.frames.map(({ audio }) => audio[0])).toEqual(sequence);
       expect(studio.lips.map(({ packet }) => packet[0])).toEqual(sequence);
@@ -33,6 +33,40 @@ it.effect(
         ...sequence,
         34,
       ]);
+      expect(session.status().phase).toBe("listening");
+    })
+);
+
+it.effect("never authorizes a command with a prepared question", () =>
+  Effect.gen(function* question() {
+    const { session, studio } = yield* listen();
+    const id = yield* session.prepare({ ...turn, text: "Cancel it?" });
+    yield* session.push(id, batch(1));
+    expect(
+      yield* Effect.flip(session.commit(id, { ...turn, text: "Cancel it!" }))
+    ).toMatchObject({ reason: "mismatch" });
+    yield* TestClock.adjust(1);
+    expect(studio.frames).toEqual([]);
+    expect(studio.lips).toEqual([]);
+    expect(studio.affects).toEqual([]);
+    expect(session.status().phase).toBe("listening");
+  })
+);
+
+it.effect(
+  "rejects producers after finish even while the queue still has pending media",
+  () =>
+    Effect.gen(function* finished() {
+      const { session, studio } = yield* listen();
+      const id = yield* session.prepare(turn);
+      yield* session.push(id, batch(1));
+      yield* session.finish(id);
+      expect(yield* Effect.flip(session.push(id, batch(2)))).toMatchObject({
+        reason: "stale",
+      });
+      yield* session.commit(id, turn);
+      yield* TestClock.adjust(1);
+      expect(studio.frames.map(({ audio }) => audio[0])).toEqual([1]);
       expect(session.status().phase).toBe("listening");
     })
 );

@@ -21,6 +21,9 @@ export const claimBody = ({
 
 const invalid = () => new CallRefused({ reason: "invalid" });
 
+const prefixed = (value: string, prefix: string) =>
+  value.length > prefix.length && value.startsWith(prefix);
+
 export const admit = Effect.fn("Voice.admit")(function* admit(
   request: typeof Call.Type,
   options: typeof VoiceConfig.Type
@@ -51,8 +54,12 @@ export const admit = Effect.fn("Voice.admit")(function* admit(
 
   if (Caller.guards.FaceTime(caller)) {
     const now = yield* Clock.currentTimeMillis;
+    const { bridge } = config;
 
     if (
+      !bridge ||
+      !prefixed(caller.claim.room, bridge.roomPrefix) ||
+      !prefixed(caller.claim.identity, bridge.identityPrefix) ||
       call.room !== caller.claim.room ||
       Math.abs(now / 1000 - caller.claim.timestamp) > 120
     ) {

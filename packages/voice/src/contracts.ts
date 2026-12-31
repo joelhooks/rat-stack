@@ -9,8 +9,8 @@ const fraction = Schema.Finite.check(
 const field = Schema.NonEmptyString.check(Schema.isPattern(/^[!-~]+$/u));
 
 export const FaceTimeClaim = Schema.Struct({
-  room: field.check(Schema.isPattern(/^facetime-.+$/u)),
-  identity: field.check(Schema.isPattern(/^facetime-bridge-.+$/u)),
+  room: field,
+  identity: field,
   caller: field,
   timestamp: Schema.Natural,
   signature: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
@@ -58,6 +58,9 @@ export const SttProfile = Schema.Union([
 
 export const VoiceConfig = Schema.Struct({
   allowlist: Schema.Array(field),
+  bridge: Schema.optionalKey(
+    Schema.Struct({ roomPrefix: field, identityPrefix: field })
+  ),
   debounceMs: Schema.Natural,
   recallTtlMs: positive,
   maxPendingBatches: positive,
@@ -141,21 +144,4 @@ export const Status = Schema.Struct({
   phase: Phase,
   replyId: Schema.Natural,
   verified: Schema.Boolean,
-});
-
-export const TurnMetrics = Schema.Struct({
-  preemptive: Schema.Struct({ hits: Schema.Natural, cancels: Schema.Natural }),
-  speculative_recall: Schema.Struct({
-    hits: Schema.Natural,
-    misses: Schema.Natural,
-    savedMs: Schema.Natural,
-  }),
-  mouthToEar: Schema.Struct({
-    captureMs: Schema.Natural,
-    endOfTurnMs: Schema.Natural,
-    firstPhraseMs: Schema.Natural,
-    firstPcmMs: Schema.Natural,
-    playoutMs: Schema.Natural,
-    remoteAudibleMs: Schema.NullOr(Schema.Natural),
-  }),
 });

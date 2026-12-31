@@ -201,32 +201,29 @@ it.effect.prop(
     })
 );
 
-const reads = Arbitrary.array(
-  Arbitrary.schema(Schema.Literals(["error", "ready", "outage"])),
-  { minLength: 1, maxLength: 10 }
-);
+const reads = Arbitrary.array(Arbitrary.schema(Schema.Boolean), {
+  minLength: 1,
+  maxLength: 10,
+});
 
 it.effect.prop(
   "only verified, successful memory reads can populate a turn across generated outages",
   { history: reads, verified: Schema.Boolean },
   ({ history, verified }) =>
     Effect.gen(function* memory() {
-      const notes = ["saved"];
-
       const { session, studio } = yield* listen(
-        { notes },
+        { notes: ["saved"] },
         verified ? call : { ...call, caller: Caller.cases.Guest.make({}) }
       );
 
-      for (const [index, action] of history.entries()) {
+      for (const [index, available] of history.entries()) {
         const revision = { ...turn, revision: `r${index}` };
-        studio.setAvailable(action !== "error");
-        notes[0] = action === "outage" ? "Memory is down" : "saved";
+        studio.setAvailable(available);
         yield* session.prewarm(revision);
         yield* TestClock.adjust(25);
         expect(studio.queries).toHaveLength(verified ? index + 1 : 0);
         const answer = yield* session.recall(revision);
-        expect(Option.isSome(answer)).toBe(verified && action === "ready");
+        expect(Option.isSome(answer)).toBe(verified && available);
 
         if (Option.isSome(answer)) {
           expect(answer.value.notes).toEqual(["saved"]);

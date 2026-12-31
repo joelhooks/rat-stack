@@ -1,7 +1,13 @@
 import { Effect, Schema, Layer, Stream } from "effect";
 
 import { Call } from "./contracts.js";
-import type { AudioFrame, RatAffectPacket, Transcript } from "./contracts.js";
+import type {
+  AffectKind,
+  AudioFrame,
+  RatAffectPacket,
+  Transcript,
+} from "./contracts.js";
+import type { CallRefused } from "./errors.js";
 import { MemoryUnavailable } from "./errors.js";
 import {
   AvatarSink,
@@ -16,12 +22,24 @@ const sameCall = Schema.toEquivalence(Call);
 
 interface Recording {
   readonly admitted?: typeof Call.Type;
+  readonly onReserve?: () => void;
   readonly notes?: readonly string[];
   readonly transcripts?: readonly (typeof Transcript.Type)[];
   readonly reply?: readonly string[];
   readonly output?: readonly (typeof AudioFrame.Type)[];
-  readonly beforePlay?: (replyId: number) => Effect.Effect<void>;
-  readonly beforeDrained?: (replyId: number) => Effect.Effect<void>;
+  readonly beforePlay?: (replyId: number) => Effect.Effect<void, CallRefused>;
+  readonly beforeDrained?: (
+    replyId: number
+  ) => Effect.Effect<void, CallRefused>;
+  readonly onOutput?: (
+    event:
+      | typeof AffectKind.Type
+      | "play"
+      | "lips"
+      | "clearAudio"
+      | "clearAvatar",
+    replyId: number
+  ) => void;
   readonly beforeLookup?: Effect.Effect<void>;
 }
 
@@ -54,6 +72,7 @@ export const recordingStudio = (recording: Recording) => {
           }
 
           reserved = true;
+          recording.onReserve?.();
 
           return true;
         })
@@ -67,9 +86,11 @@ export const recordingStudio = (recording: Recording) => {
       ),
       play: (replyId, audio) => {
         frames.push({ replyId, audio });
+        recording.onOutput?.("play", replyId);
       },
       clear: (id) => {
         cleared.push(id);
+        recording.onOutput?.("clearAudio", id);
       },
     })
   );
@@ -79,12 +100,15 @@ export const recordingStudio = (recording: Recording) => {
     AvatarSink.of({
       affect: (replyId, packet) => {
         affects.push({ replyId, packet });
+        recording.onOutput?.(packet.kind, replyId);
       },
       lips: (replyId, packet) => {
         lips.push({ replyId, packet });
+        recording.onOutput?.("lips", replyId);
       },
       clear: (id) => {
         dropped.push(id);
+        recording.onOutput?.("clearAvatar", id);
       },
     })
   );
@@ -141,6 +165,9 @@ export const recordingStudio = (recording: Recording) => {
     layer: Layer.mergeAll(transport, avatar, memory, providers),
     disconnect: () => {
       online = false;
+    },
+    reconnect: () => {
+      online = true;
     },
     setAvailable: (value: boolean) => {
       available = value;

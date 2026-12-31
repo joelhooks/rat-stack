@@ -51,7 +51,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
     return {
       phase,
       replyId: context.replyId,
-      verified: verified && phase !== "closed" && transport.connected(),
+      verified: phase !== "closed" && gate.connected() && verified,
     };
   };
 
@@ -72,18 +72,12 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   const dispatch = (event: Parameters<typeof actor.send>[0]) =>
     sendAndAwait(actor, event).pipe(Effect.mapError(closed), Effect.asVoid);
 
-  const clear = () => {
-    gate.cancel(status().replyId, false);
-  };
-
-  yield* Effect.addFinalizer(() => Effect.sync(clear));
-
   const prepare = Effect.fn("Voice.prepare")(function* prepare(
     turn: typeof Turn.Type
   ) {
     const { phase, replyId: last } = status();
 
-    if (!transport.connected() || phase === "closed") {
+    if (phase === "closed" || !gate.connected()) {
       return yield* closed();
     }
 
@@ -115,11 +109,11 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
     yield* recall.reset();
 
     if (
-      !transport.connected() ||
+      !gate.connected() ||
       !validTurn(confirmed) ||
       !gate.matches(replyId, confirmed)
     ) {
-      clear();
+      yield* gate.cancel(replyId, false);
       yield* dispatch({ type: "CUT", replyId });
 
       return yield* new ReplyRefused({ reason: "mismatch" });
@@ -138,31 +132,44 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
       return;
     }
 
-    gate.cancel(replyId, true);
+    const cleanup = yield* Effect.exit(gate.cancel(replyId, true));
     yield* recall.reset();
     yield* dispatch({ type: "CUT", replyId });
+    yield* cleanup;
   }, transition);
 
   const interrupt = Effect.fn("Voice.interrupt")(function* interrupt(
     replyId: number
   ) {
-    gate.cancel(replyId, true);
+    const cleanup = yield* Effect.exit(gate.cancel(replyId, true));
     yield* cut(replyId);
+    yield* cleanup;
   }, Effect.uninterruptible);
+
+  const clear = Effect.suspend(() =>
+    gate.cancel(actor.getSnapshot().context.replyId, false)
+  );
+
+  const end = transition(
+    Effect.gen(function* end() {
+      const cleanup = yield* Effect.exit(clear);
+      yield* recall.reset();
+
+      if (status().phase !== "closed") {
+        yield* dispatch({ type: "CLOSE" });
+      }
+
+      yield* cleanup;
+    })
+  );
 
   const close = Effect.fn("Voice.close")(function* close() {
-    clear();
-    yield* transition(
-      Effect.suspend(() => {
-        clear();
-
-        return status().phase === "closed"
-          ? Effect.void
-          : dispatch({ type: "CLOSE" });
-      })
-    );
-    yield* recall.reset();
+    const cleanup = yield* Effect.exit(clear);
+    yield* end;
+    yield* cleanup;
   }, Effect.uninterruptible);
+
+  yield* Effect.addFinalizer(() => Effect.orDie(close()));
 
   return {
     status,

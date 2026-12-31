@@ -18,8 +18,8 @@ it.effect(
   () =>
     Effect.gen(function* verify() {
       const claim = {
-        room: "facetime-example",
-        identity: "facetime-bridge-example",
+        room: "room_example",
+        identity: "bridge_example",
         caller: "caller_a",
         timestamp: 200,
         signature: "a".repeat(64),
@@ -32,22 +32,39 @@ it.effect(
       };
 
       const { layer } = recordingStudio({ admitted: request });
+      const bridge = { roomPrefix: "room_", identityPrefix: "bridge_" };
+      const options = { ...config, bridge };
       expect(new TextDecoder().decode(claimBody(claim))).toBe(
-        "facetime-example\nfacetime-bridge-example\ncaller_a\n200"
+        "room_example\nbridge_example\ncaller_a\n200"
       );
-      const connect = openCall(request, config).pipe(Effect.provide(layer));
+      const connect = openCall(request, options).pipe(Effect.provide(layer));
       expect(yield* Effect.flip(connect)).toMatchObject({ reason: "invalid" });
       yield* TestClock.adjust(200_000);
+
+      for (const policy of [
+        config,
+        { ...config, bridge: { ...bridge, roomPrefix: "other_" } },
+        { ...config, bridge: { ...bridge, identityPrefix: "other_" } },
+        { ...config, bridge: { ...bridge, roomPrefix: claim.room } },
+        { ...config, bridge: { ...bridge, identityPrefix: claim.identity } },
+      ]) {
+        expect(
+          yield* Effect.flip(
+            openCall(request, policy).pipe(Effect.provide(layer))
+          )
+        ).toMatchObject({ reason: "invalid" });
+      }
+
       expect(
         yield* Effect.flip(
-          openCall({ ...request, room: "facetime-other" }, config).pipe(
+          openCall({ ...request, room: "room_other" }, options).pipe(
             Effect.provide(layer)
           )
         )
       ).toMatchObject({ reason: "invalid" });
       expect(
         yield* Effect.flip(
-          openCall(request, { ...config, allowlist: [] }).pipe(
+          openCall(request, { ...options, allowlist: [] }).pipe(
             Effect.provide(layer)
           )
         )
@@ -59,7 +76,7 @@ it.effect(
 
       expect(
         yield* Effect.flip(
-          openCall({ ...request, caller: invalid }, config).pipe(
+          openCall({ ...request, caller: invalid }, options).pipe(
             Effect.provide(layer)
           )
         )
@@ -73,12 +90,34 @@ it.effect(
 );
 
 it.effect(
+  "refuses admission when the connection drops during verification",
+  () =>
+    Effect.gen(function* disconnected() {
+      const studio = recordingStudio({
+        admitted: call,
+        onReserve: () => {
+          studio.disconnect();
+        },
+      });
+
+      expect(
+        yield* Effect.flip(
+          openCall(call, config).pipe(Effect.provide(studio.layer))
+        )
+      ).toMatchObject({ reason: "unverified" });
+      expect(studio.queries).toEqual([]);
+    })
+);
+
+it.effect(
   "keeps the opening protected and requires a live connection at lookup and commit",
   () =>
     Effect.gen(function* opener() {
-      const { layer, queries, disconnect, frames } = recordingStudio({
-        admitted: call,
-      });
+      const { layer, queries, disconnect, reconnect, frames } = recordingStudio(
+        {
+          admitted: call,
+        }
+      );
 
       expect(
         yield* Effect.flip(off(call, config).pipe(Effect.provide(layer)))
@@ -97,6 +136,8 @@ it.effect(
       const id = yield* session.prepare(turn);
       disconnect();
       yield* TestClock.adjust(30);
+      expect(session.status().verified).toBe(false);
+      reconnect();
       expect(yield* Effect.flip(session.commit(id, turn))).toMatchObject({
         reason: "mismatch",
       });

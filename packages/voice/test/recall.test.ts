@@ -23,9 +23,9 @@ it.effect(
       yield* session.prewarm({ ...turn, text: "CHECK  THE FORECAST." });
       yield* TestClock.adjust(9);
       expect(studio.queries).toEqual(["check the forecast"]);
-      expect(yield* session.recall(turn)).toEqual(
-        Option.some({ notes: ["dry"], elapsed: 8 })
-      );
+      expect(
+        yield* session.recall({ ...turn, text: "Check the forecast?" })
+      ).toEqual(Option.some({ notes: ["dry"], elapsed: 8 }));
       expect(yield* session.recall({ ...turn, revision: "r2" })).toEqual(
         Option.none()
       );
@@ -62,18 +62,29 @@ it.effect(
     })
 );
 
-it.effect("rejects an outage returned as a successful note", () =>
-  Effect.gen(function* unavailable() {
-    const { studio, session } = yield* listen({ notes: [" Memory is down. "] });
+it.effect(
+  "loss during lookup permanently revokes access even if the transport returns",
+  () =>
+    Effect.gen(function* disconnected() {
+      const { studio, session } = yield* listen({
+        notes: ["dry"],
+        beforeLookup: Effect.sleep(10),
+      });
 
-    for (const delay of [21, 22]) {
       yield* session.prewarm(turn);
-      yield* TestClock.adjust(delay);
+      yield* TestClock.adjust(21);
+      studio.disconnect();
+      yield* TestClock.adjust(10);
+      studio.reconnect();
+      expect(session.status().verified).toBe(false);
       expect(yield* session.recall(turn)).toEqual(Option.none());
-    }
-
-    expect(studio.queries).toHaveLength(2);
-  })
+      yield* session.prewarm({ ...turn, revision: "r2" });
+      yield* TestClock.adjust(31);
+      expect(studio.queries).toEqual(["check the forecast"]);
+      expect(yield* Effect.flip(session.prepare(turn))).toMatchObject({
+        reason: "closed",
+      });
+    })
 );
 
 it.effect(
