@@ -502,6 +502,7 @@ for (const result of ["cut", "failed"]) {
         yield* session.push(id, { ...batch(1), audio: new Uint8Array(16_000) });
         yield* session.commit(id, turn);
         yield* Deferred.await(submitted);
+        yield* Effect.yieldNow;
         expect(source.queuedDuration).toBeGreaterThan(0);
         yield* result === "cut"
           ? session.interrupt(id)

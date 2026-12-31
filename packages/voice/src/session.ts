@@ -6,6 +6,7 @@ import { admit } from "./admission.js";
 import { Turn } from "./contracts.js";
 import type { Call, Status, VoiceConfig } from "./contracts.js";
 import { CallRefused, ReplyRefused } from "./errors.js";
+import { numbers } from "./lip-kit.js";
 import { openLipSender } from "./lip-sender.js";
 import { callMachine, Playout } from "./machine.js";
 import { AvatarSink, RecallProvider, VoiceTransport } from "./ports.js";
@@ -37,12 +38,15 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   const gate = replyGate(transport, avatar, config, call.connection, verified);
 
   const sender = verified
-    ? yield* openLipSender({
-        to: call.connection,
-        allowed: gate.connected,
-        send: (packet, signal, line) =>
-          avatar.lips(Number(line), packet, signal),
-      })
+    ? yield* openLipSender(
+        {
+          to: call.connection,
+          allowed: gate.connected,
+          send: (packet, signal, line) =>
+            avatar.lips(Number(line), packet, signal),
+        },
+        { capacity: Math.max(numbers.queue, 2 * config.maxPendingBatches) }
+      )
     : undefined;
 
   const actor = yield* startMachine.pipe(

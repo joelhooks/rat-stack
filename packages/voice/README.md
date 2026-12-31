@@ -58,11 +58,15 @@ A failed model request or synthesis attempt ends that reply and returns the call
 
 Only verified calls open a [sender](src/lip-sender.ts). A greeting starts its own line immediately. A prepared reply keeps its PCM and word times in the gate until the matching turn commits. The gate then hands over the waiting frames in order and passes on each new frame as it enters the queue. A single frame can go out while audio is still waiting for capacity.
 
-The gate checks audio independently of word alignment. Backwards, negative or non-finite word times leave the text available for bracket directions. Valid words after them still produce cues. A stalled or failed lip send leaves audio playback running.
+The gate checks audio independently of word alignment. Negative or non-finite times leave the text available for bracket directions. A word that ends before it starts loses only its own timing, but a word that starts more than 0.3 seconds before an earlier word stops lip cues for the rest of the reply and counts as a failure.
+
+A stalled or failed lip send leaves audio playback running. After three failed replies the sender closes for the rest of the call, even if the caller cut replies in between. Only a completed lip sequence resets the failure count.
 
 At 16 kHz, the speech plugin emits 1,600 samples per full frame. A queue of 64 such frames gives the sender a 6.4-second head start. The gate includes unplayed transport audio when keeping the lead below 25 seconds. If an individual frame would exceed that limit even with an empty gate, the reply continues with audio alone.
 
 Forward `AvatarSink.lips(replyId, packet, signal)` to the admitted participant on `lipTopic` from `./livekit`, using lossy delivery. Return the send promise and honor the abort signal while the send is pending. The [room test](test/room.live.ts) shows the targeted data publish. A cut, failure or hang-up discards outstanding cues without a wire message. Only a complete reply gets an `end` packet after audio drains. The next reply starts a fresh line with sequence number one.
+
+The [golden cases](test/fixtures/lip-cases-1.json) cover the Lip Kit 4 wire format shared with a Python follower maintained outside this repository.
 
 ## Private diagnostics and evidence
 

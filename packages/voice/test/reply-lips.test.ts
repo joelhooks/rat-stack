@@ -1,4 +1,7 @@
+import { once } from "node:events";
+
 import { assert, expect, it } from "@effect/vitest";
+import { makeBarrier } from "@rat-stack/spec";
 import { Effect, Fiber, Latch, Option, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -15,13 +18,14 @@ import {
 import { openLipSender } from "../src/lip-sender.js";
 import { elevenLabs } from "../src/livekit.js";
 import { replyGate } from "../src/reply-gate.js";
+import { replyLips } from "../src/reply-lips.js";
 import { recordingStudio } from "../src/testing.js";
 import { call, config, listen, turn } from "./fixture.js";
 import { readPacket } from "./lip-packet.js";
 import { speechWire } from "./wire.js";
 
-const frame = () => ({
-  audio: new Uint8Array(1600 * 2).fill(7),
+const frame = (value = 7) => ({
+  audio: new Uint8Array(1600 * 2).fill(value),
   sampleRate: 16_000,
   channels: 1,
   expressions: [],
@@ -41,11 +45,17 @@ for (const [capacity, count] of [
       Effect.gen(function* burst() {
         const ready = yield* Latch.make();
         const delivered = yield* Latch.make();
+        const playout = new EventTarget();
+        const handedOver = once(playout, "ready");
         const ended = yield* Latch.make();
 
         const studio = recordingStudio({
           admitted: call,
-          beforePlay: () => ready.await,
+          beforePlay: () => {
+            playout.dispatchEvent(new Event("ready"));
+
+            return ready.await;
+          },
           onOutput: (kind) => {
             if (kind !== "lips") {
               return;
@@ -69,7 +79,22 @@ for (const [capacity, count] of [
         const session = yield* openCall(call, {
           ...config,
           maxPendingBatches: capacity,
-        }).pipe(Effect.provide(studio.layer));
+        }).pipe(
+          Effect.updateService(AvatarSink, (avatar) => ({
+            ...avatar,
+            lips: (id, packet, signal) =>
+              handedOver.then(() => {
+                if (signal.aborted) {
+                  delivered.openUnsafe();
+
+                  return;
+                }
+
+                return avatar.lips(id, packet, signal);
+              }),
+          })),
+          Effect.provide(studio.layer)
+        );
 
         yield* session.skipGreeting();
         const id = yield* session.prepare(turn);
@@ -124,6 +149,36 @@ for (const [capacity, count] of [
       })
   );
 }
+
+it.effect(
+  "a single frame longer than 25 seconds plays without lips for that reply only",
+  () =>
+    Effect.gen(function* longFrame() {
+      const { session, studio } = yield* listen();
+      const id = yield* session.prepare(turn);
+      const audio = new Uint8Array(25_100 * 32);
+      yield* session.push(id, { ...frame(), audio });
+      yield* session.finish(id);
+      yield* session.commit(id, turn);
+      yield* TestClock.adjust(1);
+      expect(studio.frames).toHaveLength(1);
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        outcome: "finished",
+        playedMs: 25_100,
+      });
+      expect(studio.lips).toEqual([]);
+
+      const next = yield* session.prepare(turn);
+      yield* session.push(next, frame());
+      yield* session.finish(next);
+      yield* session.commit(next, turn);
+      yield* TestClock.adjust(1);
+      expect(packets(studio).at(-1)).toMatchObject({
+        line: String(next),
+        end: 1,
+      });
+    })
+);
 
 it.effect(
   "counts audio already buffered by the transport against the lead limit",
@@ -203,28 +258,123 @@ it.effect(
     })
 );
 
+it.effect("frames arriving during commit follow every prepared frame", () =>
+  Effect.gen(function* handover() {
+    const order: number[] = [];
+    const lips = replyLips(1);
+
+    const sender = yield* openLipSender({
+      to: call.connection,
+      allowed: () => true,
+      send: (packet) => {
+        for (const [start] of readPacket(packet).words ?? []) {
+          order.push(start);
+        }
+      },
+    });
+
+    const accept = (startTime: number) =>
+      lips.accept({
+        ...frame(),
+        words: [{ text: "ok", startTime, endTime: startTime + 0.1 }],
+      });
+
+    for (let i = 0; i < 6; i += 1) {
+      yield* accept(i / 10);
+    }
+
+    const commit = yield* Effect.forkScoped(lips.start(sender), {
+      startImmediately: true,
+    });
+
+    expect(sender.status().queued).toBe(5);
+    yield* accept(0.6);
+    yield* Fiber.join(commit);
+    yield* lips.end;
+    yield* sender.idle;
+    expect(order).toEqual([0, 100, 200, 300, 400, 500, 600]);
+  })
+);
+
+const singleSlot = Effect.fnUntraced(function* singleSlot(
+  beforePlay: () => Effect.Effect<void> = () => Effect.void
+) {
+  const studio = recordingStudio({ admitted: call, beforePlay });
+
+  const session = yield* openCall(call, {
+    ...config,
+    maxPendingBatches: 1,
+  }).pipe(Effect.provide(studio.layer));
+
+  yield* session.skipGreeting();
+  const id = yield* session.prepare(turn);
+  yield* session.push(id, frame(1));
+
+  return { session, studio, id };
+});
+
+it.effect("playing a frame frees exactly one slot for waiting producers", () =>
+  Effect.gen(function* oneSlot() {
+    const barrier = yield* makeBarrier();
+    let writes = 0;
+
+    const { session, studio, id } = yield* singleSlot(() => {
+      writes += 1;
+
+      return writes === 2 ? barrier.arrive : Effect.void;
+    });
+
+    yield* session.commit(id, turn);
+    yield* session.push(id, frame(2), "wait");
+    yield* barrier.awaitArrival;
+
+    const third = yield* session
+      .push(id, frame(3), "wait")
+      .pipe(Effect.forkScoped);
+
+    yield* TestClock.adjust(1);
+    expect(third.pollUnsafe()).toBeUndefined();
+    yield* barrier.release;
+    yield* Fiber.join(third);
+    yield* session.finish(id);
+    yield* TestClock.adjust(1);
+    expect(studio.frames.map(({ audio }) => audio[0])).toEqual([1, 2, 3]);
+  })
+);
+
+for (const action of ["interrupt", "finish"] as const) {
+  it.effect(
+    `${action} wakes waiting producers and refuses their stale frames`,
+    () =>
+      Effect.gen(function* staleProducer() {
+        const { session, studio, id } = yield* singleSlot();
+
+        const producer = yield* session
+          .push(id, frame(2), "wait")
+          .pipe(Effect.flip, Effect.forkScoped);
+
+        yield* TestClock.adjust(1);
+        expect(producer.pollUnsafe()).toBeUndefined();
+        yield* session[action](id);
+        yield* TestClock.adjust(1);
+        expect(producer.pollUnsafe()).toBeDefined();
+        expect((yield* Fiber.join(producer)).reason).toBe("stale");
+        expect(studio.frames).toEqual([]);
+        expect(studio.lips).toEqual([]);
+      })
+  );
+}
+
 it.effect(
   "a full gate releases a waiting frame exactly once when audio advances",
   () =>
     Effect.gen(function* capacity() {
       const space = yield* Latch.make();
 
-      const studio = recordingStudio({
-        admitted: call,
-        beforePlay: () => space.await,
-      });
-
-      const session = yield* openCall(call, {
-        ...config,
-        maxPendingBatches: 1,
-      }).pipe(Effect.provide(studio.layer));
-
-      yield* session.skipGreeting();
-      const id = yield* session.prepare(turn);
-      yield* session.push(id, frame());
+      const { session, studio, id } = yield* singleSlot(() => space.await);
 
       const producer = yield* session
-        .push(id, frame(), "wait")
+        .push(id, frame(2), "wait")
         .pipe(Effect.forkScoped);
 
       yield* session.commit(id, turn);

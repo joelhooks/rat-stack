@@ -89,7 +89,7 @@ export const openLipSender = Effect.fn("Voice.openLipSender")(
   function* openLipSender(port: LipTransport, limits: LipLimits = {}) {
     const clock = yield* Clock.Clock;
     const now = () => Number(clock.monotonicTimeNanosUnsafe()) / 1e6;
-    const capacity = bounded(limits.capacity, numbers.queue);
+    const capacity = limits.capacity ?? numbers.queue;
     const wait = bounded(limits.waitMs, numbers.wait * 1000);
     const late = bounded(limits.lateMs, numbers.late * 1000);
     const replies = new Map<string, Reply>();

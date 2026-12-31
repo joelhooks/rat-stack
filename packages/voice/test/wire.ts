@@ -87,6 +87,7 @@ export const speechWire = Effect.gen(function* speechWire() {
   const prepared = yield* Deferred.make<boolean>();
   let audioBytes = 0;
   let openingSamples = 12_800;
+  let beforeAudio: (() => void) | undefined;
   let closeRequests = 0;
   let refuseSpeech = false;
   const closeRequested = yield* Deferred.make<WebSocket>();
@@ -196,6 +197,7 @@ export const speechWire = Effect.gen(function* speechWire() {
               is_final: true,
             };
 
+      beforeAudio?.();
       socket.send(
         JSON.stringify({
           context_id: message.context_id,
@@ -231,6 +233,9 @@ export const speechWire = Effect.gen(function* speechWire() {
     requests,
     inputs,
     settings,
+    beforeAudio: (run: () => void) => {
+      beforeAudio = run;
+    },
     setOpeningSamples: (samples: number) => {
       openingSamples = samples;
     },
