@@ -33,6 +33,7 @@ export const callMachine = setupEffect({
       PREPARE: Reply,
       COMMIT: Reply,
       CUT: Reply,
+      FAILED: Reply,
       CLOSE: empty,
     },
   },
@@ -48,6 +49,10 @@ export const callMachine = setupEffect({
       },
     },
     greeting: {
+      on: {
+        FAILED: ({ event, context: state }) =>
+          event.replyId === state.replyId ? { target: "listening" } : undefined,
+      },
       invoke: {
         src: "play",
         input: ({ context: state }) => ({ replyId: state.replyId }),
@@ -65,6 +70,8 @@ export const callMachine = setupEffect({
     },
     prepared: {
       on: {
+        FAILED: ({ event, context: state }) =>
+          event.replyId === state.replyId ? { target: "listening" } : undefined,
         COMMIT: ({ event, context: state }) =>
           event.replyId === state.replyId ? { target: "speaking" } : undefined,
         CUT: ({ event, context: state }) =>
@@ -79,6 +86,8 @@ export const callMachine = setupEffect({
         onError: { target: "closed" },
       },
       on: {
+        FAILED: ({ event, context: state }) =>
+          event.replyId === state.replyId ? { target: "listening" } : undefined,
         CUT: ({ event, context: state }) =>
           event.replyId === state.replyId ? { target: "listening" } : undefined,
       },

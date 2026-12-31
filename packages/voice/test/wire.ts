@@ -58,6 +58,7 @@ export const speechWire = Effect.gen(function* speechWire() {
   let refuseSpeech = false;
   const closeRequested = yield* Deferred.make<WebSocket>();
   const closed = yield* Deferred.make<number>();
+  const synthesisClosed = yield* Deferred.make<boolean>();
   server.on("connection", (socket, request) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(url.searchParams);
@@ -66,6 +67,10 @@ export const speechWire = Effect.gen(function* speechWire() {
       Deferred.doneUnsafe(connected, Effect.succeed(socket));
       socket.on("close", (code) => {
         Deferred.doneUnsafe(closed, Effect.succeed(code));
+      });
+    } else {
+      socket.on("close", () => {
+        Deferred.doneUnsafe(synthesisClosed, Effect.succeed(true));
       });
     }
 
@@ -121,6 +126,7 @@ export const speechWire = Effect.gen(function* speechWire() {
       }
 
       if (refuseSpeech) {
+        refuseSpeech = false;
         socket.send(
           JSON.stringify({
             context_id: message.context_id,
@@ -167,14 +173,17 @@ export const speechWire = Effect.gen(function* speechWire() {
     });
   });
 
-  const send = Effect.fnUntraced(function* send(event: string) {
+  const send = Effect.fnUntraced(function* send(
+    event: string,
+    transcript: string
+  ) {
     const socket = yield* Deferred.await(connected);
     socket.send(
       JSON.stringify({
         type: "TurnInfo",
         event,
-        transcript: "Test.",
-        words: [{ word: "Test.", confidence: 1 }],
+        transcript,
+        words: transcript ? [{ word: transcript, confidence: 1 }] : [],
         audio_window_start: 0,
         audio_window_end: 0.32,
       })
@@ -193,6 +202,7 @@ export const speechWire = Effect.gen(function* speechWire() {
     prepared: Deferred.await(prepared),
     closeRequested: Deferred.await(closeRequested),
     closed: Deferred.await(closed),
+    synthesisClosed: Deferred.await(synthesisClosed),
     state: () => ({ audioBytes, closeRequests }),
     options: {
       recognitionKey: Redacted.make(String(yield* Random.nextInt)),

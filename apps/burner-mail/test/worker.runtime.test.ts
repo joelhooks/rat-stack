@@ -9,7 +9,15 @@ import {
   httpBurnerMailLayer,
   listAddresses,
 } from "@rat-stack/burner-mail";
-import { Clock, ConfigProvider, Effect, Fiber, Schema } from "effect";
+import {
+  Clock,
+  ConfigProvider,
+  Effect,
+  Equal,
+  Fiber,
+  Result,
+  Schema,
+} from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
@@ -337,28 +345,25 @@ workerd.provider(
       }
 
       const deadline = (yield* Clock.currentTimeMillis) + 15_000;
-      let snapshot = yield* inspect();
 
-      while (
-        (snapshot.addresses.length !== 0 ||
-          snapshot.mailboxes.length !== 0 ||
-          snapshot.messages !== 0 ||
-          snapshot.alarms !== 0) &&
-        (yield* Clock.currentTimeMillis) < deadline
-      ) {
-        yield* Effect.sleep(200);
-        snapshot = yield* inspect();
-      }
-
-      expect(
-        snapshot,
-        `storage did not empty within 15000ms: ${JSON.stringify(snapshot)}`
-      ).toEqual({
+      const cleared = Result.succeed({
         addresses: [],
         mailboxes: [],
         messages: 0,
         alarms: 0,
       });
+
+      let snapshot = yield* Effect.result(inspect());
+
+      while (
+        !Equal.equals(snapshot, cleared) &&
+        (yield* Clock.currentTimeMillis) < deadline
+      ) {
+        yield* Effect.sleep(200);
+        snapshot = yield* Effect.result(inspect());
+      }
+
+      expect(snapshot, "storage did not empty within 15000ms").toEqual(cleared);
       expect(
         (yield* post("/v1/listMessages", { addressId: expiring.addressId }))
           .status

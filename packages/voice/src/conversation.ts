@@ -45,6 +45,9 @@ export const converse = Effect.fn("Voice.converse")(
 
           return routed.speech;
         }),
+        Stream.concat(
+          Stream.fromEffect(Effect.sync(() => router.finish().speech))
+        ),
         Stream.filter((chunk) => chunk.length > 0)
       );
 
@@ -76,13 +79,9 @@ export const converse = Effect.fn("Voice.converse")(
         generation,
         speak(id, chunks).pipe(
           Effect.catch((error) =>
-            session
-              .fail(id)
-              .pipe(
-                Effect.flatMap((current) =>
-                  current ? Effect.fail(error) : Effect.void
-                )
-              )
+            Effect.asVoid(
+              session.fail(id, error.reason === "model" ? "model" : "synthesis")
+            )
           )
         )
       );
@@ -106,7 +105,12 @@ export const converse = Effect.fn("Voice.converse")(
         yield* session.commit(id, turn);
       }
 
-      yield* generate(id, model.generate(prompt));
+      yield* generate(
+        id,
+        model
+          .generate(prompt)
+          .pipe(Stream.mapError(() => new CallRefused({ reason: "model" })))
+      );
     });
 
     const handle = Effect.fnUntraced(function* handle({
@@ -169,8 +173,21 @@ export const converse = Effect.fn("Voice.converse")(
 
     yield* Effect.raceFirst(
       listen,
-      Effect.raceFirst(FiberHandle.join(generation), session.stopped)
+      Effect.raceFirst(
+        FiberHandle.join(generation),
+        session.stopped.pipe(Effect.ensuring(Effect.orDie(session.close())))
+      )
     );
+  },
+  (work, session) => {
+    const whenClosed = (
+      refusal: ReplyRefused
+    ): Effect.Effect<void, CallRefused | ReplyRefused> =>
+      session.status().phase === "closed"
+        ? session.stopped
+        : Effect.fail(refusal);
+
+    return Effect.catchTag(work, "ReplyRefused", whenClosed);
   },
   Effect.scoped,
   (work, session) => Effect.ensuring(work, Effect.orDie(session.close()))

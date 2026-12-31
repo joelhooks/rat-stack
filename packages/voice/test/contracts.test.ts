@@ -116,17 +116,18 @@ it.prop(
 );
 
 it("routes every split point once and keeps directions out of plain speech, captions and visemes", () => {
-  const input =
-    "A[laughs] B[sighs] C[whispers] D (laughs) [laughs softly][clears throat][other] [sig";
+  const literal = `It costs [$5] [1] [-2] [+3] [${"a".repeat(65)}] [never closes. Still here.`;
 
-  const plain = "A B C D (laughs)  ";
+  const input = `A[Laughs] B[sighs] C[whispers] D (laughs) [laughs softly][clears throat][skeptical 0.8][laguhs] ${literal}`;
 
-  const expressive = "A [laughs]  B [sighs]  C [whispers]  D (laughs)  ";
+  const plain = `A B C D (laughs)  ${literal}`;
+
+  const expressive = `A [laughs]  B [sighs]  C [whispers]  D (laughs)  ${literal}`;
 
   const profiles = [
     ["eleven_v4_turbo", expressive],
     ["eleven_flash_v2_5", plain],
-    ["inworld_tts2_flash", "A [laugh]  B [sigh]  C D (laughs)  "],
+    ["inworld_tts2_flash", `A [laugh]  B [sigh]  C D (laughs)  ${literal}`],
     ["fish_drama3_int4", expressive],
   ] as const;
 

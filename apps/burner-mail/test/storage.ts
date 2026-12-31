@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { expect } from "@effect/vitest";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Schema } from "effect";
 
 const has = (db: DatabaseSync, table: string) =>
   db
@@ -9,6 +9,11 @@ const has = (db: DatabaseSync, table: string) =>
     .get(table) !== undefined;
 
 const root = ".alchemy/local";
+
+class StorageUnreadable extends Schema.TaggedError<
+  StorageUnreadable,
+  { readonly brand: unique symbol }
+>()("StorageUnreadable", { file: Schema.String, cause: Schema.Defect() }) {}
 
 const entries = Effect.fnUntraced(function* entries(directory: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -38,8 +43,14 @@ export const trackStorage = Effect.gen(function* trackStorage() {
       const files = yield* entries(path);
 
       for (const file of files.filter((name) => name.endsWith(".sqlite"))) {
+        const read = <A>(work: () => A) =>
+          Effect.try({
+            try: work,
+            catch: (cause) => new StorageUnreadable({ file, cause }),
+          });
+
         yield* Effect.acquireUseRelease(
-          Effect.sync(
+          read(
             () =>
               new DatabaseSync(`${path}/${file}`, {
                 readOnly: true,
@@ -47,7 +58,7 @@ export const trackStorage = Effect.gen(function* trackStorage() {
               })
           ),
           (db) =>
-            Effect.sync(() => {
+            read(() => {
               if (has(db, "mailbox")) {
                 for (const row of db
                   .prepare("SELECT address_id FROM mailbox")

@@ -8,6 +8,8 @@ const tags = [
   ["[whispers]", "whisper"],
 ] as const;
 
+const maxDirectionLength = 64;
+
 const direction = (
   model: typeof TtsProfile.Type.model,
   tag: string,
@@ -49,28 +51,33 @@ export const tagRouter = (model: typeof TtsProfile.Type.model) => {
     const expressions: Cue[] = [];
 
     for (const char of chunk) {
-      if (char === "[") {
-        depth += 1;
-        pending = depth === 1 ? "[" : "";
-        continue;
-      }
+      if (depth > 0 || char === "[") {
+        pending += char;
 
-      if (depth > 0) {
-        if (char !== "]") {
-          if (pending && pending.length < 12) {
-            pending += char;
-          }
+        if (char === "[") {
+          depth += 1;
+        } else if (char === "]") {
+          depth -= 1;
+        }
 
+        if (depth > 0 && pending.length <= maxDirectionLength) {
           continue;
         }
 
-        depth -= 1;
+        const literal = pending;
+        pending = "";
+        depth = 0;
 
-        if (depth > 0) {
+        if (literal.length > maxDirectionLength || !/^\[\p{L}/u.test(literal)) {
+          text += literal;
+          speech += literal;
+          gap = false;
+          speechGap = false;
+          word = false;
           continue;
         }
 
-        const candidate = `${pending}]`;
+        const candidate = literal.toLowerCase();
         const match = tags.find(([tag]) => tag === candidate);
         const routed = match ? direction(model, match[0], match[1]) : "";
 
@@ -81,7 +88,6 @@ export const tagRouter = (model: typeof TtsProfile.Type.model) => {
         speech += routed;
         gap = word;
         speechGap = word && !routed;
-        pending = "";
         continue;
       }
 
@@ -96,13 +102,19 @@ export const tagRouter = (model: typeof TtsProfile.Type.model) => {
   };
 
   const finish = () => {
+    const literal = pending;
     depth = 0;
     pending = "";
     gap = false;
     speechGap = false;
     word = false;
 
-    return push("");
+    return {
+      speech: literal,
+      captions: literal,
+      visemes: literal,
+      expressions: [],
+    };
   };
 
   return { push, finish };

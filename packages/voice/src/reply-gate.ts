@@ -35,17 +35,25 @@ export const replyGate = (
   let active: Pending | undefined;
   let outcome = Option.none<typeof ReplyOutcome.Type>();
 
-  const settle = (reply: Pending, result: typeof ReplyOutcome.Type.outcome) => {
+  const settle = (
+    reply: Pending,
+    result: typeof ReplyOutcome.Type.outcome,
+    reason?: typeof ReplyOutcome.Type.reason
+  ) => {
     const { replyId, sentMs } = reply;
 
     const queued =
       result === "finished" || !sentMs ? 0 : transport.queuedMs(replyId);
 
-    outcome = Option.some({
+    const summary = {
       replyId,
       outcome: result,
       playedMs: Math.max(0, sentMs - queued),
-    });
+    };
+
+    outcome = Option.some(
+      reason === undefined ? summary : { ...summary, reason }
+    );
   };
 
   let lastPlayed = 0;
@@ -76,7 +84,8 @@ export const replyGate = (
   const cancel = Effect.fnUntraced(function* cancel(
     id: number,
     interrupted: boolean,
-    reason: "cut" | "failed" = "cut"
+    reason: "cut" | "failed" = "cut",
+    failure?: typeof ReplyOutcome.Type.reason
   ) {
     if (active?.replyId !== id || (interrupted && !active.turn)) {
       return;
@@ -90,7 +99,7 @@ export const replyGate = (
 
     const measured = yield* Effect.exit(
       Effect.sync(() => {
-        settle(reply, reason);
+        settle(reply, reason, failure);
       })
     );
 
@@ -121,12 +130,15 @@ export const replyGate = (
     yield* measured;
   });
 
-  const fail = Effect.fnUntraced(function* fail(id: number) {
+  const fail = Effect.fnUntraced(function* fail(
+    id: number,
+    reason: "synthesis" | "model"
+  ) {
     if (active?.replyId !== id) {
       return false;
     }
 
-    yield* cancel(id, false, "failed");
+    yield* cancel(id, false, "failed", reason);
 
     return true;
   }, Effect.uninterruptible);

@@ -1,0 +1,287 @@
+import { expect, it } from "@effect/vitest";
+import { AudioSource } from "@livekit/rtc-node";
+import { Deferred, Effect, Fiber, Option, Queue, Stream } from "effect";
+import { TestClock } from "effect/testing";
+
+import type { Transcript } from "../src/contracts.js";
+import { converse } from "../src/conversation.js";
+import {
+  CallRefused,
+  LlmProvider,
+  SttProvider,
+  VoiceTransport,
+  openCall,
+  makePrompt,
+} from "../src/index.js";
+import { sourceTransport } from "../src/livekit-transport.js";
+import { recordingStudio } from "../src/testing.js";
+import { batch, call, config, turn } from "./fixture.js";
+
+const conversation = {
+  greeting: "Ready.",
+  revision: () => "1",
+  clock: () => "now",
+  prompt: makePrompt("Example", []),
+};
+
+it.effect(
+  "a hang-up before the worker starts produces no greeting or error",
+  () =>
+    Effect.gen(function* stopped() {
+      const studio = recordingStudio({ admitted: call });
+
+      const session = yield* openCall(call, config).pipe(
+        Effect.provide(studio.layer)
+      );
+
+      yield* session.close();
+      yield* converse(session, conversation).pipe(Effect.provide(studio.layer));
+      expect(studio.synthesized).toEqual([]);
+    })
+);
+
+const setup = Effect.fnUntraced(function* setup(
+  answer: (text: string) => Stream.Stream<string, CallRefused>
+) {
+  const listening = yield* Queue.unbounded<number>();
+
+  const studio = recordingStudio({
+    onOutput: (event, id) => {
+      if (event === "listening") {
+        Queue.offerUnsafe(listening, id);
+      }
+    },
+    admitted: call,
+    output: [{ ...batch(1), words: [] }],
+    notes: ["example"],
+  });
+
+  const input = yield* Queue.unbounded<typeof Transcript.Type>();
+
+  const session = yield* openCall(call, config).pipe(
+    Effect.provide(studio.layer)
+  );
+
+  const reasons: string[] = [];
+
+  const worker = yield* converse(session, {
+    ...conversation,
+    prompt: (current, clock, notes, reason) => {
+      reasons.push(reason);
+
+      return conversation.prompt(current, clock, notes);
+    },
+  }).pipe(
+    Effect.provideService(SttProvider, {
+      listen: () => Stream.fromQueue(input),
+    }),
+    Effect.provideService(LlmProvider, {
+      generate: ({ tail }) => answer(tail.turn),
+    }),
+    Effect.provide(studio.layer),
+    Effect.forkScoped
+  );
+
+  const say = Effect.fnUntraced(function* say(
+    event: typeof Transcript.Type.event,
+    text: string
+  ) {
+    yield* Queue.offer(input, { event, text });
+    yield* TestClock.adjust(1);
+  });
+
+  const heard = Queue.take(listening);
+  expect(yield* heard).toBe(1);
+  expect(session.status().phase).toBe("listening");
+
+  return { say, session, worker, reasons, studio, heard };
+});
+
+it.effect(
+  "a changed final replaces speculative output, carries its recall reason and releases only its own cues",
+  () =>
+    Effect.gen(function* changed() {
+      const { say, session, worker, reasons, studio, heard } = yield* setup(
+        (text) =>
+          text === "Early"
+            ? Stream.succeed("No [sighs]")
+            : Stream.make("Yes [Lau", "ghs] [$5] [unfinished")
+      );
+
+      yield* say("interim", "Early");
+      yield* TestClock.adjust(25);
+      yield* say("eager", "Early");
+      expect(session.status().phase).toBe("prepared");
+      expect(studio.frames.map(({ replyId }) => replyId)).toEqual([1]);
+      yield* say("final", "Different");
+      expect(yield* heard).toBe(2);
+      expect(yield* heard).toBe(3);
+      expect(studio.frames.map(({ replyId }) => replyId)).toEqual([1, 3]);
+      expect(reasons).toEqual(["hit", "not-started"]);
+      expect(studio.synthesized.at(-1)).toBe("Yes  [laughs]  [$5] [unfinished");
+      expect(studio.affects.map(({ packet }) => packet.kind)).toContain(
+        "laugh"
+      );
+      expect(studio.affects.map(({ packet }) => packet.kind)).not.toContain(
+        "sigh"
+      );
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
+  "barge-in cancels the live model stream even when no new answer follows",
+  () =>
+    Effect.gen(function* interrupted() {
+      const stopped = yield* Deferred.make<boolean>();
+
+      const { say, session, worker } = yield* setup(() =>
+        Stream.never.pipe(Stream.ensuring(Deferred.succeed(stopped, true)))
+      );
+
+      yield* say("final", "Question");
+      expect(session.status().phase).toBe("speaking");
+      expect(Deferred.isDoneUnsafe(stopped)).toBe(false);
+      yield* say("resumed", "");
+      expect(session.status().phase).toBe("listening");
+      expect(Deferred.isDoneUnsafe(stopped)).toBe(true);
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        replyId: 2,
+        outcome: "cut",
+        playedMs: 0,
+      });
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
+  "a model failure releases the failed reply, keeps listening and answers the next turn",
+  () =>
+    Effect.gen(function* recovery() {
+      const { say, session, worker, studio, heard } = yield* setup((text) =>
+        text === "First"
+          ? Stream.fail(new CallRefused({ reason: "invalid" }))
+          : Stream.succeed("OK.")
+      );
+
+      yield* say("final", "First");
+      expect(yield* heard).toBe(2);
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: 2,
+        outcome: "failed",
+        reason: "model",
+        playedMs: 0,
+      });
+      expect(session.status().phase).toBe("listening");
+      yield* say("final", "Second");
+      expect(yield* heard).toBe(3);
+      expect(studio.synthesized).toEqual(["Ready.", "OK."]);
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        replyId: 3,
+        outcome: "finished",
+      });
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+for (const phase of ["listening", "thinking"]) {
+  it.effect(
+    `an avatar error during ${phase} closes only its call and reports the failure`,
+    () =>
+      Effect.gen(function* isolated() {
+        const input = yield* Queue.unbounded<typeof Transcript.Type>();
+
+        const loss = recordingStudio({
+          admitted: call,
+          output: [{ ...batch(1), words: [] }],
+          onOutput: (kind) => {
+            if (kind === phase) {
+              throw new Error("Channel closed");
+            }
+
+            if (kind === "listening") {
+              Queue.offerUnsafe(input, { event: "final", text: "Test." });
+            }
+          },
+        });
+
+        const other = recordingStudio({ admitted: call });
+
+        const a = yield* openCall(call, config).pipe(
+          Effect.provide(loss.layer)
+        );
+
+        const b = yield* openCall(call, config).pipe(
+          Effect.provide(other.layer)
+        );
+
+        const refusal = yield* converse(a, conversation).pipe(
+          Effect.provideService(SttProvider, {
+            listen: () => Stream.fromQueue(input),
+          }),
+          Effect.provide(loss.layer),
+          Effect.flip
+        );
+
+        expect(refusal.reason).toBe("avatar");
+        expect((yield* Effect.flip(a.stopped)).reason).toBe("avatar");
+        yield* b.skipGreeting();
+        const id = yield* b.prepare(turn);
+        yield* b.push(id, batch(1));
+        yield* b.finish(id);
+        yield* b.commit(id, turn);
+        yield* TestClock.adjust(1);
+        expect(a.status().phase).toBe("closed");
+        expect(b.status().phase).toBe("listening");
+        expect(other.frames).toHaveLength(1);
+      })
+  );
+}
+
+it.live(
+  "a cut subtracts unplayed audio and clears the native LiveKit queue",
+  () =>
+    Effect.gen(function* cleared() {
+      const source = yield* Effect.acquireRelease(
+        Effect.sync(() => new AudioSource(16_000, 1, 1000)),
+        (audio) => Effect.promise(() => audio.close())
+      );
+
+      const transport = sourceTransport(
+        source,
+        Promise.resolve(),
+        () => true,
+        () => Effect.succeed(true)
+      );
+
+      const submitted = yield* Deferred.make<boolean>();
+
+      const studio = recordingStudio({
+        onOutput: (kind) => {
+          if (kind === "lips") {
+            Deferred.doneUnsafe(submitted, Effect.succeed(true));
+          }
+        },
+      });
+
+      const session = yield* openCall(call, config).pipe(
+        Effect.provideService(VoiceTransport, transport),
+        Effect.provide(studio.layer)
+      );
+
+      yield* session.skipGreeting();
+      const id = yield* session.prepare(turn);
+      yield* session.push(id, { ...batch(1), audio: new Uint8Array(16_000) });
+      yield* session.commit(id, turn);
+      yield* Deferred.await(submitted);
+      expect(source.queuedDuration).toBeGreaterThan(0);
+      yield* session.interrupt(id);
+      expect(source.queuedDuration).toBe(0);
+      const outcome = Option.getOrThrow(session.lastOutcome());
+      expect(outcome.outcome).toBe("cut");
+      expect(outcome.playedMs).toBeLessThan(500);
+    })
+);
