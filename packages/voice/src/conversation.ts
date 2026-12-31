@@ -1,12 +1,14 @@
-import { Effect, FiberHandle, Stream } from "effect";
+import { Cause, Effect, FiberHandle, Option, Redacted, Stream } from "effect";
 
 import { validTimeoutMs } from "./contracts.js";
 import type { Expression, Transcript, Turn } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import type { ReplyRefused } from "./errors.js";
 import { tagRouter } from "./expressive-tags.js";
+import { heardText } from "./history.js";
+import type { ReplyText } from "./history.js";
 import { LlmProvider, SttProvider, TtsProvider } from "./ports.js";
-import type { Prompt } from "./prompt.js";
+import type { History, HistoryEntry, Prompt, RecallReason } from "./prompt.js";
 import type { VoiceSession } from "./session.js";
 
 export interface Conversation {
@@ -18,7 +20,8 @@ export interface Conversation {
     turn: typeof Turn.Type,
     clock: string,
     notes: readonly string[],
-    reason: Effect.Success<ReturnType<VoiceSession["recallResult"]>>["reason"]
+    reason: RecallReason,
+    history: History
   ) => Prompt;
 }
 
@@ -34,27 +37,54 @@ export const converse = Effect.fn("Voice.converse")(
     const recognition = yield* SttProvider;
     const synthesis = yield* TtsProvider;
 
+    const history: HistoryEntry[] = [];
+    let pending: ReplyText | undefined;
+
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        history.length = 0;
+        pending = undefined;
+      })
+    );
+
     const generation = yield* FiberHandle.make<
       unknown,
       CallRefused | ReplyRefused
     >();
 
-    const speak = Effect.fn("Voice.speak")(function* speak(
+    const commit = Effect.fnUntraced(function* commit(
       id: number,
+      turn: typeof Turn.Type
+    ) {
+      yield* session.commit(id, turn);
+      history.push(Object.freeze({ role: "user", content: turn.text }));
+    });
+
+    const speak = Effect.fn("Voice.speak")(function* speak(
+      reply: ReplyText,
       chunks: Stream.Stream<string, CallRefused>
     ) {
+      const { id } = reply;
       const router = tagRouter(session.profiles.tts.model);
       const cues: (typeof Expression.Type)[] = [];
 
       const text = chunks.pipe(
         Stream.map((chunk) => {
           const routed = router.push(chunk);
+          reply.captions += routed.captions;
           cues.push(...routed.expressions);
 
           return routed.speech;
         }),
         Stream.concat(
-          Stream.fromEffect(Effect.sync(() => router.finish().speech))
+          Stream.fromEffect(
+            Effect.sync(() => {
+              const end = router.finish();
+              reply.captions += end.captions;
+
+              return end.speech;
+            })
+          )
         ),
         Stream.filter((chunk) => chunk.length > 0)
       );
@@ -63,6 +93,10 @@ export const converse = Effect.fn("Voice.converse")(
       yield* synthesis.synthesize(session.profiles.tts, text).pipe(
         Stream.runForEach(({ audio, sampleRate, channels, words }) => {
           received = true;
+
+          for (const word of words) {
+            reply.words.push({ ...word });
+          }
 
           return session.push(
             id,
@@ -83,9 +117,11 @@ export const converse = Effect.fn("Voice.converse")(
       id: number,
       chunks: Stream.Stream<string, CallRefused>
     ) {
+      pending = { id, captions: "", words: [] };
+
       yield* FiberHandle.run(
         generation,
-        speak(id, chunks).pipe(
+        speak(pending, chunks).pipe(
           Effect.catch((error) =>
             Effect.asVoid(
               session.fail(id, error.reason === "model" ? "model" : "synthesis")
@@ -99,25 +135,55 @@ export const converse = Effect.fn("Voice.converse")(
       turn: typeof Turn.Type,
       final: boolean
     ) {
+      const outcome = session.lastOutcome();
+
+      if (pending && Option.isSome(outcome)) {
+        const content = heardText(pending, outcome.value);
+
+        if (content) {
+          history.push(Object.freeze({ role: "assistant", content }));
+        }
+      }
+
       const id = yield* session.prepare(turn);
       const recall = yield* session.recallResult(turn);
 
-      const prompt = options.prompt(
-        turn,
-        options.clock(),
-        "value" in recall ? recall.value.notes : [],
-        recall.reason
-      );
+      const prior = Redacted.make(Object.freeze([...history]));
+      const clock = options.clock();
 
       if (final) {
-        yield* session.commit(id, turn);
+        yield* commit(id, turn);
       }
 
       yield* generate(
         id,
-        model.generate(prompt).pipe(
+        Stream.unwrap(
+          Effect.gen(function* request() {
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => Redacted.wipeUnsafe(prior))
+            );
+
+            const prompt = options.prompt(
+              turn,
+              clock,
+              "value" in recall ? recall.value.notes : [],
+              recall.reason,
+              prior
+            );
+
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => Redacted.wipeUnsafe(prompt.messages))
+            );
+
+            return model.generate(prompt);
+          })
+        ).pipe(
           Stream.filter((chunk) => chunk.length > 0),
-          Stream.mapError(() => new CallRefused({ reason: "model" })),
+          Stream.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Stream.failCause(cause)
+              : Stream.fail(new CallRefused({ reason: "model" }))
+          ),
           Stream.timeoutOrElse({
             duration: modelIdleTimeoutMs,
             orElse: () => Stream.fail(new CallRefused({ reason: "model" })),
@@ -155,7 +221,7 @@ export const converse = Effect.fn("Voice.converse")(
 
       if (phase === "prepared") {
         if (event === "final") {
-          const committed = yield* session.commit(replyId, turn).pipe(
+          const committed = yield* commit(replyId, turn).pipe(
             Effect.as(true),
             Effect.catchTag("ReplyRefused", (error) =>
               error.reason === "mismatch" || error.reason === "stale"

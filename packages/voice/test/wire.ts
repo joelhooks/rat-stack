@@ -87,6 +87,16 @@ export const speechWire = Effect.gen(function* speechWire() {
   const prepared = yield* Deferred.make<boolean>();
   let audioBytes = 0;
   let openingSamples = 12_800;
+  let replySamples = 32_000;
+
+  let nextAlignment:
+    | {
+        chars: string[];
+        char_start_times_ms: number[];
+        char_durations_ms: number[];
+      }
+    | undefined;
+
   let closeRequests = 0;
   let refuseSpeech = false;
   const closeRequested = yield* Deferred.make<WebSocket>();
@@ -173,7 +183,7 @@ export const speechWire = Effect.gen(function* speechWire() {
       const opening = inputs.length === 1;
 
       const audio = tone(
-        opening ? openingSamples : 32_000,
+        opening ? openingSamples : replySamples,
         opening ? 330 : 880
       );
 
@@ -188,7 +198,7 @@ export const speechWire = Effect.gen(function* speechWire() {
               isFinal: true,
             }
           : {
-              alignment: {
+              alignment: nextAlignment ?? {
                 chars: ["O", "K", "."],
                 char_start_times_ms: [0, 50, 100],
                 char_durations_ms: [50, 50, 20],
@@ -203,6 +213,8 @@ export const speechWire = Effect.gen(function* speechWire() {
           ...timing,
         })
       );
+
+      nextAlignment = undefined;
 
       if (!opening) {
         Deferred.doneUnsafe(prepared, Effect.succeed(true));
@@ -231,6 +243,16 @@ export const speechWire = Effect.gen(function* speechWire() {
     requests,
     inputs,
     settings,
+    setReplySamples: (samples: number) => {
+      replySamples = samples;
+    },
+    alignNext: (words: readonly [string, number, number][]) => {
+      nextAlignment = {
+        chars: words.map(([text]) => text),
+        char_start_times_ms: words.map(([, start]) => start),
+        char_durations_ms: words.map((word) => word[2]),
+      };
+    },
     setOpeningSamples: (samples: number) => {
       openingSamples = samples;
     },

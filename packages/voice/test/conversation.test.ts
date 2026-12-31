@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { AudioSource } from "@livekit/rtc-node";
+import { Authorize } from "@rat-stack/capability/authorize";
 import {
   Cause,
   Deferred,
@@ -9,6 +10,7 @@ import {
   Option,
   Predicate,
   Queue,
+  Redacted,
   Schema,
   Stream,
   Tracer,
@@ -26,11 +28,23 @@ import {
   VoiceTransport,
   openCall,
   makePrompt,
+  voiceCapabilities,
 } from "../src/index.js";
+import type { Prompt } from "../src/index.js";
 import { sourceTransport } from "../src/livekit-transport.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config, turn } from "./fixture.js";
 import { readPacket } from "./lip-packet.js";
+
+const recordSpans = (spans: Tracer.NativeSpan[]) =>
+  Tracer.make({
+    span(options) {
+      const span = new Tracer.NativeSpan(options);
+      spans.push(span);
+
+      return span;
+    },
+  });
 
 const conversation = {
   greeting: "Ready.",
@@ -56,7 +70,7 @@ it.effect(
 );
 
 const setup = Effect.fnUntraced(function* setup(
-  answer: (text: string) => Stream.Stream<string, CallRefused>,
+  answer: (text: string, prompt: Prompt) => Stream.Stream<string, CallRefused>,
   output: readonly (typeof AudioFrame.Type)[] = [{ ...batch(1), words: [] }],
   speech?: Effect.Success<typeof TtsProvider>
 ) {
@@ -84,10 +98,10 @@ const setup = Effect.fnUntraced(function* setup(
   const worker = yield* converse(session, {
     ...conversation,
     modelIdleTimeoutMs: 100,
-    prompt: (current, clock, notes, reason) => {
+    prompt: (current, clock, notes, reason, history) => {
       reasons.push(reason);
 
-      return conversation.prompt(current, clock, notes);
+      return conversation.prompt(current, clock, notes, reason, history);
     },
   }).pipe(
     Effect.updateService(TtsProvider, (provider) => speech ?? provider),
@@ -95,7 +109,7 @@ const setup = Effect.fnUntraced(function* setup(
       listen: () => Stream.fromQueue(input),
     }),
     Effect.provideService(LlmProvider, {
-      generate: ({ tail }) => answer(tail.turn),
+      generate: (prompt) => answer(prompt.tail.turn, prompt),
     }),
     Effect.provide(studio.layer),
     Effect.forkScoped
@@ -359,14 +373,7 @@ for (const fault of ["model", "synthesis", "host", "avatar"]) {
         const input = yield* Queue.unbounded<typeof Transcript.Type>();
         const spans: Tracer.NativeSpan[] = [];
 
-        const tracer = Tracer.make({
-          span(options) {
-            const span = new Tracer.NativeSpan(options);
-            spans.push(span);
-
-            return span;
-          },
-        });
+        const tracer = recordSpans(spans);
 
         const studio = recordingStudio({
           admitted: call,
@@ -598,3 +605,147 @@ for (const result of ["cut", "failed"]) {
       })
   );
 }
+
+it.effect(
+  "keeps a final after a silent cut and commits a matching eager turn once",
+  () =>
+    Effect.gen(function* committed() {
+      const requests: unknown[] = [];
+
+      const { say, heard, session, worker } = yield* setup((text, prompt) => {
+        requests.push(Redacted.value(prompt.messages));
+
+        return text === "Quiet"
+          ? Stream.never
+          : Stream.make("Yes[lau", "ghs]indeed.");
+      });
+
+      yield* say("final", "Quiet");
+      yield* say("resumed", "");
+      expect(yield* heard).toBe(2);
+      yield* say("eager", "Maybe");
+      yield* say("final", "MAYBE");
+      expect(yield* heard).toBe(3);
+      yield* say("final", "More");
+      expect(yield* heard).toBe(4);
+      expect(requests).toHaveLength(3);
+      expect(requests.at(-1)).toEqual([
+        { role: "system", content: "Example" },
+        { role: "assistant", content: "Ready." },
+        { role: "user", content: "Quiet" },
+        { role: "user", content: "MAYBE" },
+        { role: "assistant", content: "Yes indeed." },
+        { role: "user", content: "More" },
+      ]);
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
+  "a stalled stream contributes only words heard before the model failed",
+  () =>
+    Effect.gen(function* partial() {
+      const requests: unknown[] = [];
+
+      const { say, heard, session, worker } = yield* setup(
+        (text, prompt) => {
+          requests.push(Redacted.value(prompt.messages));
+
+          return text === "First"
+            ? Stream.concat(Stream.succeed("One two."), Stream.never)
+            : Stream.succeed("OK.");
+        },
+        [],
+        TtsProvider.of({
+          synthesize: (_, text) =>
+            text.pipe(
+              Stream.map(() => ({
+                ...batch(1),
+                words: [
+                  { text: "One", startTime: 0, endTime: 0.02 },
+                  { text: "two.", startTime: 0.02, endTime: 0.04 },
+                ],
+              }))
+            ),
+        })
+      );
+
+      yield* say("final", "First");
+      yield* TestClock.adjust(100);
+      expect(yield* heard).toBe(2);
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        outcome: "failed",
+        playedMs: 20,
+      });
+      yield* say("final", "Next");
+      expect(yield* heard).toBe(3);
+      expect(requests.at(-1)).toEqual([
+        { role: "system", content: "Example" },
+        { role: "assistant", content: "Ready." },
+        { role: "user", content: "First" },
+        { role: "assistant", content: "One" },
+        { role: "user", content: "Next" },
+      ]);
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
+  "redacts prior messages from diagnostics and model failures and releases the request",
+  () =>
+    Effect.gen(function* privateHistory() {
+      const prompts: Prompt[] = [];
+      const spans: Tracer.NativeSpan[] = [];
+      const snapshots: string[] = [];
+
+      const { say, session, worker, heard } = yield* setup((text, prompt) => {
+        prompts.push(prompt);
+
+        if (text === "Next") {
+          snapshots.push(JSON.stringify(prompt));
+          throw new Error(JSON.stringify(Redacted.value(prompt.messages)));
+        }
+
+        return Stream.succeed("Hidden response");
+      }).pipe(Effect.withTracer(recordSpans(spans)));
+
+      yield* say("final", "Hidden question");
+      expect(yield* heard).toBe(2);
+      yield* say("final", "Next");
+      expect(yield* heard).toBe(3);
+      const [inspect, readStatus] = voiceCapabilities(session);
+
+      const details = yield* Effect.all([
+        inspect.handler({}),
+        readStatus.handler({}),
+      ]).pipe(Effect.provide(Authorize.allowAll));
+
+      const failure = Option.getOrThrow(session.lastOutcome());
+      expect(failure).toMatchObject({
+        outcome: "failed",
+        reason: "model",
+        playedMs: 0,
+      });
+      expect(prompts.map(({ historyLength }) => historyLength)).toEqual([1, 3]);
+
+      const errors = spans.flatMap(({ status }) =>
+        Predicate.isTagged(status, "Ended") && Exit.isFailure(status.exit)
+          ? [Cause.pretty(status.exit.cause)]
+          : []
+      );
+
+      expect(errors.join(" ")).toContain("Call refused (model)");
+      expect(snapshots).toHaveLength(1);
+      expect(
+        JSON.stringify([snapshots, errors, details, failure, session.status()])
+      ).not.toContain("Hidden");
+      yield* session.close();
+      yield* Fiber.join(worker);
+
+      for (const prompt of prompts) {
+        expect(() => Redacted.value(prompt.messages)).toThrow();
+      }
+    })
+);
