@@ -24,7 +24,9 @@ export const config = {
 export const turn = { text: "Check the forecast", revision: "r1" };
 
 export const batch = (value: number) => ({
-  audio: Uint8Array.of(value),
+  audio: Uint8Array.of(value, 0),
+  sampleRate: 16_000,
+  channels: 1,
   lips: Uint8Array.of(value),
   expressions: ["laugh"] as const,
 });
@@ -39,8 +41,7 @@ export const listen = Effect.fnUntraced(function* listen(
     Effect.provide(studio.layer)
   );
 
-  yield* session.startGreeting();
-  yield* session.greetingPlayed();
+  yield* session.skipGreeting();
 
   return { session, studio };
 });

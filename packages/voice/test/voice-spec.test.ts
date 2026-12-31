@@ -37,7 +37,9 @@ const replay = Effect.fnUntraced(function* replay(
       sent:
         studio.frames.length > 0 ||
         studio.lips.length > 0 ||
-        studio.affects.length > 0,
+        studio.affects.some(
+          ({ packet }) => packet.kind === "speaking" || packet.kind === "laugh"
+        ),
       looked: studio.queries.length > 0,
       cached: Option.isSome(yield* session.recall(turn)),
     };

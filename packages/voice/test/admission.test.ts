@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Authorize, CurrentSurface } from "@rat-stack/capability/authorize";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { TestClock } from "effect/testing";
 
 import {
@@ -12,7 +12,7 @@ import {
 } from "../src/index.js";
 import { openCall as off } from "../src/off.js";
 import { recordingStudio } from "../src/testing.js";
-import { call, config, listen, turn } from "./fixture.js";
+import { batch, call, config, listen, turn } from "./fixture.js";
 
 it.effect(
   "requires the configured principal and a fresh, room-bound, single-use bridge reservation",
@@ -124,15 +124,16 @@ it.effect(
         yield* Effect.flip(off(call, config).pipe(Effect.provide(layer)))
       ).toMatchObject({ reason: "disabled" });
       const session = yield* openCall(call, config).pipe(Effect.provide(layer));
-      yield* session.startGreeting();
-      yield* session.interrupt(0);
+      const greeting = yield* session.startGreeting();
+      yield* session.interrupt(greeting);
       yield* session.prewarm(turn);
       expect(yield* Effect.flip(session.prepare(turn))).toMatchObject({
         reason: "out-of-order",
       });
       yield* TestClock.adjust(30);
       expect(session.status().phase).toBe("greeting");
-      yield* session.greetingPlayed();
+      yield* session.finish(greeting);
+      yield* TestClock.adjust(1);
       yield* session.prewarm(turn);
       const id = yield* session.prepare(turn);
       disconnect();
@@ -145,6 +146,49 @@ it.effect(
       expect(queries).toEqual([]);
       expect(frames).toEqual([]);
       expect(session.status().verified).toBe(false);
+    })
+);
+
+it.effect(
+  "hang-up clears both greeting sinks during drain and rejects late audio",
+  () =>
+    Effect.gen(function* hangup() {
+      const studio = recordingStudio({
+        admitted: call,
+        beforeDrained: () => Effect.never,
+      });
+
+      const session = yield* openCall(call, config).pipe(
+        Effect.provide(studio.layer)
+      );
+
+      const id = yield* session.startGreeting();
+      expect(id).toBe(1);
+      yield* session.push(id, {
+        ...batch(1),
+        audio: new Uint8Array(9600),
+        sampleRate: 24_000,
+        channels: 2,
+      });
+      yield* session.finish(id);
+      yield* TestClock.adjust(1);
+      yield* session.interrupt(id);
+      expect(session.status().phase).toBe("greeting");
+      expect(studio.cleared).toEqual([]);
+      expect(studio.lips).toHaveLength(1);
+      yield* session.close();
+      expect(studio.cleared).toEqual([id]);
+      expect(studio.dropped).toEqual([id]);
+      expect(session.lastOutcome()).toEqual(
+        Option.some({ replyId: id, outcome: "cut", playedMs: 100 })
+      );
+      expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+        "speaking",
+        "laugh",
+      ]);
+      expect((yield* Effect.flip(session.push(id, batch(2)))).reason).toBe(
+        "stale"
+      );
     })
 );
 
@@ -170,8 +214,7 @@ it.effect(
         Effect.provide(studio.layer)
       );
 
-      yield* session.startGreeting();
-      yield* session.greetingPlayed();
+      yield* session.skipGreeting();
       failNext = true;
       yield* session.close();
       expect(session.status().phase).toBe("closed");

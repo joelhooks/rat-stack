@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { makeBarrier } from "@rat-stack/spec";
-import { Effect, Exit, Fiber, FiberSet, Result } from "effect";
+import { Effect, Exit, Fiber, FiberSet, Option, Result } from "effect";
 import { TestClock } from "effect/testing";
 
 import { CallRefused } from "../src/errors.js";
@@ -131,10 +131,12 @@ for (const [trigger, action] of [
       yield* Fiber.joinAll(pending);
       const order = ["speaking", "play", "lips", "laugh", "sigh"];
       expect(events).toEqual([
+        "listening",
+        "thinking",
         ...order.slice(0, order.indexOf(trigger) + 1),
         "clearAudio",
         "clearAvatar",
-        ...(action === "interrupt" ? ["barge_in"] : []),
+        ...(action === "interrupt" ? ["barge_in", "listening"] : []),
       ]);
       expect(session.status().phase).toBe(
         action === "close" ? "closed" : "listening"
@@ -166,10 +168,13 @@ it.effect("an interrupt inside ready prevents the old batch from playing", () =>
     expect(studio.frames.map(({ audio }) => audio[0])).toEqual([1]);
     expect(studio.lips.map(({ packet }) => packet[0])).toEqual([1]);
     expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+      "listening",
+      "thinking",
       "speaking",
       "laugh",
       "sigh",
       "barge_in",
+      "listening",
     ]);
     expect(studio.cleared).toEqual([id]);
     expect(studio.dropped).toEqual([id]);
@@ -197,6 +202,9 @@ it.effect("a failed ready clears both sinks and closes the call", () =>
     expect(studio.cleared).toEqual([id]);
     expect(studio.dropped).toEqual([id]);
     expect(session.status().phase).toBe("closed");
+    expect(session.lastOutcome()).toEqual(
+      Option.some({ replyId: id, outcome: "failed", playedMs: 1 / 16 })
+    );
   })
 );
 
@@ -220,7 +228,11 @@ it.effect(
         yield* TestClock.adjust(1);
         expect(studio.frames).toEqual([]);
         expect(studio.lips).toEqual([]);
-        expect(studio.affects).toEqual([]);
+        expect(studio.affects.map(({ packet }) => packet.kind)).toEqual([
+          "listening",
+          "thinking",
+          "listening",
+        ]);
         expect(session.status().phase).toBe("listening");
       }
     })
