@@ -16,7 +16,7 @@ Run `openCall` in an Effect scope with a call-specific `VoiceTransport`, `Avatar
 | prepared or speaking | `interrupt(id)` | Revoke the reply and discard its remaining batches. A late interrupt cannot cancel a newer reply. |
 | any | `close()` or leave the scope | Release pending work. A new connection requires new admission. |
 
-The host creates each turn revision. Reuse it only while the prompt inputs and tool authority stay the same. `sameTurn` requires the same revision and full text after Unicode NFC, case and whitespace normalization. Punctuation matters for playout. “Cancel it?” cannot authorize “Cancel it!” and a partial prefix cannot authorize a longer reply.
+The host creates each turn revision. Reuse it only while the prompt inputs and tool authority stay the same. `sameTurn` requires the same revision and full text after Unicode NFC, case and whitespace normalization. “send US” and “send us” count as the same turn, so the host must bump the revision if the meaning changes. Punctuation matters for playout. “Cancel it?” cannot authorize “Cancel it!” and a partial prefix cannot authorize a longer reply.
 
 ## Trust and memory
 

@@ -8,6 +8,7 @@ import {
   Caller,
   openCall,
   voiceCapabilities,
+  VoiceTransport,
 } from "../src/index.js";
 import { openCall as off } from "../src/off.js";
 import { recordingStudio } from "../src/testing.js";
@@ -144,6 +145,39 @@ it.effect(
       expect(queries).toEqual([]);
       expect(frames).toEqual([]);
       expect(session.status().verified).toBe(false);
+    })
+);
+
+it.effect(
+  "closes and refuses new replies when the next connection check would throw",
+  () =>
+    Effect.gen(function* close() {
+      const studio = recordingStudio({ admitted: call });
+      let failNext = false;
+
+      const session = yield* openCall(call, config).pipe(
+        Effect.updateService(VoiceTransport, (transport) => ({
+          ...transport,
+          connected: () => {
+            if (failNext) {
+              failNext = false;
+              throw new Error("Transport disposed");
+            }
+
+            return transport.connected();
+          },
+        })),
+        Effect.provide(studio.layer)
+      );
+
+      yield* session.startGreeting();
+      yield* session.greetingPlayed();
+      failNext = true;
+      yield* session.close();
+      expect(session.status().phase).toBe("closed");
+      expect(yield* Effect.flip(session.prepare(turn))).toMatchObject({
+        reason: "closed",
+      });
     })
 );
 

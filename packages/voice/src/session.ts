@@ -44,13 +44,21 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
     Effect.provideService(Playout, { run: gate.run })
   );
 
-  const status = (): typeof Status.Type => {
+  const position = () => {
     const { context, value, status: state } = actor.getSnapshot();
-    const phase = state === "active" ? value : "closed";
+
+    return {
+      phase: state === "active" ? value : ("closed" as const),
+      replyId: context.replyId,
+    };
+  };
+
+  const status = (): typeof Status.Type => {
+    const { phase, replyId } = position();
 
     return {
       phase,
-      replyId: context.replyId,
+      replyId,
       verified: phase !== "closed" && gate.connected() && verified,
     };
   };
@@ -123,7 +131,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   }, transition);
 
   const cut = Effect.fnUntraced(function* cut(replyId: number) {
-    const state = status();
+    const state = position();
 
     if (
       state.replyId !== replyId ||
@@ -155,7 +163,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
       const cleanup = yield* Effect.exit(clear);
       yield* recall.reset();
 
-      if (status().phase !== "closed") {
+      if (position().phase !== "closed") {
         yield* dispatch({ type: "CLOSE" });
       }
 
