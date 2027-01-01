@@ -91,6 +91,35 @@ Forward `AvatarSink.lips(replyId, packet, signal)` to the admitted participant o
 
 The [golden cases](test/fixtures/lip-cases-1.json) cover the Lip Kit 4 wire format shared with a Python follower maintained outside this repository.
 
+## Ringing pre-greeting
+
+Pass an optional `pickedUp` effect to `converse` (or directly to `session.startGreeting(pickedUp)`). Without `pickedUp`, the greeting plays immediately and recognition starts right away.
+
+When `pickedUp` is provided:
+
+- The greeting goes to ElevenLabs immediately and holds in the reply gate until `pickedUp` succeeds. Before pick-up, the session emits no audio, no lip packets and no `speaking` or `listening` affect updates, and refuses turn preparation and speculative recall.
+- The LiveKit output track is published and subscribed during ringing. Because playout waits for `pickedUp` before calling `VoiceTransport.ready`, `subscriptionTimeoutMs` does not abort a healthy ringing wait.
+- Recognition does not start until `pickedUp` succeeds. In `./livekit`, `flux` attaches `AudioStream` before opening the Flux WebSocket so words spoken right at pick-up while recognition is still connecting are buffered and delivered in order, then answered after the greeting.
+- Once `pickedUp` succeeds, buffered lip cues hand off to `LipSender` with timestamps relative to pick-up, followed by audio playout (lips first).
+- If synthesis fails while ringing, any partial greeting media is discarded immediately while the session stays alive and silent until pick-up. After pick-up it proceeds directly to listening without retrying the greeting.
+- The cartridge knows nothing of transport attributes or ringing deadlines; the host turns its pick-up signal into `pickedUp` and owns any ringing timeout.
+
+## Timings
+
+Provide `voiceTiming(onEvent)` in the call scope to observe monotonic millisecond milestones on one clock per call. All timing events contain numbers and booleans only — never transcripts, prompts, replies, identities or keys. Build one recorder per call: reply IDs start at 1 for each call, so sharing a recorder across calls suppresses `voice` and `greeting` events on later calls.
+
+| Kind | Fields | Meaning |
+| --- | --- | --- |
+| `greeting` | `greetingStartMs`, `greetingEndMs` | First submitted greeting frame to greeting completion or cut. |
+| `recognition` | `speechStartMs`, `firstTextMs?`, `eagerMs?`, `lastLoudFrameMs?`, `finalMs`, `eager` | Per-turn recognition milestones. `resumed` clears any earlier `eagerMs` and resets `eager` until a new eager boundary arrives. |
+| `model` | `replyId`, `eager`, `modelRequestMs`, `modelFirstWordMs?` | Model stream request start and first nonempty chunk. |
+| `voice` | `replyId`, `eager`, `ttsFirstTextMs?`, `ttsConnectedMs?`, `ttsFirstAudioMs?`, `ttsFirstFrameMs?` | Synthesis text start, ElevenLabs socket open, first synthesized PCM chunk and first submitted playout frame. |
+| `loudness` | `atMs`, `peak`, `lastLoudFrameMs?` | Periodic one-second input peak summary (`0..32767`). |
+
+`lastLoudFrameMs` updates on any input frame whose peak reaches 300 or higher, so steady background noise can carry it right up to `finalMs` and make the gap from end-of-speech look shorter than the actual pause.
+
+Timing hooks are isolated from call execution: synchronous throws and rejected promises from `onEvent` or a custom `VoiceTimingRecorder` are caught and swallowed without failing or stalling the call.
+
 ## Private diagnostics and evidence
 
 `voiceCapabilities(session)` binds five read-only checks under `voice.inspect`. The host must supply `Authorize` for the session. The checks cover available services, status, speech profiles, turn equivalence and affect wire validity. They omit identities, allowlists and transcript contents from outputs. No site, CLI, MCP, HTTP or infrastructure mount is installed.

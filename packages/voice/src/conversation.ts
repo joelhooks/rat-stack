@@ -1,4 +1,12 @@
-import { Cause, Effect, FiberHandle, Option, Redacted, Stream } from "effect";
+import {
+  Cause,
+  Deferred,
+  Effect,
+  FiberHandle,
+  Option,
+  Redacted,
+  Stream,
+} from "effect";
 
 import { validTimeoutMs } from "./contracts.js";
 import type { Expression, Transcript, Turn } from "./contracts.js";
@@ -12,13 +20,14 @@ import type { History, HistoryEntry, Prompt, RecallReason } from "./prompt.js";
 import { replyErrorType } from "./reply-error.js";
 import type { VoiceSession } from "./session.js";
 import { TimingReply } from "./timing-reply.js";
-import { VoiceTiming } from "./timing.js";
+import { readVoiceTiming } from "./timing.js";
 
 export interface Conversation {
   readonly modelIdleTimeoutMs?: number;
   readonly greeting: string;
   readonly revision: () => string;
   readonly clock: () => string;
+  readonly pickedUp?: Effect.Effect<unknown, CallRefused>;
   readonly prompt: (
     turn: typeof Turn.Type,
     clock: string,
@@ -77,9 +86,7 @@ export const converse = Effect.fn("Voice.converse")(
     const recognition = yield* SttProvider;
     const synthesis = yield* TtsProvider;
 
-    const timing = Option.getOrUndefined(
-      yield* Effect.serviceOption(VoiceTiming)
-    );
+    const timing = Option.getOrUndefined(yield* readVoiceTiming);
 
     const recognitionTiming = timing?.recognition();
 
@@ -352,10 +359,30 @@ export const converse = Effect.fn("Voice.converse")(
       yield* start(turn, event === "final");
     });
 
-    const greeting = yield* session.startGreeting();
+    const pickedUp = options.pickedUp
+      ? yield* Deferred.make<unknown, CallRefused>()
+      : undefined;
+
+    if (options.pickedUp && pickedUp) {
+      yield* options.pickedUp.pipe(
+        Effect.exit,
+        Effect.flatMap((exit) => Deferred.done(pickedUp, exit)),
+        Effect.forkScoped
+      );
+    }
+
+    const waitPickedUp = pickedUp ? Deferred.await(pickedUp) : undefined;
+
+    const greeting = yield* session.startGreeting(waitPickedUp);
     yield* generate(greeting, Stream.succeed(options.greeting), false);
 
-    const listen = recognition.listen(session.profiles.stt).pipe(
+    const recognized = waitPickedUp
+      ? Stream.fromEffect(waitPickedUp).pipe(
+          Stream.flatMap(() => recognition.listen(session.profiles.stt))
+        )
+      : recognition.listen(session.profiles.stt);
+
+    const listen = recognized.pipe(
       Stream.tap((transcript) =>
         Effect.sync(() => {
           recognitionTiming?.observe(transcript);

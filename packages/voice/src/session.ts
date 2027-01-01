@@ -1,6 +1,14 @@
 import { watchActor } from "@rat-stack/capability/actor-watch";
 import { createEffectActor, sendAndAwait } from "@xstate/effect";
-import { Deferred, Effect, Exit, Option, Schema, Semaphore } from "effect";
+import {
+  Deferred,
+  Effect,
+  Exit,
+  FiberHandle,
+  Option,
+  Schema,
+  Semaphore,
+} from "effect";
 
 import { admit } from "./admission.js";
 import { Turn } from "./contracts.js";
@@ -15,7 +23,7 @@ import {
   openRecall,
   normalizeUtteranceForPrewarm,
 } from "./speculative-recall.js";
-import { VoiceTiming } from "./timing.js";
+import { readVoiceTiming } from "./timing.js";
 
 const closed = () => new ReplyRefused({ reason: "closed" });
 
@@ -36,9 +44,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   const transport = yield* VoiceTransport;
   const avatar = yield* AvatarSink;
 
-  const timing = Option.getOrUndefined(
-    yield* Effect.serviceOption(VoiceTiming)
-  );
+  const timing = Option.getOrUndefined(yield* readVoiceTiming);
 
   const gate = replyGate(
     transport,
@@ -67,7 +73,21 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
 
   const stopped = yield* Deferred.make<boolean, CallRefused>();
   const greetingDone = yield* Deferred.make<boolean>();
+  const pickupWatcher = yield* FiberHandle.make();
+  let ringing = false;
   let prior = actor.getSnapshot().value;
+
+  const emitState = (replyId: number, phase: "listening" | "thinking") => {
+    try {
+      gate.state(replyId, phase);
+    } catch {
+      Deferred.doneUnsafe(
+        stopped,
+        Effect.fail(new CallRefused({ reason: "avatar" }))
+      );
+      actor.send({ type: "CLOSE" });
+    }
+  };
 
   const changes = actor.subscribe(({ value, context }) => {
     if (prior === value) {
@@ -84,19 +104,11 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
       Deferred.doneUnsafe(stopped, Effect.succeed(true));
     }
 
-    if (value === "listening" || value === "prepared") {
-      try {
-        gate.state(
-          context.replyId,
-          value === "prepared" ? "thinking" : "listening"
-        );
-      } catch {
-        Deferred.doneUnsafe(
-          stopped,
-          Effect.fail(new CallRefused({ reason: "avatar" }))
-        );
-        actor.send({ type: "CLOSE" });
-      }
+    if (!ringing && (value === "listening" || value === "prepared")) {
+      emitState(
+        context.replyId,
+        value === "prepared" ? "thinking" : "listening"
+      );
     }
   });
 
@@ -136,6 +148,10 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
       return "unverified";
     }
 
+    if (ringing) {
+      return "inactive";
+    }
+
     return phase === "listening" || phase === "prepared"
       ? "allowed"
       : "inactive";
@@ -150,21 +166,61 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
     sendAndAwait(actor, event).pipe(Effect.mapError(closed), Effect.asVoid);
 
   const startGreeting = Effect.fn("Voice.startGreeting")(
-    function* startGreeting() {
-      if (!gate.connected()) {
-        return yield* closed();
-      }
+    function* startGreeting(pickedUp?: Effect.Effect<unknown, CallRefused>) {
+      return yield* transition(
+        Effect.gen(function* runStartGreeting() {
+          if (!gate.connected()) {
+            return yield* closed();
+          }
 
-      if (position().phase !== "waiting") {
-        return yield* new ReplyRefused({ reason: "out-of-order" });
-      }
+          if (position().phase !== "waiting") {
+            return yield* new ReplyRefused({ reason: "out-of-order" });
+          }
 
-      yield* gate.open(1);
-      yield* dispatch({ type: "OPEN" });
+          if (!pickedUp) {
+            yield* gate.open(1);
+            yield* dispatch({ type: "OPEN" });
 
-      return 1;
-    },
-    transition
+            return 1;
+          }
+
+          ringing = true;
+          const ready = yield* Deferred.make<boolean, CallRefused>();
+
+          yield* FiberHandle.run(
+            pickupWatcher,
+            pickedUp.pipe(
+              Effect.matchCauseEffect({
+                onSuccess: () =>
+                  Effect.sync(() => {
+                    ringing = false;
+                    Deferred.doneUnsafe(ready, Effect.succeed(true));
+                    const current = position();
+
+                    if (current.phase === "listening") {
+                      emitState(current.replyId, "listening");
+                    }
+                  }),
+                onFailure: (cause) =>
+                  Effect.sync(() => {
+                    ringing = false;
+                    Deferred.doneUnsafe(ready, Exit.failCause(cause));
+
+                    if (position().phase !== "closed") {
+                      actor.send({ type: "CLOSE" });
+                    }
+                  }),
+              })
+            )
+          );
+
+          yield* gate.open(1, undefined, Deferred.await(ready));
+          yield* dispatch({ type: "OPEN" });
+
+          return 1;
+        })
+      );
+    }
   );
 
   const prepare = Effect.fn("Voice.prepare")(function* prepare(
@@ -176,7 +232,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
       return yield* closed();
     }
 
-    if (phase !== "listening") {
+    if (ringing || phase !== "listening") {
       return yield* new ReplyRefused({ reason: "out-of-order" });
     }
 
@@ -268,7 +324,9 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
 
   const end = transition(
     Effect.gen(function* end() {
+      ringing = false;
       const cleanup = yield* Effect.exit(clear);
+      yield* FiberHandle.clear(pickupWatcher);
       yield* recall.reset();
 
       if (position().phase !== "closed") {
