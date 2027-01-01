@@ -24,7 +24,7 @@ import type { AvatarSink, VoiceTransport, Batch } from "./ports.js";
 import { knownErrorType, replyErrorType } from "./reply-error.js";
 import { replyLips } from "./reply-lips.js";
 import { sameTurn } from "./speculative-recall.js";
-import type { VoiceTimingRecorder } from "./timing.js";
+import type { SafeVoiceTimingRecorder } from "./timing.js";
 
 interface Failure {
   readonly reason?: NonNullable<typeof ReplyOutcome.Type.reason>;
@@ -34,6 +34,7 @@ interface Failure {
 interface Pending {
   readonly replyId: number;
   readonly turn: typeof Turn.Type | undefined;
+  readonly pickedUp: Effect.Effect<unknown, CallRefused> | undefined;
   sentMs: number;
   waitingMs: number;
   waiting: number;
@@ -77,7 +78,7 @@ export const replyGate = (
   config: typeof VoiceConfig.Type,
   to: string,
   verified: boolean,
-  timing?: VoiceTimingRecorder
+  timing?: SafeVoiceTimingRecorder
 ) => {
   let active: Pending | undefined;
   let outcome = Option.none<typeof ReplyOutcome.Type>();
@@ -200,7 +201,8 @@ export const replyGate = (
 
   const open = Effect.fnUntraced(function* open(
     replyId: number,
-    turn?: typeof Turn.Type
+    turn?: typeof Turn.Type,
+    pickedUp?: Effect.Effect<unknown, CallRefused>
   ) {
     const queue = yield* Queue.bounded<Batch, Cause.Done>(
       config.maxPendingBatches
@@ -209,6 +211,7 @@ export const replyGate = (
     active = {
       replyId,
       turn: turn && { ...turn },
+      pickedUp,
       queue,
       sentMs: 0,
       waiting: 0,
@@ -307,16 +310,30 @@ export const replyGate = (
         return;
       }
 
-      if (sender && reply.lips) {
-        yield* reply.lips.start(sender);
-      }
-
       const ownsOutput = () => connected() && active === reply;
 
       const stopped = () =>
         active === reply
           ? Effect.fail(new CallRefused({ reason: "disconnected" }))
           : Effect.void;
+
+      if (reply.pickedUp) {
+        yield* reply.pickedUp;
+
+        if (active !== reply) {
+          return;
+        }
+
+        if (!connected()) {
+          yield* stopped();
+
+          return;
+        }
+      }
+
+      if (sender && reply.lips) {
+        yield* reply.lips.start(sender);
+      }
 
       const publish = Effect.fnUntraced(function* publish(batch: Batch) {
         if (active !== reply) {

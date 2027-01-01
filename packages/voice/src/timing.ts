@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Option, Schema } from "effect";
 
 import { TimingEvent } from "./contracts.js";
 import type { RecognitionTiming, Transcript, TtsTiming } from "./contracts.js";
@@ -20,6 +20,39 @@ interface TtsMilestones {
 }
 
 export interface VoiceTimingRecorder {
+  readonly now: () => number;
+  readonly recognition: () => {
+    readonly observe: (
+      transcript: typeof Transcript.Type
+    ) => void | Promise<void>;
+  };
+  readonly model: (
+    replyId: number,
+    eager?: boolean
+  ) => {
+    readonly request: () => void | Promise<void>;
+    readonly firstWord: () => void | Promise<void>;
+    readonly finish: () => void | Promise<void>;
+  };
+  readonly ttsEager: (replyId: number, eager: boolean) => void | Promise<void>;
+  readonly ttsFirstText: (replyId: number) => void | Promise<void>;
+  readonly ttsConnected: (replyId: number) => void | Promise<void>;
+  readonly ttsFirstAudio: (replyId: number) => void | Promise<void>;
+  readonly ttsFirstFrame: (replyId: number) => void | Promise<void>;
+  readonly flushVoice: (replyId: number) => void | Promise<void>;
+  readonly loudness: () => {
+    readonly push: (
+      data: Int16Array,
+      sampleRate: number,
+      channels: number
+    ) => void | Promise<void>;
+  };
+  readonly greetingOpen: () => void | Promise<void>;
+  readonly greetingStart: () => void | Promise<void>;
+  readonly greetingEnd: () => void | Promise<void>;
+}
+
+export interface SafeVoiceTimingRecorder {
   readonly now: () => number;
   readonly recognition: () => {
     readonly observe: (transcript: typeof Transcript.Type) => void;
@@ -55,6 +88,110 @@ export class VoiceTiming extends Context.Service<
   VoiceTimingRecorder
 >()("@rat-stack/voice/timing/VoiceTiming") {}
 
+const runValue = <A>(work: () => A): A | undefined => {
+  try {
+    return work();
+  } catch {
+    return undefined;
+  }
+};
+
+const runHook = (
+  work: () => void | Promise<void>,
+  onThrow?: () => void
+): void => {
+  try {
+    const result = work();
+
+    if (result !== undefined) {
+      void Promise.allSettled([Promise.resolve(result)]);
+    }
+  } catch {
+    onThrow?.();
+  }
+};
+
+const wrapVoiceTiming = (
+  recorder: VoiceTimingRecorder
+): SafeVoiceTimingRecorder => ({
+  now: () => runValue(() => recorder.now()) ?? 0,
+  recognition: () => {
+    const inner = runValue(() => recorder.recognition());
+
+    return {
+      observe: (transcript) => {
+        if (inner) {
+          runHook(() => inner.observe(transcript));
+        }
+      },
+    };
+  },
+  model: (replyId, eager) => {
+    const inner = runValue(() => recorder.model(replyId, eager));
+
+    return {
+      request: () => {
+        if (inner) {
+          runHook(() => inner.request());
+        }
+      },
+      firstWord: () => {
+        if (inner) {
+          runHook(() => inner.firstWord());
+        }
+      },
+      finish: () => {
+        if (inner) {
+          runHook(() => inner.finish());
+        }
+      },
+    };
+  },
+  ttsEager: (replyId, eager) => {
+    runHook(() => recorder.ttsEager(replyId, eager));
+  },
+  ttsFirstText: (replyId) => {
+    runHook(() => recorder.ttsFirstText(replyId));
+  },
+  ttsConnected: (replyId) => {
+    runHook(() => recorder.ttsConnected(replyId));
+  },
+  ttsFirstAudio: (replyId) => {
+    runHook(() => recorder.ttsFirstAudio(replyId));
+  },
+  ttsFirstFrame: (replyId) => {
+    runHook(() => recorder.ttsFirstFrame(replyId));
+  },
+  flushVoice: (replyId) => {
+    runHook(() => recorder.flushVoice(replyId));
+  },
+  loudness: () => {
+    const inner = runValue(() => recorder.loudness());
+
+    return {
+      push: (data, sampleRate, channels) => {
+        if (inner) {
+          runHook(() => inner.push(data, sampleRate, channels));
+        }
+      },
+    };
+  },
+  greetingOpen: () => {
+    runHook(() => recorder.greetingOpen());
+  },
+  greetingStart: () => {
+    runHook(() => recorder.greetingStart());
+  },
+  greetingEnd: () => {
+    runHook(() => recorder.greetingEnd());
+  },
+});
+
+export const readVoiceTiming = Effect.map(
+  Effect.serviceOption(VoiceTiming),
+  Option.map(wrapVoiceTiming)
+);
+
 const clampMs = (value: number) => {
   if (!Number.isFinite(value) || value <= 0) {
     return 0;
@@ -64,7 +201,7 @@ const clampMs = (value: number) => {
 };
 
 export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
-  onEvent: (event: typeof TimingEvent.Type) => void
+  onEvent: (event: typeof TimingEvent.Type) => void | Promise<void>
 ): Effect.fn.Return<VoiceTimingRecorder> {
   const clock = yield* Clock.Clock;
   const origin = clock.monotonicTimeNanosUnsafe();
@@ -77,11 +214,12 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
       return;
     }
 
-    try {
-      onEvent(Object.freeze({ ...event }));
-    } catch {
-      onEventFailed += 1;
-    }
+    runHook(
+      () => onEvent(Object.freeze({ ...event })),
+      () => {
+        onEventFailed += 1;
+      }
+    );
   };
 
   let onEventFailed = 0;
@@ -170,6 +308,10 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
 
           if (firstTextMs === undefined && transcript.text.trim().length > 0) {
             firstTextMs = at;
+          }
+
+          if (transcript.event === "resumed") {
+            eagerMs = undefined;
           }
 
           if (transcript.event === "eager") {
@@ -368,6 +510,6 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
 });
 
 export const voiceTiming = (
-  onEvent: (event: typeof TimingEvent.Type) => void
+  onEvent: (event: typeof TimingEvent.Type) => void | Promise<void>
 ): Layer.Layer<VoiceTiming> =>
   Layer.effect(VoiceTiming, makeVoiceTiming(onEvent));

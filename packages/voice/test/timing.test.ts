@@ -16,6 +16,7 @@ import {
   VoiceTiming,
   voiceTiming,
 } from "../src/index.js";
+import type { VoiceTimingRecorder } from "../src/index.js";
 import { elevenLabs, flux } from "../src/livekit.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config } from "./fixture.js";
@@ -379,11 +380,11 @@ it.effect(
             samples[10] = 299;
           }
 
-          meter.push(samples, 16_000, 1);
+          void meter.push(samples, 16_000, 1);
           yield* TestClock.adjust(100);
         }
 
-        recognition.observe({ event: "final", text: "First." });
+        void recognition.observe({ event: "final", text: "First." });
 
         for (let i = 0; i < 10; i += 1) {
           const samples = new Int16Array(1600);
@@ -392,17 +393,17 @@ it.effect(
             samples[0] = -32_768;
           }
 
-          meter.push(samples, 16_000, 1);
+          void meter.push(samples, 16_000, 1);
           yield* TestClock.adjust(100);
         }
 
         for (let i = 0; i < 10; i += 1) {
-          meter.push(new Int16Array(1600), 16_000, 1);
+          void meter.push(new Int16Array(1600), 16_000, 1);
           yield* TestClock.adjust(100);
         }
 
-        recognition.observe({ event: "final", text: "Second." });
-        recognition.observe({ event: "final", text: "Quiet." });
+        void recognition.observe({ event: "final", text: "Second." });
+        void recognition.observe({ event: "final", text: "Quiet." });
       }).pipe(
         Effect.provide(
           voiceTiming((e) => {
@@ -662,5 +663,239 @@ it.effect(
       expect(serialized).not.toContain(assistantSecret);
       expect(serialized).not.toContain(providerErrorSecret);
       expect(serialized).not.toContain("GREETING_SECRET_TEXT_1111");
+    })
+);
+
+it.effect(
+  "clears eager and eagerMs when resumed follows an early eager boundary",
+  () =>
+    Effect.gen(function* clearEagerOnResumed() {
+      const events: (typeof TimingEvent.Type)[] = [];
+      const listening = yield* Queue.unbounded<number>();
+      const caller = yield* spokenLines;
+
+      const studio = recordingStudio({
+        admitted: call,
+        output: [{ ...batch(1), words: [] }],
+        onOutput: (event, id) => {
+          if (event === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+        },
+      });
+
+      yield* Effect.gen(function* runCall() {
+        const session = yield* openCall(call, config);
+
+        const worker = yield* converse(session, conversation).pipe(
+          Effect.provideService(SttProvider, {
+            listen: caller.listen,
+          }),
+          Effect.provideService(LlmProvider, {
+            generate: () => Stream.succeed("OK."),
+          }),
+          Effect.forkScoped
+        );
+
+        expect(yield* Queue.take(listening)).toBe(1);
+
+        yield* TestClock.adjust(100);
+        yield* caller.say({ event: "resumed", text: "" });
+        yield* TestClock.adjust(40);
+        yield* caller.say({ event: "eager", text: "Wait" });
+        yield* TestClock.adjust(50);
+        yield* caller.say({ event: "resumed", text: "Wait a second" });
+        yield* TestClock.adjust(60);
+        yield* caller.say({ event: "final", text: "Wait a second." });
+        expect(yield* Queue.take(listening)).toBe(2);
+        expect(yield* Queue.take(listening)).toBe(3);
+
+        yield* TestClock.adjust(100);
+        yield* caller.say({ event: "resumed", text: "" });
+        yield* TestClock.adjust(30);
+        yield* caller.say({ event: "eager", text: "First" });
+        yield* TestClock.adjust(40);
+        yield* caller.say({ event: "resumed", text: "First and" });
+        yield* TestClock.adjust(50);
+        yield* caller.say({ event: "eager", text: "First and second" });
+        yield* TestClock.adjust(60);
+        yield* caller.say({ event: "final", text: "First and second" });
+        expect(yield* Queue.take(listening)).toBe(4);
+        expect(yield* Queue.take(listening)).toBe(5);
+
+        yield* session.close();
+        yield* Fiber.join(worker);
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            studio.layer,
+            voiceTiming((e) => {
+              events.push(e);
+            })
+          )
+        )
+      );
+
+      const recognitions = events.filter((e) => e.kind === "recognition");
+      expect(recognitions).toEqual([
+        {
+          kind: "recognition",
+          speechStartMs: 100,
+          firstTextMs: 140,
+          finalMs: 250,
+          eager: false,
+        },
+        {
+          kind: "recognition",
+          speechStartMs: 350,
+          firstTextMs: 380,
+          eagerMs: 470,
+          finalMs: 530,
+          eager: true,
+        },
+      ]);
+    })
+);
+
+const rejected = (label: string) => () => Promise.reject(new Error(label));
+
+it.live(
+  "isolates async onEvent rejections and throwing custom VoiceTimingRecorder implementations",
+  () =>
+    Effect.gen(function* isolatedRecorders() {
+      let unhandled = 0;
+
+      const onUnhandled = () => {
+        unhandled += 1;
+      };
+
+      process.on("unhandledRejection", onUnhandled);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          process.off("unhandledRejection", onUnhandled);
+        })
+      );
+
+      const runWith = Effect.fnUntraced(function* runWith(
+        timingLayer: Layer.Layer<VoiceTiming>
+      ) {
+        const listening = yield* Queue.unbounded<number>();
+        const caller = yield* spokenLines;
+
+        const studio = recordingStudio({
+          admitted: call,
+          output: [{ ...batch(1), words: [] }],
+          onOutput: (event, id) => {
+            if (event === "listening") {
+              Queue.offerUnsafe(listening, id);
+            }
+          },
+        });
+
+        const wire = yield* speechWire;
+
+        yield* Effect.gen(function* callBody() {
+          const session = yield* openCall(call, config);
+
+          const worker = yield* converse(session, conversation).pipe(
+            Effect.provideService(SttProvider, {
+              listen: caller.listen,
+            }),
+            Effect.provideService(LlmProvider, {
+              generate: () => Stream.succeed("Still works."),
+            }),
+            Effect.provideService(TtsProvider, elevenLabs(wire.options)),
+            Effect.forkScoped
+          );
+
+          expect(yield* Queue.take(listening)).toBe(1);
+          yield* caller.say({ event: "resumed", text: "" });
+          yield* caller.say({ event: "final", text: "Hello?" });
+          expect(yield* Queue.take(listening)).toBe(2);
+          expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(true);
+
+          yield* session.close();
+          yield* Fiber.join(worker);
+        }).pipe(Effect.provide(Layer.merge(studio.layer, timingLayer)));
+      });
+
+      const rejectingLayer = voiceTiming(rejected("async boom"));
+
+      const throwingRecorder: VoiceTimingRecorder = {
+        now: () => {
+          throw new Error("now boom");
+        },
+        recognition: () => {
+          throw new Error("recognition boom");
+        },
+        model: () => {
+          throw new Error("model boom");
+        },
+        ttsEager: () => {
+          throw new Error("ttsEager boom");
+        },
+        ttsFirstText: () => {
+          throw new Error("ttsFirstText boom");
+        },
+        ttsConnected: () => {
+          throw new Error("ttsConnected boom");
+        },
+        ttsFirstAudio: () => {
+          throw new Error("ttsFirstAudio boom");
+        },
+        ttsFirstFrame: () => {
+          throw new Error("ttsFirstFrame boom");
+        },
+        flushVoice: () => {
+          throw new Error("flushVoice boom");
+        },
+        loudness: () => {
+          throw new Error("loudness boom");
+        },
+        greetingOpen: () => {
+          throw new Error("greetingOpen boom");
+        },
+        greetingStart: () => {
+          throw new Error("greetingStart boom");
+        },
+        greetingEnd: () => {
+          throw new Error("greetingEnd boom");
+        },
+      };
+
+      const rejectingMethodRecorder: VoiceTimingRecorder = {
+        now: () => 0,
+        recognition: () => ({
+          observe: rejected("observe reject"),
+        }),
+        model: () => ({
+          request: rejected("request reject"),
+          firstWord: rejected("firstWord reject"),
+          finish: rejected("finish reject"),
+        }),
+        ttsEager: rejected("ttsEager reject"),
+        ttsFirstText: rejected("ttsFirstText reject"),
+        ttsConnected: rejected("ttsConnected reject"),
+        ttsFirstAudio: rejected("ttsFirstAudio reject"),
+        ttsFirstFrame: rejected("ttsFirstFrame reject"),
+        flushVoice: rejected("flushVoice reject"),
+        loudness: () => ({
+          push: rejected("push reject"),
+        }),
+        greetingOpen: rejected("greetingOpen reject"),
+        greetingStart: rejected("greetingStart reject"),
+        greetingEnd: rejected("greetingEnd reject"),
+      };
+
+      yield* runWith(rejectingLayer);
+      yield* runWith(Layer.succeed(VoiceTiming, throwingRecorder));
+      yield* runWith(Layer.succeed(VoiceTiming, rejectingMethodRecorder));
+      yield* Effect.callback<boolean>((resume) => {
+        setImmediate(() => {
+          resume(Effect.succeed(true));
+        });
+      });
+
+      expect(unhandled).toBe(0);
     })
 );
