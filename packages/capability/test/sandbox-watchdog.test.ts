@@ -32,6 +32,17 @@ Script.prototype.runInContext = function (context) {
 };
 `;
 
+const forged =
+  'Object.assign(new Error("forged"), { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" })';
+
+const failedCall = {
+  type: "result",
+  id: 1,
+  ok: false,
+  error: { message: "no" },
+  diagnosticId: 1,
+};
+
 const decodeOutcome = Schema.decodeEffect(
   Schema.fromJsonString(
     Schema.Struct({ message: Schema.String, reason: Schema.String })
@@ -40,11 +51,17 @@ const decodeOutcome = Schema.decodeEffect(
 
 const runWith = Effect.fnUntraced(function* runWith(
   preload: string,
-  code: string
+  code: string,
+  ...replies: readonly (typeof failedCall)[]
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-  const line = `${JSON.stringify({ type: "run", names: [], code, timeoutMillis: 30_000 })}\n`;
+  const lines = [
+    { type: "run", names: ["lookup"], code, timeoutMillis: 30_000 },
+    ...replies,
+  ]
+    .map((message) => `${JSON.stringify(message)}\n`)
+    .join("");
 
   const output = yield* spawner.string(
     ChildProcess.make(
@@ -62,14 +79,16 @@ const runWith = Effect.fnUntraced(function* runWith(
         env: {},
         extendEnv: false,
         stdin: {
-          stream: Stream.succeed(line).pipe(Stream.encodeText),
+          stream: Stream.succeed(lines).pipe(Stream.encodeText),
           endOnDone: false,
         },
       }
     )
   );
 
-  return yield* decodeOutcome(output);
+  return yield* decodeOutcome(
+    output.slice(output.trimEnd().lastIndexOf("\n") + 1)
+  );
 }, Effect.provide(NodeServices.layer));
 
 describe("subprocess watchdog", () => {
@@ -103,17 +122,49 @@ describe("subprocess watchdog", () => {
       })
   );
 
-  for (const left of [3, 1000]) {
+  for (const left of [2, 1000]) {
     it.live(
       `a program that throws the watchdog code with ${left} ms left still threw`,
       () =>
         Effect.gen(function* forgedCode() {
           const outcome = yield* runWith(
             millisecondsLeft(left, 30_000),
-            'throw Object.assign(new Error("forged"), { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" });'
+            `throw ${forged};`
           );
 
           expect(outcome).toEqual({ message: "forged", reason: "threw" });
+        })
+    );
+  }
+
+  for (const { expected, left } of [
+    {
+      left: 2,
+      expected: {
+        message: "The program exceeded its execution timeout",
+        reason: "timeout",
+      },
+    },
+    {
+      left: 1000,
+      expected: {
+        message:
+          "The program failed. Node reported a timeout after 0.000 ms of a 1000 ms budget",
+        reason: "threw",
+      },
+    },
+  ]) {
+    it.live(
+      `a watchdog code forged outside the program's own catch with ${left} ms left is ${expected.reason}`,
+      () =>
+        Effect.gen(function* escapedCode() {
+          const outcome = yield* runWith(
+            millisecondsLeft(left, 30_000),
+            `Object.defineProperty(Error.prototype, "__ratDiagnostic", { set() { throw ${forged}; } }); await tools.lookup({});`,
+            failedCall
+          );
+
+          expect(outcome).toEqual(expected);
         })
     );
   }

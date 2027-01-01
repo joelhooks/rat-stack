@@ -29,7 +29,7 @@ The runner therefore accepts Node's timeout code up to `watchdogAllowance`, 10 m
 
 Ten milliseconds covers the worst lag plus the dropped fraction.
 
-A timeout code that arrives earlier than that stays `ExecutionFailure`, and its message gives the elapsed time and the budget. When a run has 10 ms or less left, the elapsed check always passes, so the code alone decides. An error thrown by the program never reaches this check: the code wrapped around the program catches it inside the context and reports `threw`, whatever code it carries. `test/sandbox-watchdog.test.ts` covers both cases.
+A timeout code that arrives earlier than that stays `ExecutionFailure`, and its message gives the elapsed time and the budget. When a run has 10 ms or less left, the elapsed check always passes, so the code alone decides. An ordinary throw never reaches this check: the code wrapped around the program catches it inside the context and reports `threw`, whatever code it carries. A program can still get a forged code past that wrapper, for example with a throwing setter on `Error.prototype` that runs when a failed tool call is delivered. With more than 10 ms left the elapsed check refuses it. With 10 ms or less it is reported as a timeout. That is accepted, because any program can get a real timeout by looping, and a timeout after a write is never marked safe to retry. Scaling the allowance down for small budgets would misreport real watchdogs instead. `test/sandbox-watchdog.test.ts` covers each case.
 
 # Authorization
 
