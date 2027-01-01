@@ -40,6 +40,7 @@ process.stdin.on("end", () => exit(1));
 process.stdin.on("close", () => exit(1));
 process.on("unhandledRejection", () => {});
 const evaluationCap = 1000;
+const watchdogAllowance = 10;
 const logCeiling = 4000000;
 const resultCeiling = 16000000;
 let hostLogCap = logCeiling;
@@ -79,8 +80,9 @@ const finish = (fields) => {
   );
 };
 class TimedRunFailure {
-  constructor(timedOut) {
+  constructor(timedOut, message) {
     this.timedOut = timedOut;
+    this.message = message;
     Object.freeze(this);
   }
 }
@@ -359,7 +361,13 @@ const runTimed = (script) => {
     script.runInContext(context, { timeout: budget });
   } catch (error) {
     const elapsed = now() - started;
-    failure = new TimedRunFailure(elapsed + 1 >= budget && carriesWatchdogCode(error));
+    const watchdogFired = carriesWatchdogCode(error);
+    failure = new TimedRunFailure(
+      watchdogFired && elapsed + watchdogAllowance >= budget,
+      watchdogFired
+        ? "The program failed. Node reported a timeout after " + elapsed.toFixed(3) + " ms of a " + budget + " ms budget"
+        : "The program failed"
+    );
   }
   flush(failure === undefined);
   return failure;
@@ -368,7 +376,7 @@ const settle = (failure) => {
   if (!(failure instanceof TimedRunFailure)) return;
   finish(failure.timedOut
     ? { type: "error", reason: "timeout", message: "The program exceeded its execution timeout" }
-    : { type: "error", reason: "threw", message: "The program failed" });
+    : { type: "error", reason: "threw", message: failure.message });
 };
 const rl = createInterface({ input: process.stdin });
 rl.on("close", () => exit(1));

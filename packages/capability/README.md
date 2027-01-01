@@ -13,6 +13,24 @@ There is no raw middleware option. A host reaches into a request only through tw
 
 A handler's failure leaves only through the contract's failure schema. A union failure answers each member's own `httpApiStatus` (422 when a member has none), and encoding drops fields the member does not declare. A failure the schema does not declare is a 500 with an empty body.
 
+## Early watchdog timeouts
+
+Each synchronous evaluation has its own budget: one second, or the time the run has left if that is shorter. Node's `vm` watchdog can fire a few milliseconds before that budget is spent. Its timer starts from libuv's cached loop time, which on Linux comes from `CLOCK_MONOTONIC_COARSE` and loses its fraction of a millisecond. When a virtual machine's clock tick runs late, that time lags further.
+
+The runner therefore accepts Node's timeout code up to `watchdogAllowance`, 10 ms, before the budget. Measured on 2027-01-01 by comparing the elapsed time with the budget on real infinite loops:
+
+| Setup | Node | Budget | Timeouts | 1 ms or more early | Earliest | Worst clock lag |
+| --- | --- | --- | --- | --- | --- | --- |
+| Linux host, 4 busy processes on 4 CPUs | 24.22.1 | 20 ms | 16,908 | 0 | 0.814 ms | not read |
+| Linux host, 24 busy processes on 4 CPUs | 24.22.1 | 20 ms | 60,966 | 0 | 0.892 ms | not read |
+| One 8-CPU KVM guest on 8 CPUs | 24.24.0 | 100 ms | 4,158 | 0 | 0.793 ms | 3.988 ms |
+| Two 8-CPU KVM guests sharing 8 CPUs | 24.24.0 | 100 ms | 20,358 | 527 | 4.738 ms | 7.265 ms |
+| Two 8-CPU KVM guests sharing 8 CPUs | 24.24.0 | 1,000 ms | 2,100 | 35 | 3.283 ms | 7.571 ms |
+
+Ten milliseconds covers the worst lag plus the dropped fraction.
+
+A timeout code that arrives earlier than that stays `ExecutionFailure`, and its message gives the elapsed time and the budget. When a run has 10 ms or less left, the elapsed check always passes, so the code alone decides. An error thrown by the program never reaches this check: the code wrapped around the program catches it inside the context and reports `threw`, whatever code it carries. `test/sandbox-watchdog.test.ts` covers both cases.
+
 # Authorization
 
 A contract opts in with `authorization: { action, policyClass, surfaces? }`. The host supplies `Authorize`. Its adapter resolves the principal, credential, resource grant and current revision from trusted state. Only the decoded capability input comes from the caller. The server supplies the surface. A direct call defaults to `session`, and the sandbox dispatcher supplies `code-mode`. An omitted surface list allows every projection to ask the adapter. An empty list denies all calls.
