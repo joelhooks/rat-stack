@@ -49,7 +49,7 @@ const openObserved = Effect.fnUntraced(function* openObserved() {
 });
 
 it.live(
-  "flushes only the first piece early at a clause boundary once minimum spoken length and a following word arrive",
+  "flushes only the first piece early at a clause boundary once minimum spoken length and 3 same-sentence words follow",
   () =>
     Effect.gen(function* firstClauseOnly() {
       const { stream, tokens, settle, finish } = yield* openObserved();
@@ -87,7 +87,10 @@ it.live(
     })
 );
 
-it("supports semicolon, colon, em-dash, and spaced hyphen boundaries while guarding abbreviations, numbers, min words, and open tags", () => {
+it("supports semicolon, colon, em-dash, and spaced hyphen boundaries while guarding abbreviations, numbers, min chars, min words, and open tags", () => {
+  expect(findFirstClauseCut("Oh, I see, and then")).toBe(-1);
+  expect(findFirstClauseCut("Oh, I see, and then we go")).toBe(-1);
+  expect(findFirstClauseCut("Oh, I see. Next")).toBe(-1);
   expect(findFirstClauseCut("The total cost came to 1,")).toBe(-1);
   expect(
     findFirstClauseCut("The total cost came to 1,000 dollars on this project")
@@ -95,10 +98,12 @@ it("supports semicolon, colon, em-dash, and spaced hyphen boundaries while guard
   expect(
     findFirstClauseCut("I talked to our friend Dr. Smith about it today.")
   ).toBe(-1);
-  expect(findFirstClauseCut("Electroencephalogram report, ok")).toBe(-1);
+  expect(findFirstClauseCut("Electroencephalogram report, ok right now")).toBe(
+    -1
+  );
   expect(
     findFirstClauseCut(
-      "This is long enough already [clears throat, still typing"
+      "This is long enough already [clears throat, still typing words here"
     )
   ).toBe(-1);
   expect(findFirstClauseCut("Check https://ratstack.sh right now")).toBe(-1);
@@ -116,11 +121,15 @@ it("supports semicolon, colon, em-dash, and spaced hyphen boundaries while guard
   ).toBe("Here is the short answer:".length);
 
   expect(
-    findFirstClauseCut("Look, that is the whole bottleneck—waiting forever.")
+    findFirstClauseCut(
+      "Look, that is the whole bottleneck—waiting forever right now."
+    )
   ).toBe("Look, that is the whole bottleneck—".length);
 
   expect(
-    findFirstClauseCut("Look, that is the whole bottleneck - waiting now.")
+    findFirstClauseCut(
+      "Look, that is the whole bottleneck - waiting right now."
+    )
   ).toBe("Look, that is the whole bottleneck -".length);
 
   expect(
@@ -135,17 +144,81 @@ it("supports semicolon, colon, em-dash, and spaced hyphen boundaries while guard
 });
 
 it.live(
-  "holds short first sentences under the unified minimum until a later boundary and following word arrive",
+  "requires 3 same-sentence spoken words after a clause boundary so trailing vocatives stay attached to their sentence",
+  () =>
+    Effect.gen(function* sameSentenceLookahead() {
+      for (const wholeSentence of [
+        "That makes total sense to me, mate.",
+        "That makes total sense to me, mate. [laughs]",
+      ]) {
+        const whole = yield* openObserved();
+        whole.stream.pushText(wholeSentence);
+        yield* whole.settle;
+        expect(whole.tokens).toEqual([]);
+        expect(yield* whole.finish).toEqual([wholeSentence]);
+
+        const byChar = yield* openObserved();
+
+        for (const char of wholeSentence) {
+          byChar.stream.pushText(char);
+        }
+
+        yield* byChar.settle;
+        expect(byChar.tokens).toEqual([]);
+        expect(yield* byChar.finish).toEqual([wholeSentence]);
+      }
+
+      const twoSentences =
+        "That makes total sense to me, mate. The build fell over again last night.";
+
+      const wholeTwo = yield* openObserved();
+      wholeTwo.stream.pushText(twoSentences);
+      yield* wholeTwo.settle;
+      expect(wholeTwo.tokens).toEqual(["That makes total sense to me, mate."]);
+      expect(yield* wholeTwo.finish).toEqual([
+        "That makes total sense to me, mate.",
+        "The build fell over again last night.",
+      ]);
+
+      const byCharTwo = yield* openObserved();
+
+      for (const char of twoSentences) {
+        byCharTwo.stream.pushText(char);
+      }
+
+      yield* byCharTwo.settle;
+      expect(byCharTwo.tokens).toEqual(["That makes total sense to me, mate."]);
+      expect(yield* byCharTwo.finish).toEqual([
+        "That makes total sense to me, mate.",
+        "The build fell over again last night.",
+      ]);
+
+      const midClause = yield* openObserved();
+      midClause.stream.pushText("That makes total sense to me, and we ");
+      yield* midClause.settle;
+      expect(midClause.tokens).toEqual([]);
+      midClause.stream.pushText("ship it now.");
+      yield* midClause.settle;
+      expect(midClause.tokens).toEqual(["That makes total sense to me,"]);
+      expect(yield* midClause.finish).toEqual([
+        "That makes total sense to me,",
+        "and we ship it now.",
+      ]);
+    })
+);
+
+it.live(
+  "holds short first sentences under the unified minimum until a later boundary and sufficient following words arrive",
   () =>
     Effect.gen(function* shortFirstSentences() {
       const yeah = yield* openObserved();
       yeah.stream.pushText("Yeah. ");
       yield* yeah.settle;
       expect(yeah.tokens).toEqual([]);
-      yeah.stream.pushText("I hear you loud and clear, and ");
+      yeah.stream.pushText("I hear you loud and clear, and this line ");
       yield* yeah.settle;
       expect(yeah.tokens).toEqual(["Yeah. I hear you loud and clear,"]);
-      yeah.stream.pushText("this line sounds way better than yesterday.");
+      yeah.stream.pushText("sounds way better than yesterday.");
       expect(yield* yeah.finish).toEqual([
         "Yeah. I hear you loud and clear,",
         "and this line sounds way better than yesterday.",
@@ -159,13 +232,13 @@ it.live(
       yield* ohRight.settle;
       expect(ohRight.tokens).toEqual([]);
       ohRight.stream.pushText(
-        "That one is still waiting for the other desk, so "
+        "That one is still waiting for the other desk, so give it "
       );
       yield* ohRight.settle;
       expect(ohRight.tokens).toEqual([
         "Oh. Right. That one is still waiting for the other desk,",
       ]);
-      ohRight.stream.pushText("give it a minute.");
+      ohRight.stream.pushText("a minute.");
       expect(yield* ohRight.finish).toEqual([
         "Oh. Right. That one is still waiting for the other desk,",
         "so give it a minute.",
@@ -175,12 +248,14 @@ it.live(
       laughsNo.stream.pushText("[laughs] No. ");
       yield* laughsNo.settle;
       expect(laughsNo.tokens).toEqual([]);
-      laughsNo.stream.pushText("That is not what I meant at all, and ");
+      laughsNo.stream.pushText(
+        "That is not what I meant at all, and you know "
+      );
       yield* laughsNo.settle;
       expect(laughsNo.tokens).toEqual([
         "[laughs] No. That is not what I meant at all,",
       ]);
-      laughsNo.stream.pushText("you know it.");
+      laughsNo.stream.pushText("it.");
       expect(yield* laughsNo.finish).toEqual([
         "[laughs] No. That is not what I meant at all,",
         "and you know it.",
@@ -239,12 +314,12 @@ it.live(
       const words = "word ".repeat(65);
       const stream = yield* openObserved();
       stream.stream.pushText(words);
-      stream.stream.pushText("and a later comma, still waiting ");
+      stream.stream.pushText("and a later comma, still waiting right here ");
       yield* stream.settle;
       expect(stream.tokens).toEqual([]);
       stream.stream.pushText("until sentence end. Next sentence here.");
       expect(yield* stream.finish).toEqual([
-        `${words}and a later comma, still waiting until sentence end.`,
+        `${words}and a later comma, still waiting right here until sentence end.`,
         "Next sentence here.",
       ]);
 
@@ -260,6 +335,58 @@ it.live(
         runner.close();
         expect(elapsedMs).toBeLessThan(150);
       }
+    })
+);
+
+it.live(
+  "wakes a waiting reader on close, on empty endInput, and on 300-char tail handoff",
+  () =>
+    Effect.gen(function* wakeWaitingReaders() {
+      const closeEmpty = firstClauseTokenizer().stream();
+
+      const closeFiber = yield* Effect.promise(() => closeEmpty.next()).pipe(
+        Effect.forkScoped
+      );
+
+      yield* Effect.yieldNow;
+      closeEmpty.close();
+      expect(
+        (yield* Fiber.join(closeFiber).pipe(Effect.timeout(500))).done
+      ).toBe(true);
+
+      const endEmpty = firstClauseTokenizer().stream();
+
+      const endFiber = yield* Effect.promise(() => endEmpty.next()).pipe(
+        Effect.forkScoped
+      );
+
+      yield* Effect.yieldNow;
+      endEmpty.endInput();
+      expect((yield* Fiber.join(endFiber).pipe(Effect.timeout(500))).done).toBe(
+        true
+      );
+
+      const tailHandoff = firstClauseTokenizer().stream();
+
+      const handoffFiber = yield* Effect.promise(() => tailHandoff.next()).pipe(
+        Effect.forkScoped
+      );
+
+      yield* Effect.promise(() => Promise.resolve()).pipe(
+        Effect.andThen(Effect.yieldNow),
+        Effect.repeat({ times: 4 })
+      );
+      const prefix = "word ".repeat(65);
+      tailHandoff.pushText(prefix);
+      tailHandoff.pushText("Done. Next sentence here.");
+      const first = yield* Fiber.join(handoffFiber).pipe(Effect.timeout(500));
+      expect(first.done).toBe(false);
+
+      if (first.done !== true) {
+        expect(first.value.token).toBe(`${prefix}Done.`);
+      }
+
+      tailHandoff.close();
     })
 );
 
@@ -288,7 +415,7 @@ it.live(
       ]);
 
       const closing = firstClauseTokenizer().stream();
-      closing.pushText("Yeah, that makes total sense, and ");
+      closing.pushText("Yeah, that makes total sense, and we know ");
       const first = yield* Effect.promise(() => closing.next());
       expect(first.done).toBe(false);
 
@@ -345,12 +472,12 @@ it.live(
       splitChunk.stream.pushText("ghs], ");
       yield* splitChunk.settle;
       expect(splitChunk.tokens).toEqual([]);
-      splitChunk.stream.pushText("let me check that right now, and ");
+      splitChunk.stream.pushText("let me check that right now, and I will ");
       yield* splitChunk.settle;
       expect(splitChunk.tokens).toEqual([
         "Wait [laughs], let me check that right now,",
       ]);
-      splitChunk.stream.pushText("I will tell you.");
+      splitChunk.stream.pushText("tell you.");
       expect(yield* splitChunk.finish).toEqual([
         "Wait [laughs], let me check that right now,",
         "and I will tell you.",
@@ -360,23 +487,23 @@ it.live(
       midTag.stream.pushText("Wait [chuckles], ");
       yield* midTag.settle;
       expect(midTag.tokens).toEqual([]);
-      midTag.stream.pushText("let me check that, one ");
+      midTag.stream.pushText("let me check that, just one second ");
       yield* midTag.settle;
       expect(midTag.tokens).toEqual(["Wait [chuckles], let me check that,"]);
-      midTag.stream.pushText("sec.");
+      midTag.stream.pushText("please.");
       expect(yield* midTag.finish).toEqual([
         "Wait [chuckles], let me check that,",
-        "one sec.",
+        "just one second please.",
       ]);
 
       const sighs = yield* openObserved();
       sighs.stream.pushText("[sighs] Look, ");
       yield* sighs.settle;
       expect(sighs.tokens).toEqual([]);
-      sighs.stream.pushText("here is the thing, it ");
+      sighs.stream.pushText("here is the thing, it is actually ");
       yield* sighs.settle;
       expect(sighs.tokens).toEqual(["[sighs] Look, here is the thing,"]);
-      sighs.stream.pushText("is actually pretty simple.");
+      sighs.stream.pushText("pretty simple.");
       expect(yield* sighs.finish).toEqual([
         "[sighs] Look, here is the thing,",
         "it is actually pretty simple.",
@@ -403,14 +530,14 @@ it.live(
       commaInsideTag.stream.pushText("[clears throat, pauses] Alright, ");
       yield* commaInsideTag.settle;
       expect(commaInsideTag.tokens).toEqual([]);
-      commaInsideTag.stream.pushText("let us check the logs, now ");
+      commaInsideTag.stream.pushText("let us check the logs, right now ok ");
       yield* commaInsideTag.settle;
       expect(commaInsideTag.tokens).toEqual([
         "[clears throat, pauses] Alright, let us check the logs,",
       ]);
       expect(yield* commaInsideTag.finish).toEqual([
         "[clears throat, pauses] Alright, let us check the logs,",
-        "now",
+        "right now ok",
       ]);
 
       const bareSentenceDot = yield* openObserved();
@@ -453,7 +580,7 @@ it.live(
 
       yield* wire.synthesisConnected;
       yield* Queue.offer(chunks, "[laughs] Yeah, ");
-      yield* Queue.offer(chunks, "that makes total sense, and ");
+      yield* Queue.offer(chunks, "that makes total sense, and honestly even ");
 
       const earlyText = yield* Deferred.await(firstFlushed).pipe(
         Effect.timeout(2000)
@@ -461,10 +588,7 @@ it.live(
 
       expect(earlyText).toBe("[laughs] Yeah, that makes total sense,");
 
-      yield* Queue.offer(
-        chunks,
-        "honestly, even with another comma, we keep it smooth. "
-      );
+      yield* Queue.offer(chunks, "with another comma, we keep it smooth. ");
       yield* Queue.offer(
         chunks,
         "Second sentence has its own comma, and still stays whole."
@@ -475,7 +599,7 @@ it.live(
 
       expect(wire.flushedInputs).toEqual([
         "[laughs] Yeah, that makes total sense,",
-        "and honestly, even with another comma, we keep it smooth.",
+        "and honestly even with another comma, we keep it smooth.",
         "Second sentence has its own comma, and still stays whole.",
       ]);
 
@@ -508,7 +632,7 @@ it.live(
       );
 
       const captions =
-        "Yeah, that makes total sense, and honestly, even with another comma, we keep it smooth. Second sentence has its own comma, and still stays whole.";
+        "Yeah, that makes total sense, and honestly even with another comma, we keep it smooth. Second sentence has its own comma, and still stays whole.";
 
       const heardAt = (fraction: number) =>
         heardText(

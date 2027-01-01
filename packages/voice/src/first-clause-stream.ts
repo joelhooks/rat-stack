@@ -9,6 +9,7 @@ export interface FirstClauseOptions {
 const rules = {
   minChars: 20,
   minWords: 3,
+  minClauseFollowWords: 3,
   maxPendingChars: 300,
   closedTag: /\[\p{L}[^[\]]{0,62}\]/gu,
   unclosedTag: /\[(?:\p{L}[^[\]]{0,62})?$/u,
@@ -18,6 +19,7 @@ const rules = {
   trailingWord: /(?:^|[\s([{"'“‘])(?<word>[\p{L}.]+)$/u,
   spaceBeforePunct: /\s+(?<punct>[,.;:!?—–])/gu,
   abbrev: /^(?:dr|e\.g|etc|i\.e|jr|mr|mrs|ms|prof|sr|st|u\.k|u\.s|vs)$/u,
+  sentenceStop: /\n|[.!?](?![.!?])["'”’)]*(?=\s|$)/gu,
   boundary:
     /\[\p{L}[^[\]]{0,62}\]|\[(?:\p{L}[^[\]]{0,62})?$|\n|[.!?](?![.!?])["'”’)]*(?=\s)|[,;:…]["'”’)]*(?=\s)|(?<![—–])[—–](?![—–])["'”’)]*(?=\s|\p{L})|(?<=\s)-+(?=\s)/gu,
 } as const;
@@ -52,6 +54,34 @@ const isAbbreviation = (text: string, dotIndex: number) => {
   );
 };
 
+const sameSentenceWordCount = (after: string): number => {
+  const cleaned = after
+    .replaceAll(rules.closedTag, " ")
+    .replace(rules.unclosedTag, "");
+
+  for (const match of cleaned.matchAll(rules.sentenceStop)) {
+    const [token] = match;
+    const start = match.index;
+
+    if (
+      token.startsWith(".") &&
+      (cleaned[start - 1] === "." || isAbbreviation(cleaned, start))
+    ) {
+      continue;
+    }
+
+    return cleaned.slice(0, start).match(rules.spokenWord)?.length ?? 0;
+  }
+
+  return cleaned.match(rules.spokenWord)?.length ?? 0;
+};
+
+const isSentenceBoundary = (buffer: string, start: number, token: string) =>
+  token === "\n" ||
+  token.startsWith("!") ||
+  token.startsWith("?") ||
+  (token.startsWith(".") && buffer[start - 1] !== ".");
+
 export const findFirstClauseCut = (
   buffer: string,
   options: FirstClauseOptions = {}
@@ -79,13 +109,23 @@ export const findFirstClauseCut = (
     const spoken = spokenClauseText(buffer.slice(0, end));
 
     if (
-      spoken.length >= minChars &&
-      (spoken.match(rules.spokenWord)?.length ?? 0) >= minWords
+      spoken.length < minChars ||
+      (spoken.match(rules.spokenWord)?.length ?? 0) < minWords
     ) {
-      if (rules.noSpokenFollows.test(buffer.slice(end).trimStart())) {
+      continue;
+    }
+
+    const after = buffer.slice(end);
+
+    if (isSentenceBoundary(buffer, start, token)) {
+      if (rules.noSpokenFollows.test(after.trimStart())) {
         return -1;
       }
 
+      return end;
+    }
+
+    if (sameSentenceWordCount(after) >= rules.minClauseFollowWords) {
       return end;
     }
   }
