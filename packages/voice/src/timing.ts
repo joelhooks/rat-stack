@@ -9,7 +9,10 @@ const maxTimingMs = 2_147_483_647;
 
 const maxPeakLevel = 32_767;
 
+const loudFrameThreshold = 300;
+
 interface TtsMilestones {
+  eager?: boolean;
   ttsFirstTextMs?: number;
   ttsConnectedMs?: number;
   ttsFirstAudioMs?: number;
@@ -21,11 +24,15 @@ export interface VoiceTimingRecorder {
   readonly recognition: () => {
     readonly observe: (transcript: typeof Transcript.Type) => void;
   };
-  readonly model: (replyId: number) => {
+  readonly model: (
+    replyId: number,
+    eager?: boolean
+  ) => {
     readonly request: () => void;
     readonly firstWord: () => void;
     readonly finish: () => void;
   };
+  readonly ttsEager: (replyId: number, eager: boolean) => void;
   readonly ttsFirstText: (replyId: number) => void;
   readonly ttsConnected: (replyId: number) => void;
   readonly ttsFirstAudio: (replyId: number) => void;
@@ -119,7 +126,11 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
 
     emittedVoice.add(replyId);
 
-    let payload: typeof TtsTiming.Type = { kind: "voice", replyId };
+    let payload: typeof TtsTiming.Type = {
+      kind: "voice",
+      replyId,
+      eager: entry.eager ?? false,
+    };
 
     if (entry.ttsFirstTextMs !== undefined) {
       payload = { ...payload, ttsFirstTextMs: entry.ttsFirstTextMs };
@@ -143,6 +154,7 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
   let greetingOpenedMs: number | undefined;
   let greetingStartMs: number | undefined;
   let greetingEmitted = false;
+  let turnLastLoudFrameMs: number | undefined;
 
   return {
     now,
@@ -169,6 +181,7 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
               kind: "recognition",
               speechStartMs,
               finalMs: at,
+              eager: eagerMs !== undefined,
             };
 
             if (firstTextMs !== undefined) {
@@ -179,15 +192,20 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
               payload = { ...payload, eagerMs };
             }
 
+            if (turnLastLoudFrameMs !== undefined) {
+              payload = { ...payload, lastLoudFrameMs: turnLastLoudFrameMs };
+            }
+
             emit(payload);
             speechStartMs = undefined;
             firstTextMs = undefined;
             eagerMs = undefined;
+            turnLastLoudFrameMs = undefined;
           }
         },
       };
     },
-    model: (replyId) => {
+    model: (replyId, eager = false) => {
       let requestMs: number | undefined;
       let firstWordMs: number | undefined;
       let emitted = false;
@@ -201,10 +219,16 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
 
         const payload =
           firstWordMs === undefined
-            ? { kind: "model" as const, replyId, modelRequestMs: requestMs }
+            ? {
+                kind: "model" as const,
+                replyId,
+                eager,
+                modelRequestMs: requestMs,
+              }
             : {
                 kind: "model" as const,
                 replyId,
+                eager,
                 modelRequestMs: requestMs,
                 modelFirstWordMs: firstWordMs,
               };
@@ -225,6 +249,13 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
         },
         finish,
       };
+    },
+    ttsEager: (replyId, eager) => {
+      const entry = ttsEntry(replyId);
+
+      if (entry) {
+        entry.eager = eager;
+      }
     },
     ttsFirstText: (replyId) => {
       const entry = ttsEntry(replyId);
@@ -260,6 +291,7 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
       let windowStartMs: number | undefined;
       let peak = 0;
       let samples = 0;
+      let windowLastLoudFrameMs: number | undefined;
 
       return {
         push(data, sampleRate, channels) {
@@ -269,27 +301,44 @@ export const makeVoiceTiming = Effect.fnUntraced(function* makeVoiceTiming(
 
           const at = now();
           windowStartMs ??= at;
+          let framePeak = 0;
 
           for (const sample of data) {
             const magnitude = sample < 0 ? -sample : sample;
 
-            if (magnitude > peak) {
-              peak = magnitude;
+            if (magnitude > framePeak) {
+              framePeak = magnitude;
             }
+          }
+
+          if (framePeak > peak) {
+            peak = framePeak;
+          }
+
+          if (framePeak >= loudFrameThreshold) {
+            windowLastLoudFrameMs = at;
+            turnLastLoudFrameMs = at;
           }
 
           samples += data.length;
           const oneSecondSamples = sampleRate * channels;
 
           if (samples >= oneSecondSamples || at - windowStartMs >= 1000) {
-            emit({
-              kind: "loudness",
+            const base = {
+              kind: "loudness" as const,
               atMs: at,
               peak: Math.min(maxPeakLevel, peak),
-            });
+            };
+
+            emit(
+              windowLastLoudFrameMs === undefined
+                ? base
+                : { ...base, lastLoudFrameMs: windowLastLoudFrameMs }
+            );
             peak = 0;
             samples = 0;
             windowStartMs = at;
+            windowLastLoudFrameMs = undefined;
           }
         },
       };

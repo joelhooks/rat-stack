@@ -215,12 +215,15 @@ export const RecognitionTiming = Schema.Struct({
   speechStartMs: timingMs,
   firstTextMs: Schema.optionalKey(timingMs),
   eagerMs: Schema.optionalKey(timingMs),
+  lastLoudFrameMs: Schema.optionalKey(timingMs),
   finalMs: timingMs,
+  eager: Schema.Boolean,
 });
 
 export const ModelTiming = Schema.Struct({
   kind: Schema.Literal("model"),
   replyId: positive,
+  eager: Schema.Boolean,
   modelRequestMs: timingMs,
   modelFirstWordMs: Schema.optionalKey(timingMs),
 });
@@ -228,6 +231,7 @@ export const ModelTiming = Schema.Struct({
 export const TtsTiming = Schema.Struct({
   kind: Schema.Literal("voice"),
   replyId: positive,
+  eager: Schema.Boolean,
   ttsFirstTextMs: Schema.optionalKey(timingMs),
   ttsConnectedMs: Schema.optionalKey(timingMs),
   ttsFirstAudioMs: Schema.optionalKey(timingMs),
@@ -238,6 +242,7 @@ export const LoudnessTiming = Schema.Struct({
   kind: Schema.Literal("loudness"),
   atMs: timingMs,
   peak: peakLevel,
+  lastLoudFrameMs: Schema.optionalKey(timingMs),
 });
 
 export const GreetingTiming = Schema.Struct({

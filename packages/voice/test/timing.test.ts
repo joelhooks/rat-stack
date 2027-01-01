@@ -27,6 +27,8 @@ const isNonNegativeInt = Schema.is(
   Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 );
 
+const isBoolean = Schema.is(Schema.Boolean);
+
 const conversation = {
   greeting: "Ready.",
   revision: () => "1",
@@ -132,12 +134,14 @@ it.effect(
         firstTextMs: 310,
         eagerMs: 400,
         finalMs: 550,
+        eager: true,
       });
 
       const model = events.find((e) => e.kind === "model");
       expect(model).toEqual({
         kind: "model",
         replyId: 2,
+        eager: true,
         modelRequestMs: 400,
         modelFirstWordMs: 445,
       });
@@ -149,6 +153,7 @@ it.effect(
       expect(replyVoice).toEqual({
         kind: "voice",
         replyId: 2,
+        eager: true,
         ttsFirstTextMs: 445,
         ttsFirstAudioMs: 475,
         ttsFirstFrameMs: 550,
@@ -233,13 +238,15 @@ it.effect(
           speechStartMs: 20,
           firstTextMs: 35,
           finalMs: 35,
+          eager: false,
         },
-        { kind: "recognition", speechStartMs: 85, finalMs: 115 },
+        { kind: "recognition", speechStartMs: 85, finalMs: 115, eager: false },
         {
           kind: "recognition",
           speechStartMs: 175,
           firstTextMs: 200,
           finalMs: 220,
+          eager: false,
         },
       ]);
       expect(events.filter((e) => e.kind === "model")).toEqual([]);
@@ -310,6 +317,9 @@ it.effect(
       );
 
       expect(discardedVoice).toBeDefined();
+      expect(discardedVoice?.kind === "voice" && discardedVoice.eager).toBe(
+        true
+      );
       expect(discardedVoice).not.toHaveProperty("ttsFirstFrameMs");
 
       const failedModel = events.find(
@@ -319,61 +329,99 @@ it.effect(
       expect(failedModel).toEqual({
         kind: "model",
         replyId: 3,
+        eager: false,
         modelRequestMs: 90,
       });
       expect(failedModel).not.toHaveProperty("modelFirstWordMs");
     })
 );
 
-it.effect("emits 1 Hz loudness peaks clamped to 0..32767", () =>
-  Effect.gen(function* loudnessCadence() {
-    const events: (typeof TimingEvent.Type)[] = [];
+it.effect(
+  "emits 1 Hz loudness peaks clamped to 0..32767 with lastLoudFrameMs and propagates lastLoudFrameMs to recognition",
+  () =>
+    Effect.gen(function* loudnessCadence() {
+      const events: (typeof TimingEvent.Type)[] = [];
 
-    yield* Effect.gen(function* pushAudio() {
-      const timing = yield* VoiceTiming;
-      const meter = timing.loudness();
+      yield* Effect.gen(function* pushAudio() {
+        const timing = yield* VoiceTiming;
+        const meter = timing.loudness();
+        const recognition = timing.recognition();
 
-      for (let i = 0; i < 10; i += 1) {
-        const samples = new Int16Array(1600);
+        for (let i = 0; i < 10; i += 1) {
+          const samples = new Int16Array(1600);
 
-        if (i === 4) {
-          samples[10] = -4200;
+          if (i === 4) {
+            samples[10] = -4200;
+          }
+
+          if (i === 7) {
+            samples[10] = 299;
+          }
+
+          meter.push(samples, 16_000, 1);
+          yield* TestClock.adjust(100);
         }
 
-        meter.push(samples, 16_000, 1);
-        yield* TestClock.adjust(100);
-      }
+        recognition.observe({ event: "final", text: "First." });
 
-      for (let i = 0; i < 10; i += 1) {
-        const samples = new Int16Array(1600);
+        for (let i = 0; i < 10; i += 1) {
+          const samples = new Int16Array(1600);
 
-        if (i === 2) {
-          samples[0] = -32_768;
+          if (i === 2) {
+            samples[0] = -32_768;
+          }
+
+          meter.push(samples, 16_000, 1);
+          yield* TestClock.adjust(100);
         }
 
-        meter.push(samples, 16_000, 1);
-        yield* TestClock.adjust(100);
-      }
+        for (let i = 0; i < 10; i += 1) {
+          meter.push(new Int16Array(1600), 16_000, 1);
+          yield* TestClock.adjust(100);
+        }
 
-      for (let i = 0; i < 10; i += 1) {
-        meter.push(new Int16Array(1600), 16_000, 1);
-        yield* TestClock.adjust(100);
-      }
-    }).pipe(
-      Effect.provide(
-        voiceTiming((e) => {
-          events.push(e);
-        })
-      )
-    );
+        recognition.observe({ event: "final", text: "Second." });
+        recognition.observe({ event: "final", text: "Quiet." });
+      }).pipe(
+        Effect.provide(
+          voiceTiming((e) => {
+            events.push(e);
+          })
+        )
+      );
 
-    expect(events.every(isTimingEvent)).toBe(true);
-    expect(events).toEqual([
-      { kind: "loudness", atMs: 900, peak: 4200 },
-      { kind: "loudness", atMs: 1900, peak: 32_767 },
-      { kind: "loudness", atMs: 2900, peak: 0 },
-    ]);
-  })
+      expect(events.every(isTimingEvent)).toBe(true);
+      expect(events.filter((e) => e.kind === "loudness")).toEqual([
+        { kind: "loudness", atMs: 900, peak: 4200, lastLoudFrameMs: 400 },
+        { kind: "loudness", atMs: 1900, peak: 32_767, lastLoudFrameMs: 1200 },
+        { kind: "loudness", atMs: 2900, peak: 0 },
+      ]);
+      expect(events.filter((e) => e.kind === "recognition")).toEqual([
+        {
+          kind: "recognition",
+          speechStartMs: 1000,
+          firstTextMs: 1000,
+          lastLoudFrameMs: 400,
+          finalMs: 1000,
+          eager: false,
+        },
+        {
+          kind: "recognition",
+          speechStartMs: 3000,
+          firstTextMs: 3000,
+          lastLoudFrameMs: 1200,
+          finalMs: 3000,
+          eager: false,
+        },
+        {
+          kind: "recognition",
+          speechStartMs: 3000,
+          firstTextMs: 3000,
+          finalMs: 3000,
+          eager: false,
+        },
+      ]);
+    })
 );
 
 it.live(
@@ -462,6 +510,18 @@ it.live(
       expect(
         loudness?.kind === "loudness" && loudness.peak
       ).toBeLessThanOrEqual(32_767);
+      expect(
+        loudness?.kind === "loudness" &&
+          isNonNegativeInt(loudness.lastLoudFrameMs)
+      ).toBe(true);
+
+      const recognition = events.find((e) => e.kind === "recognition");
+      expect(recognition).toBeDefined();
+
+      if (recognition?.kind === "recognition") {
+        expect(recognition.eager).toBe(false);
+        expect(isNonNegativeInt(recognition.lastLoudFrameMs)).toBe(true);
+      }
 
       const replyVoice = events.find(
         (e) => e.kind === "voice" && e.replyId === 2
@@ -470,6 +530,7 @@ it.live(
       expect(replyVoice).toBeDefined();
 
       if (replyVoice?.kind === "voice") {
+        expect(replyVoice.eager).toBe(false);
         expect(isNonNegativeInt(replyVoice.ttsConnectedMs)).toBe(true);
         expect(isNonNegativeInt(replyVoice.ttsFirstTextMs)).toBe(true);
         expect(isNonNegativeInt(replyVoice.ttsFirstAudioMs)).toBe(true);
@@ -567,6 +628,8 @@ it.effect(
               "loudness",
               "greeting",
             ]).toContain(value);
+          } else if (key === "eager") {
+            expect(isBoolean(value)).toBe(true);
           } else {
             expect(isNonNegativeInt(value)).toBe(true);
           }

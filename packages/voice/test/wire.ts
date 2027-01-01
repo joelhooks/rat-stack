@@ -30,7 +30,9 @@ export const speechWire = Effect.gen(function* speechWire() {
   const upgrading = yield* Deferred.make<boolean>();
   const abandoned = yield* Deferred.make<boolean>();
   let hold = false;
+  let refuseUpgrade = false;
   let release: (() => void) | undefined;
+  let acceptPending: (() => void) | undefined;
 
   const server = yield* Effect.acquireRelease(
     Effect.sync(
@@ -39,6 +41,13 @@ export const speechWire = Effect.gen(function* speechWire() {
           host: "127.0.0.1",
           port: 0,
           verifyClient({ req }, accept) {
+            if (refuseUpgrade) {
+              refuseUpgrade = false;
+              accept(false, 503, "Service Unavailable");
+
+              return;
+            }
+
             if (!hold) {
               accept(true);
 
@@ -46,14 +55,23 @@ export const speechWire = Effect.gen(function* speechWire() {
             }
 
             const { socket } = req;
+
+            const onEnd = () => {
+              socket.destroy();
+              Deferred.doneUnsafe(abandoned, Effect.succeed(true));
+            };
+
             release = () => {
               socket.destroy();
             };
 
-            socket.once("end", () => {
-              socket.destroy();
-              Deferred.doneUnsafe(abandoned, Effect.succeed(true));
-            });
+            acceptPending = () => {
+              socket.off("end", onEnd);
+              release = undefined;
+              accept(true);
+            };
+
+            socket.once("end", onEnd);
             socket.resume();
             Deferred.doneUnsafe(upgrading, Effect.succeed(true));
           },
@@ -102,8 +120,10 @@ export const speechWire = Effect.gen(function* speechWire() {
     | undefined;
 
   let closeRequests = 0;
+  let activeSynthesis = 0;
   const closeRequested = yield* Deferred.make<WebSocket>();
   const closed = yield* Deferred.make<number>();
+  const synthesisConnected = yield* Deferred.make<boolean>();
   const synthesisClosed = yield* Deferred.make<boolean>();
   server.on("connection", (socket, request) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -115,7 +135,10 @@ export const speechWire = Effect.gen(function* speechWire() {
         Deferred.doneUnsafe(closed, Effect.succeed(code));
       });
     } else {
+      activeSynthesis += 1;
+      Deferred.doneUnsafe(synthesisConnected, Effect.succeed(true));
       socket.on("close", () => {
+        activeSynthesis = Math.max(0, activeSynthesis - 1);
         Deferred.doneUnsafe(synthesisClosed, Effect.succeed(true));
       });
     }
@@ -276,8 +299,16 @@ export const speechWire = Effect.gen(function* speechWire() {
     setOpeningSamples: (samples: number) => {
       openingSamples = samples;
     },
-    holdUpgrade: () => {
-      hold = true;
+    holdUpgrade: (value = true) => {
+      hold = value;
+    },
+    acceptUpgrade: () => {
+      hold = false;
+      acceptPending?.();
+      acceptPending = undefined;
+    },
+    refuseNextUpgrade: () => {
+      refuseUpgrade = true;
     },
     opening: Deferred.await(upgrading),
     abandoned: Deferred.await(abandoned),
@@ -293,8 +324,9 @@ export const speechWire = Effect.gen(function* speechWire() {
     prepared: Deferred.await(prepared),
     closeRequested: Deferred.await(closeRequested),
     closed: Deferred.await(closed),
+    synthesisConnected: Deferred.await(synthesisConnected),
     synthesisClosed: Deferred.await(synthesisClosed),
-    state: () => ({ audioBytes, closeRequests }),
+    state: () => ({ audioBytes, closeRequests, activeSynthesis }),
     options: {
       recognitionKey: Redacted.make(String(yield* Random.nextInt)),
       synthesisKey: Redacted.make(String(yield* Random.nextInt)),

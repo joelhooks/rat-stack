@@ -199,9 +199,11 @@ export const converse = Effect.fn("Voice.converse")(
 
     const generate = Effect.fnUntraced(function* generate(
       id: number,
-      chunks: Stream.Stream<string, CallRefused>
+      chunks: Stream.Stream<string, CallRefused>,
+      eager: boolean
     ) {
       pending = { id, captions: "", words: [] };
+      timing?.ttsEager(id, eager);
 
       yield* FiberHandle.run(
         generation,
@@ -239,6 +241,8 @@ export const converse = Effect.fn("Voice.converse")(
       const prior = Redacted.make(Object.freeze([...history]));
       const clock = options.clock();
 
+      const eager = !final;
+
       if (final) {
         yield* commit(id, turn);
       }
@@ -247,7 +251,7 @@ export const converse = Effect.fn("Voice.converse")(
         id,
         Stream.unwrap(
           Effect.gen(function* request() {
-            const modelTiming = timing?.model(id);
+            const modelTiming = timing?.model(id, eager);
 
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -293,7 +297,8 @@ export const converse = Effect.fn("Voice.converse")(
                 })
               ),
           })
-        )
+        ),
+        eager
       );
     });
 
@@ -348,7 +353,7 @@ export const converse = Effect.fn("Voice.converse")(
     });
 
     const greeting = yield* session.startGreeting();
-    yield* generate(greeting, Stream.succeed(options.greeting));
+    yield* generate(greeting, Stream.succeed(options.greeting), false);
 
     const listen = recognition.listen(session.profiles.stt).pipe(
       Stream.tap((transcript) =>
