@@ -19,6 +19,7 @@ import {
 import { elevenLabs, flux } from "../src/livekit.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config } from "./fixture.js";
+import { spokenLines } from "./spoken.js";
 import { speechWire, tone } from "./wire.js";
 
 const isTimingEvent = Schema.is(TimingEvent);
@@ -42,12 +43,16 @@ it.effect(
     Effect.gen(function* fullTurnTiming() {
       const events: (typeof TimingEvent.Type)[] = [];
       const listening = yield* Queue.unbounded<number>();
-      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const { listen, say } = yield* spokenLines;
+      const reached = yield* Queue.unbounded<"text" | "drain" | "request">();
 
       const studio = recordingStudio({
         admitted: call,
         output: [{ ...batch(1), words: [] }],
-        beforeDrained: (id) => (id === 1 ? Effect.sleep(120) : Effect.void),
+        beforeDrained: (id) =>
+          id === 1
+            ? Effect.andThen(Queue.offer(reached, "drain"), Effect.sleep(120))
+            : Effect.void,
         onOutput: (event, id) => {
           if (event === "listening") {
             Queue.offerUnsafe(listening, id);
@@ -63,11 +68,16 @@ it.effect(
           modelIdleTimeoutMs: 500,
         }).pipe(
           Effect.provideService(SttProvider, {
-            listen: () => Stream.fromQueue(input),
+            listen,
           }),
           Effect.provideService(LlmProvider, {
             generate: () =>
-              Stream.fromEffect(Effect.delay(Effect.succeed("Answer."), 45)),
+              Stream.fromEffect(
+                Queue.offer(reached, "request").pipe(
+                  Effect.andThen(Effect.sleep(45)),
+                  Effect.as("Answer.")
+                )
+              ),
           }),
           Effect.provideService(TtsProvider, {
             synthesize: (_, text) =>
@@ -79,6 +89,8 @@ it.effect(
                     return Stream.empty;
                   }
 
+                  yield* Queue.offer(reached, "text");
+
                   return Stream.fromEffect(
                     Effect.delay(Effect.succeed({ ...batch(1), words: [] }), 30)
                   );
@@ -88,20 +100,23 @@ it.effect(
           Effect.forkScoped
         );
 
+        expect(yield* Queue.take(reached)).toBe("text");
         yield* TestClock.adjust(30);
+        expect(yield* Queue.take(reached)).toBe("drain");
         yield* TestClock.adjust(120);
         expect(yield* Queue.take(listening)).toBe(1);
 
         yield* TestClock.adjust(100);
-        yield* Queue.offer(input, { event: "resumed", text: "" });
+        yield* say({ event: "resumed", text: "" });
         yield* TestClock.adjust(60);
-        yield* Queue.offer(input, { event: "interim", text: "Hey" });
+        yield* say({ event: "interim", text: "Hey" });
         yield* TestClock.adjust(90);
-        yield* Queue.offer(input, { event: "eager", text: "Hey there." });
-        yield* TestClock.adjust(150);
-        yield* Queue.offer(input, { event: "final", text: "Hey there." });
-        yield* TestClock.adjust(100);
-
+        yield* say({ event: "eager", text: "Hey there." });
+        expect(yield* Queue.take(reached)).toBe("request");
+        yield* TestClock.adjust(45);
+        expect(yield* Queue.take(reached)).toBe("text");
+        yield* TestClock.adjust(105);
+        yield* say({ event: "final", text: "Hey there." });
         expect(yield* Queue.take(listening)).toBe(2);
         yield* session.close();
         yield* Fiber.join(worker);
@@ -167,7 +182,7 @@ it.effect(
     Effect.gen(function* unansweredFinals() {
       const events: (typeof TimingEvent.Type)[] = [];
       const listening = yield* Queue.unbounded<number>();
-      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const { listen, say } = yield* spokenLines;
       const greetingDrain = yield* Deferred.make<boolean>();
 
       const studio = recordingStudio({
@@ -187,7 +202,7 @@ it.effect(
 
         const worker = yield* converse(session, conversation).pipe(
           Effect.provideService(SttProvider, {
-            listen: () => Stream.fromQueue(input),
+            listen,
           }),
           Effect.provideService(LlmProvider, {
             generate: () => Stream.succeed("Should not run."),
@@ -196,26 +211,26 @@ it.effect(
         );
 
         yield* TestClock.adjust(20);
-        yield* Queue.offer(input, { event: "resumed", text: "" });
+        yield* say({ event: "resumed", text: "" });
         yield* TestClock.adjust(15);
-        yield* Queue.offer(input, { event: "final", text: "..." });
+        yield* say({ event: "final", text: "..." });
         yield* TestClock.adjust(10);
 
         yield* Deferred.succeed(greetingDrain, true);
         expect(yield* Queue.take(listening)).toBe(1);
 
         yield* TestClock.adjust(40);
-        yield* Queue.offer(input, { event: "resumed", text: "" });
+        yield* say({ event: "resumed", text: "" });
         yield* TestClock.adjust(30);
-        yield* Queue.offer(input, { event: "final", text: "" });
+        yield* say({ event: "final", text: "" });
         yield* TestClock.adjust(10);
 
         yield* TestClock.adjust(50);
-        yield* Queue.offer(input, { event: "resumed", text: "" });
+        yield* say({ event: "resumed", text: "" });
         yield* TestClock.adjust(25);
-        yield* Queue.offer(input, { event: "interim", text: "." });
+        yield* say({ event: "interim", text: "." });
         yield* TestClock.adjust(20);
-        yield* Queue.offer(input, { event: "final", text: "." });
+        yield* say({ event: "final", text: "." });
         yield* TestClock.adjust(10);
 
         yield* session.close();
@@ -260,7 +275,8 @@ it.effect(
     Effect.gen(function* discardedAndFailed() {
       const events: (typeof TimingEvent.Type)[] = [];
       const listening = yield* Queue.unbounded<number>();
-      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const { listen, say } = yield* spokenLines;
+      const drafted = yield* Deferred.make<boolean>();
 
       const studio = recordingStudio({
         admitted: call,
@@ -277,12 +293,17 @@ it.effect(
 
         const worker = yield* converse(session, conversation).pipe(
           Effect.provideService(SttProvider, {
-            listen: () => Stream.fromQueue(input),
+            listen,
           }),
           Effect.provideService(LlmProvider, {
             generate: (prompt) =>
               prompt.tail.turn === "Early"
-                ? Stream.succeed("Draft.")
+                ? Stream.concat(
+                    Stream.succeed("Draft."),
+                    Stream.drain(
+                      Stream.fromEffect(Deferred.succeed(drafted, true))
+                    )
+                  )
                 : Stream.fail(
                     new CallRefused({ reason: "model", errorType: "HttpError" })
                   ),
@@ -292,10 +313,10 @@ it.effect(
 
         expect(yield* Queue.take(listening)).toBe(1);
         yield* TestClock.adjust(50);
-        yield* Queue.offer(input, { event: "eager", text: "Early" });
+        yield* say({ event: "eager", text: "Early" });
+        yield* Deferred.await(drafted);
         yield* TestClock.adjust(40);
-        yield* Queue.offer(input, { event: "final", text: "Different" });
-        yield* TestClock.adjust(10);
+        yield* say({ event: "final", text: "Different" });
         expect(yield* Queue.take(listening)).toBe(2);
         expect(yield* Queue.take(listening)).toBe(3);
 
