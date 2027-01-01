@@ -16,12 +16,24 @@ import { TTS } from "@livekit/agents-plugin-elevenlabs";
 import type { VoiceSettings } from "@livekit/agents-plugin-elevenlabs";
 import { AudioStream } from "@livekit/rtc-node";
 import type { LocalAudioTrack, RemoteAudioTrack } from "@livekit/rtc-node";
-import { Context, Deferred, Effect, Redacted, Schema, Stream } from "effect";
+import {
+  Cause,
+  Context,
+  Deferred,
+  Effect,
+  Option,
+  Queue,
+  Redacted,
+  Schema,
+  Stream,
+} from "effect";
 
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import { SttProvider, TtsProvider } from "./ports.js";
 import { speechWords } from "./speech-words.js";
+import { TimingReply } from "./timing-reply.js";
+import { VoiceTiming } from "./timing.js";
 
 export interface SpeechOptions {
   readonly recognitionKey: Redacted.Redacted;
@@ -205,12 +217,19 @@ export const flux = (
               yield* Effect.promise(() => provider.close());
             })
           );
+
+          const timing = Option.getOrUndefined(
+            yield* Effect.serviceOption(VoiceTiming)
+          );
+
+          const loudness = timing?.loudness();
           const frames = new AudioStream(track, 16_000, 1);
 
           const pump = Stream.fromAsyncIterable(frames, recognition).pipe(
             Stream.runForEach((frame) =>
               Effect.try({
                 try: () => {
+                  loudness?.push(frame.data, frame.sampleRate, frame.channels);
                   stream.pushFrame(frame);
                 },
                 catch: recognition,
@@ -279,21 +298,49 @@ export const elevenLabs = (options: SpeechOptions) =>
             failure ??= synthesis();
           });
 
+          const buffer = yield* Queue.unbounded<string, Cause.Done>();
+          const inputFailure = yield* Deferred.make<never, CallRefused>();
+
           yield* Effect.addFinalizer(() =>
-            Effect.promise(() => provider.close())
+            Effect.promise(() => provider.close()).pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  Queue.endUnsafe(buffer);
+                })
+              )
+            )
           );
 
-          yield* connect(() => {
+          const timing = Option.getOrUndefined(
+            yield* Effect.serviceOption(VoiceTiming)
+          );
+
+          const replyId = Option.getOrUndefined(
+            yield* Effect.serviceOption(TimingReply)
+          );
+
+          yield* text.pipe(
+            Stream.runForEach((chunk) => Queue.offer(buffer, chunk)),
+            Effect.andThen(Queue.end(buffer)),
+            Effect.onError((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.void
+                : Deferred.failCause(inputFailure, cause)
+            ),
+            Effect.forkScoped
+          );
+
+          const opening = connect(() => {
             const connection = provider.currentConnection();
 
-            const opening = Effect.tryPromise({
+            const connecting = Effect.tryPromise({
               try: () => connection,
               catch: synthesis,
             });
 
-            return opening.pipe(
+            return connecting.pipe(
               Effect.onInterrupt(() =>
-                opening.pipe(
+                connecting.pipe(
                   Effect.flatMap((opened) =>
                     Effect.promise(() => opened.close())
                   ),
@@ -304,16 +351,22 @@ export const elevenLabs = (options: SpeechOptions) =>
             );
           }, synthesis);
 
+          yield* Effect.raceFirst(opening, Deferred.await(inputFailure));
+
+          if (Deferred.isDoneUnsafe(inputFailure)) {
+            return yield* Deferred.await(inputFailure);
+          }
+
+          if (replyId !== undefined) {
+            timing?.ttsConnected(replyId);
+          }
+
           const stream = provider.stream({ connOptions });
           const signal = yield* Effect.abortSignal;
-          const inputFailure = yield* Deferred.make<never, CallRefused>();
 
           const input = Stream.toReadableStreamWith(
-            text.pipe(
-              Stream.tapError((problem) =>
-                Deferred.fail(inputFailure, problem)
-              ),
-              Stream.catchTag("CallRefused", () => Stream.empty)
+            Stream.fromQueue(buffer).pipe(
+              Stream.takeWhile(() => !Deferred.isDoneUnsafe(inputFailure))
             ),
             Context.empty(),
             { signal }

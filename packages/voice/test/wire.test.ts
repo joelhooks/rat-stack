@@ -4,16 +4,30 @@ import {
   DEFAULT_API_CONNECT_OPTIONS,
 } from "@livekit/agents";
 import { AudioFrame, AudioSource, LocalAudioTrack } from "@livekit/rtc-node";
-import { Deferred, Effect, Fiber, Schedule, Stream } from "effect";
+import {
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Queue,
+  Redacted,
+  Schedule,
+  Stream,
+} from "effect";
 import { TestClock } from "effect/testing";
 
+import type { TimingEvent, Transcript } from "../src/contracts.js";
 import { converse } from "../src/conversation.js";
 import { heardText } from "../src/history.js";
 import {
   CallRefused,
+  LlmProvider,
   makePrompt,
   openCall,
   SttProvider,
+  TtsProvider,
+  voiceTiming,
 } from "../src/index.js";
 import { lipLine } from "../src/lip-line.js";
 import { elevenLabs, flux } from "../src/livekit.js";
@@ -164,6 +178,7 @@ it.live(
         .pipe(Stream.runDrain, Effect.forkScoped);
 
       yield* Deferred.await(started);
+      yield* wire.synthesisConnected;
       yield* Fiber.interrupt(reply);
       yield* wire.synthesisClosed;
       expect(yield* Deferred.await(stopped)).toBe(true);
@@ -178,7 +193,11 @@ it.live(
 
       const text = Stream.concat(
         Stream.succeed("OK."),
-        Stream.fail(new CallRefused({ reason: "model" }))
+        Stream.fromEffect(
+          wire.synthesisConnected.pipe(
+            Effect.andThen(Effect.fail(new CallRefused({ reason: "model" })))
+          )
+        )
       );
 
       const audio: Uint8Array[] = [];
@@ -339,5 +358,532 @@ it.live(
           }),
         ]
       );
+    })
+);
+
+const parallelConversation = {
+  greeting: "Ready.",
+  revision: () => "1",
+  clock: () => "now",
+  prompt: makePrompt("Example", []),
+};
+
+it.live(
+  "buffers chunks emitted before ElevenLabs connects and drains them in exact order with zero words dropped",
+  () =>
+    Effect.gen(function* modelFasterThanConnect() {
+      const wire = yield* speechWire;
+      const events: (typeof TimingEvent.Type)[] = [];
+      const listening = yield* Queue.unbounded<number>();
+      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const preConnectBuffered = yield* Deferred.make<boolean>();
+      const allowTail = yield* Deferred.make<boolean>();
+
+      const studio = recordingStudio({
+        admitted: call,
+        onOutput: (event, id) => {
+          if (event === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+        },
+      });
+
+      yield* Effect.gen(function* run() {
+        const session = yield* openCall(call, config);
+
+        const worker = yield* converse(session, parallelConversation).pipe(
+          Effect.provideService(SttProvider, {
+            listen: () => Stream.fromQueue(input),
+          }),
+          Effect.provideService(TtsProvider, elevenLabs(wire.options)),
+          Effect.provideService(LlmProvider, {
+            generate: () =>
+              Stream.concat(
+                Stream.fromIterable([
+                  "First chunk one, ",
+                  "second chunk two, ",
+                  "third chunk three. ",
+                ]).pipe(
+                  Stream.onEnd(Deferred.succeed(preConnectBuffered, true))
+                ),
+                Stream.fromEffect(
+                  Deferred.await(allowTail).pipe(
+                    Effect.as("Fourth chunk after connect.")
+                  )
+                )
+              ),
+          }),
+          Effect.forkScoped
+        );
+
+        expect(yield* Queue.take(listening)).toBe(1);
+        wire.holdUpgrade(true);
+
+        yield* Queue.offer(input, { event: "final", text: "Count to four." });
+        yield* wire.opening;
+        yield* Deferred.await(preConnectBuffered);
+
+        expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(false);
+        wire.acceptUpgrade();
+        yield* Deferred.succeed(allowTail, true);
+        expect(yield* Queue.take(listening)).toBe(2);
+
+        yield* session.close();
+        yield* Fiber.join(worker);
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            studio.layer,
+            voiceTiming((e) => {
+              events.push(e);
+            })
+          )
+        )
+      );
+
+      expect(wire.inputs.slice(1).join(" ")).toBe(
+        "First chunk one, second chunk two, third chunk three. Fourth chunk after connect."
+      );
+      expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(true);
+      expect(wire.state().activeSynthesis).toBe(0);
+
+      const modelEvent = events.find(
+        (e) => e.kind === "model" && e.replyId === 2
+      );
+
+      const voiceEvent = events.find(
+        (e) => e.kind === "voice" && e.replyId === 2
+      );
+
+      expect(modelEvent).toBeDefined();
+      expect(voiceEvent).toBeDefined();
+
+      if (modelEvent?.kind === "model" && voiceEvent?.kind === "voice") {
+        expect(modelEvent.eager).toBe(false);
+        expect(voiceEvent.eager).toBe(false);
+        expect(modelEvent.modelRequestMs).toBeLessThanOrEqual(
+          voiceEvent.ttsConnectedMs ?? -1
+        );
+      }
+    })
+);
+
+for (const mode of ["error", "timeout"] as const) {
+  it.effect(
+    `model ${mode} while ElevenLabs is connecting reports model reason, aborts TTS and keeps the call alive`,
+    () =>
+      Effect.gen(function* modelFaultWhileConnecting() {
+        const wire = yield* speechWire;
+        const listening = yield* Queue.unbounded<number>();
+        const input = yield* Queue.unbounded<typeof Transcript.Type>();
+        const started = yield* Deferred.make<boolean>();
+        const stopped = yield* Deferred.make<boolean>();
+        const failNow = yield* Deferred.make<boolean>();
+
+        const studio = recordingStudio({
+          admitted: call,
+          onOutput: (event, id) => {
+            if (event === "listening") {
+              Queue.offerUnsafe(listening, id);
+            }
+          },
+        });
+
+        yield* Effect.gen(function* run() {
+          const session = yield* openCall(call, config);
+
+          const worker = yield* converse(session, {
+            ...parallelConversation,
+            modelIdleTimeoutMs: 120,
+          }).pipe(
+            Effect.provideService(SttProvider, {
+              listen: () => Stream.fromQueue(input),
+            }),
+            Effect.provideService(TtsProvider, elevenLabs(wire.options)),
+            Effect.provideService(LlmProvider, {
+              generate: (prompt) => {
+                if (prompt.tail.turn === "First") {
+                  return mode === "error"
+                    ? Stream.fromEffect(
+                        Deferred.await(failNow).pipe(
+                          Effect.andThen(
+                            Effect.fail(
+                              new CallRefused({
+                                reason: "model",
+                                errorType: "HttpError",
+                              })
+                            )
+                          )
+                        )
+                      ).pipe(
+                        Stream.onStart(Deferred.succeed(started, true)),
+                        Stream.ensuring(Deferred.succeed(stopped, true))
+                      )
+                    : Stream.never.pipe(
+                        Stream.onStart(Deferred.succeed(started, true)),
+                        Stream.ensuring(Deferred.succeed(stopped, true))
+                      );
+                }
+
+                return Stream.succeed("Recovered.");
+              },
+            }),
+            Effect.forkScoped
+          );
+
+          expect(yield* Queue.take(listening)).toBe(1);
+          wire.holdUpgrade(true);
+
+          yield* Queue.offer(input, { event: "final", text: "First" });
+          yield* wire.opening;
+          yield* Deferred.await(started);
+
+          yield* mode === "error"
+            ? Deferred.succeed(failNow, true)
+            : TestClock.adjust(120);
+
+          expect(yield* Queue.take(listening)).toBe(2);
+          expect(yield* wire.abandoned).toBe(true);
+          expect(yield* Deferred.await(stopped)).toBe(true);
+          expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+            replyId: 2,
+            outcome: "failed",
+            reason: "model",
+            errorType: mode === "error" ? "HttpError" : "TimeoutException",
+            playedMs: 0,
+          });
+          expect(wire.state().activeSynthesis).toBe(0);
+
+          wire.holdUpgrade(false);
+          yield* Queue.offer(input, { event: "final", text: "Second" });
+          expect(yield* Queue.take(listening)).toBe(3);
+          expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+            replyId: 3,
+            outcome: "finished",
+          });
+          expect(wire.inputs.at(-1)).toBe("Recovered.");
+          expect(wire.state().activeSynthesis).toBe(0);
+
+          yield* session.close();
+          yield* Fiber.join(worker);
+        }).pipe(Effect.provide(studio.layer));
+      })
+  );
+}
+
+for (const mode of ["refused", "timeout"] as const) {
+  it.effect(
+    `TTS connect ${mode} while model is starting reports synthesis reason, interrupts model and keeps the call alive`,
+    () =>
+      Effect.gen(function* ttsFaultWhileModelStarting() {
+        const wire = yield* speechWire;
+        const listening = yield* Queue.unbounded<number>();
+        const input = yield* Queue.unbounded<typeof Transcript.Type>();
+        const started = yield* Deferred.make<boolean>();
+        const stopped = yield* Deferred.make<boolean>();
+
+        const studio = recordingStudio({
+          admitted: call,
+          onOutput: (event, id) => {
+            if (event === "listening") {
+              Queue.offerUnsafe(listening, id);
+            }
+          },
+        });
+
+        yield* Effect.gen(function* run() {
+          const session = yield* openCall(call, config);
+
+          const worker = yield* converse(session, {
+            ...parallelConversation,
+            modelIdleTimeoutMs: DEFAULT_API_CONNECT_OPTIONS.timeoutMs + 5000,
+          }).pipe(
+            Effect.provideService(SttProvider, {
+              listen: () => Stream.fromQueue(input),
+            }),
+            Effect.provideService(TtsProvider, elevenLabs(wire.options)),
+            Effect.provideService(LlmProvider, {
+              generate: (prompt) =>
+                prompt.tail.turn === "First"
+                  ? Stream.concat(
+                      Stream.succeed("Partial chunk."),
+                      Stream.never
+                    ).pipe(
+                      Stream.onStart(Deferred.succeed(started, true)),
+                      Stream.ensuring(Deferred.succeed(stopped, true))
+                    )
+                  : Stream.succeed("Recovered."),
+            }),
+            Effect.forkScoped
+          );
+
+          expect(yield* Queue.take(listening)).toBe(1);
+
+          if (mode === "refused") {
+            wire.refuseNextUpgrade();
+          } else {
+            wire.holdUpgrade(true);
+          }
+
+          yield* Queue.offer(input, { event: "final", text: "First" });
+          yield* Deferred.await(started);
+
+          if (mode === "timeout") {
+            yield* wire.opening;
+            yield* TestClock.adjust(DEFAULT_API_CONNECT_OPTIONS.timeoutMs);
+          }
+
+          expect(yield* Queue.take(listening)).toBe(2);
+
+          if (mode === "timeout") {
+            expect(yield* wire.abandoned).toBe(true);
+          }
+
+          expect(yield* Deferred.await(stopped)).toBe(true);
+          expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+            replyId: 2,
+            outcome: "failed",
+            reason: "synthesis",
+            playedMs: 0,
+          });
+          expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(
+            false
+          );
+          expect(wire.state().activeSynthesis).toBe(0);
+
+          wire.holdUpgrade(false);
+          yield* Queue.offer(input, { event: "final", text: "Second" });
+          expect(yield* Queue.take(listening)).toBe(3);
+          expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+            replyId: 3,
+            outcome: "finished",
+          });
+          expect(wire.inputs.at(-1)).toBe("Recovered.");
+          expect(wire.state().activeSynthesis).toBe(0);
+
+          yield* session.close();
+          yield* Fiber.join(worker);
+        }).pipe(Effect.provide(studio.layer));
+      })
+  );
+}
+
+it.live(
+  "caller talking on (TurnResumed) while both model and TTS are starting cancels both with zero audio and zero draft history",
+  () =>
+    Effect.gen(function* bargeInWhileBothStarting() {
+      const wire = yield* speechWire;
+      const events: (typeof TimingEvent.Type)[] = [];
+      const listening = yield* Queue.unbounded<number>();
+      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const draftEmitted = yield* Deferred.make<boolean>();
+      const modelStopped = yield* Deferred.make<boolean>();
+      const seenMessages: unknown[] = [];
+
+      const studio = recordingStudio({
+        admitted: call,
+        onOutput: (event, id) => {
+          if (event === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+        },
+      });
+
+      yield* Effect.gen(function* run() {
+        const session = yield* openCall(call, config);
+
+        const worker = yield* converse(session, parallelConversation).pipe(
+          Effect.provideService(SttProvider, {
+            listen: () => Stream.fromQueue(input),
+          }),
+          Effect.provideService(TtsProvider, elevenLabs(wire.options)),
+          Effect.provideService(LlmProvider, {
+            generate: (prompt) => {
+              seenMessages.push(Redacted.value(prompt.messages));
+
+              if (prompt.tail.turn === "Wait a second") {
+                return Stream.concat(
+                  Stream.succeed("DRAFT_NEVER_IN_HISTORY"),
+                  Stream.fromEffect(
+                    Deferred.succeed(draftEmitted, true).pipe(
+                      Effect.andThen(Effect.never)
+                    )
+                  )
+                ).pipe(Stream.ensuring(Deferred.succeed(modelStopped, true)));
+              }
+
+              return Stream.succeed("Real answer.");
+            },
+          }),
+          Effect.forkScoped
+        );
+
+        expect(yield* Queue.take(listening)).toBe(1);
+        wire.holdUpgrade(true);
+
+        yield* Queue.offer(input, { event: "eager", text: "Wait a second" });
+        yield* wire.opening;
+        yield* Deferred.await(draftEmitted);
+
+        yield* Queue.offer(input, {
+          event: "resumed",
+          text: "Wait a second I meant",
+        });
+        expect(yield* Queue.take(listening)).toBe(2);
+        expect(yield* wire.abandoned).toBe(true);
+        expect(yield* Deferred.await(modelStopped)).toBe(true);
+        expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(false);
+
+        wire.holdUpgrade(false);
+        yield* Queue.offer(input, {
+          event: "final",
+          text: "Wait a second I meant hello.",
+        });
+        expect(yield* Queue.take(listening)).toBe(3);
+
+        yield* session.close();
+        yield* Fiber.join(worker);
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            studio.layer,
+            voiceTiming((e) => {
+              events.push(e);
+            })
+          )
+        )
+      );
+
+      expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(false);
+      expect(JSON.stringify(seenMessages.at(-1))).not.toContain(
+        "DRAFT_NEVER_IN_HISTORY"
+      );
+      expect(wire.state().activeSynthesis).toBe(0);
+
+      const draftVoice = events.find(
+        (e) => e.kind === "voice" && e.replyId === 2
+      );
+
+      expect(draftVoice).not.toHaveProperty("ttsFirstFrameMs");
+    })
+);
+
+it.live(
+  "keeps eager ElevenLabs draft silent until matching final commits and drops discarded draft with zero audio or history",
+  () =>
+    Effect.gen(function* silentEagerUntilCommit() {
+      const wire = yield* speechWire;
+      const events: (typeof TimingEvent.Type)[] = [];
+      const listening = yield* Queue.unbounded<number>();
+      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const seenMessages: unknown[] = [];
+      const discardedStarted = yield* Deferred.make<boolean>();
+
+      const studio = recordingStudio({
+        admitted: call,
+        onOutput: (event, id) => {
+          if (event === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+        },
+      });
+
+      yield* Effect.gen(function* run() {
+        const session = yield* openCall(call, config);
+
+        const worker = yield* converse(session, parallelConversation).pipe(
+          Effect.provideService(SttProvider, {
+            listen: () => Stream.fromQueue(input),
+          }),
+          Effect.provideService(TtsProvider, elevenLabs(wire.options)),
+          Effect.provideService(LlmProvider, {
+            generate: (prompt) => {
+              seenMessages.push(Redacted.value(prompt.messages));
+
+              if (prompt.tail.turn === "Matching draft") {
+                return Stream.succeed("Committed draft.");
+              }
+
+              if (prompt.tail.turn === "Discarded draft") {
+                return Stream.succeed("DISCARDED_DRAFT_TEXT").pipe(
+                  Stream.onEnd(Deferred.succeed(discardedStarted, true))
+                );
+              }
+
+              return Stream.succeed("Final replacement.");
+            },
+          }),
+          Effect.forkScoped
+        );
+
+        expect(yield* Queue.take(listening)).toBe(1);
+
+        yield* Queue.offer(input, { event: "eager", text: "Matching draft" });
+        yield* wire.prepared;
+        expect(session.status().phase).toBe("prepared");
+        expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(false);
+        expect(
+          events.some(
+            (e) =>
+              e.kind === "voice" &&
+              e.replyId === 2 &&
+              e.ttsFirstFrameMs !== undefined
+          )
+        ).toBe(false);
+
+        yield* Queue.offer(input, { event: "final", text: "Matching draft" });
+        expect(yield* Queue.take(listening)).toBe(2);
+        expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(true);
+
+        yield* Queue.offer(input, { event: "eager", text: "Discarded draft" });
+        yield* Deferred.await(discardedStarted);
+        expect(studio.frames.some(({ replyId }) => replyId === 3)).toBe(false);
+
+        yield* Queue.offer(input, { event: "final", text: "Actual final" });
+        expect(yield* Queue.take(listening)).toBe(3);
+        expect(yield* Queue.take(listening)).toBe(4);
+
+        yield* session.close();
+        yield* Fiber.join(worker);
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            studio.layer,
+            voiceTiming((e) => {
+              events.push(e);
+            })
+          )
+        )
+      );
+
+      expect(studio.frames.some(({ replyId }) => replyId === 3)).toBe(false);
+      expect(studio.frames.some(({ replyId }) => replyId === 4)).toBe(true);
+      expect(JSON.stringify(seenMessages.at(-1))).not.toContain(
+        "DISCARDED_DRAFT_TEXT"
+      );
+
+      const committedVoice = events.find(
+        (e) => e.kind === "voice" && e.replyId === 2
+      );
+
+      const discardedVoice = events.find(
+        (e) => e.kind === "voice" && e.replyId === 3
+      );
+
+      const replacementVoice = events.find(
+        (e) => e.kind === "voice" && e.replyId === 4
+      );
+
+      expect(committedVoice?.kind === "voice" && committedVoice.eager).toBe(
+        true
+      );
+      expect(
+        committedVoice?.kind === "voice" && committedVoice.ttsFirstFrameMs
+      ).toBeDefined();
+      expect(discardedVoice).not.toHaveProperty("ttsFirstFrameMs");
+      expect(replacementVoice?.kind === "voice" && replacementVoice.eager).toBe(
+        false
+      );
+      expect(wire.state().activeSynthesis).toBe(0);
     })
 );

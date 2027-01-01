@@ -201,3 +201,60 @@ export const Status = Schema.Struct({
   replyId: Schema.Natural,
   verified: Schema.Boolean,
 });
+
+const timingMs = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 2_147_483_647 })
+);
+
+const peakLevel = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 32_767 })
+);
+
+export const RecognitionTiming = Schema.Struct({
+  kind: Schema.Literal("recognition"),
+  speechStartMs: timingMs,
+  firstTextMs: Schema.optionalKey(timingMs),
+  eagerMs: Schema.optionalKey(timingMs),
+  lastLoudFrameMs: Schema.optionalKey(timingMs),
+  finalMs: timingMs,
+  eager: Schema.Boolean,
+});
+
+export const ModelTiming = Schema.Struct({
+  kind: Schema.Literal("model"),
+  replyId: positive,
+  eager: Schema.Boolean,
+  modelRequestMs: timingMs,
+  modelFirstWordMs: Schema.optionalKey(timingMs),
+});
+
+export const TtsTiming = Schema.Struct({
+  kind: Schema.Literal("voice"),
+  replyId: positive,
+  eager: Schema.Boolean,
+  ttsFirstTextMs: Schema.optionalKey(timingMs),
+  ttsConnectedMs: Schema.optionalKey(timingMs),
+  ttsFirstAudioMs: Schema.optionalKey(timingMs),
+  ttsFirstFrameMs: Schema.optionalKey(timingMs),
+});
+
+export const LoudnessTiming = Schema.Struct({
+  kind: Schema.Literal("loudness"),
+  atMs: timingMs,
+  peak: peakLevel,
+  lastLoudFrameMs: Schema.optionalKey(timingMs),
+});
+
+export const GreetingTiming = Schema.Struct({
+  kind: Schema.Literal("greeting"),
+  greetingStartMs: timingMs,
+  greetingEndMs: timingMs,
+});
+
+export const TimingEvent = Schema.Union([
+  RecognitionTiming,
+  ModelTiming,
+  TtsTiming,
+  LoudnessTiming,
+  GreetingTiming,
+]);
