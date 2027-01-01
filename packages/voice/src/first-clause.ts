@@ -33,11 +33,7 @@ const mergeFallbackTokens = (tokens: readonly string[]): string[] => {
     merged.push(combined);
   }
 
-  if (carry) {
-    merged.push(carry);
-  }
-
-  return merged;
+  return carry ? [...merged, carry] : merged;
 };
 
 class FirstClauseSentenceTokenizer extends tokenize.SentenceTokenizer {
@@ -53,9 +49,7 @@ class FirstClauseSentenceTokenizer extends tokenize.SentenceTokenizer {
     const cut = findFirstClauseCut(text, this.#options);
 
     if (cut === -1) {
-      const trimmed = text.trim();
-
-      return trimmed ? [trimmed] : [];
+      return text.trim() ? [text.trim()] : [];
     }
 
     const first = text.slice(0, cut).trim();
@@ -68,8 +62,8 @@ class FirstClauseSentenceTokenizer extends tokenize.SentenceTokenizer {
     return first ? [first, ...tail] : tail;
   }
 
-  override stream(language?: string): tokenize.SentenceStream {
-    return new FirstClauseStream(this.#base, language, this.#options);
+  override stream(): tokenize.SentenceStream {
+    return new FirstClauseStream(this.#base, this.#options);
   }
 }
 

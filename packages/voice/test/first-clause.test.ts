@@ -119,18 +119,76 @@ it("supports semicolon, colon, em-dash, and spaced hyphen clause boundaries with
 });
 
 it.live(
-  "flushes a short first sentence normally at sentence end without waiting for the clause minimum",
+  "holds short first sentences under the unified minimum until a later boundary meets it and flushes short whole replies at endInput",
   () =>
-    Effect.gen(function* shortFirstSentence() {
-      const { stream, tokens, settle, finish } = yield* openObserved();
+    Effect.gen(function* shortFirstSentences() {
+      const yeah = yield* openObserved();
+      yeah.stream.pushText("Yeah. ");
+      yield* yeah.settle;
+      expect(yeah.tokens).toEqual([]);
+      yeah.stream.pushText("I hear you loud and clear, ");
+      yield* yeah.settle;
+      expect(yeah.tokens).toEqual(["Yeah. I hear you loud and clear,"]);
+      yeah.stream.pushText("and this line sounds way better than yesterday.");
+      expect(yield* yeah.finish).toEqual([
+        "Yeah. I hear you loud and clear,",
+        "and this line sounds way better than yesterday.",
+      ]);
 
-      stream.pushText("Got it. ");
-      yield* settle;
-      expect(tokens).toEqual(["Got it."]);
+      const ohRight = yield* openObserved();
+      ohRight.stream.pushText("Oh. ");
+      yield* ohRight.settle;
+      expect(ohRight.tokens).toEqual([]);
+      ohRight.stream.pushText("Right. ");
+      yield* ohRight.settle;
+      expect(ohRight.tokens).toEqual([]);
+      ohRight.stream.pushText("That one is still waiting for the other desk, ");
+      yield* ohRight.settle;
+      expect(ohRight.tokens).toEqual([
+        "Oh. Right. That one is still waiting for the other desk,",
+      ]);
+      ohRight.stream.pushText("so give it a minute.");
+      expect(yield* ohRight.finish).toEqual([
+        "Oh. Right. That one is still waiting for the other desk,",
+        "so give it a minute.",
+      ]);
 
-      stream.pushText("Let me check that for you.");
+      const laughsNo = yield* openObserved();
+      laughsNo.stream.pushText("[laughs] No. ");
+      yield* laughsNo.settle;
+      expect(laughsNo.tokens).toEqual([]);
+      laughsNo.stream.pushText("That is not what I meant at all, ");
+      yield* laughsNo.settle;
+      expect(laughsNo.tokens).toEqual([
+        "[laughs] No. That is not what I meant at all,",
+      ]);
+      laughsNo.stream.pushText("and you know it.");
+      expect(yield* laughsNo.finish).toEqual([
+        "[laughs] No. That is not what I meant at all,",
+        "and you know it.",
+      ]);
 
-      expect(yield* finish).toEqual(["Got it.", "Let me check that for you."]);
+      const shortOnly = yield* openObserved();
+      shortOnly.stream.pushText("No.");
+      yield* shortOnly.settle;
+      expect(shortOnly.tokens).toEqual([]);
+      expect(yield* shortOnly.finish).toEqual(["No."]);
+    })
+);
+
+it.live(
+  "preserves bracket tags with internal sentence punctuation in later sentences handed to blingfire",
+  () =>
+    Effect.gen(function* tailBracketCarry() {
+      const stream = yield* openObserved();
+      stream.stream.pushText(
+        "Yeah, that makes total sense, and honestly [pause. Wait a second] we should keep going. Third sentence here."
+      );
+      expect(yield* stream.finish).toEqual([
+        "Yeah, that makes total sense,",
+        "and honestly [pause. Wait a second] we should keep going.",
+        "Third sentence here.",
+      ]);
     })
 );
 
