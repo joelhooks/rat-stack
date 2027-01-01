@@ -26,3 +26,6 @@ allowBuilds:
   msgpackr-extract: true
   protobufjs: true
   workerd: true
+
+patchedDependencies:
+  "@livekit/agents-plugin-elevenlabs@1.12.1": packages/voice/patches/@livekit__agents-plugin-elevenlabs@1.12.1.patch

@@ -206,6 +206,9 @@ overrides:
   '@redis/client>@opentelemetry/api': '-'
   kysely: 0.29.9
 
+patchedDependencies:
+  '@livekit/agents-plugin-elevenlabs@1.12.1': 74019e4cf1ef72b1068c731df524742485e76bb0b5927e48340f69eb29121740
+
 importers:
 
   .:
@@ -2190,7 +2193,7 @@ importers:
         version: 1.12.1(@livekit/agents@1.12.1(@aws-sdk/credential-provider-node@3.972.83)(@livekit/rtc-node@1.2.4)(@smithy/signature-v4@5.7.2)(@types/node@24.19.4)(typescript@7.1.2)(zod@4.6.5))(@livekit/rtc-node@1.2.4)
       '@livekit/agents-plugin-elevenlabs':
         specifier: 1.12.1
-        version: 1.12.1(@livekit/agents@1.12.1(@aws-sdk/credential-provider-node@3.972.83)(@livekit/rtc-node@1.2.4)(@smithy/signature-v4@5.7.2)(@types/node@24.19.4)(typescript@7.1.2)(zod@4.6.5))(@livekit/rtc-node@1.2.4)
+        version: 1.12.1(patch_hash=74019e4cf1ef72b1068c731df524742485e76bb0b5927e48340f69eb29121740)(@livekit/agents@1.12.1(@aws-sdk/credential-provider-node@3.972.83)(@livekit/rtc-node@1.2.4)(@smithy/signature-v4@5.7.2)(@types/node@24.19.4)(typescript@7.1.2)(zod@4.6.5))(@livekit/rtc-node@1.2.4)
       '@livekit/rtc-node':
         specifier: 1.2.4
         version: 1.2.4
@@ -8004,7 +8007,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents-plugin-elevenlabs@1.12.1(@livekit/agents@1.12.1(@aws-sdk/credential-provider-node@3.972.83)(@livekit/rtc-node@1.2.4)(@smithy/signature-v4@5.7.2)(@types/node@24.19.4)(typescript@7.1.2)(zod@4.6.5))(@livekit/rtc-node@1.2.4)':
+  '@livekit/agents-plugin-elevenlabs@1.12.1(patch_hash=74019e4cf1ef72b1068c731df524742485e76bb0b5927e48340f69eb29121740)(@livekit/agents@1.12.1(@aws-sdk/credential-provider-node@3.972.83)(@livekit/rtc-node@1.2.4)(@smithy/signature-v4@5.7.2)(@types/node@24.19.4)(typescript@7.1.2)(zod@4.6.5))(@livekit/rtc-node@1.2.4)':
     dependencies:
       '@livekit/agents': 1.12.1(@aws-sdk/credential-provider-node@3.972.83)(@livekit/rtc-node@1.2.4)(@smithy/signature-v4@5.7.2)(@types/node@24.19.4)(typescript@7.1.2)(zod@4.6.5)
       '@livekit/mutex': 1.1.1

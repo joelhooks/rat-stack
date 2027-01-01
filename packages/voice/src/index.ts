@@ -35,6 +35,8 @@ export type { Batch } from "./ports.js";
 
 export { claimBody } from "./admission.js";
 
+export type { History, HistoryEntry, Prompt } from "./prompt.js";
+
 export { promptBuilder as makePrompt } from "./prompt.js";
 
 export { tagRouter as makeTagRouter } from "./expressive-tags.js";

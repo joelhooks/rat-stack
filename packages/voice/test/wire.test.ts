@@ -8,17 +8,78 @@ import { Deferred, Effect, Fiber, Schedule, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
 import { converse } from "../src/conversation.js";
+import { heardText } from "../src/history.js";
 import {
   CallRefused,
   makePrompt,
   openCall,
   SttProvider,
 } from "../src/index.js";
+import { lipLine } from "../src/lip-line.js";
 import { elevenLabs, flux } from "../src/livekit.js";
 import { speechWords } from "../src/speech-words.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config } from "./fixture.js";
+import { readPacket } from "./lip-packet.js";
 import { speechWire, tone } from "./wire.js";
+
+const splitDialogue = Effect.gen(function* splitDialogue() {
+  const wire = yield* speechWire;
+  wire.sendDialogueNext([
+    [100],
+    [700, "First second thr"],
+    [350, "ee [lau"],
+    [100],
+    [500, "ghs] four."],
+  ]);
+
+  return yield* elevenLabs(wire.options)
+    .synthesize(config.tts, Stream.succeed("First second three [laughs] four."))
+    .pipe(Stream.runCollect);
+});
+
+it.live("cut history follows the dialogue clock across alignment resets", () =>
+  Effect.gen(function* history() {
+    const frames = yield* splitDialogue;
+    const words = frames.flatMap((frame) => frame.words);
+
+    const heard = (playedMs: number) =>
+      heardText(
+        { id: 1, captions: "First second three four.", words },
+        { replyId: 1, outcome: "cut", playedMs }
+      );
+
+    expect(heard(949)).toBe("First second");
+    expect(heard(950)).toBe("First second three");
+    expect(heard(1649)).toBe("First second three");
+    expect(heard(1650)).toBe("First second three four.");
+  })
+);
+
+it.live(
+  "Lip Kit 4 reaches the final cue across dialogue alignment resets",
+  () =>
+    Effect.gen(function* lips() {
+      const frames = yield* splitDialogue;
+
+      const packets = [...lipLine().messages([...frames, null], "peer")].map(
+        readPacket
+      );
+
+      const cues = packets.flatMap((packet) => packet.words ?? []);
+
+      expect(cues.map(([start, end]) => [start, end])).toEqual([
+        [0, 300],
+        [300, 650],
+        [650, 950],
+        [950, 1400],
+        [1400, 1650],
+      ]);
+      expect(cues[3]?.[2]).toEqual([]);
+      expect(cues[4]?.[2].length).toBeGreaterThan(0);
+      expect(packets.at(-1)?.end).toBe(1);
+    })
+);
 
 const localTrack = Effect.gen(function* localTrack() {
   const source = yield* Effect.acquireRelease(

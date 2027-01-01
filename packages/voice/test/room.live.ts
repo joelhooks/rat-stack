@@ -1,3 +1,4 @@
+import { NodeHttpServer } from "@effect/platform-node";
 import { assert, expect, it } from "@effect/vitest";
 import {
   AudioFrame,
@@ -17,9 +18,18 @@ import {
   Effect,
   Fiber,
   Option,
+  Queue,
   Random,
+  Redacted,
   Stream,
 } from "effect";
+import {
+  HttpClient,
+  HttpClientRequest,
+  HttpServer,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { TestClock } from "effect/testing";
 import { AccessToken } from "livekit-server-sdk";
 
@@ -144,6 +154,25 @@ const connectPair = Effect.fnUntraced(function* connectPair(
 });
 
 const pair = connectPair(true);
+
+it.live("rejects a zero subscription timeout before publishing audio", () =>
+  Effect.gen(function* invalidSubscriptionTimeout() {
+    const { binding } = yield* pair;
+
+    const result = yield* liveKitTransport({
+      ...binding,
+      subscriptionTimeoutMs: 0,
+    }).pipe(
+      Effect.match({
+        onSuccess: () => "accepted",
+        onFailure: ({ reason }) => reason,
+      })
+    );
+
+    expect(result).toBe("invalid");
+    expect(binding.room.localParticipant?.trackPublications.size).toBe(0);
+  })
+);
 
 for (const action of ["timeout", "close"]) {
   it.effect(
@@ -503,4 +532,176 @@ it.live(
       expect(binding.room.remoteParticipants.size).toBe(1);
       expect(transport.connected()).toBe(false);
     })
+);
+
+const user = (content: string) => ({ role: "user", content });
+
+const assistant = (content: string) => ({ role: "assistant", content });
+
+const modelWire = Effect.gen(function* modelWire() {
+  const seen: unknown[] = [];
+
+  const replies = [
+    "Discarded.",
+    "[laughs] Good.",
+    "Now later.",
+    "Silent.",
+    "OK.",
+  ];
+
+  const requested = yield* Deferred.make<boolean>();
+
+  yield* HttpServer.serveEffect(
+    Effect.gen(function* respond() {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      seen.push(yield* request.json);
+
+      if (seen.length === 3) {
+        yield* Deferred.succeed(requested, true);
+      }
+
+      return HttpServerResponse.text(replies[seen.length - 1] ?? "");
+    })
+  );
+
+  const client = yield* HttpClient.HttpClient;
+
+  const model = LlmProvider.of({
+    generate: ({ messages }) =>
+      Stream.fromEffect(
+        client
+          .execute(
+            HttpClientRequest.post("/chat").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                messages: Redacted.value(messages),
+              })
+            )
+          )
+          .pipe(
+            Effect.flatMap((response) => response.text),
+            Effect.orDie
+          )
+      ),
+  });
+
+  return { model, seen, requested: Deferred.await(requested) };
+});
+
+it.live(
+  "sends only committed caller turns and heard speech to the next model request",
+  () =>
+    Effect.gen(function* history() {
+      const { model, seen, requested } = yield* modelWire;
+      const wire = yield* speechWire;
+      wire.setOpeningSamples(3200);
+      wire.setReplySamples(3200);
+      const { binding, request, outbound } = yield* pair;
+      const listening = yield* Queue.unbounded<number>();
+      const audible = yield* Deferred.make<boolean>();
+      let playing = 0;
+
+      const studio = recordingStudio({
+        onOutput: (event, id) => {
+          if (event === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+
+          if (event === "speaking") {
+            playing = id;
+          }
+        },
+      });
+
+      const { session, run } = yield* openLiveKitCall(
+        binding,
+        request,
+        config,
+        wire.options
+      ).pipe(Effect.provide(studio.layer));
+
+      const { input } = yield* outbound;
+      let samples = 0;
+
+      yield* Stream.fromAsyncIterable(
+        new AudioStream(input, 16_000, 1),
+        () => new Error("Audio input failed")
+      ).pipe(
+        Stream.runForEach(({ data }) =>
+          Effect.sync(() => {
+            if (playing === 4 && tonePowerFraction(data, 880) > 0.5) {
+              samples += data.length;
+
+              if (samples >= 4800) {
+                Deferred.doneUnsafe(audible, Effect.succeed(true));
+              }
+            }
+          })
+        ),
+        Effect.forkScoped
+      );
+
+      const worker = yield* run({
+        greeting: "Ready.",
+        prompt: promptBuilder("Example", []),
+        revision: () => "1",
+        clock: () => "now",
+      }).pipe(Effect.provideService(LlmProvider, model), Effect.forkScoped);
+
+      const idle = Queue.take(listening);
+      expect(yield* idle).toBe(1);
+      yield* wire.send("StartOfTurn", "");
+      yield* wire.send("EagerEndOfTurn", "Guess.");
+      yield* wire.prepared;
+      yield* wire.send("EndOfTurn", "First.");
+      expect(yield* idle).toBe(2);
+      expect(yield* idle).toBe(3);
+      wire.setReplySamples(32_000);
+      wire.alignNext([
+        ["Now ", 0, 150],
+        ["later.", 150, 1350],
+      ]);
+      yield* wire.send("StartOfTurn", "");
+      yield* wire.send("EagerEndOfTurn", "Next.");
+      yield* requested;
+      expect(session.status().phase).toBe("prepared");
+      yield* wire.send("EndOfTurn", "Next.");
+      yield* Deferred.await(audible);
+      yield* wire.send("StartOfTurn", "");
+      expect(yield* idle).toBe(4);
+      const cut = Option.getOrThrow(session.lastOutcome());
+      expect(cut.outcome).toBe("cut");
+      expect(cut.playedMs).toBeGreaterThanOrEqual(150);
+      expect(cut.playedMs).toBeLessThan(1500);
+      wire.setReplySamples(3200);
+      wire.refuseSpeech();
+      yield* wire.send("EndOfTurn", "Fail.");
+      expect(yield* idle).toBe(5);
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        outcome: "failed",
+        reason: "synthesis",
+        playedMs: 0,
+      });
+      yield* wire.send("StartOfTurn", "");
+      yield* wire.send("EndOfTurn", "Again.");
+      expect(yield* idle).toBe(6);
+      yield* session.close();
+      const draining = yield* wire.closeRequested;
+      draining.close(1000);
+      yield* Fiber.join(worker);
+
+      const opening = [
+        { role: "system", content: "Example" },
+        assistant("Ready."),
+      ];
+
+      const first = [...opening, user("First."), assistant("Good.")];
+      const interrupted = [...first, user("Next."), assistant("Now")];
+      expect(seen).toEqual([
+        { messages: [...opening, user("Guess.")] },
+        { messages: [...opening, user("First.")] },
+        { messages: [...first, user("Next.")] },
+        { messages: [...interrupted, user("Fail.")] },
+        { messages: [...interrupted, user("Fail."), user("Again.")] },
+      ]);
+    }).pipe(Effect.provide(NodeHttpServer.layerTest))
 );
