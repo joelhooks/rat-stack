@@ -14,6 +14,7 @@ export {
   MediaBatch,
   ReplyId,
   ReplyOutcome,
+  ReplyErrorType,
   Turn,
   Phase,
   Status,
