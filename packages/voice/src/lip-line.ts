@@ -5,6 +5,7 @@ import { numbers } from "./lip-kit.js";
 import { bandMeter, roundEven } from "./lip-level.js";
 import { sounds } from "./lip-sounds.js";
 import type { LipSound } from "./lip-sounds.js";
+import { clockRewound } from "./speech-words.js";
 
 interface Word {
   readonly text: string;
@@ -55,7 +56,7 @@ const makeWords = () => {
     if (
       !Number.isFinite(startTime) ||
       !Number.isFinite(endTime) ||
-      startTime < last - 0.3
+      clockRewound(last, startTime)
     ) {
       throw new RangeError("Invalid reply clock");
     }

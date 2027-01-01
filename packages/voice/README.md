@@ -30,6 +30,23 @@ FaceTime admission requires the host to configure `bridge.roomPrefix` and `bridg
 
 `recall(turn)` returns an already completed match or an empty Option immediately. Keep an existing generation running on a miss. Commit, cancellation and close discard the candidate. Replaced fibers receive interruption and the scope joins outstanding finalizers. The host must keep mutating tools out of speculative generation and route authorized tools through their own Rat Stack capabilities.
 
+## In-call history
+
+Each `run` keeps one ordered list in memory. It starts with the audible greeting as an assistant entry. A committed final adds the caller's exact text as a user entry, even if the reply fails or gets cut before the first sound. An eager request sees the same prior history as a fresh request. A matching final commits once. A discarded draft contributes neither its input nor its output.
+
+Before the next request, the worker checks the previous reply ID and its local playout outcome. Silent replies contribute nothing. A fully drained reply with positive `playedMs` contributes its captions. For a cut or failed reply, the worker reads timed words in order from the start of the reply. A word counts only when it and every earlier word have ended by `playedMs / 1000`. Words may overlap or have zero duration. The prefix stops at the first missing or nonfinite time, negative start, end before its start, or end beyond playout. As with lip cues, a start more than 300 ms behind the latest start also stops the clock. Without a confirmed word the worker omits the assistant entry. The same rules apply to the greeting. Local playout estimates what the caller heard. It cannot confirm remote delivery.
+
+Assistant entries use the caption router described below. It removes bracketed directions such as `[laughs]` and `[sighs]`, including directions split across chunks. For a cut or failed reply, it joins confirmed word texts with spaces and drops a pending bracket fragment at the cut. The worker trims the result, collapses whitespace and skips empty entries.
+
+### Prompt contract
+
+Use `makePrompt(persona, rules)` directly or forward all five arguments from a custom builder. The worker passes the turn, clock, recalled notes, recall reason and a redacted snapshot of prior entries. The builder keeps the cacheable `prefix` and the current `tail` with its clock, recall and turn. It also supplies two fields to `LlmProvider.generate`.
+
+- `Redacted.value(prompt.messages)` yields a frozen array of `{ role, content }` messages. The system prefix comes first, followed by prior user and assistant entries and the current user turn once. Send this list directly to a chat API or separate its system message for a provider that requires it. Clock and recall remain separate host inputs. Adjacent user messages preserve unanswered turns.
+- `prompt.historyLength` counts prior entries, including an audible greeting. It excludes the system message and current input. History has no length limit.
+
+Only unwrap messages inside the model request. The worker wipes the redacted handles when that stream closes and discards history when the call ends. It never writes history to storage, logs, errors or inspection snapshots. Hosts must also keep unwrapped data and the current tail out of logs, traces and retained state. Log only the numeric count.
+
 ## Media boundary
 
 The default export keeps the call independent of media SDKs. The Node entry point `@rat-stack/voice/livekit` binds LiveKit Agents 1.12.1 and its speech plugins. Keep continuous PCM outside the edge request path.
@@ -88,7 +105,7 @@ Use the `livekit-server` binary from the LiveKit server 1.14.1 release. From the
 livekit-server --config packages/voice/test/livekit.yaml
 ```
 
-From the workspace root, run `pnpm --filter @rat-stack/voice test` to build prerequisites, then `pnpm --filter @rat-stack/voice test:livekit`. Stop the server after the run. The [room test](test/room.live.ts) uses real RTC participants and the published Node plugins. The provider sockets run on loopback with synthetic responses. Distinct tones identify the greeting and reply at the receiver. For Dialogue and Flash, the test holds back the final turn while sending another 200 ms of input, then counts reply samples through 500 ms of barge-in. It also checks speech during the opener, synthesis failure, the Flux close handshake and temporary roster loss. It needs no provider credentials.
+From the workspace root, run `pnpm --filter @rat-stack/voice test` to build prerequisites, then `pnpm --filter @rat-stack/voice test:livekit`. Stop the server after the run. The [room test](test/room.live.ts) uses real RTC participants and the published Node plugins. The provider sockets run on loopback with synthetic responses. Distinct tones identify the greeting and reply at the receiver. For Dialogue and Flash, the test holds back the final turn while sending another 200 ms of input, then counts reply samples through 500 ms of barge-in. It also checks speech during the opener, synthesis failure, the Flux close handshake and temporary roster loss. A multi-turn call also sends requests to a loopback HTTP model server. It checks every message list across an eager mismatch, a committed eager reply cut during playback and a silent synthesis failure. It needs no provider credentials.
 
 Only the live room test verifies that microphone audio crosses the room, the remote listener hears a protected greeting, an eager reply remains silent at the receiver until the final turn, barge-in cuts audible output, and actual hang-up or a temporary roster change revokes the connection.
 
@@ -105,4 +122,4 @@ Flux returned no final for one input. Two Nova-3 finals gained a period alongsid
 
 ## Remove the cartridge
 
-Switch the call entry to `@rat-stack/voice/off` to refuse new calls. Close active scopes, remove the host bindings and dependency, then delete the package. Remove the unmounted registration and its evidence ledger entry when deleting this workspace. There are no provisioned resources or retained records to migrate.
+Switch the call entry to `@rat-stack/voice/off` to refuse new calls. Close active scopes, remove the host bindings and dependency, then delete the package. Remove `@livekit/agents-plugin-elevenlabs@1.12.1` from `patchedDependencies` in `pnpm-workspace.yaml` and its row from `PROVENANCE.md`, then run `pnpm install`. Remove the unmounted registration and its evidence ledger entry when deleting this workspace. There are no provisioned resources or retained records to migrate.

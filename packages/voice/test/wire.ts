@@ -87,8 +87,21 @@ export const speechWire = Effect.gen(function* speechWire() {
   const prepared = yield* Deferred.make<boolean>();
   let audioBytes = 0;
   let openingSamples = 12_800;
+  let replySamples = 32_000;
+
+  let nextAlignment:
+    | {
+        chars: string[];
+        char_start_times_ms: number[];
+        char_durations_ms: number[];
+      }
+    | undefined;
+
+  let nextResponse:
+    | ((socket: WebSocket, contextId: string | undefined) => void)
+    | undefined;
+
   let closeRequests = 0;
-  let refuseSpeech = false;
   const closeRequested = yield* Deferred.make<WebSocket>();
   const closed = yield* Deferred.make<number>();
   const synthesisClosed = yield* Deferred.make<boolean>();
@@ -158,14 +171,9 @@ export const speechWire = Effect.gen(function* speechWire() {
         return;
       }
 
-      if (refuseSpeech) {
-        refuseSpeech = false;
-        socket.send(
-          JSON.stringify({
-            context_id: message.context_id,
-            error: "unavailable",
-          })
-        );
+      if (nextResponse) {
+        nextResponse(socket, message.context_id);
+        nextResponse = undefined;
 
         return;
       }
@@ -173,7 +181,7 @@ export const speechWire = Effect.gen(function* speechWire() {
       const opening = inputs.length === 1;
 
       const audio = tone(
-        opening ? openingSamples : 32_000,
+        opening ? openingSamples : replySamples,
         opening ? 330 : 880
       );
 
@@ -188,7 +196,7 @@ export const speechWire = Effect.gen(function* speechWire() {
               isFinal: true,
             }
           : {
-              alignment: {
+              alignment: nextAlignment ?? {
                 chars: ["O", "K", "."],
                 char_start_times_ms: [0, 50, 100],
                 char_durations_ms: [50, 50, 20],
@@ -203,6 +211,8 @@ export const speechWire = Effect.gen(function* speechWire() {
           ...timing,
         })
       );
+
+      nextAlignment = undefined;
 
       if (!opening) {
         Deferred.doneUnsafe(prepared, Effect.succeed(true));
@@ -231,6 +241,38 @@ export const speechWire = Effect.gen(function* speechWire() {
     requests,
     inputs,
     settings,
+    setReplySamples: (samples: number) => {
+      replySamples = samples;
+    },
+    sendDialogueNext: (
+      messages: readonly (readonly [ms: number, text?: string])[]
+    ) => {
+      nextResponse = (socket, contextId) => {
+        for (const [index, [ms, text]] of messages.entries()) {
+          const chars = text?.split("");
+
+          socket.send(
+            JSON.stringify({
+              context_id: contextId,
+              audio: Buffer.from(tone(ms * 16, 440).buffer).toString("base64"),
+              alignment: chars && {
+                chars,
+                char_start_times_ms: chars.map((_, i) => i * 50),
+                char_durations_ms: chars.map(() => 50),
+              },
+              is_final: index === messages.length - 1,
+            })
+          );
+        }
+      };
+    },
+    alignNext: (words: readonly [string, number, number][]) => {
+      nextAlignment = {
+        chars: words.map(([text]) => text),
+        char_start_times_ms: words.map(([, start]) => start),
+        char_durations_ms: words.map((word) => word[2]),
+      };
+    },
     setOpeningSamples: (samples: number) => {
       openingSamples = samples;
     },
@@ -240,7 +282,11 @@ export const speechWire = Effect.gen(function* speechWire() {
     opening: Deferred.await(upgrading),
     abandoned: Deferred.await(abandoned),
     refuseSpeech: () => {
-      refuseSpeech = true;
+      nextResponse = (socket, contextId) => {
+        socket.send(
+          JSON.stringify({ context_id: contextId, error: "unavailable" })
+        );
+      };
     },
     send,
     spoken: Deferred.await(spoken),

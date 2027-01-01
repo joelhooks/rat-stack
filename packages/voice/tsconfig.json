@@ -6,10 +6,17 @@
       {
         "name": "@effect/language-service",
         "allowedUnstableApis": [
+          "@effect/platform-node/NodeHttpServer#layerTest",
           "@effect/platform-node/NodeServices#layer",
           "@effect/vitest",
           "effect/Arbitrary",
-          "effect/FileSystem#FileSystem"
+          "effect/FileSystem#FileSystem",
+          "effect/http/HttpClient#HttpClient",
+          "effect/http/HttpClientRequest#bodyJsonUnsafe",
+          "effect/http/HttpClientRequest#post",
+          "effect/http/HttpServer#serveEffect",
+          "effect/http/HttpServerRequest#HttpServerRequest",
+          "effect/http/HttpServerResponse#text"
         ]
       }
     ]
