@@ -211,6 +211,7 @@ for (const action of ["timeout", "close"]) {
                 outcome: "failed",
                 playedMs: 0,
                 reason: "subscription-timeout",
+                errorType: "TimeoutException",
               }
         );
       })
@@ -333,7 +334,7 @@ for (const tts of [config.tts, { model: "eleven_flash_v2_5" }] as const) {
         yield* wire.spoken;
         mark("microphone");
         yield* wire.send("StartOfTurn", "");
-        yield* wire.send("EndOfTurn", "Test.");
+        yield* wire.send("EndOfTurn", "...");
         expect(session.status()).toMatchObject({
           phase: "greeting",
           replyId: 1,
@@ -486,6 +487,7 @@ it.live(
           replyId: 1,
           outcome: "failed",
           reason: "synthesis",
+          errorType: "CallRefused",
           playedMs: 0,
         })
       );
@@ -537,6 +539,135 @@ it.live(
 const user = (content: string) => ({ role: "user", content });
 
 const assistant = (content: string) => ({ role: "assistant", content });
+
+for (const scenario of [
+  "one final",
+  "two finals",
+  "still speaking",
+  "self-interrupt",
+]) {
+  it.live(`answers speech over the greeting in order with ${scenario}`, () =>
+    Effect.gen(function* overlap() {
+      const wire = yield* speechWire;
+      wire.setOpeningSamples(19_200);
+      wire.setReplySamples(3200);
+      const { binding, request, source } = yield* pair;
+      const listening = yield* Queue.unbounded<number>();
+      const playing = yield* Deferred.make<boolean>();
+      const requests: unknown[] = [];
+
+      const studio = recordingStudio({
+        onOutput: (event, id) => {
+          if (event === "speaking" && id === 1) {
+            Deferred.doneUnsafe(playing, Effect.succeed(true));
+          }
+
+          if (event === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+        },
+      });
+
+      const { session, run } = yield* openLiveKitCall(
+        binding,
+        request,
+        config,
+        wire.options
+      ).pipe(Effect.provide(studio.layer));
+
+      const worker = yield* run({
+        greeting: "Ready.",
+        prompt: promptBuilder("Example", []),
+        revision: () => "1",
+        clock: () => "now",
+      }).pipe(
+        Effect.provideService(LlmProvider, {
+          generate: ({ messages }) => {
+            requests.push(Redacted.value(messages));
+
+            return scenario === "self-interrupt" && requests.length === 1
+              ? Stream.fromEffect(Effect.interrupt)
+              : Stream.succeed("OK.");
+          },
+        }),
+        Effect.forkScoped
+      );
+
+      const talk = Effect.promise(() =>
+        source.captureFrame(new AudioFrame(tone(3200, 440), 16_000, 1, 3200))
+      );
+
+      yield* Deferred.await(playing);
+      yield* talk;
+      yield* wire.spoken;
+      yield* wire.send("StartOfTurn", "");
+      yield* wire.send("EndOfTurn", "First.");
+
+      if (scenario === "two finals" || scenario === "still speaking") {
+        yield* wire.send("StartOfTurn", "");
+        yield* wire.send("Update", "Sec");
+
+        if (scenario === "two finals") {
+          yield* wire.send("EndOfTurn", "Second.");
+        }
+      }
+
+      yield* Effect.promise(() => source.waitForPlayout());
+      expect(session.status().phase).toBe("greeting");
+      expect(requests).toEqual([]);
+      expect(yield* Queue.take(listening)).toBe(1);
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: 1,
+        outcome: "finished",
+        playedMs: 1200,
+      });
+
+      if (scenario === "still speaking") {
+        yield* wire.send("EagerEndOfTurn", "Second guess.");
+        yield* talk;
+        yield* Effect.promise(() => source.waitForPlayout());
+        expect(session.status().phase).toBe("listening");
+        expect(requests).toEqual([]);
+        yield* wire.send("EndOfTurn", "Second.");
+      }
+
+      expect(yield* Queue.take(listening)).toBe(2);
+
+      const first = [
+        { role: "system", content: "Example" },
+        assistant("Ready."),
+        user(
+          scenario === "two finals" || scenario === "still speaking"
+            ? "First. Second."
+            : "First."
+        ),
+      ];
+
+      expect(requests).toEqual([first]);
+
+      if (scenario === "self-interrupt") {
+        expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+          outcome: "failed",
+          reason: "model",
+          errorType: "Interrupt",
+          playedMs: 0,
+        });
+        expect(session.status().phase).toBe("listening");
+        yield* wire.send("StartOfTurn", "");
+        yield* wire.send("EndOfTurn", "Next.");
+        expect(yield* Queue.take(listening)).toBe(3);
+        expect(requests).toEqual([first, [...first, user("Next.")]]);
+      }
+
+      expect(Option.getOrThrow(session.lastOutcome()).outcome).toBe("finished");
+      expect(wire.inputs).toEqual(["Ready.", "OK."]);
+      yield* session.close();
+      const draining = yield* wire.closeRequested;
+      draining.close(1000);
+      yield* Fiber.join(worker);
+    })
+  );
+}
 
 const modelWire = Effect.gen(function* modelWire() {
   const seen: unknown[] = [];

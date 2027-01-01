@@ -13,6 +13,7 @@ import {
 import { RatAffectPacket, TimedWord, validPlayout } from "./contracts.js";
 import type {
   AffectKind,
+  ReplyErrorType,
   ReplyOutcome,
   Turn,
   VoiceConfig,
@@ -20,8 +21,14 @@ import type {
 import { CallRefused, ReplyRefused } from "./errors.js";
 import type { LipSender } from "./lip-sender.js";
 import type { AvatarSink, VoiceTransport, Batch } from "./ports.js";
+import { knownErrorType, replyErrorType } from "./reply-error.js";
 import { replyLips } from "./reply-lips.js";
 import { sameTurn } from "./speculative-recall.js";
+
+interface Failure {
+  readonly reason?: NonNullable<typeof ReplyOutcome.Type.reason>;
+  readonly errorType: typeof ReplyErrorType.Type;
+}
 
 interface Pending {
   readonly replyId: number;
@@ -73,24 +80,18 @@ export const replyGate = (
   let active: Pending | undefined;
   let outcome = Option.none<typeof ReplyOutcome.Type>();
 
-  const settle = (
-    reply: Pending,
-    result: typeof ReplyOutcome.Type.outcome,
-    reason?: typeof ReplyOutcome.Type.reason
-  ) => {
+  const settle = (reply: Pending, result: "finished" | "cut" | Failure) => {
     const { replyId, sentMs } = reply;
 
     const queued =
       result === "finished" || !sentMs ? 0 : transport.queuedMs(replyId);
 
-    const summary = {
-      replyId,
-      outcome: result,
-      playedMs: Math.max(0, sentMs - queued),
-    };
+    const playedMs = Math.max(0, sentMs - queued);
 
     outcome = Option.some(
-      reason === undefined ? summary : { ...summary, reason }
+      result === "finished" || result === "cut"
+        ? { replyId, playedMs, outcome: result }
+        : { replyId, playedMs, outcome: "failed", ...result }
     );
   };
 
@@ -122,8 +123,7 @@ export const replyGate = (
   const cancel = Effect.fnUntraced(function* cancel(
     id: number,
     interrupted: boolean,
-    reason: "cut" | "failed" = "cut",
-    failure?: typeof ReplyOutcome.Type.reason
+    failure?: Failure
   ) {
     if (active?.replyId !== id || (interrupted && !active.turn)) {
       return;
@@ -139,7 +139,7 @@ export const replyGate = (
 
     const measured = yield* Effect.exit(
       Effect.sync(() => {
-        settle(reply, reason, failure);
+        settle(reply, failure ?? "cut");
       })
     );
 
@@ -176,13 +176,17 @@ export const replyGate = (
 
   const fail = Effect.fnUntraced(function* fail(
     id: number,
-    reason: "synthesis" | "model"
+    reason: "synthesis" | "model",
+    errorType: typeof ReplyErrorType.Type
   ) {
     if (active?.replyId !== id) {
       return false;
     }
 
-    yield* cancel(id, false, "failed", reason);
+    yield* cancel(id, false, {
+      reason,
+      errorType: knownErrorType(errorType) ? errorType : "Unknown",
+    });
 
     return true;
   }, Effect.uninterruptible);
@@ -370,8 +374,9 @@ export const replyGate = (
         return cancel(
           id,
           false,
-          "failed",
-          error?.reason === "subscription-timeout" ? error.reason : undefined
+          error?.reason === "subscription-timeout"
+            ? { reason: error.reason, errorType: "TimeoutException" }
+            : { errorType: replyErrorType(cause) }
         );
       })
   );

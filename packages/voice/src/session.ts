@@ -4,7 +4,7 @@ import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
 
 import { admit } from "./admission.js";
 import { Turn } from "./contracts.js";
-import type { Call, Status, VoiceConfig } from "./contracts.js";
+import type { Call, ReplyErrorType, Status, VoiceConfig } from "./contracts.js";
 import { CallRefused, ReplyRefused } from "./errors.js";
 import { numbers } from "./lip-kit.js";
 import { openLipSender } from "./lip-sender.js";
@@ -54,11 +54,16 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   );
 
   const stopped = yield* Deferred.make<boolean, CallRefused>();
+  const greetingDone = yield* Deferred.make<boolean>();
   let prior = actor.getSnapshot().value;
 
   const changes = actor.subscribe(({ value, context }) => {
     if (prior === value) {
       return;
+    }
+
+    if (prior === "greeting" && value === "listening") {
+      Deferred.doneUnsafe(greetingDone, Effect.succeed(true));
     }
 
     prior = value;
@@ -226,9 +231,10 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
 
   const fail = Effect.fn("Voice.fail")(function* fail(
     replyId: number,
-    reason: "model" | "synthesis" = "synthesis"
+    reason: "model" | "synthesis" = "synthesis",
+    errorType: typeof ReplyErrorType.Type = "Unknown"
   ) {
-    const cleanup = yield* Effect.exit(gate.fail(replyId, reason));
+    const cleanup = yield* Effect.exit(gate.fail(replyId, reason, errorType));
 
     if (Exit.isSuccess(cleanup) && !cleanup.value) {
       return false;
@@ -283,6 +289,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
     interrupt,
     close,
     startGreeting,
+    greetingDone: Effect.asVoid(Deferred.await(greetingDone)),
     skipGreeting: () => transition(dispatch({ type: "SKIP" })),
     lastOutcome: gate.lastOutcome,
     stopped: Effect.asVoid(Deferred.await(stopped)),

@@ -9,6 +9,7 @@ import { heardText } from "./history.js";
 import type { ReplyText } from "./history.js";
 import { LlmProvider, SttProvider, TtsProvider } from "./ports.js";
 import type { History, HistoryEntry, Prompt, RecallReason } from "./prompt.js";
+import { replyErrorType } from "./reply-error.js";
 import type { VoiceSession } from "./session.js";
 
 export interface Conversation {
@@ -25,6 +26,43 @@ export interface Conversation {
   ) => Prompt;
 }
 
+const hasWords = (text: string) => /[^.!?\s]/u.test(text);
+
+type Input = typeof Transcript.Type | "greetingDone";
+
+const openingTurn = () => {
+  const finals: string[] = [];
+  let greetingActive = true;
+  let callerActive = false;
+
+  const accept = (input: Input): typeof Transcript.Type | undefined => {
+    if (input === "greetingDone") {
+      greetingActive = false;
+    } else if (!greetingActive && !callerActive) {
+      return input;
+    } else {
+      callerActive = input.event !== "final";
+
+      if (!callerActive && hasWords(input.text)) {
+        finals.push(input.text);
+      }
+    }
+
+    if (greetingActive || callerActive || !finals.length) {
+      return undefined;
+    }
+
+    return { event: "final", text: finals.splice(0).join(" ") };
+  };
+
+  return {
+    accept,
+    clear: () => {
+      finals.length = 0;
+    },
+  };
+};
+
 export const converse = Effect.fn("Voice.converse")(
   function* converse(session: VoiceSession, options: Conversation) {
     const { modelIdleTimeoutMs = 15_000 } = options;
@@ -38,11 +76,13 @@ export const converse = Effect.fn("Voice.converse")(
     const synthesis = yield* TtsProvider;
 
     const history: HistoryEntry[] = [];
+    const opening = openingTurn();
     let pending: ReplyText | undefined;
 
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         history.length = 0;
+        opening.clear();
         pending = undefined;
       })
     );
@@ -59,6 +99,30 @@ export const converse = Effect.fn("Voice.converse")(
       yield* session.commit(id, turn);
       history.push(Object.freeze({ role: "user", content: turn.text }));
     });
+
+    const failedStream =
+      (id: number, source: "model" | "synthesis") =>
+      (cause: Cause.Cause<CallRefused>) => {
+        if (
+          Cause.hasInterruptsOnly(cause) &&
+          (session.status().phase === "closed" ||
+            Option.exists(
+              session.lastOutcome(),
+              (outcome) => outcome.replyId === id
+            ))
+        ) {
+          return Stream.failCause(cause);
+        }
+
+        const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+        return Stream.fail(
+          new CallRefused({
+            reason: error?.reason === "model" ? "model" : source,
+            errorType: replyErrorType(cause),
+          })
+        );
+      };
 
     const speak = Effect.fn("Voice.speak")(function* speak(
       reply: ReplyText,
@@ -90,7 +154,10 @@ export const converse = Effect.fn("Voice.converse")(
       );
 
       let received = false;
-      yield* synthesis.synthesize(session.profiles.tts, text).pipe(
+      yield* Stream.suspend(() =>
+        synthesis.synthesize(session.profiles.tts, text)
+      ).pipe(
+        Stream.catchCause(failedStream(id, "synthesis")),
         Stream.runForEach(({ audio, sampleRate, channels, words }) => {
           received = true;
 
@@ -122,11 +189,15 @@ export const converse = Effect.fn("Voice.converse")(
       yield* FiberHandle.run(
         generation,
         speak(pending, chunks).pipe(
-          Effect.catch((error) =>
-            Effect.asVoid(
-              session.fail(id, error.reason === "model" ? "model" : "synthesis")
-            )
-          )
+          Effect.catchTags({
+            CallRefused: (error) =>
+              session.fail(
+                id,
+                error.reason === "model" ? "model" : "synthesis",
+                error.errorType ?? "CallRefused"
+              ),
+            ReplyRefused: () => session.fail(id, "synthesis", "ReplyRefused"),
+          })
         )
       );
     });
@@ -179,29 +250,30 @@ export const converse = Effect.fn("Voice.converse")(
           })
         ).pipe(
           Stream.filter((chunk) => chunk.length > 0),
-          Stream.catchCause((cause) =>
-            Cause.hasInterruptsOnly(cause)
-              ? Stream.failCause(cause)
-              : Stream.fail(new CallRefused({ reason: "model" }))
-          ),
+          Stream.catchCause(failedStream(id, "model")),
           Stream.timeoutOrElse({
             duration: modelIdleTimeoutMs,
-            orElse: () => Stream.fail(new CallRefused({ reason: "model" })),
+            orElse: () =>
+              Stream.fail(
+                new CallRefused({
+                  reason: "model",
+                  errorType: "TimeoutException",
+                })
+              ),
           })
         )
       );
     });
 
-    const handle = Effect.fnUntraced(function* handle({
-      event,
-      text,
-    }: typeof Transcript.Type) {
+    const handle = Effect.fnUntraced(function* handle(input: Input) {
       const { phase, replyId } = session.status();
+      const transcript = opening.accept(input);
 
-      if (phase === "closed" || phase === "greeting") {
+      if (phase === "closed" || !transcript) {
         return;
       }
 
+      const { event, text } = transcript;
       const turn = { text, revision: options.revision() };
 
       if (event === "resumed" || phase === "speaking") {
@@ -209,7 +281,7 @@ export const converse = Effect.fn("Voice.converse")(
         yield* FiberHandle.clear(generation);
       }
 
-      if (!/[^.!?\s]/u.test(text)) {
+      if (!hasWords(text)) {
         return;
       }
 
@@ -246,9 +318,17 @@ export const converse = Effect.fn("Voice.converse")(
     const greeting = yield* session.startGreeting();
     yield* generate(greeting, Stream.succeed(options.greeting));
 
-    const listen = recognition
-      .listen(session.profiles.stt)
-      .pipe(Stream.runForEach(handle));
+    const listen = recognition.listen(session.profiles.stt).pipe(
+      Stream.merge(
+        Stream.fromEffect(
+          Effect.as(session.greetingDone, "greetingDone" as const)
+        ),
+        {
+          haltStrategy: "left",
+        }
+      ),
+      Stream.runForEach(handle)
+    );
 
     return yield* Effect.raceFirst(
       listen,

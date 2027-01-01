@@ -156,9 +156,24 @@ export const MediaBatch = Schema.Struct({
   words: Schema.optionalKey(alignment),
 }).check(completeSamples);
 
+export const ReplyErrorType = Schema.Literals([
+  "CallRefused",
+  "ReplyRefused",
+  "TimeoutException",
+  "Interrupt",
+  "HttpError",
+  "TypeError",
+  "RangeError",
+  "SyntaxError",
+  "ReferenceError",
+  "Error",
+  "Unknown",
+]);
+
 export const ReplyOutcome = Schema.Struct({
   replyId: positive,
   outcome: Schema.Literals(["finished", "cut", "failed"]),
+  errorType: Schema.optionalKey(ReplyErrorType),
   reason: Schema.optionalKey(
     Schema.Literals(["model", "synthesis", "subscription-timeout"])
   ),
