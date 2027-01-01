@@ -24,6 +24,7 @@ import type { AvatarSink, VoiceTransport, Batch } from "./ports.js";
 import { knownErrorType, replyErrorType } from "./reply-error.js";
 import { replyLips } from "./reply-lips.js";
 import { sameTurn } from "./speculative-recall.js";
+import type { VoiceTimingRecorder } from "./timing.js";
 
 interface Failure {
   readonly reason?: NonNullable<typeof ReplyOutcome.Type.reason>;
@@ -75,7 +76,8 @@ export const replyGate = (
   avatar: Effect.Success<typeof AvatarSink>,
   config: typeof VoiceConfig.Type,
   to: string,
-  verified: boolean
+  verified: boolean,
+  timing?: VoiceTimingRecorder
 ) => {
   let active: Pending | undefined;
   let outcome = Option.none<typeof ReplyOutcome.Type>();
@@ -93,6 +95,11 @@ export const replyGate = (
         ? { replyId, playedMs, outcome: result }
         : { replyId, playedMs, outcome: "failed", ...result }
     );
+    timing?.flushVoice(replyId);
+
+    if (reply.turn === undefined) {
+      timing?.greetingEnd();
+    }
   };
 
   let lastPlayed = 0;
@@ -209,6 +216,10 @@ export const replyGate = (
       space: Latch.makeUnsafe(),
       lips: verified ? replyLips(replyId) : undefined,
     };
+
+    if (turn === undefined) {
+      timing?.greetingOpen();
+    }
   });
 
   const matches = (id: number, turn: typeof Turn.Type) =>
@@ -318,7 +329,9 @@ export const replyGate = (
           return yield* stopped();
         }
 
-        if (lastPlayed !== id) {
+        const firstFrame = lastPlayed !== id;
+
+        if (firstFrame) {
           lastPlayed = id;
           emit(id, "speaking");
 
@@ -328,6 +341,15 @@ export const replyGate = (
         }
 
         transport.play(id, batch);
+
+        if (firstFrame) {
+          if (reply.turn === undefined) {
+            timing?.greetingStart();
+          }
+
+          timing?.ttsFirstFrame(id);
+        }
+
         const ms = durationMs(batch);
         reply.sentMs += ms;
         reply.waitingMs -= ms;

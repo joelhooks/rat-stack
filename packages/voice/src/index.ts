@@ -18,6 +18,12 @@ export {
   Turn,
   Phase,
   Status,
+  RecognitionTiming,
+  ModelTiming,
+  TtsTiming,
+  LoudnessTiming,
+  GreetingTiming,
+  TimingEvent,
   decodeAffect,
 } from "./contracts.js";
 
@@ -50,5 +56,9 @@ export {
 export { openCall } from "./session.js";
 
 export { voiceCapabilities } from "./capabilities.js";
+
+export { VoiceTiming, voiceTiming } from "./timing.js";
+
+export type { VoiceTimingRecorder } from "./timing.js";
 
 export type { VoiceSession } from "./session.js";

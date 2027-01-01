@@ -1,6 +1,6 @@
 import { watchActor } from "@rat-stack/capability/actor-watch";
 import { createEffectActor, sendAndAwait } from "@xstate/effect";
-import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Option, Schema, Semaphore } from "effect";
 
 import { admit } from "./admission.js";
 import { Turn } from "./contracts.js";
@@ -15,6 +15,7 @@ import {
   openRecall,
   normalizeUtteranceForPrewarm,
 } from "./speculative-recall.js";
+import { VoiceTiming } from "./timing.js";
 
 const closed = () => new ReplyRefused({ reason: "closed" });
 
@@ -35,7 +36,18 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   const transport = yield* VoiceTransport;
   const avatar = yield* AvatarSink;
 
-  const gate = replyGate(transport, avatar, config, call.connection, verified);
+  const timing = Option.getOrUndefined(
+    yield* Effect.serviceOption(VoiceTiming)
+  );
+
+  const gate = replyGate(
+    transport,
+    avatar,
+    config,
+    call.connection,
+    verified,
+    timing
+  );
 
   const sender = verified
     ? yield* openLipSender(
