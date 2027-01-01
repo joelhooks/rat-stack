@@ -13,6 +13,7 @@ const decode = Schema.decodeUnknownSync(
       inputs: Schema.optionalKey(
         Schema.Array(Schema.Struct({ text: Schema.String }))
       ),
+      flush: Schema.optionalKey(Schema.Boolean),
       close_context: Schema.optionalKey(Schema.Boolean),
       voice_settings: Schema.optionalKey(
         Schema.Record(Schema.String, Schema.Finite)
@@ -99,6 +100,7 @@ export const speechWire = Effect.gen(function* speechWire() {
 
   const requests: URLSearchParams[] = [];
   const inputs: string[] = [];
+  const flushedInputs: string[] = [];
   const settings: Record<string, number>[] = [];
   const connected = yield* Deferred.make<WebSocket>();
   const spoken = yield* Deferred.make<boolean>();
@@ -106,6 +108,53 @@ export const speechWire = Effect.gen(function* speechWire() {
   let audioBytes = 0;
   let openingSamples = 12_800;
   let replySamples = 32_000;
+  let streamDialogueTurns = false;
+  let onFlushReceived: ((text: string) => void) | undefined;
+
+  const handleFlush = (
+    socket: WebSocket,
+    message: ReturnType<typeof decode>
+  ) => {
+    const direct = message.text?.trim();
+
+    const fromInputs = (message.inputs ?? [])
+      .map((item) => item.text.trim())
+      .filter((item) => item.length > 0)
+      .join(" ");
+
+    const flushedText =
+      direct !== undefined && direct.length > 0 ? direct : fromInputs;
+
+    if (message.flush !== true || flushedText.length === 0) {
+      return;
+    }
+
+    flushedInputs.push(flushedText);
+    onFlushReceived?.(flushedText);
+
+    if (!streamDialogueTurns) {
+      return;
+    }
+
+    const chars = flushedText.split("");
+    const durationMs = Math.max(100, chars.length * 40);
+
+    socket.send(
+      JSON.stringify({
+        context_id: message.context_id,
+        audio: Buffer.from(tone(durationMs * 16, 440).buffer).toString(
+          "base64"
+        ),
+        alignment: {
+          chars,
+          char_start_times_ms: chars.map((_, index) => index * 40),
+          char_durations_ms: chars.map(() => 40),
+        },
+        is_final_audio_for_turn: true,
+        is_final: false,
+      })
+    );
+  };
 
   let nextAlignment:
     | {
@@ -190,7 +239,20 @@ export const speechWire = Effect.gen(function* speechWire() {
         }
       }
 
+      handleFlush(socket, message);
+
       if (message.close_context !== true) {
+        return;
+      }
+
+      if (streamDialogueTurns) {
+        socket.send(
+          JSON.stringify({
+            context_id: message.context_id,
+            is_final: true,
+          })
+        );
+
         return;
       }
 
@@ -263,7 +325,12 @@ export const speechWire = Effect.gen(function* speechWire() {
   return {
     requests,
     inputs,
+    flushedInputs,
     settings,
+    streamDialogueOnFlush: (listener?: (text: string) => void) => {
+      streamDialogueTurns = true;
+      onFlushReceived = listener;
+    },
     setReplySamples: (samples: number) => {
       replySamples = samples;
     },

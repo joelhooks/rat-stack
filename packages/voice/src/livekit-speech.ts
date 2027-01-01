@@ -30,6 +30,7 @@ import type { Cause } from "effect";
 
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
+import { firstClauseTokenizer } from "./first-clause.js";
 import { SttProvider, TtsProvider } from "./ports.js";
 import { speechWords } from "./speech-words.js";
 import { TimingReply } from "./timing-reply.js";
@@ -286,6 +287,7 @@ export const elevenLabs = (options: SpeechOptions) =>
             encoding: "pcm_16000",
             enableLogging: false,
             syncAlignment: true,
+            wordTokenizer: firstClauseTokenizer(),
             baseURL: options.elevenLabsBase ?? "https://api.elevenlabs.io/v1",
           } as const;
 
