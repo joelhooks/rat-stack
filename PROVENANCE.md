@@ -145,9 +145,9 @@ Source paths: `packages/check-harness`, `packages/release-train/src/services/dep
 
 The port removes project-specific orchestration. Deployment policy, the local Alchemy adapter and rat-stack smoke checks are new here.
 
-## Lucide bot icon (ISC)
+## Lucide icons (ISC)
 
-The inline bot SVG in the copy prompt in `apps/site/scripts/document-html.ts` comes from [Lucide's bot icon](https://github.com/lucide-icons/lucide/blob/main/icons/bot.svg).
+The inline bot SVG in the copy prompt in `apps/site/scripts/document-html.ts` comes from [Lucide's bot icon](https://github.com/lucide-icons/lucide/blob/main/icons/bot.svg). The arrow after outgoing links in `apps/site/src/rat.css` is [Lucide's arrow-up-right icon](https://github.com/lucide-icons/lucide/blob/main/icons/arrow-up-right.svg).
 
 Copyright (c) 2026 Lucide Icons and Contributors
 
