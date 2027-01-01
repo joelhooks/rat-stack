@@ -836,3 +836,150 @@ it.live(
       ]);
     }).pipe(Effect.provide(NodeHttpServer.layerTest))
 );
+
+it.live(
+  "publishes and subscribes while ringing past subscriptionTimeoutMs, then plays lips and greeting on pick-up",
+  () =>
+    Effect.gen(function* liveRinging() {
+      const wire = yield* speechWire;
+      wire.setOpeningSamples(16_000);
+      const { binding, request, sender, outbound } = yield* pair;
+      const local = binding.room.localParticipant;
+      assert.isDefined(local);
+
+      const pickedUp = yield* Deferred.make<boolean>();
+      const listening = yield* Queue.unbounded<number>();
+      const receivedLips: ReturnType<typeof readPacket>[] = [];
+      let loudBeforePickup = false;
+      let picked = false;
+      const heardAfterPickup = yield* Deferred.make<boolean>();
+      const clearCounts: number[] = [];
+
+      sender.on(RoomEvent.DataReceived, (data, participant, _kind, topic) => {
+        if (topic === lipTopic && participant?.identity === local.identity) {
+          receivedLips.push(readPacket(data));
+        }
+      });
+
+      const avatar = AvatarSink.of({
+        lips: (_id, packet) =>
+          local.publishData(packet, {
+            destination_identities: [request.connection],
+            reliable: false,
+            topic: lipTopic,
+          }),
+        affect: (id, packet) => {
+          if (packet.kind === "listening") {
+            Queue.offerUnsafe(listening, id);
+          }
+        },
+        clear: (id) => {
+          clearCounts.push(id);
+        },
+      });
+
+      const { session, run } = yield* openLiveKitCall(
+        { ...binding, subscriptionTimeoutMs: 150 },
+        request,
+        config,
+        wire.options
+      ).pipe(
+        Effect.provideService(AvatarSink, avatar),
+        Effect.provideService(RecallProvider, {
+          lookup: () => Effect.succeed([]),
+        })
+      );
+
+      const { input: agentTrack } = yield* outbound;
+
+      yield* Stream.fromAsyncIterable(
+        new AudioStream(agentTrack, 16_000, 1),
+        () => new Error("audio")
+      ).pipe(
+        Stream.runForEach(({ data }) =>
+          Effect.sync(() => {
+            if (tonePowerFraction(data, 330) > 0.5) {
+              if (picked) {
+                Deferred.doneUnsafe(heardAfterPickup, Effect.succeed(true));
+              } else {
+                loudBeforePickup = true;
+              }
+            }
+          })
+        ),
+        Effect.forkScoped
+      );
+
+      const worker = yield* run({
+        greeting: "Hey, it's ShitRat. What's up?",
+        prompt: promptBuilder("Example", []),
+        revision: () => "1",
+        clock: () => "now",
+        pickedUp: Deferred.await(pickedUp),
+      }).pipe(
+        Effect.provideService(LlmProvider, {
+          generate: () => Stream.succeed("OK."),
+        }),
+        Effect.forkScoped
+      );
+
+      yield* wire.synthesisClosed;
+      expect(session.status().phase).toBe("greeting");
+      expect(loudBeforePickup).toBe(false);
+      expect(receivedLips).toEqual([]);
+      expect(wire.state().audioBytes).toBe(0);
+
+      picked = true;
+      yield* Deferred.succeed(pickedUp, true);
+      expect(yield* Deferred.await(heardAfterPickup)).toBe(true);
+      expect(yield* Queue.take(listening)).toBe(1);
+      expect(loudBeforePickup).toBe(false);
+      expect(receivedLips.length).toBeGreaterThan(0);
+      expect(receivedLips[0]).toMatchObject({ line: "1", n: 1, hop: 0 });
+      expect(receivedLips.at(-1)?.end).toBe(1);
+      expect(clearCounts).toEqual([]);
+
+      yield* session.close();
+      const closing = yield* wire.closeRequested;
+      closing.close(1000);
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
+  "survives a 60 s ringing wait well past subscriptionTimeoutMs without aborting",
+  () =>
+    Effect.gen(function* ringingPastSubscriptionTimeout() {
+      const { binding, request, outbound } = yield* pair;
+      const wire = yield* speechWire;
+      const studio = recordingStudio({});
+      const pickedUp = yield* Deferred.make<boolean>();
+
+      const { session } = yield* openLiveKitCall(
+        { ...binding, subscriptionTimeoutMs: 100 },
+        request,
+        config,
+        wire.options
+      ).pipe(Effect.provide(studio.layer));
+
+      yield* outbound;
+      const id = yield* session.startGreeting(Deferred.await(pickedUp));
+      yield* session.push(id, batch(1));
+      yield* session.finish(id);
+      yield* TestClock.adjust(60_000);
+
+      expect(session.status().phase).toBe("greeting");
+      expect(studio.lips).toEqual([]);
+      expect(studio.affects).toEqual([]);
+
+      yield* Deferred.succeed(pickedUp, true);
+      yield* session.greetingDone;
+      expect(session.status().phase).toBe("listening");
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        replyId: id,
+        outcome: "finished",
+      });
+
+      yield* session.close();
+    })
+);

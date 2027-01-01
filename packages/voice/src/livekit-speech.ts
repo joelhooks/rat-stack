@@ -160,6 +160,14 @@ export const flux = (
 
           logger();
 
+          const frames = yield* Effect.acquireRelease(
+            Effect.sync(() => new AudioStream(track, 16_000, 1)),
+            (audio) =>
+              audio.locked
+                ? Effect.void
+                : Effect.promise(() => audio.cancel()).pipe(Effect.ignore)
+          );
+
           const provider = new STTv2({
             apiKey: Redacted.value(options.recognitionKey),
             mipOptOut: true,
@@ -223,7 +231,6 @@ export const flux = (
           );
 
           const loudness = timing?.loudness();
-          const frames = new AudioStream(track, 16_000, 1);
 
           const pump = Stream.fromAsyncIterable(frames, recognition).pipe(
             Stream.runForEach((frame) =>
