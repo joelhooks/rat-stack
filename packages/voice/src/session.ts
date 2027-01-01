@@ -23,7 +23,7 @@ import {
   openRecall,
   normalizeUtteranceForPrewarm,
 } from "./speculative-recall.js";
-import { VoiceTiming } from "./timing.js";
+import { readVoiceTiming } from "./timing.js";
 
 const closed = () => new ReplyRefused({ reason: "closed" });
 
@@ -44,9 +44,7 @@ export const openCall = Effect.fn("Voice.openCall")(function* openCall(
   const transport = yield* VoiceTransport;
   const avatar = yield* AvatarSink;
 
-  const timing = Option.getOrUndefined(
-    yield* Effect.serviceOption(VoiceTiming)
-  );
+  const timing = Option.getOrUndefined(yield* readVoiceTiming);
 
   const gate = replyGate(
     transport,

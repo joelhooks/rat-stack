@@ -17,7 +17,6 @@ import type { VoiceSettings } from "@livekit/agents-plugin-elevenlabs";
 import { AudioStream } from "@livekit/rtc-node";
 import type { LocalAudioTrack, RemoteAudioTrack } from "@livekit/rtc-node";
 import {
-  Cause,
   Context,
   Deferred,
   Effect,
@@ -27,13 +26,14 @@ import {
   Schema,
   Stream,
 } from "effect";
+import type { Cause } from "effect";
 
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import { SttProvider, TtsProvider } from "./ports.js";
 import { speechWords } from "./speech-words.js";
 import { TimingReply } from "./timing-reply.js";
-import { VoiceTiming } from "./timing.js";
+import { readVoiceTiming } from "./timing.js";
 
 export interface SpeechOptions {
   readonly recognitionKey: Redacted.Redacted;
@@ -226,9 +226,7 @@ export const flux = (
             })
           );
 
-          const timing = Option.getOrUndefined(
-            yield* Effect.serviceOption(VoiceTiming)
-          );
+          const timing = Option.getOrUndefined(yield* readVoiceTiming);
 
           const loudness = timing?.loudness();
 
@@ -318,9 +316,7 @@ export const elevenLabs = (options: SpeechOptions) =>
             )
           );
 
-          const timing = Option.getOrUndefined(
-            yield* Effect.serviceOption(VoiceTiming)
-          );
+          const timing = Option.getOrUndefined(yield* readVoiceTiming);
 
           const replyId = Option.getOrUndefined(
             yield* Effect.serviceOption(TimingReply)
@@ -329,11 +325,7 @@ export const elevenLabs = (options: SpeechOptions) =>
           yield* text.pipe(
             Stream.runForEach((chunk) => Queue.offer(buffer, chunk)),
             Effect.andThen(Queue.end(buffer)),
-            Effect.onError((cause) =>
-              Cause.hasInterruptsOnly(cause)
-                ? Effect.void
-                : Deferred.failCause(inputFailure, cause)
-            ),
+            Effect.onError((cause) => Deferred.failCause(inputFailure, cause)),
             Effect.forkScoped
           );
 

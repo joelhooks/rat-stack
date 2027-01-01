@@ -5,8 +5,10 @@ import {
 } from "@livekit/agents";
 import { AudioFrame, AudioSource, LocalAudioTrack } from "@livekit/rtc-node";
 import {
+  Cause,
   Deferred,
   Effect,
+  Exit,
   Fiber,
   Layer,
   Option,
@@ -887,3 +889,105 @@ it.live(
       expect(wire.state().activeSynthesis).toBe(0);
     })
 );
+
+it.live(
+  "delivers more than eight queued text pieces in order after a delayed ElevenLabs upgrade",
+  () =>
+    Effect.gen(function* manyQueuedPieces() {
+      const wire = yield* speechWire;
+      wire.holdUpgrade(true);
+      const pieces = Array.from({ length: 16 }, (_, i) => `Piece ${i + 1}. `);
+      const drained = yield* Deferred.make<boolean>();
+
+      const text = Stream.fromIterable(pieces).pipe(
+        Stream.onEnd(Deferred.succeed(drained, true))
+      );
+
+      const running = yield* elevenLabs(wire.options)
+        .synthesize(config.tts, text)
+        .pipe(Stream.runCollect, Effect.forkScoped);
+
+      yield* wire.opening;
+      yield* Deferred.await(drained);
+      wire.acceptUpgrade();
+      const frames = yield* Fiber.join(running);
+      expect(frames.length).toBeGreaterThan(0);
+      expect(wire.inputs.join(" ")).toBe(
+        pieces.map((piece) => piece.trim()).join(" ")
+      );
+    })
+);
+
+it.live(
+  "terminates promptly and closes the socket when the text stream dies with a defect after connecting",
+  () =>
+    Effect.gen(function* defectAfterConnect() {
+      const wire = yield* speechWire;
+
+      const text = Stream.concat(
+        Stream.succeed("Before defect. "),
+        Stream.fromEffect(
+          wire.synthesisConnected.pipe(
+            Effect.andThen(Effect.die(new Error("model defect")))
+          )
+        )
+      );
+
+      const exit = yield* elevenLabs(wire.options)
+        .synthesize(config.tts, text)
+        .pipe(Stream.runDrain, Effect.exit, Effect.timeout(2000));
+
+      expect(Exit.isFailure(exit)).toBe(true);
+
+      if (Exit.isFailure(exit)) {
+        expect(Cause.hasDies(exit.cause)).toBe(true);
+      }
+
+      yield* wire.synthesisClosed;
+      expect(wire.state().activeSynthesis).toBe(0);
+    })
+);
+
+for (const stage of ["before-connect", "after-connect"] as const) {
+  it.live(
+    `terminates promptly when the text stream interrupts itself ${stage} while external cancel stays a cancel`,
+    () =>
+      Effect.gen(function* selfInterrupt() {
+        const wire = yield* speechWire;
+
+        if (stage === "before-connect") {
+          wire.holdUpgrade(true);
+        }
+
+        const text =
+          stage === "before-connect"
+            ? Stream.fromEffect(
+                wire.opening.pipe(Effect.andThen(Effect.interrupt))
+              )
+            : Stream.concat(
+                Stream.succeed("Start. "),
+                Stream.fromEffect(
+                  wire.synthesisConnected.pipe(Effect.andThen(Effect.interrupt))
+                )
+              );
+
+        const exit = yield* elevenLabs(wire.options)
+          .synthesize(config.tts, text)
+          .pipe(Stream.runDrain, Effect.exit, Effect.timeout(2000));
+
+        expect(Exit.isFailure(exit)).toBe(true);
+
+        if (Exit.isFailure(exit)) {
+          expect(Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+        }
+
+        if (stage === "before-connect") {
+          expect(yield* wire.abandoned.pipe(Effect.timeout(1000))).toBe(true);
+        } else {
+          yield* wire.synthesisClosed;
+        }
+
+        expect(wire.state().activeSynthesis).toBe(0);
+      })
+  );
+}

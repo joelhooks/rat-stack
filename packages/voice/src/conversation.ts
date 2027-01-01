@@ -20,7 +20,7 @@ import type { History, HistoryEntry, Prompt, RecallReason } from "./prompt.js";
 import { replyErrorType } from "./reply-error.js";
 import type { VoiceSession } from "./session.js";
 import { TimingReply } from "./timing-reply.js";
-import { VoiceTiming } from "./timing.js";
+import { readVoiceTiming } from "./timing.js";
 
 export interface Conversation {
   readonly modelIdleTimeoutMs?: number;
@@ -86,9 +86,7 @@ export const converse = Effect.fn("Voice.converse")(
     const recognition = yield* SttProvider;
     const synthesis = yield* TtsProvider;
 
-    const timing = Option.getOrUndefined(
-      yield* Effect.serviceOption(VoiceTiming)
-    );
+    const timing = Option.getOrUndefined(yield* readVoiceTiming);
 
     const recognitionTiming = timing?.recognition();
 

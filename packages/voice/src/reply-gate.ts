@@ -24,7 +24,7 @@ import type { AvatarSink, VoiceTransport, Batch } from "./ports.js";
 import { knownErrorType, replyErrorType } from "./reply-error.js";
 import { replyLips } from "./reply-lips.js";
 import { sameTurn } from "./speculative-recall.js";
-import type { VoiceTimingRecorder } from "./timing.js";
+import type { SafeVoiceTimingRecorder } from "./timing.js";
 
 interface Failure {
   readonly reason?: NonNullable<typeof ReplyOutcome.Type.reason>;
@@ -78,7 +78,7 @@ export const replyGate = (
   config: typeof VoiceConfig.Type,
   to: string,
   verified: boolean,
-  timing?: VoiceTimingRecorder
+  timing?: SafeVoiceTimingRecorder
 ) => {
   let active: Pending | undefined;
   let outcome = Option.none<typeof ReplyOutcome.Type>();
