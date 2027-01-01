@@ -7,6 +7,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  Logger,
   Option,
   Predicate,
   Queue,
@@ -96,11 +97,14 @@ it.effect("rejects a zero model idle timeout before greeting", () =>
 const setup = Effect.fnUntraced(function* setup(
   answer: (text: string, prompt: Prompt) => Stream.Stream<string, CallRefused>,
   output: readonly (typeof AudioFrame.Type)[] = [{ ...batch(1), words: [] }],
-  speech?: Effect.Success<typeof TtsProvider>
+  speech?: Effect.Success<typeof TtsProvider>,
+  greetingDrain?: Effect.Effect<void>
 ) {
   const listening = yield* Queue.unbounded<number>();
 
   const studio = recordingStudio({
+    beforeDrained: (id) =>
+      id === 1 ? (greetingDrain ?? Effect.void) : Effect.void,
     onOutput: (event, id) => {
       if (event === "listening") {
         Queue.offerUnsafe(listening, id);
@@ -148,11 +152,102 @@ const setup = Effect.fnUntraced(function* setup(
   });
 
   const heard = Queue.take(listening);
-  expect(yield* heard).toBe(1);
-  expect(session.status().phase).toBe("listening");
+
+  if (!greetingDrain) {
+    expect(yield* heard).toBe(1);
+    expect(session.status().phase).toBe("listening");
+  }
 
   return { say, session, worker, reasons, studio, heard };
 });
+
+for (const scenario of [
+  "one final",
+  "two finals",
+  "still speaking",
+  "hang-up",
+]) {
+  it.effect(
+    `protects the greeting and preserves caller order with ${scenario}`,
+    () =>
+      Effect.gen(function* overlap() {
+        const drain = yield* Deferred.make<boolean>();
+        const requests: unknown[] = [];
+
+        const { say, heard, session, studio, worker } = yield* setup(
+          (_, prompt) => {
+            requests.push(Redacted.value(prompt.messages));
+
+            return Stream.succeed("Answer.");
+          },
+          undefined,
+          undefined,
+          Effect.asVoid(Deferred.await(drain))
+        );
+
+        yield* say("resumed", "");
+        yield* say("eager", "Guess.");
+        yield* say("final", "First.");
+
+        if (scenario === "two finals") {
+          yield* say("final", "Second.");
+        }
+
+        if (scenario === "still speaking") {
+          yield* say("resumed", "");
+          yield* say("interim", "Sec");
+        }
+
+        expect(session.status().phase).toBe("greeting");
+        expect(studio.frames.map(({ replyId }) => replyId)).toEqual([1]);
+        expect(requests).toEqual([]);
+
+        if (scenario === "hang-up") {
+          yield* session.close();
+          yield* Fiber.join(worker);
+          expect(requests).toEqual([]);
+          expect(session.status().phase).toBe("closed");
+
+          return;
+        }
+
+        yield* Deferred.succeed(drain, true);
+        expect(yield* heard).toBe(1);
+
+        if (scenario === "still speaking") {
+          yield* say("eager", "Second guess.");
+          expect(requests).toEqual([]);
+          expect(session.status().phase).toBe("listening");
+          yield* say("final", "Second.");
+        }
+
+        expect(yield* heard).toBe(2);
+        yield* say("final", "Next.");
+        expect(yield* heard).toBe(3);
+
+        const first = [
+          { role: "system", content: "Example" },
+          { role: "assistant", content: "Ready." },
+          {
+            role: "user",
+            content: scenario === "one final" ? "First." : "First. Second.",
+          },
+        ];
+
+        expect(requests).toEqual([
+          first,
+          [
+            ...first,
+            { role: "assistant", content: "Answer." },
+            { role: "user", content: "Next." },
+          ],
+        ]);
+        expect(studio.cleared).toEqual([]);
+        yield* session.close();
+        yield* Fiber.join(worker);
+      })
+  );
+}
 
 for (const [name, startTime, endTime] of [
   ["backwards", 3.4, 3.304],
@@ -272,6 +367,97 @@ it.effect(
 );
 
 it.effect(
+  "a self-interrupted model fails its reply and keeps the caller turn",
+  () =>
+    Effect.gen(function* selfInterrupt() {
+      const requests: unknown[] = [];
+
+      const { say, session, worker, studio, heard } = yield* setup(
+        (text, prompt) => {
+          requests.push(Redacted.value(prompt.messages));
+
+          return text === "First"
+            ? Stream.fromEffect(Effect.interrupt)
+            : Stream.succeed("OK.");
+        }
+      );
+
+      yield* say("final", "First");
+      expect(yield* heard).toBe(2);
+      expect(session.status().phase).toBe("listening");
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: 2,
+        outcome: "failed",
+        reason: "model",
+        errorType: "Interrupt",
+        playedMs: 0,
+      });
+      yield* say("final", "Second");
+      expect(yield* heard).toBe(3);
+      expect(requests.at(-1)).toEqual([
+        { role: "system", content: "Example" },
+        { role: "assistant", content: "Ready." },
+        { role: "user", content: "First" },
+        { role: "user", content: "Second" },
+      ]);
+      expect(studio.synthesized).toEqual(["Ready.", "OK."]);
+      expect(Option.getOrThrow(session.lastOutcome()).outcome).toBe("finished");
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect("a model interrupt after first sound clears audio and lip cues", () =>
+  Effect.gen(function* audibleInterrupt() {
+    const { say, session, worker, studio, heard } = yield* setup(
+      () =>
+        Stream.concat(
+          Stream.succeed("One."),
+          Stream.fromEffect(Effect.delay(Effect.interrupt, 20))
+        ),
+      [],
+      TtsProvider.of({
+        synthesize: (_, text) =>
+          text.pipe(Stream.map(() => ({ ...batch(1), words: [] }))),
+      })
+    );
+
+    yield* say("final", "First");
+    yield* TestClock.adjust(20);
+    expect(yield* heard).toBe(2);
+    expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+      replyId: 2,
+      outcome: "failed",
+      reason: "model",
+      errorType: "Interrupt",
+      playedMs: 20,
+    });
+    expect(studio.cleared).toEqual([2]);
+    expect(studio.dropped).toEqual([2]);
+    yield* session.close();
+    yield* Fiber.join(worker);
+  })
+);
+
+it.effect(
+  "closing during a pending model request cuts it without a failure",
+  () =>
+    Effect.gen(function* closing() {
+      const { say, session, worker } = yield* setup(() => Stream.never);
+      yield* say("final", "First");
+      expect(session.status().phase).toBe("speaking");
+      yield* session.close();
+      yield* Fiber.join(worker);
+      expect(session.status().phase).toBe("closed");
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: 2,
+        outcome: "cut",
+        playedMs: 0,
+      });
+    })
+);
+
+it.effect(
   "a model failure releases the failed reply, keeps listening and answers the next turn",
   () =>
     Effect.gen(function* recovery() {
@@ -287,6 +473,7 @@ it.effect(
         replyId: 2,
         outcome: "failed",
         reason: "model",
+        errorType: "CallRefused",
         playedMs: 0,
       });
       expect(session.status().phase).toBe("listening");
@@ -377,6 +564,7 @@ for (const stall of ["before the first token", "after speech starts"]) {
           replyId: 2,
           outcome: "failed",
           reason: "model",
+          errorType: "TimeoutException",
           playedMs: partial ? 100 : 0,
         });
         expect(studio.cleared).toEqual(partial ? [2] : []);
@@ -806,23 +994,99 @@ it.effect(
 );
 
 it.effect(
+  "only allowlisted error types survive model and synthesis defects",
+  () =>
+    Effect.gen(function* errorTypes() {
+      const secret = "PrivateTranscript";
+
+      const tagged = Schema.TaggedStruct("HttpError", {
+        message: Schema.String,
+      });
+
+      const unrecognized = Schema.TaggedStruct(secret, { name: Schema.String });
+
+      const { say, session, worker, heard } = yield* setup(
+        (text) => {
+          if (text === "Tagged") {
+            return Stream.die(tagged.make({ message: secret }));
+          }
+
+          if (text === "Unknown") {
+            return Stream.die(unrecognized.make({ name: secret }));
+          }
+
+          const error = new Error(secret);
+          error.name = secret;
+
+          return Stream.die(error);
+        },
+        [],
+        TtsProvider.of({
+          synthesize: (_, text) =>
+            text.pipe(
+              Stream.map(() => {
+                throw new RangeError(secret);
+              })
+            ),
+        })
+      );
+
+      expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+        replyId: 1,
+        outcome: "failed",
+        reason: "synthesis",
+        errorType: "RangeError",
+        playedMs: 0,
+      });
+
+      for (const [text, expected] of [
+        ["Tagged", "HttpError"],
+        ["Unknown", "Unknown"],
+        ["Named", "Error"],
+      ] as const) {
+        yield* say("final", text);
+        const replyId = yield* heard;
+        expect(Option.getOrThrow(session.lastOutcome())).toEqual({
+          replyId,
+          outcome: "failed",
+          reason: "model",
+          errorType: expected,
+          playedMs: 0,
+        });
+      }
+
+      yield* session.close();
+      yield* Fiber.join(worker);
+    })
+);
+
+it.effect(
   "redacts prior messages from diagnostics and model failures and releases the request",
   () =>
     Effect.gen(function* privateHistory() {
       const prompts: Prompt[] = [];
       const spans: Tracer.NativeSpan[] = [];
       const snapshots: string[] = [];
+      const logs: unknown[] = [];
+      const sentinel = "PRIVATE_SENTINEL_123";
 
       const { say, session, worker, heard } = yield* setup((text, prompt) => {
         prompts.push(prompt);
 
         if (text === "Next") {
           snapshots.push(JSON.stringify(prompt));
-          throw new Error(JSON.stringify(Redacted.value(prompt.messages)));
+          throw new TypeError(
+            sentinel + JSON.stringify(Redacted.value(prompt.messages))
+          );
         }
 
         return Stream.succeed("Hidden response");
-      }).pipe(Effect.withTracer(recordSpans(spans)));
+      }).pipe(
+        Effect.withTracer(recordSpans(spans)),
+        Effect.provide(
+          Logger.layer([Logger.make(({ message }) => logs.push(message))])
+        )
+      );
 
       yield* say("final", "Hidden question");
       expect(yield* heard).toBe(2);
@@ -839,6 +1103,7 @@ it.effect(
       expect(failure).toMatchObject({
         outcome: "failed",
         reason: "model",
+        errorType: "TypeError",
         playedMs: 0,
       });
       expect(prompts.map(({ historyLength }) => historyLength)).toEqual([1, 3]);
@@ -851,9 +1116,18 @@ it.effect(
 
       expect(errors.join(" ")).toContain("Call refused (model)");
       expect(snapshots).toHaveLength(1);
-      expect(
-        JSON.stringify([snapshots, errors, details, failure, session.status()])
-      ).not.toContain("Hidden");
+
+      const diagnostics = JSON.stringify([
+        logs,
+        snapshots,
+        errors,
+        details,
+        failure,
+        session.status(),
+      ]);
+
+      expect(diagnostics).not.toContain("Hidden");
+      expect(diagnostics).not.toContain(sentinel);
       yield* session.close();
       yield* Fiber.join(worker);
 

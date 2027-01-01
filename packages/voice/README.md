@@ -16,7 +16,7 @@ Run `openCall` in an Effect scope with a call-specific `VoiceTransport`, `Avatar
 | prepared or speaking | `interrupt(id)` | Revoke the reply and discard its remaining batches. A late interrupt cannot cancel a newer reply. |
 | any | `close()` or leave the scope | Release pending work. A new connection requires new admission. |
 
-The worker discards turns that finish during the greeting. It does not queue them for later. If the caller keeps talking past the greeting, the worker can answer a final turn received once it starts listening.
+The greeting plays through while the worker collects caller finals in memory. Once the greeting drains or synthesis fails, the worker joins those sentences in arrival order with a single space and answers them as one turn. If speech has started or resumed and the final is still pending, the worker waits for it and includes it in that turn. Interim and eager text never enters the buffer. Empty and punctuation-only finals end speech without adding a sentence. Hang-up discards the buffer.
 
 The host creates each turn revision. Reuse it only while the prompt inputs and tool authority stay the same. `sameTurn` requires the same revision and full text after Unicode NFC, case and whitespace normalization. “send US” and “send us” count as the same turn, so the host must bump the revision if the meaning changes. Punctuation matters for playout. “Cancel it?” cannot authorize “Cancel it!” and a partial prefix cannot authorize a longer reply.
 
@@ -64,7 +64,9 @@ The first playout waits up to 10 seconds for the peer to subscribe to the worker
 
 Pass `modelIdleTimeoutMs` to `run` to limit the wait for the first nonempty model chunk and each subsequent chunk. The default is 15 seconds per wait. Both timeout options take positive whole milliseconds.
 
-A model timeout, failed model request or synthesis failure cuts the reply's audio and lip cues and returns the call to listening. The failed outcome carries the reason `model` or `synthesis`. This also applies to a greeting that fails to synthesize.
+A model timeout, failed model request or synthesis failure cuts the reply's audio and lip cues and returns the call to listening. The failed outcome carries the reason `model` or `synthesis`. This also applies to a greeting that fails to synthesize. A model that interrupts its own stream fails with reason `model` and error type `Interrupt`. A caller interruption still records `cut`, and closing the call cancels outstanding work.
+
+For failed replies, `session.lastOutcome()` includes an `errorType` from the fixed [`ReplyErrorType` list](src/contracts.ts). Hosts can record this field alongside the reason. Timeouts report `TimeoutException`. Known error classes and tags such as `TypeError` and `HttpError` keep their category. Other errors fall back to `Error` or `Unknown`. The worker never copies arbitrary error names, messages, stack traces or provider data into the outcome. Finished and cut replies omit the field.
 
 `session.recallResult(turn)` distinguishes a hit, an empty result, a pending or expired lookup, an outage, a mismatched turn, a lookup that never started and access skipped for trust or call state. The worker passes the reason to the host's prompt builder as its fourth argument. The shorter `recall` method keeps the Option interface.
 

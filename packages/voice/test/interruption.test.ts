@@ -100,6 +100,7 @@ it.effect(
         replyId: id,
         outcome: "failed",
         reason: "model",
+        errorType: "Unknown",
         playedMs: 0,
       });
       expect(yield* session.prepare(turn)).toBe(id + 1);
@@ -263,7 +264,12 @@ it.effect("a failed ready clears both sinks and closes the call", () =>
     expect(studio.dropped).toEqual([id]);
     expect(session.status().phase).toBe("closed");
     expect(session.lastOutcome()).toEqual(
-      Option.some({ replyId: id, outcome: "failed", playedMs: 20 })
+      Option.some({
+        replyId: id,
+        outcome: "failed",
+        errorType: "CallRefused",
+        playedMs: 20,
+      })
     );
   })
 );
