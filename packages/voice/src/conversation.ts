@@ -11,6 +11,8 @@ import { LlmProvider, SttProvider, TtsProvider } from "./ports.js";
 import type { History, HistoryEntry, Prompt, RecallReason } from "./prompt.js";
 import { replyErrorType } from "./reply-error.js";
 import type { VoiceSession } from "./session.js";
+import { TimingReply } from "./timing-reply.js";
+import { VoiceTiming } from "./timing.js";
 
 export interface Conversation {
   readonly modelIdleTimeoutMs?: number;
@@ -74,6 +76,12 @@ export const converse = Effect.fn("Voice.converse")(
     const model = yield* LlmProvider;
     const recognition = yield* SttProvider;
     const synthesis = yield* TtsProvider;
+
+    const timing = Option.getOrUndefined(
+      yield* Effect.serviceOption(VoiceTiming)
+    );
+
+    const recognitionTiming = timing?.recognition();
 
     const history: HistoryEntry[] = [];
     const opening = openingTurn();
@@ -150,16 +158,25 @@ export const converse = Effect.fn("Voice.converse")(
             })
           )
         ),
-        Stream.filter((chunk) => chunk.length > 0)
+        Stream.filter((chunk) => chunk.length > 0),
+        Stream.tap(() =>
+          Effect.sync(() => {
+            timing?.ttsFirstText(id);
+          })
+        )
       );
 
       let received = false;
       yield* Stream.suspend(() =>
         synthesis.synthesize(session.profiles.tts, text)
       ).pipe(
+        Stream.provideService(TimingReply, id),
         Stream.catchCause(failedStream(id, "synthesis")),
         Stream.runForEach(({ audio, sampleRate, channels, words }) => {
-          received = true;
+          if (!received) {
+            received = true;
+            timing?.ttsFirstAudio(id);
+          }
 
           for (const word of words) {
             reply.words.push({ ...word });
@@ -230,8 +247,13 @@ export const converse = Effect.fn("Voice.converse")(
         id,
         Stream.unwrap(
           Effect.gen(function* request() {
+            const modelTiming = timing?.model(id);
+
             yield* Effect.addFinalizer(() =>
-              Effect.sync(() => Redacted.wipeUnsafe(prior))
+              Effect.sync(() => {
+                modelTiming?.finish();
+                Redacted.wipeUnsafe(prior);
+              })
             );
 
             const prompt = options.prompt(
@@ -246,7 +268,17 @@ export const converse = Effect.fn("Voice.converse")(
               Effect.sync(() => Redacted.wipeUnsafe(prompt.messages))
             );
 
-            return model.generate(prompt);
+            modelTiming?.request();
+
+            return model.generate(prompt).pipe(
+              Stream.tap((chunk) =>
+                chunk.length > 0
+                  ? Effect.sync(() => {
+                      modelTiming?.firstWord();
+                    })
+                  : Effect.void
+              )
+            );
           })
         ).pipe(
           Stream.filter((chunk) => chunk.length > 0),
@@ -319,6 +351,11 @@ export const converse = Effect.fn("Voice.converse")(
     yield* generate(greeting, Stream.succeed(options.greeting));
 
     const listen = recognition.listen(session.profiles.stt).pipe(
+      Stream.tap((transcript) =>
+        Effect.sync(() => {
+          recognitionTiming?.observe(transcript);
+        })
+      ),
       Stream.merge(
         Stream.fromEffect(
           Effect.as(session.greetingDone, "greetingDone" as const)

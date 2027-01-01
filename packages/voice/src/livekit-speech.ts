@@ -16,12 +16,22 @@ import { TTS } from "@livekit/agents-plugin-elevenlabs";
 import type { VoiceSettings } from "@livekit/agents-plugin-elevenlabs";
 import { AudioStream } from "@livekit/rtc-node";
 import type { LocalAudioTrack, RemoteAudioTrack } from "@livekit/rtc-node";
-import { Context, Deferred, Effect, Redacted, Schema, Stream } from "effect";
+import {
+  Context,
+  Deferred,
+  Effect,
+  Option,
+  Redacted,
+  Schema,
+  Stream,
+} from "effect";
 
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import { SttProvider, TtsProvider } from "./ports.js";
 import { speechWords } from "./speech-words.js";
+import { TimingReply } from "./timing-reply.js";
+import { VoiceTiming } from "./timing.js";
 
 export interface SpeechOptions {
   readonly recognitionKey: Redacted.Redacted;
@@ -205,12 +215,19 @@ export const flux = (
               yield* Effect.promise(() => provider.close());
             })
           );
+
+          const timing = Option.getOrUndefined(
+            yield* Effect.serviceOption(VoiceTiming)
+          );
+
+          const loudness = timing?.loudness();
           const frames = new AudioStream(track, 16_000, 1);
 
           const pump = Stream.fromAsyncIterable(frames, recognition).pipe(
             Stream.runForEach((frame) =>
               Effect.try({
                 try: () => {
+                  loudness?.push(frame.data, frame.sampleRate, frame.channels);
                   stream.pushFrame(frame);
                 },
                 catch: recognition,
@@ -283,6 +300,14 @@ export const elevenLabs = (options: SpeechOptions) =>
             Effect.promise(() => provider.close())
           );
 
+          const timing = Option.getOrUndefined(
+            yield* Effect.serviceOption(VoiceTiming)
+          );
+
+          const replyId = Option.getOrUndefined(
+            yield* Effect.serviceOption(TimingReply)
+          );
+
           yield* connect(() => {
             const connection = provider.currentConnection();
 
@@ -303,6 +328,10 @@ export const elevenLabs = (options: SpeechOptions) =>
               )
             );
           }, synthesis);
+
+          if (replyId !== undefined) {
+            timing?.ttsConnected(replyId);
+          }
 
           const stream = provider.stream({ connOptions });
           const signal = yield* Effect.abortSignal;
