@@ -672,7 +672,7 @@ it.effect(
     Effect.gen(function* clearEagerOnResumed() {
       const events: (typeof TimingEvent.Type)[] = [];
       const listening = yield* Queue.unbounded<number>();
-      const input = yield* Queue.unbounded<typeof Transcript.Type>();
+      const caller = yield* spokenLines;
 
       const studio = recordingStudio({
         admitted: call,
@@ -689,7 +689,7 @@ it.effect(
 
         const worker = yield* converse(session, conversation).pipe(
           Effect.provideService(SttProvider, {
-            listen: () => Stream.fromQueue(input),
+            listen: caller.listen,
           }),
           Effect.provideService(LlmProvider, {
             generate: () => Stream.succeed("OK."),
@@ -700,26 +700,26 @@ it.effect(
         expect(yield* Queue.take(listening)).toBe(1);
 
         yield* TestClock.adjust(100);
-        yield* Queue.offer(input, { event: "resumed", text: "" });
+        yield* caller.say({ event: "resumed", text: "" });
         yield* TestClock.adjust(40);
-        yield* Queue.offer(input, { event: "eager", text: "Wait" });
+        yield* caller.say({ event: "eager", text: "Wait" });
         yield* TestClock.adjust(50);
-        yield* Queue.offer(input, { event: "resumed", text: "Wait a second" });
+        yield* caller.say({ event: "resumed", text: "Wait a second" });
         yield* TestClock.adjust(60);
-        yield* Queue.offer(input, { event: "final", text: "Wait a second." });
+        yield* caller.say({ event: "final", text: "Wait a second." });
         expect(yield* Queue.take(listening)).toBe(2);
         expect(yield* Queue.take(listening)).toBe(3);
 
         yield* TestClock.adjust(100);
-        yield* Queue.offer(input, { event: "resumed", text: "" });
+        yield* caller.say({ event: "resumed", text: "" });
         yield* TestClock.adjust(30);
-        yield* Queue.offer(input, { event: "eager", text: "First" });
+        yield* caller.say({ event: "eager", text: "First" });
         yield* TestClock.adjust(40);
-        yield* Queue.offer(input, { event: "resumed", text: "First and" });
+        yield* caller.say({ event: "resumed", text: "First and" });
         yield* TestClock.adjust(50);
-        yield* Queue.offer(input, { event: "eager", text: "First and second" });
+        yield* caller.say({ event: "eager", text: "First and second" });
         yield* TestClock.adjust(60);
-        yield* Queue.offer(input, { event: "final", text: "First and second" });
+        yield* caller.say({ event: "final", text: "First and second" });
         expect(yield* Queue.take(listening)).toBe(4);
         expect(yield* Queue.take(listening)).toBe(5);
 
@@ -780,7 +780,7 @@ it.live(
         timingLayer: Layer.Layer<VoiceTiming>
       ) {
         const listening = yield* Queue.unbounded<number>();
-        const input = yield* Queue.unbounded<typeof Transcript.Type>();
+        const caller = yield* spokenLines;
 
         const studio = recordingStudio({
           admitted: call,
@@ -799,7 +799,7 @@ it.live(
 
           const worker = yield* converse(session, conversation).pipe(
             Effect.provideService(SttProvider, {
-              listen: () => Stream.fromQueue(input),
+              listen: caller.listen,
             }),
             Effect.provideService(LlmProvider, {
               generate: () => Stream.succeed("Still works."),
@@ -809,8 +809,8 @@ it.live(
           );
 
           expect(yield* Queue.take(listening)).toBe(1);
-          yield* Queue.offer(input, { event: "resumed", text: "" });
-          yield* Queue.offer(input, { event: "final", text: "Hello?" });
+          yield* caller.say({ event: "resumed", text: "" });
+          yield* caller.say({ event: "final", text: "Hello?" });
           expect(yield* Queue.take(listening)).toBe(2);
           expect(studio.frames.some(({ replyId }) => replyId === 2)).toBe(true);
 

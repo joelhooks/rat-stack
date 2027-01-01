@@ -11,7 +11,10 @@ import {
   TrackPublishOptions,
   TrackSource,
 } from "@livekit/rtc-node";
-import type { RemoteParticipant } from "@livekit/rtc-node";
+import type {
+  RemoteParticipant,
+  RemoteTrackPublication,
+} from "@livekit/rtc-node";
 import {
   Console,
   Deferred,
@@ -972,6 +975,64 @@ it.effect(
       expect(studio.lips).toEqual([]);
       expect(studio.affects).toEqual([]);
 
+      yield* Deferred.succeed(pickedUp, true);
+      yield* session.greetingDone;
+      expect(session.status().phase).toBe("listening");
+      expect(Option.getOrThrow(session.lastOutcome())).toMatchObject({
+        replyId: id,
+        outcome: "finished",
+      });
+
+      yield* session.close();
+    })
+);
+
+it.effect(
+  "does not abort when the bridge subscribes only after more than 10 s of ringing",
+  () =>
+    Effect.gen(function* lateBridgeSubscription() {
+      const { binding, request, sender, outbound } = yield* connectPair(false);
+      const wire = yield* speechWire;
+      const studio = recordingStudio({});
+      const pickedUp = yield* Deferred.make<boolean>();
+      const published = Deferred.makeUnsafe<RemoteTrackPublication>();
+
+      const onPublished = (pub: RemoteTrackPublication) => {
+        Deferred.doneUnsafe(published, Effect.succeed(pub));
+      };
+
+      sender.on(RoomEvent.TrackPublished, onPublished);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          sender.off(RoomEvent.TrackPublished, onPublished);
+        })
+      );
+
+      const { session } = yield* openLiveKitCall(
+        { ...binding, subscriptionTimeoutMs: 10_000 },
+        request,
+        config,
+        wire.options
+      ).pipe(Effect.provide(studio.layer));
+
+      const id = yield* session.startGreeting(Deferred.await(pickedUp));
+      yield* session.push(id, batch(1));
+      yield* session.finish(id);
+      yield* TestClock.adjust(15_000);
+
+      expect(session.status().phase).toBe("greeting");
+      expect(studio.lips).toEqual([]);
+      expect(studio.affects).toEqual([]);
+
+      for (const participant of sender.remoteParticipants.values()) {
+        for (const pub of participant.trackPublications.values()) {
+          onPublished(pub);
+        }
+      }
+
+      const agentPub = yield* Deferred.await(published);
+      agentPub.setSubscribed(true);
+      yield* outbound;
       yield* Deferred.succeed(pickedUp, true);
       yield* session.greetingDone;
       expect(session.status().phase).toBe("listening");

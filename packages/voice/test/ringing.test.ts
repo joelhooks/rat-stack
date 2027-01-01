@@ -223,6 +223,43 @@ it.effect(
     })
 );
 
+for (const greetingFailed of [false, true]) {
+  it.effect(
+    `ends the call when a pickedUp effect fails directly (greetingFailed=${String(greetingFailed)})`,
+    () =>
+      Effect.gen(function* failingPickupEndsCall() {
+        const pickedUp = yield* Deferred.make<boolean, CallRefused>();
+        const studio = recordingStudio({ admitted: call });
+
+        const session = yield* openCall(call, config).pipe(
+          Effect.provide(studio.layer)
+        );
+
+        const id = yield* session.startGreeting(Deferred.await(pickedUp));
+
+        if (greetingFailed) {
+          expect(yield* session.fail(id, "synthesis", "HttpError")).toBe(true);
+          expect(session.status().phase).toBe("listening");
+        } else {
+          yield* session.push(id, batch(1));
+          yield* session.finish(id);
+          expect(session.status().phase).toBe("greeting");
+        }
+
+        yield* Deferred.fail(
+          pickedUp,
+          new CallRefused({ reason: "disconnected" })
+        );
+        yield* session.stopped;
+
+        expect(session.status().phase).toBe("closed");
+        expect(studio.frames).toEqual([]);
+        expect(studio.lips).toEqual([]);
+        expect(studio.affects).toEqual([]);
+      })
+  );
+}
+
 it.live(
   "discards loud pre-pickup audio and buffers post-pickup audio spoken while Flux is still connecting",
   () =>
