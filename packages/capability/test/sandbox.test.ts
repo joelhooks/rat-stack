@@ -212,8 +212,10 @@ describe("subprocess Sandbox", () => {
 
         const error = yield* sandbox.run(code, invoke);
 
-        expect(error.diagnostic?.kind).toBe("TimeoutExceeded");
-        expect(error.diagnostic?.message).toContain("timeout");
+        expect(error.diagnostic).toEqual({
+          kind: "TimeoutExceeded",
+          message: "The program exceeded its execution timeout",
+        });
       }).pipe(Effect.provide(TestLayer))
     );
   }
