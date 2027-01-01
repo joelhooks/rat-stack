@@ -9,15 +9,17 @@ export interface FirstClauseOptions {
 const rules = {
   minChars: 20,
   minWords: 3,
+  maxPendingChars: 300,
   closedTag: /\[\p{L}[^[\]]{0,62}\]/gu,
   unclosedTag: /\[(?:\p{L}[^[\]]{0,62})?$/u,
+  noSpokenFollows:
+    /^(?:[^\p{L}\p{N}[\]]|\[\p{L}[^[\]]{0,62}\])*(?:\[(?:\p{L}[^[\]]{0,62})?)?$/u,
   spokenWord: /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu,
-  digit: /\d/u,
   trailingWord: /(?:^|[\s([{"'“‘])(?<word>[\p{L}.]+)$/u,
   spaceBeforePunct: /\s+(?<punct>[,.;:!?—–])/gu,
   abbrev: /^(?:dr|e\.g|etc|i\.e|jr|mr|mrs|ms|prof|sr|st|u\.k|u\.s|vs)$/u,
   boundary:
-    /\[\p{L}[^[\]]{0,62}\]|\[(?:\p{L}[^[\]]{0,62})?$|\n|(?:\.{2,}|[.!?])["'”’)]*(?=\s)|:["'”’)]*(?=\s)|[,;…]["'”’)]*(?=\s|$)|(?<![—–])[—–](?![—–])["'”’)]*(?=\s|\p{L}|$)|(?<=\s)-+(?=\s)/gu,
+    /\[\p{L}[^[\]]{0,62}\]|\[(?:\p{L}[^[\]]{0,62})?$|\n|[.!?](?![.!?])["'”’)]*(?=\s)|[,;:…]["'”’)]*(?=\s)|(?<![—–])[—–](?![—–])["'”’)]*(?=\s|\p{L})|(?<=\s)-+(?=\s)/gu,
 } as const;
 
 export const hasUnclosedBracket = (text: string): boolean =>
@@ -37,8 +39,10 @@ export const hasSpokenWords = (text: string): boolean => {
 };
 
 const isAbbreviation = (text: string, dotIndex: number) => {
+  const sliceStart = Math.max(0, dotIndex - 16);
+
   const word = rules.trailingWord
-    .exec(text.slice(0, dotIndex))
+    .exec(text.slice(sliceStart, dotIndex))
     ?.groups?.word?.toLowerCase();
 
   return (
@@ -61,22 +65,14 @@ export const findFirstClauseCut = (
     const end = start + token.length;
 
     if (token.startsWith("[")) {
-      if (!token.endsWith("]")) {
-        return -1;
-      }
-
       continue;
     }
 
-    const skip =
-      (token.startsWith(".") &&
-        !token.startsWith("..") &&
-        isAbbreviation(buffer, start)) ||
-      (token.startsWith(",") &&
-        end === buffer.length &&
-        rules.digit.test(buffer[start - 1] ?? ""));
-
-    if (skip) {
+    if (
+      token.startsWith(".") &&
+      buffer[start - 1] !== "." &&
+      isAbbreviation(buffer, start)
+    ) {
       continue;
     }
 
@@ -86,6 +82,10 @@ export const findFirstClauseCut = (
       spoken.length >= minChars &&
       (spoken.match(rules.spokenWord)?.length ?? 0) >= minWords
     ) {
+      if (rules.noSpokenFollows.test(buffer.slice(end).trimStart())) {
+        return -1;
+      }
+
       return end;
     }
   }
@@ -93,43 +93,86 @@ export const findFirstClauseCut = (
   return -1;
 };
 
-interface TailCarry {
-  token: string;
-  segmentId: string;
+interface StreamState {
+  readonly head: tokenize.TokenData[];
+  readonly carry: { token: string; segmentId: string };
+  tail: tokenize.SentenceStream | undefined;
+  waiter: (() => void) | undefined;
+  closed: boolean;
+  inputClosed: boolean;
 }
 
-const nextTailToken = (
+const notify = (state: StreamState) => {
+  const wake = state.waiter;
+  state.waiter = undefined;
+  wake?.();
+};
+
+const waitForUpdate = (state: StreamState) =>
+  Effect.callback<undefined>((resume) => {
+    state.waiter = () => {
+      resume(Effect.undefined);
+    };
+  });
+
+const nextTailStep = (
   tail: tokenize.SentenceStream,
-  carry: TailCarry
+  state: StreamState
+): Effect.Effect<IteratorResult<tokenize.TokenData>> =>
+  Effect.gen(function* readTail() {
+    while (true) {
+      const step = yield* Effect.promise(() => tail.next());
+
+      if (step.done === true) {
+        if (state.closed || !state.carry.token) {
+          return step;
+        }
+
+        const { token, segmentId } = state.carry;
+        state.carry.token = "";
+
+        return { done: false as const, value: { token, segmentId } };
+      }
+
+      const { token, segmentId } = step.value;
+
+      const combined = state.carry.token
+        ? `${state.carry.token} ${token}`
+        : token;
+
+      if (hasUnclosedBracket(combined) || !hasSpokenWords(combined)) {
+        state.carry.token = combined;
+        state.carry.segmentId = segmentId;
+        continue;
+      }
+
+      state.carry.token = "";
+
+      return { done: false as const, value: { token: combined, segmentId } };
+    }
+  });
+
+const nextToken = (
+  state: StreamState
 ): Promise<IteratorResult<tokenize.TokenData>> =>
   Effect.runPromise(
-    Effect.gen(function* nextTail() {
+    Effect.gen(function* readNext() {
       while (true) {
-        const step = yield* Effect.promise(() => tail.next());
+        const head = state.head.shift();
 
-        if (step.done === true) {
-          if (!carry.token) {
-            return step;
-          }
-
-          const { token, segmentId } = carry;
-          carry.token = "";
-
-          return { done: false as const, value: { token, segmentId } };
+        if (head !== undefined) {
+          return { done: false as const, value: head };
         }
 
-        const { token, segmentId } = step.value;
-        const combined = carry.token ? `${carry.token} ${token}` : token;
-
-        if (hasUnclosedBracket(combined) || !hasSpokenWords(combined)) {
-          carry.token = combined;
-          carry.segmentId = segmentId;
-          continue;
+        if (state.tail) {
+          return yield* nextTailStep(state.tail, state);
         }
 
-        carry.token = "";
+        if (state.closed || state.inputClosed) {
+          return { done: true as const, value: undefined };
+        }
 
-        return { done: false as const, value: { token: combined, segmentId } };
+        yield* waitForUpdate(state);
       }
     })
   );
@@ -137,13 +180,17 @@ const nextTailToken = (
 export class FirstClauseStream extends tokenize.SentenceStream {
   readonly #sentences: tokenize.SentenceTokenizer;
   readonly #options: FirstClauseOptions;
-  readonly #carry: TailCarry = { token: "", segmentId: "" };
+  readonly #state: StreamState = {
+    head: [],
+    carry: { token: "", segmentId: "" },
+    tail: undefined,
+    waiter: undefined,
+    closed: false,
+    inputClosed: false,
+  };
+
   #segmentId = shortuuid();
   #pending = "";
-  #headQueued = 0;
-  #headTaken = 0;
-  #tail: tokenize.SentenceStream | undefined;
-  #inputClosed = false;
 
   constructor(
     sentences: tokenize.SentenceTokenizer,
@@ -155,9 +202,9 @@ export class FirstClauseStream extends tokenize.SentenceStream {
   }
 
   #assertOpen() {
-    if (this.#inputClosed || this.closed) {
+    if (this.#state.inputClosed || this.closed) {
       throw new Error(
-        this.#inputClosed ? "Input is closed" : "Stream is closed"
+        this.#state.inputClosed ? "Input is closed" : "Stream is closed"
       );
     }
   }
@@ -169,18 +216,20 @@ export class FirstClauseStream extends tokenize.SentenceStream {
       return false;
     }
 
-    this.#headQueued += 1;
-    this.queue.put({ token: trimmed, segmentId: this.#segmentId });
+    this.#state.head.push({ token: trimmed, segmentId: this.#segmentId });
+    notify(this.#state);
 
     return true;
   }
 
   #openTail(rest: string) {
-    this.#tail = this.#sentences.stream();
+    this.#state.tail = this.#sentences.stream();
 
     if (rest) {
-      this.#tail.pushText(rest);
+      this.#state.tail.pushText(rest);
     }
+
+    notify(this.#state);
   }
 
   override pushText(text: string): void {
@@ -190,8 +239,8 @@ export class FirstClauseStream extends tokenize.SentenceStream {
       return;
     }
 
-    if (this.#tail) {
-      this.#tail.pushText(text);
+    if (this.#state.tail) {
+      this.#state.tail.pushText(text);
 
       return;
     }
@@ -205,14 +254,22 @@ export class FirstClauseStream extends tokenize.SentenceStream {
       this.#pending = "";
       this.#emitHead(first);
       this.#openTail(rest);
+
+      return;
+    }
+
+    if (this.#pending.length >= rules.maxPendingChars) {
+      const pending = this.#pending;
+      this.#pending = "";
+      this.#openTail(pending);
     }
   }
 
   override flush(): void {
     this.#assertOpen();
 
-    if (this.#tail) {
-      this.#tail.flush();
+    if (this.#state.tail) {
+      this.#state.tail.flush();
 
       return;
     }
@@ -229,10 +286,10 @@ export class FirstClauseStream extends tokenize.SentenceStream {
 
   override endInput(): void {
     this.#assertOpen();
-    this.#inputClosed = true;
+    this.#state.inputClosed = true;
 
-    if (this.#tail) {
-      this.#tail.endInput();
+    if (this.#state.tail) {
+      this.#state.tail.endInput();
 
       return;
     }
@@ -240,21 +297,18 @@ export class FirstClauseStream extends tokenize.SentenceStream {
     const pending = this.#pending;
     this.#pending = "";
     this.#emitHead(pending);
+    notify(this.#state);
     this.queue.close();
   }
 
   override next(): Promise<IteratorResult<tokenize.TokenData>> {
-    if (!this.#tail || this.#headTaken < this.#headQueued) {
-      this.#headTaken += 1;
-
-      return this.queue.next();
-    }
-
-    return nextTailToken(this.#tail, this.#carry);
+    return nextToken(this.#state);
   }
 
   override close(): void {
-    this.#tail?.close();
+    this.#state.closed = true;
+    this.#state.tail?.close();
+    notify(this.#state);
     super.close();
   }
 }
