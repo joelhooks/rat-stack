@@ -171,6 +171,11 @@ export const unmountedCartridges = [
     dependents: [],
   },
   {
+    name: "creator-news",
+    specifier: "@rat-stack/creator-news",
+    dependents: [],
+  },
+  {
     name: "decision",
     specifier: "@rat-stack/decision",
     dependents: ["apps/decision", "packages/decision-domain"],
