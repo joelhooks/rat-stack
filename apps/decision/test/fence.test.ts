@@ -1,6 +1,13 @@
 import { expect, it } from "@effect/vitest";
 import { DecisionId, PersonTap } from "@rat-stack/decision-domain/values";
-import { ConfigProvider, Effect, Logger, Option, Redacted } from "effect";
+import {
+  ConfigProvider,
+  Effect,
+  Logger,
+  Option,
+  Redacted,
+  Schema,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { CryptoKey, JWTPayload } from "jose";
@@ -197,12 +204,21 @@ it.effect(
         ] as const) {
           const path = `/${prefix}/${endpoint}`;
 
-          const { status, text } = yield* send(method, path, {
+          const {
+            status,
+            text,
+            headers: responseHeaders,
+          } = yield* send(method, path, {
             body,
             headers,
           }).pipe(Effect.provide(capture));
 
           expect(status, path).toBe(400);
+          expect(responseHeaders.get("cache-control")).toBe(
+            "private, no-store"
+          );
+          expect(responseHeaders.get("x-content-type-options")).toBe("nosniff");
+          expect(responseHeaders.get("x-robots-tag")).toBe("noindex, nofollow");
           expect(text).toContain('"error":"bad-request"');
           expect(text).toContain("Nothing was recorded");
           expect(text).toContain("Fix:");
@@ -224,6 +240,47 @@ it.effect(
       ).toHaveLength(16);
       expect(JSON.stringify(logs)).not.toContain(marker);
     })
+);
+
+it.effect("invented answer keys stay out of diagnostics and the reply", () =>
+  Effect.gen(function* privateKey() {
+    const { send } = yield* startServer();
+    const logs: unknown[] = [];
+    const marker = "private-sample";
+    const answer = yield* tap("card-1", { cardRevision: 1 }, "tap-1");
+
+    const { status, text } = yield* send("POST", "/person/SubmitDecision", {
+      headers: as.person,
+      body: { ...answer, input: { ...answer.input, values: { [marker]: 1 } } },
+    }).pipe(
+      Effect.provide(
+        Logger.layer([Logger.make(({ message }) => logs.push(message))])
+      )
+    );
+
+    expect(status).toBe(400);
+    expect(text).toContain("input.values");
+    expect(text).not.toContain(marker);
+    expect(JSON.stringify(logs)).toContain("input.values");
+    expect(JSON.stringify(logs)).not.toContain(marker);
+  })
+);
+
+it.effect("a reply encoding failure after a write returns 503", () =>
+  Effect.gen(function* failedReply() {
+    const { send, pushed } = yield* startServer({
+      encodeSwitchboardBody: Schema.encodeUnknownEffect(Schema.String),
+    });
+
+    const { status, text } = yield* send("POST", "/switchboard/OpenDecision", {
+      headers: as.switchboard,
+      body: openCard("card-1"),
+    });
+
+    expect(pushed).toMatchObject([{ event: "DecisionOpened" }]);
+    expect(status, text).toBe(503);
+    expect(text).toContain('"error":"unavailable"');
+  })
 );
 
 it.effect("a cancelled request body is a bad request", () =>

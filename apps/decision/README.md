@@ -24,7 +24,7 @@ Each caller's routes serve one Domain Api in two ways:
 - **JSON:** `POST /person/SubmitDecision` with `{ "target": "card-1", "input": { … } }`. Send reads such as `ListInbox` by `POST` or `QUERY` with `{ "input": { … } }`. A refusal keeps its own status.
 - **Typed client:** `PersonApi.clientHttp("https://decision.ratcode.app/person")`. Set the `authorization` header on the `HttpClient`. The fence reads HTTP headers, so a token passed in the call's own `headers` option is refused.
 
-A JSON command or query with an unreadable or invalid body returns `400 bad-request`. Nothing was recorded. Correct the body before retrying. A `503 unavailable` can come after a write. Retry with the same key.
+A JSON command or query with an unreadable or invalid body returns `400 bad-request`. Nothing was recorded. Correct the body before retrying. A wrong content type returns a plain-text `415` and records nothing. A `503 unavailable` can come after a write. Retry with the same key.
 
 ## Chat ties, edits and withdrawals
 
