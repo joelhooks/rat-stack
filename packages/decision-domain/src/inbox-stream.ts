@@ -86,8 +86,13 @@ export const resyncFrame = (
   });
 };
 
-export const liveCardEvent = (name: DecisionCardEvent["_tag"]) =>
-  name === "DecisionNoted" ? "DecisionAnnotated" : name;
+export const liveCardEvent = (name: DecisionCardEvent["_tag"]) => {
+  if (name === "SideChatTied") {
+    return null;
+  }
+
+  return name === "DecisionNoted" ? "DecisionAnnotated" : name;
+};
 
 export const cardFrame = (
   cursor: number,

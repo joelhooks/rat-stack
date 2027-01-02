@@ -13,6 +13,10 @@
 
 Only Switchboard can mark a decision reversible. A proposal cannot set the mark. A triage that changes the content digest or guard class clears it unless Switchboard supplies it again.
 
+A person who opened a chat first can send `tieSideChat: { environmentId, threadId }` alongside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. The side-chat message must name that thread. A different environment or thread gets `SideChatTaken`. Without the field, the existing thread check applies.
+
+The first accepted action on an unbound card, including a waiting one, commits `SideChatTied` immediately before its own events. The tie alone changes neither timing nor revision. Refusals add nothing. Undo keeps the tie. SleepForInvestigation and triage can replace it.
+
 Only a signed-in person can answer or undo. With chat answers enabled, a person can answer an unguarded `decision` with `reversible.value` true in its own thread. T3 sends the exact words in `note` and the thread, message and delegation flag in `provenance.saidInChat`. The message cannot answer this card again, even after undo. Chat answers allow at least 60 seconds to undo. Taps keep the configured window (10 seconds by default). Terminal words do not count.
 
 `Unauthorized` says why: the wrong kind of caller, another desk's card, or work that tried to start inside the undo window.
@@ -103,4 +107,4 @@ The cards stay in the host's Durable Objects and index until their owner deletes
 
 Run `pnpm --filter @rat-stack/decision-domain check build test`. [DecisionDomain.spock](spec/DecisionDomain.spock) models one guarded card, and the tests require a counterexample for each of eighteen weakened models. The proof needs Z3, which CI installs.
 
-[`vectors/decision-domain.v1.json`](vectors/decision-domain.v1.json) holds 148 synthetic cases for a host in any language. Decode them with `DecisionDomainVectors` and pass them to `runDecisionDomainVectors(vectors, open)`. The [reference test](test/conformance.test.ts) also plants six faulty hosts and counts the cases each one breaks.
+[`vectors/decision-domain.v1.json`](vectors/decision-domain.v1.json) holds 149 synthetic cases for a host in any language. Decode them with `DecisionDomainVectors` and pass them to `runDecisionDomainVectors(vectors, open)`. The [reference test](test/conformance.test.ts) also plants six faulty hosts and counts the cases each one breaks.

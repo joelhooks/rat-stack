@@ -47,7 +47,9 @@ Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is i
 
 Set these where you deploy. `.env.schema` describes each one.
 
-After rolling back to an older build, keep chat answers off because older builds forget which messages have already been used.
+When `GET /person/capabilities` reports `sideChatTie: true`, the person can send `tieSideChat: { environmentId, threadId }` beside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. This indicates support, not permission. Each action still needs its own switch. On `SideChatTaken`, use the chat in the returned record.
+
+The index folds `SideChatTied` but the live feed assigns it no cursor. The action carries the updated record. **After the first tie, never roll back to an older build.** It cannot replay that event. Fix forward with a build that reads it.
 
 - **Person:** a Cloudflare Access sign-in, or `DECISION_PERSON_ACTION_TOKEN` for taps and verified person messages that T3 Server forwards. `DECISION_SIDE_CHAT_ANSWERS` defaults to false. Check `sideChatAnswers` on `GET /person/capabilities`. Turning it off refuses new chat submissions but keeps saved retries and undo available. Never give the token to the agent. Access needs `CF_ACCESS_AUD`, `CF_ACCESS_TEAM_DOMAIN` and `DECISION_PERSON_EMAILS` together. Answers sent with the token are recorded as `t3-person-action`.
 - **Switchboard:** `DECISION_SWITCHBOARD_TOKEN`.

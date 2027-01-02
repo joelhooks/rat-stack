@@ -8,11 +8,16 @@ import { ChoicesChanged } from "./choices-changed.rejection.ts";
 import { DecisionAnswered } from "./decision-answered.event.ts";
 import { GuardRequired } from "./guard-required.rejection.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
-import { messageUsed } from "./person-edit.ts";
+import { messageUsed, prepareTie } from "./person-edit.ts";
 import { SpecificsChanged } from "./specifics-changed.rejection.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { choiceKey, PersonTap } from "./values.ts";
-import type { AnswerInput, Choice, RuledAnswer } from "./values.ts";
+import type {
+  AnswerInput,
+  Choice,
+  RuledAnswer,
+  SideChatRef,
+} from "./values.ts";
 
 type Answer = Schema.Schema.Type<typeof AnswerInput>;
 
@@ -97,8 +102,35 @@ const checkChat = Effect.fnUntraced(function* checkChat(
   state: CardStateValue,
   record: Card,
   answer: Answer,
-  { surface, saidInChat }: Provenance
+  provenance: Provenance,
+  tieSideChat: typeof SideChatRef.Type | undefined,
+  submittedAt: number,
+  sideChatAnswers: boolean
 ) {
+  const { surface, saidInChat } = provenance;
+
+  const { effective, events } = yield* prepareTie(
+    record,
+    provenance,
+    tieSideChat,
+    submittedAt
+  );
+
+  if (
+    state.submissions.some(
+      ({ submissionKey }) => submissionKey === answer.submissionKey
+    )
+  ) {
+    return yield* new SubmissionConflict({ record });
+  }
+
+  if (surface === "side-chat" && !sideChatAnswers) {
+    return yield* new Incomplete({
+      missing: ["Chat answers are off. Tap the card to answer."],
+      record,
+    });
+  }
+
   if (surface === "side-chat") {
     if (
       record.need !== "decision" ||
@@ -113,7 +145,7 @@ const checkChat = Effect.fnUntraced(function* checkChat(
 
     if (
       saidInChat === undefined ||
-      saidInChat.threadId !== record.sideChatRef?.threadId ||
+      saidInChat.threadId !== effective.sideChatRef?.threadId ||
       (answer.note?.trim() ?? "") === ""
     ) {
       return yield* new Incomplete({
@@ -134,7 +166,7 @@ const checkChat = Effect.fnUntraced(function* checkChat(
     });
   }
 
-  return yield* Effect.void;
+  return events;
 });
 
 export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
@@ -144,7 +176,8 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
   provenance: Provenance,
   submittedAt: number,
   answeredBy: string,
-  sideChatAnswers: boolean
+  sideChatAnswers: boolean,
+  tieSideChat?: typeof SideChatRef.Type
 ) {
   const chat = provenance.surface === "side-chat";
 
@@ -152,20 +185,19 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
     ({ submissionKey }) => submissionKey === answer.submissionKey
   );
 
-  if (prior !== undefined) {
-    return isSameSubmission(prior, answer, provenance)
-      ? []
-      : yield* new SubmissionConflict({ record });
+  if (prior !== undefined && isSameSubmission(prior, answer, provenance)) {
+    return [];
   }
 
-  if (chat && !sideChatAnswers) {
-    return yield* new Incomplete({
-      missing: ["Chat answers are off. Tap the card to answer."],
-      record,
-    });
-  }
-
-  yield* checkChat(state, record, answer, provenance);
+  const events = yield* checkChat(
+    state,
+    record,
+    answer,
+    provenance,
+    tieSideChat,
+    submittedAt,
+    sideChatAnswers
+  );
 
   if (record.state === "answered" || record.state === "closed") {
     return yield* new AlreadyClosed({ record });
@@ -194,6 +226,7 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
   }
 
   return [
+    ...events,
     new DecisionAnswered({
       personEdits: record.personEdits,
       values: render(axes, answer.values),

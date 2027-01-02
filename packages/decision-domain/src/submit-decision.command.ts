@@ -8,10 +8,18 @@ import { DecisionAnswered } from "./decision-answered.event.ts";
 import { GuardRequired } from "./guard-required.rejection.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
 import { NotFound } from "./not-found.rejection.ts";
+import { SideChatTaken } from "./side-chat-taken.rejection.ts";
+import { SideChatTied } from "./side-chat-tied.event.ts";
 import { SpecificsChanged } from "./specifics-changed.rejection.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
-import { AnswerInput, CardRecord, DecisionId, PersonTap } from "./values.ts";
+import {
+  AnswerInput,
+  CardRecord,
+  DecisionId,
+  PersonTap,
+  SideChatRef,
+} from "./values.ts";
 
 export class SubmitDecision extends Domain.Command(
   "SubmitDecision",
@@ -21,8 +29,9 @@ export class SubmitDecision extends Domain.Command(
     input: {
       ...AnswerInput.fields,
       provenance: PersonTap,
+      tieSideChat: Schema.optional(SideChatRef),
     },
-    events: [DecisionAnswered],
+    events: [SideChatTied, DecisionAnswered],
     rejects: [
       Unauthorized,
       NotFound,
@@ -32,6 +41,7 @@ export class SubmitDecision extends Domain.Command(
       GuardRequired,
       Incomplete,
       SubmissionConflict,
+      SideChatTaken,
     ],
     reply: { record: Schema.NullOr(CardRecord) },
   },
