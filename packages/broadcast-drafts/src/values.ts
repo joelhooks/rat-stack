@@ -85,6 +85,7 @@ export const Prepared = S.Struct({
 export type PreparedValue = typeof Prepared.Type;
 
 export const Approval = S.Struct({
+  revision: S.Natural,
   key: Key,
   person: Key,
   channel: Key,
@@ -132,7 +133,7 @@ export const Stage = S.TaggedUnion({
   Preparing: { attempt: Key },
   Ready: { prepared: Prepared, reason: S.NullOr(Key) },
   Approved: { prepared: Prepared, approval: Approval, reason: S.NullOr(Key) },
-  HandingOver: { request: Request, count: S.Natural, reason: S.NullOr(Key) },
+  HandingOver: { request: Request, count: S.Natural, reasons: S.Array(Key) },
   HandedOver: { request: Request },
   Discarded: {},
 });

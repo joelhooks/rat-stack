@@ -36,7 +36,7 @@ const changed = (change: ChangeValue, notice: NoticeValue | null = null) =>
   new DraftChanged({ change, notice });
 
 const notify = (
-  { channel }: ApprovalValue,
+  { channel }: Pick<ApprovalValue, "channel">,
   reason: string,
   by: string
 ): NoticeValue => ({ channel, reason, by });
@@ -137,7 +137,7 @@ const record = Effect.fnUntraced(function* record({
     const reason =
       cmd.reason ?? "No definitive answer; reconcile by approval key";
 
-    return stage.reason === reason
+    return stage.reasons.includes(reason)
       ? []
       : [
           changed(
@@ -221,6 +221,66 @@ const scheduled = Effect.fnUntraced(function* scheduled(
   return [yield* claim(approval, now, actor)];
 });
 
+const takeBack = Effect.fnUntraced(function* takeBack(
+  state: StateValue,
+  card: Pick<ApprovalValue, "revision" | "checksum">,
+  actor: Pick<ApprovalValue, "channel"> & { readonly id: string }
+) {
+  const { stage, revision } = state;
+
+  if (
+    Predicate.isTagged(stage, "Ready") &&
+    card.revision === revision &&
+    card.checksum === stage.prepared.checksum
+  ) {
+    const reason = "Card taken back";
+
+    return [
+      changed(
+        Change.cases.Released.make({ reason }),
+        notify(actor, reason, actor.id)
+      ),
+    ];
+  }
+
+  const active = "approval" in stage ? stage.approval : undefined;
+  const pending = active ?? ("request" in stage ? stage.request : null);
+
+  if (!pending || pending.revision > card.revision) {
+    return [];
+  }
+
+  if (
+    pending.revision !== card.revision ||
+    pending.checksum !== card.checksum
+  ) {
+    return yield* refuse(
+      state,
+      "Card does not match; check the current approval"
+    );
+  }
+
+  if (Predicate.isTagged(stage, "HandingOver")) {
+    return yield* refuse(
+      state,
+      "Locked for handover; this mail may already be on its way"
+    );
+  }
+
+  if (Predicate.isTagged(stage, "HandedOver")) {
+    return yield* refuse(state, "Already handed over");
+  }
+
+  if (actor.channel !== pending.channel) {
+    return yield* refuse(
+      state,
+      "Only the approving channel can take this approval back"
+    );
+  }
+
+  return [invalidate(pending, "Approval taken back", actor.id)];
+});
+
 const sign = Effect.fnUntraced(function* sign({
   state,
   cmd,
@@ -244,13 +304,18 @@ const sign = Effect.fnUntraced(function* sign({
       return yield* refuse(state, "Approval card changed; read it again");
     }
 
-    const due = cmd.due ?? now;
+    const { due } = cmd;
+
+    if (now > due + tolerance) {
+      return yield* refuse(state, "This click is too old, open the card again");
+    }
 
     if (!Number.isSafeInteger(due + tolerance)) {
       return yield* refuse(state, "Invalid deadline");
     }
 
     const signed: ApprovalValue = {
+      revision,
       key,
       version,
       person: actor.id,
@@ -264,15 +329,6 @@ const sign = Effect.fnUntraced(function* sign({
     const event = changed(Change.cases.Signed.make({ approval: signed }));
 
     return due > now ? [event] : [event, yield* claim(signed, now, actor)];
-  }
-
-  if (
-    Predicate.isTagged(cmd, "TakeBackApproval") &&
-    approval?.key === cmd.key &&
-    Predicate.isTagged(actor, "Person") &&
-    actor.channel === approval.channel
-  ) {
-    return [invalidate(approval, "Approval taken back", actor.id)];
   }
 
   if (
@@ -372,6 +428,13 @@ const decide = Effect.fn("BroadcastDraft.decide")(function* decide(
     return yield* refuse(state, "Not authorized");
   }
 
+  if (
+    Predicate.isTagged(cmd, "TakeBackApproval") &&
+    Predicate.isTagged(actor, "Person")
+  ) {
+    return yield* takeBack(state, cmd, actor);
+  }
+
   if ("version" in cmd && cmd.version !== version) {
     return yield* refuse(state, "Stale version; read the current version");
   }
@@ -440,13 +503,16 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
       stage: Stage.cases.HandingOver.make({
         count: stage.prepared.count,
         request: { ...stage.approval, mail: stage.prepared.mail, destination },
-        reason: null,
+        reasons: [],
       }),
     };
   }
 
   if (Predicate.isTagged(change, "Released")) {
-    if (Predicate.isTagged(stage, "Approved")) {
+    if (
+      Predicate.isTagged(stage, "Approved") ||
+      Predicate.isTagged(stage, "Ready")
+    ) {
       return {
         ...next,
         stage: Stage.cases.Ready.make({
@@ -476,7 +542,12 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
     (Predicate.isTagged(stage, "HandingOver") ||
       Predicate.isTagged(stage, "Approved"))
   ) {
-    return { ...next, stage: { ...stage, reason: change.reason } };
+    return {
+      ...next,
+      stage: Predicate.isTagged(stage, "HandingOver")
+        ? { ...stage, reasons: [...stage.reasons, change.reason] }
+        : { ...stage, reason: change.reason },
+    };
   }
 
   if (
@@ -582,8 +653,40 @@ export class Draft extends Domain.Aggregate("BroadcastDraft", {
     Restore: reply,
     SetDestination: reply,
     RecordChecks: reply,
-    Approve: reply,
-    TakeBackApproval: reply,
+    Approve: (state, events) => {
+      const signed = events[0]?.change;
+
+      if (!Predicate.isTagged(signed, "Signed")) {
+        throw new Error("Missing approval event");
+      }
+
+      return { ...reply(state), due: signed.approval.due };
+    },
+    TakeBackApproval: (state, events) => {
+      const { stage } = state;
+      const stopped = "Nothing from this card will go out.";
+
+      if (events.length > 0) {
+        return { ...reply(state), message: "Taken back." };
+      }
+
+      if (
+        Predicate.isTagged(stage, "Approved") ||
+        Predicate.isTagged(stage, "HandingOver")
+      ) {
+        return {
+          ...reply(state),
+          message: `${stopped} A mail from a newer card is on its way.`,
+        };
+      }
+
+      return {
+        ...reply(state),
+        message: Predicate.isTagged(stage, "HandedOver")
+          ? `${stopped} A newer mail was handed over.`
+          : stopped,
+      };
+    },
     HandOver: reply,
     RecordHandover: reply,
   },

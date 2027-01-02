@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Predicate } from "effect";
+import { Deferred, Effect, Exit, Fiber, Predicate } from "effect";
 import { TestClock } from "effect/testing";
 
 import {
@@ -197,6 +197,55 @@ for (const port of [
   );
 }
 
+it.effect(
+  "a transaction can wait for the row beyond a single port budget",
+  () =>
+    Effect.gen(function* delayed() {
+      const { host } = yield* pair("read");
+      const started = yield* Deferred.make<boolean>();
+
+      const slow = yield* openHost(
+        {
+          ...host.store,
+          transact: (id, key, decide) =>
+            Deferred.succeed(started, true).pipe(
+              Effect.andThen(
+                Effect.delay(host.store.transact(id, key, decide), 6000)
+              )
+            ),
+        },
+        host.ports
+      );
+
+      const task = yield* slow
+        .submit(app, "first", new SetDestination({ destination: target }))
+        .pipe(Effect.forkChild);
+
+      yield* Deferred.await(started);
+      yield* TestClock.adjust(6001);
+      expect((yield* Fiber.join(task)).reply.phase).toBe("Approved");
+    })
+);
+
+it.effect("one unreadable draft leaves the rest of a sweep running", () =>
+  Effect.gen(function* unreadable() {
+    const { host, calls } = yield* pair("read");
+    const { store } = host;
+
+    const results = yield* sweep({
+      ...host,
+      store: {
+        ...store,
+        read: (id) =>
+          id === "first" ? Effect.die("unreadable") : store.read(id),
+      },
+    });
+
+    expect(calls).toEqual(["other"]);
+    expect(results.some(Exit.isFailure)).toBe(true);
+  })
+);
+
 it.effect("notice delivery is independent across drafts", () =>
   Effect.gen(function* independentNotices() {
     const { host, query, blocked, release, deliveries } = yield* pair("notify");
@@ -211,7 +260,10 @@ it.effect("notice delivery is independent across drafts", () =>
       return yield* host.submit(
         person(id),
         id,
-        new TakeBackApproval({ key: stage.approval.key }),
+        new TakeBackApproval({
+          revision: stage.approval.revision,
+          checksum: stage.approval.checksum,
+        }),
         "undo"
       );
     });

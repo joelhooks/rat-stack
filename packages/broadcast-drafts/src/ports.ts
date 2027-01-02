@@ -113,10 +113,14 @@ export const current = Effect.fn("BroadcastDrafts.current")(function* current(
   id: string,
   stored: MailValue
 ) {
-  const mail = yield* bounded(ports.checks.current(structuredClone(stored)));
+  const mail = yield* bounded(
+    Effect.suspend(() => ports.checks.current(structuredClone(stored)))
+  ).pipe(Effect.catchCause(() => Effect.fail("Mail check unavailable")));
 
   return yield* validateLive({
-    ...(yield* bounded(ports.destination(id))),
+    ...(yield* bounded(Effect.suspend(() => ports.destination(id))).pipe(
+      Effect.catchCause(() => Effect.fail("Destination unavailable"))
+    )),
     mail,
   }).pipe(Effect.orDie);
 });

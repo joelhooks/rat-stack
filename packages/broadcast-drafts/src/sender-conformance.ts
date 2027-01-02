@@ -49,6 +49,7 @@ export const runSenderSuite = Effect.fn("BroadcastDrafts.conformance.sender")(
       person: "reviewer",
       channel: "desk",
       version: 1,
+      revision: 0,
       checksum: digest,
       due,
       deadline,
@@ -59,16 +60,33 @@ export const runSenderSuite = Effect.fn("BroadcastDrafts.conformance.sender")(
 
     const env = { time: due, count: 3, delay: 0 };
 
+    const pending = request("shared-key-prefix-pending");
+    const first = request("shared-key-prefix-first");
+    const check = { during: Effect.void };
+
     const { sender, accepted } = yield* open({
       now: Effect.sync(() => env.time),
       count: Effect.sync(() => env.count),
-      beforeLock: Effect.sync(() => {
-        env.time += env.delay;
-        env.delay = 0;
-      }),
+      beforeLock: Effect.suspend(() => check.during).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            env.time += env.delay;
+            env.delay = 0;
+          })
+        )
+      ),
     });
 
-    const first = request("once");
+    check.during = sender.lookup(pending.key, deadline).pipe(
+      Effect.tap((answer) =>
+        Effect.sync(() => {
+          verify(answer === "silent", "undecided offer must be silent");
+        })
+      ),
+      Effect.asVoid
+    );
+    verify((yield* sender.offer(pending)) === "accepted", "pending offer");
+    check.during = Effect.void;
 
     const replies = yield* Effect.all(
       [sender.offer(first), sender.offer(structuredClone(first))],
@@ -93,6 +111,26 @@ export const runSenderSuite = Effect.fn("BroadcastDrafts.conformance.sender")(
       "conflict changed prior decision"
     );
 
+    for (const conflict of [
+      { ...first, deadline: deadline + 1 },
+      { ...first, destination: { ...destination, reference: "other" } },
+    ]) {
+      verify(
+        (yield* sender.offer(conflict)) === "refused",
+        "key accepted different deadline or destination"
+      );
+    }
+
+    env.time = deadline + 1;
+    verify(
+      (yield* sender.lookup(first.key, deadline)) === "accepted",
+      "lost acceptance after deadline"
+    );
+    verify(
+      (yield* sender.offer(first)) === "accepted",
+      "time checked before replay"
+    );
+
     const refusal = Effect.fnUntraced(function* refusal(id: string) {
       const attempt = request(id);
       verify((yield* sender.offer(attempt)) === "refused", id);
@@ -105,6 +143,13 @@ export const runSenderSuite = Effect.fn("BroadcastDrafts.conformance.sender")(
       verify(
         (yield* sender.offer(attempt)) === "refused",
         "refusal changed on retry"
+      );
+      verify(
+        (yield* sender.offer({
+          ...attempt,
+          mail: { ...mail, plain: "Other" },
+        })) === "refused",
+        "reused refused key"
       );
     });
 
@@ -124,7 +169,8 @@ export const runSenderSuite = Effect.fn("BroadcastDrafts.conformance.sender")(
     );
     const keys = yield* accepted;
     verify(
-      keys.length === 2 &&
+      keys.length === 3 &&
+        keys.includes(pending.key) &&
         keys.includes(first.key) &&
         keys.includes(request("inclusive").key),
       "duplicate or unauthorized delivery"

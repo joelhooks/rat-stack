@@ -81,18 +81,20 @@ export const RecordChecks = Domain.Command("RecordChecks", {
 
 export const Approve = Domain.Command("Approve", {
   ...base,
+  reply: { ...base.reply, due: S.Natural },
   input: {
     ...version,
     revision: S.Natural,
     checksum: Key,
-    due: S.NullOr(S.Natural),
+    due: S.Natural,
     zone: Zone,
   },
 });
 
 export const TakeBackApproval = Domain.Command("TakeBackApproval", {
   ...base,
-  input: { key: Key },
+  input: { revision: S.Natural, checksum: Key },
+  reply: { ...base.reply, message: Key },
 });
 
 export const HandOver = Domain.Command("HandOver", {

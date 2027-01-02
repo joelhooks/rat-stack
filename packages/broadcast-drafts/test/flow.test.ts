@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, Schema as S } from "effect";
+import { TestClock } from "effect/testing";
 
 import { Prepare } from "../src/commands.ts";
 import {
@@ -38,7 +39,11 @@ it.effect.prop(
 );
 
 for (const name of caseNames) {
-  it.effect(name, () => runCase(pair, name));
+  it.effect(name, () =>
+    name === "withdrawal during a slow claim"
+      ? TestClock.withLive(runCase(pair, name))
+      : runCase(pair, name)
+  );
 }
 
 it.effect("a second app uses a local review inbox", () =>
@@ -60,7 +65,7 @@ it.effect("a second app uses a local review inbox", () =>
         now
       );
 
-    yield* runSuite(open);
+    yield* TestClock.withLive(runSuite(open));
     expect(inbox.get("sample")).toBe("Lake level");
   })
 );
