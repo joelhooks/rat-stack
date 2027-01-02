@@ -47,7 +47,7 @@ Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is i
 
 Set these where you deploy. `.env.schema` describes each one.
 
-When `GET /person/capabilities` reports `sideChatTie: true`, the person can send `tieSideChat: { environmentId, threadId }` beside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. This indicates support, not permission. Each action still needs its own switch. On `SideChatTaken`, use the chat in the returned record.
+`DECISION_SIDE_CHAT_TIE` defaults to off. Set it to `true` and redeploy to enable ties. When `GET /person/capabilities` reports `sideChatTie: true`, the person can send `tieSideChat: { environmentId, threadId }` beside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. Each action still needs its own switch. To stop new ties, set the tie switch to `false` and redeploy. Saved retries still work. For new actions in an existing chat, omit `tieSideChat`. On `SideChatTaken`, use the chat in the returned record.
 
 The index folds `SideChatTied` but the live feed assigns it no cursor. The action carries the updated record. **After the first tie, never roll back to an older build.** It cannot replay that event. Fix forward with a build that reads it.
 

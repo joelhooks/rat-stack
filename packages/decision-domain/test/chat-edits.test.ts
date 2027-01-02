@@ -12,6 +12,7 @@ import { desk, person, startRuntime, switchboard } from "./runtime.ts";
 
 const actor = {
   ...person,
+  sideChatTie: true,
   sideChatEdits: true,
   sideChatClose: true,
   sideChatAnswers: true,
@@ -89,6 +90,14 @@ it.effect(
       });
       expect(yield* inbox.NoteDecision(target, close)).toEqual(closed);
       expect(closed.version).toBe(saved.version + 2);
+
+      const disabled = yield* runtime.personApi({
+        ...actor,
+        sideChatTie: false,
+      });
+
+      expect(yield* disabled.EditDecision(target, input)).toEqual(closed);
+      expect(yield* disabled.NoteDecision(target, close)).toEqual(closed);
 
       const rival = {
         ...close,
@@ -876,7 +885,18 @@ it.effect(
       const tieSideChat = { environmentId: "env-1", threadId: "side-1" };
 
       for (const [client, provenance, words, reason] of [
-        [off, message("new"), "Change this", "Incomplete"],
+        [
+          yield* runtime.personApi({ ...person, sideChatTie: true }),
+          message("new"),
+          "Change this",
+          "Incomplete",
+        ],
+        [
+          yield* runtime.personApi({ ...actor, sideChatTie: false }),
+          message("new"),
+          "Change this",
+          "Incomplete",
+        ],
         [inbox, message("used"), "Change this", "SubmissionConflict"],
         [inbox, message("new"), "  ", "Incomplete"],
       ] as const) {

@@ -32,10 +32,18 @@ export const prepareTie = Effect.fnUntraced(function* prepareTie(
   record: Card,
   { surface, saidInChat }: typeof PersonTap.Type,
   sideChatRef: typeof SideChatRef.Type | undefined,
-  tiedAt: number
+  tiedAt: number,
+  actor: typeof DecisionActor.Type
 ) {
   if (sideChatRef === undefined) {
     return { effective: record, events: [] };
+  }
+
+  if (!DecisionActor.guards.Person(actor) || actor.sideChatTie !== true) {
+    return yield* new Incomplete({
+      record,
+      missing: ["Chat ties are off. Open the card to continue."],
+    });
   }
 
   if (
@@ -80,7 +88,7 @@ export const requireChatChange = Effect.fnUntraced(function* requireChatChange(
   now: number
 ) {
   const { surface, saidInChat } = provenance;
-  const tie = yield* prepareTie(record, provenance, tieSideChat, now);
+  const tie = yield* prepareTie(record, provenance, tieSideChat, now, actor);
 
   if (record.state === "closed" || record.state === "answered") {
     return yield* new AlreadyClosed({ record });

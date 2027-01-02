@@ -13,6 +13,8 @@
 
 Only Switchboard can mark a decision reversible. A proposal cannot set the mark. A triage that changes the content digest or guard class clears it unless Switchboard supplies it again.
 
+With `DECISION_SIDE_CHAT_TIE=true`, the host grants `sideChatTie` to the person. The default is off: new requests carrying the field are refused, but saved retries and stored ties survive. This permission does not enable any action by itself.
+
 A person who opened a chat first can send `tieSideChat: { environmentId, threadId }` alongside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. The side-chat message must name that thread. A different environment or thread gets `SideChatTaken`. Without the field, the existing thread check applies.
 
 The first accepted action on an unbound card, including a waiting one, commits `SideChatTied` immediately before its own events. The tie alone changes neither timing nor revision. Refusals add nothing. Undo keeps the tie. SleepForInvestigation and triage can replace it.
