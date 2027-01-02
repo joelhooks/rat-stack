@@ -4,7 +4,9 @@ import {
 } from "@rat-stack/decision-domain/cold-export";
 import type { DecisionActorTag } from "@rat-stack/decision-domain/decision-actor.context";
 import type { HttpEffect } from "alchemy/Http";
-import { Cause, Clock, Effect, Option, Predicate } from "effect";
+import { Cause, Clock, Effect, Option, Predicate, SchemaIssue } from "effect";
+import { HttpApiSchemaError } from "effect/http-api/HttpApiError";
+import { isHttpServerError } from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
@@ -81,6 +83,60 @@ const unavailable = refuse(
   "The inbox could not finish this request. Saved cards are safe. Fix: send the same request again with the same `submissionKey` or `idempotencyKey`."
 );
 
+const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
+  leafHook: () => "Invalid field",
+  checkHook: () => "Invalid field",
+});
+
+const publicFields = new Set([
+  "target",
+  "input",
+  "commandId",
+  "decisionId",
+  "cardRevision",
+  "values",
+  "submissionKey",
+  "idempotencyKey",
+  "provenance",
+  "tieSideChat",
+  "card",
+  "contentDigest",
+]);
+
+const badRequest = (field: string) =>
+  Effect.logWarning("Invalid decision request", { field }).pipe(
+    Effect.as(
+      refuse(
+        400,
+        "bad-request",
+        `Invalid or missing ${field}. Nothing was recorded. Fix: send valid JSON matching the command or query schema.`
+      )
+    )
+  );
+
+const requestFailure = <E>(cause: Cause.Cause<E>) => {
+  const failure = Cause.squash(cause);
+
+  if (
+    isHttpServerError(failure) &&
+    Predicate.isTagged(failure.reason, "RequestParseError")
+  ) {
+    return badRequest("request body");
+  }
+
+  if (!HttpApiSchemaError.is(failure) || failure.kind !== "Payload") {
+    return Effect.failCause(cause);
+  }
+
+  const path = formatIssues(failure.cause.issue).issues[0]?.path ?? [];
+
+  const fields = path.filter(
+    (key): key is string => Predicate.isString(key) && publicFields.has(key)
+  );
+
+  return badRequest(fields.join(".") || "JSON body");
+};
+
 const isUpgrade = ({ headers }: HttpServerRequest.HttpServerRequest) =>
   headers.upgrade?.toLowerCase() === "websocket";
 
@@ -94,9 +150,12 @@ const withoutPrefix = (
   return request.method === "POST" && queryNames.has(name)
     ? HttpServerRequest.toWeb(request).pipe(
         Effect.map((web) =>
-          HttpServerRequest.fromWeb(new Request(web, { method: "QUERY" }))
-        ),
-        Effect.map((asQuery) => asQuery.modify({ url }))
+          web.bodyUsed || web.body?.locked === true
+            ? undefined
+            : HttpServerRequest.fromWeb(
+                new Request(web, { method: "QUERY" })
+              ).modify({ url })
+        )
       )
     : Effect.succeed(request.modify({ url }));
 };
@@ -147,11 +206,15 @@ export const decisionRoutes = ({
 
     const request = yield* HttpServerRequest.HttpServerRequest;
 
+    const local = yield* withoutPrefix(request, prefix);
+
+    if (local === undefined) {
+      return yield* badRequest("request body");
+    }
+
     return yield* http.pipe(
-      Effect.provideService(
-        HttpServerRequest.HttpServerRequest,
-        yield* withoutPrefix(request, prefix)
-      )
+      Effect.provideService(HttpServerRequest.HttpServerRequest, local),
+      Effect.catchCause(requestFailure)
     );
   }, Effect.orDie);
 

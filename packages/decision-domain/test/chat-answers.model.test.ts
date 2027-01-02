@@ -249,6 +249,9 @@ it.effect(
         note: "Different words",
       });
 
+      expect(
+        yield* runtime.step({ ...step, actor: tiesOff, send: stale })
+      ).toBe("Incomplete");
       expect(yield* runtime.step({ ...step, send: stale })).toBe(
         "SideChatTaken"
       );
