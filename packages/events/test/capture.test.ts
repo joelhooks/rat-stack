@@ -35,7 +35,9 @@ const Exchange = Schema.Struct({
 
 const exchange = Arbitrary.all({
   email: word.pipe(Arbitrary.map((local) => `${local}@example.test`)),
-  path: Arbitrary.array(word, { maxLength: 4 }),
+  path: Arbitrary.array(word.pipe(Arbitrary.map((rest) => `x${rest}`)), {
+    maxLength: 4,
+  }),
   query: queryPairs,
   scenario: Arbitrary.schema(Exchange),
   text: word,
@@ -57,7 +59,7 @@ const edgeCf = {
   latitude: "52.22977",
   longitude: "21.01178",
   metroCode: "8675309",
-  postalCode: "00-950",
+  postalCode: "PL 00-950",
   region: "Mazovia",
   regionCode: "14",
   timezone: "Europe/Warsaw",
