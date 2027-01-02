@@ -8,6 +8,8 @@ import { DecisionNoted } from "./decision-noted.event.ts";
 import { DecisionSnoozed } from "./decision-snoozed.event.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
 import { NotFound } from "./not-found.rejection.ts";
+import { SideChatTaken } from "./side-chat-taken.rejection.ts";
+import { SideChatTied } from "./side-chat-tied.event.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
 import {
@@ -15,6 +17,7 @@ import {
   DecisionId,
   NoteBody,
   PersonTap,
+  SideChatRef,
   Revision,
   Timestamp,
   WriteKey,
@@ -32,13 +35,15 @@ export class NoteDecision extends Domain.Command(
       idempotencyKey: WriteKey,
       cardRevision: Revision,
       provenance: PersonTap,
+      tieSideChat: Schema.optional(SideChatRef),
     },
-    events: [DecisionSnoozed, DecisionNoted, DecisionClosed],
+    events: [SideChatTied, DecisionSnoozed, DecisionNoted, DecisionClosed],
     rejects: [
       Unauthorized,
       NotFound,
       AlreadyClosed,
       SubmissionConflict,
+      SideChatTaken,
       Incomplete,
     ],
     reply: { record: Schema.NullOr(CardRecord) },

@@ -27,6 +27,7 @@ import { InboxUnavailable } from "@rat-stack/decision-domain/inbox-unavailable.r
 import { InvalidInboxInput } from "@rat-stack/decision-domain/invalid-inbox-input.rejection";
 import { InvestigationStarted } from "@rat-stack/decision-domain/investigation-started.event";
 import { ProgressReported } from "@rat-stack/decision-domain/progress-reported.event";
+import { SideChatTied } from "@rat-stack/decision-domain/side-chat-tied.event";
 import { SnoozeExpired } from "@rat-stack/decision-domain/snooze-expired.event";
 import {
   Bucket,
@@ -93,6 +94,7 @@ const CardEventJson = Schema.fromJsonString(
     DecisionWoken,
     InvestigationStarted,
     ProgressReported,
+    SideChatTied,
     SnoozeExpired,
   ])
 );
@@ -219,7 +221,7 @@ interface EntityKind<Id, Event, State, Entry> {
   readonly change: (
     folded: Folded<Event, Entry>,
     stream: string
-  ) => InboxChangeValue;
+  ) => readonly InboxChangeValue[];
 }
 
 const cardKind: EntityKind<
@@ -238,13 +240,13 @@ const cardKind: EntityKind<
     encodeCard(record).pipe(
       Effect.map((json) => upsertCard(record, seq, json))
     ),
-  change: ({ event, record, seq }, stream) =>
-    InboxChange.cases.Card.make({
-      event: liveCardEvent(event._tag),
-      record,
-      seq,
-      stream,
-    }),
+  change: ({ event, record, seq }, stream) => {
+    const name = liveCardEvent(event._tag);
+
+    return name === null
+      ? []
+      : [InboxChange.cases.Card.make({ event: name, record, seq, stream })];
+  },
 };
 
 const bulletinKind: EntityKind<
@@ -263,13 +265,14 @@ const bulletinKind: EntityKind<
     encodeBulletin(record).pipe(
       Effect.map((json) => upsertBulletin(record, seq, json))
     ),
-  change: ({ event, record, seq }, stream) =>
+  change: ({ event, record, seq }, stream) => [
     InboxChange.cases.Bulletin.make({
       bulletin: record,
       event: event._tag,
       seq,
       stream,
     }),
+  ],
 };
 
 const pageOf = <Entry>(
@@ -393,7 +396,7 @@ const makeInboxSql = Effect.fnUntraced(function* makeInboxSql(sql: InboxSql) {
 
           yield* feed.publish(
             folded.flatMap((entry) =>
-              wanted.has(entry.seq) ? [entity.change(entry, stream)] : []
+              wanted.has(entry.seq) ? entity.change(entry, stream) : []
             )
           );
         }

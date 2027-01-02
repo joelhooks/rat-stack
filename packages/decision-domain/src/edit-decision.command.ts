@@ -6,6 +6,8 @@ import { RequireDecisionActor } from "./decision-actor.middleware.ts";
 import { DecisionTriaged } from "./decision-triaged.event.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
 import { NotFound } from "./not-found.rejection.ts";
+import { SideChatTaken } from "./side-chat-taken.rejection.ts";
+import { SideChatTied } from "./side-chat-tied.event.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import { Unauthorized } from "./unauthorized.rejection.ts";
 import {
@@ -14,6 +16,7 @@ import {
   EditPatch,
   NoteBody,
   PersonTap,
+  SideChatRef,
   Revision,
   Sha256,
   Timestamp,
@@ -29,15 +32,17 @@ export class EditDecision extends Domain.Command(
       contentDigest: Sha256,
       contentChangedAt: Schema.optional(Timestamp),
       provenance: PersonTap,
+      tieSideChat: Schema.optional(SideChatRef),
       note: NoteBody,
       patch: EditPatch,
     },
-    events: [DecisionTriaged],
+    events: [SideChatTied, DecisionTriaged],
     rejects: [
       Unauthorized,
       NotFound,
       AlreadyClosed,
       SubmissionConflict,
+      SideChatTaken,
       Incomplete,
     ],
     reply: { record: Schema.NullOr(CardRecord) },
