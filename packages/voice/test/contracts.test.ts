@@ -63,7 +63,13 @@ it("rejects invalid profiles, including unsupported dialogue controls", () => {
 
   for (const tts of [
     config.tts,
+    { ...config.tts, cloneStrength: 0 },
+    { ...config.tts, cloneStrength: 1 },
+    { ...config.tts, cloneStrength: 1, gainDb: 5 },
+    { ...config.tts, gainDb: 0 },
+    { ...config.tts, gainDb: -3.5 },
     { model: "eleven_flash_v2_5" },
+    { model: "eleven_flash_v2_5", gainDb: 2 },
     { model: "fish_drama3_int4" },
     { model: "inworld_tts2_flash" },
   ]) {
@@ -79,6 +85,11 @@ it("rejects invalid profiles, including unsupported dialogue controls", () => {
   for (const field of [
     { tts: { ...config.tts, similarity: 0.75 } },
     { tts: { ...config.tts, stability: 1.1 } },
+    { tts: { ...config.tts, cloneStrength: -0.1 } },
+    { tts: { ...config.tts, cloneStrength: 1.1 } },
+    { tts: { ...config.tts, gainDb: Number.NaN } },
+    { tts: { ...config.tts, gainDb: Number.POSITIVE_INFINITY } },
+    { tts: { model: "eleven_flash_v2_5", cloneStrength: 1 } },
     { stt: { ...config.stt, eagerEotThreshold: 0.8 } },
     { recallTtlMs: 0 },
     { maxPendingBatches: 0 },

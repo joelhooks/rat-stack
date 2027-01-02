@@ -35,10 +35,21 @@ export const TtsProfile = Schema.Union([
   Schema.Struct({
     model: Schema.Literal("eleven_v4_turbo"),
     stability: fraction,
+    cloneStrength: Schema.optionalKey(fraction),
+    gainDb: Schema.optionalKey(Schema.Finite),
   }),
-  Schema.Struct({ model: Schema.Literal("eleven_flash_v2_5") }),
-  Schema.Struct({ model: Schema.Literal("inworld_tts2_flash") }),
-  Schema.Struct({ model: Schema.Literal("fish_drama3_int4") }),
+  Schema.Struct({
+    model: Schema.Literal("eleven_flash_v2_5"),
+    gainDb: Schema.optionalKey(Schema.Finite),
+  }),
+  Schema.Struct({
+    model: Schema.Literal("inworld_tts2_flash"),
+    gainDb: Schema.optionalKey(Schema.Finite),
+  }),
+  Schema.Struct({
+    model: Schema.Literal("fish_drama3_int4"),
+    gainDb: Schema.optionalKey(Schema.Finite),
+  }),
 ]);
 
 export const SttProfile = Schema.Union([

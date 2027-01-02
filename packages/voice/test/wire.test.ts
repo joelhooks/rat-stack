@@ -33,6 +33,7 @@ import {
 } from "../src/index.js";
 import { lipLine } from "../src/lip-line.js";
 import { elevenLabs, flux } from "../src/livekit.js";
+import { PCM_CEILING } from "../src/pcm-gain.js";
 import { speechWords } from "../src/speech-words.js";
 import { recordingStudio } from "../src/testing.js";
 import { batch, call, config } from "./fixture.js";
@@ -991,3 +992,126 @@ for (const stage of ["before-connect", "after-connect"] as const) {
       })
   );
 }
+
+it.live(
+  "sends clone_strength on the Dialogue wire only when cloneStrength is configured",
+  () =>
+    Effect.gen(function* cloneStrengthWire() {
+      const wireAbsent = yield* speechWire;
+      yield* Stream.runDrain(
+        elevenLabs(wireAbsent.options).synthesize(
+          { model: "eleven_v4_turbo", stability: 0.5 },
+          Stream.succeed("OK.")
+        )
+      );
+      yield* wireAbsent.synthesisClosed;
+      expect(wireAbsent.settings).toEqual([{ stability: 0.5 }]);
+      expect(wireAbsent.settings[0]).not.toHaveProperty("clone_strength");
+      expect(wireAbsent.settings[0]).not.toHaveProperty("similarity");
+
+      const wireOne = yield* speechWire;
+      yield* Stream.runDrain(
+        elevenLabs(wireOne.options).synthesize(
+          { model: "eleven_v4_turbo", stability: 0.5, cloneStrength: 1 },
+          Stream.succeed("OK.")
+        )
+      );
+      yield* wireOne.synthesisClosed;
+      expect(wireOne.settings).toEqual([{ stability: 0.5, clone_strength: 1 }]);
+      expect(wireOne.settings[0]).not.toHaveProperty("similarity");
+
+      const wireZero = yield* speechWire;
+      yield* Stream.runDrain(
+        elevenLabs(wireZero.options).synthesize(
+          { model: "eleven_v4_turbo", stability: 0.5, cloneStrength: 0 },
+          Stream.succeed("OK.")
+        )
+      );
+      yield* wireZero.synthesisClosed;
+      expect(wireZero.settings).toEqual([
+        { stability: 0.5, clone_strength: 0 },
+      ]);
+    })
+);
+
+it.live(
+  "applies gainDb within the -1 dBFS ceiling while keeping word times and lip cues identical",
+  () =>
+    Effect.gen(function* gainPreservesTimingAndLips() {
+      const runWith = Effect.fnUntraced(function* runWith(gainDb?: number) {
+        const wire = yield* speechWire;
+        wire.sendDialogueNext([
+          [100],
+          [700, "First second thr"],
+          [350, "ee [lau"],
+          [100],
+          [500, "ghs] four."],
+        ]);
+
+        return yield* elevenLabs(wire.options)
+          .synthesize(
+            gainDb === undefined ? config.tts : { ...config.tts, gainDb },
+            Stream.succeed("First second three [laughs] four.")
+          )
+          .pipe(Stream.runCollect);
+      });
+
+      const base = yield* runWith();
+      const zero = yield* runWith(0);
+      const boosted = yield* runWith(5);
+      const hot = yield* runWith(20);
+
+      expect(zero.map((frame) => frame.audio)).toEqual(
+        base.map((frame) => frame.audio)
+      );
+
+      expect(boosted.flatMap((frame) => frame.words)).toEqual(
+        base.flatMap((frame) => frame.words)
+      );
+
+      const basePackets = [
+        ...lipLine("line").messages([...base, null], "peer"),
+      ].map(readPacket);
+
+      const boostedPackets = [
+        ...lipLine("line").messages([...boosted, null], "peer"),
+      ].map(readPacket);
+
+      expect(boostedPackets.flatMap((packet) => packet.words ?? [])).toEqual(
+        basePackets.flatMap((packet) => packet.words ?? [])
+      );
+      expect(
+        boostedPackets.map(({ n, hop, end }) => ({ n, hop, end }))
+      ).toEqual(basePackets.map(({ n, hop, end }) => ({ n, hop, end })));
+
+      const peakOf = (frames: typeof base) => {
+        let peak = 0;
+
+        for (const frame of frames) {
+          const view = new DataView(
+            frame.audio.buffer,
+            frame.audio.byteOffset,
+            frame.audio.byteLength
+          );
+
+          for (
+            let offset = 0;
+            offset + 1 < frame.audio.byteLength;
+            offset += 2
+          ) {
+            peak = Math.max(peak, Math.abs(view.getInt16(offset, true)));
+          }
+        }
+
+        return peak;
+      };
+
+      const basePeak = peakOf(base);
+      const boostedPeak = peakOf(boosted);
+      const hotPeak = peakOf(hot);
+
+      expect(boostedPeak).toBeGreaterThan(basePeak);
+      expect(boostedPeak).toBeLessThanOrEqual(PCM_CEILING);
+      expect(hotPeak).toBe(PCM_CEILING);
+    })
+);
