@@ -163,7 +163,6 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     lastChannel: "",
     checks: 0,
     late: false,
-    rollBack: false,
     count: 15,
     listed: true,
     changed: false,
@@ -181,11 +180,6 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
 
   const now = Effect.sync(() => {
     const { time } = env;
-
-    if (env.rollBack) {
-      env.time -= 1;
-      env.rollBack = false;
-    }
 
     if (env.late) {
       env.time += 1;
@@ -1023,8 +1017,17 @@ const cases = {
   }) {
     const { due } = yield* schedule;
     env.time = due;
-    env.rollBack = true;
-    const exits = yield* sweep(a);
+
+    const exits = yield* sweep({
+      ...a,
+      submit: (actor, draft, raw, commandId) =>
+        Effect.suspend(() => {
+          env.time = due - 1;
+
+          return a.submit(actor, draft, raw, commandId);
+        }),
+    });
+
     verify(
       exits.some(Exit.isFailure) &&
         Predicate.isTagged((yield* read).stage, "Approved"),
