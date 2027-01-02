@@ -31,6 +31,7 @@ import type { Cause } from "effect";
 import type { Transcript } from "./contracts.js";
 import { CallRefused } from "./errors.js";
 import { firstClauseTokenizer } from "./first-clause.js";
+import { applyPcmGain } from "./pcm-gain.js";
 import { SttProvider, TtsProvider } from "./ports.js";
 import { speechWords } from "./speech-words.js";
 import { TimingReply } from "./timing-reply.js";
@@ -262,9 +263,18 @@ export const flux = (
       ),
   });
 
-const dialogueSettings = (stability: number): VoiceSettings =>
+const dialogueSettings = (
+  stability: number,
+  cloneStrength?: number
+): VoiceSettings => {
+  const voiceSettings =
+    cloneStrength === undefined
+      ? { stability }
+      : { stability, clone_strength: cloneStrength };
+
   // @ts-expect-error -- The SDK types require similarity_boost even for Dialogue. Leaving it absent omits similarity on the wire.
-  ({ stability });
+  return voiceSettings;
+};
 
 export const elevenLabs = (options: SpeechOptions) =>
   TtsProvider.of({
@@ -295,7 +305,10 @@ export const elevenLabs = (options: SpeechOptions) =>
             profile.model === "eleven_v4_turbo"
               ? {
                   ...settings,
-                  voiceSettings: dialogueSettings(profile.stability),
+                  voiceSettings: dialogueSettings(
+                    profile.stability,
+                    profile.cloneStrength
+                  ),
                 }
               : settings
           );
@@ -375,16 +388,21 @@ export const elevenLabs = (options: SpeechOptions) =>
 
           stream.updateInputStream(input);
 
+          const gainDb = profile.gainDb ?? 0;
+
           return Stream.fromAsyncIterable(stream, synthesis).pipe(
             Stream.interruptWhen(Deferred.await(inputFailure)),
             Stream.filter(
               (item) => item !== tts.SynthesizeStream.END_OF_STREAM
             ),
             Stream.map(({ frame, timedTranscripts }) => ({
-              audio: new Uint8Array(
-                frame.data.buffer,
-                frame.data.byteOffset,
-                frame.data.byteLength
+              audio: applyPcmGain(
+                new Uint8Array(
+                  frame.data.buffer,
+                  frame.data.byteOffset,
+                  frame.data.byteLength
+                ),
+                gainDb
               ),
               sampleRate: frame.sampleRate,
               channels: frame.channels,
