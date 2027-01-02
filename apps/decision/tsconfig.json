@@ -17,6 +17,8 @@
           "effect/encoding/Base64Url",
           "effect/encoding/Hex",
           "effect/http-api/HttpApiBuilder",
+          "effect/http-api/HttpApiError",
+          "effect/http/HttpServerError",
           "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
           "effect/http/HttpClientRequest",

@@ -24,14 +24,20 @@ Each caller's routes serve one Domain Api in two ways:
 - **JSON:** `POST /person/SubmitDecision` with `{ "target": "card-1", "input": { … } }`. Send reads such as `ListInbox` by `POST` or `QUERY` with `{ "input": { … } }`. A refusal keeps its own status.
 - **Typed client:** `PersonApi.clientHttp("https://decision.ratcode.app/person")`. Set the `authorization` header on the `HttpClient`. The fence reads HTTP headers, so a token passed in the call's own `headers` option is refused.
 
-## Chat edits and withdrawals
+A JSON command or query with an unreadable or invalid body returns `400 bad-request`. Nothing was recorded. Correct the body before retrying. A `503 unavailable` can come after a write. Retry with the same key.
 
-Read `GET /person/capabilities` before offering either action. Both switches default to off. Only the exact value `true` enables each one. Neither enables chat answers.
+## Chat ties, edits and withdrawals
+
+Read `GET /person/capabilities` before offering a chat action. All chat switches default to off. The Worker compares the parsed, trimmed setting to `true`. Quotes and surrounding spaces can disappear during parsing. Varlock can also turn `TRUE`, `1`, `yes` or `t` into `true` before deployment. Set `true` or `false` explicitly, then check the reported capabilities.
 
 - `DECISION_SIDE_CHAT_EDITS` (`sideChatEdits`) allows `POST /person/EditDecision` and `POST /person/TakeBackEdit`. Send the same version fields, fresh chat provenance and exact words, replacing `patch` with the latest outstanding `editMessageId`. Count take-backs in `personEditsSeen`. Leave it off until the sync respects person edits.
 - `DECISION_SIDE_CHAT_CLOSE` (`sideChatClose`) allows `POST /person/NoteDecision` with `close: true`. Leave it off until the watcher handles withdrawals, including recovery from `/export`.
 
-Keep both off on older builds.
+`DECISION_SIDE_CHAT_TIE` defaults to off. Set it to `true` and redeploy to enable ties. When `GET /person/capabilities` reports `sideChatTie: true`, the person can send `tieSideChat: { environmentId, threadId }` beside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. Each action still needs its own switch. To stop new ties, set the tie switch to `false` and redeploy. Saved retries still work. For new actions in an existing chat, omit `tieSideChat`. On `SideChatTaken`, use the chat in the returned record.
+
+The index folds `SideChatTied` but the live feed assigns it no cursor. The action carries the updated record. **After the first tie, never roll back to an older build.** It cannot replay that event. Fix forward with a build that reads it.
+
+Keep these switches off on older builds. Chat answers require `DECISION_SIDE_CHAT_ANSWERS` (`sideChatAnswers`).
 
 Only the person API accepts these changes. To close, send the `cardRevision` and `contentChangedAt` the person saw. Omit the time only if the card had none. On `SubmissionConflict`, show the current card for review. Ordinary notes need no time. The chat server must verify who wrote the message, that it follows `contentChangedAt`, and that the person explicitly asked for the change. Never treat a bare yes as a withdrawal.
 
@@ -46,10 +52,6 @@ Read `reply.record.personNotes` and `reply.record.withDesk`. A waiting card is i
 ## Credentials
 
 Set these where you deploy. `.env.schema` describes each one.
-
-`DECISION_SIDE_CHAT_TIE` defaults to off. Set it to `true` and redeploy to enable ties. When `GET /person/capabilities` reports `sideChatTie: true`, the person can send `tieSideChat: { environmentId, threadId }` beside `provenance` on SubmitDecision, EditDecision or NoteDecision with `close: true`. Each action still needs its own switch. To stop new ties, set the tie switch to `false` and redeploy. Saved retries still work. For new actions in an existing chat, omit `tieSideChat`. On `SideChatTaken`, use the chat in the returned record.
-
-The index folds `SideChatTied` but the live feed assigns it no cursor. The action carries the updated record. **After the first tie, never roll back to an older build.** It cannot replay that event. Fix forward with a build that reads it.
 
 - **Person:** a Cloudflare Access sign-in, or `DECISION_PERSON_ACTION_TOKEN` for taps and verified person messages that T3 Server forwards. `DECISION_SIDE_CHAT_ANSWERS` defaults to false. Check `sideChatAnswers` on `GET /person/capabilities`. Turning it off refuses new chat submissions but keeps saved retries and undo available. Never give the token to the agent. Access needs `CF_ACCESS_AUD`, `CF_ACCESS_TEAM_DOMAIN` and `DECISION_PERSON_EMAILS` together. Answers sent with the token are recorded as `t3-person-action`.
 - **Switchboard:** `DECISION_SWITCHBOARD_TOKEN`.

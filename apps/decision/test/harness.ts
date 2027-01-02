@@ -10,7 +10,15 @@ import { InboxStreamFrame } from "@rat-stack/decision-domain/inbox-stream";
 import { PersonTap } from "@rat-stack/decision-domain/values";
 import type { CardDraft } from "@rat-stack/decision-domain/values";
 import type { Wake } from "@rat-stack/decision-domain/wake-schedule";
-import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Schema,
+} from "effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { TestClock } from "effect/testing";
@@ -117,7 +125,8 @@ export interface CallBody {
 }
 
 export interface SentRequest {
-  readonly body?: CallBody;
+  readonly body?: CallBody | string;
+  readonly cancelBody?: boolean;
   readonly headers?: Record<string, string>;
 }
 
@@ -235,7 +244,7 @@ export const startServer = Effect.fnUntraced(function* startServer(
   const send = Effect.fnUntraced(function* send(
     method: string,
     path: string,
-    { body, headers = {} }: SentRequest = {}
+    { body, headers = {}, cancelBody }: SentRequest = {}
   ) {
     const init = {
       method,
@@ -248,8 +257,18 @@ export const startServer = Effect.fnUntraced(function* startServer(
 
     const request = new Request(
       `${origin}${path}`,
-      body === undefined ? init : { ...init, body: JSON.stringify(body) }
+      body === undefined
+        ? init
+        : {
+            ...init,
+            body: Predicate.isString(body) ? body : JSON.stringify(body),
+          }
     );
+
+    if (cancelBody === true && request.body) {
+      const stream = request.body;
+      yield* Effect.promise(() => stream.cancel());
+    }
 
     const context = yield* Effect.context();
 

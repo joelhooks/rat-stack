@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { DecisionId } from "@rat-stack/decision-domain/values";
-import { ConfigProvider, Effect, Option, Redacted } from "effect";
+import { DecisionId, PersonTap } from "@rat-stack/decision-domain/values";
+import { ConfigProvider, Effect, Logger, Option, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { CryptoKey, JWTPayload } from "jose";
@@ -17,6 +17,7 @@ import {
   access,
   as,
   bearer,
+  credentials,
   draft,
   openCard,
   sideChatRef,
@@ -164,6 +165,109 @@ const sideChatHeaders = Effect.fnUntraced(function* sideChatHeaders(
 
   return bearer(Redacted.value(token));
 });
+
+it.effect(
+  "invalid command and query bodies return a private 400 before recording anything",
+  () =>
+    Effect.gen(function* invalidBodies() {
+      const { send, pushed } = yield* startServer();
+      const logs: unknown[] = [];
+
+      const capture = Logger.layer([
+        Logger.make(({ message }) => logs.push(message)),
+      ]);
+
+      const marker = "private-sample";
+
+      for (const [prefix, name, headers] of [
+        ["person", "SubmitDecision", as.person],
+        ["desk", "ProposeDecision", as.press],
+        ["switchboard", "OpenDecision", as.switchboard],
+        ["side-chat", "GetDecision", yield* sideChatHeaders("card-1")],
+      ] as const) {
+        for (const [method, endpoint, body] of [
+          ["POST", name, {}],
+          ["POST", name, marker],
+          ["POST", name, { input: marker, target: "card-1" }],
+          [
+            "QUERY",
+            "GetDecision",
+            { input: { decisionId: { [marker]: marker } } },
+          ],
+        ] as const) {
+          const path = `/${prefix}/${endpoint}`;
+
+          const { status, text } = yield* send(method, path, {
+            body,
+            headers,
+          }).pipe(Effect.provide(capture));
+
+          expect(status, path).toBe(400);
+          expect(text).toContain('"error":"bad-request"');
+          expect(text).toContain("Nothing was recorded");
+          expect(text).toContain("Fix:");
+          expect(text).not.toContain("_tag");
+          expect(text).not.toContain(marker);
+
+          if (method === "QUERY") {
+            expect(text).toContain("decisionId");
+          }
+        }
+      }
+
+      expect(pushed).toHaveLength(0);
+      expect(
+        logs.filter(
+          (message) =>
+            Array.isArray(message) && message[0] === "Invalid decision request"
+        )
+      ).toHaveLength(16);
+      expect(JSON.stringify(logs)).not.toContain(marker);
+    })
+);
+
+it.effect("a cancelled request body is a bad request", () =>
+  Effect.gen(function* unreadable() {
+    const { send } = yield* startServer();
+
+    for (const path of ["/person/SubmitDecision", "/person/GetDecision"]) {
+      const result = yield* send("POST", path, {
+        headers: as.person,
+        body: {},
+        cancelBody: true,
+      });
+
+      expect(result.status).toBe(400);
+      expect(result.text).toContain("request body");
+    }
+  })
+);
+
+it.effect("a corrupt stored card is unavailable, not a bad request", () =>
+  Effect.gen(function* corruptCard() {
+    const { send, database } = yield* startServer();
+    yield* send("POST", "/switchboard/OpenDecision", {
+      headers: as.switchboard,
+      body: openCard("card-1"),
+    });
+
+    const list = send("POST", "/person/ListInbox", {
+      headers: as.person,
+      body: { input: { view: "open" } },
+    });
+
+    expect((yield* list).text).toContain("card-1");
+    database.exec("UPDATE decision_cards SET record_json = '{}'");
+
+    for (const response of [
+      yield* list,
+      yield* send("GET", "/export", { headers: as.person }),
+    ]) {
+      expect(response.status, response.text).toBe(503);
+      expect(response.text).toContain('"error":"unavailable"');
+    }
+  })
+);
 
 const deskFiles = [
   ["/", "text/html; charset=utf-8"],
@@ -520,6 +624,68 @@ const openAccess = Effect.gen(function* openAccess() {
 
   return { asked, assertion, keys, stranger: stranger.privateKey };
 });
+
+it.effect("Access sign-in honors the tie switch on a fresh answer", () =>
+  Effect.gen(function* accessTie() {
+    const { keys, assertion } = yield* openAccess;
+    const headers = yield* assertion();
+
+    for (const sideChatTie of [false, true]) {
+      const server = yield* startServer({
+        keys,
+        credentials: { ...credentials, sideChatAnswers: true, sideChatTie },
+      });
+
+      const target = "card-1";
+      yield* server.send("POST", "/switchboard/OpenDecision", {
+        headers: as.switchboard,
+        body: openCard(target, {
+          sideChatRef: undefined,
+          need: "decision",
+          guard: undefined,
+          reversible: { value: true, why: "Restorable" },
+        }),
+      });
+      const [frame] = server.pushed;
+
+      const record = yield* Effect.fromNullishOr(
+        frame !== undefined && "record" in frame ? frame.record : undefined
+      );
+
+      const result = yield* server.send("POST", "/person/SubmitDecision", {
+        headers,
+        body: {
+          target,
+          input: {
+            tieSideChat: sideChatRef,
+            cardRevision: record.cardRevision,
+            contentDigest: record.contentDigest,
+            values: { choice: "decline" },
+            submissionKey: "access-1",
+            note: "pick for me",
+            provenance: PersonTap.make({
+              surface: "side-chat",
+              receiptId: "receipt-1",
+              saidInChat: {
+                threadId: sideChatRef.threadId,
+                messageId: "message-1",
+                delegated: true,
+              },
+            }),
+          },
+        },
+      });
+
+      if (sideChatTie) {
+        expect(result.status, result.text).toBe(200);
+        expect(result.text).toContain('"sideChatRef":');
+      } else {
+        expect(result.text).toContain("Chat ties are off");
+        expect(server.pushed).toHaveLength(1);
+      }
+    }
+  })
+);
 
 it.effect("signs in only the listed person through Cloudflare Access", () =>
   Effect.gen(function* accessSignIn() {
