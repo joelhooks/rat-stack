@@ -1,8 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
-import { Effect, Schema as S } from "effect";
+import { DateTime, Effect, Option, Schema as S } from "effect";
 import * as Digest from "effect/crypto/Digest";
 
 export const Key = S.NonEmptyString;
+
+export const Zone = Key.check(
+  S.makeFilter(
+    (zone) =>
+      (!/^[+-]/u.test(zone) && Option.isSome(DateTime.zoneMakeNamed(zone))) ||
+      "Expected a named time zone"
+  )
+);
 
 export const Text = S.Struct({
   subject: S.String,
@@ -109,7 +117,6 @@ export const Answer = S.Literals(["accepted", "refused", "silent", "unknown"]);
 export type AnswerValue = typeof Answer.Type;
 
 export const Notice = S.Struct({
-  recipient: Key,
   channel: Key,
   reason: Key,
   by: Key,
@@ -124,7 +131,7 @@ export const Stage = S.TaggedUnion({
   Editing: { reasons: S.Array(Key) },
   Preparing: { attempt: Key },
   Ready: { prepared: Prepared, reason: S.NullOr(Key) },
-  Approved: { prepared: Prepared, approval: Approval },
+  Approved: { prepared: Prepared, approval: Approval, reason: S.NullOr(Key) },
   HandingOver: { request: Request, count: S.Natural, reason: S.NullOr(Key) },
   HandedOver: { request: Request },
   Discarded: {},

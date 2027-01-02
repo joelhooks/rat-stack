@@ -36,15 +36,19 @@ const changed = (change: ChangeValue, notice: NoticeValue | null = null) =>
   new DraftChanged({ change, notice });
 
 const notify = (
-  { person, channel }: ApprovalValue,
+  { channel }: ApprovalValue,
   reason: string,
   by: string
-): NoticeValue => ({ recipient: person, channel, reason, by });
+): NoticeValue => ({ channel, reason, by });
 
 const refuse = (state: StateValue, reason: string) =>
   new Refused({ current: state.versions.length, reason });
 
-export const permitted = (actor: ActorValue, listed: boolean, tag: string) => {
+export const permitted = (
+  actor: ActorValue,
+  listed: boolean | null,
+  tag: string
+) => {
   if (writes.some((name) => name === tag)) {
     return (
       Predicate.isTagged(actor, "Writer") || Predicate.isTagged(actor, "Person")
@@ -52,7 +56,7 @@ export const permitted = (actor: ActorValue, listed: boolean, tag: string) => {
   }
 
   if (approvals.some((name) => name === tag)) {
-    return Predicate.isTagged(actor, "Person") && listed;
+    return Predicate.isTagged(actor, "Person") && listed === true;
   }
 
   return (
@@ -68,7 +72,12 @@ const claim = Effect.fnUntraced(function* claim(
   now: number,
   actor: ActorValue
 ) {
-  const { live } = yield* Evidence;
+  const { live, listed } = yield* Evidence;
+
+  if (now <= a.deadline && listed !== true) {
+    return invalidate(a, "Approver removed", actor.id);
+  }
+
   const reason = yield* problem(a, live, now);
 
   return reason === null
@@ -113,7 +122,7 @@ const record = Effect.fnUntraced(function* record({
     if (
       cmd.answer === "unknown" &&
       cmd.lookupStarted !== null &&
-      cmd.lookupStarted > request.deadline &&
+      cmd.lookupStarted >= request.deadline + 300_000 &&
       cmd.lookupStarted <= now
     ) {
       return [
@@ -186,6 +195,32 @@ const review = Effect.fnUntraced(function* review({
   return yield* refuse(state, "Need current preparation and destination");
 });
 
+const scheduled = Effect.fnUntraced(function* scheduled(
+  approval: ApprovalValue,
+  now: number,
+  stage: StateValue["stage"],
+  actor: ActorValue
+) {
+  if (
+    now <= approval.deadline &&
+    (yield* Evidence).listed === null &&
+    Predicate.isTagged(stage, "Approved")
+  ) {
+    const reason = "Approver list unavailable";
+
+    return stage.reason === reason
+      ? []
+      : [
+          changed(
+            Change.cases.Waiting.make({ reason }),
+            notify(approval, reason, actor.id)
+          ),
+        ];
+  }
+
+  return [yield* claim(approval, now, actor)];
+});
+
 const sign = Effect.fnUntraced(function* sign({
   state,
   cmd,
@@ -245,7 +280,7 @@ const sign = Effect.fnUntraced(function* sign({
     approval?.key === cmd.key &&
     now >= approval.due
   ) {
-    return [yield* claim(approval, now, actor)];
+    return yield* scheduled(approval, now, stage, actor);
   }
 
   return yield* refuse(
@@ -326,7 +361,12 @@ const decide = Effect.fn("BroadcastDraft.decide")(function* decide(
   const { stage, versions, revision } = state;
   const version = versions.length;
   const now = DateTime.toEpochMillis(ctx.now);
-  const key = JSON.stringify([ctx.id, revision + 1]);
+
+  const key = JSON.stringify(
+    Predicate.isTagged(cmd, "Approve")
+      ? [ctx.id, revision + 1, cmd.checksum]
+      : [ctx.id, revision + 1]
+  );
 
   if (!permitted(actor, evidence.listed, cmd._tag)) {
     return yield* refuse(state, "Not authorized");
@@ -384,6 +424,7 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
       ...next,
       stage: Stage.cases.Approved.make({
         approval: change.approval,
+        reason: null,
         prepared: stage.prepared,
       }),
     };
@@ -432,7 +473,8 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
 
   if (
     Predicate.isTagged(change, "Waiting") &&
-    Predicate.isTagged(stage, "HandingOver")
+    (Predicate.isTagged(stage, "HandingOver") ||
+      Predicate.isTagged(stage, "Approved"))
   ) {
     return { ...next, stage: { ...stage, reason: change.reason } };
   }

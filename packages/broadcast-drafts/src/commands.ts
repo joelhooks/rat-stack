@@ -1,11 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
 import { Effect, Predicate, Schema as S } from "effect";
+import * as Rpc from "effect/rpc/Rpc";
 
 import { RequireCaller } from "./require-caller.ts";
 import {
   Answer,
   Approval,
   CheckResult,
+  Zone,
+  Mail,
   Destination,
   ExactText,
   Key,
@@ -83,7 +86,7 @@ export const Approve = Domain.Command("Approve", {
     revision: S.Natural,
     checksum: Key,
     due: S.NullOr(S.Natural),
-    zone: Key,
+    zone: Zone,
   },
 });
 
@@ -120,6 +123,81 @@ export const commands = [
   HandOver,
   RecordHandover,
 ] as const;
+
+const isFields = (value: typeof S.Unknown.Type): value is S.Struct.Fields =>
+  Predicate.isObject(value) && Object.values(value).every(S.isSchema);
+
+const fieldsOf = (schema: typeof S.Unknown.Type): S.Struct.Fields => {
+  if (Predicate.hasProperty(schema, "fields") && isFields(schema.fields)) {
+    return schema.fields;
+  }
+
+  throw new Error("Expected a Domain RPC struct");
+};
+
+const exact = (fields: S.Struct.Fields) =>
+  S.StructWithRest(S.Struct(fields), [
+    S.Record(S.String, S.UndefinedOr(S.Unknown)),
+  ]).check(
+    S.makeFilter((value) => {
+      const extra = Object.keys(value).find((k) => !Object.hasOwn(fields, k));
+
+      return extra === undefined || `Unexpected field ${extra}`;
+    })
+  );
+
+export const closePayload = (
+  entry: { readonly rpc: Rpc.Any },
+  needsId = false
+) => {
+  const { rpc } = entry;
+
+  if (!Rpc.isRpc(rpc)) {
+    throw new Error("Expected a Domain RPC");
+  }
+
+  const fields = fieldsOf(rpc.payloadSchema);
+  const { input } = fields;
+
+  if (!input) {
+    throw new Error("Missing Domain input");
+  }
+
+  const commandFields = { ...fields };
+
+  if (needsId) {
+    commandFields.commandId = Key;
+  }
+
+  if (Predicate.hasProperty(input, "fields")) {
+    const nested = { ...fieldsOf(input) };
+
+    if (entry === SetDestination) {
+      nested.destination = exact(Destination.fields).check(
+        S.makeFilter(
+          (d) => Number(d.min) <= Number(d.max) || "Minimum exceeds maximum"
+        )
+      );
+    }
+
+    if (entry === RecordChecks) {
+      nested.result = S.Union([
+        exact({ ...CheckResult.cases.Passed.fields, mail: exact(Mail.fields) }),
+        exact(CheckResult.cases.Failed.fields),
+      ]);
+    }
+
+    commandFields.input = exact(nested);
+  }
+
+  const payload = exact(commandFields);
+
+  Object.assign(entry, { rpc: rpc.setPayload(payload) });
+};
+
+for (const command of commands) {
+  closePayload(command, command === Approve || command === TakeBackApproval);
+}
 
 export const Command = S.Union(commands);
 

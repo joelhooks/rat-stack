@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import { Arbitrary, Effect } from "effect";
+import { Arbitrary, Effect, Schema as S } from "effect";
 
+import { Prepare } from "../src/commands.ts";
 import {
   caseNames,
   runCase,
@@ -11,6 +12,15 @@ import {
 import type { OpenPair } from "../src/conformance.ts";
 import { openHost } from "../src/host.ts";
 import { memoryStorage } from "../src/memory.ts";
+
+it("refuses unknown command envelope fields beside input", () => {
+  const parse = S.decodeUnknownSync(Prepare.rpc.payloadSchema);
+  const payload = { target: "sample", input: { version: 1 } };
+  expect(parse(payload).input.version).toBe(1);
+  expect(() => parse({ ...payload, anotherOption: 3 })).toThrow(
+    /anotherOption/u
+  );
+});
 
 const pair: OpenPair = Effect.fnUntraced(function* pair(ports, now) {
   const storage = yield* memoryStorage(now);

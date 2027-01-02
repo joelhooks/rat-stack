@@ -7,7 +7,17 @@ export const memoryStorage = Effect.fn("BroadcastDrafts.memory")(
   function* memoryStorage(
     now: Effect.Effect<number>
   ): Effect.fn.Return<Storage> {
-    const gate = yield* Semaphore.make(1);
+    const gates = yield* Effect.sync(
+      () => new Map<string, Semaphore.Semaphore>()
+    );
+
+    const locked = (id: string) => {
+      const gate = gates.get(id) ?? Semaphore.makeUnsafe(1);
+      gates.set(id, gate);
+
+      return gate.withPermits(1);
+    };
+
     const snapshots = new Map<string, Snapshot>();
     const receipts = new Map<string, Receipt>();
     const history = new Map<string, StoredEvent[]>();
@@ -18,34 +28,40 @@ export const memoryStorage = Effect.fn("BroadcastDrafts.memory")(
 
     const transact: Storage["transact"] = Effect.fn(
       "BroadcastDrafts.memory.transact"
-    )(function* transact(id, commandId, decide) {
-      const key = JSON.stringify([id, commandId]);
+    )(
+      function* transact(id, commandId, decide) {
+        const key = JSON.stringify([id, commandId]);
 
-      const commit = yield* decide(
-        read(id),
-        structuredClone(receipts.get(key))
-      );
+        const commit = yield* decide(
+          read(id),
+          structuredClone(receipts.get(key))
+        );
 
-      if (!("result" in commit)) {
-        return commit;
-      }
-
-      const { state, version, fingerprint, result, events } =
-        structuredClone(commit);
-
-      receipts.set(key, { fingerprint, result });
-
-      if (events.length) {
-        snapshots.set(id, { state, version });
-        history.set(id, [...(history.get(id) ?? []), ...events]);
-
-        for (const event of events) {
-          pending.set(JSON.stringify([id, event.envelope.seq]), { id, event });
+        if (!("result" in commit)) {
+          return commit;
         }
-      }
 
-      return commit.result;
-    }, gate.withPermits(1));
+        const { state, version, fingerprint, result, events } =
+          structuredClone(commit);
+
+        receipts.set(key, { fingerprint, result });
+
+        if (events.length) {
+          snapshots.set(id, { state, version });
+          history.set(id, [...(history.get(id) ?? []), ...events]);
+
+          for (const event of events) {
+            pending.set(JSON.stringify([id, event.envelope.seq]), {
+              id,
+              event,
+            });
+          }
+        }
+
+        return commit.result;
+      },
+      (effect, id) => locked(id)(effect)
+    );
 
     return {
       now,

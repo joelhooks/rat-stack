@@ -9,8 +9,10 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { Draft, permitted } from "./aggregate.ts";
 import { Caller } from "./caller.ts";
+import type { CommandValue } from "./commands.ts";
 import { decodeCommand } from "./commands.ts";
 import { Evidence } from "./evidence.ts";
+import { bounded } from "./limits.ts";
 import {
   AgentApi,
   AppApi,
@@ -22,9 +24,9 @@ import {
 import { current, DraftStorage } from "./ports.ts";
 import type { Ports, Storage } from "./ports.ts";
 import { RequireCaller } from "./require-caller.ts";
-import type { ActorValue } from "./values.ts";
-import { Actor, initial, Refused, State } from "./values.ts";
-import { deliverNotices } from "./work.ts";
+import type { ActorValue, StateValue } from "./values.ts";
+import { Actor, initial, Refused, State, tolerance } from "./values.ts";
+import { deliverNotices, deferDelivery } from "./work.ts";
 
 const unsupported = Effect.die(
   new Error(
@@ -50,6 +52,59 @@ const Accepted = S.TaggedStruct("Accepted", {
 const rejected = (reason: string): SendResult =>
   Rejected.make({ rejection: new Refused({ current: 0, reason }) });
 
+const needsChecks = (
+  input: CommandValue,
+  stage: StateValue["stage"],
+  now: number
+) => {
+  if (
+    Predicate.isTagged(input, "Approve") &&
+    Predicate.isTagged(stage, "Ready")
+  ) {
+    return (
+      input.due === null || (input.due <= now && now <= input.due + tolerance)
+    );
+  }
+
+  return (
+    Predicate.isTagged(input, "HandOver") &&
+    Predicate.isTagged(stage, "Approved") &&
+    stage.approval.key === input.key &&
+    now >= stage.approval.due &&
+    now <= stage.approval.deadline
+  );
+};
+
+const membership = Effect.fnUntraced(function* membership(
+  ports: Ports,
+  actor: ActorValue,
+  stage: StateValue["stage"],
+  signing: boolean,
+  checking: boolean
+) {
+  if (signing && Predicate.isTagged(actor, "Person")) {
+    return yield* listedOn(ports, actor.channel, actor.id);
+  }
+
+  if (checking && Predicate.isTagged(stage, "Approved")) {
+    return yield* listedOn(
+      ports,
+      stage.approval.channel,
+      stage.approval.person
+    );
+  }
+
+  return false;
+});
+
+const listedOn = Effect.fn("BroadcastDrafts.membership")(
+  (ports: Ports, channel: string, id: string) =>
+    bounded(Effect.suspend(() => ports.approvers(channel))).pipe(
+      Effect.map((ids) => ids.includes(id)),
+      Effect.catchCause(() => Effect.succeed(null))
+    )
+);
+
 const aggregate = (
   store: Storage,
   ports: Ports,
@@ -60,11 +115,7 @@ const aggregate = (
       const actor = actorOf(meta.context[Caller.key]);
       const input = yield* decodeCommand(command).pipe(Effect.orDie);
 
-      const listed =
-        Predicate.isTagged(actor, "Person") &&
-        (yield* ports.approvers(actor.channel)).includes(actor.id);
-
-      if (!permitted(actor, listed, input._tag)) {
+      if (!permitted(actor, true, input._tag)) {
         return rejected("Not authorized");
       }
 
@@ -74,72 +125,95 @@ const aggregate = (
 
       const fingerprint = JSON.stringify([actor, input]);
 
-      const outcome = yield* store.transact(
-        id,
-        meta.commandId,
-        Effect.fnUntraced(function* commit(snapshot, previous) {
-          if (previous) {
-            return previous.fingerprint === fingerprint
-              ? previous.result
-              : rejected("Command key reused with different content");
-          }
+      const outcome = yield* bounded(
+        store.transact(
+          id,
+          meta.commandId,
+          Effect.fnUntraced(function* commit(snapshot, previous) {
+            const { stage } =
+              snapshot.state === null ? initial : stateOf(snapshot.state);
 
-          const { stage } =
-            snapshot.state === null ? initial : stateOf(snapshot.state);
+            const now = yield* bounded(store.now);
 
-          const live =
-            (Predicate.isTagged(input, "Approve") &&
-              Predicate.isTagged(stage, "Ready")) ||
-            (Predicate.isTagged(input, "HandOver") &&
-              Predicate.isTagged(stage, "Approved"))
-              ? yield* current(ports, id, stage.prepared.mail)
-              : null;
+            const signing =
+              Predicate.isTagged(input, "Approve") ||
+              Predicate.isTagged(input, "TakeBackApproval");
 
-          const source =
-            Predicate.isTagged(input, "CreateDraft") ||
-            Predicate.isTagged(input, "EditDraft")
-              ? yield* ports.source(id, actor)
-              : null;
+            const checking = needsChecks(input, stage, now);
 
-          const now = yield* store.now;
+            const listed = yield* membership(
+              ports,
+              actor,
+              stage,
+              signing,
+              checking
+            );
 
-          const result = yield* kit.handle({
-            ...snapshot,
-            ...meta,
-            id,
-            command,
-            now,
-            context: {
-              [Caller.key]: actor,
-              [Evidence.key]: { listed, live, source },
-            },
-          });
+            if (signing && listed !== true) {
+              return rejected("Not authorized");
+            }
 
-          if (Predicate.isTagged(result, "Rejected")) {
-            return { ...snapshot, fingerprint, result, events: [] };
-          }
+            if (previous) {
+              return previous.fingerprint === fingerprint
+                ? previous.result
+                : rejected("Command key reused with different content");
+            }
 
-          if (result.deliveries.length) {
-            return yield* unsupported;
-          }
+            const live =
+              checking &&
+              listed === true &&
+              (Predicate.isTagged(stage, "Approved") ||
+                Predicate.isTagged(stage, "Ready"))
+                ? yield* current(ports, id, stage.prepared.mail)
+                : null;
 
-          const { state, version, events, reply } = result;
+            const source =
+              Predicate.isTagged(input, "CreateDraft") ||
+              Predicate.isTagged(input, "EditDraft")
+                ? yield* bounded(ports.source(id, actor))
+                : null;
 
-          const accepted: SendResult = Accepted.make({
-            receipt: {
-              stream: `${kit.name}/${id}`,
-              version,
-              events: events.map((e) => e.event),
-              reply,
-            },
-          });
+            const result = yield* kit.handle({
+              ...snapshot,
+              ...meta,
+              id,
+              command,
+              now,
+              context: {
+                [Caller.key]: actor,
+                [Evidence.key]: { listed, live, source },
+              },
+            });
 
-          return { state, version, events, fingerprint, result: accepted };
-        })
+            if (Predicate.isTagged(result, "Rejected")) {
+              return { ...snapshot, fingerprint, result, events: [] };
+            }
+
+            if (result.deliveries.length) {
+              return yield* unsupported;
+            }
+
+            const { state, version, events, reply } = result;
+
+            const accepted: SendResult = Accepted.make({
+              receipt: {
+                stream: `${kit.name}/${id}`,
+                version,
+                events: events.map((e) => e.event),
+                reply,
+              },
+            });
+
+            return { state, version, events, fingerprint, result: accepted };
+          })
+        ),
+        25_000
       );
 
-      if (Predicate.isTagged(outcome, "Accepted")) {
-        yield* deliverNotices({ store, ports }, id);
+      if (Predicate.isTagged(outcome, "Accepted") && !(yield* deferDelivery)) {
+        yield* Effect.exit(
+          bounded(deliverNotices({ store, ports }, id), 15_000)
+        );
       }
 
       return outcome;
@@ -147,7 +221,7 @@ const aggregate = (
   );
 
   return {
-    state: store.read,
+    state: (id) => bounded(store.read(id)),
     send,
     schedule: () => unsupported,
     unschedule: () => unsupported,
@@ -219,6 +293,17 @@ export const openHost = Effect.fn("BroadcastDrafts.open")(function* openHost(
         (error) => new Refused({ reason: error.message, current: 0 })
       )
     );
+
+    if (
+      (Predicate.isTagged(command, "Approve") ||
+        Predicate.isTagged(command, "TakeBackApproval")) &&
+      (commandId === undefined || commandId.length === 0)
+    ) {
+      return yield* new Refused({
+        current: 0,
+        reason: "A command key is required",
+      });
+    }
 
     return yield* drafts
       .send(id, command, commandId === undefined ? {} : { commandId })

@@ -1,6 +1,7 @@
 import type { SendResult, StoredEvent } from "@alchemy.run/domain/Platform";
 import { Context, Effect, Schema } from "effect";
 
+import { bounded } from "./limits.ts";
 import { Live } from "./values.ts";
 import type {
   ActorValue,
@@ -72,16 +73,26 @@ export interface AskForApproval {
   readonly notify: (
     id: string,
     seq: number,
-    notice: NoticeValue
-  ) => Effect.Effect<void>;
+    notice: NoticeValue & { readonly recipients: readonly string[] }
+  ) => Effect.Effect<"delivered" | "fallback">;
 }
 
 export interface Sender {
-  readonly lookup: (key: string) => Effect.Effect<AnswerValue>;
+  readonly lookup: (
+    key: string,
+    deadline: number
+  ) => Effect.Effect<AnswerValue>;
   readonly offer: (
     request: RequestValue
   ) => Effect.Effect<Exclude<AnswerValue, "unknown">>;
 }
+
+export const portContract = {
+  failure:
+    "Fail on an unreadable dependency. An empty approver list means nobody. Notify the channel fallback when recipients is empty.",
+  sender:
+    "Serialize each key. Store every refusal and acceptance under the same lock before answering. Check due, deadline and audience inside the transaction. Replay the decision; refuse conflicting content. Undecided or unable to persist means silent, never unknown. Clock difference plus deadline-check to lookup visibility must be under five minutes.",
+} as const;
 
 export interface Ports {
   readonly checks: Checks;
@@ -102,9 +113,10 @@ export const current = Effect.fn("BroadcastDrafts.current")(function* current(
   id: string,
   stored: MailValue
 ) {
-  const mail = yield* ports.checks.current(structuredClone(stored));
+  const mail = yield* bounded(ports.checks.current(structuredClone(stored)));
 
-  return yield* validateLive({ ...(yield* ports.destination(id)), mail }).pipe(
-    Effect.orDie
-  );
+  return yield* validateLive({
+    ...(yield* bounded(ports.destination(id))),
+    mail,
+  }).pipe(Effect.orDie);
 });

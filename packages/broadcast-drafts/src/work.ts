@@ -1,4 +1,4 @@
-import { Effect, Predicate, Schema as S } from "effect";
+import { Context, Effect, Predicate, Schema as S, Array as Arr } from "effect";
 
 import {
   HandOver,
@@ -7,9 +7,17 @@ import {
   DraftChanged,
 } from "./commands.ts";
 import type { Host } from "./host.ts";
+import { bounded } from "./limits.ts";
 import { current } from "./ports.ts";
 import { Actor, initial, problem, State } from "./values.ts";
 import type { ActorValue, AnswerValue } from "./values.ts";
+
+export const deferDelivery = Context.Reference<boolean>(
+  "BroadcastDrafts/deferDelivery",
+  { defaultValue: () => false }
+);
+
+const parallel = { concurrency: 8 };
 
 const app: ActorValue = Actor.cases.App.make({ id: "draft-worker" });
 
@@ -20,49 +28,83 @@ const decodeState = S.decodeUnknownSync(State);
 type DeliveryHost = Pick<Host, "store" | "ports">;
 
 const get = Effect.fnUntraced(function* get(host: DeliveryHost, id: string) {
-  const { state } = yield* host.store.read(id);
+  const { state } = yield* bounded(host.store.read(id));
 
   return state === null ? initial : decodeState(state);
 });
 
 export const deliverNotices = Effect.fn("BroadcastDrafts.deliverNotices")(
   function* deliverNotices(host: DeliveryHost, onlyId?: string) {
-    for (const { id, event } of yield* host.store.pending) {
-      if (onlyId !== undefined && id !== onlyId) {
-        continue;
-      }
+    const pending = yield* bounded(host.store.pending);
 
-      const { change, notice } = decodeEvent(event.event);
-      const { seq } = event.envelope;
+    const groups = Arr.groupBy(
+      pending.filter((row) => onlyId === undefined || row.id === onlyId),
+      (row) => row.id
+    );
 
-      if (notice) {
-        yield* host.ports.approval.notify(id, seq, notice);
-      }
+    return yield* Effect.forEach(
+      Object.values(groups),
+      (rows) =>
+        Effect.exit(
+          bounded(
+            Effect.gen(function* deliver() {
+              for (const { id, event } of rows) {
+                const { change, notice } = decodeEvent(event.event);
+                const { seq } = event.envelope;
 
-      if (
-        Predicate.isTagged(change, "Checked") ||
-        Predicate.isTagged(change, "Released")
-      ) {
-        const { stage, revision, destination, versions } = yield* get(host, id);
+                if (notice) {
+                  const recipients = yield* bounded(
+                    Effect.suspend(() => host.ports.approvers(notice.channel))
+                  ).pipe(Effect.catchCause(() => Effect.succeed([])));
 
-        if (
-          Predicate.isTagged(stage, "Ready") &&
-          revision === seq &&
-          destination
-        ) {
-          yield* host.ports.approval.ask({
-            id,
-            revision,
-            version: versions.length,
-            prepared: stage.prepared,
-            destination,
-            delivery: "Delivery starts a few minutes after handover",
-          });
-        }
-      }
+                  const delivery = yield* bounded(
+                    host.ports.approval.notify(id, seq, {
+                      ...notice,
+                      recipients,
+                    })
+                  );
 
-      yield* host.store.acknowledge(id, seq);
-    }
+                  if (recipients.length === 0 && delivery !== "fallback") {
+                    throw new Error("Missing fallback delivery");
+                  }
+                }
+
+                if (
+                  Predicate.isTagged(change, "Checked") ||
+                  Predicate.isTagged(change, "Released")
+                ) {
+                  const { stage, revision, destination, versions } = yield* get(
+                    host,
+                    id
+                  );
+
+                  if (
+                    Predicate.isTagged(stage, "Ready") &&
+                    revision === seq &&
+                    destination
+                  ) {
+                    yield* bounded(
+                      host.ports.approval.ask({
+                        id,
+                        revision,
+                        version: versions.length,
+                        prepared: stage.prepared,
+                        destination,
+                        delivery:
+                          "Delivery starts a few minutes after handover",
+                      })
+                    );
+                  }
+                }
+
+                yield* bounded(host.store.acknowledge(id, seq));
+              }
+            }),
+            20_000
+          )
+        ),
+      parallel
+    );
   }
 );
 
@@ -79,8 +121,11 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
   const { request } = stage;
   const { key } = request;
   const { store, ports } = host;
-  const lookupStarted = yield* store.now;
-  const answer = yield* ports.sender.lookup(key);
+  const lookupStarted = yield* bounded(store.now);
+
+  const answer = yield* bounded(
+    Effect.suspend(() => ports.sender.lookup(key, request.deadline))
+  ).pipe(Effect.catchCause(() => Effect.succeed("silent" as const)));
 
   const record = (result: AnswerValue, reason?: string) =>
     host.submit(
@@ -100,8 +145,24 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
     return;
   }
 
+  const listed = yield* bounded(
+    Effect.suspend(() => ports.approvers(request.channel))
+  ).pipe(
+    Effect.map((ids) => ids.includes(request.person)),
+    Effect.catchCause(() => Effect.succeed(null))
+  );
+
+  if (listed !== true) {
+    yield* record(
+      "silent",
+      listed === null ? "Approver list unavailable" : "Approver removed"
+    );
+
+    return;
+  }
+
   const live = yield* current(ports, id, request.mail);
-  const reason = yield* problem(request, live, yield* store.now);
+  const reason = yield* problem(request, live, yield* bounded(store.now));
 
   if (reason !== null) {
     yield* record("unknown", reason);
@@ -118,24 +179,28 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
     return;
   }
 
-  if ((yield* store.now) > request.deadline) {
+  if ((yield* bounded(store.now)) > request.deadline) {
     yield* record("unknown", "Approval expired during lookup");
 
     return;
   }
 
-  yield* record(yield* ports.sender.offer(request));
+  yield* record(
+    yield* bounded(Effect.suspend(() => ports.sender.offer(request))).pipe(
+      Effect.catchCause(() => Effect.succeed("silent" as const))
+    )
+  );
 });
 
-export const wake = Effect.fn("BroadcastDrafts.wake")(function* wake(
-  host: Host,
-  id: string
-) {
+const advance = Effect.fnUntraced(function* advance(host: Host, id: string) {
   const { stage, destination, versions } = yield* get(host, id);
   const newest = versions.at(-1);
 
   if (Predicate.isTagged(stage, "Preparing") && newest && destination) {
-    const result = yield* host.ports.checks.prepare(newest.text, destination);
+    const result = yield* bounded(
+      host.ports.checks.prepare(newest.text, destination)
+    );
+
     yield* host.submit(
       app,
       id,
@@ -149,7 +214,7 @@ export const wake = Effect.fn("BroadcastDrafts.wake")(function* wake(
 
   if (
     Predicate.isTagged(stage, "Approved") &&
-    stage.approval.due <= (yield* host.store.now)
+    stage.approval.due <= (yield* bounded(host.store.now))
   ) {
     yield* host.submit(app, id, new HandOver({ key: stage.approval.key }));
   }
@@ -157,17 +222,51 @@ export const wake = Effect.fn("BroadcastDrafts.wake")(function* wake(
   yield* resume(host, id);
 });
 
+export const wake = Effect.fn("BroadcastDrafts.wake")(function* wake(
+  host: Host,
+  id: string
+) {
+  const deferred = yield* deferDelivery;
+  yield* bounded(
+    advance(host, id).pipe(Effect.provideService(deferDelivery, true)),
+    90_000
+  );
+
+  if (!deferred) {
+    yield* deliverNotices(host, id);
+  }
+});
+
 export const sweep = Effect.fn("BroadcastDrafts.sweep")(function* sweep(
   host: Host
 ) {
-  const ids = yield* host.store.ids;
-  const outcomes = [];
+  const ids = yield* bounded(host.store.ids);
 
-  for (const id of ids) {
-    outcomes.push(yield* Effect.exit(wake(host, id)));
-  }
+  const rows = yield* Effect.forEach(
+    ids,
+    (id) =>
+      get(host, id).pipe(
+        Effect.map(({ stage }) => ({
+          id,
+          prepare: Predicate.isTagged(stage, "Preparing"),
+        })),
+        Effect.catchCause(() => Effect.succeed({ id, prepare: false }))
+      ),
+    parallel
+  );
 
-  yield* deliverNotices(host);
+  const run = (prepare: boolean) =>
+    Effect.forEach(
+      rows.filter((row) => row.prepare === prepare),
+      ({ id }) =>
+        Effect.exit(
+          wake(host, id).pipe(Effect.provideService(deferDelivery, true))
+        ),
+      parallel
+    );
 
-  return outcomes;
+  const sends = yield* run(false);
+  const preparations = yield* run(true);
+
+  return [...sends, ...preparations, ...(yield* deliverNotices(host))];
 });

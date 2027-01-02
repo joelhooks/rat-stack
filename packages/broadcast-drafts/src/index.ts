@@ -27,6 +27,8 @@ export {
   checksum,
 } from "./values.ts";
 
+export { portContract } from "./ports.ts";
+
 export type {
   Ports,
   Storage,

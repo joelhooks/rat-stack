@@ -14,6 +14,7 @@
           "effect/crypto/SecureRandom",
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner",
+          "effect/rpc/Rpc",
           "effect/rpc/RpcMiddleware"
         ]
       }
