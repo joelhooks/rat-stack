@@ -580,6 +580,59 @@ impl State {
     }
 }
 
+type Chat = Unbound | First | Second
+
+struct Tie {
+    current: Chat,
+    winner: Chat,
+    answered: Bool,
+}
+
+impl Tie {
+    action init() -> Tie {
+        Tie { current: Unbound, winner: Unbound, answered: false }
+    }
+
+    action answer(self, chat: Chat) -> Tie {
+        require !self.answered;
+        require self.current == Unbound || self.current == chat;
+        Self {
+            ..self,
+            current: chat,
+            winner: if self.winner == Unbound { chat } else { self.winner },
+            answered: true,
+        }
+    }
+
+    action undo(self) -> Tie {
+        require self.answered;
+        Self { ..self, answered: false }
+    }
+
+    action next(self) -> Tie {
+        any {
+            self.answer(First),
+            self.answer(Second),
+            self.undo(),
+        }
+    }
+
+    fn first_chat_wins(self) -> Bool {
+        self.current == self.winner && (self.answered ==> self.current != Unbound)
+    }
+}
+
+model tie {
+    const MAX_CONTENT = 2;
+    const MAX_FACTS = 1;
+    const MAX_ROUND = 2;
+    const BUG = Safe;
+    init = Tie::init;
+    next = Tie::next;
+    deadlock = false;
+    invariants = [Tie::first_chat_wins];
+}
+
 model safe {
     const MAX_CONTENT = 2;
     const MAX_FACTS = 1;

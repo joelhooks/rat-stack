@@ -55,6 +55,18 @@ it.layer(Layer.merge(NodeServices.layer, spockLayer), {
     })
   );
 
+  test.effect("a chat tie survives undo and excludes the other chat", () =>
+    Effect.gen(function* tie() {
+      const spec = yield* readSpec;
+
+      const outcome = yield* SpecChecker.use((checker) =>
+        checker.check({ budget, model: "tie", module, spec })
+      );
+
+      expect(outcome).toMatchObject({ distinct: 5, kind: "checked" });
+    })
+  );
+
   for (const [model, violated] of weakened) {
     test.effect(`${model} breaks ${violated}`, () =>
       Effect.gen(function* weaken() {

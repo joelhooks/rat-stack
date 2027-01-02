@@ -16,6 +16,7 @@ import {
   sha256Hex,
   specificsHash,
 } from "../src/digest.ts";
+import { EditDecision } from "../src/edit-decision.command.ts";
 import { NoteDecision } from "../src/note-decision.command.ts";
 import { ProposeDecision } from "../src/propose-decision.command.ts";
 import { RetierDecision } from "../src/retier-decision.command.ts";
@@ -23,7 +24,7 @@ import { SleepForInvestigation } from "../src/sleep-for-investigation.command.ts
 import { SnoozeDecision } from "../src/snooze-decision.command.ts";
 import { TriageDecision } from "../src/triage-decision.command.ts";
 import { UndoDecision } from "../src/undo-decision.command.ts";
-import { Bucket, DecisionId } from "../src/values.ts";
+import { Bucket, DecisionId, PersonTap } from "../src/values.ts";
 import { WakeDecision } from "../src/wake-decision.command.ts";
 import { foldWakes } from "../src/wake-schedule.ts";
 import type { Wake } from "../src/wake-schedule.ts";
@@ -436,6 +437,172 @@ it.effect.prop(
       expect(runtime.failures).toEqual([]);
     }),
   { arbitrary: { runs: 30 } }
+);
+
+const ChatHistory = Schema.Array(
+  Schema.Struct({
+    action: Schema.Literals([
+      "note",
+      "answer",
+      "undo",
+      "edit",
+      "close",
+      "investigate",
+      "invalid",
+    ]),
+    threadId: Schema.Literals(["side-1", "side-2"]),
+    environmentId: Schema.Literals(["env-1", "env-2"]),
+    repeat: Schema.Boolean,
+  })
+).check(Schema.isBetweenLength(6, 14));
+
+it.effect.prop(
+  "only investigation can replace a chat across person actions and refusals leave the whole history intact",
+  { moves: Arbitrary.schema(ChatHistory) },
+  ({ moves }) =>
+    Effect.gen(function* chats() {
+      const runtime = yield* startRuntime();
+
+      const actor = {
+        ...person,
+        sideChatAnswers: true,
+        sideChatEdits: true,
+        sideChatClose: true,
+      };
+
+      const target = DecisionId.make("card-1");
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({
+          need: "decision",
+          reversible: { value: true, why: "Restorable" },
+          sideChatRef: undefined,
+        }),
+      });
+      let expected: typeof sideChatRef | undefined;
+
+      let saved: typeof CardCommand.Type | undefined;
+
+      for (const [
+        i,
+        { action, threadId, environmentId, repeat },
+      ] of moves.entries()) {
+        const at = 2000 + i;
+        const before = yield* runtime.cards.get(target);
+        const card = yield* Effect.fromNullishOr(before.record);
+        const { cardRevision, contentDigest: digest, contentChangedAt } = card;
+        const tieSideChat = { environmentId, threadId };
+        const messageId = `msg-${i}`;
+
+        const provenance = PersonTap.make({
+          surface: "side-chat",
+          receiptId: messageId,
+          saidInChat: { threadId, messageId, delegated: false },
+        });
+
+        const common = { cardRevision, provenance, tieSideChat };
+
+        const note = {
+          cardRevision,
+          provenance,
+          body: "Check this",
+          idempotencyKey: messageId,
+        };
+
+        const answer = yield* submit({
+          ...common,
+          contentDigest: digest,
+          submissionKey: messageId,
+        });
+
+        const commands = {
+          answer,
+          invalid: yield* submit({
+            ...common,
+            contentDigest: digest,
+            submissionKey: messageId,
+            values: { choice: "unknown" },
+          }),
+          edit: new EditDecision({
+            ...common,
+            contentChangedAt,
+            contentDigest: digest,
+            note: "Update summary",
+            patch: { statusSummary: messageId },
+          }),
+          close: new NoteDecision({
+            ...note,
+            close: true,
+            tieSideChat,
+            contentChangedAt,
+          }),
+          note: new NoteDecision(note),
+          undo: new UndoDecision({
+            submissionKey: card.answer?.submissionKey ?? "absent",
+          }),
+          investigate: new SleepForInvestigation({
+            sideChatRef: tieSideChat,
+            wakeBy: at + 100_000,
+          }),
+        };
+
+        const count = runtime.rows.length;
+
+        const outcome = yield* runtime.step({
+          actor,
+          target,
+          at,
+          send: commands[action],
+        });
+
+        const after = yield* runtime.cards.get(target);
+
+        const tying = ["edit", "close", "answer", "invalid"].includes(action);
+
+        if (
+          tying &&
+          expected !== undefined &&
+          (expected.threadId !== threadId ||
+            expected.environmentId !== environmentId)
+        ) {
+          expect(outcome).toBe("SideChatTaken");
+        }
+
+        if (
+          tying &&
+          expected === undefined &&
+          card.state !== "closed" &&
+          card.state !== "answered" &&
+          action !== "invalid"
+        ) {
+          expect(outcome).toBe("changed");
+        }
+
+        if (outcome !== "changed") {
+          expect(after).toEqual(before);
+          expect(runtime.rows).toHaveLength(count);
+        } else if (action === "investigate") {
+          expected = tieSideChat;
+        } else if (tying) {
+          expect(action).not.toBe("invalid");
+          expected ??= tieSideChat;
+          saved = commands[action];
+        }
+
+        expect(after.record?.sideChatRef).toEqual(expected);
+
+        if (repeat && saved !== undefined) {
+          const rows = runtime.rows.length;
+          expect(yield* runtime.step({ actor, target, at, send: saved })).toBe(
+            "unchanged"
+          );
+          expect(runtime.rows).toHaveLength(rows);
+          expect(yield* runtime.cards.get(target)).toEqual(after);
+        }
+      }
+    })
 );
 
 const Words = Schema.String.check(Schema.isBetweenLength(1, 40));

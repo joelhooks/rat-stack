@@ -37,7 +37,7 @@ import { InvestigationStarted } from "./investigation-started.event.ts";
 import { NotFound } from "./not-found.rejection.ts";
 import { NoteDecision } from "./note-decision.command.ts";
 import { OpenDecision } from "./open-decision.command.ts";
-import { editDecision, requireChatChange } from "./person-edit.ts";
+import { editDecision, prepareTie, requireChatChange } from "./person-edit.ts";
 import { ProgressReported } from "./progress-reported.event.ts";
 import { ProposeDecision } from "./propose-decision.command.ts";
 import { ReleaseAnswer } from "./release-answer.command.ts";
@@ -280,7 +280,16 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
   context: Context
 ) {
   const { record, actor } = yield* seenCard("NoteDecision", state, context);
-  const { body, cardRevision, idempotencyKey, provenance } = command;
+
+  const { body, cardRevision, idempotencyKey, provenance, tieSideChat } =
+    command;
+
+  if (tieSideChat !== undefined && command.close !== true) {
+    return yield* new Incomplete({
+      record,
+      missing: ["Use tieSideChat on a note only with close: true."],
+    });
+  }
 
   const { outcome, write } = yield* checkWrite(
     state.writes,
@@ -293,11 +302,13 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
     return [];
   }
 
-  if (record.state === "closed") {
+  if (record.state === "closed" && tieSideChat === undefined) {
     return yield* new AlreadyClosed({ record });
   }
 
   if (outcome === "conflict" || write === undefined) {
+    yield* prepareTie(record, provenance, tieSideChat, at(context));
+
     return yield* new SubmissionConflict({ record });
   }
 
@@ -305,15 +316,15 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
   const now = at(context);
 
   if (command.close === true) {
-    yield* unanswered(record);
-
-    const saidInChat = yield* requireChatChange(
+    const { events, saidInChat } = yield* requireChatChange(
       "sideChatClose",
       actor,
       state,
       record,
       provenance,
-      body
+      body,
+      tieSideChat,
+      now
     );
 
     if (
@@ -324,6 +335,7 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
     }
 
     return [
+      ...events,
       new DecisionNoted({
         note: {
           noteId,
@@ -490,7 +502,7 @@ const personIdOf = DecisionActor.match({
 
 const SubmitDecisionRule = Effect.fn("DecisionCard.submit")(function* submit(
   state: CardStateValue,
-  { provenance, ...answer }: SubmitDecision,
+  { provenance, tieSideChat, ...answer }: SubmitDecision,
   context: Context
 ) {
   const { actor, record } = yield* seenCard("SubmitDecision", state, context);
@@ -511,7 +523,8 @@ const SubmitDecisionRule = Effect.fn("DecisionCard.submit")(function* submit(
     provenance,
     at(context),
     personId.value,
-    DecisionActor.guards.Person(actor) && actor.sideChatAnswers === true
+    DecisionActor.guards.Person(actor) && actor.sideChatAnswers === true,
+    tieSideChat
   );
 });
 
@@ -735,7 +748,11 @@ export class DecisionCard extends Domain.Aggregate(
       TriageDecision: TriageDecisionRule,
       AnnotateDecision: AnnotateDecisionRule,
       EditDecision: EditDecisionRule,
-      TakeBackEdit: EditDecisionRule,
+      TakeBackEdit: (state, command, context) =>
+        EditDecisionRule(state, command, context).pipe(
+          Effect.catchTag("SideChatTaken", Effect.die),
+          Effect.map((events) => events.filter(isTriaged))
+        ),
       NoteDecision: NoteDecisionRule,
       SubmitDecision: SubmitDecisionRule,
       UndoDecision: UndoDecisionRule,

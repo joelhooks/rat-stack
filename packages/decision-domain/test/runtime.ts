@@ -29,6 +29,7 @@ import type { Incomplete } from "../src/incomplete.rejection.ts";
 import type { NotFound } from "../src/not-found.rejection.ts";
 import { PersonApi } from "../src/person-api.api.ts";
 import { SideChatApi } from "../src/side-chat-api.api.ts";
+import type { SideChatTaken } from "../src/side-chat-taken.rejection.ts";
 import type { SpecificsChanged } from "../src/specifics-changed.rejection.ts";
 import type { SubmissionConflict } from "../src/submission-conflict.rejection.ts";
 import { SwitchboardApi } from "../src/switchboard-api.api.ts";
@@ -56,6 +57,7 @@ type Refusal =
   | GuardRequired
   | Incomplete
   | NotFound
+  | SideChatTaken
   | SpecificsChanged
   | SubmissionConflict
   | Unauthorized

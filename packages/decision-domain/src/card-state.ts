@@ -15,6 +15,7 @@ import type { DecisionUndone } from "./decision-undone.event.ts";
 import type { DecisionWoken } from "./decision-woken.event.ts";
 import type { InvestigationStarted } from "./investigation-started.event.ts";
 import type { ProgressReported } from "./progress-reported.event.ts";
+import type { SideChatTied } from "./side-chat-tied.event.ts";
 import type { SnoozeExpired } from "./snooze-expired.event.ts";
 import {
   deskWaitMs,
@@ -38,6 +39,7 @@ export type DecisionCardEvent =
   | DecisionTriaged
   | DecisionUndone
   | DecisionWoken
+  | SideChatTied
   | InvestigationStarted
   | ProgressReported
   | SnoozeExpired;
@@ -328,6 +330,10 @@ export const evolveCard = {
       withDesk: undefined,
       updatedAt: event.snoozedAt,
     })),
+  SideChatTied: (
+    state: CardStateValue,
+    { sideChatRef }: SideChatTied
+  ): CardStateValue => change(state, () => ({ sideChatRef })),
   InvestigationStarted: (
     state: CardStateValue,
     event: InvestigationStarted
@@ -430,6 +436,7 @@ export const foldCard = (
       evolveCard.DecisionAnswered(state, answered),
     DecisionUndone: (undone) => evolveCard.DecisionUndone(state, undone),
     DecisionSnoozed: (snoozed) => evolveCard.DecisionSnoozed(state, snoozed),
+    SideChatTied: (tied) => evolveCard.SideChatTied(state, tied),
     InvestigationStarted: (started) =>
       evolveCard.InvestigationStarted(state, started),
     DecisionWoken: (woken) => evolveCard.DecisionWoken(state, woken),

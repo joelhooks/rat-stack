@@ -54,6 +54,7 @@ export const wakeStepOf = (event: DecisionCardEvent): typeof WakeStep.Type =>
     DecisionTriaged: ignore,
     DecisionWoken: ignore,
     InvestigationStarted: ignore,
+    SideChatTied: ignore,
     ProgressReported: ignore,
     SnoozeExpired: ignore,
   });
