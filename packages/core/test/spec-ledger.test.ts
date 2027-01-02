@@ -49,14 +49,14 @@ it.effect(
         ["packages/tarpit/vectors/tarpit.v1.json", 58],
         ["packages/x/vectors/read.v1.json", 16],
       ]);
-      expect(report.spockSpecifications.count).toBe(14);
+      expect(report.spockSpecifications.count).toBe(15);
       expect(report.evidenceCounts).toEqual({
         proved: 18,
-        "bounded-checked": 7,
+        "bounded-checked": 8,
         "property-tested": 11,
         "lint-fenced": 3,
         "review-only": 2,
-        "not-checked": 16,
+        "not-checked": 17,
       });
 
       for (const law of Object.values(report.byLaw)) {

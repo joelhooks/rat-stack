@@ -326,6 +326,9 @@ Every `apps/*` and `packages/*` workspace has one entry here. Add, rename, or de
 - **`@rat-stack/decision`**:
   - Path: `packages/decision`
   - Role: One decision card, from a person's choice to a receipt, with undo, safe retry and answers that arrive from elsewhere. The host supplies the `DecisionTransport` and `DecisionStore` ports and owns every record; the cartridge stores nothing. `./machine` owns the lifecycle, `./ui` is the Effect UI card, and `./off` has the disabled ports and a plain-text prompt. `decision_read` reaches every surface. `decision_submit` and `decision_undo` allow only `session`, `http` and `rpc`, and the host's `Authorize` policy must refuse agent credentials there. `spec/Decision.spock` models one card, a second surface and the owner; `./conformance` runs the versioned vectors. Not mounted.
+- **`@rat-stack/broadcast-drafts`**:
+  - Path: `packages/broadcast-drafts`
+  - Role: Domain model for immutable mail drafts. ReadApi and AgentApi have no approval commands. Only channel-listed people use ApprovalApi. AppApi records checks and claims due handovers. The host supplies storage, clock, identities, approval delivery, destination, checks and sender. Run `./conformance` against two connections. Not mounted.
 - **`@rat-stack/decision-domain`**:
   - Path: `packages/decision-domain`
   - Role: Domain model for a person's decision inbox. A desk proposes a card, Switchboard opens and triages it, and only the signed-in person answers. `src/authority.ts` is the one table of who may do what. An answer is checked against the content the person saw, and work can't start until the undo window closes. The host supplies `RequireDecisionActor`, an `InboxStore` and a `WakeDelivery` adapter. Its four Apis are `PersonApi`, `SwitchboardApi`, `DeskApi` and `SideChatApi`. `spec/DecisionDomain.spock` models one guarded card, and `./conformance` runs the versioned vectors. `@rat-stack/decision` draws one card; this package owns the records.

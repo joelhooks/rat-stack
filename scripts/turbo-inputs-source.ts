@@ -366,6 +366,7 @@ const parameterizedReadBoundaries = new Map(
         "packages/*/test/acts.test.ts",
         "packages/*/test/conformance.test.ts",
         "packages/*/test/reads.test.ts",
+        "packages/broadcast-drafts/test/**",
         "packages/decision/test/**",
         "packages/decision-domain/test/**",
         "packages/judge-router/test/admission-spec.test.ts",
@@ -438,6 +439,9 @@ const parameterizedReadBoundaries = new Map(
     ),
     "packages/judge-router/test/admission-spec.test.ts": hashed(
       "packages/judge-router/spec/JudgeAdmission.spock"
+    ),
+    "packages/broadcast-drafts/test/draft-spec.test.ts": hashed(
+      "packages/broadcast-drafts/spec/BroadcastDraft.spock"
     ),
     "packages/decision/test/decision-spec.test.ts": hashed(
       "packages/decision/spec/Decision.spock"
