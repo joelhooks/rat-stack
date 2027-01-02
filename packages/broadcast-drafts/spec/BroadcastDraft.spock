@@ -1,0 +1,82 @@
+type Bug =
+    | Safe
+    | Stale
+    | Revoked
+    | Double
+
+const BUG: Bug;
+
+struct State {
+    version: Int,
+    signed: Int,
+    revoked: Bool,
+    claims: Int,
+}
+
+impl State {
+    action init() -> State {
+        Self { version: 1, signed: 0, revoked: false, claims: 0 }
+    }
+
+    action edit(self) -> State {
+        require self.claims == 0 && self.version < 3;
+        Self {
+            ..self,
+            version: self.version + 1,
+            signed: if BUG == Stale { self.signed } else { 0 },
+        }
+    }
+
+    action approve(self) -> State {
+        require self.claims == 0 && self.signed == 0;
+        Self { ..self, signed: self.version, revoked: false }
+    }
+
+    action take_back(self) -> State {
+        require self.claims == 0 && self.signed > 0;
+        Self { ..self, signed: if BUG == Revoked { self.signed } else { 0 }, revoked: true }
+    }
+
+    action claim(self) -> State {
+        require self.signed > 0 && (self.claims == 0 || BUG == Double);
+        Self { ..self, claims: self.claims + 1 }
+    }
+
+    action next(self) -> State {
+        any { self.edit(), self.approve(), self.take_back(), self.claim(), }
+    }
+
+    fn approved(self) -> Bool {
+        self.claims > 0 ==> self.signed == self.version && !self.revoked
+    }
+
+    fn once(self) -> Bool {
+        self.claims <= 1
+    }
+}
+
+model safe {
+    const BUG = Safe;
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+    invariants = [State::approved, State::once];
+}
+
+model Stale {
+    ..safe;
+    const BUG = Stale;
+    expect = invariant(State::approved);
+}
+
+model Revoked {
+    ..safe;
+    const BUG = Revoked;
+    expect = invariant(State::approved);
+}
+
+model Double {
+    ..safe;
+    const BUG = Double;
+    expect = invariant(State::once);
+}

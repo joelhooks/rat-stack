@@ -1,0 +1,134 @@
+import { Effect } from "effect";
+import type { Scope } from "effect";
+
+import type { Sender } from "./ports.ts";
+import { checksum, tolerance } from "./values.ts";
+import type { RequestValue } from "./values.ts";
+
+export type OpenSender<E = never, R = never> = (controls: {
+  readonly now: Effect.Effect<number>;
+  readonly count: Effect.Effect<number>;
+  readonly beforeLock: Effect.Effect<void>;
+}) => Effect.Effect<
+  {
+    readonly sender: Sender;
+    readonly accepted: Effect.Effect<readonly string[]>;
+  },
+  E,
+  R | Scope.Scope
+>;
+
+const verify = (ok: boolean, rule: string) => {
+  if (!ok) {
+    throw new Error(`Sender conformance failed: ${rule}`);
+  }
+};
+
+export const runSenderSuite = Effect.fn("BroadcastDrafts.conformance.sender")(
+  function* runSenderSuite<E, R>(open: OpenSender<E, R>) {
+    const mail = {
+      subject: "Lake",
+      preview: "Report",
+      html: "<p>Rain</p>",
+      plain: "Rain",
+    };
+
+    const destination = {
+      name: "Observers",
+      reference: "pool",
+      min: 1,
+      max: 10,
+    };
+
+    const digest = yield* checksum(mail, destination);
+    const due = 2_000_000;
+    const deadline = due + tolerance;
+
+    const request = (id: string): RequestValue => ({
+      key: JSON.stringify([id, 1, digest]),
+      person: "reviewer",
+      channel: "desk",
+      version: 1,
+      checksum: digest,
+      due,
+      deadline,
+      zone: "UTC",
+      mail,
+      destination,
+    });
+
+    const env = { time: due, count: 3, delay: 0 };
+
+    const { sender, accepted } = yield* open({
+      now: Effect.sync(() => env.time),
+      count: Effect.sync(() => env.count),
+      beforeLock: Effect.sync(() => {
+        env.time += env.delay;
+        env.delay = 0;
+      }),
+    });
+
+    const first = request("once");
+
+    const replies = yield* Effect.all(
+      [sender.offer(first), sender.offer(structuredClone(first))],
+      { concurrency: 2 }
+    );
+
+    verify(
+      replies.every((answer) => answer === "accepted"),
+      "repeat decision"
+    );
+    verify(
+      (yield* sender.lookup(first.key, deadline)) === "accepted",
+      "acceptance not immediately visible"
+    );
+    verify(
+      (yield* sender.offer({ ...first, mail: { ...mail, plain: "Other" } })) ===
+        "refused",
+      "key accepted other content"
+    );
+    verify(
+      (yield* sender.offer(first)) === "accepted",
+      "conflict changed prior decision"
+    );
+
+    const refusal = Effect.fnUntraced(function* refusal(id: string) {
+      const attempt = request(id);
+      verify((yield* sender.offer(attempt)) === "refused", id);
+      env.time = due;
+      env.count = 3;
+      verify(
+        (yield* sender.lookup(attempt.key, deadline)) === "refused",
+        "missing stored refusal"
+      );
+      verify(
+        (yield* sender.offer(attempt)) === "refused",
+        "refusal changed on retry"
+      );
+    });
+
+    env.time = due - 1;
+    yield* refusal("early");
+    env.count = 11;
+    yield* refusal("too many");
+    env.count = 0;
+    yield* refusal("too few");
+    env.time = deadline;
+    env.delay = 1;
+    yield* refusal("expired waiting for lock");
+    env.time = deadline;
+    verify(
+      (yield* sender.offer(request("inclusive"))) === "accepted",
+      "deadline is inclusive"
+    );
+    const keys = yield* accepted;
+    verify(
+      keys.length === 2 &&
+        keys.includes(first.key) &&
+        keys.includes(request("inclusive").key),
+      "duplicate or unauthorized delivery"
+    );
+  },
+  Effect.scoped
+);
