@@ -157,7 +157,7 @@ export const eventsEnabled = defineFlag("EVENTS_ENABLED", Schema.Boolean, {
   default: false,
   owner: "analytics",
   purpose: "Select deployment-time analytics resources.",
-  removeBy: "2027-01-01",
+  removeBy: "2027-04-01",
   rungs: [
     {
       authority: "agent",
@@ -189,7 +189,7 @@ export const eventsIdentityMode = defineFlag(
     default: "daily",
     owner: "analytics",
     purpose: "Choose visitor identity persistence.",
-    removeBy: "2027-01-01",
+    removeBy: "2027-04-01",
     rungs: [
       {
         authority: "agent",
