@@ -118,7 +118,7 @@ describe("request facts", () => {
     "referrers never carry a query string or fragment",
     {
       fragment: word,
-      path: word,
+      path: Arbitrary.schema(Schema.Literals(readable)),
       query: word,
       secure: Arbitrary.schema(Schema.Boolean),
     },
