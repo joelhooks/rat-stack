@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { AlreadyClosed } from "./already-closed.rejection.ts";
 import type { Card, CardStateValue } from "./card-state.ts";
 import { ChoicesChanged } from "./choices-changed.rejection.ts";
+import type { DecisionActor } from "./decision-actor.context.ts";
 import { DecisionAnswered } from "./decision-answered.event.ts";
 import { GuardRequired } from "./guard-required.rejection.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
@@ -105,7 +106,7 @@ const checkChat = Effect.fnUntraced(function* checkChat(
   provenance: Provenance,
   tieSideChat: typeof SideChatRef.Type | undefined,
   submittedAt: number,
-  sideChatAnswers: boolean
+  actor: typeof DecisionActor.cases.Person.Type
 ) {
   const { surface, saidInChat } = provenance;
 
@@ -113,7 +114,8 @@ const checkChat = Effect.fnUntraced(function* checkChat(
     record,
     provenance,
     tieSideChat,
-    submittedAt
+    submittedAt,
+    actor
   );
 
   if (
@@ -124,7 +126,7 @@ const checkChat = Effect.fnUntraced(function* checkChat(
     return yield* new SubmissionConflict({ record });
   }
 
-  if (surface === "side-chat" && !sideChatAnswers) {
+  if (surface === "side-chat" && actor.sideChatAnswers !== true) {
     return yield* new Incomplete({
       missing: ["Chat answers are off. Tap the card to answer."],
       record,
@@ -175,8 +177,7 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
   answer: Answer,
   provenance: Provenance,
   submittedAt: number,
-  answeredBy: string,
-  sideChatAnswers: boolean,
+  actor: typeof DecisionActor.cases.Person.Type,
   tieSideChat?: typeof SideChatRef.Type
 ) {
   const chat = provenance.surface === "side-chat";
@@ -196,7 +197,7 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
     provenance,
     tieSideChat,
     submittedAt,
-    sideChatAnswers
+    actor
   );
 
   if (record.state === "answered" || record.state === "closed") {
@@ -242,7 +243,7 @@ export const rule = Effect.fn("DecisionDomain.rule")(function* rule(
         (chat ? Math.max(60_000, record.undoForMs) : record.undoForMs),
       cardId: record.id,
       cardRevision: record.cardRevision,
-      answeredBy,
+      answeredBy: actor.personId,
     }),
   ];
 });

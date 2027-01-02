@@ -36,6 +36,7 @@ const names = {
   emails: "DECISION_PERSON_EMAILS",
   sideChatEdits: "DECISION_SIDE_CHAT_EDITS",
   sideChatClose: "DECISION_SIDE_CHAT_CLOSE",
+  sideChatTie: "DECISION_SIDE_CHAT_TIE",
   sideChatAnswers: "DECISION_SIDE_CHAT_ANSWERS",
   personNotes: "DECISION_PERSON_NOTES",
   wakeUrl: "DECISION_WAKE_WEBHOOK_URL",
@@ -65,6 +66,7 @@ const decisionSettings = Effect.all({
   emails: textSetting(names.emails),
   sideChatEdits: textSetting(names.sideChatEdits),
   sideChatClose: textSetting(names.sideChatClose),
+  sideChatTie: textSetting(names.sideChatTie),
   sideChatAnswers: textSetting(names.sideChatAnswers),
   personNotes: textSetting(names.personNotes),
   wakeUrl: textSetting(names.wakeUrl),
@@ -93,6 +95,7 @@ export interface WakeEndpoint {
 export interface DecisionCredentials {
   readonly sideChatEdits?: boolean;
   readonly sideChatClose?: boolean;
+  readonly sideChatTie?: boolean;
   readonly sideChatAnswers?: boolean;
   readonly access: Option.Option<AccessCredential>;
   readonly personAction: readonly Redacted.Redacted[];
@@ -105,6 +108,7 @@ export interface DecisionCredentials {
 export const noCredentials: DecisionCredentials = {
   sideChatEdits: false,
   sideChatClose: false,
+  sideChatTie: false,
   sideChatAnswers: false,
   access: Option.none(),
   personAction: [],
@@ -265,6 +269,7 @@ export const parseCredentials = Effect.fn("DecisionCredentials.parse")(
     const credentials: DecisionCredentials = {
       sideChatEdits: Option.contains(settings.sideChatEdits, "true"),
       sideChatClose: Option.contains(settings.sideChatClose, "true"),
+      sideChatTie: Option.contains(settings.sideChatTie, "true"),
       sideChatAnswers: Option.contains(settings.sideChatAnswers, "true"),
       access: yield* parseAccess(settings),
       personAction: [personAction, personActionNext].flatMap(Option.toArray),

@@ -468,6 +468,7 @@ it.effect.prop(
         sideChatAnswers: true,
         sideChatEdits: true,
         sideChatClose: true,
+        sideChatTie: true,
       };
 
       const target = DecisionId.make("card-1");
@@ -595,9 +596,14 @@ it.effect.prop(
 
         if (repeat && saved !== undefined) {
           const rows = runtime.rows.length;
-          expect(yield* runtime.step({ actor, target, at, send: saved })).toBe(
-            "unchanged"
-          );
+          expect(
+            yield* runtime.step({
+              actor: { ...actor, sideChatTie: false },
+              target,
+              at,
+              send: saved,
+            })
+          ).toBe("unchanged");
           expect(runtime.rows).toHaveLength(rows);
           expect(yield* runtime.cards.get(target)).toEqual(after);
         }

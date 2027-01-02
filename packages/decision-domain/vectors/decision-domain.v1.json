@@ -44,7 +44,8 @@
           "actor": {
             "_tag": "Person",
             "personId": "person-1",
-            "sideChatAnswers": true
+            "sideChatAnswers": true,
+            "sideChatTie": true
           },
           "target": "card-1",
           "send": {
@@ -73,7 +74,8 @@
           "actor": {
             "_tag": "Person",
             "personId": "person-1",
-            "sideChatAnswers": true
+            "sideChatAnswers": true,
+            "sideChatTie": true
           },
           "target": "card-1",
           "send": {
@@ -106,7 +108,8 @@
           "actor": {
             "_tag": "Person",
             "personId": "person-1",
-            "sideChatAnswers": true
+            "sideChatAnswers": true,
+            "sideChatTie": true
           },
           "target": "card-1",
           "send": {
@@ -139,7 +142,8 @@
           "actor": {
             "_tag": "Person",
             "personId": "person-1",
-            "sideChatAnswers": true
+            "sideChatAnswers": true,
+            "sideChatTie": true
           },
           "target": "card-1",
           "send": {
