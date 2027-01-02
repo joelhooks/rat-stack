@@ -29,12 +29,19 @@ workerd("chat-answers").provider(
       const target = "card-1";
 
       const enabled = deploy.pipe(
-        configured({ ...settings, DECISION_SIDE_CHAT_ANSWERS: "true" })
+        configured({
+          ...settings,
+          DECISION_SIDE_CHAT_ANSWERS: "true",
+          DECISION_SIDE_CHAT_TIE: "true",
+        })
       );
 
       const { send, sockets } = yield* bootDecisions(enabled);
       expect((yield* send("/person/capabilities", as.person)).text).toContain(
         '"sideChatAnswers":true'
+      );
+      expect((yield* send("/person/capabilities", as.person)).text).toContain(
+        '"sideChatTie":true'
       );
       expect(
         (yield* send(
@@ -125,7 +132,11 @@ workerd("chat-answers").provider(
       const saved = yield* send(path, as.person, { target, input });
       expect(saved.status, saved.text).toBe(200);
       expect(saved.text).toBe(undo.text);
-      const off = yield* bootDecisions(deploy.pipe(configured(settings)));
+
+      const off = yield* bootDecisions(
+        deploy.pipe(configured({ ...settings, DECISION_SIDE_CHAT_TIE: "true" }))
+      );
+
       expect((yield* off.send(path, as.person, { target, input })).text).toBe(
         saved.text
       );
@@ -135,5 +146,55 @@ workerd("chat-answers").provider(
           input: { ...input, submissionKey: "another" },
         })).text
       ).toContain("Chat answers are off");
+
+      const disabled = yield* bootDecisions(
+        deploy.pipe(
+          configured({
+            ...settings,
+            DECISION_SIDE_CHAT_ANSWERS: "true",
+            DECISION_SIDE_CHAT_TIE: "false",
+          })
+        )
+      );
+
+      expect(
+        (yield* disabled.send("/person/capabilities", as.person)).text
+      ).toContain('"sideChatTie":false');
+      expect(
+        (yield* disabled.send(path, as.person, { target, input })).text
+      ).toBe(saved.text);
+
+      const fresh = {
+        ...input,
+        submissionKey: "another",
+        cardRevision: latest.cardRevision,
+        provenance: PersonTap.make({
+          surface: "side-chat",
+          receiptId: "receipt-2",
+          saidInChat: {
+            threadId: sideChatRef.threadId,
+            messageId: "message-2",
+            delegated: false,
+          },
+        }),
+      };
+
+      expect(
+        (yield* disabled.send(path, as.person, { target, input: fresh })).text
+      ).toContain("Chat ties are off");
+
+      const unchanged = yield* decodeColdExport(
+        (yield* disabled.send("/export", as.switchboard)).text
+      );
+
+      expect(unchanged.cursor).toBe(reopened.cursor);
+      expect(unchanged.cards).toEqual(reopened.cards);
+
+      const legacy = yield* disabled.send(path, as.person, {
+        target,
+        input: { ...fresh, tieSideChat: undefined },
+      });
+
+      expect(legacy.status, legacy.text).toBe(200);
     })
 );

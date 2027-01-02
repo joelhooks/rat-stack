@@ -11,6 +11,7 @@ export const DecisionActor = Schema.TaggedUnion({
     personId: PersonId,
     sideChatEdits: Schema.optional(Schema.Boolean),
     sideChatClose: Schema.optional(Schema.Boolean),
+    sideChatTie: Schema.optional(Schema.Boolean),
     sideChatAnswers: Schema.optional(Schema.Boolean),
   },
 });

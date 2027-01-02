@@ -43,13 +43,14 @@ workerd("notes").provider(
             ...settings,
             DECISION_SIDE_CHAT_EDITS: "true",
             DECISION_SIDE_CHAT_CLOSE: "TRUE",
+            DECISION_SIDE_CHAT_TIE: "TRUE",
           })
         )
       );
 
       const capabilities = "/person/capabilities";
       expect((yield* send(capabilities, as.person)).text).toBe(
-        '{"personNotes":false,"sideChatAnswers":false,"sideChatEdits":true,"sideChatClose":false,"sideChatTie":true}'
+        '{"personNotes":false,"sideChatAnswers":false,"sideChatEdits":true,"sideChatClose":false,"sideChatTie":false}'
       );
       expect((yield* send(capabilities, as.press)).status).toBe(403);
       const browser = yield* openSocket(`${sockets}/ws?since=0`, as.person);
@@ -98,7 +99,7 @@ workerd("notes").provider(
       );
 
       expect((yield* restarted.send(capabilities, as.person)).text).toBe(
-        '{"personNotes":true,"sideChatAnswers":false,"sideChatEdits":false,"sideChatClose":true,"sideChatTie":true}'
+        '{"personNotes":true,"sideChatAnswers":false,"sideChatEdits":false,"sideChatClose":true,"sideChatTie":false}'
       );
       const retry = yield* restarted.send(path, as.person, note);
       expect(retry.status, retry.text).toBe(200);

@@ -37,6 +37,7 @@ const isFromAnotherSite = ({ host, origin }: RequestHeaders) =>
 export interface PrincipalsService {
   readonly sideChatEdits?: boolean;
   readonly sideChatClose?: boolean;
+  readonly sideChatTie?: boolean;
   readonly sideChatAnswers?: boolean;
   readonly resolve: (
     headers: RequestHeaders
@@ -58,6 +59,7 @@ const make = (
       ...(credentials.sideChatClose === true
         ? { sideChatClose: true }
         : undefined),
+      ...(credentials.sideChatTie === true ? { sideChatTie: true } : undefined),
       ...(credentials.sideChatAnswers === true
         ? { sideChatAnswers: true }
         : undefined),
@@ -133,6 +135,7 @@ const make = (
   return {
     sideChatEdits: credentials.sideChatEdits === true,
     sideChatClose: credentials.sideChatClose === true,
+    sideChatTie: credentials.sideChatTie === true,
     sideChatAnswers: credentials.sideChatAnswers === true,
     resolve: Effect.fn("Principals.resolve")(function* resolve(headers) {
       return headers.authorization === undefined
