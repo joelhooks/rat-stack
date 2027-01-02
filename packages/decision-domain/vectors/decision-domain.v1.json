@@ -2,6 +2,205 @@
   "version": 1,
   "cases": [
     {
+      "id": "side-chat/tie-on-first-answer",
+      "cardId": "card-1",
+      "steps": [
+        {
+          "at": 1000,
+          "actor": {
+            "_tag": "Switchboard"
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "OpenDecision",
+            "card": {
+              "title": "Publish the synthetic digest",
+              "statusSummary": "The draft is ready.",
+              "choices": [
+                {
+                  "value": "approve",
+                  "label": "Approve",
+                  "receiptLabel": "Approved",
+                  "then": "The digest goes out."
+                },
+                {
+                  "value": "decline",
+                  "label": "Decline"
+                }
+              ],
+              "suggest": "approve",
+              "bucket": "waiting",
+              "need": "decision",
+              "ownerDesk": "press",
+              "reversible": {
+                "value": true,
+                "why": "Restorable"
+              }
+            }
+          }
+        },
+        {
+          "at": 2000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1",
+            "sideChatAnswers": true
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "SubmitDecision",
+            "values": {
+              "choice": "approve"
+            },
+            "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+            "cardRevision": 0,
+            "submissionKey": "a1",
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "side-chat",
+              "receiptId": "receipt-1",
+              "saidInChat": {
+                "threadId": "side-1",
+                "messageId": "msg-1",
+                "delegated": false
+              }
+            },
+            "note": "Approve"
+          }
+        },
+        {
+          "at": 3000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1",
+            "sideChatAnswers": true
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "SubmitDecision",
+            "values": {
+              "choice": "approve"
+            },
+            "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+            "cardRevision": 0,
+            "submissionKey": "a1",
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "side-chat",
+              "receiptId": "receipt-1",
+              "saidInChat": {
+                "threadId": "side-1",
+                "messageId": "msg-1",
+                "delegated": false
+              }
+            },
+            "note": "Approve",
+            "tieSideChat": {
+              "environmentId": "env-1",
+              "threadId": "side-1"
+            }
+          }
+        },
+        {
+          "at": 4000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1",
+            "sideChatAnswers": true
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "SubmitDecision",
+            "values": {
+              "choice": "approve"
+            },
+            "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+            "cardRevision": 0,
+            "submissionKey": "a1",
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "side-chat",
+              "receiptId": "receipt-1",
+              "saidInChat": {
+                "threadId": "side-1",
+                "messageId": "msg-1",
+                "delegated": false
+              }
+            },
+            "note": "Approve",
+            "tieSideChat": {
+              "environmentId": "env-1",
+              "threadId": "side-1"
+            }
+          }
+        },
+        {
+          "at": 5000,
+          "actor": {
+            "_tag": "Person",
+            "personId": "person-1",
+            "sideChatAnswers": true
+          },
+          "target": "card-1",
+          "send": {
+            "_tag": "SubmitDecision",
+            "values": {
+              "choice": "approve"
+            },
+            "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+            "cardRevision": 0,
+            "submissionKey": "a2",
+            "provenance": {
+              "_tag": "PersonTap",
+              "surface": "side-chat",
+              "receiptId": "receipt-1",
+              "saidInChat": {
+                "threadId": "side-1",
+                "messageId": "msg-1",
+                "delegated": false
+              }
+            },
+            "note": "Approve",
+            "tieSideChat": {
+              "environmentId": "env-2",
+              "threadId": "side-1"
+            }
+          }
+        }
+      ],
+      "observeAt": 5000,
+      "expect": {
+        "outcomes": [
+          "changed",
+          "Incomplete",
+          "changed",
+          "unchanged",
+          "SideChatTaken"
+        ],
+        "card": {
+          "state": "answered",
+          "snoozeReason": null,
+          "lifecycle": "submitted",
+          "bucket": "waiting",
+          "personBucketPin": false,
+          "cardRevision": 0,
+          "contentDigest": "01f7febd3264ad053f20dc66372932623da09c608888c928e13913b8322a6a1b",
+          "choicesHash": "1d61a12ae7c860000038aeaf9375be3e573158939935d4667a1986a3f1f5c975",
+          "specificsHash": null,
+          "notes": 0,
+          "receipts": 1
+        },
+        "counts": {
+          "urgent": 0,
+          "waiting": 0,
+          "someday": 0
+        },
+        "inbox": [],
+        "unreadBulletins": 0,
+        "wakes": []
+      }
+    },
+    {
       "id": "authority/side-chat/ProposeDecision",
       "cardId": "card-1",
       "steps": [

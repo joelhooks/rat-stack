@@ -27,6 +27,81 @@ const message = (messageId: string) =>
 const target = cardId;
 
 it.effect(
+  "a waiting card keeps its first chat across an edit and close, never an ordinary note",
+  () =>
+    Effect.gen(function* tieWaitingCard() {
+      const runtime = yield* startRuntime();
+      const inbox = yield* runtime.personApi(actor);
+      yield* runtime.step({
+        actor: switchboard,
+        target,
+        at: 1000,
+        send: open({ need: "decision", sideChatRef: undefined }),
+      });
+      const tieSideChat = { environmentId: "env-1", threadId: "side-1" };
+
+      const note = {
+        body: "Check the draft",
+        idempotencyKey: "check",
+        cardRevision: 0,
+        provenance: message("check"),
+      };
+
+      expect(
+        yield* Effect.flip(inbox.NoteDecision(target, { ...note, tieSideChat }))
+      ).toHaveProperty("_tag", "Incomplete");
+      const waiting = yield* inbox.NoteDecision(target, note);
+      const card = yield* Effect.fromNullishOr(waiting.reply.record);
+      expect(card.sideChatRef).toBeUndefined();
+
+      const input = {
+        cardRevision: card.cardRevision,
+        contentChangedAt: card.contentChangedAt,
+        contentDigest: card.contentDigest,
+        tieSideChat,
+        provenance: message("edit"),
+        note: "Change the summary",
+        patch: { statusSummary: "Revised" },
+      };
+
+      const saved = yield* inbox.EditDecision(target, input);
+      expect(saved.reply.record).toMatchObject({
+        state: "snoozed",
+        sideChatRef: tieSideChat,
+        statusSummary: "Revised",
+      });
+      expect(yield* inbox.EditDecision(target, input)).toEqual(saved);
+
+      const close = {
+        ...note,
+        cardRevision: 1,
+        contentChangedAt: saved.reply.record?.contentChangedAt,
+        idempotencyKey: "close",
+        close: true,
+        provenance: message("close"),
+        tieSideChat,
+      };
+
+      const closed = yield* inbox.NoteDecision(target, close);
+      expect(closed.reply.record).toMatchObject({
+        state: "closed",
+        sideChatRef: tieSideChat,
+      });
+      expect(yield* inbox.NoteDecision(target, close)).toEqual(closed);
+      expect(closed.version).toBe(saved.version + 2);
+
+      const rival = {
+        ...close,
+        tieSideChat: { ...tieSideChat, environmentId: "env-2" },
+      };
+
+      expect(
+        yield* Effect.flip(inbox.NoteDecision(target, rival))
+      ).toHaveProperty("_tag", "SideChatTaken");
+    })
+);
+
+it.effect(
   "an edit prepared before Switchboard corrected why must be reviewed again",
   () =>
     Effect.gen(function* stale() {
@@ -792,6 +867,46 @@ it.effect(
         note: "Retitle",
         patch: { title: "New question" },
       };
+
+      const editor = yield* runtime.switchboardApi(switchboard);
+      yield* editor.TriageDecision(target, { patch: { sideChatRef: null } });
+      const unbound = yield* runtime.cards.get(target);
+      expect(unbound.record?.sideChatRef).toBeUndefined();
+
+      const tieSideChat = { environmentId: "env-1", threadId: "side-1" };
+
+      for (const [client, provenance, words, reason] of [
+        [off, message("new"), "Change this", "Incomplete"],
+        [inbox, message("used"), "Change this", "SubmissionConflict"],
+        [inbox, message("new"), "  ", "Incomplete"],
+      ] as const) {
+        expect(
+          yield* Effect.flip(
+            client.EditDecision(target, {
+              ...edit,
+              provenance,
+              note: words,
+              tieSideChat,
+            })
+          )
+        ).toHaveProperty("_tag", reason);
+        expect(yield* runtime.cards.get(target)).toEqual(unbound);
+        expect(
+          yield* Effect.flip(
+            client.NoteDecision(target, {
+              ...close,
+              provenance,
+              body: words,
+              tieSideChat,
+            })
+          )
+        ).toHaveProperty("_tag", reason);
+        expect(yield* runtime.cards.get(target)).toEqual(unbound);
+      }
+
+      yield* editor.TriageDecision(target, {
+        patch: { sideChatRef: tieSideChat },
+      });
 
       expect(yield* Effect.flip(off.EditDecision(target, edit))).toHaveProperty(
         "_tag",

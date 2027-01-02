@@ -9,10 +9,12 @@ import { DecisionTriaged } from "./decision-triaged.event.ts";
 import { sha256Hex } from "./digest.ts";
 import type { EditDecision } from "./edit-decision.command.ts";
 import { Incomplete } from "./incomplete.rejection.ts";
+import { SideChatTaken } from "./side-chat-taken.rejection.ts";
+import { SideChatTied } from "./side-chat-tied.event.ts";
 import { SubmissionConflict } from "./submission-conflict.rejection.ts";
 import type { TakeBackEdit } from "./take-back-edit.command.ts";
 import { EditSnapshot } from "./values.ts";
-import type { Choice, PersonTap } from "./values.ts";
+import type { Choice, PersonTap, SideChatRef } from "./values.ts";
 import { checkWrite } from "./write-key.ts";
 
 export const messageUsed = (state: CardStateValue, id: string) =>
@@ -26,14 +28,64 @@ export const messageUsed = (state: CardStateValue, id: string) =>
     (note) => note.saidInChat?.messageId === id
   ) === true;
 
+export const prepareTie = Effect.fnUntraced(function* prepareTie(
+  record: Card,
+  { surface, saidInChat }: typeof PersonTap.Type,
+  sideChatRef: typeof SideChatRef.Type | undefined,
+  tiedAt: number
+) {
+  if (sideChatRef === undefined) {
+    return { effective: record, events: [] };
+  }
+
+  if (
+    surface !== "side-chat" ||
+    saidInChat?.threadId !== sideChatRef.threadId
+  ) {
+    return yield* new Incomplete({
+      record,
+      missing: [
+        "Use tieSideChat only on the side-chat surface with a matching saidInChat.threadId.",
+      ],
+    });
+  }
+
+  const bound = record.sideChatRef;
+
+  if (bound !== undefined) {
+    if (
+      bound.environmentId !== sideChatRef.environmentId ||
+      bound.threadId !== sideChatRef.threadId
+    ) {
+      return yield* new SideChatTaken({ record });
+    }
+
+    return { effective: record, events: [] };
+  }
+
+  return {
+    effective: { ...record, sideChatRef },
+    events: [new SideChatTied({ sideChatRef, tiedAt })],
+  };
+});
+
 export const requireChatChange = Effect.fnUntraced(function* requireChatChange(
   permission: "sideChatEdits" | "sideChatClose",
   actor: typeof DecisionActor.Type,
   state: CardStateValue,
   record: Card,
-  { surface, saidInChat }: typeof PersonTap.Type,
-  words: string
+  provenance: typeof PersonTap.Type,
+  words: string,
+  tieSideChat: typeof SideChatRef.Type | undefined,
+  now: number
 ) {
+  const { surface, saidInChat } = provenance;
+  const tie = yield* prepareTie(record, provenance, tieSideChat, now);
+
+  if (record.state === "closed" || record.state === "answered") {
+    return yield* new AlreadyClosed({ record });
+  }
+
   if (!DecisionActor.guards.Person(actor) || actor[permission] !== true) {
     return yield* new Incomplete({
       record,
@@ -48,7 +100,7 @@ export const requireChatChange = Effect.fnUntraced(function* requireChatChange(
   if (
     surface !== "side-chat" ||
     saidInChat === undefined ||
-    saidInChat.threadId !== record.sideChatRef?.threadId ||
+    saidInChat.threadId !== tie.effective.sideChatRef?.threadId ||
     words.trim() === ""
   ) {
     return yield* new Incomplete({
@@ -63,7 +115,7 @@ export const requireChatChange = Effect.fnUntraced(function* requireChatChange(
     return yield* new SubmissionConflict({ record });
   }
 
-  return saidInChat;
+  return { ...tie, saidInChat };
 });
 
 const snapshot = ({
@@ -147,6 +199,7 @@ const restoreEdit = Effect.fnUntraced(function* restoreEdit(
 
 const applyEdit = Effect.fnUntraced(function* applyEdit(
   record: Card,
+  effective: Card,
   { patch }: EditDecision
 ) {
   const { title, statusSummary, facts, why, autoExpandContext, dropChoice } =
@@ -155,7 +208,7 @@ const applyEdit = Effect.fnUntraced(function* applyEdit(
   const choices = yield* choicesAfter(record, dropChoice);
 
   return applyPatch(
-    record,
+    effective,
     { title, statusSummary, facts, why, autoExpandContext, choices },
     record.bucket
   );
@@ -185,17 +238,15 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
     return [];
   }
 
-  if (record.state === "closed" || record.state === "answered") {
-    return yield* new AlreadyClosed({ record });
-  }
-
-  const saidInChat = yield* requireChatChange(
+  const { effective, events, saidInChat } = yield* requireChatChange(
     "sideChatEdits",
     actor,
     state,
     record,
     provenance,
-    note
+    note,
+    "patch" in command ? command.tieSideChat : undefined,
+    now
   );
 
   if (
@@ -226,7 +277,7 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
   const draft =
     "editMessageId" in command
       ? yield* restoreEdit(record, command.editMessageId)
-      : yield* applyEdit(record, command);
+      : yield* applyEdit(record, effective, command);
 
   const next = yield* composeBody(draft, record);
   const before = snapshot(record);
@@ -240,6 +291,7 @@ export const editDecision = Effect.fnUntraced(function* editDecision(
   }
 
   return [
+    ...events,
     new DecisionTriaged({
       body: {
         ...next,

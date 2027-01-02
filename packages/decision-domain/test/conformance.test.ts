@@ -49,7 +49,7 @@ it.effect("the hosted model passes every published vector", () =>
     );
 
     expect(failing(results)).toEqual([]);
-    expect(results).toHaveLength(148);
+    expect(results).toHaveLength(149);
     expect(published).toEqual(vectors);
   })
 );
@@ -62,7 +62,7 @@ const faults = [
   {
     host: "signs every caller in as the person",
     distort: (step: Step): Step => ({ ...step, actor: person }),
-    breaks: 141,
+    breaks: 142,
     including: [
       "authority/desk/SubmitDecision",
       "authority/switchboard/SubmitDecision",
@@ -72,7 +72,7 @@ const faults = [
   {
     host: "signs every caller in as Switchboard",
     distort: (step: Step): Step => ({ ...step, actor: switchboard }),
-    breaks: 115,
+    breaks: 116,
     including: [
       "authority/desk/OpenDecision",
       "authority/desk/PostBulletin",
@@ -122,7 +122,7 @@ const faults = [
             }),
           }
         : step,
-    breaks: 36,
+    breaks: 37,
     including: [
       "submission/identical-retry-changes-nothing",
       "undo/in-time-wakes-nobody",

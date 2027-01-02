@@ -17,6 +17,7 @@ import { DecisionWoken } from "./decision-woken.event.ts";
 import { InboxStore } from "./inbox-store.ts";
 import { InvestigationStarted } from "./investigation-started.event.ts";
 import { ProgressReported } from "./progress-reported.event.ts";
+import { SideChatTied } from "./side-chat-tied.event.ts";
 import { SnoozeExpired } from "./snooze-expired.event.ts";
 
 export class InboxIndex extends Domain.Projection(
@@ -39,6 +40,7 @@ export class InboxIndex extends Domain.Projection(
       DecisionWoken,
       InvestigationStarted,
       ProgressReported,
+      SideChatTied,
       SnoozeExpired,
     ],
   },

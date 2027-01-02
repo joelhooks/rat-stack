@@ -4,7 +4,14 @@ import { PersonTap } from "@rat-stack/decision-domain/values";
 import { Effect } from "effect";
 
 import DecisionWorker from "../src/decision-worker.ts";
-import { bootDecisions, configured, workerd } from "./boot.ts";
+import {
+  bootDecisions,
+  configured,
+  nameOf,
+  openSocket,
+  recordOf,
+  workerd,
+} from "./boot.ts";
 import { as, openCard, sideChatRef, tokens } from "./harness.ts";
 
 workerd("chat-answers").provider(
@@ -25,7 +32,7 @@ workerd("chat-answers").provider(
         configured({ ...settings, DECISION_SIDE_CHAT_ANSWERS: "true" })
       );
 
-      const { send } = yield* bootDecisions(enabled);
+      const { send, sockets } = yield* bootDecisions(enabled);
       expect((yield* send("/person/capabilities", as.person)).text).toContain(
         '"sideChatAnswers":true'
       );
@@ -34,6 +41,7 @@ workerd("chat-answers").provider(
           "/switchboard/OpenDecision",
           as.switchboard,
           openCard(target, {
+            sideChatRef: undefined,
             need: "decision",
             guard: undefined,
             reversible: { value: true, why: "Restorable" },
@@ -48,6 +56,7 @@ workerd("chat-answers").provider(
       const card = yield* Effect.fromNullishOr(copy.cards[0]);
 
       const input = {
+        tieSideChat: sideChatRef,
         cardRevision: card.cardRevision,
         contentDigest: card.contentDigest,
         values: { choice: "decline" },
@@ -65,8 +74,25 @@ workerd("chat-answers").provider(
       };
 
       const path = "/person/SubmitDecision";
+      expect(card.sideChatRef).toBeUndefined();
+
+      const untied = yield* send(path, as.person, {
+        target,
+        input: { ...input, tieSideChat: undefined },
+      });
+
+      expect(untied.text).toContain("Incomplete");
       const first = yield* send(path, as.person, { target, input });
       expect(first.status, first.text).toBe(200);
+
+      const resumed = yield* openSocket(
+        `${sockets}/ws?since=${copy.cursor}`,
+        as.person
+      );
+
+      const frame = yield* resumed.next;
+      expect(nameOf(frame)).toEqual(["DecisionAnswered", copy.cursor + 1, 0]);
+      expect((yield* recordOf(frame)).sideChatRef).toEqual(sideChatRef);
 
       const undo = yield* send("/person/UndoDecision", as.person, {
         target,
@@ -74,6 +100,11 @@ workerd("chat-answers").provider(
       });
 
       expect(undo.status, undo.text).toBe(200);
+      expect(nameOf(yield* resumed.next)).toEqual([
+        "DecisionUndone",
+        copy.cursor + 2,
+        1,
+      ]);
 
       const reopened = yield* decodeColdExport(
         (yield* send("/export", as.switchboard)).text

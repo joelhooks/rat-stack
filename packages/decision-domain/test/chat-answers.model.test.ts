@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect";
 import { emptyCard, foldCard } from "../src/card-state.ts";
 import { DecisionActor } from "../src/decision-actor.context.ts";
 import { DecisionCard } from "../src/decision-card.aggregate.ts";
+import { liveCardEvent } from "../src/inbox-stream.ts";
 import { rule } from "../src/ruling.ts";
 import { UndoDecision } from "../src/undo-decision.command.ts";
 import { PersonTap } from "../src/values.ts";
@@ -92,6 +93,144 @@ const provenance = PersonTap.make({
 const reversible = { value: true, why: "Can undo" };
 
 const target = cardId;
+
+it.effect(
+  "the first chat answer ties an unbound card once, only on success",
+  () =>
+    Effect.gen(function* firstChat() {
+      const runtime = yield* startRuntime();
+      yield* runtime.step({
+        actor: switchboard,
+        at: 1000,
+        target,
+        send: open({ need: "decision", reversible, sideChatRef: undefined }),
+      });
+
+      const tieSideChat = {
+        environmentId: "env-1",
+        threadId: saidInChat.threadId,
+      };
+
+      const step = { actor, at: 2000, target };
+      const before = yield* runtime.cards.get(target);
+      expect(
+        yield* runtime.step({ ...step, send: yield* submit({ provenance }) })
+      ).toBe("Incomplete");
+      const inbox = yield* runtime.personApi(actor);
+
+      for (const send of [
+        yield* submit({ tieSideChat }),
+        yield* submit({ tieSideChat, provenance, note: "  " }),
+        yield* submit({
+          tieSideChat,
+          provenance: PersonTap.make({
+            surface: "side-chat",
+            receiptId: "empty",
+          }),
+        }),
+        yield* submit({
+          tieSideChat: { ...tieSideChat, threadId: "other" },
+          provenance,
+        }),
+        yield* submit({
+          tieSideChat,
+          provenance,
+          values: { choice: "absent" },
+        }),
+      ]) {
+        const refusal = yield* Effect.flip(inbox.SubmitDecision(target, send));
+        expect(refusal).toHaveProperty("_tag", "Incomplete");
+        expect(refusal).toHaveProperty("record", before.record);
+        expect(yield* runtime.cards.get(target)).toEqual(before);
+      }
+
+      const send = yield* submit({ tieSideChat, provenance });
+      expect(yield* runtime.step({ ...step, actor: person, send })).toBe(
+        "Incomplete"
+      );
+      expect(yield* runtime.cards.get(target)).toEqual(before);
+      expect(yield* runtime.step({ ...step, send })).toBe("changed");
+      const saved = yield* runtime.cards.get(target);
+      expect(saved.record).toMatchObject({
+        state: "answered",
+        sideChatRef: tieSideChat,
+        cardRevision: 0,
+        contentChangedAt: 1000,
+        contentDigest: send.contentDigest,
+      });
+
+      const chat = yield* runtime.sideChatApi(
+        DecisionActor.cases.SideChatAgent.make({
+          decisionId: target,
+          threadId: tieSideChat.threadId,
+        })
+      );
+
+      expect(
+        (yield* chat.GetDecision({ decisionId: target })).sideChatRef
+      ).toEqual(tieSideChat);
+      expect(saved.answerableFrom).toBe(before.answerableFrom);
+      expect(yield* runtime.step({ ...step, send })).toBe("unchanged");
+      expect(yield* runtime.cards.get(target)).toEqual(saved);
+      expect(
+        runtime.rows.flatMap(({ event }) => liveCardEvent(event._tag) ?? [])
+      ).toEqual(["DecisionOpened", "DecisionAnswered"]);
+      expect(runtime.rows.map(({ event }) => event._tag)).toEqual([
+        "DecisionOpened",
+        "SideChatTied",
+        "DecisionAnswered",
+      ]);
+
+      for (const other of [
+        { ...tieSideChat, environmentId: "env-2" },
+        { ...tieSideChat, threadId: "other" },
+      ]) {
+        const rival = yield* submit({
+          submissionKey: "rival",
+          tieSideChat: other,
+          provenance: PersonTap.make({
+            ...provenance,
+            saidInChat: {
+              ...saidInChat,
+              threadId: other.threadId,
+              messageId: "rival",
+            },
+          }),
+        });
+
+        expect(yield* runtime.step({ ...step, send: rival })).toBe(
+          "SideChatTaken"
+        );
+        expect(yield* runtime.cards.get(target)).toEqual(saved);
+      }
+
+      yield* runtime.step({
+        ...step,
+        send: new UndoDecision({ submissionKey: send.submissionKey }),
+      });
+      expect((yield* runtime.cards.get(target)).record?.sideChatRef).toEqual(
+        tieSideChat
+      );
+      yield* inbox.SleepForInvestigation(target, {
+        sideChatRef: { ...tieSideChat, threadId: "replacement" },
+      });
+      expect(yield* runtime.step({ ...step, send })).toBe("unchanged");
+      expect(
+        yield* Effect.flip(chat.GetDecision({ decisionId: target }))
+      ).toHaveProperty("_tag", "Unauthorized");
+
+      const stale = yield* submit({
+        tieSideChat,
+        provenance,
+        submissionKey: send.submissionKey,
+        note: "Different words",
+      });
+
+      expect(yield* runtime.step({ ...step, send: stale })).toBe(
+        "SideChatTaken"
+      );
+    })
+);
 
 it.effect(
   "only a fresh Switchboard mark carries over to a different question or guard class",
@@ -224,6 +363,36 @@ for (const noted of [false, true]) {
       })
   );
 }
+
+it.effect(
+  "a tie cannot turn an approval or hands-on request into a chat decision",
+  () =>
+    Effect.gen(function* needsTap() {
+      for (const need of ["approval", "hands"] as const) {
+        const runtime = yield* startRuntime();
+        yield* runtime.step({
+          actor: switchboard,
+          target,
+          at: 1000,
+          send: open({ need, reversible, sideChatRef: undefined }),
+        });
+        const before = yield* runtime.cards.get(target);
+
+        const send = yield* submit({
+          provenance,
+          tieSideChat: {
+            environmentId: "env-1",
+            threadId: saidInChat.threadId,
+          },
+        });
+
+        expect(yield* runtime.step({ actor, target, at: 2000, send })).toBe(
+          "Incomplete"
+        );
+        expect(yield* runtime.cards.get(target)).toEqual(before);
+      }
+    })
+);
 
 it.effect.prop(
   "only enabled, reversible, unguarded decisions take words from the bound chat",
