@@ -475,6 +475,7 @@
         "$TURBO_ROOT$/packages/*/test/acts.test.ts",
         "$TURBO_ROOT$/packages/*/test/conformance.test.ts",
         "$TURBO_ROOT$/packages/*/test/reads.test.ts",
+        "$TURBO_ROOT$/packages/broadcast-drafts/test/**",
         "$TURBO_ROOT$/packages/decision/test/**",
         "$TURBO_ROOT$/packages/decision-domain/test/**",
         "$TURBO_ROOT$/packages/judge-router/test/admission-spec.test.ts",

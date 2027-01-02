@@ -155,6 +155,11 @@ export const cliCartridges = [
 
 export const unmountedCartridges = [
   {
+    name: "broadcast-drafts",
+    specifier: "@rat-stack/broadcast-drafts",
+    dependents: [],
+  },
+  {
     name: "box-modeling",
     specifier: "@rat-stack/box-modeling",
     dependents: [],
