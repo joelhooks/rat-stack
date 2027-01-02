@@ -17,6 +17,7 @@ import {
   Refused,
   Text,
   Version,
+  Withdrawal,
 } from "./values.ts";
 
 export const Change = S.TaggedUnion({
@@ -26,7 +27,7 @@ export const Change = S.TaggedUnion({
   Failed: { reasons: S.Array(Key) },
   Checked: { prepared: Prepared },
   Signed: { approval: Approval },
-  Released: { reason: Key },
+  Released: { reason: Key, withdrawal: S.optionalKey(Withdrawal) },
   Claimed: {},
   Waiting: { reason: Key },
   Accepted: {},

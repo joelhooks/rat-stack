@@ -9,7 +9,7 @@ import {
 import type { Host } from "./host.ts";
 import { bounded } from "./limits.ts";
 import { current } from "./ports.ts";
-import { Actor, initial, problem, State } from "./values.ts";
+import { Actor, initial, problem, Refused, State } from "./values.ts";
 import type { ActorValue, AnswerValue } from "./values.ts";
 
 export const deferDelivery = Context.Reference<boolean>(
@@ -89,6 +89,7 @@ export const deliverNotices = Effect.fn("BroadcastDrafts.deliverNotices")(
                         revision,
                         version: versions.length,
                         prepared: stage.prepared,
+                        withdrawal: stage.withdrawal,
                         destination,
                         delivery:
                           "Delivery starts a few minutes after handover",
@@ -147,6 +148,20 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
       const latest = yield* get(host, id);
 
       if (
+        result === "accepted" &&
+        !(
+          Predicate.isTagged(latest.stage, "HandedOver") &&
+          latest.stage.request.key === key
+        )
+      ) {
+        return yield* new Refused({
+          current: latest.versions.length,
+          reason:
+            "The sender accepted a mail that could not be recorded. Check before approving again.",
+        });
+      }
+
+      if (
         Predicate.isTagged(latest.stage, "HandingOver") &&
         latest.stage.request.key === key
       ) {
@@ -188,6 +203,7 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
   }
 
   const reason = yield* problem(
+    id,
     request,
     live.success,
     yield* bounded(store.now)

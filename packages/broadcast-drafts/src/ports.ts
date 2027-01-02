@@ -2,7 +2,7 @@ import type { SendResult, StoredEvent } from "@alchemy.run/domain/Platform";
 import { Context, Effect, Schema } from "effect";
 
 import { bounded } from "./limits.ts";
-import { Live } from "./values.ts";
+import { Live, Mail } from "./values.ts";
 import type {
   ActorValue,
   AnswerValue,
@@ -14,6 +14,7 @@ import type {
   PreparedValue,
   RequestValue,
   TextValue,
+  WithdrawalValue,
 } from "./values.ts";
 
 export interface Snapshot {
@@ -67,6 +68,7 @@ export interface AskForApproval {
     readonly revision: number;
     readonly version: number;
     readonly prepared: PreparedValue;
+    readonly withdrawal: WithdrawalValue | null;
     readonly destination: DestinationValue;
     readonly delivery: string;
   }) => Effect.Effect<void>;
@@ -108,6 +110,8 @@ export interface Ports {
 
 const validateLive = Schema.decodeUnknownEffect(Live);
 
+const validateMail = Schema.decodeUnknownEffect(Mail);
+
 export const current = Effect.fn("BroadcastDrafts.current")(function* current(
   ports: Ports,
   id: string,
@@ -115,12 +119,13 @@ export const current = Effect.fn("BroadcastDrafts.current")(function* current(
 ) {
   const mail = yield* bounded(
     Effect.suspend(() => ports.checks.current(structuredClone(stored)))
-  ).pipe(Effect.catchCause(() => Effect.fail("Mail check unavailable")));
+  ).pipe(
+    Effect.flatMap(validateMail),
+    Effect.catchCause(() => Effect.fail("Mail check unavailable"))
+  );
 
-  return yield* validateLive({
-    ...(yield* bounded(Effect.suspend(() => ports.destination(id))).pipe(
-      Effect.catchCause(() => Effect.fail("Destination unavailable"))
-    )),
-    mail,
-  }).pipe(Effect.orDie);
+  return yield* bounded(Effect.suspend(() => ports.destination(id))).pipe(
+    Effect.flatMap((result) => validateLive({ ...result, mail })),
+    Effect.catchCause(() => Effect.fail("Destination unavailable"))
+  );
 });

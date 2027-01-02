@@ -148,6 +148,12 @@ const aggregate = (
             );
 
             if (signing && listed === null) {
+              if (Predicate.isTagged(input, "TakeBackApproval")) {
+                return rejected(
+                  "Cannot read the list; the mail is not stopped. Try again, or discard the draft before handover to stop it now."
+                );
+              }
+
               return rejected(
                 previous && previous.fingerprint === fingerprint
                   ? "Cannot read the list; your click may already count"

@@ -41,6 +41,7 @@ import type {
   NoticeValue,
   RequestValue,
   TextValue,
+  WithdrawalValue,
 } from "./values.ts";
 import { deliverNotices, resume, sweep, wake } from "./work.ts";
 
@@ -128,6 +129,7 @@ const fail = (port: string) => Effect.die(new Error(`Unavailable: ${port}`));
 interface Hooks {
   beforeList?: Effect.Effect<void>;
   inCheck?: Effect.Effect<void>;
+  afterOffer?: Effect.Effect<void>;
 }
 
 const probe = S.TaggedStruct("Rejected", { rejection: S.String });
@@ -142,7 +144,9 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     [];
 
   const cards: number[] = [];
+  const cardDrafts = new Set<string>();
   const targets: DestinationValue[] = [];
+  const withdrawals: (WithdrawalValue | null)[] = [];
   const recipients: string[] = [];
   const delivered: number[] = [];
   const fallbacks: number[] = [];
@@ -159,6 +163,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     lastChannel: "",
     checks: 0,
     late: false,
+    rollBack: false,
     count: 15,
     listed: true,
     changed: false,
@@ -176,6 +181,11 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
 
   const now = Effect.sync(() => {
     const { time } = env;
+
+    if (env.rollBack) {
+      env.time -= 1;
+      env.rollBack = false;
+    }
 
     if (env.late) {
       env.time += 1;
@@ -261,7 +271,10 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     destination: () =>
       faults.has("destination")
         ? fail("destination")
-        : Effect.succeed({ destination: env.destination, count: env.count }),
+        : Effect.succeed({
+            destination: env.destination,
+            count: faults.has("invalid destination") ? -1 : env.count,
+          }),
     approval: {
       ask: (card) =>
         Effect.sync(() => {
@@ -273,8 +286,10 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
             card.prepared.count === 15 || card.prepared.count === env.count,
             "incorrect card count"
           );
+          withdrawals.push(card.withdrawal);
           targets.push(card.destination);
           cards.push(card.revision);
+          cardDrafts.add(card.id);
         }),
       notify: (draft, seq, notice) =>
         Effect.sync(() => {
@@ -319,7 +334,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
           return !env.stale && sent.has(key) ? "accepted" : "unknown";
         }),
       offer: (request) =>
-        Effect.sync(() => {
+        Effect.sync((): Exclude<AnswerValue, "unknown"> => {
           if (faults.has("offer")) {
             throw new Error("Lost offer");
           }
@@ -337,7 +352,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
           accept(request);
 
           return env.lost ? "silent" : "accepted";
-        }),
+        }).pipe(Effect.tap(() => hooks.afterOffer ?? Effect.void)),
     },
   };
 
@@ -421,7 +436,9 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     delivered,
     fallbacks,
     cards,
+    cardDrafts,
     targets,
+    withdrawals,
     recipients,
     faults,
     hooks,
@@ -705,7 +722,17 @@ const cases = {
     }
   ),
   "take back before click and protect a newer card": Effect.fnUntraced(
-    function* beforeClick({ a, b, ready, env, card, read, notices, offers }) {
+    function* beforeClick({
+      a,
+      b,
+      ready,
+      env,
+      card,
+      read,
+      notices,
+      offers,
+      withdrawals,
+    }) {
       yield* ready;
       const click = yield* card(env.time + 1);
       const undo = takeBack(click);
@@ -716,7 +743,10 @@ const cases = {
           answer.reply.revision === click.revision + 1 &&
           notices[0]?.by === person.id &&
           notices[0]?.channel === "second" &&
-          env.lastChannel === "second",
+          env.lastChannel === "second" &&
+          withdrawals[0] === null &&
+          withdrawals[1]?.by === other.id &&
+          withdrawals[1].at === env.time,
         "current card not taken back"
       );
       yield* Effect.flip(b.submit(person, id, click, "late"));
@@ -761,6 +791,12 @@ const cases = {
         "claimed mail reported stopped"
       );
       yield* sweep(a);
+      const older = yield* a.submit(person, id, undo, "delivered");
+      verify(
+        "message" in older.reply &&
+          older.reply.message.includes("newer mail was handed over"),
+        "newer handover hidden"
+      );
       verify(
         (yield* Effect.flip(
           a.submit(person, id, takeBack(fresh), "again")
@@ -823,13 +859,16 @@ const cases = {
 
       for (const fault of [
         "current",
-        "destination",
+        "invalid destination",
         "current",
         "destination",
       ]) {
         faults.clear();
         faults.add(fault);
-        yield* sweep(a);
+        verify(
+          (yield* sweep(a)).every(Exit.isSuccess),
+          "unusable destination failed sweep"
+        );
       }
 
       verify(
@@ -912,8 +951,9 @@ const cases = {
     a,
     prepare,
     query,
+    cardDrafts,
   }) {
-    const ids = Array.from({ length: 12 }, (_, i) => `draft-${i}`);
+    const ids = Array.from({ length: 51 }, (_, i) => `draft-${i}`);
 
     for (const name of ids) {
       yield* prepare(name);
@@ -929,6 +969,7 @@ const cases = {
         ),
         "preparation starved"
       );
+      verify(cardDrafts.has(name), "card lost at a shared revision");
     }
   }),
   "withdrawal during a slow claim": Effect.fnUntraced(function* slowClaim({
@@ -949,9 +990,16 @@ const cases = {
 
     const task = yield* a
       .submit(app, id, claim)
-      .pipe(Effect.result, Effect.forkChild);
+      .pipe(
+        Effect.result,
+        Effect.ensuring(Deferred.succeed(checking, false)),
+        Effect.forkChild
+      );
 
-    yield* Deferred.await(checking);
+    verify(
+      yield* Deferred.await(checking),
+      "claim ended before reaching the live check"
+    );
 
     const withdrawal = yield* Effect.result(
       b.submit(person, id, undo, "during")
@@ -967,6 +1015,52 @@ const cases = {
       "withdrawn mail offered"
     );
   }),
+  "refused claim fails the sweep": Effect.fnUntraced(function* refusedClaim({
+    a,
+    schedule,
+    env,
+    read,
+  }) {
+    const { due } = yield* schedule;
+    env.time = due;
+    env.rollBack = true;
+    const exits = yield* sweep(a);
+    verify(
+      exits.some(Exit.isFailure) &&
+        Predicate.isTagged((yield* read).stage, "Approved"),
+      "refused claim hidden"
+    );
+  }),
+  "late acceptance after release fails the sweep": Effect.fnUntraced(
+    function* lateAcceptance({ a, b, lock, hooks, env, read, sent }) {
+      yield* lock;
+      const { stage } = yield* read;
+
+      if (!Predicate.isTagged(stage, "HandingOver")) {
+        throw new Error("Expected claim");
+      }
+
+      const { key } = stage.request;
+      hooks.afterOffer = b
+        .submit(
+          app,
+          id,
+          new RecordHandover({
+            key,
+            lookupStarted: env.time,
+            answer: "refused",
+          })
+        )
+        .pipe(Effect.orDie, Effect.asVoid);
+      const exits = yield* sweep(a);
+      verify(
+        sent.has(key) &&
+          Predicate.isTagged((yield* read).stage, "Ready") &&
+          exits.some(Exit.isFailure),
+        "late acceptance hidden"
+      );
+    }
+  ),
   "same destination and competing sweeps": Effect.fnUntraced(
     function* competing({ a, b, schedule, env, offers }) {
       const { due } = yield* schedule;
@@ -1003,23 +1097,115 @@ const cases = {
       "missing caller on list"
     );
   }),
+  "unknown cards never promise a stop": Effect.fnUntraced(function* unknown({
+    a,
+    b,
+    ready,
+    card,
+    read,
+    query,
+    prepare,
+    env,
+    notices,
+  }) {
+    yield* ready;
+    const click = yield* card(env.time + 1000);
+    const undo = takeBack(click);
+
+    const refuseUnknown = Effect.fnUntraced(function* refuseUnknown(
+      name: string,
+      revision: number,
+      checksum: string,
+      key: string
+    ) {
+      const refusal = yield* Effect.flip(
+        b.submit(
+          person,
+          name,
+          new TakeBackApproval({ revision, checksum }),
+          key
+        )
+      );
+
+      verify(
+        refusal.reason === "This draft never had that card; check the draft.",
+        "unknown card reassured"
+      );
+    });
+
+    yield* refuseUnknown("absent", undo.revision, undo.checksum, "missing");
+    yield* refuseUnknown(id, undo.revision + 1, undo.checksum, "future");
+    yield* refuseUnknown(id, undo.revision, "wrong", "wrong");
+    yield* prepare("other");
+    yield* sweep(b);
+    const other = yield* query.GetDraft({ id: "other" });
+    verify(
+      other.revision === click.revision &&
+        Predicate.isTagged(other.stage, "Ready"),
+      "expected same revision"
+    );
+    yield* a.submit(person, id, click, "right");
+    yield* refuseUnknown("other", undo.revision, undo.checksum, "misdirected");
+    yield* Effect.flip(b.submit(person, "other", click, "foreign"));
+    const original = yield* read;
+    verify(
+      original.revision === click.revision + 1 &&
+        Predicate.isTagged(original.stage, "Approved") &&
+        (yield* query.GetDraft({ id: "other" })).revision === other.revision &&
+        notices.length === 0,
+      "foreign card changed a draft"
+    );
+  }),
+  "discard stops a scheduled mail without a list": Effect.fnUntraced(
+    function* withoutList({ a, b, schedule, env, faults, read, offers }) {
+      const { undo, due } = yield* schedule;
+      faults.add("list");
+      const { reason } = yield* Effect.flip(a.submit(person, id, undo, "stop"));
+      verify(
+        reason.includes("not stopped") &&
+          reason.includes("Try again") &&
+          reason.includes("discard") &&
+          Predicate.isTagged((yield* read).stage, "Approved"),
+        "list outage hid the way to stop"
+      );
+      yield* b.submit(
+        person,
+        id,
+        new Discard({ version: 1, endsApproval: true })
+      );
+      faults.clear();
+      env.time = due;
+      yield* sweep(a);
+      verify(
+        Predicate.isTagged((yield* read).stage, "Discarded") && !offers.length,
+        "discard needed list"
+      );
+    }
+  ),
   "stale keys and early claims": Effect.fnUntraced(function* keys({
     a,
     b,
     read,
     env,
-    schedule,
+    ready,
+    card,
   }) {
-    const { claim, undo, due } = yield* schedule;
+    yield* ready;
+    const old = takeBack(yield* card());
+    yield* a.submit(person, id, old, "retire");
+    const due = env.time + 1000;
+    const click = yield* card(due);
+    const undo = takeBack(click);
+    yield* a.submit(person, id, click, "approve");
+    const { stage } = yield* read;
+
+    if (!Predicate.isTagged(stage, "Approved")) {
+      throw new Error("Expected approval");
+    }
+
+    const claim = new HandOver({ key: stage.approval.key });
     yield* Effect.flip(a.submit(app, id, claim));
-
-    const stale = yield* a.submit(
-      person,
-      id,
-      { ...undo, revision: undo.revision - 1 },
-      "withdraw-old"
-    );
-
+    const stale = yield* a.submit(person, id, old, "withdraw-old");
     verify(stale.reply.phase === "Approved", "stale withdrawal");
     yield* Effect.flip(
       a.submit({ ...person, channel: "second" }, id, undo, "other-channel")
