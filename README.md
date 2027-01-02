@@ -125,6 +125,7 @@ A private host or downstream project composes these.
 - **`packages/decision`**: one decision card, from a person's choice to a receipt, with undo and safe retry
 - **`packages/iphone`**: private phone reads and guarded acts
 - **`packages/loops`**: open-loop decisions and replay
+- **`packages/broadcast-drafts`**: versioned mail drafts, card approvals, scheduled handover and host and sender conformance checks
 - **`packages/mailwatch`**: watched-sender notices for a named desk
 - **`packages/mailwatch-gmail-mirror`**: read-only Gmail mirror source for Mailwatch
 - **`packages/private-wiki`**: access-gated wiki for a private corpus

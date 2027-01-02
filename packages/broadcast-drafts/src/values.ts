@@ -85,6 +85,7 @@ export const Prepared = S.Struct({
 export type PreparedValue = typeof Prepared.Type;
 
 export const Approval = S.Struct({
+  revision: S.Natural,
   key: Key,
   person: Key,
   channel: Key,
@@ -126,18 +127,27 @@ export type NoticeValue = typeof Notice.Type;
 
 export const Version = S.Struct({ text: Text, source: S.NullOr(Key) });
 
+export const Withdrawal = S.Struct({ by: Key, at: S.Natural });
+
+export type WithdrawalValue = typeof Withdrawal.Type;
+
 export const Stage = S.TaggedUnion({
   Empty: {},
   Editing: { reasons: S.Array(Key) },
   Preparing: { attempt: Key },
-  Ready: { prepared: Prepared, reason: S.NullOr(Key) },
+  Ready: {
+    prepared: Prepared,
+    reason: S.NullOr(Key),
+    withdrawal: S.NullOr(Withdrawal),
+  },
   Approved: { prepared: Prepared, approval: Approval, reason: S.NullOr(Key) },
-  HandingOver: { request: Request, count: S.Natural, reason: S.NullOr(Key) },
+  HandingOver: { request: Request, count: S.Natural, reasons: S.Array(Key) },
   HandedOver: { request: Request },
   Discarded: {},
 });
 
 export const State = S.Struct({
+  cards: S.Array(S.Struct({ revision: S.Natural, checksum: Key })),
   versions: S.Array(Version),
   destination: S.NullOr(Destination),
   stage: Stage,
@@ -147,6 +157,7 @@ export const State = S.Struct({
 export type StateValue = typeof State.Type;
 
 export const initial: StateValue = {
+  cards: [],
   versions: [],
   destination: null,
   stage: Stage.cases.Empty.make({}),
@@ -154,12 +165,13 @@ export const initial: StateValue = {
 };
 
 export const checksum = Effect.fn("BroadcastDrafts.checksum")(
-  function* checksum(mail: MailValue, d: DestinationValue) {
+  function* checksum(id: string, mail: MailValue, d: DestinationValue) {
     const digest = yield* Digest.Digest;
 
     const bytes = new TextEncoder().encode(
       JSON.stringify([
-        "broadcast/v1",
+        "broadcast/v2",
+        id,
         mail.subject,
         mail.preview,
         mail.html,
@@ -179,6 +191,7 @@ export const checksum = Effect.fn("BroadcastDrafts.checksum")(
 export const tolerance = 1_800_000;
 
 export const problem = Effect.fnUntraced(function* problem(
+  id: string,
   approval: ApprovalValue,
   live: LiveValue | null,
   now: number
@@ -191,7 +204,9 @@ export const problem = Effect.fnUntraced(function* problem(
     return "Missing live checks";
   }
 
-  if ((yield* checksum(live.mail, live.destination)) !== approval.checksum) {
+  if (
+    (yield* checksum(id, live.mail, live.destination)) !== approval.checksum
+  ) {
     return "Mail or destination changed";
   }
 

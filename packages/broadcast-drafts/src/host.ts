@@ -61,9 +61,7 @@ const needsChecks = (
     Predicate.isTagged(input, "Approve") &&
     Predicate.isTagged(stage, "Ready")
   ) {
-    return (
-      input.due === null || (input.due <= now && now <= input.due + tolerance)
-    );
+    return input.due <= now && now <= input.due + tolerance;
   }
 
   return (
@@ -149,6 +147,20 @@ const aggregate = (
               checking
             );
 
+            if (signing && listed === null) {
+              if (Predicate.isTagged(input, "TakeBackApproval")) {
+                return rejected(
+                  "Cannot read the list; the mail is not stopped. Try again, or discard the draft before handover to stop it now."
+                );
+              }
+
+              return rejected(
+                previous && previous.fingerprint === fingerprint
+                  ? "Cannot read the list; your click may already count"
+                  : "Cannot read the list; try again with the same command ID"
+              );
+            }
+
             if (signing && listed !== true) {
               return rejected("Not authorized");
             }
@@ -164,7 +176,9 @@ const aggregate = (
               listed === true &&
               (Predicate.isTagged(stage, "Approved") ||
                 Predicate.isTagged(stage, "Ready"))
-                ? yield* current(ports, id, stage.prepared.mail)
+                ? yield* current(ports, id, stage.prepared.mail).pipe(
+                    Effect.orDie
+                  )
                 : null;
 
             const source =

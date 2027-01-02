@@ -17,6 +17,7 @@ import {
   Refused,
   Text,
   Version,
+  Withdrawal,
 } from "./values.ts";
 
 export const Change = S.TaggedUnion({
@@ -26,7 +27,7 @@ export const Change = S.TaggedUnion({
   Failed: { reasons: S.Array(Key) },
   Checked: { prepared: Prepared },
   Signed: { approval: Approval },
-  Released: { reason: Key },
+  Released: { reason: Key, withdrawal: S.optionalKey(Withdrawal) },
   Claimed: {},
   Waiting: { reason: Key },
   Accepted: {},
@@ -81,18 +82,20 @@ export const RecordChecks = Domain.Command("RecordChecks", {
 
 export const Approve = Domain.Command("Approve", {
   ...base,
+  reply: { ...base.reply, due: S.Natural },
   input: {
     ...version,
     revision: S.Natural,
     checksum: Key,
-    due: S.NullOr(S.Natural),
+    due: S.Natural,
     zone: Zone,
   },
 });
 
 export const TakeBackApproval = Domain.Command("TakeBackApproval", {
   ...base,
-  input: { key: Key },
+  input: { revision: S.Natural, checksum: Key },
+  reply: { ...base.reply, message: Key },
 });
 
 export const HandOver = Domain.Command("HandOver", {

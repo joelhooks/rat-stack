@@ -36,7 +36,7 @@ const changed = (change: ChangeValue, notice: NoticeValue | null = null) =>
   new DraftChanged({ change, notice });
 
 const notify = (
-  { channel }: ApprovalValue,
+  { channel }: Pick<ApprovalValue, "channel">,
   reason: string,
   by: string
 ): NoticeValue => ({ channel, reason, by });
@@ -68,6 +68,7 @@ const invalidate = (a: ApprovalValue, reason: string, by: string) =>
   changed(Change.cases.Released.make({ reason }), notify(a, reason, by));
 
 const claim = Effect.fnUntraced(function* claim(
+  id: string,
   a: ApprovalValue,
   now: number,
   actor: ActorValue
@@ -78,7 +79,7 @@ const claim = Effect.fnUntraced(function* claim(
     return invalidate(a, "Approver removed", actor.id);
   }
 
-  const reason = yield* problem(a, live, now);
+  const reason = yield* problem(id, a, live, now);
 
   return reason === null
     ? changed(Change.cases.Claimed.make({}))
@@ -86,6 +87,7 @@ const claim = Effect.fnUntraced(function* claim(
 });
 
 interface Decision {
+  readonly id: string;
   readonly state: StateValue;
   readonly cmd: CommandValue;
   readonly actor: ActorValue;
@@ -137,7 +139,7 @@ const record = Effect.fnUntraced(function* record({
     const reason =
       cmd.reason ?? "No definitive answer; reconcile by approval key";
 
-    return stage.reason === reason
+    return stage.reasons.includes(reason)
       ? []
       : [
           changed(
@@ -151,6 +153,7 @@ const record = Effect.fnUntraced(function* record({
 });
 
 const review = Effect.fnUntraced(function* review({
+  id,
   state,
   cmd,
   key,
@@ -185,7 +188,7 @@ const review = Effect.fnUntraced(function* review({
           prepared: {
             mail,
             count,
-            checksum: yield* checksum(mail, destination),
+            checksum: yield* checksum(id, mail, destination),
           },
         })
       ),
@@ -196,6 +199,7 @@ const review = Effect.fnUntraced(function* review({
 });
 
 const scheduled = Effect.fnUntraced(function* scheduled(
+  id: string,
   approval: ApprovalValue,
   now: number,
   stage: StateValue["stage"],
@@ -218,10 +222,87 @@ const scheduled = Effect.fnUntraced(function* scheduled(
         ];
   }
 
-  return [yield* claim(approval, now, actor)];
+  return [yield* claim(id, approval, now, actor)];
+});
+
+const takeBack = Effect.fnUntraced(function* takeBack(
+  state: StateValue,
+  card: Pick<ApprovalValue, "revision" | "checksum">,
+  actor: Pick<ApprovalValue, "channel"> & { readonly id: string },
+  now: number
+) {
+  const { stage, revision } = state;
+
+  if (
+    !state.cards.some(
+      (entry) =>
+        entry.revision === card.revision && entry.checksum === card.checksum
+    )
+  ) {
+    return yield* refuse(
+      state,
+      "This draft never had that card; check the draft."
+    );
+  }
+
+  const retire = (reason: string) => [
+    changed(
+      Change.cases.Released.make({
+        reason,
+        withdrawal: { by: actor.id, at: now },
+      }),
+      notify(actor, reason, actor.id)
+    ),
+  ];
+
+  if (
+    Predicate.isTagged(stage, "Ready") &&
+    card.revision === revision &&
+    card.checksum === stage.prepared.checksum
+  ) {
+    return retire("Card taken back");
+  }
+
+  const active = "approval" in stage ? stage.approval : undefined;
+  const pending = active ?? ("request" in stage ? stage.request : null);
+
+  if (!pending || pending.revision > card.revision) {
+    return [];
+  }
+
+  if (
+    pending.revision !== card.revision ||
+    pending.checksum !== card.checksum
+  ) {
+    return yield* refuse(
+      state,
+      "Card does not match; check the current approval"
+    );
+  }
+
+  if (Predicate.isTagged(stage, "HandingOver")) {
+    return yield* refuse(
+      state,
+      "Locked for handover; this mail may already be on its way"
+    );
+  }
+
+  if (Predicate.isTagged(stage, "HandedOver")) {
+    return yield* refuse(state, "Already handed over");
+  }
+
+  if (actor.channel !== pending.channel) {
+    return yield* refuse(
+      state,
+      "Only the approving channel can take this approval back"
+    );
+  }
+
+  return retire("Approval taken back");
 });
 
 const sign = Effect.fnUntraced(function* sign({
+  id,
   state,
   cmd,
   key,
@@ -244,13 +325,18 @@ const sign = Effect.fnUntraced(function* sign({
       return yield* refuse(state, "Approval card changed; read it again");
     }
 
-    const due = cmd.due ?? now;
+    const { due } = cmd;
+
+    if (now > due + tolerance) {
+      return yield* refuse(state, "This click is too old, open the card again");
+    }
 
     if (!Number.isSafeInteger(due + tolerance)) {
       return yield* refuse(state, "Invalid deadline");
     }
 
     const signed: ApprovalValue = {
+      revision,
       key,
       version,
       person: actor.id,
@@ -263,16 +349,7 @@ const sign = Effect.fnUntraced(function* sign({
 
     const event = changed(Change.cases.Signed.make({ approval: signed }));
 
-    return due > now ? [event] : [event, yield* claim(signed, now, actor)];
-  }
-
-  if (
-    Predicate.isTagged(cmd, "TakeBackApproval") &&
-    approval?.key === cmd.key &&
-    Predicate.isTagged(actor, "Person") &&
-    actor.channel === approval.channel
-  ) {
-    return [invalidate(approval, "Approval taken back", actor.id)];
+    return due > now ? [event] : [event, yield* claim(id, signed, now, actor)];
   }
 
   if (
@@ -280,7 +357,7 @@ const sign = Effect.fnUntraced(function* sign({
     approval?.key === cmd.key &&
     now >= approval.due
   ) {
-    return yield* scheduled(approval, now, stage, actor);
+    return yield* scheduled(id, approval, now, stage, actor);
   }
 
   return yield* refuse(
@@ -372,6 +449,13 @@ const decide = Effect.fn("BroadcastDraft.decide")(function* decide(
     return yield* refuse(state, "Not authorized");
   }
 
+  if (
+    Predicate.isTagged(cmd, "TakeBackApproval") &&
+    Predicate.isTagged(actor, "Person")
+  ) {
+    return yield* takeBack(state, cmd, actor, now);
+  }
+
   if ("version" in cmd && cmd.version !== version) {
     return yield* refuse(state, "Stale version; read the current version");
   }
@@ -396,7 +480,7 @@ const decide = Effect.fn("BroadcastDraft.decide")(function* decide(
     return yield* refuse(state, "Draft missing or already handed over");
   }
 
-  const decision = { state, cmd, key, actor, now };
+  const decision = { id: ctx.id, state, cmd, key, actor, now };
 
   if (Predicate.isTagged(stage, "HandingOver")) {
     return yield* record(decision);
@@ -440,18 +524,22 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
       stage: Stage.cases.HandingOver.make({
         count: stage.prepared.count,
         request: { ...stage.approval, mail: stage.prepared.mail, destination },
-        reason: null,
+        reasons: [],
       }),
     };
   }
 
   if (Predicate.isTagged(change, "Released")) {
-    if (Predicate.isTagged(stage, "Approved")) {
+    if (
+      Predicate.isTagged(stage, "Approved") ||
+      Predicate.isTagged(stage, "Ready")
+    ) {
       return {
         ...next,
         stage: Stage.cases.Ready.make({
           prepared: stage.prepared,
           reason: change.reason,
+          withdrawal: change.withdrawal ?? null,
         }),
       };
     }
@@ -466,6 +554,7 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
             count: stage.count,
           },
           reason: change.reason,
+          withdrawal: change.withdrawal ?? null,
         }),
       };
     }
@@ -476,7 +565,12 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
     (Predicate.isTagged(stage, "HandingOver") ||
       Predicate.isTagged(stage, "Approved"))
   ) {
-    return { ...next, stage: { ...stage, reason: change.reason } };
+    return {
+      ...next,
+      stage: Predicate.isTagged(stage, "HandingOver")
+        ? { ...stage, reasons: [...stage.reasons, change.reason] }
+        : { ...stage, reason: change.reason },
+    };
   }
 
   if (
@@ -500,7 +594,7 @@ const advance = (next: StateValue, change: ChangeValue): StateValue => {
   throw new Error("Invalid draft event order; check the event stream");
 };
 
-const evolve = (
+const applyChange = (
   state: StateValue,
   { change }: typeof DraftChanged.Type
 ): StateValue => {
@@ -542,11 +636,31 @@ const evolve = (
       stage: Stage.cases.Ready.make({
         prepared: change.prepared,
         reason: null,
+        withdrawal: null,
       }),
     };
   }
 
   return advance(next, change);
+};
+
+const evolve = (
+  state: StateValue,
+  event: typeof DraftChanged.Type
+): StateValue => {
+  const next = applyChange(state, event);
+
+  if (!Predicate.isTagged(next.stage, "Ready")) {
+    return next;
+  }
+
+  return {
+    ...next,
+    cards: [
+      ...state.cards,
+      { revision: next.revision, checksum: next.stage.prepared.checksum },
+    ],
+  };
 };
 
 const reply = ({ stage, revision, versions }: StateValue) => ({
@@ -582,8 +696,40 @@ export class Draft extends Domain.Aggregate("BroadcastDraft", {
     Restore: reply,
     SetDestination: reply,
     RecordChecks: reply,
-    Approve: reply,
-    TakeBackApproval: reply,
+    Approve: (state, events) => {
+      const signed = events[0]?.change;
+
+      if (!Predicate.isTagged(signed, "Signed")) {
+        throw new Error("Missing approval event");
+      }
+
+      return { ...reply(state), due: signed.approval.due };
+    },
+    TakeBackApproval: (state, events) => {
+      const { stage } = state;
+      const stopped = "Nothing from this card will go out.";
+
+      if (events.length > 0) {
+        return { ...reply(state), message: "Taken back." };
+      }
+
+      if (
+        Predicate.isTagged(stage, "Approved") ||
+        Predicate.isTagged(stage, "HandingOver")
+      ) {
+        return {
+          ...reply(state),
+          message: `${stopped} A mail from a newer card is on its way.`,
+        };
+      }
+
+      return {
+        ...reply(state),
+        message: Predicate.isTagged(stage, "HandedOver")
+          ? `${stopped} A newer mail was handed over.`
+          : stopped,
+      };
+    },
     HandOver: reply,
     RecordHandover: reply,
   },
