@@ -76,7 +76,7 @@ const encodeEvent = Schema.encodeEffect(eventWire);
 
 const decodeEvent = Schema.decodeUnknownEffect(eventWire);
 
-const actor = { ...person, sideChatAnswers: true };
+const actor = { ...person, sideChatAnswers: true, sideChatTie: true };
 
 const saidInChat = {
   threadId: "side-1",
@@ -145,7 +145,16 @@ it.effect(
       }
 
       const send = yield* submit({ tieSideChat, provenance });
-      expect(yield* runtime.step({ ...step, actor: person, send })).toBe(
+      expect(
+        yield* runtime.step({
+          ...step,
+          actor: { ...person, sideChatTie: true },
+          send,
+        })
+      ).toBe("Incomplete");
+      expect(yield* runtime.cards.get(target)).toEqual(before);
+      const tiesOff = { ...actor, sideChatTie: false };
+      expect(yield* runtime.step({ ...step, actor: tiesOff, send })).toBe(
         "Incomplete"
       );
       expect(yield* runtime.cards.get(target)).toEqual(before);
@@ -171,6 +180,9 @@ it.effect(
       ).toEqual(tieSideChat);
       expect(saved.answerableFrom).toBe(before.answerableFrom);
       expect(yield* runtime.step({ ...step, send })).toBe("unchanged");
+      expect(yield* runtime.step({ ...step, actor: tiesOff, send })).toBe(
+        "unchanged"
+      );
       expect(yield* runtime.cards.get(target)).toEqual(saved);
       expect(
         runtime.rows.flatMap(({ event }) => liveCardEvent(event._tag) ?? [])
@@ -211,6 +223,17 @@ it.effect(
       expect((yield* runtime.cards.get(target)).record?.sideChatRef).toEqual(
         tieSideChat
       );
+
+      const reused = yield* submit({
+        provenance,
+        cardRevision: 1,
+        submissionKey: "reuse",
+      });
+
+      expect(
+        yield* runtime.step({ ...step, actor: tiesOff, send: reused })
+      ).toBe("SubmissionConflict");
+
       yield* inbox.SleepForInvestigation(target, {
         sideChatRef: { ...tieSideChat, threadId: "replacement" },
       });
@@ -534,8 +557,7 @@ it.effect("a message survives undo and only identical retries succeed", () =>
         yield* submit({ ...retry, provenance: fresh }),
         fresh,
         62_000,
-        actor.personId,
-        true
+        actor
       )
     ).toHaveLength(1);
 
@@ -546,8 +568,7 @@ it.effect("a message survives undo and only identical retries succeed", () =>
         yield* submit({ ...retry, provenance }),
         provenance,
         62_000,
-        actor.personId,
-        true
+        actor
       )
     );
 

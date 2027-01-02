@@ -307,7 +307,7 @@ const NoteDecisionRule = Effect.fn("DecisionCard.note")(function* note(
   }
 
   if (outcome === "conflict" || write === undefined) {
-    yield* prepareTie(record, provenance, tieSideChat, at(context));
+    yield* prepareTie(record, provenance, tieSideChat, at(context), actor);
 
     return yield* new SubmissionConflict({ record });
   }
@@ -493,22 +493,14 @@ const WakeDecisionRule = Effect.fn("DecisionCard.wake")(function* wake(
     : notes;
 });
 
-const personIdOf = DecisionActor.match({
-  Desk: () => Option.none<string>(),
-  Switchboard: () => Option.none<string>(),
-  SideChatAgent: () => Option.none<string>(),
-  Person: ({ personId }) => Option.some(personId),
-});
-
 const SubmitDecisionRule = Effect.fn("DecisionCard.submit")(function* submit(
   state: CardStateValue,
   { provenance, tieSideChat, ...answer }: SubmitDecision,
   context: Context
 ) {
   const { actor, record } = yield* seenCard("SubmitDecision", state, context);
-  const personId = personIdOf(actor);
 
-  if (Option.isNone(personId)) {
+  if (!DecisionActor.guards.Person(actor)) {
     return yield* new Unauthorized({
       action: "SubmitDecision",
       reason: "principal",
@@ -522,8 +514,7 @@ const SubmitDecisionRule = Effect.fn("DecisionCard.submit")(function* submit(
     answer,
     provenance,
     at(context),
-    personId.value,
-    DecisionActor.guards.Person(actor) && actor.sideChatAnswers === true,
+    actor,
     tieSideChat
   );
 });

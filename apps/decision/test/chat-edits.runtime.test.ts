@@ -36,6 +36,7 @@ workerd("chat-edits").provider(
         DECISION_SWITCHBOARD_TOKEN: tokens.switchboard,
         DECISION_SIDE_CHAT_EDITS: "true",
         DECISION_SIDE_CHAT_CLOSE: "true",
+        DECISION_SIDE_CHAT_TIE: "true",
       };
 
       const { send, sockets } = yield* bootDecisions(
@@ -52,7 +53,7 @@ workerd("chat-edits").provider(
         (yield* send(
           "/switchboard/OpenDecision",
           as.switchboard,
-          openCard(target)
+          openCard(target, { sideChatRef: undefined })
         )).status
       ).toBe(200);
       const card = yield* recordOf(yield* browser.next);
@@ -62,6 +63,7 @@ workerd("chat-edits").provider(
         target,
         input: {
           provenance,
+          tieSideChat: sideChatRef,
           note: body,
           cardRevision: card.cardRevision,
           contentDigest: card.contentDigest,
@@ -82,6 +84,7 @@ workerd("chat-edits").provider(
           cardRevision: card.cardRevision,
           contentChangedAt: card.contentChangedAt,
           close: true,
+          tieSideChat: sideChatRef,
           idempotencyKey: "close",
           provenance,
         },
@@ -135,7 +138,11 @@ workerd("chat-edits").provider(
         (yield* send(
           "/switchboard/OpenDecision",
           as.switchboard,
-          openCard(next, { guard: undefined, need: "decision" })
+          openCard(next, {
+            guard: undefined,
+            need: "decision",
+            sideChatRef: undefined,
+          })
         )).status
       ).toBe(200);
       const fresh = yield* recordOf(yield* browser.next);
@@ -180,6 +187,7 @@ workerd("chat-edits").provider(
       expect(accepted.status, accepted.text).toBe(200);
       const edited = yield* recordOf(yield* browser.next);
       expect(edited.personEdits?.[0]?.note).toBe(body);
+      expect(edited.sideChatRef).toEqual(sideChatRef);
       const afterEdit = yield* readExport();
       const triage = "/switchboard/TriageDecision";
       const bucket = edited.bucket === "urgent" ? "waiting" : "urgent";
@@ -256,6 +264,76 @@ workerd("chat-edits").provider(
       });
 
       expect(legacy.status, legacy.text).toBe(200);
-      expect((yield* recordOf(yield* browser.next)).why).toBe("New context");
+      const last = yield* recordOf(yield* browser.next);
+      expect(last.why).toBe("New context");
+
+      const off = yield* bootDecisions(
+        deploy.pipe(
+          configured({ ...settings, DECISION_SIDE_CHAT_TIE: "false" })
+        )
+      );
+
+      expect((yield* off.send(path, as.person, close)).text).toBe(result.text);
+
+      const retry = yield* off.send("/person/EditDecision", as.person, {
+        target: next,
+        input,
+      });
+
+      expect(retry.status, retry.text).toBe(200);
+      expect(retry.text).toContain(last.why);
+
+      const unbound = "card-3";
+
+      const opened = yield* off.send(
+        "/switchboard/OpenDecision",
+        as.switchboard,
+        openCard(unbound, {
+          need: "decision",
+          guard: undefined,
+          sideChatRef: undefined,
+        })
+      );
+
+      expect(opened.status, opened.text).toBe(200);
+
+      const before = yield* decodeColdExport(
+        (yield* off.send("/export", as.switchboard)).text
+      );
+
+      const candidate = yield* Effect.fromNullishOr(
+        before.cards.find(({ id }) => id === unbound)
+      );
+
+      const seenNow = {
+        cardRevision: candidate.cardRevision,
+        contentChangedAt: candidate.contentChangedAt,
+        contentDigest: candidate.contentDigest,
+      };
+
+      const refusedEdit = yield* off.send("/person/EditDecision", as.person, {
+        target: unbound,
+        input: { ...input, ...seenNow },
+      });
+
+      expect(refusedEdit.text).toContain("Chat ties are off");
+
+      const refusedClose = yield* off.send(path, as.person, {
+        target: unbound,
+        input: {
+          ...close.input,
+          cardRevision: candidate.cardRevision,
+          contentChangedAt: candidate.contentChangedAt,
+        },
+      });
+
+      expect(refusedClose.text).toContain("Chat ties are off");
+
+      const after = yield* decodeColdExport(
+        (yield* off.send("/export", as.switchboard)).text
+      );
+
+      expect(after.cards).toEqual(before.cards);
+      expect(after.cursor).toBe(before.cursor);
     })
 );
