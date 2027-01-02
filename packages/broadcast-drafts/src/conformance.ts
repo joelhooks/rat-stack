@@ -34,6 +34,10 @@ import type {
 } from "./values.ts";
 import { deliverNotices, resume, sweep, wake } from "./work.ts";
 
+export { runSenderSuite } from "./sender-conformance.ts";
+
+export type { OpenSender } from "./sender-conformance.ts";
+
 export type OpenPair<E = never, R = never> = (
   ports: Ports,
   now: Effect.Effect<number>
